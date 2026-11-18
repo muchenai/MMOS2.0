@@ -1,0 +1,74 @@
+.project-payment-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: calc(100dvh - var(--mmos-header-height) - 48px);
+  min-height: 350px;
+  min-width: 0;
+}
+
+.project-payment-workspace .erp-page-header h1 { margin: 0; }
+
+.project-payment-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mmos-atmosphere-line);
+  border-radius: var(--mmos-radius-card);
+  background: var(--mmos-atmosphere-surface);
+  box-shadow: var(--mmos-atmosphere-surfaceShadow);
+  overflow: hidden;
+}
+
+.project-payment-body > .ant-tabs { flex: none; padding-inline: 16px; }
+.project-payment-body > .ant-tabs > .ant-tabs-nav { margin-bottom: 0; }
+
+.payment-list-panel, .payment-list-results {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.payment-list-filters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--mmos-atmosphere-line);
+}
+
+.payment-list-filters .ant-input-search { width: min(310px, 100%); }
+.payment-list-filters .ant-select { min-width: 112px; }
+.payment-list-extra { display: flex; flex-wrap: wrap; gap: 8px; }
+.payment-list-extra .ant-select { min-width: 112px; }
+.payment-list-table { flex: 1; min-height: 0; min-width: 0; }
+.payment-list-table > .ant-spin,
+.payment-list-table :is(.ant-spin-container, .ant-table, .ant-table-container) { height: 100%; min-height: 0; }
+.payment-list-table .ant-table-content { max-height: 100%; overflow: auto !important; }
+.payment-list-table .ant-table-thead > tr > th { position: sticky; top: 0; z-index: 1; white-space: nowrap; }
+.payment-list-table .ant-btn-link { padding: 0; height: auto; text-align: start; max-width: 100%; }
+.payment-list-cell { min-width: 0; }
+.payment-list-primary, .payment-list-secondary { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.payment-list-secondary { font-size: 12px; color: var(--mmos-muted); }
+.payment-list-pager {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 10px 16px;
+  border-top: 1px solid var(--mmos-atmosphere-line);
+}
+.payment-list-pager .ant-pagination { margin: 0; }
+
+@media (max-width: 767px) {
+  .project-payment-workspace { height: calc(100dvh - var(--mmos-header-height) - 32px); }
+  .project-payment-workspace .erp-page-header { flex-direction: row; align-items: center; }
+  .payment-list-filters { padding: 8px; }
+  .payment-list-filters .ant-input-search { width: 100%; }
+  .payment-list-pager { padding-inline: 8px; }
+}

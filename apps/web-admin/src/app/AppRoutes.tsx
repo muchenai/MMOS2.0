@@ -1,6 +1,7 @@
 import { canViewSettlements } from "../features/part-time-settlements/access";
+import { legacyProjectPaymentPath, projectPaymentPath } from "../features/part-time-settlements/paths";
 import { financeAllowed } from "../shared/finance/fieldAccess";
-import { lazy, type ReactNode } from "react";
+import { lazy, useEffect, type ReactNode } from "react";
 import { PageState } from "@mmos/ui";
 import type { Capabilities, Schema } from "../features/projects/api";
 import { AccountPage } from "./AccountPage";
@@ -9,7 +10,7 @@ import BusinessPages from "../features/projects/BusinessPages";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
 import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
-import { canViewFinanceApprovals } from "../features/finance-approvals/access";
+import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
 
 const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module => ({ default: module.CliPlanPage })));
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
@@ -49,6 +50,19 @@ interface AppRoutesProps {
   navigate: (path: string, options?: { replace?: boolean }) => void;
 }
 
+function ProjectPaymentRedirect({ to, navigate }: { to: string; navigate: AppRoutesProps['navigate'] }) {
+  useEffect(() => {
+    const search = new URLSearchParams(window.location.search);
+    const source = search.get('return_to');
+    if (source && /^\/finance\/part-time-settlements(?:[?#]|$)/.test(source)) {
+      search.set('return_to', source.replace('/finance/part-time-settlements', projectPaymentPath));
+    }
+    const query = search.toString();
+    navigate(to + (query ? '?' + query : '') + window.location.hash, { replace: true });
+  }, [to, navigate]);
+  return <PageState state="loading" />;
+}
+
 export function AppRoutes({
   path,
   user,
@@ -57,9 +71,15 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
-  if (/^\/finance\/part-time-settlements(?:\/|$)/.test(path)) {
+  const legacyPayment = legacyProjectPaymentPath(path);
+  if (legacyPayment || path === projectPaymentPath || path.startsWith(projectPaymentPath + '/') || path === '/finance/approvals') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canViewSettlements(capabilities) ? <PartTimeSettlementsPage key={`settlements:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
+    if (canViewSettlements(capabilities)) {
+      if (legacyPayment) return <ProjectPaymentRedirect to={legacyPayment} navigate={navigate} />;
+      if (path !== '/finance/approvals') return <PartTimeSettlementsPage key={`project-payment:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} />;
+      if (canGroupFinanceApprovals(capabilities) || !canViewFinanceApprovals(capabilities)) return <ProjectPaymentRedirect to={projectPaymentPath} navigate={navigate} />;
+    }
+    if (legacyPayment) return <PageState state="forbidden" />;
   }
   if (path === '/finance/banking') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

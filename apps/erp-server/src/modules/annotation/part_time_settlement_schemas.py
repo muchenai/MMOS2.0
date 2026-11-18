@@ -6,6 +6,7 @@ from pydantic import Field
 from erp_server.business import StrictSchema
 from modules.integration.dto.finance_approval_records import (
     FinanceApprovalAttachmentOut,
+    FinanceApprovalConnectionOut,
     FinanceApprovalDetailOut,
 )
 
@@ -87,6 +88,7 @@ class PartTimeSettlementDetailOut(SettlementRecordOut):
 
 class PartTimeSettlementPage(Schema):
     items: list[SettlementRecordOut]
+    connection: FinanceApprovalConnectionOut | None = None
     total: int
     offset: int
     limit: int

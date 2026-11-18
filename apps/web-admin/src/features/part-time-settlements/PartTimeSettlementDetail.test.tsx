@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { fullFinanceAccess } from '../../test/financeFixtures';
 import { EMPTY_CAPABILITIES } from '../projects/permissions';
@@ -12,6 +12,10 @@ vi.mock('../../shared/api/client', () => ({
         GET: get, POST: post
     }
 }));
+beforeEach(() => {
+    vi.clearAllMocks();
+    window.history.replaceState(null, '', '/finance/approvals/project-payment/records/7');
+});
 it.each([false, true])('opens dedicated detail with prior source history and no redirect, finance=%s', async (finance) => {
     const fields = fullFinanceAccess('finance_approval');
     const row = {
@@ -38,11 +42,14 @@ it.each([false, true])('opens dedicated detail with prior source history and no 
             'annotation.view_part_time_settlements_all': true
         }
     }} navigate={navigate}/></AppProviders>);
+    expect(await screen.findByRole('tab', { name: '发佣明细' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('1200.00 CNY')).toBeVisible();
+    expect(screen.queryByText('读取成功')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '审批资料' }));
     expect(await screen.findByText('已归集')).toBeVisible();
     expect(screen.getByText('读取成功')).toBeVisible();
     expect(screen.getByText('读取失败')).toBeVisible();
     expect(screen.getByText('财务重试')).toBeVisible();
-    expect(screen.getByText('1200.00 CNY')).toBeVisible();
     expect(screen.queryByText('尚未接入')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {
         name: /重读来源/
@@ -56,6 +63,50 @@ it.each([false, true])('opens dedicated detail with prior source history and no 
     expect(navigate).not.toHaveBeenCalled();
     expect(get.mock.calls.every(call => !String(call[0]).startsWith('/api/v1/integrations/finance-approvals'))).toBe(true);
 });
+it('opens a rejected payment on its approval materials without an unpaid balance or line request', async () => {
+    const fields = fullFinanceAccess('finance_approval');
+    get.mockResolvedValue({data: {id: 7, version: 1, conclusion: 'REJECTED', currency: 'CNY', unpaid_amount: '963.28',
+        approval_type: 'PROJECT_PAYMENT', field_access: fields, application: {field_access: fields, payment_details: []},
+        attachments: [], history: [], processing: [], jobs: [], payments: [], payment_history: []}, response: new Response()});
+    render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
+    expect(await screen.findByRole('tab', {name: '审批资料'})).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText(/963\.28/)).not.toBeInTheDocument();
+    expect(get.mock.calls.some(call => String(call[0]).endsWith('/part-time-settlement-lines'))).toBe(false);
+});
+
+it.each(['APPROVED', null])('omits restricted lines, preserves readable amounts and masks unavailable currency (conclusion=%s)', async conclusion => {
+    const hidden = {read: 'hidden', exportable: false, editable: false};
+    const fields = {...fullFinanceAccess('finance_approval'), attachments: hidden, currency: hidden, paid_amount: hidden,
+        ...(!conclusion ? {conclusion: hidden} : {})};
+    get.mockResolvedValue({data: {id: 7, version: 1, conclusion, currency: null, paid_amount: null, unpaid_amount: '728.57',
+        approval_type: 'PROJECT_PAYMENT', field_access: fields, application: {field_access: fields, payment_details: []},
+        attachments: [], history: [], processing: [], jobs: [], payments: [], payment_history: []}, response: new Response()});
+    render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
+    expect(await screen.findByRole('tab', {name: '审批资料'})).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', {name: '发佣明细'})).not.toBeInTheDocument();
+    const summary = screen.getByLabelText('付款摘要');
+    expect(within(summary).getByText(/728\.57.*币种无权限/)).toBeVisible();
+    expect(within(summary).getByText('已付金额').nextElementSibling).toHaveTextContent('无权限');
+    expect(get.mock.calls.some(call => String(call[0]).endsWith('/part-time-settlement-lines'))).toBe(false);
+});
+
+it('opens a failed sync link on approval materials and returns to the filtered list', async () => {
+    const fields = fullFinanceAccess('finance_approval');
+    const source = '/finance/approvals/project-payment?tab=people&search=A';
+    window.history.replaceState(null, '', '/finance/approvals/project-payment/records/7?detail_tab=approval&return_to=' + encodeURIComponent(source));
+    const navigate = vi.fn();
+    get.mockResolvedValue({data: {id: 7, version: 1, conclusion: 'APPROVED', read_status: 'FAILED',
+        approval_type: 'PROJECT_PAYMENT', field_access: fields, application: {field_access: fields, payment_details: []},
+        attachments: [{occurrence_key: '7:attachment:1', ordinal: 1, name: '发佣.xlsx', field_access: fields, source_field_id: 'file-widget', status: 'UNAVAILABLE'}],
+        history: [], processing: [], jobs: [], payments: [], payment_history: []}, response: new Response()});
+    render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={EMPTY_CAPABILITIES} navigate={navigate} /></AppProviders>);
+    expect(await screen.findByRole('tab', {name: '审批资料'})).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('1. 发佣.xlsx')).toBeVisible();
+    expect(screen.getByText('file-widget')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', {name: '返回'}));
+    expect(navigate).toHaveBeenCalledWith(source);
+});
+
 it('traces duplicate attachment occurrences and coordinates across processing, people and download rows', async () => {
     const fields = fullFinanceAccess('finance_approval');
     const attachments = [10, 2].map(ordinal => ({
@@ -77,9 +128,9 @@ it('traces duplicate attachment occurrences and coordinates across processing, p
     const urls = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:synthetic');
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => { });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { });
-    get.mockImplementation((path: string) => Promise.resolve({
+    get.mockImplementation((path: string, options) => Promise.resolve({
         data: path.endsWith('/part-time-settlement-lines') ? {
-            items: people, total: 2, offset: 0, limit: 20
+            items: people.filter(person => person.attachment_occurrence === options.params.query.attachment_occurrence), total: 1, offset: 0, limit: 20
         } : path.includes('/attachments/') ? new Blob(['original']) : row, response: new Response()
     }));
     render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={{
@@ -87,19 +138,18 @@ it('traces duplicate attachment occurrences and coordinates across processing, p
             'annotation.view_part_time_settlements_all': true
         }
     }} navigate={vi.fn()}/></AppProviders>);
-    await screen.findByText('已归集');
-    expect(await screen.findAllByText('同一人员')).toHaveLength(2);
-    expect(screen.getAllByText('2. 相同.xlsx')).toHaveLength(3);
-    expect(screen.getAllByText('10. 相同.xlsx')).toHaveLength(3);
-    const errorRow = screen.getByText(/amount_invalid/).closest('tr')!;
-    expect(within(errorRow).getByText('10. 相同.xlsx')).toBeVisible();
-    expect(within(errorRow).getByText('打款明细（请在此表填写）')).toBeVisible();
-    const downloadRow = screen.getAllByText('10. 相同.xlsx').map(element => element.closest('tr')!).find(element => within(element).queryByRole('button', {
-        name: /下.*载/
-    }));
-    fireEvent.click(within(downloadRow!).getByRole('button', {
-        name: /下.*载/
-    }));
+    await screen.findByText('同一人员');
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '选择附件' }));
+    fireEvent.click(await screen.findByText('10. 相同.xlsx'));
+    fireEvent.click(await screen.findByRole('button', {name: '解析异常'}));
+    const processingDialog = await screen.findByRole('dialog');
+    expect(within(processingDialog).getByText('处理详情')).toBeInTheDocument();
+    expect(await within(processingDialog).findByText(/第 3 行.*明细金额.*金额无效/)).toBeInTheDocument();
+    fireEvent.click(within(processingDialog).getByRole('button', {name: /关\s*闭|Close/i}));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining('/part-time-settlement-lines'), expect.objectContaining({
+        params: { query: expect.objectContaining({ record_id: 7, attachment_occurrence: '7:attachment:10', offset: 0 }) }
+    })));
+    fireEvent.click(screen.getByRole('button', {name: '下载附件'}));
     await screen.findAllByText('同一人员');
     expect(get).toHaveBeenCalledWith(expect.stringContaining('/attachments/{attachment_index}'), expect.objectContaining({
         params: {
@@ -128,6 +178,7 @@ it('retains uncertain retries and rotates keys after a version reload', async ()
         return Promise.resolve({data: {id: 1}, response: new Response()});
     });
     render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={{...EMPTY_CAPABILITIES, finance_access: true, finance_fields: {finance_approval: fields}, operations: {'integration.view_finance_approval': true, 'integration.read_finance_approval': true}}} navigate={vi.fn()} /></AppProviders>);
+    fireEvent.click(await screen.findByRole('tab', {name: '审批资料'}));
     fireEvent.click(await screen.findByRole('button', {name: /重读来源/}));
     await screen.findByText('网络失败');
     fireEvent.click(await screen.findByRole('button', {name: /重读来源/}));
@@ -141,14 +192,23 @@ it('retains uncertain retries and rotates keys after a version reload', async ()
 
 it.each([false, true])('uses source eligibility for the cash control and localizes related history, eligible=%s', async eligible => {
     const fields = fullFinanceAccess('finance_approval');
-    const row = {id: 7, version: 1, field_access: fields, approval_type: 'PROJECT_PAYMENT', can_retry: false, can_link_payment: eligible,
+    const row = {id: 7, version: 1, field_access: fields, approval_type: 'PROJECT_PAYMENT', conclusion: 'APPROVED', can_retry: false, can_link_payment: eligible,
       application: {field_access: fields, payment_details: []}, processing: [], payments: [], attachments: [], jobs: [],
       payment_history: [{id: '1:1', action: 'created', created_at: '2026-11-17T01:02:00Z'}],
       history: [{id: 1, subject_code: 'EXT1', created_at: '2026-11-17T01:02:00Z'}]};
     get.mockImplementation((path: string) => Promise.resolve({data: path.endsWith('/part-time-settlement-lines') ? {items: [], total: 0} : row, response: new Response()}));
     render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={{...EMPTY_CAPABILITIES, finance_access: true, operations: {'annotation.view_cash_journal': true, 'annotation.allocate_cash_entry': true}}} navigate={vi.fn()} /></AppProviders>);
-    expect(await screen.findByText('登记')).toBeVisible();
-    expect(screen.getAllByText('2026-11-17 09:02')).toHaveLength(2);
+    fireEvent.click(await screen.findByRole('button', {name: '关联历史'}));
+    const history = await screen.findByRole('dialog');
+    expect(await within(history).findByText('2026-11-17 09:02')).toBeInTheDocument();
+    fireEvent.click(within(history).getByRole('button', {name: /关\s*闭|Close/i}));
+    fireEvent.click(screen.getByRole('tab', {name: '银行流水'}));
+    expect(screen.queryByText('登记')).not.toBeInTheDocument();
+    const toggle = await screen.findByRole('button', {name: '流水历史'});
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText('登记')).toBeInTheDocument();
+    expect(screen.getByText('2026-11-17 09:02')).toBeInTheDocument();
     expect(screen.queryByText('created')).not.toBeInTheDocument();
     if (eligible) expect(screen.getByRole('button', {name: '关联流水'})).toBeVisible();
     else expect(screen.queryByRole('button', {name: '关联流水'})).not.toBeInTheDocument();
@@ -164,7 +224,7 @@ it('refreshes parent association history after confirmed new-person linking and 
             id: 8, record_id: 7, version: linked ? 2 : 1, name: '合成人员', identity_mask: '000***000', amount: '1200.00',
             subject_code: linked ? 'EXTNEW' : null, association_status: linked ? 'MATCHED' : 'PENDING', can_link: !linked,
         }], total: 1}, response: new Response()});
-        return Promise.resolve({data: {id: 7, version: 1, field_access: fields, approval_type: 'PROJECT_PAYMENT',
+        return Promise.resolve({data: {id: 7, version: 1, field_access: fields, approval_type: 'PROJECT_PAYMENT', conclusion: 'APPROVED',
             application: {field_access: fields, payment_details: []}, processing: [], payments: [], payment_history: [], attachments: [], jobs: [],
             history: linked ? [{id: 3, subject_code: 'EXTNEW', actor: '合成财务', created_at: '2026-11-17T01:02:00Z', confirmation_available: true}] : [],
         }, response: new Response()});
@@ -176,25 +236,32 @@ it('refreshes parent association history after confirmed new-person linking and 
     render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={{...EMPTY_CAPABILITIES, finance_access: true, finance_fields: {finance_approval: fields}, operations: {
         'integration.view_finance_approval': true, 'annotation.link_part_time_settlement_person': true, 'annotation.reveal_part_time_identity': true,
     }}} navigate={vi.fn()} /></AppProviders>);
-    const history = (await screen.findByText('关联历史')).closest('section')!;
-    expect(within(history).getByText('暂无历史')).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', {name: '关联历史'}));
+    const history = await screen.findByRole('dialog');
+    expect(within(history).getByText('暂无历史')).toBeInTheDocument();
+    fireEvent.click(within(history).getByRole('button', {name: /关\s*闭|Close/i}));
     fireEvent.change(screen.getByLabelText('搜索人员'), {target: {value: '合成'}});
     fireEvent.keyDown(screen.getByLabelText('搜索人员'), {key: 'Enter', code: 'Enter'});
+    fireEvent.click(await screen.findByRole('button', {name: '合成人员'}));
     fireEvent.click(await screen.findByRole('button', {name: '查看证件'}));
-    expect(await screen.findByText('protected-identity')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', {name: /^关\s*联$/}));
+    expect(await within(screen.getByRole('dialog')).findByText('protected-identity')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: /关\s*闭|Close/i}));
+    fireEvent.click(await screen.findByRole('button', {name: /^关\s*联$/}));
     const dialog = await screen.findByRole('dialog');
     fireEvent.mouseDown(await within(dialog).findByLabelText('关联人员'));
     fireEvent.click(await screen.findByText('新建人员'));
     fireEvent.change(within(dialog).getByLabelText('确认结果'), {target: {value: 'protected-confirmation'}});
     fireEvent.click(within(dialog).getByRole('button', {name: /提.*交/}));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    const refreshedHistory = (await screen.findByText('关联历史')).closest('section')!;
-    expect(await within(refreshedHistory).findByText('EXTNEW')).toBeVisible();
-    expect(within(refreshedHistory).getByRole('button', {name: '查看结果'})).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', {name: '关联历史'}));
+    const refreshedHistory = await screen.findByRole('dialog');
+    expect(await within(refreshedHistory).findByText('EXTNEW')).toBeInTheDocument();
+    expect(within(refreshedHistory).getByRole('button', {name: '查看结果'})).toBeInTheDocument();
+    fireEvent.click(within(refreshedHistory).getByRole('button', {name: /关\s*闭|Close/i}));
     expect(screen.queryByText('protected-confirmation')).not.toBeInTheDocument();
     expect(screen.queryByText('protected-identity')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', {name: '查看证件'})).toBeVisible();
+    fireEvent.click(screen.getByRole('button', {name: '合成人员'}));
+    expect(await within(screen.getByRole('dialog')).findByRole('button', {name: '查看证件'})).toBeInTheDocument();
     expect(screen.getByLabelText('搜索人员')).toHaveValue('合成');
     expect(get.mock.calls.some(call => String(call[0]).endsWith('/confirmation'))).toBe(false);
 });

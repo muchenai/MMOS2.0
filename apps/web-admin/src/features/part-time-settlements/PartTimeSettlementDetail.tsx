@@ -1,115 +1,113 @@
-import { ApprovalReadHistory } from "../finance-approvals/ApprovalReadHistory";
-import { attachmentLabel, processingStateLabel } from './presentation';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Button, Modal, Space, Table, Typography } from 'antd';
-import { ObjectDetailPage } from '@mmos/ui';
-import type { Capabilities } from '../projects/api';
-import { useResource, useMutation } from '../projects/useResource';
-import { ResourceState } from '../projects/ResourceState';
-import { ApprovalDetailSections } from '../finance-approvals/ApprovalDetailSections';
-import { ApprovalSourceContent } from '../finance-approvals/ApprovalSourceContent';
-import { financeApprovalApi } from '../finance-approvals/api';
-import { CashRecords } from '../operations/CashRecords';
-import { formatDateTime } from '../../shared/presentation/dateTime';
+import { Alert, Button, Descriptions, Space, Table, Tabs } from 'antd';
+import { DetailPageHeader } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
-import { settlementApi } from './api';
-import { canRefreshSettlements, canRevealIdentity } from './access';
-import { PartTimeSettlementPeople } from './PartTimeSettlementPeople';
-import { ProtectedValue } from './ProtectedValue';
-const paymentActions: Record<string, string> = {
-  created: '登记', allocated: '分配', changed: '更正', unlinked: '解除',
-  returned: '退款', corrected: '更正', history_review: '核对',
-};
+import { canOpenOriginal, canReadField } from '../../shared/finance/fieldAccess';
+import { financeReturnTo } from '../../shared/navigation/financeNavigation';
+import type { Capabilities } from '../projects/api';
+import { ResourceState } from '../projects/ResourceState';
+import { useMutation, useResource } from '../projects/useResource';
+import { canGroupFinanceApprovals, canViewFinanceApprovals } from '../finance-approvals/access';
+import { financeApprovalApi } from '../finance-approvals/api';
+import { ApprovalReadHistory } from '../finance-approvals/ApprovalReadHistory';
+import { SourceApplication } from '../finance-approvals/SourceApplication';
+import {
+  conclusionLabels, costStatusLabel, financeApprovalBase, financeApprovalSectionPath, financeApprovalSections,
+  projectMatchLabels, sourceDiagnostic,
+} from '../finance-approvals/presentation';
+import { canRefreshSettlements } from './access';
+import { settlementApi, type SettlementDetail } from './api';
+import { projectPaymentPath } from './paths';
+import { AttachmentDownload, SettlementCommission } from './SettlementCommission';
+import { attachmentLabel } from './presentation';
+import { paymentMoney } from './paymentAmounts';
+import { SettlementBankPayments } from './SettlementBankPayments';
+import './project-payment-detail.css';
 
-export function PartTimeSettlementDetail({ recordId, capabilities, navigate }: {
+interface DetailProps {
   recordId: number;
   capabilities: Capabilities;
-  navigate: (path: string) => void
-}) {
+  navigate: (path: string) => void;
+}
+
+export function PartTimeSettlementDetail(props: DetailProps) {
+  return <PaymentRecord key={props.recordId} {...props} />;
+}
+
+function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.detail(recordId, signal), [recordId]), { refreshOnPermissionsChanged: true });
-  const retryRequest = useRef<{ id: number; version: number; key: string } | null>(null);
-  const mutation = useMutation(state.deny);
-  const [cash, setCash] = useState(false);
+  const [tab, setTab] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('detail_tab') === 'approval' ? 'approval' : undefined);
+  const [occurrence, setOccurrence] = useState<string>();
   const [peopleQuery, setPeopleQuery] = useState({ search: '', status: undefined as string | undefined, offset: 0 });
+  const retryRequest = useRef<{ version: number; key: string } | null>(null);
+  const mutation = useMutation(state.deny);
   const row = state.data;
-  const canCash = row?.can_link_payment && capabilities.finance_access && capabilities.operations?.['annotation.view_cash_journal'] === true && (capabilities.operations?.['annotation.allocate_cash_entry'] === true || capabilities.operations?.['annotation.manage_cash_journal'] === true);
-  const download = (index: number) => void mutation.run(() => settlementApi.download(recordId, index), blob => {
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `approval-${recordId}-${index + 1}.bin`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-  return <ObjectDetailPage title='兼职结算' back={{ label: '返回', onClick: () => navigate('/finance/part-time-settlements') }}>
-    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation='vertical' size='large' style={{ width: '100%' }}>
-      <ApprovalDetailSections row={row} />
-      <section aria-label='来源读取'>
-        <Typography.Title level={4}>来源读取</Typography.Title>
-        <ApprovalReadHistory row={row} />{row.failure_reason && <Alert type='error' title={row.failure_reason} />}</section>
-      {row.cost_error_code && <Alert type='error' title={row.cost_error_code} />}
-      {mutation.error && <Alert type='error' title={mutation.error.message} />}
-      {canRefreshSettlements(capabilities) && row.can_retry && <Space>
-        <Button loading={mutation.pending} onClick={() => void mutation.run(() => {
-          if (retryRequest.current?.id !== row.id || retryRequest.current.version !== row.version) {
-            retryRequest.current = { id: row.id, version: row.version, key: createIdempotencyKey() };
-          }
-          return financeApprovalApi.retry(row.id, row.version, retryRequest.current.key);
-        }, state.reload)}>重读来源</Button>
-        {row.conclusion === 'APPROVED' && <Button loading={mutation.pending} onClick={() => void mutation.run(() => settlementApi.retry(row.id, row.version), state.reload)}>重试处理</Button>}
-      </Space>}
-      <section>
-        <Typography.Title level={4}>来源内容</Typography.Title>
-        <ApprovalSourceContent row={row} />
-      </section>
-      <section>
-        <Typography.Title level={4}>附件读取</Typography.Title>
-        <Table rowKey='occurrence_key' dataSource={row.processing} pagination={false} locale={{ emptyText: '暂无附件' }} scroll={{ x: 800 }} columns={[
-          { title: '附件', render: (_, item) => attachmentLabel(item.attachment_ordinal, item.attachment_name, item.occurrence_key) },
-          { title: '工作表', dataIndex: 'sheet_name' },
-          { title: '附件归档', dataIndex: 'archive_status', render: processingStateLabel },
-          { title: '归档错误', dataIndex: 'archive_error_code' },
-          { title: '解析状态', dataIndex: 'parse_status', render: processingStateLabel },
-          { title: '解析错误', dataIndex: 'parse_error_code' },
-          { title: '匹配状态', dataIndex: 'match_status', render: processingStateLabel },
-          { title: '匹配错误', dataIndex: 'match_error_code' },
-          { title: '明细合计', dataIndex: 'detail_total', render: value => value ?? '未知' },
-          { title: '异常位置', render: (_, item) => item.issues.map(issue => `${issue.row_number ?? '—'} ${issue.column ?? ''} ${issue.code}`).join('、') },
-        ]} />
-        <Table rowKey='occurrence_key' dataSource={row.attachments} pagination={false} locale={{ emptyText: '暂无附件' }} columns={[{ title: '附件名称', render: (_, item) => attachmentLabel(item.ordinal, item.name, item.occurrence_key) },
-        { title: '操作', render: (_, item) => item.status === 'CONTROLLED' ? <Button loading={mutation.pending} onClick={() => download(item.attachment_index)}>下载</Button> : '未归档' }]} />
-      </section>
-      <section>
-        <Typography.Title level={4}>人员明细</Typography.Title>
-        <PartTimeSettlementPeople recordId={recordId} capabilities={capabilities} navigate={navigate} savedQuery={peopleQuery} onQueryChange={setPeopleQuery} onChanged={state.reload} />
-      </section>
-      <section>
-        <Typography.Title level={4}>关联流水</Typography.Title>{canCash && <Button onClick={() => setCash(true)}>关联流水</Button>}<Table rowKey='id' dataSource={row.payments} pagination={false} locale={{ emptyText: '暂无流水' }} columns={[{ title: '日期', dataIndex: 'date' },
-        { title: '账户', dataIndex: 'account' },
-        { title: '摘要', dataIndex: 'summary' },
-        { title: '分配金额', dataIndex: 'amount' },
-        { title: '状态', render: (_, item) => item.effective ? '有效' : item.active ? '未计入' : '已解除' }]} />
-      </section>
-      <section>
-        <Typography.Title level={4}>流水历史</Typography.Title>
-        <Table rowKey='id' dataSource={row.payment_history} pagination={false} locale={{ emptyText: '暂无历史' }} columns={[{ title: '日期', dataIndex: 'date' },
-        { title: '账户', dataIndex: 'account' },
-        { title: '摘要', dataIndex: 'summary' },
-        { title: '分配金额', dataIndex: 'amount' },
-        { title: '操作人', dataIndex: 'actor' },
-        { title: '时间', dataIndex: 'created_at', render: formatDateTime },
-        { title: '动作', dataIndex: 'action', render: (value: string | null) => paymentActions[value ?? ''] ?? '—' }]} />
-      </section>
-      <section>
-        <Typography.Title level={4}>关联历史</Typography.Title>
-        <Table rowKey='id' dataSource={row.history} pagination={false} locale={{ emptyText: '暂无历史' }} columns={[{ title: '人员编号', dataIndex: 'subject_code' },
-        { title: '操作人', dataIndex: 'actor' },
-        { title: '时间', dataIndex: 'created_at', render: formatDateTime },
-        { title: '确认结果', render: (_, item) => item.confirmation_available && canRevealIdentity(capabilities) ? <ProtectedValue key={item.id} label='查看结果' load={async () => (await settlementApi.confirmation(item.id)).confirmation_result} /> : '—' }]} />
-      </section>
-      {cash && canCash && <Modal open title='关联流水' width={1200} footer={null} onCancel={() => setCash(false)} destroyOnHidden>
-        <CashRecords query={{ direction: 'expense', inclusion_state: 'POSTED', effective_only: true }} canManage approvalContext={{ id: row.id, label: row.serial_number ?? String(row.id) }} onChanged={state.reload} />
-      </Modal>}
-    </Space>}
-  </ObjectDetailPage>;
+  const approved = row?.field_access.conclusion?.read === 'full' && row?.conclusion === 'APPROVED';
+  const canViewLines = row?.field_access.attachments?.read === 'full';
+  const activeTab = tab === 'lines' && !canViewLines ? 'approval' : tab ?? (approved && canViewLines ? 'lines' : 'approval');
+  const retryAllowed = canRefreshSettlements(capabilities) && row?.can_retry;
+  const allowedLists = ['/finance/part-time-settlements'];
+  if (canViewFinanceApprovals(capabilities)) {
+    allowedLists.push(financeApprovalBase);
+    if (canGroupFinanceApprovals(capabilities)) allowedLists.push(...financeApprovalSections.map(item => financeApprovalSectionPath(item.type)));
+  }
+  return <section className="project-payment-detail">
+    <DetailPageHeader title="项目付款" back={{ label: '返回', onClick: () => navigate(financeReturnTo(projectPaymentPath, allowedLists)) }} />
+    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
+      <PaymentSummary row={row} />
+      <Tabs className="project-payment-tabs" activeKey={activeTab} onChange={setTab} destroyOnHidden items={[
+        ...(canViewLines ? [{ key: 'lines', label: '发佣明细', children: <SettlementCommission row={row} capabilities={capabilities}
+          navigate={navigate} savedQuery={peopleQuery} onQueryChange={setPeopleQuery} onChanged={state.reload} deny={state.deny}
+          occurrence={occurrence} onSelectOccurrence={next => { setOccurrence(next); setPeopleQuery(query => ({ ...query, offset: 0 })); }}
+          canRetry={Boolean(approved && retryAllowed)} /> }] : []),
+        { key: 'cash', label: '银行流水', children: <SettlementBankPayments row={row} capabilities={capabilities} onChanged={state.reload} /> },
+        { key: 'approval', label: '审批资料', children: <div className="payment-tab-sections">
+          <section aria-label="原申请内容"><h2>原申请内容</h2>
+            <SourceApplication application={row.application} />
+            <Descriptions size="small" colon={false} column={{xs: 1, md: 2}} items={[
+              { key: 'reason', label: '付款事由', children: row.reason || '—' },
+              { key: 'project_code', label: '项目编号', children: row.project_code || '—' },
+              { key: 'project_match', label: '项目匹配', children: projectMatchLabels[row.project_match ?? ''] || '待核对' },
+              { key: 'match_reason', label: '匹配说明', children: row.match_reason || '—' },
+              { key: 'cost_status', label: '项目成本', children: costStatusLabel(row.cost_status) },
+            ].filter(item => canReadField(row.field_access, item.key) && !(item.key === 'reason' && (!row.reason || row.reason === row.application.reason)))} />
+            {row.cost_error_code && <Alert type="error" title={row.cost_error_code} />}
+          </section>
+          {row.attachments.some(item => canOpenOriginal(item.field_access, 'attachments')) && <section aria-label="来源附件">
+            <h2>来源附件</h2><Table size="small" rowKey="occurrence_key" pagination={false} scroll={{x: 620}}
+              dataSource={row.attachments.filter(item => canOpenOriginal(item.field_access, 'attachments'))} columns={[
+                { title: '附件名称', render: (_, item) => attachmentLabel(item.ordinal, item.name, item.occurrence_key) },
+                { title: '来源字段', dataIndex: 'source_field_id' }, { title: '来源引用', dataIndex: 'source_reference' },
+                { title: '操作', render: (_, item) => <AttachmentDownload recordId={recordId} attachment={item} deny={state.deny} /> },
+              ]} />
+          </section>}
+          <section aria-label="来源读取">
+            <div className="payment-section-bar"><h2>来源读取</h2><Space wrap>
+              <Button onClick={state.reload}>刷新</Button>
+              {retryAllowed && <Button loading={mutation.pending} onClick={() => void mutation.run(() => {
+                if (retryRequest.current?.version !== row.version) retryRequest.current = { version: row.version, key: createIdempotencyKey() };
+                return financeApprovalApi.retry(recordId, row.version, retryRequest.current.key);
+              }, state.reload)}>重读来源</Button>}
+            </Space></div>
+            {row.failure_reason && <Alert type="error" title={sourceDiagnostic(row.failure_reason)} />}
+            {mutation.error && <Alert type="error" title={mutation.error.message} />}
+            <ApprovalReadHistory row={row} />
+          </section>
+        </div> },
+      ]} />
+    </>}
+  </section>;
+}
+
+function PaymentSummary({ row }: { row: SettlementDetail }) {
+  const read = (key: string, value: string | null | undefined) => canReadField(row.field_access, key) ? value || '—' : '无权限';
+  const items = [
+    ['项目名称', read('project_name', row.project_name)],
+    ['审批单号', read('serial_number', row.serial_number ?? row.application.serial_number)],
+    ['审批结论', read('conclusion', conclusionLabels[row.conclusion ?? ''])],
+    ['审批金额', paymentMoney(row, 'approved_amount')],
+    ['已付金额', paymentMoney(row, 'paid_amount')],
+    ['未付金额', paymentMoney(row, 'unpaid_amount')],
+  ];
+  return <dl className="payment-summary" aria-label="付款摘要">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }

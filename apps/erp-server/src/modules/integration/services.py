@@ -78,7 +78,11 @@ from .use_cases.finance_approval_reads import (
     recover_finance_approval_reads,
     retry_finance_approval_read,
 )
-from .use_cases.finance_approval_records import finance_approval_detail, finance_approval_records
+from .use_cases.finance_approval_records import (
+    finance_approval_connection,
+    finance_approval_detail,
+    finance_approval_records,
+)
 from .use_cases.finance_approval_source import (
     read_finance_approval_snapshot,
     read_finance_approval_source,
@@ -499,6 +503,7 @@ __all__ += ["apply_confirmed_directory_person"]
 
 __all__ += [
     "finance_approval_records",
+    "finance_approval_connection",
     "finance_approval_detail",
     "observe_finance_approval_event",
     "retry_finance_approval_read",

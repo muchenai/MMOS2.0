@@ -1,8 +1,11 @@
 """Persisted, scoped settlement views. No source calls or implicit processing."""
 
+import json
+
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import BooleanField, Func, Q, Value
 from django.shortcuts import get_object_or_404
+from ninja.errors import HttpError
 
 from modules.iam.services import part_time_settlement_actor, part_time_settlement_all_allowed
 from modules.integration import services as integration
@@ -15,6 +18,37 @@ from ..models import (
 )
 from .part_time_settlement_access import part_time_settlement_records, part_time_settlement_rows
 from .part_time_settlement_parser import SHEET
+
+
+def _search_source_text(search, readable):
+    predicate = Q(pk__in=[])
+    for key in ("project_name", "project_code", "source_instance_code", "source_approval_code"):
+        if readable(key):
+            predicate |= Q(**{key + "__icontains": search})
+    # Only canonical strings visible in application_out are searchable. Strict paths
+    # skip malformed legacy values and the q flag treats user input as literal text.
+    literal = json.dumps(search, ensure_ascii=False)
+    for path, keys in (
+        ("$", ("serial_number", "reason")),
+        ("$.payment_details[*]", ("project_name", "project_code", "reason")),
+    ):
+        conditions = [
+            f'(@.{key}.type() == "string" && @.{key} like_regex {literal} flag "iq")'
+            for key in keys
+            if readable(key)
+        ]
+        if conditions:
+            predicate |= Q(
+                Func(
+                    "application",
+                    Value(f"strict {path} ? ({' || '.join(conditions)})"),
+                    Value("{}"),
+                    Value(True),
+                    function="jsonb_path_exists",
+                    output_field=BooleanField(),
+                )
+            )
+    return predicate
 
 
 def part_time_settlements(
@@ -34,10 +68,10 @@ def part_time_settlements(
     # Field masking also controls search/filter side channels.
     from modules.iam.services import finance_field_access
 
+    finance = integration.part_time_settlement_is_finance(actor)
     fields = (
         finance_field_access(actor, "finance_approval")
-        if integration.part_time_settlement_is_finance(actor)
-        and not part_time_settlement_all_allowed(actor)
+        if finance and not part_time_settlement_all_allowed(actor)
         else None
     )
 
@@ -45,24 +79,27 @@ def part_time_settlements(
         return fields is None or fields[key]["read"] == "full"
 
     if search.strip():
-        predicate = Q(pk__in=[])
-        for key, path in (
-            ("project_name", "project_name"),
-            ("project_code", "project_code"),
-            ("serial_number", "application__serial_number"),
-            ("source_instance_code", "source_instance_code"),
-        ):
-            if readable(key):
-                predicate |= Q(**{path + "__icontains": search.strip()})
-        rows = rows.filter(predicate)
+        rows = rows.filter(_search_source_text(search.strip(), readable))
     for value, field in ((approval_status, "conclusion"), (read_status, "read_status")):
         if value:
             if field != "read_status" and not readable(field):
                 raise PermissionDenied
             rows = rows.filter(**{field: value})
-    # Payment status is derived from active posted allocations. Batch the complete
-    # scoped candidate set before filtering and counting, never page then filter.
-    projected = integration.part_time_source_projection(actor, list(rows.order_by("-pk")))
+    if attachment_status and not readable("attachments"):
+        raise PermissionDenied
+    if payment_status:
+        if not (readable("payment_status") and readable("conclusion")):
+            raise PermissionDenied
+        rows = rows.filter(conclusion="APPROVED")
+    # Derived status filters need all scoped candidates. Ordinary searches only
+    # need the current page's cash, cost and attachment projections.
+    page = slice(offset, offset + limit)
+    rows = rows.order_by("-pk")
+    total = None
+    if not (payment_status or attachment_status):
+        total = rows.count()
+        rows = rows[page]
+    projected = integration.part_time_source_projection(actor, list(rows))
     attachment_states = _attachment_states([item["id"] for item in projected])
     for item in projected:
         item["attachment_read_status"] = (
@@ -71,18 +108,18 @@ def part_time_settlements(
             else None
         )
     if attachment_status:
-        if not readable("attachments"):
-            raise PermissionDenied
         projected = [
             item for item in projected if item["attachment_read_status"] == attachment_status
         ]
     if payment_status:
-        if not readable("payment_status"):
-            raise PermissionDenied
         projected = [row for row in projected if row["payment_status"] == payment_status]
+    if total is None:
+        total = len(projected)
+        projected = projected[page]
     return {
-        "items": projected[offset : offset + limit],
-        "total": len(projected),
+        "items": projected,
+        "total": total,
+        "connection": integration.finance_approval_connection(actor) if finance else None,
         "offset": offset,
         "limit": limit,
     }
@@ -264,7 +301,14 @@ def part_time_settlement_detail(actor, record_id):
 
 
 def part_time_settlement_lines(
-    actor, *, record_id=None, search="", association_status=None, offset=0, limit=20
+    actor,
+    *,
+    record_id=None,
+    attachment_occurrence=None,
+    search="",
+    association_status=None,
+    offset=0,
+    limit=20,
 ):
     actor = part_time_settlement_actor(actor)
     _require_module_fields(actor)
@@ -284,6 +328,10 @@ def part_time_settlement_lines(
     if record_id is not None:
         get_object_or_404(part_time_settlement_records(actor), pk=record_id)
         rows = rows.filter(import_batch__attachment__record_id=record_id)
+    if attachment_occurrence is not None:
+        if record_id is None:
+            raise HttpError(422, "请选择审批记录")
+        rows = rows.filter(import_batch__attachment__occurrence_key=attachment_occurrence)
     if search.strip():
         rows = rows.filter(
             Q(name__icontains=search.strip()) | Q(subject__subject_code__icontains=search.strip())
@@ -291,7 +339,8 @@ def part_time_settlement_lines(
     if association_status:
         rows = rows.filter(match_status=association_status)
     total = rows.count()
-    selected = list(rows.order_by("-pk")[offset : offset + limit])
+    ordering = ("row_number", "pk") if record_id is not None else ("-pk",)
+    selected = list(rows.order_by(*ordering)[offset : offset + limit])
     records = {
         line.import_batch.attachment.record_id: line.import_batch.attachment.record
         for line in selected

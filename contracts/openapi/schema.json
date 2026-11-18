@@ -39599,6 +39599,16 @@
       },
       "PartTimeSettlementPage": {
         "properties": {
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinanceApprovalConnectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SettlementRecordOut"
@@ -86885,6 +86895,22 @@
                 }
               ],
               "title": "Record Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attachment_occurrence",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attachment Occurrence"
             }
           },
           {

@@ -22306,6 +22306,7 @@ export interface components {
         };
         /** PartTimeSettlementPage */
         PartTimeSettlementPage: {
+            connection?: components["schemas"]["FinanceApprovalConnectionOut"] | null;
             /** Items */
             items: components["schemas"]["SettlementRecordOut"][];
             /** Limit */
@@ -46167,6 +46168,7 @@ export interface operations {
         parameters: {
             query?: {
                 record_id?: number | null;
+                attachment_occurrence?: string | null;
                 search?: string;
                 association_status?: string | null;
                 offset?: number;
