@@ -12,7 +12,7 @@ export type PilotFilters = {
   applications: { stage: string; search: string };
   quotations: { stage: QuoteStage; search: string; page: number };
   outputs: { search: string; source: string; syncStatus: string; projectId?: number; page: number; dates?: [string, string] };
-  acceptances: { search: string; projectId?: number; status?: Schema["AcceptanceStatus"]; stage: "ALL" | "REVIEW" | "CHANGES" | "ACCEPTED"; page: number };
+  acceptances: { search: string; status?: Schema["AcceptanceStatus"]; stage: "ALL" | "REVIEW" | "CHANGES" | "ACCEPTED"; page: number };
   hrProbation: HrFilters;
   hrTransfer: HrFilters;
   hrResignation: HrFilters;
