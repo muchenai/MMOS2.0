@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EntityListPage, FilterPanel, clickableRow } from '@mmos/ui';
-import { Alert, Button, Empty, Input, Modal, Select, Space, Table, Tabs } from 'antd';
+import { EntityListPage } from '@mmos/ui';
+import { Alert, Button, Empty, Flex, Input, Select, Space, Table, Tabs } from 'antd';
 import { ApiError, type Capabilities } from '../projects/api';
 import { canOperate, hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { EnumTag } from '../../shared/presentation/EnumTag';
+import { SyncSteps } from './SyncSteps';
 import { SyncBatchDetail } from './SyncBatchDetail';
 import { MappingEditor } from './MappingEditor';
 import { syncApi } from './api';
@@ -15,21 +16,20 @@ import { ApprovalExecutionSettings } from '../hr/ApprovalExecutionSettings';
 import { useBoundedPolling } from '../../shared/useBoundedPolling';
 
 export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
-  const [area, setArea] = useState('directory');
-  const canConfigure = canOperate(capabilities, 'integration.configure_hr_approvals');
-  const canDirectory = hasBusinessAccess(capabilities, 'integration.view_sync');
-  const selected = canDirectory ? area : 'approval';
-  return <>
-    {canConfigure && <Tabs activeKey={selected} onChange={setArea} items={[...(canDirectory ? [{ key: 'directory', label: '通讯录同步' }] : []), { key: 'approval', label: '人事审批自动生效' }]} />}
-    {selected === 'approval' && canConfigure ? <ApprovalExecutionSettings capabilities={capabilities} /> : canDirectory ? <DirectorySyncCenter capabilities={capabilities} navigate={navigate} /> : <Alert type="info" title="当前账号无权访问同步配置。" />}
-  </>;
+  if (hasBusinessAccess(capabilities, 'integration.view_sync')) {
+    return <DirectorySyncCenter capabilities={capabilities} navigate={navigate} />;
+  }
+  if (canOperate(capabilities, 'integration.configure_hr_approvals')) {
+    return <EntityListPage title="人事审批自动生效"><ApprovalExecutionSettings capabilities={capabilities} /></EntityListPage>;
+  }
+  return <Alert type="info" title="无同步配置权限" />;
 }
 
 function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
   const configs = useResource(useCallback((signal: AbortSignal) => syncApi.configs(signal), []), { refreshOnPermissionsChanged: true });
   const [configId, setConfigId] = useState<number>();
   const [batchId, setBatchId] = useState<number>();
-  const [showApprovalMappings, setShowApprovalMappings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState('mapping');
   const [section, setSection] = useState('directory');
   const [offset, setOffset] = useState(0);
   const [q, setQ] = useState('');
@@ -39,26 +39,26 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
   const { deny: denyBatches } = batches;
   const { deny: denyDetail } = detail;
   const deny = useCallback((error: Error) => { denyConfigs(error); denyBatches(error); denyDetail(error); }, [denyConfigs, denyBatches, denyDetail]);
-  const accessLost = [configs.error, batches.error, detail.error].some(error => error instanceof ApiError && [401, 403, 404].includes(error.status));
+  const deniedError = [configs.error, batches.error, detail.error].find(error => error instanceof ApiError && [401, 403, 404].includes(error.status));
   const mutation = useMutation(deny);
-  const config = configs.data?.find(row => row.id === (configId ?? configs.data?.[0]?.id));
+  const config = configs.data?.find(row => row.id === (configId ?? (configs.data?.length === 1 ? configs.data[0].id : undefined)));
   const nonce = useRef<{ basis: string; key: string } | undefined>(undefined);
-  const currentBatch = detail.data?.id === batchId && (section !== 'accounts' || !detail.loading) ? detail.data : undefined;
+  const currentBatch = detail.data?.id === batchId ? detail.data : undefined;
   const status = currentBatch?.status;
-  const checkStatus = useBoundedPolling({ running: !!batchId && !accessLost && !!status && ['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(status), loading: detail.loading, error: detail.error, snapshot: currentBatch, queryKey: String(batchId ?? ''), reload: detail.reload, intervalMs: 2000 });
+  const checkStatus = useBoundedPolling({ running: !!batchId && !deniedError && !!status && ['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(status), loading: detail.loading, error: detail.error, snapshot: currentBatch, queryKey: String(batchId ?? ''), reload: detail.reload, intervalMs: 2000 });
   const reload = () => { configs.reload(); batches.reload(); checkStatus(); };
   const previous = useRef<{ id: number; status: string } | undefined>(undefined);
   const { reload: reloadConfigs } = configs;
   const { reload: reloadBatches } = batches;
   useEffect(() => {
-    if (!batchId || accessLost || (previous.current && previous.current.id !== batchId)) previous.current = undefined;
-    if (!batchId || !status || accessLost) return;
+    if (!batchId || deniedError || (previous.current && previous.current.id !== batchId)) previous.current = undefined;
+    if (!batchId || !status || deniedError) return;
     const old = previous.current;
     previous.current = { id: batchId, status };
     if (old?.id === batchId && ['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(old.status) && !['PENDING', 'READING', 'CONFIRMED', 'RUNNING'].includes(status)) {
       reloadConfigs(); reloadBatches();
     }
-  }, [batchId, status, accessLost, reloadConfigs, reloadBatches]);
+  }, [batchId, status, deniedError, reloadConfigs, reloadBatches]);
   const create = () => {
     if (!config) return;
     const basis = `${config.id}:${config.version}`;
@@ -66,21 +66,63 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
     void mutation.run(() => syncApi.preview({ config_id: config.id, config_version: config.version, idempotency_key: nonce.current!.key }), row => { nonce.current = undefined; setBatchId(row.id); reload(); });
   };
   const canPreview = canOperate(capabilities, 'integration.preview_sync') && config?.can_request_preview;
-  return <EntityListPage title="飞书同步中心" description="先预览差异，再确认业务导入；账号开通独立确认。" actions={section === 'directory' && canOperate(capabilities, 'integration.preview_sync') && <Button type="primary" disabled={!canPreview} loading={mutation.pending} onClick={create}>生成目录预览</Button>} filters={<FilterPanel><Select aria-label="飞书同步配置" value={config?.id} onChange={value => { setConfigId(value); setBatchId(undefined); setShowApprovalMappings(false); }} style={{ minWidth: 220 }} options={(configs.data ?? []).map(row => ({ value: row.id, label: `${row.company_name} · ${row.tenant_name || row.tenant_key}` }))} />{section !== 'mapping' && <Input.Search aria-label="搜索同步批次" placeholder="搜索人员、部门或外部编号" onSearch={value => { setQ(value); setOffset(0); }} />}</FilterPanel>}>
-    <Tabs activeKey={section} onChange={value => { setSection(value); setBatchId(undefined); setShowApprovalMappings(false); setOffset(0); }} items={[{ key: 'directory', label: '目录导入' }, { key: 'accounts', label: '账号开通' }, { key: 'mapping', label: '映射与配置' }]} />
+  const sources = configs.data ?? [];
+  const sourceName = (row: typeof sources[number]) => `${row.company_name} · ${row.tenant_name || row.tenant_key}`;
+  const source = sources.length === 1 ? <strong>{sourceName(sources[0])}</strong> :
+    <Select aria-label="同步来源" placeholder="选择来源" value={config?.id} disabled={mutation.pending}
+      onChange={value => { setConfigId(value); setBatchId(undefined); }} style={{ minWidth: 180, maxWidth: '100%' }}
+      options={sources.map(row => ({ value: row.id, label: sourceName(row) }))} />;
+  const detailConfig = sources.find(row => row.id === currentBatch?.config_id);
+  const canConfigure = canOperate(capabilities, 'integration.configure_hr_approvals');
+  const mapping = (approval: boolean) => config && <MappingEditor key={config.id} config={config} approval={approval}
+    enabled={canOperate(capabilities, 'integration.manage_mapping') && config.can_manage_mapping} onChanged={reload} onDenied={deny} />;
+  const settingsItems = [
+    { key: 'mapping', label: '目录映射', children: mapping(false) },
+    { key: 'approvalMapping', label: '审批映射', children: mapping(true) },
+    ...(canConfigure ? [{ key: 'approval', label: '人事审批自动生效', children: <ApprovalExecutionSettings capabilities={capabilities} /> }] : []),
+  ];
+
+  const activeSettings = settingsItems.some(row => row.key === settingsTab) ? settingsTab : 'mapping';
+
+  return <EntityListPage title="飞书同步中心" actions={<Space wrap>
+    {section !== 'records' && <Button disabled={mutation.pending} onClick={() => setSection('records')}>同步记录</Button>}
+    {section !== 'settings' && <Button aria-label="配置" disabled={mutation.pending} onClick={() => setSection('settings')}>配置</Button>}
+    {section !== 'directory' && <Button onClick={() => { setSection('directory'); if (batchId) checkStatus(); }}>返回流程</Button>}
+  </Space>}>
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {configs.error || !configs.data ? <ResourceState error={configs.error} reload={configs.reload} /> : !configs.data.length ? <Empty description="暂无同步配置" /> : <>
-      {!config?.read_enabled && <Alert type="info" title="飞书读取未开放" />}
-      {section === 'mapping' && config && <><Button onClick={() => setShowApprovalMappings(true)}>审批选项映射</Button><MappingEditor key={`directory:${config.id}`} config={config} enabled={canOperate(capabilities, 'integration.manage_mapping') && config.can_manage_mapping} onChanged={reload} onDenied={deny} /></>}
-      {section === 'accounts' && !canOperate(capabilities, 'iam.provision_directory_accounts') && <Alert type="info" title="当前账号没有独立账号开通权限。" />}
-      {section !== 'mapping' && (section !== 'accounts' || canOperate(capabilities, 'iam.provision_directory_accounts')) && (!batches.data ? <ResourceState error={batches.error} reload={batches.reload} /> : <><Table bordered rowKey="id" dataSource={section === 'accounts' ? batches.data.filter(row => row.status === 'SUCCEEDED' && row.schema_version === 2) : batches.data} pagination={false} scroll={{ x: 720 }} onRow={row => clickableRow(() => { setBatchId(row.id); if (row.config_id) setConfigId(row.config_id); })} columns={[
-        { title: '批次', dataIndex: 'id' }, { title: '创建时间', dataIndex: 'created_at', render: formatDateTime },
-        { title: '类型', dataIndex: 'mode', render: value => <EnumTag domain="directoryMode" value={value} /> },
-        { title: '状态', dataIndex: 'status', render: value => <EnumTag domain="directoryBatch" value={value} /> },
-        { title: '操作', render: (_, row) => <Button type="link" onClick={() => { setBatchId(row.id); if (row.config_id) setConfigId(row.config_id); }}>{section === 'accounts' ? '查看账号开通' : '查看批次'}</Button> },
-      ]} /><Space><Button disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 20))}>上一页批次</Button><span>第 {offset / 20 + 1} 页</span><Button disabled={batches.data.length < 20} onClick={() => setOffset(value => value + 20)}>下一页批次</Button></Space></>)}
-    </>}
-    {!accessLost && batchId && <SyncBatchDetail key={section === 'accounts' ? `${section}:${batchId}:${currentBatch?.version ?? 'loading'}` : `${section}:${batchId}`} section={section === 'accounts' ? 'accounts' : 'directory'} batch={currentBatch} error={detail.error} retry={checkStatus} refreshing={detail.loading} config={config} capabilities={capabilities} onClose={() => setBatchId(undefined)} onChanged={reload} onDenied={deny} navigate={navigate} />}
-    {!accessLost && config && showApprovalMappings && <Modal open title="岗位变动审批选项映射" width={860} footer={null} onCancel={() => setShowApprovalMappings(false)} destroyOnHidden><MappingEditor key={`approval:${config.id}`} approval config={config} enabled={canOperate(capabilities, 'integration.manage_mapping') && config.can_manage_mapping} onChanged={reload} onDenied={deny} /></Modal>}
+    {section === 'settings' && <Flex vertical gap="middle">
+      {activeSettings !== 'approval' && !deniedError && sources.length > 0 && <Space wrap>同步来源 {source}</Space>}
+      <Tabs activeKey={activeSettings} onChange={setSettingsTab} destroyOnHidden items={settingsItems.map(tab => ({
+        ...tab, children: tab.key === 'approval' ? tab.children : deniedError || !configs.data
+          ? <ResourceState error={deniedError ?? configs.error} reload={reload} />
+          : config ? tab.children : <Empty description={sources.length ? '请选择来源' : '暂无同步来源'} />,
+      }))} />
+    </Flex>}
+    {section !== 'settings' && (deniedError ? <ResourceState error={deniedError} reload={reload} /> :
+      section === 'records' ? <Flex vertical gap="middle">
+        <Input.Search aria-label="搜索同步批次" placeholder="搜索人员或部门" onSearch={value => { setQ(value); setOffset(0); }} style={{ maxWidth: 320 }} />
+        {!batches.data ? <ResourceState error={batches.error} reload={batches.reload} /> : <>
+          <Table rowKey="id" dataSource={batches.data} pagination={false} scroll={{ x: 650 }} columns={[
+            { title: '时间', dataIndex: 'created_at', render: formatDateTime },
+            { title: '来源', render: (_, row) => { const match = sources.find(s => s.id === row.config_id); return match ? sourceName(match) : row.tenant_key; } },
+            { title: '可见条目', render: (_, row) => row.schema_version === 2 ? Object.values(row.summary ?? {}).reduce((sum, count) => sum + count, 0) : '—' },
+            { title: '结果', dataIndex: 'status', render: value => <EnumTag domain="directoryBatch" value={value} /> },
+            { title: '操作', render: (_, row) => <Button type="link" onClick={() => {
+              setBatchId(row.id); setConfigId(row.config_id ?? undefined); setSection('directory'); if (batchId === row.id) checkStatus();
+            }}>{row.schema_version === 2 && ['PENDING', 'READING', 'PREVIEW', 'CONFIRMED', 'RUNNING'].includes(row.status) ? '继续处理' : '查看结果'}</Button> },
+          ]} />
+          {(offset > 0 || batches.data.length === 20) && <Space><Button disabled={!offset} onClick={() => setOffset(offset - 20)}>上一页</Button>
+            第 {offset / 20 + 1} 页<Button disabled={batches.data.length < 20} onClick={() => setOffset(offset + 20)}>下一页</Button></Space>}
+        </>}
+      </Flex> : batchId ? <SyncBatchDetail key={batchId} batch={currentBatch} error={detail.error} retry={checkStatus}
+        refreshing={detail.loading || configs.loading} config={detailConfig} capabilities={capabilities}
+        onClose={() => setBatchId(undefined)} onChanged={reload} onDenied={deny} navigate={navigate} /> :
+        <Flex vertical gap="large"><SyncSteps current={0} />
+          {!configs.data ? <ResourceState error={configs.error} reload={configs.reload} /> : sources.length === 0 ? <Empty description="暂无同步来源" /> :
+            <Space wrap>同步来源 {source}
+              {canOperate(capabilities, 'integration.preview_sync') && <Button type="primary" disabled={!canPreview || !config?.read_enabled} loading={mutation.pending} onClick={create}>生成预览</Button>}
+            </Space>}
+          {config && !config.read_enabled && <Alert type="info" title="飞书读取未开放" />}
+        </Flex>)}
   </EntityListPage>;
 }
