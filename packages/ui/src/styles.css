@@ -140,6 +140,13 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  position: sticky;
+  top: var(--mmos-header-height, 64px);
+  z-index: 8;
+  padding: 10px 16px 12px;
+  margin: -8px -16px 8px;
+  background: var(--mmos-bg);
+  border-bottom: 1px solid var(--mmos-divider);
 }
 .erp-page-header h1.ant-typography {
   margin: 0 0 8px;
@@ -182,6 +189,25 @@ body {
   border-radius: var(--mmos-radius-card);
   min-width: 0;
 }
+.erp-workspace > .erp-filter-panel {
+  position: sticky;
+  top: calc(var(--mmos-header-height, 64px) + 62px);
+  z-index: 7;
+  background: var(--mmos-atmosphere-filter);
+  box-shadow: 0 1px 0 var(--mmos-divider);
+}
+.erp-workspace > .ant-tabs > .ant-tabs-nav {
+  position: sticky;
+  top: calc(var(--mmos-header-height, 64px) + 52px);
+  z-index: 7;
+  background: var(--mmos-surface);
+}
+.erp-workspace > .erp-table-region .ant-table-thead > tr > th {
+  top: calc(var(--mmos-header-height, 64px) + 56px);
+}
+.erp-workspace:has(> .erp-filter-panel) > .erp-table-region .ant-table-thead > tr > th {
+  top: calc(var(--mmos-header-height, 64px) + 116px);
+}
 .erp-table-region {
   overflow-x: auto;
   box-shadow: var(--mmos-atmosphere-surfaceShadow);
@@ -196,6 +222,12 @@ body {
 }
 .erp-table-region .erp-table-region { border: 0; padding: 0; box-shadow: none; background: transparent; }
 .erp-table-region .ant-table-cell { vertical-align: top; }
+.erp-table-region .ant-table-thead > tr > th {
+  position: sticky;
+  top: calc(var(--mmos-header-height, 64px) + 64px);
+  z-index: 3;
+  background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
+}
 .erp-page-header > * { min-width: 0; }
 .erp-page-header > .ant-space { flex-wrap: wrap; }
 .erp-page-header .ant-space { max-width: 100%; flex-wrap: wrap; }
@@ -272,7 +304,21 @@ body {
 .ant-table-tbody > tr.mmos-clickable-row:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: -2px; }
 
 /* Shared detail navigation; list headings keep their existing hierarchy. */
-.erp-detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 24px; min-width: 0; width: 100%; }
+.erp-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 24px;
+  min-width: 0;
+  width: 100%;
+  position: sticky;
+  top: var(--mmos-header-height, 64px);
+  z-index: 8;
+  padding: 10px 16px;
+  margin: -8px -16px 8px;
+  background: var(--mmos-surface);
+  border-bottom: 1px solid var(--mmos-divider);
+}
 .erp-detail-header-main { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
 .erp-detail-header .erp-detail-back.ant-btn { flex: 0 0 36px; width: 36px; height: 36px; padding: 0; border-radius: 4px; color: var(--mmos-text); }
 .erp-detail-header-identity { min-width: 0; flex: 1; }
