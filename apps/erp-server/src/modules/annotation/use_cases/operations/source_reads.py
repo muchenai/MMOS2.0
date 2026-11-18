@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from datetime import timedelta
+from functools import cached_property
 from zoneinfo import ZoneInfo
 
 from django.db.models import F, Q, Window
@@ -67,9 +68,6 @@ class ReportSourceReads:
             cutoff = min(week + timedelta(days=6), self.business_date)
             fact_dates |= Q(work_date__range=(week, cutoff))
             job_dates |= Q(date_from__lte=cutoff, date_to__gte=week)
-        from ..output_effective_quantity import OutputAcceptanceScope
-
-        self.output_acceptance_scope = OutputAcceptanceScope(ids)
         self.facts, self.jobs = defaultdict(list), defaultdict(list)
         for fact in (
             ProjectOutputFact.objects.filter(
@@ -127,6 +125,12 @@ class ReportSourceReads:
         }
         self.calendar_company_id = sole_calendar_company_id()
         self.calendars, self.position_costs = {}, {}
+
+    @cached_property
+    def output_acceptance_scope(self):
+        from ..output_effective_quantity import OutputAcceptanceScope
+
+        return OutputAcceptanceScope(self.facts.keys())
 
     def facts_for(self, project_id, start, cutoff):
         return [fact for fact in self.facts[project_id] if start <= fact.work_date <= cutoff]

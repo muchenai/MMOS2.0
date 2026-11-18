@@ -455,7 +455,8 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
         attendance_hours=8,
         settlement_hours=8,
         output_quantity=1000,
-        effective_quantity=999,
+        normalized_fields={"有效产出量": "999"},
+        effective_quantity=1000,
         trial_cost=50,
         raw_fields={"质检通过量": "1000", "外部人员类型": "外包"},
         missing_columns=["优秀绩效", "返修量"],
@@ -479,6 +480,16 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
             day=start + timedelta(days=offset),
             is_working_day=offset < 5,
         )
+    from modules.annotation.use_cases.operations.dashboard import summary
+    from modules.annotation.use_cases.operations.unsubmitted import operating_week_preview
+
+    preview = operating_week_preview(actor, project.pk, start)
+    assert preview["automatic_quantity"] == preview["output_value"] == "999"
+    assert preview["calculation_detail"]["rows"][0]["quantity"] == "999"
+    assert (
+        summary(actor, selected_date=start, project_ids=str(project.pk))["totals"]["value"]["value"]
+        == "999"
+    )
     report = OperatingWeeklyReport.objects.create(
         project=project,
         week_start=start,
@@ -501,7 +512,7 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     assert result["output_value"] == "1000"
     assert result["total_cost"] == "430"
     assert result["profit"] == "570"
-    assert result["automatic_quantity"] == "1000"
+    assert result["automatic_quantity"] == "999"
     assert result["cost_complete"] is True
     assert sum(Decimal(row["cost"]) for row in result["daily"]) == 430
     assert len(result["source_snapshot"]["facts"]) == 1
@@ -520,10 +531,58 @@ def test_true_external_sources_compute_without_reusing_summary_or_old_source(dat
     )
     accepted_result = calculate_report(report)
     assert accepted_result["automatic_quantity"] == "999"
-    assert accepted_result["input_fingerprint"] != result["input_fingerprint"]
+    assert accepted_result["input_fingerprint"] == result["input_fingerprint"]
     batch.status = "VOIDED"
     batch.save(update_fields=["status"])
-    assert calculate_report(report)["automatic_quantity"] == "1000"
+    assert calculate_report(report)["automatic_quantity"] == "999"
+    report.checked_quantity = ""
+    automatic = calculate_report(report)
+    assert automatic["output_value"] == "999"
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from modules.annotation.use_cases.operations.recalculation import operating_report_computation
+    from modules.annotation.use_cases.operations.report_queries import report_result
+
+    report.result = automatic
+    report.calculation_status = "SUCCEEDED"
+    report.calculation_version = report.desired_version
+    report.save()
+    detail = report_result(actor, report)
+    assert detail["output_value"] == detail["calculation_detail"]["rows"][0]["quantity"] == "999"
+    assert (
+        summary(actor, selected_date=start, project_ids=str(project.pk))["totals"]["value"]["value"]
+        == "999"
+    )
+
+    del report.result["source_snapshot"]["piecework_quantity_source"]
+    report.result.update(automatic_quantity="1000", output_value="1000")
+    report.save(update_fields=["result"])
+    assert operating_report_computation(report)["calculation_status"] == "PENDING"
+    assert (
+        summary(actor, selected_date=start, project_ids=str(project.pk))["totals"]["value"]["value"]
+        is None
+    )
+    audit = StringIO()
+    call_command("preview_piecework_values", stdout=audit)
+    assert ",自动,1000,999,1000,999,-1," in audit.getvalue()
+    report.refresh_from_db()
+    assert report.result["output_value"] == "1000"
+    fact = ProjectOutputFact.objects.get(source_record_key="1", project=project)
+    for fields, missing, expected in [
+        ({"有效产出量": "0"}, [], "0"),
+        ({"有效产出量": None}, [], None),
+        ({}, [], None),
+        ({"有效产出量": "999"}, ["有效产出量"], None),
+    ]:
+        fact.normalized_fields = fields
+        fact.missing_columns = missing
+        fact.save(update_fields=["normalized_fields", "missing_columns"])
+        computed = calculate_report(report, include_calculation_rows=True)
+        assert computed["output_value"] == computed["automatic_quantity"] == expected
+        assert computed["calculation_detail"]["rows"][0]["quantity"] == expected
+        assert computed["value_complete"] == (expected is not None)
     report.checked_quantity = "0"
     zero_value = calculate_report(report)
     assert "zero:value" not in zero_value["issues"]

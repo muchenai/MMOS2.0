@@ -12,7 +12,7 @@ from django.db.models.functions import Cast, Least
 from django.utils import timezone
 
 from ...models import OperatingReportCalculationSnapshot, OperatingWeeklyReport, Project
-from .numeric_policy import BASELINE
+from .numeric_policy import BASELINE, needs_piecework_review
 
 logger = logging.getLogger(__name__)
 
@@ -255,8 +255,10 @@ def recover_operating_calculations():
 
 def operating_report_computation(report):
     data = {**report.result}
-    effective_stale = bool(report.result) and "business_effective_quantities" not in (
-        report.result.get("source_snapshot") or {}
+    effective_stale = (
+        needs_piecework_review(data)
+        or bool(report.result)
+        and "business_effective_quantities" not in (report.result.get("source_snapshot") or {})
     )
     identity_stale = False
     if (

@@ -130,14 +130,17 @@ def test_final_acceptance_covers_only_output_through_confirmed_date(sync_fixture
     assert Decimal(fact_result(fact, {})["effective_quantity"]) == Decimal("200")
 
 
-def test_operating_and_project_metrics_use_same_business_quantity(sync_fixture):
+@pytest.mark.parametrize("source, expected", [("60", Decimal("60")), ("0", Decimal(0)), ("", None)])
+def test_operating_reads_source_quantity_even_when_project_metrics_use_acceptance(
+    sync_fixture, source, expected
+):
     from modules.annotation.use_cases.operations.sources import _fact_number
     from modules.annotation.use_cases.output_effective_quantity import apply_effective_quantities
     from modules.annotation.use_cases.project_metric_numbers import number
 
     f = sync_fixture
-    f.sync([f.row(产出量="200", 有效产出量="60")])
+    f.sync([f.row(产出量="200", 有效产出量=source)])
     fact = models.ProjectOutputFact.objects.get()
     apply_effective_quantities([fact])
-    assert _fact_number(fact, "effective_quantity") == Decimal("200")
+    assert _fact_number(fact, "effective_quantity") == expected
     assert number(fact, "effective_quantity") == (Decimal("200"), "")
