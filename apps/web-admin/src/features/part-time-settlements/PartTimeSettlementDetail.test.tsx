@@ -47,6 +47,7 @@ it.each([false, true])('opens dedicated detail with prior source history and no 
     expect(screen.queryByText('读取成功')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '审批资料' }));
     expect(await screen.findByText('已归集')).toBeVisible();
+    expect(screen.getByRole('columnheader', {name: '任务编号'}).closest('.ant-table-sticky-holder')).toBeInTheDocument();
     expect(screen.getByText('读取成功')).toBeVisible();
     expect(screen.getByText('读取失败')).toBeVisible();
     expect(screen.getByText('财务重试')).toBeVisible();
@@ -205,6 +206,8 @@ it.each([false, true])('uses source eligibility for the cash control and localiz
     fireEvent.click(screen.getByRole('tab', {name: '银行流水'}));
     expect(screen.queryByText('登记')).not.toBeInTheDocument();
     const toggle = await screen.findByRole('button', {name: '流水历史'});
+    const bankTable = within(screen.getByRole('region', {name: '关联流水'}));
+    expect(bankTable.getByRole('columnheader', {name: '日期'}).closest('.ant-table-sticky-holder')).toBeInTheDocument();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByText('登记')).toBeInTheDocument();

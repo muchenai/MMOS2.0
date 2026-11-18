@@ -64,6 +64,7 @@
 }
 
 .project-payment-tabs .ant-tabs-body > .ant-tabs-content {
+  --mmos-sticky-table-top: 0px;
   overflow: auto;
   overscroll-behavior: contain;
 }

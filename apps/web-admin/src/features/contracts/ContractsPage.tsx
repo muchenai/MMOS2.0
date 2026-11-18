@@ -93,7 +93,7 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     {exporting.error && <Alert type="error" title={exporting.error.message} />}
     {selectedForExport.length > 30 && <Alert type="warning" title="每次可导出最多 30 份合同。" />}
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> :
-      <AntTable<LocalOnboardingContractRow> rowKey="onboarding_id" loading={state.loading} dataSource={rows ?? []}
+      <AntTable<LocalOnboardingContractRow> sticky scroll={{ x: 820 }} rowKey="onboarding_id" loading={state.loading} dataSource={rows ?? []}
         rowSelection={canExport ? {
           selectedRowKeys: selectedForExport,
           onChange: keys => setExportSelection(keys.map(Number)),
@@ -242,7 +242,7 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
     </Space></FilterPanel>
   }>
     {!canView ? <PageState state="empty" description="当前账号可管理合同同步，无合同台账查看权限。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> :
-      <Table<Schema['ContractRow']> rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1100 }}
+      <Table<Schema['ContractRow']> sticky rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1100 }}
         pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }}
         columns={[
           { title: '合同编号', dataIndex: 'number' },

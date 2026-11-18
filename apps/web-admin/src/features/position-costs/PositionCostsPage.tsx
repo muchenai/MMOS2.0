@@ -18,6 +18,12 @@ import { PositionCostImpactPreview } from './PositionCostImpactPreview';
 import { ImportHistory } from './ImportHistory';
 import './position-costs.css';
 
+const costListLayers = [
+  ':scope > .erp-page-header',
+  ':scope > .ant-tabs',
+  ':scope > .erp-filter-panel',
+];
+
 export default function PositionCostsPage({ capabilities }: { capabilities: Capabilities }) {
   if (!financeAllowed(capabilities)) return <PageState state="forbidden" />;
   const fields = capabilities.finance_fields?.position_cost;
@@ -35,7 +41,7 @@ function CurrentSummary() {
   const state = useResource(useCallback((signal: AbortSignal) => positionCostApi.summary({ offset, limit: 20 }, signal), [offset]), { refreshOnPermissionsChanged: true });
   return <div className="position-costs"><EntityListPage title="岗位成本">
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema['PositionCostSummaryRow']>
-      rowKey="summaryKey" dataSource={state.data.items.map((item, index) => ({ ...item, summaryKey: `${offset}-${index}` }))} loading={state.loading} scroll={{ x: 600 }}
+      sticky rowKey="summaryKey" dataSource={state.data.items.map((item, index) => ({ ...item, summaryKey: `${offset}-${index}` }))} loading={state.loading} scroll={{ x: 600 }}
       pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }}
       columns={[
         { title: '岗位名称', dataIndex: 'position_name', render: name => <span className="cost-position-name">{name}</span> },
@@ -127,7 +133,7 @@ function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_c
       if (retryActive.current) setRetrying(undefined);
     }
   }
-  return <div className="position-costs"><EntityListPage title="岗位成本" actions={<>
+  return <div className="position-costs"><EntityListPage title="岗位成本" stickyLayers={costListLayers} actions={<>
     {(caps.create_position_costs || caps.change_position_costs) && <Button type="primary" onClick={() => setDialog('batch')}>批量维护</Button>}
     {caps.import_position_costs && <Button onClick={() => setDialog('import')}>导入历史数据</Button>}<Button onClick={saved}>刷新</Button>
   </>} filters={<>
@@ -135,7 +141,7 @@ function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_c
 
     {tab !== 'changes' && <FilterPanel><Space wrap>{canFilterMonth && <><label htmlFor="cost-month">适用月份</label><DatePicker id="cost-month" picker="month" allowClear={false} value={month ? dayjs(`${month}-01`) : null} onChange={value => { state.reload(); if (value) setMonth(value.format('YYYY-MM')); setOffset(0); }} /></>}{canFilterSearch && <Input aria-label="搜索岗位" placeholder="搜索岗位" allowClear value={search} onChange={event => { state.reload(); setSearch(event.target.value); setPosition(undefined); setOffset(0); }} />}</Space></FilterPanel>}
   </>}>
-    {tab === 'changes' ? (!changed.data ? <ResourceState error={changed.error} reload={changed.reload} /> : <Table<Schema['PositionCostChangeRow']> rowKey="change_id" dataSource={changed.data.items} loading={changed.loading} scroll={{ x: 900 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: changed.data.total, showSizeChanger: false, onChange: page => { pollCount.current = 0; setOffset((page - 1) * 20); } }} expandable={{ expandedRowRender: row => <PositionCostImpactPreview preview={{ field_access: row.field_access, digest: '', commands: row.commands, groups: [{ field_access: row.field_access, position_id: row.position_id, before_version: row.before_version, before: row.before, after: row.after, intervals: row.intervals, error: null }] }} /> }} columns={[
+    {tab === 'changes' ? (!changed.data ? <ResourceState error={changed.error} reload={changed.reload} /> : <Table<Schema['PositionCostChangeRow']> sticky rowKey="change_id" dataSource={changed.data.items} loading={changed.loading} scroll={{ x: 900 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: changed.data.total, showSizeChanger: false, onChange: page => { pollCount.current = 0; setOffset((page - 1) * 20); } }} expandable={{ expandedRowRender: row => <PositionCostImpactPreview preview={{ field_access: row.field_access, digest: '', commands: row.commands, groups: [{ field_access: row.field_access, position_id: row.position_id, before_version: row.before_version, before: row.before, after: row.after, intervals: row.intervals, error: null }] }} /> }} columns={[
       { title: '岗位', render: (_, row) => row.after[0]?.position_name ?? row.before[0]?.position_name ?? `岗位 ${row.position_id}` },
       { title: '时间', dataIndex: 'created_at', render: value => dayjs(value).format('YYYY-MM-DD HH:mm') }, { title: '操作人', render: (_, row) => `用户 ${row.actor_id}` },
       { title: '调整月份', render: (_, row) => row.commands.map(command => `${command.month} ${operationLabel(command.operation)}`).join('；') },
@@ -151,7 +157,7 @@ function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_c
           {retryError?.changeId === row.change_id && <Alert type="error" title={retryError.message} />}
         </>,
       },
-    ]} />) : (!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema['PositionCostRow']> rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 760 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20), showTotal: total => `共 ${total} 条` }} columns={[
+    ]} />) : (!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema['PositionCostRow']> sticky rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 760 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20), showTotal: total => `共 ${total} 条` }} columns={[
       { title: '岗位名称', dataIndex: 'position_name', width: 240, render: name => <span className="cost-position-name">{name}</span> },
       { title: '生效月份', dataIndex: 'effective_month', render: (value, row) => <>{value} {row.is_carried && <Tag>沿用</Tag>}</> },
       { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '待补齐'}</span> },

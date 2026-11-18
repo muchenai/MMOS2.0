@@ -1,7 +1,14 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button, Space, Tabs, Typography, type TabsProps } from "antd";
 
 import { DetailPageHeader } from "./DetailPageHeader";
+import { useStickyStack } from "../layout/useStickyStack";
+
+const listLayers = [
+  ":scope > .erp-page-header",
+  ":scope > .erp-filter-panel, :scope > .hr-approval-filters, :scope > .commercial-toolbar",
+  ":scope > .erp-table-region > .erp-filter-panel",
+];
 
 interface PageProps {
   title: string;
@@ -61,10 +68,13 @@ export function EntityListPage({
   filters,
   summary,
   variant,
+  stickyLayers = listLayers,
   children,
-}: PageProps & { filters?: ReactNode; summary?: ReactNode; variant?: "commercial" }) {
+}: PageProps & { filters?: ReactNode; summary?: ReactNode; variant?: "commercial"; stickyLayers?: readonly string[] }) {
+  const root = useRef<HTMLElement>(null);
+  useStickyStack(root, stickyLayers);
   return (
-    <section className={`erp-workspace${variant === "commercial" ? " commercial-page commercial-entity-list" : ""}`}>
+    <section ref={root} className={`erp-workspace${variant === "commercial" ? " commercial-page commercial-entity-list" : ""}`}>
       <PageHeader title={title} description={description} actions={actions} />
       {summary}
       {filters}

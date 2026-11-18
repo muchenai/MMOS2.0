@@ -73,7 +73,7 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
   });
   const piecework = ['计件', 'PIECEWORK'].includes(detail?.pricing_method ?? '');
   const timeBased = ['包时', '包天', '包月', 'HOURLY', 'DAILY', 'MONTHLY'].includes(detail?.pricing_method ?? '');
-  const table = (columns: TableColumnsType<CalculationRow>, rows = detail?.rows, width = 1050) => rows?.length ? <Table<CalculationRow> rowKey="source_id" size="small" dataSource={rows} columns={columns} scroll={{ x: width }} pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }} /> : <p className="weekly-note">{detail ? '当前授权范围内暂无明细行。' : '此版本暂无逐行计算明细，请刷新后核对来源。'}</p>;
+  const table = (columns: TableColumnsType<CalculationRow>, rows = detail?.rows, width = 1050) => rows?.length ? <Table<CalculationRow> sticky rowKey="source_id" size="small" dataSource={rows} columns={columns} scroll={{ x: width }} pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }} /> : <p className="weekly-note">{detail ? '当前授权范围内暂无明细行。' : '此版本暂无逐行计算明细，请刷新后核对来源。'}</p>;
   const externalRows = detail?.rows.filter(isExternalRow) ?? [];
   const otherRows = detail?.rows.filter(row => !isExternalRow(row)) ?? [];
   const zeroRevenue = detail?.trial_only || detail?.cost_only;
@@ -114,7 +114,7 @@ export function WeeklyStaffing({ report }: { report: CalculatedReport & Pick<Wee
   return <section className="weekly-report-section"><h3>内部岗位与出勤</h3>
     {hasPositions && <>
 
-      <Table rowKey={row => row.position_name ?? '__unmatched__'} size="small" dataSource={positions} pagination={false} scroll={{ x: 730 }} columns={[
+      <Table sticky rowKey={row => row.position_name ?? '__unmatched__'} size="small" dataSource={positions} pagination={false} scroll={{ x: 730 }} columns={[
         { title: '岗位', dataIndex: 'position_name', width: 250, render: value => value ?? '未关联岗位' },
         { title: '已关联人数', dataIndex: 'person_count', align: 'right', width: 110 },
         { title: '出勤工时', dataIndex: 'attendance_hours', align: 'right', width: 110, render: value => formatWeeklyNumber(value, 'quantity') },

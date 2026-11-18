@@ -290,7 +290,7 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
     </Space>}>
     {state.error && <Alert type="error" title="无法读取补录记录"
       action={<Button onClick={state.reload}>重试</Button>} />}
-    <Table<typeof candidates[number]> rowKey="id" bordered dataSource={rows} columns={[...candidateColumns, {
+    <Table<typeof candidates[number]> sticky rowKey="id" bordered dataSource={rows} columns={[...candidateColumns, {
       title: "培训进度", dataIndex: "trainingStatus", width: 135,
     }, {
       title: "补录状态",

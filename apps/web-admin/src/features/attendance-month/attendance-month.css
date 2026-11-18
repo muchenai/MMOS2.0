@@ -205,6 +205,9 @@
   width: 100%;
   min-width: 0;
 }
+.attendance-month-tabs { margin-bottom: 16px; }
+.attendance-month-tabs-desktop > .ant-tabs > .ant-tabs-nav,
+.attendance-change-tabs > .ant-tabs-nav { margin-bottom: 0; }
 .attendance-month-tabs-mobile {
   display: none;
 }
@@ -217,6 +220,6 @@
     flex-direction: column;
     gap: 6px;
     width: 100%;
-    margin-block: 12px;
   }
+  .attendance-month-tabs { margin-block: 12px; }
 }

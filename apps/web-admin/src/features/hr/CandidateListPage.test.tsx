@@ -32,6 +32,10 @@ it("paginates local candidates and previews same-name supplement results", async
   render(<CandidateListPage />);
   expect(screen.getByRole("heading", { name: "候选人库" })).toBeInTheDocument();
   expect(screen.getByTitle("4")).toBeInTheDocument();
+  const header = screen.getByRole("columnheader", { name: "培训进度" });
+  expect(header.closest(".ant-table-sticky-holder")).toBeInTheDocument();
+  const firstRow = screen.getAllByRole("row").find(row => row.hasAttribute("data-row-key"));
+  expect(firstRow && header.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
   await waitFor(() => expect(screen.getByRole("button", { name: "补录候选人" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "补录候选人" }));
@@ -42,6 +46,7 @@ it("paginates local candidates and previews same-name supplement results", async
   fireEvent.change(dialog.getByPlaceholderText("请输入完整姓名"), { target: { value: "林小满" } });
   fireEvent.click(dialog.getByRole("button", { name: /^查\s*询$/ }));
   expect(await dialog.findByText("招聘编号缺失")).toBeInTheDocument();
+  expect(dialog.getAllByRole("columnheader")[0].closest(".ant-table-sticky-holder")).toBeNull();
   expect(dialog.getByText("兼职分流")).toBeInTheDocument();
   expect(dialog.getByText("岗位待核对")).toBeInTheDocument();
   expect(dialog.getAllByText("林小满")).toHaveLength(4);

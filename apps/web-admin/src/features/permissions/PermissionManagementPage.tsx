@@ -1,6 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Collapse, Input, Tag, Modal, Space, Table, Tabs } from "antd";
-import { EntityListPage } from "@mmos/ui";
+import { EntityListPage, useStickyStack } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
 import { type Schema } from "../projects/api";
@@ -17,6 +17,12 @@ import { RoleWorkspace } from "./RoleWorkspace";
 import { permissionIsReadOnly } from "./permissionAvailability";
 import { OperationDiagnosis } from "./OperationDiagnosis";
 import { authorizationChangeRows } from "./authorizationChangeRows";
+
+const permissionLayers = [
+  ":scope > .erp-page-header",
+  ":scope > .erp-table-region > .ant-tabs > .ant-tabs-nav",
+];
+const personQueryLayers = [":scope > .permission-person-filter", ":scope > .permission-operation-filter"];
 
 export function OperationTable({ rows, data, compact = false }: { rows: Operation[]; data: State; compact?: boolean }) {
   const source = (items: Schema["AuthorizationSource"][]) => items.length ? items.map((item, index) => <div key={index}>
@@ -57,15 +63,17 @@ export function OperationTable({ rows, data, compact = false }: { rows: Operatio
 }
 
 function PersonQuery({ data, legacy }: { data: State; legacy: boolean }) {
+  const query = useRef<HTMLDivElement>(null);
+  useStickyStack(query, personQueryLayers);
   const [personId, setPersonId] = useState<number>();
   const loader = useCallback((signal: AbortSignal) => personId ? permissionApi.explain(personId, signal) : Promise.resolve(null), [personId]);
   const state = useResource(loader);
   const [filter, setFilter] = useState("");
   const person = state.data?.person_id === personId ? state.data : null;
   const names = new Map(data.catalog.map(item => [item.code, item.name]));
-  return <div className="permission-person-query">
-    <div className="permission-picker"><PersonSelect compact label="查询人员" value={personId} known={data.people}
-      onChange={value => { setPersonId(value as number); setFilter(""); }} /></div>
+  return <div ref={query} className="permission-person-query">
+    <div className="permission-person-filter"><div className="permission-picker"><PersonSelect compact label="查询人员" value={personId} known={data.people}
+      onChange={value => { setPersonId(value as number); setFilter(""); }} /></div></div>
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
     {personId && !person && !state.error && <ResourceState reload={state.reload} />}
     {person && <>
@@ -73,7 +81,7 @@ function PersonQuery({ data, legacy }: { data: State; legacy: boolean }) {
       {person.status !== "ready" && <EnumTag domain="permissionPerson" value={person.status} />}
       {!person.login_ready && <Alert type="warning" showIcon title="未完成登录关联" />}
       {person.is_superuser && <Alert type="info" showIcon title="超级管理员不受普通禁止规则限制" />}
-      <Input className="permission-picker" aria-label="筛选操作" placeholder="按操作名称筛选" allowClear value={filter} onChange={e => setFilter(e.target.value)} />
+      <div className="permission-operation-filter"><Input className="permission-picker" aria-label="筛选操作" placeholder="按操作名称筛选" allowClear value={filter} onChange={e => setFilter(e.target.value)} /></div>
       <OperationTable key={person.person_id} compact rows={person.operations.filter(row =>
         (names.get(row.permission_code) ?? row.permission_code).includes(filter.trim()))} data={data} />
     </>}
@@ -94,7 +102,7 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => { const definition = data?.catalog.find((item) => item.code === code); return definition && !permissionIsReadOnly(definition); }) : row.permission_codes });
-  return <EntityListPage title="权限管理">
+  return <EntityListPage title="权限管理" stickyLayers={permissionLayers}>
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
       { key: "roles", label: "角色管理", children: <RoleWorkspace data={data} canManage={canManage} onCreate={() => setEditor(create("role"))} onEditRole={editRole} onToggle={row => setEditor({ ...roleDraft(row), is_active: !row.is_active })} onEditBinding={setEditor} onDeleteBinding={setDeletion} onEvent={setEvent} onHistory={() => setActiveTab("events")} /> },

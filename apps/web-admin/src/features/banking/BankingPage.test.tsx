@@ -14,6 +14,22 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith('/banks') ? { items: [{ id: 1, name: '测试银行', is_active: true, version: 1 }], count: 1 } : path.endsWith('/bank-balances') ? { items: [{ ...account, current_balance: null, readiness: 'OPENING_UNCONFIRMED' }, { ...account, id: 2, name: '零余额户', opening_amount: '0.00', current_balance: '0.00', readiness: 'READY' }], total_balance: null, account_mode_active: false, version: 1, can_activate: true, field_access: access } : path.endsWith('/bank-accounts') ? { items: [account, { ...account, id: 2, name: '零余额户' }], count: 2, account_mode_active: false, field_access: access } : { items: [], count: 0 })); post.mockResolvedValue(ok(account)); });
 const openPage = () => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankingPage capabilities={caps} /></ConfigProvider></AppProviders>);
 
+it('pins the current bank tab and its table and keeps the batch dialog on its own scroll surface', async () => {
+  openPage();
+  const tabs = screen.getByRole('tablist');
+  expect((await screen.findByRole('columnheader', { name: '银行名称' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  expect(tabs).toHaveAttribute('data-sticky-layer');
+  fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
+  expect((await screen.findByRole('columnheader', { name: '账户名称' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByLabelText('搜索账户').closest('.banking-toolbar')).toHaveAttribute('data-sticky-layer'));
+  fireEvent.click(screen.getByRole('tab', { name: '导入批次' }));
+  expect((await screen.findByRole('columnheader', { name: '批次' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '导入流水' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.closest('[data-sticky-stack]')).toBeNull();
+  expect(dialog.querySelector('.ant-modal-body')).toHaveStyle({ overflowY: 'auto' });
+});
+
 it('shows unknown and authorized zero separately and hides an unavailable total', async () => {
   openPage();
   fireEvent.click(await screen.findByRole('tab', { name: '银行账户' }));

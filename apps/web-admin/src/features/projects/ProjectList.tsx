@@ -180,7 +180,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
           { tone: "inapplicable", label: "不适用" },
         ]} />
       </div>}
-      <Table<Project>
+      <Table<Project> sticky
         onRow={(row) => clickableRow(() => navigate(`/projects/${row.project_id}`))}
         size="small"
         className="project-master-table"

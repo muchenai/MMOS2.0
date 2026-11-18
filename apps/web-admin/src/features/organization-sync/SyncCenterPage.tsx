@@ -15,6 +15,13 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ApprovalExecutionSettings } from '../hr/ApprovalExecutionSettings';
 import { useBoundedPolling } from '../../shared/useBoundedPolling';
 
+const syncLayers = [
+  ':scope > .erp-page-header',
+  ':scope > .erp-table-region > .sync-settings > .sync-settings-source',
+  ':scope > .erp-table-region > .sync-settings > .ant-tabs > .ant-tabs-nav',
+  ':scope > .erp-table-region > .sync-records > .sync-records-filter',
+];
+
 export function SyncCenterPage({ capabilities, navigate }: { capabilities: Capabilities; navigate: (path: string) => void }) {
   if (hasBusinessAccess(capabilities, 'integration.view_sync')) {
     return <DirectorySyncCenter capabilities={capabilities} navigate={navigate} />;
@@ -84,14 +91,14 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
 
   const activeSettings = settingsItems.some(row => row.key === settingsTab) ? settingsTab : 'mapping';
 
-  return <EntityListPage title="飞书同步中心" actions={<Space wrap>
+  return <EntityListPage title="飞书同步中心" stickyLayers={syncLayers} actions={<Space wrap>
     {section !== 'records' && <Button disabled={mutation.pending} onClick={() => setSection('records')}>同步记录</Button>}
     {section !== 'settings' && <Button aria-label="配置" disabled={mutation.pending} onClick={() => setSection('settings')}>配置</Button>}
     {section !== 'directory' && <Button onClick={() => { setSection('directory'); if (batchId) checkStatus(); }}>返回流程</Button>}
   </Space>}>
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
-    {section === 'settings' && <Flex vertical gap="middle">
-      {activeSettings !== 'approval' && !deniedError && sources.length > 0 && <Space wrap>同步来源 {source}</Space>}
+    {section === 'settings' && <Flex className="sync-settings" vertical gap="middle">
+      {activeSettings !== 'approval' && !deniedError && sources.length > 0 && <Space wrap className="sync-settings-source">同步来源 {source}</Space>}
       <Tabs activeKey={activeSettings} onChange={setSettingsTab} destroyOnHidden items={settingsItems.map(tab => ({
         ...tab, children: tab.key === 'approval' ? tab.children : deniedError || !configs.data
           ? <ResourceState error={deniedError ?? configs.error} reload={reload} />
@@ -99,10 +106,10 @@ function DirectorySyncCenter({ capabilities, navigate }: { capabilities: Capabil
       }))} />
     </Flex>}
     {section !== 'settings' && (deniedError ? <ResourceState error={deniedError} reload={reload} /> :
-      section === 'records' ? <Flex vertical gap="middle">
-        <Input.Search aria-label="搜索同步批次" placeholder="搜索人员或部门" onSearch={value => { setQ(value); setOffset(0); }} style={{ maxWidth: 320 }} />
+      section === 'records' ? <Flex className="sync-records" vertical gap="middle">
+        <div className="sync-records-filter"><Input.Search aria-label="搜索同步批次" placeholder="搜索人员或部门" onSearch={value => { setQ(value); setOffset(0); }} style={{ maxWidth: 320 }} /></div>
         {!batches.data ? <ResourceState error={batches.error} reload={batches.reload} /> : <>
-          <Table rowKey="id" dataSource={batches.data} pagination={false} scroll={{ x: 650 }} columns={[
+          <Table sticky rowKey="id" dataSource={batches.data} pagination={false} scroll={{ x: 650 }} columns={[
             { title: '时间', dataIndex: 'created_at', render: formatDateTime },
             { title: '来源', render: (_, row) => { const match = sources.find(s => s.id === row.config_id); return match ? sourceName(match) : row.tenant_key; } },
             { title: '可见条目', render: (_, row) => row.schema_version === 2 ? Object.values(row.summary ?? {}).reduce((sum, count) => sum + count, 0) : '—' },

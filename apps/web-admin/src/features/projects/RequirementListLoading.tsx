@@ -10,6 +10,7 @@ export function RequirementTableLoading({ readOnly = false }: { readOnly?: boole
   return (
     <div role="status" aria-label="正在加载需求列表" aria-busy="true" style={{ minHeight: 360 }}>
       <Table
+        sticky
         rowKey="id"
         scroll={{ x: 600 }}
         pagination={false}
@@ -26,7 +27,7 @@ export function RequirementTableLoading({ readOnly = false }: { readOnly?: boole
 
 export function RequirementsListLoading({ readOnly = true, fixedStatus }: { readOnly?: boolean; fixedStatus?: RequirementQuery["status"] }) {
   return (
-    <CommercialWorkbench title="需求列表" description="查看可申请需求、承接申请进度与下架记录。" stats={[]}
+    <CommercialWorkbench pinStatusTabs title="需求列表" description="查看可申请需求、承接申请进度与下架记录。" stats={[]}
       actions={!readOnly && <Button type="primary" disabled>创建需求</Button>}
       toolbar={<>
         <Select disabled aria-label="客户" placeholder="全部客户" style={{ width: 240, maxWidth: "100%" }} />

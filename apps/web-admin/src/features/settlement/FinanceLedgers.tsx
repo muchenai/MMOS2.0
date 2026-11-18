@@ -4,9 +4,9 @@ const ReceivableTable = financeTable("receivable");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { financeAllowed } from "../../shared/finance/fieldAccess";
 import { ProjectRead } from "../../shared/finance/projectFinancialContext";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input, Pagination, Space, Tag, Tabs } from "antd";
-import { clickableRow, EntityListPage, FilterPanel } from "@mmos/ui";
+import { clickableRow, EntityListPage, FilterPanel, useStickyStack } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Invoice, type Receipt, type Receivable } from "./api";
@@ -17,6 +17,15 @@ import { ProjectSelect } from "./ProjectSelect";
 import { InvoiceMatters } from "./InvoiceMatters";
 import { billingRequestIdFromLocation } from "./billingLocation";
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import "./financeLedgers.css";
+
+const invoiceTabLayers = [":scope > .ant-tabs > .ant-tabs-nav"];
+const historicalInvoiceLayers = [":scope > .erp-table-region > .erp-filter-panel"];
+const receiptLayers = [
+  ":scope > .erp-table-region > .ant-tabs > .ant-tabs-nav",
+  ':scope > .erp-table-region > .ant-tabs [role="tabpanel"][aria-hidden="false"] > .receipt-ledger-filters',
+];
+
 type ScopeProps = { projectId?: number; capabilities?: Capabilities; onChanged?: () => void; onDenied?: (error: Error) => void; navigate?: (path: string) => void };
 function useDenied(error: Error | undefined, onDenied?: (error: Error) => void) {
   useEffect(() => { if (error instanceof ApiError && [401, 403, 404].includes(error.status)) onDenied?.(error); }, [error, onDenied]);
@@ -44,7 +53,7 @@ function useFilters(fixedProjectId: number | undefined, prefix: string, projectK
   const setPage = (value: number) => { changePage(value); updateFinanceQuery({ [`${prefix}_page`]: value === 1 ? undefined : value }); };
   const setSearch = (value: string) => { changeSearch(value); changePage(1); updateFinanceQuery({ [`${prefix}_search`]: value, [`${prefix}_page`]: undefined }); };
   const setProjectId = (value: number | undefined) => { changeProject(value); changePage(1); updateFinanceQuery({ [`${prefix}_project_id`]: value, [`${prefix}_page`]: undefined }); };
-  return { page, setPage, search, projectId, projectSearch, controls: <Space wrap style={{ marginBottom: 16 }}><Input.Search aria-label="搜索台账" placeholder="搜索台账" allowClear={prefix === "invoice"} defaultValue={search} onSearch={setSearch} />{fixedProjectId === undefined && (projectKeyword ? <Space.Compact><Input aria-label="项目名称或编号" placeholder="项目名称或编号" value={projectDraft} onChange={event => setProjectDraft(event.target.value)} onPressEnter={submitProject} /><Button onClick={submitProject}>搜索</Button></Space.Compact> : <ProjectSelect value={projectId} onChange={setProjectId} />)}</Space> };
+  return { page, setPage, search, projectId, projectSearch, controls: <><Input.Search aria-label="搜索台账" placeholder="搜索台账" allowClear={prefix === "invoice"} defaultValue={search} onSearch={setSearch} />{fixedProjectId === undefined && (projectKeyword ? <Space.Compact><Input aria-label="项目名称或编号" placeholder="项目名称或编号" value={projectDraft} onChange={event => setProjectDraft(event.target.value)} onPressEnter={submitProject} /><Button onClick={submitProject}>搜索</Button></Space.Compact> : <ProjectSelect value={projectId} onChange={setProjectId} />)}</> };
 }
 function openLedger(kind: "invoices" | "receipts", id: number, projectId: number | undefined, navigate?: (path: string) => void) {
   const query = new URLSearchParams(window.location.search);
@@ -57,6 +66,8 @@ function openLedger(kind: "invoices" | "receipts", id: number, projectId: number
 const status = (value: string) => <Tag>{value === "POSTED" ? "已登记" : value === "ISSUED" ? "已开票" : value === "REVERSED" ? "已冲销" : value}</Tag>;
 export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded?: boolean }) {
   const { navigate, embedded } = props;
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, embedded ? undefined : invoiceTabLayers);
   const selectedTab = () => new URLSearchParams(window.location.search).get("invoice_tab") === "invoices" ? "invoices" : "matters";
   const [activeKey, setActiveKey] = useState(selectedTab);
   useEffect(() => {
@@ -73,12 +84,12 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
     if (navigate) navigate(path); else window.location.assign(path);
   }, [navigate, embedded]);
   if (props.embedded) return <InvoiceRecords {...props} />;
-  return <Tabs activeKey={activeKey} onChange={key => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); }} destroyOnHidden items={[
+  return <div ref={root}><Tabs activeKey={activeKey} onChange={key => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); }} destroyOnHidden items={[
     { key: "matters", label: "开票事项", children: <InvoiceMatters projectId={props.projectId} navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} onDenied={props.onDenied} /> },
-    { key: "invoices", label: "历史开票", children: <EntityListPage title="历史开票" variant="commercial"><InvoiceRecords {...props} /></EntityListPage> },
-  ]} />;
+    { key: "invoices", label: "历史开票", children: <EntityListPage title="历史开票" variant="commercial" stickyLayers={historicalInvoiceLayers}><InvoiceRecords {...props} sticky /></EntityListPage> },
+  ]} /></div>;
 }
-function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate }: ScopeProps & { canManage: boolean }) {
+function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate, sticky }: ScopeProps & { canManage: boolean; sticky?: boolean }) {
   const filter = useFilters(projectId, "invoice", true);
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     try {
@@ -95,7 +106,7 @@ function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate
   const changed = () => { state.reload(); onChanged?.(); };
   const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
   const content = <><FilterPanel>{filter.controls}</FilterPanel>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><InvoiceTable<Invoice> onRow={row => clickableRow(() => openLedger("invoices", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 960 }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><InvoiceTable<Invoice> sticky={sticky} onRow={row => clickableRow(() => openLedger("invoices", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 960 }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（CNY）", dataIndex: "amount" }, { title: "状态", dataIndex: "status", render: status },
       { title: "操作", fixed: "right", width: 180, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("invoices", row.id, projectId, navigate)}>查看详情</Button>{financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed={financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse)} id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },
     ]} />
@@ -105,19 +116,19 @@ function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate
 }
 export function ReceiptLedger({ capabilities, canRecord, canAllocate = false, canViewReceipts, canViewReceivables, navigate }: { capabilities?: Capabilities; canRecord: boolean; canAllocate?: boolean; canViewReceipts: boolean; canViewReceivables: boolean; navigate?: (path: string) => void }) {
   const [active, setActive] = useState(() => new URLSearchParams(window.location.search).get("receipt_tab") === "receivables" ? "receivables" : "receipts");
-  const tabs = [...(canViewReceipts ? [{ key: "receipts", label: "收款记录", children: <ReceiptList navigate={navigate} capabilities={capabilities} canRecord={canRecord} canAllocate={canAllocate} /> }] : []), ...(canViewReceivables ? [{ key: "receivables", label: "应收与逾期", children: <ReceivableList capabilities={capabilities} /> }] : [])];
+  const tabs = [...(canViewReceipts ? [{ key: "receipts", label: "收款记录", children: <ReceiptList sticky navigate={navigate} capabilities={capabilities} canRecord={canRecord} canAllocate={canAllocate} /> }] : []), ...(canViewReceivables ? [{ key: "receivables", label: "应收与逾期", children: <ReceivableList sticky capabilities={capabilities} /> }] : [])];
   const selected = tabs.some((tab) => tab.key === active) ? active : tabs[0]?.key;
-  return <EntityListPage title="收款台账"><Tabs activeKey={selected} onChange={key => { setActive(key); updateFinanceQuery({ receipt_tab: key }); }} destroyOnHidden items={tabs.map((tab) => ({ ...tab, children: tab.key === selected ? tab.children : null }))} /></EntityListPage>;
+  return <EntityListPage title="收款台账" stickyLayers={receiptLayers}><Tabs activeKey={selected} onChange={key => { setActive(key); updateFinanceQuery({ receipt_tab: key }); }} destroyOnHidden items={tabs.map((tab) => ({ ...tab, children: tab.key === selected ? tab.children : null }))} /></EntityListPage>;
 }
-export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navigate }: ScopeProps & { canRecord: boolean; canAllocate?: boolean }) {
+export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navigate, sticky }: ScopeProps & { canRecord: boolean; canAllocate?: boolean; sticky?: boolean }) {
   const filter = useFilters(projectId, "receipt", true);
   const state = useResource(useCallback((signal: AbortSignal) => (projectId ? settlementApi.projectReceipts(projectId, { search: filter.search, offset: (filter.page - 1) * 20, limit: 20 }, signal) : settlementApi.receipts({ search: filter.search, project_search: filter.projectSearch.term, offset: (filter.page - 1) * 20, limit: 20 }, signal)), [filter.search, filter.projectSearch, filter.page, projectId]));
   useDenied(state.error, onDenied);
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
-  return <ProjectRead.Provider value={Boolean(projectId)}>{filter.controls}<Space>{canRecord && financeAllowed(capabilities) && capabilities?.operations?.["annotation.create_cash_entry"] === true && state.data && <Button onClick={() => { if (navigate) navigate("/workbench/cash"); else window.location.assign("/workbench/cash"); }}>前往日记账登记收入</Button>}</Space>
+  return <ProjectRead.Provider value={Boolean(projectId)}><Space wrap className="receipt-ledger-filters">{filter.controls}{canRecord && financeAllowed(capabilities) && capabilities?.operations?.["annotation.create_cash_entry"] === true && state.data && <Button onClick={() => { if (navigate) navigate("/workbench/cash"); else window.location.assign("/workbench/cash"); }}>前往日记账登记收入</Button>}</Space>
 
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><ReceiptTable<Receipt> onRow={row => clickableRow(() => openLedger("receipts", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1050 }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><ReceiptTable<Receipt> sticky={sticky} onRow={row => clickableRow(() => openLedger("receipts", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1050 }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "流水号", dataIndex: "reference" }, { title: "来源", dataIndex: "source_kind", width: 112, render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value === "INTERNAL_TRANSFER" ? "历史内部转预收" : "银行到账"}</span> }, { title: "收款日期", dataIndex: "received_on" }, { title: "本项目金额（CNY）", dataIndex: "amount" }, { title: "历史未分配（CNY）", dataIndex: "unallocated_amount" }, { title: "状态", dataIndex: "status", render: status },
       { title: "关联日记账", dataIndex: "cash_entry_id", render: (value: number | null) => value ? `#${value}` : "历史独立记录" },
       { title: "操作", fixed: "right", width: 120, render: (_, row) => <Button type="link" onClick={() => openLedger("receipts", row.id, projectId, navigate)}>查看详情</Button> },
@@ -125,13 +136,13 @@ export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navi
       <Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}
   </ProjectRead.Provider>;
 }
-export function ReceivableList({ projectId, capabilities, onDenied }: ScopeProps = {}) {
+export function ReceivableList({ projectId, capabilities, onDenied, sticky }: ScopeProps & { sticky?: boolean } = {}) {
   const filter = useFilters(projectId, "receivable", true);
   const state = useResource(useCallback((signal: AbortSignal) => (projectId ? settlementApi.projectReceivables(projectId, { search: filter.search, offset: (filter.page - 1) * 20, limit: 20 }, signal) : settlementApi.receivables({ search: filter.search, project_search: filter.projectSearch.term, offset: (filter.page - 1) * 20, limit: 20 }, signal)), [filter.search, filter.projectSearch, filter.page, projectId]));
   useDenied(state.error, onDenied);
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
-  return <ProjectRead.Provider value={Boolean(projectId)}>{filter.controls}{!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><ReceivableTable<Receivable> rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1100 }} columns={[
+  return <ProjectRead.Provider value={Boolean(projectId)}><Space wrap className="receipt-ledger-filters">{filter.controls}</Space>{!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><ReceivableTable<Receivable> sticky={sticky} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1100 }} columns={[
     { title: "项目", dataIndex: "project_name" }, { title: "发票", dataIndex: "invoice_no" }, { title: "批次", dataIndex: "batch_title" }, { title: "到期日", dataIndex: "due_date" }, { title: "应收（CNY）", dataIndex: "amount" }, { title: "已核销（CNY）", dataIndex: "received_amount" }, { title: "待收（CNY）", dataIndex: "outstanding_amount" }, { title: "逾期（CNY）", dataIndex: "overdue_amount", render: (value, row) => <Tag color={row.is_overdue ? "red" : "default"}>{value}</Tag> },
   ]} /><Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}</ProjectRead.Provider>;
 }

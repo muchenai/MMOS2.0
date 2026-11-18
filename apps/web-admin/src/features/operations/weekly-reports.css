@@ -1,5 +1,6 @@
 .weekly-report-detail, .weekly-report-list { min-width: 0; }
-.weekly-report-detail { display: grid; gap: 16px; }
+.weekly-report-detail { display: flex; flex-direction: column; gap: 16px; }
+.weekly-report-detail > .erp-detail-header { margin: 0; }
 .weekly-report-toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .weekly-report-toolbar h2 { margin: 0; font-size: 22px; font-weight: 600; }
 .weekly-report-toolbar > .ant-space { flex-wrap: wrap; min-width: 0; max-width: 100%; }
@@ -25,8 +26,8 @@
 .weekly-report-detail .ant-descriptions-item-content { white-space: pre-wrap; overflow-wrap: anywhere; }
 .weekly-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .weekly-supplement .ant-alert, .weekly-supplement .ant-descriptions { margin-bottom: 16px; }
-.weekly-report-list .ant-table-wrapper { max-width: 100%; overflow: hidden; margin-top: 16px; }
-.weekly-report-section .ant-table-wrapper { min-width: 0; max-width: 100%; overflow: hidden; }
+.weekly-report-list .ant-table-wrapper { max-width: 100%; margin-top: 16px; }
+.weekly-report-section .ant-table-wrapper { min-width: 0; max-width: 100%; }
 .weekly-report-comment { margin-top: 20px; }
 @media (max-width: 600px) {
   .weekly-report-section { padding: 16px; }
@@ -49,8 +50,7 @@
 }
 
 /* Report list presentation is scoped to the workbench; detail and forms keep their layout. */
-.weekly-report-groups { display: grid; gap: 20px; min-width: 0; }
-.weekly-report-group { min-width: 0; }
+.weekly-report-groups { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .weekly-list-controls { display: flex; align-items: center; min-width: 0; }
 .weekly-list-controls .ant-segmented { background: transparent; border: 1px solid #e3e9f2; padding: 3px; max-width: 100%; }
 .weekly-list-controls .ant-segmented-item-selected { background: #edf3ff; box-shadow: none; color: #2855c7; }
@@ -86,8 +86,9 @@
 
 /* Submitted weekly report: summary first, evidence and cumulative finance on demand. */
 .weekly-report-workspace { gap: 16px; color: var(--mmos-text); }
-.weekly-report-header { padding: 20px 24px 0; background: var(--mmos-surface); border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius-control); min-width: 0; }
-.weekly-report-header > .erp-detail-header { margin-bottom: 16px; }
+.weekly-report-header, .weekly-report-summary { background: var(--mmos-surface); border: 1px solid var(--mmos-border); min-width: 0; }
+.weekly-report-header { padding: 20px 24px 16px; border-bottom: 0; border-radius: var(--mmos-radius-control) var(--mmos-radius-control) 0 0; }
+.weekly-report-summary { padding-inline: 24px; margin-top: -16px; border-top: 0; border-radius: 0 0 var(--mmos-radius-control) var(--mmos-radius-control); }
 .weekly-report-meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; color: var(--mmos-muted); font-size: 13px; overflow-wrap: anywhere; }
 .weekly-report-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 0 16px; font-size: 12px; color: var(--mmos-muted); }
 .weekly-report-status > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -129,7 +130,8 @@
   .weekly-report-aside { border-left: 0; border-top: 1px solid var(--mmos-divider); }
 }
 @media (max-width: 600px) {
-  .weekly-report-header { padding: 16px 16px 0; }
+  .weekly-report-header { padding: 16px; }
+  .weekly-report-summary { padding-inline: 16px; }
   .weekly-report-meta { gap: 6px 16px; }
   .weekly-report-status { gap: 10px 14px; }
   .weekly-report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 0; padding: 16px 0; }

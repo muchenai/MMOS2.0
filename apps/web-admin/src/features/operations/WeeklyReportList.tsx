@@ -1,5 +1,6 @@
 import { amountAllowed } from './amountVisibility';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useStickyStack } from '@mmos/ui';
 import { Button, Checkbox, Dropdown, Input, Segmented, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -40,21 +41,32 @@ function savedState(scope: string, key = RETURN_KEY): { offset: number; search: 
 
 type ListProps = { navigate: (path: string) => void; projectId?: number; pmId?: number; start?: string; end?: string; onCountChanged?: (count: number | undefined) => void };
 type Mode = 'ALL' | 'CONFIRMED' | 'UNSUBMITTED' | 'FAILED';
+const statusLayers = [':scope > .weekly-list-controls'];
+const queryLayers = [':scope > .weekly-report-toolbar'];
+
+function ReportListSection({ label, children }: { label: string; children: ReactNode }) {
+  const root = useRef<HTMLElement>(null);
+  useStickyStack(root, queryLayers);
+  return <section ref={root} className="weekly-report-list" aria-label={label}>{children}</section>;
+}
+
 export default function WeeklyReportList(props: ListProps) {
   const scope = JSON.stringify([props.projectId, props.pmId, props.start, props.end]);
   return <ReportLists key={scope} {...props} scope={scope} />;
 }
 
 function ReportLists(props: ListProps & { scope: string }) {
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, statusLayers);
   const [submittedCount, setSubmittedCount] = useState<number>();
   const [previewCount, setPreviewCount] = useState<number>();
   const [mode, setMode] = useState<Mode>(() => { const value = new URLSearchParams(window.location.search).get('reportStatus'); return value === 'CONFIRMED' || value === 'UNSUBMITTED' || value === 'FAILED' ? value : 'ALL'; });
   const count = mode === 'ALL' ? submittedCount === undefined || previewCount === undefined ? undefined : submittedCount + previewCount : mode === 'UNSUBMITTED' ? previewCount : submittedCount;
   const { onCountChanged } = props;
   useEffect(() => { onCountChanged?.(count); }, [onCountChanged, count]);
-  return <div className="weekly-report-groups"><div className="weekly-list-controls"><Segmented<Mode> aria-label="周报状态" value={mode} onChange={setMode} options={[{ value: 'ALL', label: '全部' }, { value: 'CONFIRMED', label: '已提交' }, { value: 'UNSUBMITTED', label: '未提交' }, { value: 'FAILED', label: '数据或计算异常' }]} /></div>
-    {mode !== 'UNSUBMITTED' && <div className="weekly-report-group"><ReportList key={mode} {...props} mode={mode} onCountChanged={setSubmittedCount} /></div>}
-    {(mode === 'ALL' || mode === 'UNSUBMITTED') && <div className="weekly-report-group"><UnsubmittedList {...props} mode={mode} onCountChanged={setPreviewCount} /></div>}
+  return <div ref={root} className="weekly-report-groups"><div className="weekly-list-controls"><Segmented<Mode> aria-label="周报状态" value={mode} onChange={setMode} options={[{ value: 'ALL', label: '全部' }, { value: 'CONFIRMED', label: '已提交' }, { value: 'UNSUBMITTED', label: '未提交' }, { value: 'FAILED', label: '数据或计算异常' }]} /></div>
+    {mode !== 'UNSUBMITTED' && <ReportList key={mode} {...props} mode={mode} onCountChanged={setSubmittedCount} />}
+    {(mode === 'ALL' || mode === 'UNSUBMITTED') && <UnsubmittedList {...props} mode={mode} onCountChanged={setPreviewCount} />}
   </div>;
 }
 
@@ -112,12 +124,12 @@ function ReportList({ navigate, projectId, pmId, start, end, scope, mode, onCoun
       { title: 'PMO批注', key: 'pmo_comment', dataIndex: 'pmo_comment', width: 180, ellipsis: true, render: value => value ?? '—' },
       { title: '操作', key: 'actions', fixed: 'right', width: 150, render: (_, row) => <Space size={12}><Button type="link" onClick={() => open(row)}>详情</Button>{row.can_edit && <Button type="link" onClick={() => setEditing(row)}>周补充</Button>}</Space> },
     ];
-  return <section className="weekly-report-list" aria-label="详细周报">
+  return <ReportListSection label="详细周报">
     <div className="weekly-report-toolbar"><Space wrap><div className="weekly-list-title"><h3>已提交周报</h3><span>共 {state.data?.total ?? '—'} 份周报</span></div><Input aria-label="搜索周报项目" placeholder="项目、经理、业务周或#编号" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Space><Dropdown trigger={['click']} popupRender={() => <div className="weekly-column-picker"><p>项目、业务周和操作始终显示</p><Checkbox.Group options={optionalColumns.map(([value, label]) => ({ value, label }))} value={selectedColumns} onChange={changeColumns} /></div>}><Button>显示列</Button></Dropdown><Button onClick={state.reload}>刷新周报</Button></Space></div>
     {state.data && <WeeklyRefreshWarning error={state.error} />}
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<WeeklyReport> rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1600 }} size="small" pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20), showTotal: total => `共 ${total} 份` }} columns={columns.filter(column => ['project', 'week', 'actions'].includes(String(column.key)) || selectedColumns.includes(String(column.key)))} />}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<WeeklyReport> sticky rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1600 }} size="small" pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20), showTotal: total => `共 ${total} 份` }} columns={columns.filter(column => ['project', 'week', 'actions'].includes(String(column.key)) || selectedColumns.includes(String(column.key)))} />}
     {editing && <WeeklySupplementDrawer key={editing.id} projectId={editing.project_id} report={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); state.reload(); }} />}
-  </section>;
+  </ReportListSection>;
 }
 
 function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, onCountChanged }: ListProps & { scope: string; mode: Mode }) {
@@ -137,11 +149,11 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
     } catch { /* Optional navigation context never grants access. */ }
     navigate(`/workbench/projects/${row.project_id}/weeks/${row.week_start}`);
   }
-  return <section className="weekly-report-list" aria-label="未提交项目周报">
+  return <ReportListSection label="未提交项目周报">
     <div className="weekly-report-toolbar"><Space wrap><h3 style={{ margin: 0 }}>未提交项目周报</h3><Input aria-label="搜索未提交周报" placeholder="项目、经理或业务周" allowClear value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} /></Space><Button onClick={state.reload}>刷新未提交周报</Button></div>
 
     {state.data && <WeeklyRefreshWarning error={state.error} />}
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<UnsubmittedReport> rowKey={row => `${row.project_id}:${row.week_start}`} dataSource={state.data.items} loading={state.loading} size="small" scroll={{ x: 1600 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<UnsubmittedReport> sticky rowKey={row => `${row.project_id}:${row.week_start}`} dataSource={state.data.items} loading={state.loading} size="small" scroll={{ x: 1600 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }} columns={[
       { title: '项目 / PM', key: 'project', width: 180, fixed: 'left', render: (_, row) => <>{row.project_name}<div className="weekly-note">{row.project_code} · {row.pm_name || '未指定PM'}</div></> },
       { title: '业务周', key: 'week', width: 200, render: (_, row) => `${row.week_start} 至 ${row.week_end}` },
       { title: '纳入原因', key: 'inclusion', width: 180, render: (_, row) => <Space wrap>{row.inclusion_reasons?.map(reason => <Tag key={reason}>{reason}</Tag>)}{row.scope_issues?.map(issue => <Tooltip key={issue.code} title={issue.message}><Tag color="warning">需核对</Tag></Tooltip>)}</Space> },
@@ -154,5 +166,5 @@ function UnsubmittedList({ navigate, projectId, pmId, start, end, scope, mode, o
       { title: '利润率', key: 'margin', align: 'right', width: 130, render: (_, row) => <WeeklyAmount report={row} metricKey="margin" /> },
       { title: '操作', key: 'action', fixed: 'right', width: 150, render: (_, row) => <Button type="link" onClick={() => open(row)}>查看未提交周报</Button> },
     ]} />}
-  </section>;
+  </ReportListSection>;
 }

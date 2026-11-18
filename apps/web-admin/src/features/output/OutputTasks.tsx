@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -13,7 +13,7 @@ import {
   Typography,
 } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
-import { DetailPageHeader } from "@mmos/ui";
+import { DetailPageHeader, useStickyStack } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import "./OutputTasks.css";
 import { diagnosticCategories, diagnosticLocation } from "./diagnostics";
@@ -27,6 +27,8 @@ import { ResourceState } from "../projects/ResourceState";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { outputJobStatus, outputError } from "./presentation";
+const errorLayers = [":scope > .output-job-error-header"];
+
 function JobStatus({ job }: { job: Schema["OutputJobOut"] }) {
   const { status } = job;
   const color = status === "FAILED" || status === "REJECTED" ? "error"
@@ -73,6 +75,7 @@ export function OutputTasks({
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <Table
+      sticky
       className="output-job-list"
       size="small"
       rowKey="id"
@@ -147,6 +150,8 @@ export function OutputJobDetail({
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
   }, []);
   const status = state.data?.job.status;
+  const errorsRoot = useRef<HTMLElement>(null);
+  useStickyStack(errorsRoot, state.data ? errorLayers : undefined);
   useOutputPolling(
     Boolean(status && ["QUEUED", "RUNNING"].includes(status)),
     state.data,
@@ -202,7 +207,7 @@ export function OutputJobDetail({
         />
       )}
       <OutputDiagnosticSummary detail={state.data} />
-      <section className="output-job-errors" aria-label="异常记录">
+      <section ref={errorsRoot} className="output-job-errors" aria-label="异常记录">
       <div className="output-job-error-header">
         <h2>异常记录 <span>{error_count}</span></h2>
         {(job.error_count > 0 || error_count > 0 || category || field) && <div className="output-job-error-actions">
@@ -215,6 +220,7 @@ export function OutputJobDetail({
         </div>}
       </div>
       {error_count === 0 ? <div className="output-job-empty">{category || field ? "当前筛选下无异常记录" : "无异常记录"}</div> : <Table
+        sticky
         rowKey="id"
         size="small"
         scroll={{ x: 1000 }}

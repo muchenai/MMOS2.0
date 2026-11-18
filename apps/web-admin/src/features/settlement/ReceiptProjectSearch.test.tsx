@@ -1,12 +1,23 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { ReceiptList, ReceivableList } from './FinanceLedgers';
+import { ReceiptLedger, ReceiptList, ReceivableList } from './FinanceLedgers';
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
 beforeEach(() => {
   vi.clearAllMocks(); window.history.replaceState(null, '', '/receipts');
   get.mockResolvedValue({ data: { items: [], count: 45 }, response: new Response() });
 });
+it('keeps each receipt tab, active search and table header in the page scroll context', async () => {
+  render(<ReceiptLedger canRecord={false} canViewReceipts canViewReceivables />);
+  for (const [tab, heading] of [['收款记录', '流水号'], ['应收与逾期', '到期日']]) {
+    fireEvent.click(screen.getByRole('tab', {name: tab}));
+    const column = await screen.findByRole('columnheader', {name: heading});
+    expect(column.closest('.ant-table-sticky-holder')).toBeInTheDocument();
+    expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
+    await waitFor(() => expect(screen.getByPlaceholderText('项目名称或编号').closest('.receipt-ledger-filters')).toHaveAttribute('data-sticky-layer'));
+  }
+});
+
 it.each(['receipt', 'receivable'])('searches %s projects only after submit, preserves business search and pages applied filters', async kind => {
   render(kind === 'receipt' ? <ReceiptList canRecord={false} /> : <ReceivableList />);
   await screen.findByTitle('2');

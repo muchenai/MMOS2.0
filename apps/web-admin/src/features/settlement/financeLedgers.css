@@ -1,0 +1,8 @@
+.receipt-ledger-filters.ant-space {
+  display: flex;
+  margin-bottom: 16px;
+}
+
+.receipt-ledger-filters > .ant-space-item {
+  max-width: 100%;
+}

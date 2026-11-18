@@ -177,6 +177,7 @@ export function OutputFacts({
         </Popover>
       </div>
       <Table
+        sticky
         className="oa-scroll-table"
         rowKey="id"
         size="small"

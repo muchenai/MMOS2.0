@@ -55,6 +55,8 @@
   min-width: 160px;
   max-width: 100%;
 }
+.attendance-submission-detail > .ant-space-item > .erp-detail-header,
+.attendance-change-panel > .ant-space-item > .erp-detail-header { margin: 0; }
 .attendance-batch {
   width: 100%;
   min-width: 0;

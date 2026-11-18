@@ -50,6 +50,8 @@ function useTrialQuotationResult(canViewQuotation: boolean, navigate: (path: str
   return { quotationNotice, afterResult };
 }
 
+const trialListLayers = [":scope > .commercial-toolbar", ":scope > .erp-table-region > .ant-tabs"];
+
 export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (path: string) => void; canViewQuotation?: boolean }) {
   const [page, setPage] = useState(() => readTrialList().page);
   const [filters, setFilters] = useState<Record<string, string>>(() => readTrialList().filters);
@@ -83,7 +85,7 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
   };
 
   return (
-    <EntityListPage variant="commercial" title="试标管理"
+    <EntityListPage variant="commercial" title="试标管理" stickyLayers={trialListLayers}
       filters={<div className="commercial-toolbar"><Space wrap>
         <Input.Search key={filters.search ?? ""} defaultValue={filters.search} aria-label="搜索试标" placeholder="项目编号或名称" allowClear onSearch={value => applyFilters({ ...filters, search: value.trim() })} />
         <Button onClick={() => { setDraft(filters); setFilterOpen(true); }}>筛选</Button>
@@ -105,7 +107,7 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
-        <Table<TrialListItem>
+        <Table<TrialListItem> sticky
           onRow={(row) => clickableRow(() => navigate(`/trials/${row.project_id}`))}
           size="small"
           rowKey="trial_id"
