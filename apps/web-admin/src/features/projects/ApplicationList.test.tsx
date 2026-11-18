@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationList } from "./ApplicationList";
@@ -228,4 +229,27 @@ it("offers retry after a failed request", async () => {
   expect(await screen.findByText("网络中断")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
   expect(await screen.findByText("语音标注试点")).toBeInTheDocument();
+});
+
+it("restores the submitted search after returning from detail", async () => {
+  const keyword = "QA-REQ-1116-9acf471039-0";
+  const navigate = vi.fn();
+
+  const list = <PilotNavigationProvider path="/applications"><ApplicationList navigate={navigate} /></PilotNavigationProvider>;
+  const view = render(list);
+  fireEvent.click(screen.getByRole("tab", { name: "待审核" }));
+  const input = screen.getByRole("searchbox", { name: "搜索立项申请" });
+  fireEvent.change(input, { target: { value: keyword } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/applications",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword, stage: "PENDING" }) } })));
+  fireEvent.click(await screen.findByRole("button", { name: "语音标注试点" }));
+  expect(navigate).toHaveBeenLastCalledWith("/applications/9");
+  view.rerender(<PilotNavigationProvider path="/applications/9"><div /></PilotNavigationProvider>);
+  get.mockClear();
+  view.rerender(list);
+  expect(screen.getByRole("searchbox", { name: "搜索立项申请" })).toHaveValue(keyword);
+  expect(screen.getByRole("tab", { name: "待审核" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/applications",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword, stage: "PENDING" }) } })));
 });

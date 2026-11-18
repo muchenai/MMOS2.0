@@ -13,12 +13,14 @@ function List() {
 function Detail() { return <output>{useProjectListReturn(12)}</output>; }
 it("provides bounded acceptance and HR filter slots", () => {
   expect(initialPilotFilters).toMatchObject({
+    projectSearch: "",
+    applications: { stage: "available", search: "" },
     acceptances: { search: "", stage: "ALL", page: 1 },
     hrProbation: { q: "", offset: 0, limit: 20 },
     hrTransfer: { q: "", offset: 0, limit: 20 },
     hrResignation: { q: "", offset: 0, limit: 20 },
   });
-  expect(Object.keys(initialPilotFilters)).toHaveLength(6);
+  expect(Object.keys(initialPilotFilters)).toHaveLength(8);
 });
 it("preserves acceptance origin through same-project sections and clears unrelated navigation", () => {
   const view = render(<PilotNavigationProvider path="/acceptances"><Detail /></PilotNavigationProvider>);

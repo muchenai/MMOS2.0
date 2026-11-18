@@ -1,3 +1,4 @@
+import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { useState } from "react";
 import { Button, Dropdown, Input } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
@@ -18,8 +19,8 @@ export function ApplicationList({
   canCreateSubproject?: boolean;
   canPmoInitiate?: boolean;
 }) {
-  const [activeStage, setActiveStage] = useState("available");
-  const [search, setSearch] = useState("");
+  const [{ stage: activeStage, search }, setFilters] = usePilotFilters("applications");
+  const [typedSearch, setTypedSearch] = useState(search);
   const [creating, setCreating] = useState<"PM" | "PMO" | null>(null);
   const openCreation = () => setCreating(canPmoInitiate ? "PMO" : "PM");
 
@@ -34,10 +35,12 @@ export function ApplicationList({
           aria-label="搜索立项申请"
           placeholder="搜索项目名称、客户、PM 或项目编号"
           allowClear
-          onSearch={(value) => setSearch(value.trim())}
+          value={typedSearch}
+          onChange={event => setTypedSearch(event.target.value)}
+          onSearch={value => setFilters(current => ({ ...current, search: value.trim() }))}
         />
       }
-      tabs={{ activeKey: activeStage, onChange: setActiveStage, items: [
+      tabs={{ activeKey: activeStage, onChange: stage => setFilters(current => ({ ...current, stage })), items: [
           {
             key: "available",
             label: "可申请的项目",

@@ -1,3 +1,4 @@
+import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { contactNames, customerTypeLabel } from "./customerContactDefinitions";
 import { useCallback, useState } from "react";
 import { FileTextOutlined, FilterOutlined, SlidersOutlined } from "@ant-design/icons";
@@ -58,8 +59,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   quoting?: boolean;
   userId: number;
 }) {
-  const [typedSearch, setTypedSearch] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = usePilotFilters("projectSearch", !quoting);
+  const [typedSearch, setTypedSearch] = useState(search);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Filters>({});
   const [dates, setDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);

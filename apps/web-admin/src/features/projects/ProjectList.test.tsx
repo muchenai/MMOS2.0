@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectList } from "./ProjectList";
@@ -212,4 +213,27 @@ it("sends combined acceptance and overdue filters and clears them", async () => 
   fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
   expect(screen.getByRole("checkbox", { name: "有待处理验收" })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "存在逾期回款" })).not.toBeChecked();
+});
+
+it("restores the submitted search after returning from detail", async () => {
+  const keyword = "QA项目维护401adbc616";
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: { count: 1, items: [{ ...projectFixture, project_id: 12, project_name: keyword }] }, response: new Response() });
+  const list = <PilotNavigationProvider path="/projects"><ProjectList manageAll userId={7} navigate={navigate} /></PilotNavigationProvider>;
+  const view = render(list);
+
+  const input = screen.getByRole("searchbox", { name: "搜索项目" });
+  fireEvent.change(input, { target: { value: keyword } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword }) } })));
+  fireEvent.click(await screen.findByRole("button", { name: "QA项目维护401adbc616" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/12");
+  view.rerender(<PilotNavigationProvider path="/projects/12"><div /></PilotNavigationProvider>);
+  get.mockClear();
+  view.rerender(list);
+  expect(screen.getByRole("searchbox", { name: "搜索项目" })).toHaveValue(keyword);
+
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword }) } })));
 });
