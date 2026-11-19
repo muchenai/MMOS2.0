@@ -32,6 +32,7 @@ test("compact project stages remain readable without document overflow", async (
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto("/projects/12");
   await expect(page.getByRole("heading", { name: syntheticName })).toBeVisible();
+  await expect(page.locator(".pd-hero > .erp-detail-header")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const labels = page.locator(".pd-compact-stages .pd-stage button, .pd-compact-stages .pd-stage-body");
   await expect(labels.first()).toBeVisible();
   expect(await labels.evaluateAll(nodes => nodes.every(node => parseFloat(getComputedStyle(node).fontSize) >= 12))).toBe(true);

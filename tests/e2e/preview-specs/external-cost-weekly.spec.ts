@@ -127,6 +127,7 @@ test('trial source amount is the complete row cost with no rate or billing opera
   const trialRow: Schema['OperatingCalculationRow'] = { ...calculation.rows[0], work_type: ' 试标 ', attendance_hours: null, effective_quantity: null, external_rate: null, external_pricing_method: null, external_rate_date: null, external_cost_quantity: null, external_trial_fee: '83.125', cost_pricing_method: null, cost_quantity_field: 'trial_cost', cost_quantity: '83.125', cost_quantity_unit: '元', cost_unit_price: null, cost: '83.125' };
   const requests = await syntheticApi(page, { week: { ...preview, total_cost: '83.125', profit: '-83.125', calculation_detail: { ...calculation, trial_only: true, rows: [trialRow] } } });
   await page.goto('/workbench/projects/3/weeks/2026-10-23');
+  await expect(page.locator('.erp-detail-header[data-sticky-layer="pinned"]')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const costs = page.locator('section').filter({ has: page.getByRole('heading', { name: '成本明细', exact: true }) });
   const row = costs.getByRole('row').filter({ hasText: '合成外协甲' });
   await expect(row.getByText('按来源表试标成本', { exact: true })).toBeVisible();

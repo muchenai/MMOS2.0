@@ -212,6 +212,9 @@ body {
   position: sticky;
   top: var(--mmos-sticky-top);
   z-index: 7;
+}
+/* A detail header may be pinned directly or through its layout wrapper. */
+[data-sticky-stack] [data-sticky-layer="pinned"]:not(:where(.erp-detail-header, :has(> .erp-detail-header))) {
   background-color: var(--mmos-surface);
 }
 [data-sticky-stack] [data-sticky-layer="flow"],
@@ -305,7 +308,8 @@ body {
   z-index: 8;
   padding: 10px 16px;
   margin: -8px -16px 8px;
-  background: var(--mmos-surface);
+  background: transparent;
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--mmos-divider);
 }
 .erp-detail-header-main { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
