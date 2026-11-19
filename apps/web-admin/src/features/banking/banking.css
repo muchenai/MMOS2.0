@@ -1,4 +1,8 @@
 .banking-page { min-width: 0; }
+.banking-page > .finance-tabs-with-actions > .ant-tabs-nav {
+  background: transparent;
+  backdrop-filter: blur(8px);
+}
 .banking-toolbar, .banking-status { margin-bottom: 16px; }
 .bank-account-filters.ant-space { display: flex; }
 .banking-toolbar .ant-input-search { width: 260px; }

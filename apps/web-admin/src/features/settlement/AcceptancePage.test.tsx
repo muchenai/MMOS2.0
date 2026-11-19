@@ -34,7 +34,10 @@ it("opens acceptance creation at the end of the search row", async () => {
   render(<AppProviders><AcceptancePage canCreate navigate={vi.fn()} /></AppProviders>);
   const create = await screen.findByRole("button", { name: "发起验收" });
   expect(screen.queryByRole("heading", { name: "验收管理" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "待安排开票" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "PMO 开票申请" })).not.toBeInTheDocument();
   const searchRow = screen.getByRole("search");
+  expect(screen.getByRole("tablist").closest(".acceptance-status-tabs")).not.toBeNull();
   expect(within(searchRow).getByRole("searchbox")).toBeVisible();
   expect(within(searchRow).getByRole("combobox", { name: "验收状态" })).toBeVisible();
   expect(searchRow.lastElementChild).toBe(create);

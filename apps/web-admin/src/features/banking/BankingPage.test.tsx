@@ -17,17 +17,19 @@ const openPage = (capabilities = caps) => render(<AppProviders><ConfigProvider t
 it('pins the current bank tab and its table and keeps the batch dialog on its own scroll surface', async () => {
   openPage();
   const tabs = screen.getByRole('tablist');
+  const addBank = within(tabs).getByRole('button', { name: '新增银行' });
   const importAction = within(tabs).getByRole('button', { name: '导入流水' });
   const refresh = within(tabs).getByRole('button', { name: /刷\s*新/ });
   const lastTab = within(tabs).getByRole('tab', { name: '导入批次' });
-  expect(lastTab.compareDocumentPosition(importAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(lastTab.compareDocumentPosition(addBank) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(addBank.compareDocumentPosition(importAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(importAction.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const page = screen.getByRole('region', { name: '银行管理' });
   expect(page).toHaveAttribute('id', 'page-title');
   expect(page).toHaveAttribute('tabindex', '-1');
   expect(within(page).queryByRole('heading', { name: '银行管理' })).not.toBeInTheDocument();
   expect(within(page).getByText(/^全部银行余额/).compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(screen.getByRole('tabpanel')).getByRole('button', { name: '新增银行' })).toBeVisible();
+  expect(within(tabs).getByRole('button', { name: '新增银行' })).toBe(addBank);
   expect((await screen.findByRole('columnheader', { name: '银行名称' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
   expect(tabs).toHaveAttribute('data-sticky-layer');
   fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
@@ -36,6 +38,7 @@ it('pins the current bank tab and its table and keeps the batch dialog on its ow
   await waitFor(() => expect(screen.getByLabelText('搜索账户').closest('.banking-toolbar')).toHaveAttribute('data-sticky-layer'));
   fireEvent.click(screen.getByRole('tab', { name: '导入批次' }));
   expect((await screen.findByRole('columnheader', { name: '批次' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  expect(within(tabs).getByRole('button', { name: '新增银行' })).toBeVisible();
   fireEvent.click(within(tabs).getByRole('button', { name: '导入流水' }));
   const dialog = await screen.findByRole('dialog');
   expect(dialog.closest('[data-sticky-stack]')).toBeNull();
@@ -45,6 +48,7 @@ it('pins the current bank tab and its table and keeps the batch dialog on its ow
 it('keeps refresh on the bank tab row when import is unavailable', async () => {
   openPage({ ...caps, operations: { 'annotation.view_bank_accounts': true } });
   const tabs = screen.getByRole('tablist');
+  expect(screen.queryByRole('button', { name: '新增银行' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '导入流水' })).not.toBeInTheDocument();
   expect(screen.queryByRole('tab', { name: '导入批次' })).not.toBeInTheDocument();
   await screen.findByText(/^全部银行余额：待完善/);
