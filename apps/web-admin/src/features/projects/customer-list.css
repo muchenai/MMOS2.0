@@ -1,0 +1,23 @@
+.customer-list-workspace .erp-workspace > .erp-page-header {
+  top: var(--mmos-sticky-base);
+}
+
+.customer-list-workspace .erp-workspace > .erp-table-region {
+  /* Ant's table body owns horizontal scrolling. The header follows the page. */
+  overflow: visible;
+}
+
+.customer-list-workspace .erp-table-region > .erp-filter-panel {
+  position: sticky;
+  top: var(--mmos-sticky-after-1);
+  z-index: 7;
+}
+
+.customer-list-workspace .erp-table-region > .ant-table-wrapper {
+  isolation: isolate;
+}
+
+.customer-list-workspace .ant-table-header.ant-table-sticky-holder {
+  /* Ant sets top inline on the synchronized header. */
+  top: var(--mmos-sticky-after-2) !important;
+}

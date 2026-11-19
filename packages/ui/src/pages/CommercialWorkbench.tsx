@@ -1,16 +1,21 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Tabs, type TabsProps } from "antd";
 import { DetailPageHeader } from "./DetailPageHeader";
 import { PageHeader } from "./PageTemplates";
 import { SummaryCards, type SummaryCard } from "../data/SummaryCards";
+import { useStickyStack } from "../layout/useStickyStack";
 
-export function CommercialWorkbench({ title, description, actions, stats, summary, toolbar, tabs, children }: {
+const statusLayers = [":scope > .commercial-work-card > .commercial-tabs"];
+
+export function CommercialWorkbench({ title, description, actions, stats, summary, toolbar, tabs, pinStatusTabs = false, children }: {
   title: string; description: string; actions?: ReactNode;
   stats: SummaryCard[];
   summary?: ReactNode;
-  toolbar: ReactNode; tabs: TabsProps; children: ReactNode;
+  toolbar: ReactNode; tabs: TabsProps; pinStatusTabs?: boolean; children: ReactNode;
 }) {
-  return <section className="erp-workspace commercial-page">
+  const page = useRef<HTMLElement>(null);
+  useStickyStack(page, pinStatusTabs ? statusLayers : undefined);
+  return <section ref={page} className={`erp-workspace commercial-page${pinStatusTabs ? " commercial-page--status-list" : ""}`}>
     <PageHeader title={title} description={description} actions={actions} />
     <SummaryCards items={stats} />
     {summary}

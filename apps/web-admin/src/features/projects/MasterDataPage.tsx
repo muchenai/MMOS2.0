@@ -1,8 +1,8 @@
 import { canEditField, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import dayjs from "dayjs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Select, Space, Table } from "antd";
-import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
+import { EntityListPage, FilterPanel, clickableRow, useStickyStack } from "@mmos/ui";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { api, type Capabilities, type PeopleQuery, type Schema } from "./api";
 import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
@@ -23,6 +23,7 @@ import { linkLabels, accessLabels } from '../person-links/presentation';
 import { PersonLinkPreview } from '../person-links/PersonLinkPreview';
 import { usePersonLinkResource } from '../person-links/hooks';
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
+import "./customer-list.css";
 
 const personFields: Field[] = [
   { name: "employee_no", label: "员工编号", required: true, max: 64 },
@@ -198,6 +199,14 @@ function MasterForm({
 type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "employment_type" | "employment_status" | "probation_status" | "hire_from" | "hire_to">;
 
 const employmentTypeLabel = (value: string) => value === 'FULL_TIME' ? '全职' : value;
+
+const customerStickyLayers = [".erp-workspace > .erp-page-header", ".erp-table-region > .erp-filter-panel"];
+
+function CustomerListWorkspace({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useStickyStack(ref, customerStickyLayers);
+  return <div className="customer-list-workspace" ref={ref}>{children}</div>;
+}
 
 export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get(kind === "people" ? "search" : "customer_search") ?? "");
@@ -386,7 +395,7 @@ function LoadedMasterDataPage({
   if (historicalCheck && !canCheckHistorical) setHistoricalCheck(false);
   const canHistory = can("view_assignment_history");
   const canAssignment = can("change_primary_assignment") || (capabilities.permissions_mode === "LEGACY" && manageAssignments);
-  return (
+  const list = (
     <EntityListPage
       title={kind === "people" ? "人员主库" : "客户管理"}
       actions={<Space>
@@ -485,6 +494,7 @@ function LoadedMasterDataPage({
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
+        sticky={kind === "customers"}
         scroll={{ x: kind === "customers" ? 1500 : 1280 }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={{
@@ -557,6 +567,7 @@ function LoadedMasterDataPage({
       </>}
     </EntityListPage>
   );
+  return kind === "customers" && customerRead ? <CustomerListWorkspace>{list}</CustomerListWorkspace> : list;
 }
 
 function CustomerDeleteButton({ row, onDeleted, deny }: { row: Row; onDeleted: () => void; deny: (error: Error) => void }) {

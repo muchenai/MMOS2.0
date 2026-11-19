@@ -8,6 +8,23 @@
 .commercial-toolbar .ant-input-search { width: 340px; max-width: 100%; }
 .commercial-tabs { padding: 0 18px; }
 .commercial-tabs > .ant-tabs-nav { margin: 0; }
+.erp-workspace.commercial-page--status-list > .erp-page-header,
+.commercial-page--status-list > .commercial-work-card > .commercial-toolbar {
+  position: static;
+}
+.commercial-page--status-list > .commercial-work-card > .commercial-tabs {
+  position: sticky;
+  top: var(--mmos-sticky-base, 0px);
+  z-index: 7;
+  background: var(--mmos-surface);
+}
+.commercial-page--status-list > .commercial-work-card > .commercial-tabs > .ant-tabs-nav {
+  position: relative;
+  top: auto;
+}
+.commercial-page--status-list .ant-table-sticky-holder {
+  top: var(--mmos-sticky-after-1, 0px) !important;
+}
 .commercial-entity-list .erp-table-region { padding: 0; overflow: hidden; }
 .commercial-entity-list .erp-filter-panel { border: 0; border-bottom: 1px solid var(--commercial-line); border-radius: 0; padding: 16px; margin: 0; }
 .commercial-entity-list .erp-filter-panel .ant-input-search { width: 340px; max-width: 100%; }

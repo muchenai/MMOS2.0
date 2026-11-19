@@ -4,6 +4,7 @@ export { DateInput, DatePicker, DateRangePicker } from "./forms/DateInputs";
 export type { NavigationItem } from "./layout/AppShell";
 export type { AppBreadcrumbItem } from "./layout/AppBreadcrumbs";
 export { PageState } from "./feedback/PageState";
+export { useStickyStack } from "./layout/useStickyStack";
 export { ContextHint } from "./feedback/ContextHint";
 export { FilePreview } from "./feedback/FilePreview";
 export type { FilePreviewInfo } from "./feedback/FilePreview";

@@ -62,6 +62,7 @@ export function RequirementsList({
   const state = useResource(loader);
   return (
     <CommercialWorkbench
+      pinStatusTabs
       title={title}
       description="查看可申请需求、承接申请进度与下架记录。"
       stats={[]}
@@ -115,6 +116,7 @@ export function RequirementsList({
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
+          sticky
           onRow={(row) => clickableRow(() => navigate(requirementDetailUrl(row.id, listUrl)))}
           size="small"
           style={{ minHeight: 360 }}
