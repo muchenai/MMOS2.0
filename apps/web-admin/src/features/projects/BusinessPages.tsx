@@ -185,7 +185,7 @@ function BusinessRoute({
     if (path === "/receipts" && finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) return <ReceiptLedger navigate={navigate} capabilities={capabilities} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} canViewReceipts={can("annotation.view_settlement_receipt")} canViewReceivables={can("annotation.view_settlement_receivable")} />;
   }
   const trial = /^\/trials\/(\d+)$/.exec(path);
-  if (trial && can("annotation.view_trial"))
+  if (trial && (can("annotation.view_trial") || capabilities.can_view_member_trials))
     return <TrialDetail key={path} id={Number(trial[1])} navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   const application = /^\/applications\/(\d+)$/.exec(path);
   if (application && can("annotation.view_application"))

@@ -158,7 +158,9 @@ def create(actor, data):
 def _locked_report(actor, report_id, auth):
     # Match create's project-first order; recheck ownership after the lock.
     initial = get_object_or_404(scoped_reports(actor, auth=auth), pk=report_id)
-    project = require_project(actor, initial.project_id, auth=auth, lock=True)
+    project = require_project(
+        actor, initial.project_id, auth=auth, lock=True, member_actions=("weekly_read",)
+    )
     report = OperatingWeeklyReport.objects.select_for_update().get(pk=report_id)
     report.project = project
     return report
@@ -172,7 +174,9 @@ def update(actor, report_id, data):
         raise HttpError(422, "字段值不合法") from None
     auth = authorization(actor)
     report = _locked_report(actor, report_id, auth)
-    require_project(actor, report.project_id, write=True, auth=auth)
+    require_project(
+        actor, report.project_id, write=True, auth=auth, member_actions=("weekly_read",)
+    )
     if report.version != data.pop("version"):
         raise HttpError(409, "周报已被修改，请重新读取并保留本地修改")
     changed = [name for name, value in data.items() if getattr(report, name) != value]

@@ -36,10 +36,10 @@ PROJECT_STAGES = {
 def _overview_sources(actor, *, mine=False, search="", status=None):
     authorization = ProjectReadAuthorization(actor)
     person_id = authorization.person_id
-    rows = visible_projects(actor, authorization=authorization)
+    rows = visible_projects(actor, authorization=authorization, include_members=True)
     if mine:
         rows = rows.filter(pm_id=person_id) if person_id else rows.none()
-    rows = filter_project_list_search(rows, search)
+    rows = filter_project_list_search(rows, search, actor=actor, authorization=authorization)
     pending = (
         visible_applications(
             actor,

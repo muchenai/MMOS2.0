@@ -95,6 +95,16 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  memberProgress: (project_id: number, section: "acceptance" | "recruitment" | "output", offset: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-progress/{section}", {
+      params: { path: { project_id, section }, query: { offset, limit: 20 } }, signal,
+    }), false),
+  projectMemberPermissions: (project_id: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-permissions", { params: { path: { project_id } }, signal })),
+  saveProjectMemberPermissions: (project_id: number, body: NonNullable<paths["/api/v1/annotation-projects/projects/{project_id}/member-permissions"]["put"]["requestBody"]>["content"]["application/json"]) =>
+    result(erpApi.PUT("/api/v1/annotation-projects/projects/{project_id}/member-permissions", { params: { path: { project_id } }, body })),
+  projectMemberFinancialSummary: (project_id: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-financial-summary", { params: { path: { project_id } }, signal })),
   historicalImportCapabilities: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/historical-project-import/capabilities", { signal }), false),
   previewHistoricalImport: (body: Schema["HistoricalProjectImportPreviewInput"]) => result(erpApi.POST("/api/v1/annotation-projects/historical-project-import/preview", { body })),
   confirmHistoricalImport: (body: Schema["HistoricalProjectImportConfirmInput"]) => result(erpApi.POST("/api/v1/annotation-projects/historical-project-import/confirm", { body })),

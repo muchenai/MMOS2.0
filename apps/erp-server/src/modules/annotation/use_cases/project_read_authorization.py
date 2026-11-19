@@ -43,6 +43,7 @@ class ProjectReadAuthorization:
         self.routing_types = None
         self.quotation_policies = None
         self.quotation_task_access = {}
+        self._member_permissions = None
         self.scopes = summary["scopes"]
         self.denied_scopes = summary.get("denied_scopes", {})
         self.reviewer_eligible = summary["reviewer_eligible"]
@@ -54,9 +55,21 @@ class ProjectReadAuthorization:
             and self.scopes.get("annotation.manage_all_projects", "none") != "none"
         )
 
+    def member_permissions(self, actor):
+        from .member_permissions import member_permissions_by_project
+
+        if self._member_permissions is None:
+            self._member_permissions = member_permissions_by_project(actor) if self.granular else {}
+        return self._member_permissions
+
     def has_permission(self, actor, code, *, owner_person_id=None):
         scope = self.scopes.get(code, "none")
         if owner_person_id is None:
             return scope != "none"
         own = self.person_id == owner_person_id
         return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+    def explicitly_denied(self, code, *, owner_person_id):
+        own = self.person_id is not None and self.person_id == owner_person_id
+        scopes = self.denied_scopes.get(code, ())
+        return "all" in scopes or ("self" if own else "all_except_self") in scopes

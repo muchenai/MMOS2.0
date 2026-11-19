@@ -142,7 +142,7 @@ def _period(kind="week", selected_date=None, custom_end=None, *, today=None):
 
 
 def _projects(actor, project_ids=None, pm_id=None, *, auth=None):
-    query = visible_operating_projects(actor, auth=auth)
+    query = visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
     if project_ids == "":
         return []
     if project_ids is not None:

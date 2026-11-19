@@ -13,6 +13,7 @@ from modules.iam.services import (
 )
 
 from ..models import Project
+from .member_permissions import member_project_ids
 
 VIEW = "annotation.view_project_output"
 SYNC = "annotation.sync_project_output"
@@ -36,6 +37,7 @@ def output_authorization(actor, *, permission_codes=(VIEW, SYNC, REVIEW, BYPASS)
         "scopes": summary["scopes"],
         "person_id": active_person_id(actor),
         "granular": granular,
+        "pa_read_projects": member_project_ids(actor, "output_read") if granular else None,
         "reviewer_eligible": summary.get("reviewer_eligible", False),
     }
 
@@ -62,9 +64,19 @@ def output_sync_allowed(actor, project, *, authorization=None):
 
 
 def output_project_allowed(actor, project, *, sync=False, authorization=None):
-    scope, person = output_scope(actor, sync=sync, authorization=authorization)
-    own = is_project_operator(project, person)
+    snapshot = authorization if authorization is not None else output_authorization(actor)
+    scope, person = output_scope(actor, sync=sync, authorization=snapshot)
+    limited = pa_read_projects(actor, snapshot) if scope == "self" and not sync else None
+    own = is_project_operator(project, person, pa_project_ids=limited)
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+
+
+def pa_read_projects(actor, snapshot):
+    if not snapshot["granular"] or actor is None:
+        return None
+    if "pa_read_projects" in snapshot:
+        return snapshot["pa_read_projects"]
+    return member_project_ids(actor, "output_read")
 
 
 def output_fact_project(actor, project_id, *, sync=False, lock=False, authorization=None):

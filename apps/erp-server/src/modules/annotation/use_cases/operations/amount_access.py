@@ -1,6 +1,6 @@
 """Amount visibility is a project-scoped intersection, never a calculation input."""
 
-from .access import _matches, _permission_parts, authorization
+from .access import _denied, _matches, _permission_parts, authorization, standing_read
 
 AMOUNT_CODES = {
     "value": "view_operating_value",
@@ -9,21 +9,40 @@ AMOUNT_CODES = {
 }
 
 
-def amount_permissions(actor, project, *, auth=None):
-    auth = auth or authorization(actor)
+def standing_amount_permissions(project, auth):
     person_id = auth["routing_subject"]["person_id"]
-    read = _permission_parts(
-        auth, ("view_operating_reports", "view_operating_finance"), ("view_project",)
-    )
-    own = person_id is not None and person_id == project.pm_id
-    readable = ("self" if own else "other") in read
+    readable = standing_read(auth, project)
     return {
         key: readable
+        and not _denied(auth, code, project.pm_id)
         and (
             not auth["granular"]
             or _matches(auth["scopes"].get("annotation." + code, "none"), project.pm_id, person_id)
         )
         for key, code in AMOUNT_CODES.items()
+    }
+
+
+def amount_permissions(actor, project, *, auth=None):
+    auth = auth or authorization(actor)
+    assigned = auth.get("member_permissions", {}).get(project.pk, ())
+    standing = standing_amount_permissions(project, auth)
+    return {key: allowed or key in assigned for key, allowed in standing.items()}
+
+
+def report_amount_permissions(project, auth):
+    standing = standing_amount_permissions(project, auth)
+    assigned = auth.get("member_permissions", {}).get(project.pk, ())
+    return {
+        "permissions": {key: allowed or key in assigned for key, allowed in standing.items()},
+        "quote_allowed": ("quote" in assigned or standing["value"])
+        and not _denied(auth, "view_quotation", project.pm_id),
+        # The linked sheet and individual compensation inputs require the original
+        # operating access. A per-project amount grant exposes the projected totals.
+        "source_allowed": all(standing.values())
+        and not _denied(auth, "view_quotation", project.pm_id)
+        and not _denied(auth, "view_project_output", project.pm_id),
+        "personnel_cost_allowed": standing["cost"],
     }
 
 

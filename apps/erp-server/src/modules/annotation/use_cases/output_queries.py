@@ -274,7 +274,11 @@ def output_projects(actor, query):
     rows = Project.objects.prefetch_related("role_assignments")
     own = operator_filter(person)
     if scope == "self":
-        rows = rows.filter(own)
+        from .output_access import pa_read_projects
+
+        rows = rows.filter(
+            operator_filter(person, pa_project_ids=pa_read_projects(actor, authorization))
+        )
     elif scope == "all_except_self":
         rows = rows.exclude(own)
     if query.get("search"):

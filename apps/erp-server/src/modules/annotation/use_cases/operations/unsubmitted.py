@@ -14,12 +14,12 @@ from .access import (
     require_project,
     visible_operating_projects,
 )
-from .amount_access import amount_permissions
+from .amount_access import report_amount_permissions
 from .amount_projection import report_projection
 from .dashboard import _period_reports, _ReportReads
 from .periods import DateRange
 from .recalculation import issue_message
-from .report_queries import DETAIL_METRICS
+from .report_queries import DETAIL_METRICS, report_lookups
 from .sources import calculate_report
 from .week_scope import project_week_scope, project_week_scopes
 
@@ -103,17 +103,17 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
             }
             for key, label, section, unit in DETAIL_METRICS
         ],
-        "lookups": details.get("lookups", {}),
+        "lookups": report_lookups(project, auth, details.get("lookups", {})),
         "calculation_detail": None if reconciliation_only else result.get("calculation_detail"),
     }
 
-    return report_projection(data, amount_permissions(actor, project, auth=auth))
+    return report_projection(data, **report_amount_permissions(project, auth))
 
 
 def operating_week_preview(actor, project_id, week_start):
     _check_week(week_start)
     auth = authorization(actor)
-    project = require_project(actor, project_id, auth=auth)
+    project = require_project(actor, project_id, auth=auth, member_actions=("weekly_read",))
     return _preview(actor, project, week_start, auth, include_rows=True)
 
 
@@ -139,9 +139,9 @@ def operating_unsubmitted(
     end = end or (searched_dates[-1] if searched_dates else finish)
     if end < start or (end - start).days > 366 or offset < 0 or limit < 1 or limit > 100:
         raise HttpError(422, "未提交周报查询范围不合法")
-    projects = visible_operating_projects(actor, auth=auth)
+    projects = visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
     if project_id is not None:
-        require_project(actor, project_id, auth=auth)
+        require_project(actor, project_id, auth=auth, member_actions=("weekly_read",))
         projects = projects.filter(pk=project_id)
     if pm_id is not None:
         projects = projects.filter(pm_id=pm_id)

@@ -422,6 +422,7 @@ __all__ = [
     "acceptance_list",
     "acceptance_project_options",
     "acceptance_detail",
+    "member_progress",
     "acceptance_create",
     "acceptance_update",
     "acceptance_submit",
@@ -469,6 +470,9 @@ __all__ = [
     "project_overview",
     "reassign_project",
     "update_project",
+    "project_member_permissions",
+    "update_project_member_permissions",
+    "member_project_ids",
     "void_project",
     "trial_detail",
     "trials",
@@ -571,6 +575,24 @@ def project_personnel(actor, project_id):
     from .use_cases.project_personnel import project_personnel as execute
 
     return execute(actor, project_id)
+
+
+def project_member_permissions(actor, project_id):
+    from .use_cases.member_permissions import project_member_permissions as execute
+
+    return execute(actor, project_id)
+
+
+def update_project_member_permissions(actor, project_id, payload):
+    from .use_cases.member_permissions import update_project_member_permissions as execute
+
+    return execute(actor, project_id, payload)
+
+
+def member_project_ids(actor, key):
+    from .use_cases.member_permissions import member_project_ids as execute
+
+    return execute(actor, key)
 
 
 def reconcile_output_personnel(*, actor, project_id, apply=False):
@@ -1145,7 +1167,13 @@ def project_cost_profit(actor, project_id, **query):
     return execute(actor, project_id, **query)
 
 
-__all__ += ["project_cost_profit"]
+def project_member_financial_summary(actor, project_id):
+    from .use_cases.operations.report_queries import member_financial_summary
+
+    return member_financial_summary(actor, project_id)
+
+
+__all__ += ["project_cost_profit", "project_member_financial_summary"]
 
 
 def submit_project_startup_documents(actor, project_id, data):
@@ -1161,6 +1189,24 @@ def project_metrics(actor, project_id, **query):
     from .use_cases.project_metrics import project_metrics as execute
 
     return execute(actor, project_id, **query)
+
+
+def lock_recruitment_projects(project_ids):
+    """Hold the owner's project rows until the enclosing recruitment transaction finishes."""
+    from .models import Project
+
+    list(
+        Project.objects.select_for_update()
+        .filter(pk__in=project_ids)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
+def member_progress(actor, project_id, section, *, offset=0, limit=20):
+    from .use_cases.member_progress import member_progress as execute
+
+    return execute(actor, project_id, section, offset=offset, limit=limit)
 
 
 def update_output_metric_basis(actor, project_id, data):

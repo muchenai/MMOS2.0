@@ -1,4 +1,4 @@
-import { amountAllowed, marginAllowed, metricPermitted } from './amountVisibility';
+import { amountAllowed, marginAllowed, metricPermitted, quoteAllowed } from './amountVisibility';
 import { useEffect, useState } from 'react';
 import { Button, Descriptions, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd';
 import { outputApi } from '../output/api';
@@ -16,7 +16,7 @@ export function WeeklyAmount({ report, metricKey }: { report: CalculatedReport; 
 }
 
 export function WeeklyMetricAmount({ report, metric }: { report: CalculatedReport; metric: WeeklyReport['metrics'][number] }) {
-  if (!metricPermitted(metric) || ['margin', 'profit_margin'].includes(metric.key) && !marginAllowed(report)) return <span className="weekly-note">无权限</span>;
+  if (!metricPermitted(metric) || metric.key === 'formula_price' && !quoteAllowed(report) || ['margin', 'profit_margin'].includes(metric.key) && !marginAllowed(report)) return <span className="weekly-note">无权限</span>;
   const detailMetric = calculationDetail(report)?.metrics.find(item => item.key === metric.key);
   const kind = metric.unit === '元' ? 'money' : metric.unit === '%' ? 'percent' : 'quantity';
   return <span title={detailMetric ? undefined : metric.issues.join('；')}><MetricAmount metric={detailMetric} fallback={metric.value} kind={kind} />{metric.unit && metric.unit !== '%' && <span className="weekly-note"> {metric.unit}</span>}{!detailMetric && !metric.complete && <span className="weekly-note"> · 待补齐</span>}</span>;
@@ -77,6 +77,15 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
   const externalRows = detail?.rows.filter(isExternalRow) ?? [];
   const otherRows = detail?.rows.filter(row => !isExternalRow(row)) ?? [];
   const zeroRevenue = detail?.trial_only || detail?.cost_only;
+  const showQuote = quoteAllowed(detail);
+  const showValue = amountAllowed(detail, 'value');
+  const valueColumns: TableColumnsType<CalculationRow> = [
+    ...common,
+    numberColumn(detail?.trial_only ? '试标出勤（小时）' : detail?.cost_only ? '出勤参考（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', zeroRevenue ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'),
+    { ...numberColumn('计价单价（元）', 'unit_price'), hidden: !showQuote },
+    { ...numberColumn('行产值（元）', 'value'), hidden: !showValue || !showQuote },
+    issueColumn,
+  ];
   const externalColumns: TableColumnsType<CalculationRow> = [
     ...common,
     { title: '工作阶段 / 类型', key: 'work_stage', width: 130, render: (_, row) => isTrialRow(row) ? '试标' : `生产 · ${row.work_type || '未注明类型'}` },
@@ -90,7 +99,7 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
     issueColumn,
   ];
   return <>
-    <section className="weekly-report-section"><h3>产值明细</h3>{!amountAllowed(detail, 'value') ? <p className="weekly-note">无产值查看权限</p> : <>{table([...common, numberColumn(detail?.trial_only ? '试标出勤（小时）' : detail?.cost_only ? '出勤参考（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', zeroRevenue ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'), numberColumn('计价单价（元）', 'unit_price'), numberColumn('行产值（元）', 'value'), issueColumn])}</>}</section>
+    <section className="weekly-report-section"><h3>产值明细</h3>{showValue || showQuote ? table(valueColumns) : <p className="weekly-note">无产值查看权限</p>}</section>
     <section className="weekly-report-section"><h3>成本明细</h3>
       {!amountAllowed(detail, 'cost') ? <p className="weekly-note">无成本查看权限</p> : <>
 

@@ -1,4 +1,4 @@
-import { amountAllowed } from './amountVisibility';
+import { amountAllowed, quoteAllowed } from './amountVisibility';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Form, Input, Space, Table, Tabs, Tag } from 'antd';
 import { DetailPageHeader, useStickyStack } from '@mmos/ui';
@@ -93,7 +93,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       { key: 'mentor', label: '带教PM', children: report.lookups.mentor_pm_name ?? '未指定' },
       { key: 'auto', label: '系统产值计费量', children: <WeeklySystemQuantity report={report} /> },
       { key: 'checked', label: '人工核定计费量', children: <WeeklyCheckedQuantity report={report} /> },
-      { key: 'price', label: '报价单价（元）', children: amountAllowed(report, 'value') ? display(report.lookups.unit_price) : '无权限' },
+      { key: 'price', label: '报价单价（元）', children: quoteAllowed(report) ? display(report.lookups.unit_price) : '无权限' },
       ...metricItems('operating'),
     ]} /><WeeklyBillingBasis report={report} pending={report.calculated_version !== report.input_version} /><WeeklyCostBreakdown report={report} /></section>
 

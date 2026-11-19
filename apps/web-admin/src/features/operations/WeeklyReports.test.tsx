@@ -627,3 +627,33 @@ it('keeps standalone profit visible but hides margin without value permission', 
   expect(screen.queryByText('40.00%')).not.toBeInTheDocument();
   expect(metrics.getAllByText('无权限')).toHaveLength(3);
 });
+
+it.each([[true, false], [false, true], [true, true]])('separates quote visibility (%s) from output value (%s) in weekly prices and line items', async (canViewQuote, canViewValue) => {
+  const amounts = { value: canViewValue, cost: false, profit: false };
+  mocks.detail.mockResolvedValue({
+    ...report,
+    can_view_quote: canViewQuote,
+    amount_permissions: amounts,
+    lookups: { unit_price: '71.25' },
+    metrics: [{ key: 'formula_price', label: '用于计算的价格', value: '72.50', section: 'operating', unit: '元', complete: true, issues: [] }],
+    calculation_detail: {
+      ...partialCalculation, can_view_quote: canViewQuote, amount_permissions: amounts,
+      rows: [{ ...partialCalculation.rows[0], unit_price: '82.75', value: '918.45' }],
+    },
+  });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText('报价单价（元）');
+  for (const value of ['71.25', '72.50']) {
+    if (canViewQuote) expect(screen.getByText(value)).toBeVisible();
+    else expect(screen.queryByText(value)).not.toBeInTheDocument();
+  }
+  fireEvent.click(screen.getByRole('tab', { name: '计算明细' }));
+  const tables = within(screen.getByRole('tabpanel', { name: '计算明细' }));
+  if (canViewQuote) {
+    expect(tables.getByText('82.75')).toBeVisible();
+  } else {
+    expect(tables.queryByText('82.75')).not.toBeInTheDocument();
+  }
+  if (canViewQuote && canViewValue) expect(tables.getByText('918.45')).toBeVisible();
+  else expect(tables.queryByText('918.45')).not.toBeInTheDocument();
+});

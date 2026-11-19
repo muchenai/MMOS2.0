@@ -12,7 +12,7 @@ from modules.annotation.project_roles import operator_filter
 from modules.approval import services as approvals
 from modules.audit.services import record_business_operation
 
-from ..attendance_access import REVIEW, SUBMIT, VIEW, allowed, authorization
+from ..attendance_access import REVIEW, SUBMIT, VIEW, allowed, attendance_self_filter, authorization
 from ..attendance_queries import detail_result, pagination, row_results, submission_result
 from ..attendance_schemas import AttendanceReviewInput
 from ..models import MonthlyAttendanceSubmission
@@ -40,6 +40,12 @@ def open_attendance_review(s):
 
 def monthly_attendance_task_scope(actor, *, review=False, authorization_snapshot=None):
     actor, scopes, person = authorization_snapshot or authorization(actor)
+    if authorization_snapshot is not None and not review and scopes.get(VIEW) == "self":
+        from modules.iam.services import business_permissions_enabled
+
+        from ..attendance_access import attendance_read_scopes
+
+        scopes = attendance_read_scopes(actor, scopes, granular=business_permissions_enabled())
     own = operator_filter(person, "project__")
 
     def scope_filter(code):
@@ -47,7 +53,7 @@ def monthly_attendance_task_scope(actor, *, review=False, authorization_snapshot
         if scope == "all":
             return Q(pk__isnull=False)
         if scope == "self":
-            return own
+            return attendance_self_filter(scopes, person, code, "project__")
         if scope == "all_except_self":
             return ~own
         return Q(pk__in=[])

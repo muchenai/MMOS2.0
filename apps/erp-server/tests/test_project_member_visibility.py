@@ -1,0 +1,96 @@
+"""Object membership opens only project-scoped, redacted business reads."""
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
+
+from granular_helpers import activate_granular_permissions, create_ready_actor
+from modules.annotation import services
+from modules.annotation.models import Customer, Project
+
+
+@pytest.mark.django_db
+def test_member_sees_only_assigned_projects_without_unlocking_the_iam_financial_path(settings):
+    from modules.annotation.use_cases.access import project_for_actor
+
+    activate_granular_permissions()
+    actor, member = create_ready_actor(settings, suffix="project-member")
+    _, manager = create_ready_actor(settings, suffix="project-owner")
+    customer = Customer.objects.create(customer_name="Member scope")
+    assigned, other = [
+        Project.objects.create(
+            project_code=f"SCOPE-{label}",
+            project_name=label,
+            customer=customer,
+            pm=manager,
+            is_legacy=False,
+            project_origin="HISTORICAL_IMPORT",
+            historical_import_metadata={"raw": "old invoice 93931"},
+            management_document_url="https://example.invalid/restricted-ledger",
+        )
+        for label in ("Assigned", "Unassigned")
+    ]
+    assigned.role_assignments.create(role="QA", person=member)
+    page = services.projects(actor)
+    assert [row["project_id"] for row in page["items"]] == [assigned.pk]
+    detail = services.project_detail(actor, assigned.pk)
+    assert "project_read" in detail["member_actions"]
+    assert detail["historical_import_metadata"] == {}
+    assert detail["management_document_url"] == ""
+    assert detail["can_manage_member_permissions"] is False
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_detail(actor, other.pk)
+    # Other domains using this entry point must explicitly opt in and project data.
+    with pytest.raises((PermissionDenied, Http404)):
+        project_for_actor(actor, assigned.pk)
+
+
+@pytest.mark.django_db
+def test_archived_skeleton_does_not_expose_member_info_or_delegation(settings):
+    from modules.annotation.use_cases.member_permissions import member_project_ids
+
+    activate_granular_permissions()
+    qa, member = create_ready_actor(settings, suffix="archive-member")
+    pm, owner = create_ready_actor(settings, suffix="archive-pm")
+    archived = Project.objects.create(
+        project_code="ARCHIVE",
+        project_name="Legacy skeleton",
+        pm=owner,
+        customer=Customer.objects.create(customer_name="Archived customer"),
+        is_legacy=True,
+    )
+    archived.role_assignments.create(person=member, role="QA")
+    assert archived.pk not in member_project_ids(qa, "project_read")
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_member_permissions(pm, archived.pk)
+
+
+@pytest.mark.django_db
+def test_subproject_membership_does_not_disclose_or_search_unassigned_parent(settings):
+    activate_granular_permissions()
+    user, qa = create_ready_actor(settings, suffix="child-qa")
+    _, owner = create_ready_actor(settings, suffix="child-owner")
+    customer = Customer.objects.create(customer_name="Child tests")
+    parent = Project.objects.create(
+        project_code="PARENT",
+        project_name="Private parent",
+        customer=customer,
+        pm=owner,
+        project_origin="HISTORICAL_IMPORT",
+        is_legacy=False,
+    )
+    child = Project.objects.create(
+        project_code="CHILD",
+        project_name="Child",
+        customer=customer,
+        pm=owner,
+        project_type="SUBPROJECT",
+        parent=parent,
+        is_legacy=False,
+    )
+    child.role_assignments.create(person=qa, role="QA")
+    assert services.project_detail(user, child.pk)["parent"] is None
+    assert services.projects(user, search=parent.project_name)["count"] == 0
+    parent.role_assignments.create(person=qa, role="QA")
+    assert services.project_detail(user, child.pk)["parent"]["project_id"] == parent.pk
+    assert services.projects(user, search=parent.project_name)["count"] == 2

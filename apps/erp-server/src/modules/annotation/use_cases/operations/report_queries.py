@@ -4,20 +4,28 @@ from datetime import timedelta
 
 from django.db.models import CharField, F, Q
 from django.db.models.functions import Cast
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
 from modules.iam.services import attach_user_names
 
-from ...models import OperatingWeeklyReport
+from ...models import OperatingWeeklyReport, Project
 from .access import (
+    _denied,
+    _matches,
+    _scope,
     authorization,
     can_comment,
     can_edit,
     require_project,
     visible_operating_projects,
 )
-from .amount_access import amount_permissions
+from .amount_access import (
+    amount_permissions,
+    report_amount_permissions,
+    standing_amount_permissions,
+)
 from .amount_projection import report_projection
 from .week_scope import project_week_scope, project_week_scopes
 
@@ -105,6 +113,26 @@ def calculation_detail_projection(report, computed, *, include_rows):
     return detail
 
 
+def report_lookups(project, auth, values):
+    main = project.parent if project.parent_id else project
+    if project.parent_id:
+        assigned = auth.get("member_permissions", {}).get(main.pk, ())
+        standing = _matches(
+            _scope(auth, "view_project"), main.pm_id, auth["routing_subject"]["person_id"]
+        )
+        if (
+            main.is_legacy
+            or _denied(auth, "view_project", main.pm_id)
+            or not (standing or "project_read" in assigned)
+        ):
+            main = None
+    return {
+        **values,
+        "main_project_id": main.pk if main else None,
+        "main_project_name": main.project_name if main else None,
+    }
+
+
 def report_result(actor, report, *, auth=None, include_audit=True, scope=None):
     auth = auth or authorization(actor)
     project = report.project
@@ -148,15 +176,11 @@ def report_result(actor, report, *, auth=None, include_audit=True, scope=None):
             for key, label, section, unit in DETAIL_METRICS
         ],
         "lookups": {
-            **details.get("lookups", {}),
-            "main_project_id": project.parent_id or project.pk,
-            "main_project_name": project.parent.project_name
-            if project.parent_id
-            else project.project_name,
+            **report_lookups(project, auth, details.get("lookups", {})),
             "mentor_pm_id": project.mentor_pm_id,
             "mentor_pm_name": project.mentor_pm.name if project.mentor_pm_id else None,
         },
-        "financial_summary": financial_summary(actor, project.pk) if include_audit else None,
+        "financial_summary": _financial_summary(project, auth) if include_audit else None,
         "audit": [
             {
                 "id": event.pk,
@@ -174,16 +198,28 @@ def report_result(actor, report, *, auth=None, include_audit=True, scope=None):
         else [],
     }
 
-    return report_projection(result, amount_permissions(actor, project, auth=auth))
+    return report_projection(result, **report_amount_permissions(project, auth))
 
 
 def financial_summary(actor, project_id):
-    """Authorized report readers receive existing project aggregates, never ledger details."""
+    auth = authorization(actor)
+    project = require_project(actor, project_id, auth=auth, member_actions=("weekly_read",))
+    return _financial_summary(project, auth)
+
+
+def _financial_summary(project, auth):
+    """Keep the established operating summary and scope each delegated monetary field."""
     from ...models import AcceptanceBillingRequest
     from ..delivery import _invoice_status, _receipt_status, annotated_progress
 
-    project = require_project(actor, project_id)
-    if not amount_permissions(actor, project)["value"]:
+    assigned = auth.get("member_permissions", {}).get(project.pk, ())
+    standing_value = standing_amount_permissions(project, auth)["value"]
+    member_progress = "project_read" in assigned
+    invoice_read = not _denied(auth, "view_settlement_invoice", project.pm_id)
+    receipt_read = not _denied(auth, "view_settlement_receipt", project.pm_id)
+    show_invoice = invoice_read and (standing_value or "invoice" in assigned)
+    show_receipt = receipt_read and (standing_value or "receipt" in assigned)
+    if not (standing_value or member_progress):
         return {
             "available": False,
             "reason": "无产值金额查看权限",
@@ -204,7 +240,7 @@ def financial_summary(actor, project_id):
     totals = annotated_progress(type(project).objects.filter(pk=project.pk)).get()
     invoice_status = _invoice_status(totals.settlement_declared, totals.settlement_invoiced)
     if project.commercial_workflow_version == 2:
-        billing = AcceptanceBillingRequest.objects.filter(project_id=project.pk)
+        billing = AcceptanceBillingRequest.objects.filter(project=project)
         invoice_status = (
             "PENDING"
             if billing.filter(status="PENDING").exists()
@@ -223,19 +259,46 @@ def financial_summary(actor, project_id):
         "available": True,
         "reason": "",
         "basis": "PROJECT_CUMULATIVE",
-        "accepted_amount": str(totals.settlement_accepted),
-        "invoiced_amount": str(totals.settlement_invoiced),
-        "received_amount": str(totals.settlement_received),
-        "outstanding_amount": str(totals.settlement_invoiced - totals.settlement_received),
-        "unallocated_amount": str(totals.settlement_cash - totals.settlement_received),
-        "invoice_status": invoice_status,
-        "receipt_status": receipt_status,
+        "accepted_amount": str(totals.settlement_accepted) if standing_value else None,
+        "invoiced_amount": str(totals.settlement_invoiced) if show_invoice else None,
+        "received_amount": str(totals.settlement_received) if show_receipt else None,
+        "outstanding_amount": str(totals.settlement_invoiced - totals.settlement_received)
+        if show_invoice and show_receipt
+        else None,
+        "unallocated_amount": str(totals.settlement_cash - totals.settlement_received)
+        if standing_value and show_receipt
+        else None,
+        "invoice_status": invoice_status if invoice_read else None,
+        "receipt_status": receipt_status if receipt_read else None,
+    }
+
+
+def member_financial_summary(actor, project_id):
+    from .sources import _quote
+
+    auth = authorization(actor)
+    if "project_read" not in auth["member_permissions"].get(project_id, ()):
+        raise Http404
+    project = get_object_or_404(Project, pk=project_id, is_legacy=False)
+    finances = _financial_summary(project, auth)
+    quote = None
+    if report_amount_permissions(project, auth)["quote_allowed"]:
+        quote, _ = _quote(project)
+    return {
+        "quote_unit_price": str(quote.unit_price)
+        if quote and quote.unit_price is not None
+        else None,
+        "quote_pricing_method": quote.pricing_method if quote else None,
+        "invoiced_amount": finances["invoiced_amount"],
+        "received_amount": finances["received_amount"],
+        "invoice_status": finances["invoice_status"] or "HIDDEN",
+        "receipt_status": finances["receipt_status"] or "HIDDEN",
     }
 
 
 def scoped_reports(actor, *, auth=None):
     return OperatingWeeklyReport.objects.filter(
-        project__in=visible_operating_projects(actor, auth=auth)
+        project__in=visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
     ).select_related("project__pm", "project__requirement", "project__parent", "project__mentor_pm")
 
 
@@ -321,7 +384,7 @@ def projects(actor, *, search="", offset=0, limit=200):
     if offset < 0 or not 1 <= limit <= 200:
         raise HttpError(422, "分页范围不合法")
     auth = authorization(actor)
-    rows = visible_operating_projects(actor, auth=auth)
+    rows = visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
     if search:
         rows = rows.filter(Q(project_name__icontains=search) | Q(project_code__icontains=search))
     return {

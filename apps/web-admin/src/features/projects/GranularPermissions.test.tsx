@@ -28,6 +28,7 @@ const caps: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 const project: Project = {
+  can_manage_member_permissions: false,
   flow_revision: 1,
   project_origin: "NATIVE",
   project_group_state: null, project_group_chat_id: "",
