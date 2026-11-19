@@ -26,13 +26,16 @@ for (const [path, title, imageName] of [
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(path);
-  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  if (path === "/projects") {
+    await expect(page.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
+  } else {
+    await expect(page.getByRole("heading", { name: title, exact: true })).toHaveCSS("font-size", "24px");
+  }
   await expect(page.locator(".erp-sidebar")).toHaveCSS("background-image", /linear-gradient/);
   await expect(page.locator(".erp-sidebar")).toHaveCSS("background-color", "rgb(247, 250, 255)");
-  await expect(page.locator("#page-title")).toHaveCSS("font-size", "24px");
   if (path === "/projects") {
     await expect(page.getByText("驾驶场景目标识别与数据复核", { exact: true })).toBeVisible();
-    await expect(page.locator(".erp-table-region")).toHaveCSS("box-shadow", /inset.*rgba\(64, 115, 183, /);
+    await expect(page.getByRole("region", { name: "项目主库表格区" })).toHaveCSS("box-shadow", /inset.*rgba\(64, 115, 183, /);
     await page.getByRole("button", { name: /列配置/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.getByRole("button", { name: /取消/ }).click();

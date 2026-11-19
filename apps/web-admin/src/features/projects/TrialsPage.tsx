@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Button, Drawer, Form, Input, Select, Space, Table, Tabs, Tag } from "antd";
-import { EntityListPage, DateInput, ObjectDetailPage, ProjectNameCell } from "@mmos/ui";
+import { Alert, Button, Drawer, Form, Input, Select, Space, Table, Tag } from "antd";
+import { CommercialListPage, DateInput, ObjectDetailPage, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { api, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
@@ -50,8 +50,6 @@ function useTrialQuotationResult(canViewQuotation: boolean, navigate: (path: str
   return { quotationNotice, afterResult };
 }
 
-const trialListLayers = [":scope > .commercial-toolbar", ":scope > .erp-table-region > .ant-tabs"];
-
 export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (path: string) => void; canViewQuotation?: boolean }) {
   const [page, setPage] = useState(() => readTrialList().page);
   const [filters, setFilters] = useState<Record<string, string>>(() => readTrialList().filters);
@@ -85,15 +83,15 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
   };
 
   return (
-    <EntityListPage variant="commercial" title="试标管理" stickyLayers={trialListLayers}
-      filters={<div className="commercial-toolbar"><Space wrap>
+    <CommercialListPage label="试标管理"
+      toolbar={<>
         <Input.Search key={filters.search ?? ""} defaultValue={filters.search} aria-label="搜索试标" placeholder="项目编号或名称" allowClear onSearch={value => applyFilters({ ...filters, search: value.trim() })} />
         <Button onClick={() => { setDraft(filters); setFilterOpen(true); }}>筛选</Button>
         {Object.entries(filters).filter(([, value]) => value).map(([key, value]) => <Tag key={key} closable onClose={() => { const next = { ...filters }; delete next[key]; applyFilters(next); }}>{({ search: "搜索", customer_id: "客户", pm_id: "PM", project_status: "项目状态", started_from: "开始日期起", started_to: "开始日期止", updated_from: "更新日期起", updated_to: "更新日期止" } as Record<string,string>)[key]}{key === "customer_id" || key === "pm_id" ? "已选" : `：${key === "project_status" ? enumLabel("project", value) : value}`}</Tag>)}
         {(status || Object.values(filters).some(Boolean)) && <Button onClick={() => { applyFilters({}); changeStatus(undefined); }}>清除条件</Button>}
-      </Space></div>}
+      </>}
+      tabs={{ activeKey: status ?? "ALL", onChange: value => changeStatus(value === "ALL" ? undefined : value as TrialStatus), items: [{ key: "ALL", label: "全部" }, ...trialStatuses.map(value => ({ key: value, label: enumLabel("trial", value) }))] }}
     >
-      <Tabs activeKey={status ?? "ALL"} onChange={value => changeStatus(value === "ALL" ? undefined : value as TrialStatus)} items={[{ key: "ALL", label: "全部" }, ...trialStatuses.map(value => ({ key: value, label: enumLabel("trial", value) }))]} />
       <Drawer title="筛选" open={filterOpen} onClose={() => setFilterOpen(false)} footer={<Space><Button onClick={() => setDraft({})}>重置</Button><Button type="primary" onClick={() => { applyFilters(Object.fromEntries(Object.entries(draft).filter(([, v]) => v))); setFilterOpen(false); }}>确定</Button></Space>}>
         <Form layout="vertical">
           <Form.Item label="客户"><ProjectFilterSelect kind="customer" label="客户" value={draft.customer_id} onChange={v => setDraft({ ...draft, customer_id: v ?? "" })} /></Form.Item>
@@ -161,7 +159,7 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
           ]}
         />
       )}
-    </EntityListPage>
+    </CommercialListPage>
   );
 }
 

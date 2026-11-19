@@ -158,7 +158,6 @@ body {
 }
 .erp-page-header h1.ant-typography,
 .commercial-detail-header h1,
-.oa-workspace > h1,
 .project-group-settings > h1,
 .pd-title-row > h1 {
   position: relative;
@@ -166,7 +165,6 @@ body {
 }
 .erp-page-header h1.ant-typography::before,
 .commercial-detail-header h1::before,
-.oa-workspace > h1::before,
 .project-group-settings > h1::before,
 .pd-title-row > h1::before {
   content: "";

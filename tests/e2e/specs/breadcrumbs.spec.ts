@@ -72,7 +72,7 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
   await crumbs.getByRole("link", { name: "项目主库" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/projects$/);
-  await expect(page.getByRole("heading", { name: "项目主库" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
   await page.goBack();
   await expect(crumbs.locator('[aria-current="page"]')).toHaveText("项目详情");
   await page.goBack();
@@ -98,5 +98,5 @@ test("breadcrumbs return through real parent routes after deep links, refresh an
   await expect(crumbs.locator('[aria-current="page"]')).toHaveText("需求详情");
   await crumbs.getByRole("link", { name: "需求列表" }).click();
   await expect(page).toHaveURL(/\/requirements$/);
-  await expect(page.getByRole("heading", { name: "需求列表" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "搜索需求" })).toBeVisible();
 });

@@ -27,7 +27,7 @@ it("combines both tabs and changes routes when switching", async () => {
       navigate={navigate}
     />,
   );
-  expect(screen.getByRole("heading", { name: "产出出勤" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "产出出勤" })).not.toBeInTheDocument();
   expect(await screen.findByText("产出内容 /outputs")).toBeVisible();
   fireEvent.click(screen.getByRole("tab", { name: "出勤提报" }));
   expect(navigate).toHaveBeenCalledWith("/attendance");

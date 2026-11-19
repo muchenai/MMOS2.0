@@ -106,10 +106,10 @@ it("omits the result column while retaining trial status and result actions", as
   render(<TrialsList navigate={vi.fn()} />);
 
   await screen.findByRole("button", { name: "合成试标项目" });
-  const table = within(screen.getByRole("table"));
-  expect(table.queryByRole("columnheader", { name: "结果" })).not.toBeInTheDocument();
-  expect(table.getByRole("columnheader", { name: "试标状态" })).toBeInTheDocument();
-  expect(table.getByRole("button", { name: "试标通过" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "试标管理" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "结果" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "试标状态" })).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /合成试标项目/ })).getByRole("button", { name: "试标通过" })).toBeInTheDocument();
 });
 
 it("opens the returned project's quotation page after a successful result survives a filter change", async () => {
@@ -154,7 +154,7 @@ it("refreshes a successful result without redirecting a trial-only operator", as
   render(<TrialsList navigate={navigate} canViewQuotation={false} />);
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
-  await waitFor(() => expect(within(screen.getByRole("table")).getByText("试标成功")).toBeInTheDocument());
+  expect(await screen.findByRole("cell", { name: "试标成功" })).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -170,7 +170,7 @@ it.each([403, 404])("keeps the passed result when quotation access for the proje
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
   await screen.findByText("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
-  await waitFor(() => expect(within(screen.getByRole("table")).getByText("试标成功")).toBeInTheDocument());
+  expect(await screen.findByRole("cell", { name: "试标成功" })).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -228,7 +228,7 @@ it("shows a scoped trial row and opens its project trial detail", async () => {
   render(<TrialsList navigate={navigate} />);
 
   expect(await screen.findByText("合成试标项目")).toBeInTheDocument();
-  expect(screen.getByRole("table")).toHaveTextContent("试标中");
+  expect(screen.getByRole("row", { name: /合成试标项目/ })).toHaveTextContent("试标中");
   expect(get).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials",
     expect.objectContaining({ params: { query: { offset: 0, limit: 20 } } }),
@@ -302,7 +302,7 @@ it("filters trial status on the server and resets pagination when selecting or c
     expect.objectContaining({ params: { query: { offset: 0, limit: 20, status: "SUCCEEDED" } } }),
   );
   expect(screen.queryByText("全部项目-20")).not.toBeInTheDocument();
-  expect(within(screen.getByRole("table")).getByText("试标成功")).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "试标成功" })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("listitem", { name: "2" }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(

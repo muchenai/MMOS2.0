@@ -89,7 +89,7 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
     }),
   );
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "当前位置" }).getByText("工作台", { exact: true })).toBeVisible();
   await expect(page.locator(".erp-brand")).toContainText("MMOS");
   await expect(page.getByText("项目中心")).toBeVisible();
   await page.getByText("项目中心").click();

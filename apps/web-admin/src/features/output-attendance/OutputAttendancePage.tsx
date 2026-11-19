@@ -32,11 +32,10 @@ export default function OutputAttendancePage({
   useStickyStack(root, access[selected] ? workspaceLayers : undefined);
   if (!access[selected]) return <PageState state="forbidden" />;
 
+  const isList = path === "/output-attendance" || path === "/outputs" || path === "/attendance";
   return (
-    <section ref={root} aria-label="产出出勤" className="oa-workspace">
-      <h1 id="page-title" tabIndex={-1}>
-        产出出勤
-      </h1>
+    <section ref={root} aria-label="产出出勤" className="oa-workspace"
+      id={isList ? "page-title" : undefined} tabIndex={isList ? -1 : undefined}>
       {selected === "attendance" && <AttendanceTestClockBanner />}
       <Tabs
         activeKey={selected}

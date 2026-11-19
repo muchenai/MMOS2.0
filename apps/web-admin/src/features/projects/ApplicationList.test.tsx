@@ -1,5 +1,5 @@
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApplicationList } from "./ApplicationList";
 import type { Schema } from "./api";
@@ -78,7 +78,10 @@ it("offers the three approved application stages", async () => {
 
 it("opens the requirement picker from the application page and hides the entry without claim permission", async () => {
   const view = render(<ApplicationList navigate={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "发起项目立项申请" }));
+  expect(screen.queryByRole("heading", { name: "立项申请" })).not.toBeInTheDocument();
+  const searchRow = within(screen.getByRole("search"));
+  expect(searchRow.getByRole("searchbox", { name: "搜索立项申请" })).toBeVisible();
+  fireEvent.click(searchRow.getByRole("button", { name: "发起项目立项申请" }));
   expect(await screen.findByRole("dialog", { name: "选择需求" })).toBeInTheDocument();
   view.rerender(<ApplicationList navigate={vi.fn()} canClaim={false} />);
   expect(screen.queryByRole("button", { name: "发起项目立项申请" })).not.toBeInTheDocument();
@@ -140,9 +143,9 @@ it("shows available requirements and own drafts with their separate actions", as
   const navigate = vi.fn();
   render(<ApplicationList navigate={navigate} />);
 
-  expect(await screen.findByText("语音标注试点")).toBeInTheDocument();
-  expect(await screen.findByText("开放需求")).toBeInTheDocument();
-  expect(screen.getAllByRole("table")).toHaveLength(1);
+  const draftRow = await screen.findByRole("row", { name: /语音标注试点/ });
+  const availableRow = await screen.findByRole("row", { name: /开放需求/ });
+  expect(draftRow.closest("table")).toContainElement(availableRow);
   expect(screen.queryByRole("heading", { name: "待完善的申请" })).not.toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "可承接需求" })).not.toBeInTheDocument();
   expect(screen.getByText("草稿")).toBeInTheDocument();

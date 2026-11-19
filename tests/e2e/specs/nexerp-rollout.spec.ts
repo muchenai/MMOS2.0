@@ -26,11 +26,12 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
     let surface = page.locator(".erp-table-region");
     if (family === "trials") {
       await page.goto("/trials");
-      await expect(page.getByRole("heading", { name: "试标管理", exact: true })).toBeVisible();
+      surface = page.getByRole("region", { name: "试标管理表格区" });
+      await expect(page.getByRole("searchbox", { name: "搜索试标" })).toBeVisible();
       await expect(page.getByText("合成试标项目", { exact: true })).toBeVisible();
-      await page.getByRole("combobox", { name: "试标状态" }).click();
-      await page.getByRole("option", { name: "试标中", exact: true }).click();
-      await expect(page.getByRole("combobox", { name: "试标状态" })).toHaveAttribute("aria-expanded", "false");
+      const inProgress = page.getByRole("tab", { name: "试标中", exact: true });
+      await inProgress.click();
+      await expect(inProgress).toHaveAttribute("aria-selected", "true");
     } else if (family === "requirement") {
       await page.goto("/requirements/new");
       await expect(page.getByRole("heading", { name: "创建需求", exact: true })).toBeVisible();

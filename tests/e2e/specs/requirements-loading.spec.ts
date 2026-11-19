@@ -32,12 +32,12 @@ test("requirement navigation loads only its page and preserves the loading layou
   const loading = page.getByRole("status", { name: "正在加载需求列表" });
   await expect(loading).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "需求 ID" })).toBeVisible();
-  const headingBefore = await page.getByRole("heading", { name: "需求列表" }).boundingBox();
+  const toolbar = page.getByRole("search", { name: "需求列表筛选" });
+  const toolbarBefore = await toolbar.boundingBox();
   finishList();
   await expect(page.getByRole("row", { name: /加载验证需求/ })).toBeVisible();
   await expect(loading).toHaveCount(0);
-  const headingAfter = await page.getByRole("heading", { name: "需求列表" }).boundingBox();
-  expect(headingAfter?.y).toBe(headingBefore?.y);
+  expect((await toolbar.boundingBox())?.y).toBe(toolbarBefore?.y);
   expect(requests.some((path) => /\/(ProjectDetail|ProjectRecruitment|OrganizationPage|FinanceLedgers|AcceptanceV2)\.tsx$/.test(path))).toBe(false);
   await page.getByRole("button", { name: "加载验证需求" }).click();
   await expect(page).toHaveURL(/\/requirements\/1$/);

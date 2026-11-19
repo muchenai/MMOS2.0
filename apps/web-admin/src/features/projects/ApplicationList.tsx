@@ -2,7 +2,7 @@ import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { useState } from "react";
 import { Button, Dropdown, Input } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
-import { CommercialWorkbench } from "@mmos/ui";
+import { CommercialListPage } from "@mmos/ui";
 import { ApplicationStageTable } from "./ApplicationStageTable";
 import { ApplicationCandidatesTable } from "./ApplicationCandidatesTable";
 import { ApplicationRequirementPicker } from "./ApplicationRequirementPicker";
@@ -23,14 +23,26 @@ export function ApplicationList({
   const [typedSearch, setTypedSearch] = useState(search);
   const [creating, setCreating] = useState<"PM" | "PMO" | null>(null);
   const openCreation = () => setCreating(canPmoInitiate ? "PMO" : "PM");
+  const openSubproject = () => navigate(canPmoInitiate ? "/applications/pmo/subprojects/new" : "/applications/subprojects/new");
+  const canCreateOrdinary = canPmoInitiate || canClaim;
+  let createAction;
+  if (canCreateOrdinary && canCreateSubproject) {
+    createAction = <Dropdown trigger={["click"]} menu={{
+      items: [{ key: "ordinary", label: "普通立项" }, { key: "child", label: "子项目立项" }],
+      onClick: ({ key }) => key === "child" ? openSubproject() : openCreation(),
+    }}>
+      <Button className="commercial-toolbar-action" type="primary" icon={<PlusOutlined aria-hidden />}>发起项目立项申请</Button>
+    </Dropdown>;
+  } else if (canCreateOrdinary) {
+    createAction = <Button className="commercial-toolbar-action" type="primary" icon={<PlusOutlined aria-hidden />} onClick={openCreation}>发起项目立项申请</Button>;
+  } else if (canCreateSubproject) {
+    createAction = <Button className="commercial-toolbar-action" type="primary" onClick={openSubproject}>子项目立项</Button>;
+  }
 
   return (
-    <CommercialWorkbench
-      title="立项申请"
-      description=""
-      actions={canPmoInitiate ? canCreateSubproject ? <Dropdown menu={{ items: [{ key: "ordinary", label: "普通立项" }, { key: "child", label: "子项目立项" }], onClick: ({ key }) => key === "child" ? navigate("/applications/pmo/subprojects/new") : openCreation() }} trigger={["click"]}><Button type="primary" icon={<PlusOutlined aria-hidden />}>发起项目立项申请</Button></Dropdown> : <Button type="primary" onClick={openCreation}>发起项目立项申请</Button> : canCreateSubproject ? canClaim ? <Dropdown menu={{ items: [{ key: "ordinary", label: "普通立项" }, { key: "child", label: "子项目立项" }], onClick: ({ key }) => key === "child" ? navigate("/applications/subprojects/new") : openCreation() }} trigger={["click"]}><Button type="primary" icon={<PlusOutlined aria-hidden />}>发起项目立项申请</Button></Dropdown> : <Button type="primary" onClick={() => navigate("/applications/subprojects/new")}>子项目立项</Button> : canClaim && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={openCreation}>发起项目立项申请</Button>}
-      stats={[]}
-      toolbar={
+    <CommercialListPage
+      label="立项申请"
+      toolbar={<>
         <Input.Search
           aria-label="搜索立项申请"
           placeholder="搜索项目名称、客户、PM 或项目编号"
@@ -39,7 +51,8 @@ export function ApplicationList({
           onChange={event => setTypedSearch(event.target.value)}
           onSearch={value => setFilters(current => ({ ...current, search: value.trim() }))}
         />
-      }
+        {createAction}
+      </>}
       tabs={{ activeKey: activeStage, onChange: stage => setFilters(current => ({ ...current, stage })), items: [
           {
             key: "available",
@@ -88,6 +101,6 @@ export function ApplicationList({
     >
       {creating === "PMO" && canPmoInitiate && <PmoApplicationPicker navigate={navigate} onClose={() => setCreating(null)} />}
       {creating === "PM" && canClaim && !canPmoInitiate && <ApplicationRequirementPicker navigate={navigate} onClose={() => setCreating(null)} />}
-    </CommercialWorkbench>
+    </CommercialListPage>
   );
 }
