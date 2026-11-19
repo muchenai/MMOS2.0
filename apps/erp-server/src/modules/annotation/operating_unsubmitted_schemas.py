@@ -14,6 +14,7 @@ from .operations_schemas import (
 
 
 class OperatingUnsubmittedOut(Schema):
+    can_view_quote: bool = Field(default_factory=bool)
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )

@@ -20,7 +20,7 @@ ROLE_LABELS = {
 
 
 def project_personnel(actor, project_id):
-    project = project_for_actor(actor, project_id)
+    project = project_for_actor(actor, project_id, include_members=True)
     owners = [
         (project.pm_id, "PM"),
         (project.deputy_pm_id, "代理 PM"),

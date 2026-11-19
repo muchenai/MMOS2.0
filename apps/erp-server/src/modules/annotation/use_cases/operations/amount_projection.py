@@ -27,7 +27,9 @@ def totals_projection(totals, permissions):
     }
 
 
-def report_projection(data, permissions):
+def report_projection(
+    data, permissions, *, quote_allowed=None, source_allowed=None, personnel_cost_allowed=None
+):
     # Internal caches and exact operands are not part of any public report contract.
     internal = {
         "details",
@@ -42,36 +44,41 @@ def report_projection(data, permissions):
     }
     result = deepcopy({key: value for key, value in data.items() if key not in internal})
     result["amount_permissions"] = permissions
+    quote_allowed = permissions["value"] if quote_allowed is None else quote_allowed
+    result["can_view_quote"] = quote_allowed
+    source_allowed = all(permissions.values()) if source_allowed is None else source_allowed
+    personnel_cost_allowed = (
+        permissions["cost"] if personnel_cost_allowed is None else personnel_cost_allowed
+    )
+
+    def permitted(key):
+        return (
+            quote_allowed
+            if key in {"formula_price", "unit_price"}
+            else permits_metric(permissions, key)
+        )
+
     for key in ("output_value", "total_cost", "profit", "profit_margin", "subsidy", "extra_cost"):
         if key in result and not permits_metric(permissions, key):
             result[key] = None
     result["metrics"] = [
-        metric_projection(row, permits_metric(permissions, row["key"]))
-        for row in result.get("metrics", [])
+        metric_projection(row, permitted(row["key"])) for row in result.get("metrics", [])
     ]
-    if not permissions["value"]:
+    if not quote_allowed:
         result.get("lookups", {})["unit_price"] = None
-        if result.get("financial_summary"):
-            financial = result["financial_summary"]
-            financial.update(available=False, reason="无产值金额查看权限")
-            for key in (
-                "accepted_amount",
-                "invoiced_amount",
-                "received_amount",
-                "outstanding_amount",
-                "unallocated_amount",
-            ):
-                financial[key] = None
     detail = result.get("calculation_detail")
     if detail:
+        detail["can_view_quote"] = quote_allowed
         detail["amount_permissions"] = permissions
         detail["metrics"] = [
-            metric_projection(row, permits_metric(permissions, row["key"]))
-            for row in detail["metrics"]
+            metric_projection(row, permitted(row["key"])) for row in detail["metrics"]
         ]
-        if not all(permissions.values()):
+        if not source_allowed:
             detail["source_url"] = ""
         for row in detail["rows"]:
+            # The paired billable quantity and line value reveal the effective unit price.
+            if not quote_allowed:
+                row["value"] = None
             for key in (
                 "value",
                 "unit_price",
@@ -84,7 +91,9 @@ def report_projection(data, permissions):
                 "cost_quantity",
                 "external_cost_quantity",
             ):
-                if not permits_metric(permissions, key):
+                if not permitted(key) or (
+                    key not in {"value", "unit_price"} and not personnel_cost_allowed
+                ):
                     row[key] = None
     return result
 

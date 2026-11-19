@@ -49,6 +49,7 @@ class DeliveryAction(StrictSchema):
 
 
 class BatchSettlementOut(AcceptanceOut):
+    amount: Decimal | None
     invoiced_amount: Decimal | None = None
     received_amount: Decimal | None = None
     outstanding_amount: Decimal | None = None

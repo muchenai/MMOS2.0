@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 
-from .attendance_access import SUBMIT, VIEW, allowed, authorization
+from .attendance_access import SUBMIT, VIEW, allowed, attendance_self_filter, authorization
 from .attendance_queries import pagination
 from .models import AttendanceBatch, Project
 from .project_roles import operator_filter
@@ -28,7 +28,7 @@ def accessible_projects(auth, *, submit=False):
             visible = Q()
             break
         if scope == "self":
-            visible |= own
+            visible |= attendance_self_filter(auth[1], auth[2], code)
         elif scope == "all_except_self":
             visible |= ~own
     return Project.objects.filter(visible).prefetch_related("role_assignments")

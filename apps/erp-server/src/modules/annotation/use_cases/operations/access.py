@@ -41,6 +41,8 @@ def current_week():
 
 
 def authorization(actor):
+    from ..member_permissions import member_permissions_by_project
+
     granular = business_permissions_enabled()
     summary = project_authorization_summary(
         actor,
@@ -48,6 +50,7 @@ def authorization(actor):
         permission_codes=tuple("annotation." + code for code in OPERATING_CODES),
     )
     summary["granular"] = granular
+    summary["member_permissions"] = member_permissions_by_project(actor) if granular else {}
     return summary
 
 
@@ -98,26 +101,41 @@ def _permission_parts(auth, codes, fallback=()):
     return allowed
 
 
-def read_filter(auth):
+def read_filter(auth, *, member_actions=()):
     person_id = auth["routing_subject"]["person_id"]
     result = _owner_filter(_scope(auth, "view_operating_reports"), person_id)
     result |= _owner_filter(_scope(auth, "view_operating_finance"), person_id)
     if not auth["granular"]:
         result |= _owner_filter(_scope(auth, "view_project"), person_id)
+    if member_actions:
+        result |= Q(
+            pk__in=[
+                project_id
+                for project_id, keys in auth.get("member_permissions", {}).items()
+                if not keys.isdisjoint(member_actions)
+            ]
+        )
     for denied in _denials(auth, ("view_operating_reports", "view_operating_finance")):
         result &= ~_owner_filter(denied, person_id)
     return result
 
 
-def visible_operating_projects(actor, *, auth=None):
-    auth = auth or authorization(actor)
-    return Project.objects.filter(read_filter(auth), is_legacy=False).select_related(
-        "pm", "requirement", "parent", "mentor_pm"
+def standing_read(auth, project):
+    own = auth["routing_subject"]["person_id"] == project.pm_id and project.pm_id is not None
+    return ("self" if own else "other") in _permission_parts(
+        auth, ("view_operating_reports", "view_operating_finance"), ("view_project",)
     )
 
 
+def visible_operating_projects(actor, *, auth=None, member_actions=()):
+    auth = auth or authorization(actor)
+    return Project.objects.filter(
+        read_filter(auth, member_actions=member_actions), is_legacy=False
+    ).select_related("pm", "requirement", "parent", "mentor_pm")
+
+
 def can_edit(auth, project):
-    if _denied(auth, "submit_operating_reports", project.pm_id):
+    if not standing_read(auth, project) or _denied(auth, "submit_operating_reports", project.pm_id):
         return False
     person_id = auth["routing_subject"]["person_id"]
     if _matches(_scope(auth, "submit_operating_reports"), project.pm_id, person_id):
@@ -133,7 +151,9 @@ def can_edit(auth, project):
 
 
 def can_comment(auth, project):
-    if _denied(auth, "comment_operating_reports", project.pm_id):
+    if not standing_read(auth, project) or _denied(
+        auth, "comment_operating_reports", project.pm_id
+    ):
         return False
     person_id = auth["routing_subject"]["person_id"]
     return _matches(_scope(auth, "comment_operating_reports"), project.pm_id, person_id) or (
@@ -141,9 +161,9 @@ def can_comment(auth, project):
     )
 
 
-def require_project(actor, project_id, write=False, *, auth=None, lock=False):
+def require_project(actor, project_id, write=False, *, auth=None, lock=False, member_actions=()):
     auth = auth or authorization(actor)
-    rows = visible_operating_projects(actor, auth=auth)
+    rows = visible_operating_projects(actor, auth=auth, member_actions=member_actions)
     if lock:
         rows = rows.select_for_update(of=("self",))
     project = get_object_or_404(rows, pk=project_id)
@@ -245,6 +265,12 @@ def capabilities(actor, *, auth=None):
         if read_parts
         else "none"
     )
+    if scope != "all" and any(
+        "weekly_read" in actions for actions in auth.get("member_permissions", {}).values()
+    ):
+        expanded = visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
+        if expanded.exclude(read_filter(auth)).exists():
+            scope = "member"
     submit = bool(
         read_parts & _permission_parts(auth, ("submit_operating_reports",), ("change_project",))
     )

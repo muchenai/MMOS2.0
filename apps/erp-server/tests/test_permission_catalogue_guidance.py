@@ -17,6 +17,28 @@ def test_every_editable_catalogue_scope_is_accepted_by_configuration_contract():
             )
 
 
+def test_project_member_ceilings_are_configurable_separately_from_pm_view_rights():
+    items = {row["code"]: row for row in catalog_items()}
+    for key in (
+        "trial_pass",
+        "trial_fail",
+        "trial_review",
+        "output_config",
+        "acceptance",
+        "recruitment",
+        "quote",
+        "value",
+        "cost",
+        "profit",
+        "invoice",
+        "receipt",
+    ):
+        code = "annotation.delegate_project_member_" + key
+        assert code in items
+        assert items[code]["supported_scopes"] == ["self"]
+        assert items[code]["integration_status"] == "integrated"
+
+
 def test_catalogue_explains_company_boundary_and_business_dependencies():
     items = {row["code"]: row for row in catalog_items()}
     assert "所属公司" in items["annotation.view_contracts"]["scope_description"]

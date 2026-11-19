@@ -18,7 +18,8 @@ from ...models import (
 )
 from ..access import project_for_actor
 from ..output_trial_scope import trial_output_filter
-from .access import require_project
+from .access import authorization, require_project
+from .amount_access import standing_amount_permissions
 from .amount_projection import project_cost_projection
 from .approved_settlement import (
     approved_settlement_projection,
@@ -211,13 +212,18 @@ def _component(report, period, key, ready):
 
 
 def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offset=0, limit=50):
-    project_for_actor(actor, project_id)
-    project = require_project(actor, project_id)
+    project_for_actor(actor, project_id, include_members=True)
+    auth = authorization(actor)
+    project = require_project(
+        actor, project_id, auth=auth, member_actions=("weekly_read", "value", "cost", "profit")
+    )
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页范围不合法")
     period = _range(project, date_from, date_to)
     lifetime = _range(project, None, None) if date_from is not None else period
-    allowed = can_manage_position_costs(actor)
+    allowed = (
+        can_manage_position_costs(actor) and standing_amount_permissions(project, auth)["cost"]
+    )
     report_reads = (
         _ReportReads(
             [project],

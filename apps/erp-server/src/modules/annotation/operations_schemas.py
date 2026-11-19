@@ -106,7 +106,7 @@ class OperatingCapabilities(Schema):
     can_manage_month_days: bool = False
     can_manage_calendar: bool = False
     can_supervise: bool
-    scope: Literal["none", "self", "all", "all_except_self"]
+    scope: Literal["none", "self", "all", "all_except_self", "member"]
     current_week_start: date
     current_week_end: date
 
@@ -202,6 +202,7 @@ class OperatingPositionAttendance(Schema):
 
 
 class OperatingCalculationDetail(Schema):
+    can_view_quote: bool = Field(default_factory=bool)
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )
@@ -265,6 +266,7 @@ class OperatingFinancialSummary(Schema):
 
 
 class OperatingReportOut(Schema):
+    can_view_quote: bool = Field(default_factory=bool)
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )

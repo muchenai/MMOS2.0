@@ -54,11 +54,20 @@ def _projects(actor):
 
     own = operator_filter(active_person_id(actor))
     scopes_q = {"all": Q(), "self": own, "all_except_self": ~own}
+    from .member_permissions import member_project_ids
+
+    readable = (
+        operator_filter(
+            active_person_id(actor), pa_project_ids=member_project_ids(actor, "output_read")
+        )
+        if granular and "self" in allowed
+        else own
+    )
     selection = Q() if "all" in allowed else Q(pk__in=[])
     if "all" not in allowed:
         for scope in allowed:
             if scope in scopes_q:
-                selection |= scopes_q[scope]
+                selection |= readable if scope == "self" else scopes_q[scope]
     rows = Project.objects.filter(selection)
     for scope in summary["denied_scopes"].get(VIEW, []):
         if scope == "all":

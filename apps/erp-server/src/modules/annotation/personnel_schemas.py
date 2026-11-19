@@ -1,7 +1,10 @@
 from datetime import date
+from typing import Literal
 
 from ninja import Schema
-from pydantic import Field
+from pydantic import Field, StrictBool
+
+from erp_server.business import PositiveId, StrictSchema
 
 
 class ProjectPersonnelOut(Schema):
@@ -18,3 +21,43 @@ class ProjectPersonnelOut(Schema):
     work_types: list[str] = Field(default_factory=list)
     first_work_date: date | None = None
     last_work_date: date | None = None
+
+
+class ProjectMemberAction(Schema):
+    key: str
+    label: str
+    kind: Literal["read", "write", "amount"]
+    delegable: bool
+    pa_allowed: bool
+    qa_allowed: bool
+
+
+class ProjectMemberDefaults(StrictSchema):
+    PA: list[str]
+    QA: list[str]
+
+
+class ProjectMemberOverride(StrictSchema):
+    person_id: PositiveId
+    overrides: dict[str, StrictBool]
+
+
+class ProjectMemberAccess(ProjectMemberOverride):
+    name: str
+    roles: list[Literal["PA", "QA"]]
+    effective: list[str]
+    blocked: list[str]
+    independent: list[str]
+
+
+class ProjectMemberPermissionsOut(Schema):
+    version: int
+    actions: list[ProjectMemberAction]
+    defaults: ProjectMemberDefaults
+    members: list[ProjectMemberAccess]
+
+
+class ProjectMemberPermissionsInput(StrictSchema):
+    version: PositiveId
+    defaults: ProjectMemberDefaults
+    members: list[ProjectMemberOverride]

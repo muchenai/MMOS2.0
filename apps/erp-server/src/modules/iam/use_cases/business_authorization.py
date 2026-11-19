@@ -16,6 +16,36 @@ def business_permission_catalog():
 
 
 @memoized_read
+def project_member_iam_subjects(person_ids, operation_codes):
+    """Resolve ready people together, retaining explicit denials and their original scopes."""
+    now = timezone.now()
+    context = evaluation_context(now, person_ids=person_ids)
+    subjects = {}
+    for person_id in person_ids:
+        person = context["people"].get(person_id)
+        if person is None or person.employment_status == "LEFT":
+            continue
+        info = business_explanation(person, now, context)
+        if not info["login_ready"]:
+            continue
+        operations = {
+            row["permission_code"]: row
+            for row in info["operations"]
+            if row["permission_code"] in operation_codes
+        }
+        subjects[person_id] = {
+            "user_id": context["links"][person_id].user_id,
+            "scopes": {code: row["effective_scope"] for code, row in operations.items()},
+            "denied_scopes": {
+                code: {source["scope"] for source in row["denies"]}
+                for code, row in operations.items()
+                if row["denies"]
+            },
+        }
+    return subjects
+
+
+@memoized_read
 def business_permissions_enabled() -> bool:
     return BusinessPermissionCutover.objects.filter(pk=1, mode="GRANULAR").exists()
 
