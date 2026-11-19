@@ -226,10 +226,12 @@ def validate_links(actor, targets):
         if amount <= ZERO:
             raise HttpError(422, "关联金额必须大于零")
         if isinstance(target, dict):
-            if target["approval_type"] in {"PROJECT_PAYMENT", "EXPENSE_CLAIM"} and amount > Decimal(
-                target["unpaid_amount"]
-            ):
-                raise HttpError(409, "实际付款不得超过审批剩余可付金额")
+            if target["approval_type"] in {"PROJECT_PAYMENT", "EXPENSE_CLAIM", "CORPORATE_PAYMENT"}:
+                remaining = target["unpaid_amount"]
+                if remaining is None:
+                    raise HttpError(409, "审批剩余可付金额未知，不能关联支出")
+                if amount > Decimal(remaining):
+                    raise HttpError(409, "实际付款不得超过审批剩余可付金额")
             continue
         if _received(target) + amount > target.amount:
             raise HttpError(409, "关联金额超过该验收应收未收金额")
