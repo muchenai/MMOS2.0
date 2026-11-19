@@ -59,17 +59,18 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     <Space className="banking-status" wrap><Typography.Text strong>全部银行余额：{summaryAmount('total_balance')} CNY</Typography.Text>{(['period_income', 'period_expense'] as const).map(key => <Typography.Text key={key}>{key === 'period_income' ? '对外收入' : '对外支出'}：{summaryAmount(key)}</Typography.Text>)}</Space>
     {balances.error && <Alert type="error" title={balances.error instanceof ApiError && balances.error.status === 403 ? "无银行汇总查看权限" : balances.error instanceof ApiError && balances.error.status === 401 ? "登录已失效" : "银行汇总加载失败"} action={<Button onClick={balances.reload}>重试</Button>} />}
     <Tabs className="finance-tabs-with-actions" activeKey={tab} onChange={setTab}
-      tabBarExtraContent={<Space wrap>
+      tabBarExtraContent={<Space>
+        {can('manage_banks') && <Button type="primary" onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}
         {can('import_bank_statements') && <Button onClick={() => setImporting(true)}>导入流水</Button>}
         <Button onClick={changed}>刷新</Button>
       </Space>}
       items={[
-      { key: 'banks', label: '银行汇总', children: <>{can('manage_banks') && <Button className="banking-toolbar" type="primary" onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}<Table<Schema['BankSummaryOut']> sticky rowKey="id" dataSource={balances.data?.banks ?? []} loading={balances.loading} scroll={{ x: 1000 }} locale={{ emptyText: '暂无银行' }} columns={[
+      { key: 'banks', label: '银行汇总', children: <Table<Schema['BankSummaryOut']> sticky rowKey="id" dataSource={balances.data?.banks ?? []} loading={balances.loading} scroll={{ x: 1000 }} locale={{ emptyText: '暂无银行' }} columns={[
         { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <Button type="link" disabled={row.bank_id == null} onClick={() => { setBankId(row.bank_id!); setPage(1); setTab('accounts'); }}>{value ?? '无权限'}</Button> },
         { title: '账户数', dataIndex: 'account_count', render: value => value ?? '无权限' },
         ...(['period_opening', 'period_income', 'period_expense', 'period_closing'] as const).map((key, index) => ({ title: ['期初', '收入', '支出', '期末余额'][index], render: (_: unknown, row: Schema['BankSummaryOut']) => !canReadField(row.field_access, key) ? '无权限' : row[key] == null ? '待完善' : formatCashDisplay(row[key]) })),
         { title: '操作', render: (_, row) => can('manage_banks') && <Button disabled={!banks.data?.items.some(bank => bank.id === row.id)} onClick={() => { setSelectedBank(banks.data?.items.find(bank => bank.id === row.id)); setEditor('bank'); }}>编辑</Button> },
-      ]} /></> },
+      ]} /> },
       { key: 'accounts', label: '银行账户', children: <><Space wrap className="banking-toolbar bank-account-filters">{bankId != null && <Button onClick={() => setBankId(undefined)}>全部账户</Button>}<Input.Search aria-label="搜索账户" allowClear onSearch={value => { setSearch(value); setPage(1); }} /><Select aria-label="账户状态" value={status} allowClear placeholder="全部状态" style={{ width: 140 }} options={Object.entries(accountStates).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); }} />{can('manage_bank_accounts') && <Button type="primary" onClick={() => { setSelectedAccount(undefined); setEditor('account'); }}>新增账户</Button>}</Space>
         {accounts.error ? <Alert type="error" title={accounts.error.message} action={<Button onClick={accounts.reload}>重试</Button>} /> : <Table<BankAccount> sticky rowKey="id" size="small" loading={accounts.loading} dataSource={rows} scroll={{ x: 1400 }} locale={{ emptyText: '暂无账户' }} pagination={{ current: page, pageSize: 20, total: accounts.data?.count, showSizeChanger: false, onChange: setPage }} columns={[
           { title: '银行', dataIndex: 'bank_name' }, { title: '账户名称', dataIndex: 'name' }, { title: '开户名称', dataIndex: 'holder_name' }, { title: '账号', dataIndex: 'account_number', render: value => value ?? '无权限' }, { title: '状态', dataIndex: 'status', render: value => accountStates[value] ?? '无权限' },

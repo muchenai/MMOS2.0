@@ -1,7 +1,7 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
-import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table, Tabs } from "antd";
-import { CommercialListPage, ProjectNameCell, clickableRow, useStickyStack } from "@mmos/ui";
+import { useCallback, useState } from "react";
+import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table } from "antd";
+import { CommercialListPage, ProjectNameCell, clickableRow } from "@mmos/ui";
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
@@ -16,8 +16,6 @@ import { ProjectSelect } from "./ProjectSelect";
 import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
-import { BillingApplications, BillingCandidates } from "./BillingApplications";
-import { updateFinanceQuery } from "../../shared/navigation/financeNavigation";
 import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
 import { handoffFailureMessage } from "./handoffMessage";
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
@@ -83,7 +81,7 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
   if ((state.error && (selected !== undefined || creating)) || (!canView && selected !== undefined)) { setSelected(undefined); setCreating(false); setCreateProject(undefined); }
   if (selected !== undefined) return <AcceptanceDetailPage navigate={navigate} capabilities={capabilities} id={selected} onBack={() => { setSelected(undefined); state.reload(); }} onDenied={state.deny} />;
   return <CommercialListPage label="验收管理"
-    tabs={{ activeKey: stage, onChange: key => { setFilters(previous => ({ ...previous, stage: key as typeof stage, status: undefined, page: 1 })); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
+    tabs={{ className: "acceptance-status-tabs", activeKey: stage, onChange: key => { setFilters(previous => ({ ...previous, stage: key as typeof stage, status: undefined, page: 1 })); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
     toolbar={<>
       <Input.Search aria-label="搜索验收" placeholder="搜索验收编号、项目、客户、PM" allowClear value={searchInput}
         onChange={event => setSearchInput(event.target.value)}
@@ -101,17 +99,6 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
   </CommercialListPage>;
 }
 
-const reviewTabLayer = [":scope > .ant-tabs > .ant-tabs-nav"];
-
 export function AcceptancePage(props: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
-  const [active, setActive] = useState(() => { const value = new URLSearchParams(window.location.search).get("billing_tab"); return value && ["review", "candidates", "applications"].includes(value) ? value : "review"; });
-  const manage = props.capabilities?.operations?.["annotation.manage_billing_applications"] === true;
-  const root = useRef<HTMLDivElement>(null);
-  useStickyStack(root, reviewTabLayer);
-  if (!manage) return <AcceptanceReviewList {...props} />;
-  return <div ref={root}><Tabs activeKey={active} onChange={key => { setActive(key); updateFinanceQuery({ billing_tab: key }); }} destroyOnHidden items={[
-    { key: "review", label: "验收审核", children: <AcceptanceReviewList {...props} /> },
-    { key: "candidates", label: "待安排开票", children: <BillingCandidates allowed={manage} navigate={props.navigate} /> },
-    { key: "applications", label: "PMO 开票申请", children: <BillingApplications navigate={props.navigate} /> },
-  ]} /></div>;
+  return <AcceptanceReviewList {...props} />;
 }
