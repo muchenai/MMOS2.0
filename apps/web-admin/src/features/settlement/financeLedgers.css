@@ -1,0 +1,20 @@
+.commercial-tabs.finance-ledger-tabs {
+  padding: 0;
+}
+
+.finance-ledger-tabs > .ant-tabs-nav {
+  padding-inline: 16px;
+}
+
+.finance-ledger-tabs [role="tabpanel"] > .ant-typography {
+  margin: 12px 16px;
+}
+
+.receipt-ledger-filters.ant-space {
+  display: flex;
+  margin-bottom: 16px;
+}
+
+.receipt-ledger-filters > .ant-space-item {
+  max-width: 100%;
+}

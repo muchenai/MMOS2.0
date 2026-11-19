@@ -1,82 +1,126 @@
-import { conclusionLabels, costStatusLabel, paymentStatusLabel, readStatusLabels } from '../finance-approvals/presentation';
-import { processingStateLabel } from './presentation';
-import { financeReturnTo, withFinanceReturnTo } from '../../shared/navigation/financeNavigation';
 import { useCallback, useState } from 'react';
-import { Alert, Button, Input, Select, Space, Table, Tabs, Typography } from 'antd';
-import type { Capabilities } from '../projects/api';
-import { useMutation, useResource } from '../projects/useResource';
-import { ResourceState } from '../projects/ResourceState';
+import { Alert, Button, Grid, Input, Popover, Select, Tabs } from 'antd';
+import { clickableRow, PageState } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
-import { settlementApi, type SettlementQuery } from './api';
+import { financePage, updateFinanceQuery, withFinanceReturnTo } from '../../shared/navigation/financeNavigation';
+import { canViewFinanceApprovals } from '../finance-approvals/access';
+import { conclusionLabels, paymentStatusLabel, readStatusLabels, sourceDiagnostic } from '../finance-approvals/presentation';
+import type { Capabilities } from '../projects/api';
+import { ResourceState } from '../projects/ResourceState';
+import { useMutation, useResource } from '../projects/useResource';
 import { canRefreshSettlements } from './access';
-import { PartTimeSettlementPeople } from './PartTimeSettlementPeople';
+import { settlementApi, type SettlementQuery } from './api';
 import { PartTimeSettlementDetail } from './PartTimeSettlementDetail';
-export const settlementBase = '/finance/part-time-settlements';
-type Props = {
-  path: string;
-  capabilities: Capabilities;
-  navigate: (path: string) => void
-};
-export default function PartTimeSettlementsPage(props: Props) {
-  const [tab, setTab] = useState('records');
-  const [query, setQuery] = useState<SettlementQuery>({ search: '', offset: 0, limit: 20 });
-  const [people, setPeople] = useState({ search: '', status: undefined as string | undefined, offset: 0 });
-  const match = /^\/finance\/part-time-settlements\/(\d+)$/.exec(props.path);
-  if (match) return <PartTimeSettlementDetail key={`${match[1]}:${JSON.stringify(props.capabilities)}`} recordId={Number(match[1])} {...props} navigate={path => props.navigate(path === settlementBase ? financeReturnTo(settlementBase) : path)} />;
-  return <SettlementList {...props} tab={tab} setTab={setTab} query={query} setQuery={setQuery} people={people} setPeople={setPeople} />;
+import { PartTimeSettlementPeople, type PeopleQuery } from './PartTimeSettlementPeople';
+import { PaymentListTable } from './PaymentListTable';
+import { paymentRecordColumns } from './PaymentRecordColumns';
+import { projectPaymentPath, projectPaymentRecordPath } from './paths';
+
+type Props = { path: string; capabilities: Capabilities; navigate: (path: string) => void };
+const attachmentStates = { PENDING: '未读取', PROCESSING: '读取中', PARTIAL: '部分成功', READ: '读取成功', FAILED: '读取失败' };
+const paymentStates = ['UNPAID', 'PARTIAL', 'PAID', 'OVERPAID', 'UNKNOWN'];
+const connectionWarnings: Record<string, string> = { NOT_CONFIGURED: '审批来源未配置，请联系管理员', READ_FAILED: '审批同步失败，请核对来源配置' };
+const recordRoute = new RegExp(`^${projectPaymentPath}/records/([1-9]\\d*)$`);
+const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
+
+function fieldAllowed(capabilities: Capabilities, field: string) {
+  return capabilities.operations?.['annotation.view_part_time_settlements_all'] === true ||
+    capabilities.finance_fields?.finance_approval?.[field]?.read === 'full';
 }
-function SettlementList({ capabilities, navigate, tab, setTab, query, setQuery, people, setPeople }: Props & { tab: string; setTab: (tab: string) => void; query: SettlementQuery; setQuery: React.Dispatch<React.SetStateAction<SettlementQuery>>; people: { search: string; status: string | undefined; offset: number }; setPeople: React.Dispatch<React.SetStateAction<{ search: string; status: string | undefined; offset: number }>> }) {
+
+function readOption(params: URLSearchParams, key: string, values: string[]) {
+  const value = params.get(key);
+  return value && values.includes(value) ? value : undefined;
+}
+
+export default function PartTimeSettlementsPage({ path, capabilities, navigate }: Props) {
+  if (path === projectPaymentPath) return <SettlementList key={JSON.stringify(capabilities)} capabilities={capabilities} navigate={navigate} />;
+  const match = recordRoute.exec(path);
+  if (!match || !Number.isSafeInteger(Number(match[1]))) return <PageState state="forbidden" />;
+  return <PartTimeSettlementDetail key={`${match[1]}:${JSON.stringify(capabilities)}`} recordId={Number(match[1])} capabilities={capabilities} navigate={navigate} />;
+}
+
+function SettlementList({ capabilities, navigate }: Omit<Props, 'path'>) {
+  const params = new URLSearchParams(window.location.search);
+  const peopleAllowed = fieldAllowed(capabilities, 'attachments');
+  const [tab, setTab] = useState(() => peopleAllowed && params.get('payment_tab') === 'people' ? 'people' : 'records');
+  const [people, setPeople] = useState<PeopleQuery>(() => ({
+    search: params.get('person_search') ?? '', status: readOption(params, 'person_status', ['PENDING', 'MATCHED']),
+    offset: (financePage('person_page') - 1) * 20,
+  }));
+  const [revision, setRevision] = useState(0);
+  const [accessError, setAccessError] = useState<Error>();
+  const mutation = useMutation(setAccessError);
+  const changePeople = (next: PeopleQuery) => {
+    setPeople(next);
+    updateFinanceQuery({ person_search: next.search, person_status: next.status, person_page: next.offset ? next.offset / 20 + 1 : undefined });
+  };
+  if (accessError) return <ResourceState error={accessError} reload={() => setAccessError(undefined)} />;
+  return <section id="page-title" tabIndex={-1} aria-label="项目付款" className="project-payment-workspace">
+    {revision > 0 && <Alert type="info" title="已提交刷新" />}
+    {mutation.error && <Alert type="error" title={mutation.error.message} />}
+    <div className="project-payment-body">
+      <Tabs className="finance-tabs-with-actions" activeKey={tab} onChange={value => { setTab(value); updateFinanceQuery({ payment_tab: value === 'people' ? value : undefined }); }}
+        tabBarExtraContent={canRefreshSettlements(capabilities) && <Button loading={mutation.pending}
+          onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => setRevision(value => value + 1))}>刷新来源</Button>}
+        items={[{ key: 'records', label: '付款记录' }, ...(peopleAllowed ? [{ key: 'people', label: '人员明细' }] : [])]} />
+      {tab === 'people' ? <PartTimeSettlementPeople key={revision} capabilities={capabilities} navigate={navigate}
+        savedQuery={people} onQueryChange={changePeople} /> : <PaymentRecords key={revision} capabilities={capabilities} navigate={navigate} />}
+    </div>
+  </section>;
+}
+
+function PaymentRecords({ capabilities, navigate }: Omit<Props, 'path'>) {
+  const narrow = Grid.useBreakpoint().xs === true;
+  const searchable = ['project_name', 'project_code', 'serial_number', 'reason', 'source_instance_code', 'source_approval_code'].some(key => fieldAllowed(capabilities, key));
+  const mayFilterConclusion = fieldAllowed(capabilities, 'conclusion');
+  const mayFilterPayment = mayFilterConclusion && fieldAllowed(capabilities, 'payment_status');
+  const mayFilterAttachment = fieldAllowed(capabilities, 'attachments');
+  const [query, setQuery] = useState<SettlementQuery>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      search: searchable ? params.get('approval_search') ?? '' : '',
+      approval_status: mayFilterConclusion ? readOption(params, 'approval_status', Object.keys(conclusionLabels)) : undefined,
+      read_status: readOption(params, 'approval_read_status', Object.keys(readStatusLabels)),
+      payment_status: mayFilterPayment ? readOption(params, 'payment_status', paymentStates) : undefined,
+      attachment_status: mayFilterAttachment ? readOption(params, 'attachment_status', Object.keys(attachmentStates)) : undefined,
+      offset: (financePage('approval_page') - 1) * 20, limit: 20,
+    };
+  });
   const [draft, setDraft] = useState(query.search ?? '');
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.list(query, signal), [query]), { refreshOnPermissionsChanged: true });
-  const mutation = useMutation(state.deny);
-  const [queued, setQueued] = useState(false);
-  const filter = (key: keyof SettlementQuery, value: string | undefined) => setQuery(current => ({ ...current, [key]: value, offset: 0 }));
-  return <Space orientation='vertical' style={{ width: '100%' }} size='large'>
-    <Typography.Title level={2}>兼职结算</Typography.Title>
-    {canRefreshSettlements(capabilities) && <Button loading={mutation.pending} onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => {
-      setQueued(true);
-      state.reload();
-    })}>刷新来源</Button>}
-    {queued && <Alert type='info' title='已提交' />}{mutation.error && <Alert type='error' title={mutation.error.message} />}
-    <Tabs activeKey={tab} onChange={setTab} items={[{ key: 'records', label: '付款记录' },
-    { key: 'people', label: '人员明细' }]} />
-    {tab === 'people' ? <PartTimeSettlementPeople capabilities={capabilities} navigate={navigate} savedQuery={people} onQueryChange={setPeople} /> : <>
-      <Space wrap>
-        <Input.Search aria-label='搜索结算' role='searchbox' value={draft} onChange={event => setDraft(event.target.value)} enterButton={<Button aria-label='搜索'>搜索</Button>} onSearch={value => filter('search', value.trim())} />
-        <Select aria-label='审批状态' placeholder='审批状态' allowClear value={query.approval_status} onChange={value => filter('approval_status', value)} options={[{ value: 'APPROVED', label: '已通过' },
-        { value: 'PENDING', label: '审批中' },
-        { value: 'REJECTED', label: '已拒绝' },
-        { value: 'REVERTED', label: '已撤销' }]} />
-        <Select aria-label='来源读取' placeholder='来源读取' allowClear value={query.read_status} onChange={value => filter('read_status', value)} options={[{ value: 'READ', label: '已读取' },
-        { value: 'PENDING', label: '待读取' },
-        { value: 'FAILED', label: '读取失败' }]} />
-        <Select aria-label='附件读取' placeholder='附件读取' allowClear value={query.attachment_status} onChange={value => filter('attachment_status', value)} options={[{ value: 'PENDING', label: '未读取' },
-        { value: 'PROCESSING', label: '读取中' },
-        { value: 'PARTIAL', label: '部分成功' },
-        { value: 'READ', label: '读取成功' },
-        { value: 'FAILED', label: '读取失败' }]} />
-        <Select aria-label='付款状态' placeholder='付款状态' allowClear value={query.payment_status} onChange={value => filter('payment_status', value)} options={[{ value: 'UNPAID', label: '未付' },
-        { value: 'PARTIAL', label: '部分付款' },
-        { value: 'PAID', label: '已付' }]} />
-        <Button onClick={() => {
-          setDraft('');
-          setQuery({ search: '', offset: 0, limit: 20 });
-        }}>重置</Button>
-      </Space>
-      {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table rowKey='id' dataSource={state.data.items} locale={{ emptyText: '暂无记录' }} scroll={{ x: 900 }} pagination={{ current: Math.floor((query.offset ?? 0) / 20) + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setQuery(current => ({ ...current, offset: (page - 1) * 20 })) }} columns={[
-        { title: '审批单号', dataIndex: 'serial_number' },
-        { title: '项目名称', dataIndex: 'project_name' },
-        { title: '项目编号', dataIndex: 'project_code' },
-        { title: '审批状态', dataIndex: 'conclusion', render: value => conclusionLabels[value ?? ''] ?? value ?? '未知' },
-        { title: '审批金额', dataIndex: 'approved_amount', render: value => value ?? '未知' },
-        { title: '已付金额', dataIndex: 'paid_amount', render: value => value ?? '未知' },
-        { title: '未付金额', dataIndex: 'unpaid_amount', render: value => value ?? '未知' },
-        { title: '来源读取', dataIndex: 'read_status', render: value => readStatusLabels[value] ?? value },
-        { title: '附件读取', dataIndex: 'attachment_read_status', render: processingStateLabel },
-        { title: '付款状态', dataIndex: 'payment_status', render: value => paymentStatusLabel(value) },
-        { title: '成本状态', dataIndex: 'cost_status', render: costStatusLabel },
-        { title: '操作', render: (_, row) => <Button type='link' onClick={() => navigate(withFinanceReturnTo(`${settlementBase}/${row.id}`))}>详情</Button> },
-      ]} />}
-    </>}
-  </Space>;
+  const apply = (changes: SettlementQuery) => {
+    const next = { ...query, offset: 0, ...changes };
+    setQuery(next);
+    updateFinanceQuery({
+      approval_search: next.search, approval_status: next.approval_status ?? undefined, approval_read_status: next.read_status ?? undefined,
+      payment_status: next.payment_status ?? undefined, attachment_status: next.attachment_status ?? undefined,
+      approval_page: next.offset ? next.offset / 20 + 1 : undefined,
+    });
+  };
+  const open = (row: { id: number }, approval = false) => navigate(withFinanceReturnTo(projectPaymentRecordPath(row.id) + (approval ? '?detail_tab=approval' : '')));
+  const connection = canViewFinanceApprovals(capabilities) ? state.data?.connection : undefined;
+  return <div className="payment-list-panel">
+    <div className="payment-list-filters">
+      {searchable && <Input.Search role="searchbox" aria-label="搜索结算" placeholder="项目名称、编号、审批单号或事由"
+        value={draft} maxLength={128} onChange={event => setDraft(event.target.value)} enterButton={<Button aria-label="搜索">搜索</Button>}
+        onSearch={value => apply({ search: value.trim() })} />}
+      {mayFilterConclusion && <Select aria-label="审批状态" placeholder="审批状态" allowClear value={query.approval_status}
+        onChange={value => apply({ approval_status: value })} options={options(conclusionLabels)} />}
+      {mayFilterPayment && <Select aria-label="付款状态" placeholder="付款状态" allowClear value={query.payment_status}
+        onChange={value => apply({ payment_status: value })} options={paymentStates.map(value => ({ value, label: paymentStatusLabel(value) }))} />}
+      <Popover trigger="click" placement="bottom" content={<div className="payment-list-extra">
+        <Select aria-label="来源读取" placeholder="来源读取" allowClear value={query.read_status}
+          onChange={value => apply({ read_status: value })} options={options(readStatusLabels)} />
+        {mayFilterAttachment && <Select aria-label="附件读取" placeholder="附件读取" allowClear value={query.attachment_status}
+          onChange={value => apply({ attachment_status: value })} options={options(attachmentStates)} />}
+      </div>}><Button>{query.read_status || query.attachment_status ? '更多（已选）' : '更多筛选'}</Button></Popover>
+      <Button onClick={() => { setDraft(''); apply({ search: '', approval_status: undefined, read_status: undefined, payment_status: undefined, attachment_status: undefined }); }}>重置</Button>
+    </div>
+    {connection && connectionWarnings[connection.state] && <Alert showIcon type="warning" title={connection.reason ? sourceDiagnostic(connection.reason) : connectionWarnings[connection.state]} />}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <PaymentListTable aria-label="付款记录"
+      dataSource={state.data.items} tableLayout="fixed" scroll={{ x: narrow ? '100%' : 905 }} locale={{ emptyText: '暂无记录' }}
+      onRow={row => clickableRow(() => open(row))} columns={paymentRecordColumns(open, canRefreshSettlements(capabilities), narrow)}
+      offset={query.offset ?? 0} total={state.data.total} changePage={offset => apply({ offset })} />}
+  </div>;
 }

@@ -35,6 +35,7 @@ def _current_facts(now):
             last_job__status__in=["SUCCEEDED", "PARTIAL"],
         )
         .exclude(missing_columns__contains=["出勤工时"])
+        .exclude(work_type="培训")
         .filter(
             Q(last_job__frozen_source__locator=F("project__projectoutputconfiguration__locator"))
             | ~Q(last_job__frozen_source__has_key="locator")

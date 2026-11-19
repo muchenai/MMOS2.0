@@ -7,6 +7,15 @@ from pydantic import Field
 from .operating_amount_schemas import OperatingAmountPermissions
 
 
+class ProjectMemberFinancialSummaryOut(Schema):
+    quote_unit_price: str | None
+    quote_pricing_method: str | None
+    invoiced_amount: str | None
+    received_amount: str | None
+    invoice_status: str
+    receipt_status: str
+
+
 class ProjectCostMetric(Schema):
     permitted: bool = True
     value: str | None

@@ -36,7 +36,11 @@ from .output_person_type_reclassification_api import (
     router as output_person_type_reclassification_router,
 )
 from .output_person_types_api import router as output_person_types_router
-from .personnel_schemas import ProjectPersonnelOut
+from .personnel_schemas import (
+    ProjectMemberPermissionsInput,
+    ProjectMemberPermissionsOut,
+    ProjectPersonnelOut,
+)
 from .project_cost_api import router as project_cost_router
 from .project_incentive_api import router as project_incentive_router
 from .project_status import ProjectStatus
@@ -61,6 +65,7 @@ from .schemas import (
     InitiationApplicationOut,
     InitiationApplicationPage,
     Limit,
+    MemberProgressPage,
     Offset,
     Options,
     PmoApplicationCreate,
@@ -359,6 +364,19 @@ def review_application(request, application_id: int, payload: ApplicationReview)
     return services.review_application(request.auth, application_id, payload.model_dump())
 
 
+@router.get(
+    "projects/{project_id}/member-progress/{section}", response={200: MemberProgressPage, **ERRORS}
+)
+def member_progress(
+    request,
+    project_id: int,
+    section: Literal["acceptance", "recruitment", "output"],
+    offset: Offset = 0,
+    limit: Limit = 20,
+):
+    return services.member_progress(request.auth, project_id, section, offset=offset, limit=limit)
+
+
 @router.get("projects/{project_id}/trial", response={200: TrialOut, **ERRORS})
 def trial_detail(request, project_id: int):
     return services.trial_detail(request.auth, project_id)
@@ -557,6 +575,26 @@ def project_people_options(
 @router.get("projects/{project_id}/personnel", response={200: list[ProjectPersonnelOut], **ERRORS})
 def project_personnel(request, project_id: int):
     return services.project_personnel(request.auth, project_id)
+
+
+@router.get(
+    "projects/{project_id}/member-permissions",
+    response={200: ProjectMemberPermissionsOut, **ERRORS},
+)
+def project_member_permissions(request, project_id: int):
+    return services.project_member_permissions(request.auth, project_id)
+
+
+@router.put(
+    "projects/{project_id}/member-permissions",
+    response={200: ProjectMemberPermissionsOut, **ERRORS},
+)
+def update_project_member_permissions(
+    request, project_id: int, payload: ProjectMemberPermissionsInput
+):
+    return services.update_project_member_permissions(
+        request.auth, project_id, payload.model_dump()
+    )
 
 
 @router.post("projects/{project_id}/reassign", response={200: ProjectOut, **ERRORS})

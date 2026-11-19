@@ -54,8 +54,8 @@ def project_children(actor, parent_id, *, offset=0, limit=20):
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数不合法")
     authorization = ProjectReadAuthorization(actor)
-    project_for_actor(actor, parent_id, authorization=authorization)
-    rows = visible_projects(actor, authorization=authorization).filter(
+    project_for_actor(actor, parent_id, authorization=authorization, include_members=True)
+    rows = visible_projects(actor, authorization=authorization, include_members=True).filter(
         parent_id=parent_id, project_type="SUBPROJECT"
     )
     count = rows.count()
@@ -98,7 +98,9 @@ def projects(
     if date_from and date_to and date_from > date_to:
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
     authorization = ProjectReadAuthorization(actor)
-    rows = annotated_progress(visible_projects(actor, authorization=authorization))
+    rows = annotated_progress(
+        visible_projects(actor, authorization=authorization, include_members=True)
+    )
     if pending_acceptance:
         rows = rows.filter(
             read_project_filter(actor, "annotation.view_acceptance", authorization=authorization)
@@ -151,7 +153,7 @@ def projects(
         raise HttpError(422, "回款进度筛选不合法")
     if overdue_only:
         rows = rows.filter(settlement_overdue_due__gt=F("settlement_overdue_paid"))
-    rows = filter_project_list_search(rows, search)
+    rows = filter_project_list_search(rows, search, actor=actor, authorization=authorization)
     if status is not None:
         rows = rows.filter(status=status)
     if stage is not None:
@@ -240,7 +242,7 @@ def projects(
 
 
 def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
-    rows = visible_projects(actor)
+    rows = visible_projects(actor, include_members=True)
     if kind == "customer":
         field, label_field = "customer_id", "customer__customer_name"
     elif kind == "pm":
@@ -267,7 +269,9 @@ def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
 
 def project_detail(actor, project_id):
     authorization = ProjectReadAuthorization(actor)
-    project = project_for_actor(actor, project_id, authorization=authorization)
+    project = project_for_actor(
+        actor, project_id, authorization=authorization, include_members=True
+    )
     return project_result(actor, project, authorization=authorization)
 
 

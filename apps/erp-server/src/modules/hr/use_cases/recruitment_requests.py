@@ -478,7 +478,51 @@ def _hr_people():
 def _require_project_context(actor, project_id):
     if type(project_id) is not int or project_id <= 0:
         raise HttpError(422, "项目编号无效")
+    if _project_delegated(actor, project_id):
+        from modules.annotation.models import Project
+
+        return get_object_or_404(Project, pk=project_id, is_legacy=False)
     return get_object_or_404(_projects(actor), pk=project_id)
+
+
+def _project_delegated(actor, project_id):
+    from modules.annotation.services import member_project_ids
+
+    return project_id is not None and project_id in member_project_ids(actor, "recruitment")
+
+
+def project_recruitment_progress(actor, project_id, *, offset, limit):
+    from modules.annotation.services import member_project_ids
+    from modules.iam.services import project_authorization_summary
+
+    if project_id not in member_project_ids(actor, "recruitment_read"):
+        raise PermissionDenied
+    rows = RecruitmentRequest.objects.filter(project_id=project_id).order_by("-updated_at", "-pk")
+    denied = project_authorization_summary(actor, granular=True)["denied_scopes"].get(
+        "hr.view_recruitment_requests", ()
+    )
+    if "all" in denied:
+        raise PermissionDenied
+    if "self" in denied:
+        rows = rows.exclude(applicant=actor)
+    if "all_except_self" in denied:
+        rows = rows.filter(applicant=actor)
+    today = timezone.localdate(timezone=SHANGHAI)
+    completed = recruitment_project_completed(project_id)
+    return {
+        "count": rows.count(),
+        "items": [
+            {
+                "id": pk,
+                "label": f"招聘 #{pk}",
+                "status": "ENDED" if completed or deadline < today else status,
+                "updated_at": updated,
+            }
+            for pk, status, deadline, updated in rows.values_list(
+                "pk", "status", "deadline", "updated_at"
+            )[offset : offset + limit]
+        ],
+    }
 
 
 def _validate_project_context(actor, command, row=None):
@@ -495,13 +539,35 @@ def _validate_project_context(actor, command, row=None):
         raise HttpError(422, "招聘提报必须归属当前项目")
 
 
+def _lock_submission_projects(actor, command, *, request_id=None):
+    from modules.annotation.services import lock_recruitment_projects
+    from modules.organization.services import lock_structure_mutation
+
+    projects = {command.context_project_id} if command.context_project_id is not None else set()
+    if command.form.ownership_type == "PROJECT":
+        projects.add(command.form.ownership_id)
+    if projects or request_id is not None:
+        # Match project role edits: structure -> project(s) -> HR request.
+        lock_structure_mutation()
+        if request_id is not None:
+            original = (
+                RecruitmentRequest.objects.filter(pk=request_id, applicant=actor)
+                .values_list("project_id", flat=True)
+                .first()
+            )
+            if original is not None:
+                projects.add(original)
+        if projects:
+            lock_recruitment_projects(projects)
+
+
 def recruitment_request_options(actor, *, project_id=None):
     from modules.annotation.models import AcceptanceBatch, ProjectInitiationRequest
 
-    if _scope(actor, "view_recruitment_requests") == "none":
+    delegated = _project_delegated(actor, project_id)
+    if not delegated and _scope(actor, "view_recruitment_requests") == "none":
         raise PermissionDenied
-    if project_id is not None:
-        _require_project_context(actor, project_id)
+    project = _require_project_context(actor, project_id) if project_id is not None else None
     person, assignment = _assignment(actor)
     company_id = assignment.company_id
     company_valid = (
@@ -530,7 +596,7 @@ def recruitment_request_options(actor, *, project_id=None):
         for row in position_context["departments"].values()
         if row.organization_type == "COMPANY"
     ]
-    projects = list(_projects(actor))
+    projects = [project] if project is not None else list(_projects(actor))
     project_ids = {project.pk for project in projects}
     approved_ids = set(
         ProjectInitiationRequest.objects.filter(
@@ -565,7 +631,7 @@ def recruitment_request_options(actor, *, project_id=None):
         ownerships = [
             item for item in ownerships if item["type"] == "PROJECT" and item["id"] == project_id
         ]
-        capabilities["can_submit"] = capabilities["can_submit"] and bool(ownerships)
+        capabilities["can_submit"] = (capabilities["can_submit"] or delegated) and bool(ownerships)
     return dict(
         applicant_id=person.pk,
         applicant_name=person.name,
@@ -594,9 +660,9 @@ def recruitment_request_options(actor, *, project_id=None):
     )
 
 
-def _snapshot(actor, form, at):
-    options = recruitment_request_options(actor)
-    if not _can_submit(actor):
+def _snapshot(actor, form, at, *, project_id=None):
+    options = recruitment_request_options(actor, project_id=project_id)
+    if not options["capabilities"]["can_submit"]:
         raise PermissionDenied
     if form.department_id != options["department_id"]:
         raise HttpError(409, "申请部门已发生变化，请刷新并复核表单")
@@ -658,14 +724,25 @@ def _capabilities(actor, row=None, *, base=None):
         "can_assign": _manager(actor, "assign_recruitment_request"),
         "retry_scope": _scope(actor, "retry_recruitment_request"),
     }
+    member_ids = base.get("member_ids")
+    delegated = bool(
+        row
+        and row.applicant_id == actor.pk
+        and (
+            row.project_id in member_ids
+            if member_ids is not None
+            else _project_delegated(actor, row.project_id)
+        )
+    )
+    can_submit = base["can_submit"] or delegated
     manager_review = base["can_review"]
     manager_assign = base["can_assign"]
     return dict(
-        can_submit=base["can_submit"],
+        can_submit=can_submit,
         can_review=manager_review and (row is None or row.status == "PENDING_REVIEW"),
         can_assign=manager_assign and (row is None or row.status == "PENDING_ASSIGNMENT"),
         can_resubmit=bool(
-            row and row.applicant_id == actor.pk and row.status == "REJECTED" and base["can_submit"]
+            row and row.applicant_id == actor.pk and row.status == "REJECTED" and can_submit
         ),
         can_reassign=bool(row and row.status == "ACTIVE" and manager_assign),
         can_retry=bool(
@@ -680,11 +757,19 @@ def _capabilities(actor, row=None, *, base=None):
 
 
 def _visible(actor):
+    from modules.annotation.services import member_project_ids
+
     scope = _scope(actor, "view_recruitment_requests")
     rows = RecruitmentRequest.objects.all()
-    if scope == "none" or active_person_id(actor) is None:
+    if active_person_id(actor) is None:
         return rows.none()
-    return _visible_scope(rows, actor, scope, recruitment_manager_eligible(actor))
+    independent = _visible_scope(rows, actor, scope, recruitment_manager_eligible(actor))
+    member_ids = member_project_ids(actor, "recruitment")
+    return (
+        independent | rows.filter(applicant=actor, project_id__in=member_ids)
+        if member_ids
+        else independent
+    )
 
 
 def _get(actor, request_id, lock=False):
@@ -843,6 +928,9 @@ def recruitment_requests_page(
         "can_assign": _manager(actor, "assign_recruitment_request"),
         "retry_scope": _scope(actor, "retry_recruitment_request"),
     }
+    from modules.annotation.services import member_project_ids
+
+    base["member_ids"] = member_project_ids(actor, "recruitment")
     return dict(
         total=rows.count(),
         items=[
@@ -884,9 +972,12 @@ def _revision(row, actor, key, fingerprint):
 
 @transaction.atomic
 def submit_recruitment_request(actor, command):
-    if not _can_submit(actor) or active_person_id(actor) is None:
-        raise PermissionDenied
     command = RecruitmentSubmit.model_validate(command)
+    _lock_submission_projects(actor, command)
+    if active_person_id(actor) is None or not (
+        _can_submit(actor) or _project_delegated(actor, command.context_project_id)
+    ):
+        raise PermissionDenied
     _validate_project_context(actor, command)
     fingerprint = _hash(command.model_dump(exclude={"idempotency_key", "context_project_id"}))
     _lock(f"recruitment-submit:{actor.pk}:{command.idempotency_key}")
@@ -898,7 +989,7 @@ def submit_recruitment_request(actor, command):
             raise HttpError(409, "提交请求标识已用于其他内容")
         return _result(actor, end_recruitment_request(previous))
     now = timezone.now()
-    snapshot = _snapshot(actor, command.form, now)
+    snapshot = _snapshot(actor, command.form, now, project_id=command.context_project_id)
     row = RecruitmentRequest.objects.create(
         applicant=actor,
         applicant_person_id=snapshot["applicant"]["id"],
@@ -924,9 +1015,10 @@ def submit_recruitment_request(actor, command):
 
 @transaction.atomic
 def resubmit_recruitment_request(actor, request_id, command):
-    if not _can_submit(actor):
-        raise PermissionDenied
     command = RecruitmentResubmit.model_validate(command)
+    _lock_submission_projects(actor, command, request_id=request_id)
+    if not (_can_submit(actor) or _project_delegated(actor, command.context_project_id)):
+        raise PermissionDenied
     row = _get(actor, request_id, lock=True)
     _validate_project_context(actor, command, row)
     if row.applicant_id != actor.pk:
@@ -943,7 +1035,7 @@ def resubmit_recruitment_request(actor, request_id, command):
     if row.status != "REJECTED" or row.version != command.version:
         raise HttpError(409, "提报状态或版本已变化，请刷新")
     now = timezone.now()
-    row.snapshot = _snapshot(actor, command.form, now)
+    row.snapshot = _snapshot(actor, command.form, now, project_id=command.context_project_id)
     row.snapshot["submitted_at"] = row.submitted_at.isoformat()
     row.version += 1
     row.status = "PENDING_REVIEW"

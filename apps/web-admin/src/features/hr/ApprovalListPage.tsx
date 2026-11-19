@@ -19,9 +19,10 @@ const typeOptions = ['RESIGNATION', 'PROBATION_CONVERSION', 'POSITION_TRANSFER']
 const feishuOptions = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELED', 'DELETED', 'REVERTED'] as const;
 const erpOptions = ['OBSERVED', 'RECEIVED', 'PROCESSING', 'PROCESSED', 'BEFORE_CUTOFF', 'PENDING_APPROVAL', 'FAILED', 'IGNORED_STALE', 'CONFLICT', 'WAITING', 'APPLIED', 'REVIEW_REQUIRED', 'CANCELED', 'COMPENSATION_REQUIRED', 'UNCHANGED'] as const;
 
-export function ApprovalTable({ data, navigate, page = 1, onPage }: { data: Schema['ApprovalDisplayPage']; navigate: (path: string) => void; page?: number; onPage?: (page: number) => void }) {
+export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false }: { sticky?: boolean; data: Schema['ApprovalDisplayPage']; navigate: (path: string) => void; page?: number; onPage?: (page: number) => void }) {
   return (
     <Table
+      sticky={sticky}
       bordered
       rowKey="instance_code"
       tableLayout="fixed"
@@ -62,7 +63,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
     <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
   </FilterPanel></div>;
-  const content = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <ApprovalTable data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
+  const content = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <ApprovalTable sticky={!embedded} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
   if (embedded) return <>{filters}{content}</>;
   const stats = state.data?.statistics;
   const summary = <SummaryCards items={[

@@ -399,6 +399,9 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
     );
     expect(rejected.approval_status).toBe("REJECTED");
     await page.goto(`/attendance/submissions/${rejectIntent.id}`);
+    const headerLayer = page.locator('.attendance-submission-detail > [data-sticky-layer="pinned"]:has(> .erp-detail-header)');
+    await expect(headerLayer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(headerLayer.locator(".erp-detail-header")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(
       page.getByText("合成考勤需核对", { exact: true }),
     ).toBeVisible();

@@ -4,6 +4,7 @@ import { result } from '../projects/api';
 
 export type DashboardQuery = NonNullable<paths['/api/v1/annotation-projects/operations/summary']['get']['parameters']['query']>;
 export type DashboardReadQuery = NonNullable<paths['/api/v1/annotation-projects/operations/dashboard/read']['get']['parameters']['query']>;
+export type DashboardComparisonQuery = NonNullable<paths['/api/v1/annotation-projects/operations/comparison']['get']['parameters']['query']>;
 export const dashboardApi = {
   read: (query: DashboardReadQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/dashboard/read', { params: { query }, signal })),
   explanations: (query: DashboardQuery & { category: string; metric?: string; offset: number; limit: number }, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/explanations', { params: { query }, signal })),
@@ -21,5 +22,5 @@ export const dashboardApi = {
   summary: (query: DashboardQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/summary', { params: { query }, signal })),
   periods: (query: DashboardQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/comparison-periods', { params: { query }, signal })),
   trend: (query: DashboardQuery & { granularity: string }, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/trend', { params: { query }, signal })),
-  comparison: (query: DashboardQuery & { mode: string; selected_project_ids?: string }, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/comparison', { params: { query }, signal })),
+  comparison: (query: DashboardComparisonQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/comparison', { params: { query }, signal })),
 };

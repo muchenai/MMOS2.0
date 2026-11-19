@@ -250,6 +250,7 @@ export function MonthScopeConfiguration({ writable }: { writable: boolean }) {
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
+          sticky
           size="small"
           rowKey="id"
           dataSource={state.data.items}

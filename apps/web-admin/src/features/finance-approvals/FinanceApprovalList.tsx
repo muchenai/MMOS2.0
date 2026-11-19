@@ -1,7 +1,7 @@
 const Table = financeTable("finance_approval");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useState } from "react";
-import { EntityListPage, FilterPanel, clickableRow } from "@mmos/ui";
+import { CommercialListPage, clickableRow } from "@mmos/ui";
 import { Alert, Button, Input, Select, Space, Tag } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -30,8 +30,14 @@ export function FinanceApprovalList({ section, access, navigate }: { section?: S
   const openRecord = (id: number) => navigate(withFinanceReturnTo(`${financeApprovalSectionPath(section?.type)}/records/${id}`));
   const state = useResource(useCallback((signal: AbortSignal) => financeApprovalApi.list({ ...(section ? { approval_type: section.type } : {}), ...(canSearch ? { q: search } : {}), ...(readStatus ? { read_status: readStatus } : {}), offset: (page - 1) * 20, limit: 20 }, signal), [section, canSearch, search, readStatus, page]), { refreshOnPermissionsChanged: true });
   const connection = state.data?.connection;
-  return <EntityListPage title={title}
-    filters={<FilterPanel>{canSearch && <Input.Search aria-label="搜索财务审批" placeholder={projects ? "审批单号、事由、项目编号或名称" : "审批单号、事由"} maxLength={128} defaultValue={search} onSearch={value => { const next = value.trim(); setSearch(next); setPage(1); updateFinanceQuery({ approval_search: next, approval_page: undefined }); }} />}<Select aria-label="读取状态" placeholder="读取状态" value={readStatus} allowClear style={{ minWidth: 150 }} options={Object.entries(readStatusLabels).map(([value, label]) => ({ value, label }))} onChange={value => { setReadStatus(value); setPage(1); updateFinanceQuery({ approval_read_status: value, approval_page: undefined }); }} /><Button onClick={state.reload}>刷新</Button></FilterPanel>}>
+  return <CommercialListPage label={title} toolbar={<>
+    {canSearch && <Input.Search aria-label="搜索财务审批" placeholder={projects ? "审批单号、事由、项目编号或名称" : "审批单号、事由"} maxLength={128} defaultValue={search}
+      onSearch={value => { const next = value.trim(); setSearch(next); setPage(1); updateFinanceQuery({ approval_search: next, approval_page: undefined }); }} />}
+    <Select aria-label="读取状态" placeholder="读取状态" value={readStatus} allowClear style={{ minWidth: 150 }}
+      options={Object.entries(readStatusLabels).map(([value, label]) => ({ value, label }))}
+      onChange={value => { setReadStatus(value); setPage(1); updateFinanceQuery({ approval_read_status: value, approval_page: undefined }); }} />
+    <Button onClick={state.reload}>刷新</Button>
+  </>}>
     <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
       {connection && connectionLabels[connection.state] && <Alert showIcon type="warning" title={connection.reason ? sourceDiagnostic(connection.reason) : connectionLabels[connection.state]} />}
       {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<FinanceApprovalRecord> aria-label="财务审批记录" onRow={row => clickableRow(() => openRecord(row.id))} rowKey="id" dataSource={state.data.items} scroll={{ x: projects ? 1300 : 1900 }} locale={{ emptyText: section ? `暂无${title}审批记录` : "暂无财务审批记录" }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: value => { setPage(value); updateFinanceQuery({ approval_page: value === 1 ? undefined : value }); } }} columns={projects ? compactApprovalColumns(section?.type === "EXPENSE_CLAIM", openRecord) : [
@@ -49,5 +55,5 @@ export function FinanceApprovalList({ section, access, navigate }: { section?: S
         { title: "操作", fixed: "right", render: (_, row) => <Button type="link" onClick={() => openRecord(row.id)}>查看详情</Button> },
       ]} />}
     </Space>
-  </EntityListPage>;
+  </CommercialListPage>;
 }

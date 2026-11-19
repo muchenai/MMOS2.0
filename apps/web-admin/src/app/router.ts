@@ -1,4 +1,5 @@
 import { approvalSection } from '../features/hr/approvalSections';
+import { legacyProjectPaymentPath, projectPaymentPath } from '../features/part-time-settlements/paths';
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from '../features/finance-approvals/presentation';
 
 export function normalizePath(path: string): string {
@@ -9,6 +10,7 @@ export function normalizePath(path: string): string {
 
 export function activeNavigationKey(path: string, groupFinanceApprovals = true): string {
   if (/^\/project-(people|intern-pool)(?:\?|$)/.test(path)) return path.split('?')[0];
+  if (legacyProjectPaymentPath(path)) return projectPaymentPath;
   if (/^\/cli\/plans\//.test(path)) return '/account';
   const financeSection = financeApprovalNavigationSection(path);
   if (financeSection && groupFinanceApprovals) return financeApprovalSectionPath(financeSection.type);
@@ -23,7 +25,6 @@ export function activeNavigationKey(path: string, groupFinanceApprovals = true):
   if (/^\/billing-applications\//.test(path)) return "/acceptances";
   if (/^\/finance-groups\//.test(path)) return "/invoices";
   if (/^\/projects(?:\/|$)/.test(path)) return "/projects";
-  if (/^\/finance\/part-time-settlements(?:\/|$)/.test(path)) return "/finance/part-time-settlements";
   if (/^\/finance\/approvals(?:\/|$)/.test(path)) return "/finance/approvals";
   if (/^\/finance\/customers(?:\/|$)/.test(path)) return "/finance/customers";
   if (/^\/finance\/banking(?:\/|$)/.test(path)) return "/finance/banking";

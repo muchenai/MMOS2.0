@@ -275,7 +275,7 @@ def authorize_execution(job):
 
 def output_backfill_task_scope(actor, *, review=False, authorization=None):
 
-    from .output_access import REVIEW, output_authorization, output_scope
+    from .output_access import REVIEW, output_authorization, output_scope, pa_read_projects
 
     # Approval's read projection already reloaded this actor in the same call.
     current = authorization.get("actor") if authorization is not None else None
@@ -303,11 +303,17 @@ def output_backfill_task_scope(actor, *, review=False, authorization=None):
         jobs = jobs.filter(actor=actor)
     own = operator_filter(person, "project__")
     visible = Q(pk__in=[])
-    for scope in scopes:
+    for index, scope in enumerate(scopes):
         if scope == "all":
             visible |= Q(pk__isnull=False)
         elif scope == "self":
-            visible |= own
+            visible |= (
+                operator_filter(
+                    person, "project__", pa_project_ids=pa_read_projects(actor, snapshot)
+                )
+                if not review and index == 0
+                else own
+            )
         elif scope == "all_except_self":
             visible |= ~own
     return jobs.filter(visible).values("pk")

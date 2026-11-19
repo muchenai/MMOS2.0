@@ -1,9 +1,10 @@
+import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { contactNames, customerTypeLabel } from "./customerContactDefinitions";
 import { useCallback, useState } from "react";
 import { FileTextOutlined, FilterOutlined, SlidersOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Input, Modal, Select, Space, Table, Typography, type TableProps } from "antd";
 import type { Dayjs } from "dayjs";
-import { DateRangePicker, EntityListPage, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
+import { CommercialListPage, DateRangePicker, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
 import { projectStageItems } from "./projectStages";
 import { api, type Project } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -58,8 +59,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   quoting?: boolean;
   userId: number;
 }) {
-  const [typedSearch, setTypedSearch] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = usePilotFilters("projectSearch", !quoting);
+  const [typedSearch, setTypedSearch] = useState(search);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Filters>({});
   const [dates, setDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
@@ -134,13 +135,9 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   ];
   const activeFilter = Boolean(search || Object.values(filters).some(Boolean) || dates?.[0] || dates?.[1]);
 
-  return <div className="project-master-page"><EntityListPage
-    variant="commercial"
-    title={quoting ? "报价管理" : "项目主库"}
-    description={quoting ? "查看已通过试标、进入报价阶段的项目。" : undefined}
-    actions={!quoting && <Space wrap>{importCapability.data?.allowed && <Button onClick={() => navigate("/projects/historical-import")}>历史项目导入</Button>}{manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}</Space>}
-  >
-    <FilterPanel>
+  return <div className="project-master-page"><CommercialListPage
+    label={quoting ? "报价管理" : "项目主库"}
+    toolbar={<>
       <Input.Search
         aria-label="搜索项目"
         placeholder={quoting ? "搜索项目编号或名称" : "搜索编号、名称、客户或 PM"}
@@ -152,9 +149,13 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
       {!quoting && <>
         <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={() => setShowFilters((current) => !current)}>筛选</Button>
         <Button icon={<SlidersOutlined rotate={90} aria-hidden />} onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
+        {(importCapability.data?.allowed || manageAll) && <Space wrap className="commercial-toolbar-action">
+          {importCapability.data?.allowed && <Button onClick={() => navigate("/projects/historical-import")}>历史项目导入</Button>}
+          {manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
+        </Space>}
       </>}
-
-    </FilterPanel>
+    </>}
+  >
     {!quoting && showFilters && <FilterPanel onClear={clear}>
       <Checkbox checked={filters.pending_acceptance ?? false} onChange={(e) => updateFilter("pending_acceptance", e.target.checked)}>有待处理验收</Checkbox>
       {canViewFinance && <>
@@ -179,7 +180,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
           { tone: "inapplicable", label: "不适用" },
         ]} />
       </div>}
-      <Table<Project>
+      <Table<Project> sticky
         onRow={(row) => clickableRow(() => navigate(`/projects/${row.project_id}`))}
         size="small"
         className="project-master-table"
@@ -206,7 +207,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
       </Checkbox.Group>
       <Button type="link" onClick={() => setDraftKeys([...defaultProjectColumnKeys])}>恢复默认</Button>
     </Modal>}
-  </EntityListPage></div>;
+  </CommercialListPage></div>;
 }
 import { clickableRow } from "@mmos/ui";
 import { ProjectSigningCell } from "./detail/ProjectSigning";

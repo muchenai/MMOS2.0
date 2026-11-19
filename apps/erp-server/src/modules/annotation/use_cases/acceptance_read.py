@@ -8,8 +8,56 @@ from modules.iam.services import user_display_names
 
 from ..models import ProjectQuote
 from ..models.settlement import InvoiceAllocation, ReceiptAllocation
+from .acceptance_company import CompanyReadFacts
 
 ZERO = Decimal("0.00")
+
+
+def acceptance_amount_vetoes(project, authorization):
+    return {
+        code
+        for code in (
+            "view_quotation",
+            "view_operating_value",
+            "view_operating_cost",
+            "view_operating_profit",
+            "view_settlement_invoice",
+            "view_settlement_receipt",
+        )
+        if authorization.explicitly_denied("annotation." + code, owner_person_id=project.pm_id)
+    }
+
+
+def redact_acceptance_originals(row, vetoes):
+    if not vetoes:
+        return row
+    # Documents and revision snapshots can contain multiple monetary fields.
+    return {
+        **row,
+        "material_url": "",
+        "evidence_url": "",
+        "acceptance_url": "",
+        "evidence_file_id": None,
+        "acceptance_file_id": None,
+        "evidence_file_name": "",
+        "acceptance_file_name": "",
+        "revisions": [],
+        "can_view_history": False,
+    }
+
+
+def preserve_redacted_originals(actor, batch, data):
+    from .project_read_authorization import ProjectReadAuthorization
+
+    # An editor cannot distinguish a withheld attachment from an empty attachment.
+    cleared = [
+        key
+        for key in ("evidence_file_id", "acceptance_file_id", "acceptance_url", "material_url")
+        if key in data and not data[key] and getattr(batch, key)
+    ]
+    if cleared and acceptance_amount_vetoes(batch.project, ProjectReadAuthorization(actor)):
+        for key in cleared:
+            data.pop(key)
 
 
 def acceptance_read_rows(rows):
@@ -26,6 +74,7 @@ def acceptance_read_rows(rows):
 class AcceptanceReadProjection:
     def __init__(self, batches, authorization, *, projects=()):
         self.authorization = authorization
+        self.company_facts = CompanyReadFacts(batches)
         self.names = user_display_names(
             [batch.recorded_by_id for batch in batches]
             + [event.recorded_by_id for batch in batches for event in batch.events.all()]

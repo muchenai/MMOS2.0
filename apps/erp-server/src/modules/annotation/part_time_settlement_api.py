@@ -54,6 +54,7 @@ def records(
 def lines(
     request,
     record_id: int | None = None,
+    attachment_occurrence: str | None = None,
     search: str = "",
     association_status: str | None = None,
     offset: Offset = 0,
@@ -62,6 +63,7 @@ def lines(
     return services.part_time_settlement_lines(
         request.auth,
         record_id=record_id,
+        attachment_occurrence=attachment_occurrence,
         search=search,
         association_status=association_status,
         offset=offset,

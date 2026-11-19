@@ -316,7 +316,11 @@ def _visible(actor, *, output_auth=None):
     if scope == "none":
         projects = projects.none()
     elif scope == "self":
-        projects = projects.filter(operator_filter(person))
+        from .output_access import pa_read_projects
+
+        projects = projects.filter(
+            operator_filter(person, pa_project_ids=pa_read_projects(actor, auth))
+        )
     elif scope == "all_except_self":
         projects = projects.exclude(operator_filter(person))
     # Domain read authority is necessary even for the original initiator.

@@ -34,7 +34,7 @@ export function ApplicationStageTable({
     return <ResourceState error={state.error} reload={state.reload} />;
 
   return (
-    <Table<Application>
+    <Table<Application> sticky
       onRow={(row) => clickableRow(() => navigate(stage === "APPROVED" && row.project_id ? `/projects/${row.project_id}` : `/applications/${row.id}`))}
       size="small"
       rowKey="id"

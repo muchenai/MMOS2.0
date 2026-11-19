@@ -191,7 +191,7 @@ class OperatingPeriodComparisonOut(Schema):
 
 class OperatingDashboardOut(Schema):
     summary: OperatingSummaryOut
-    trend: OperatingTrendOut
+    trend: OperatingTrendOut | None
     comparison: OperatingComparisonOut
     margin_comparison: OperatingComparisonOut
     periods: OperatingPeriodComparisonOut

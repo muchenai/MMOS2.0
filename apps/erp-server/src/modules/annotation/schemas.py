@@ -1,6 +1,7 @@
 import re
 from calendar import monthrange
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from django.utils import timezone
@@ -31,6 +32,7 @@ RoleIds = Annotated[
 
 
 class Capabilities(Schema):
+    can_view_member_trials: bool | None = None
     finance_access: bool = False
     can_view_bank_accounts: bool = False
     finance_fields: dict[str, FinanceFieldAccessMap] = Field(default_factory=dict)
@@ -458,7 +460,25 @@ class TrialResultRevisionOut(Schema):
     recorded_at: datetime
 
 
+class MemberProgressItem(Schema):
+    id: int
+    label: str
+    status: str
+    updated_at: datetime
+
+
+class MemberOutputProgressItem(MemberProgressItem):
+    output_quantity: Decimal | None
+    effective_quantity: Decimal | None
+
+
+class MemberProgressPage(Schema):
+    count: int
+    items: list[MemberOutputProgressItem | MemberProgressItem]
+
+
 class TrialOut(Schema):
+    can_record_failure_review: bool = False
     output_binding_required: bool = False
     output_binding_valid: bool = False
     can_configure_output: bool = False
@@ -493,6 +513,7 @@ class TrialOut(Schema):
 
 
 class TrialListItem(Schema):
+    can_record_failure_review: bool = False
     output_binding_required: bool = False
     output_binding_valid: bool = False
     can_configure_output: bool = False
@@ -625,6 +646,10 @@ class ProjectRolePerson(Schema):
 
 
 class ProjectOut(Schema):
+    member_only_read: bool | None = None
+    member_actions: list[str] = Field(default_factory=list)
+    can_manage_member_permissions: bool = False
+    can_view_full_output: bool | None = None
     company_id: int | None = None
     company_snapshot: dict | None = None
     customer_type: Literal["DIRECT", "RESELL"] | None = None

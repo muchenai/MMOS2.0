@@ -108,7 +108,7 @@ def finance_record_out(record, *, can_retry=False, paid=None, actor=None, cost=N
 
 
 def finance_approval_connection(actor):
-    configs = finance_configs(actor)
+    configs = finance_configs(actor_for_finance(actor))
     if not getattr(settings, "FEISHU_FINANCE_APPROVAL_DEFINITIONS", {}) or not configs.exists():
         return {"state": "NOT_CONFIGURED", "reason": "财务审批应用、来源流程或公司读取配置尚未完成"}
     latest = (

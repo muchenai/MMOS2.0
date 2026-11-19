@@ -1,3 +1,4 @@
+import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectList } from "./ProjectList";
@@ -7,6 +8,23 @@ const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
 beforeEach(() => { get.mockReset(); localStorage.clear(); });
+
+it("keeps permitted master list actions in the search row", async () => {
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/capabilities") ? { allowed: true } : { count: 0, items: [] },
+    response: new Response(),
+  }));
+  const navigate = vi.fn();
+  render(<ProjectList manageAll navigate={navigate} userId={7} />);
+  await screen.findByText("暂无项目");
+  expect(screen.queryByRole("heading", { name: "项目主库" })).not.toBeInTheDocument();
+  const searchRow = within(screen.getByRole("search"));
+  expect(searchRow.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
+  fireEvent.click(searchRow.getByRole("button", { name: "历史项目导入" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/historical-import");
+  fireEvent.click(searchRow.getByRole("button", { name: "创建项目" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/new");
+});
 
 it.each([
   ["WAITING_START", "待启动"],
@@ -212,4 +230,27 @@ it("sends combined acceptance and overdue filters and clears them", async () => 
   fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
   expect(screen.getByRole("checkbox", { name: "有待处理验收" })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "存在逾期回款" })).not.toBeChecked();
+});
+
+it("restores the submitted search after returning from detail", async () => {
+  const keyword = "QA项目维护401adbc616";
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: { count: 1, items: [{ ...projectFixture, project_id: 12, project_name: keyword }] }, response: new Response() });
+  const list = <PilotNavigationProvider path="/projects"><ProjectList manageAll userId={7} navigate={navigate} /></PilotNavigationProvider>;
+  const view = render(list);
+
+  const input = screen.getByRole("searchbox", { name: "搜索项目" });
+  fireEvent.change(input, { target: { value: keyword } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword }) } })));
+  fireEvent.click(await screen.findByRole("button", { name: "QA项目维护401adbc616" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/12");
+  view.rerender(<PilotNavigationProvider path="/projects/12"><div /></PilotNavigationProvider>);
+  get.mockClear();
+  view.rerender(list);
+  expect(screen.getByRole("searchbox", { name: "搜索项目" })).toHaveValue(keyword);
+
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword }) } })));
 });

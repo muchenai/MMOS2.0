@@ -12,7 +12,7 @@ from django.db.models.functions import Cast, Least
 from django.utils import timezone
 
 from ...models import OperatingReportCalculationSnapshot, OperatingWeeklyReport, Project
-from .numeric_policy import BASELINE
+from .numeric_policy import BASELINE, needs_piecework_review
 
 logger = logging.getLogger(__name__)
 
@@ -255,8 +255,10 @@ def recover_operating_calculations():
 
 def operating_report_computation(report):
     data = {**report.result}
-    effective_stale = bool(report.result) and "business_effective_quantities" not in (
-        report.result.get("source_snapshot") or {}
+    effective_stale = (
+        needs_piecework_review(data)
+        or bool(report.result)
+        and "business_effective_quantities" not in (report.result.get("source_snapshot") or {})
     )
     identity_stale = False
     if (
@@ -339,6 +341,9 @@ def issue_message(code):
         "hourly_cost": "岗位小时成本",
         "position_cost_mapping": "岗位成本与人事职位的明确关联，请先完成映射预检和处理异常",
         "position_cost_company": "人员与职位所属公司不一致，请核对人事任职",
+        "approval_cost_date": "项目付款审批通过日期",
+        "approval_cost_currency": "项目付款结算币种",
+        "approval_cost_processing": "项目付款审批成本归集状态",
         "external_rate": "外部人员单价",
         "cost_pricing_method": "人员成本结算方式",
         "external_pricing_method": "外部成本计费方式",

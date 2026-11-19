@@ -30,6 +30,23 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it("opens acceptance creation at the end of the search row", async () => {
+  render(<AppProviders><AcceptancePage canCreate navigate={vi.fn()} /></AppProviders>);
+  const create = await screen.findByRole("button", { name: "发起验收" });
+  expect(screen.queryByRole("heading", { name: "验收管理" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "待安排开票" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "PMO 开票申请" })).not.toBeInTheDocument();
+  const searchRow = screen.getByRole("search");
+  expect(screen.getByRole("tablist").closest(".acceptance-status-tabs")).not.toBeNull();
+  expect(within(searchRow).getByRole("searchbox")).toBeVisible();
+  expect(within(searchRow).getByRole("combobox", { name: "验收状态" })).toBeVisible();
+  expect(searchRow.lastElementChild).toBe(create);
+  fireEvent.click(create);
+  const picker = within(await screen.findByRole("dialog"));
+  expect(picker.getByText("选择验收项目")).toBeInTheDocument();
+  expect(picker.getByRole("combobox", { name: "项目" })).toBeEnabled();
+});
+
 it("copies the full project name directly without triggering either navigation", async () => {
   const navigate = vi.fn(); const select = vi.fn(); const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
@@ -71,25 +88,23 @@ function ReturnHarness() {
     {!away && <AcceptancePage canCreate={false} navigate={() => setAway(true)} />}
   </PilotNavigationProvider>;
 }
-it("restores search, project, status and page after the list really unmounts", async () => {
+it("restores search, status and page after the list really unmounts", async () => {
   render(<ReturnHarness />);
   await screen.findByText("待验收批次");
   const search = screen.getByPlaceholderText("搜索验收编号、项目、客户、PM");
   fireEvent.change(search, { target: { value: "批次" } }); fireEvent.keyDown(search, { key: "Enter" });
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目" }));
-  fireEvent.click(await screen.findByText("P12 · 筛选项目"));
+  expect(screen.queryByRole("combobox", { name: "项目" })).not.toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "验收状态" }));
   fireEvent.click(await screen.findByText("已退回"));
   fireEvent.click(screen.getByTitle("2"));
-  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", project_id: 12, status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } })));
   fireEvent.click(screen.getByText("离开列表")); expect(screen.queryByText("待验收批次")).not.toBeInTheDocument();
   get.mockClear(); fireEvent.click(screen.getByText("返回验收列表"));
   await screen.findByText("待验收批次");
   expect(screen.getByPlaceholderText("搜索验收编号、项目、客户、PM")).toHaveValue("批次");
-  expect(screen.getByText("P12 · 筛选项目")).toBeInTheDocument();
   expect(screen.getByText("已退回")).toBeInTheDocument();
   expect(screen.getByTitle("2")).toHaveClass("ant-pagination-item-active");
-  expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", project_id: 12, status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } }));
+  expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: { search: "批次", status: "NEEDS_CHANGES", stage: "ALL", offset: 20, limit: 20 } } }));
 });
 
 it.each(["查看详情", "编辑批次"])("clears %s and list data on permission refresh denial without retry loops", async action => {

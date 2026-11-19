@@ -282,11 +282,14 @@ def authorization_state(actor):
     return result
 
 
-def evaluation_context(now, person_id=None):
+def evaluation_context(now, person_id=None, *, person_ids=None):
     from .lifecycle_access import access_ended_person_ids, access_ended_user_ids
 
     person_filter = {"person_id": person_id} if person_id is not None else {}
     user_filter = {"user__userpersonlink__person_id": person_id} if person_id is not None else {}
+    if person_ids is not None:
+        person_filter = {"person_id__in": person_ids}
+        user_filter = {"user__userpersonlink__person_id__in": person_ids}
     assignments = {}
     for row in EmploymentAssignment.objects.filter(
         **person_filter,

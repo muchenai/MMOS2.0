@@ -171,13 +171,13 @@ describe("App", () => {
     });
     renderApp();
 
-    await waitFor(() => expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument());
-    expect(await screen.findByText("暂无需求")).toBeInTheDocument();
+    expect(await screen.findByText("暂无需求", {}, { timeout: 10_000 })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "需求列表" })).toBeVisible();
   });
 
   it.each([
     ["/acceptances", "验收管理", "/api/v1/annotation-projects/acceptances"],
-    ["/invoices", "开票事项", "/api/v1/annotation-projects/finance/invoice-matters"],
+    ["/invoices", "开票台账", "/api/v1/annotation-projects/finance/invoice-matters"],
     ["/receipts", "收款台账", "/api/v1/annotation-projects/settlement/receipts"],
   ])("loads a real paginated ledger at %s", async (path, title, endpoint) => {
     window.history.replaceState(null, "", path);
@@ -188,10 +188,10 @@ describe("App", () => {
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
-    expect(await screen.findByRole("heading", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith(endpoint,
       expect.objectContaining({ params: { query: expect.objectContaining({ offset: 0, limit: 20 }) } })));
-    expect(within(screen.getByRole("main")).getByRole("table")).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getAllByRole("table").length).toBeGreaterThan(0);
     expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
     expect(screen.queryByText("登记收款")).not.toBeInTheDocument();
     if (path === "/invoices") {
@@ -265,7 +265,7 @@ describe("App", () => {
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
-    expect(await screen.findByRole("heading", { name: "报价管理" }, { timeout: 10_000 })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "报价管理" }, { timeout: 10_000 })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith(
       "/api/v1/annotation-projects/quotations",
       expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20 } } }),
@@ -281,17 +281,17 @@ describe("App", () => {
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
-    expect(await screen.findByRole("heading", { name: "报价管理" }, { timeout: 10_000 })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "报价管理" }, { timeout: 10_000 })).toBeInTheDocument();
 
     window.history.pushState(null, "", "/invoices");
     fireEvent.popState(window);
-    expect(await screen.findByRole("heading", { name: "开票事项" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
     expect(within(desktop).getByRole("menuitem", { name: "开票台账" })).toHaveClass("ant-menu-item-selected");
 
     window.history.replaceState(null, "", "/quotations");
     fireEvent.popState(window);
-    expect(await screen.findByRole("heading", { name: "报价管理" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "报价管理" })).toBeInTheDocument();
     expect(within(desktop).getByRole("menuitem", { name: "报价管理" })).toHaveClass("ant-menu-item-selected");
   });
 

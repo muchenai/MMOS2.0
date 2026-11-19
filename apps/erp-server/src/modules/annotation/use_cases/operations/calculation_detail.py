@@ -5,7 +5,14 @@ from fractions import Fraction
 from modules.annotation.pricing import PricingMethod
 
 from ..output_trial_scope import is_trial_work
-from .aggregation import ROLE_GROUPS, automatic_quantity, external_trial_fee, number
+from .aggregation import (
+    ROLE_GROUPS,
+    automatic_quantity,
+    is_cost_only_work,
+    number,
+    only_cost_work,
+    uses_project_payment,
+)
 from .cost_basis import cost_basis_projection
 from .formulas import FormulaResult, weekly_value
 from .position_attendance import position_attendance
@@ -22,7 +29,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
     method = quote.pricing_method if quote else None
     trial_only = source.get("trial_only", False)
     cost_only = source.get("cost_only", False)
-    zero_revenue = trial_only or cost_only
+    zero_revenue = trial_only or cost_only or only_cost_work(rows)
     checked = None if zero_revenue else _decimal(report.checked_quantity)
     global_codes = list(source["issues"])
     groups = {}
@@ -47,10 +54,10 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
     def usable(result, row):
         return result.value is not None and not result.issues and not row.issues
 
-    quantities, row_values, costs, trials = {}, {}, {}, {}
+    quantities, row_values, costs = {}, {}, {}
     row_codes = {}
     for row in rows:
-        quantity = automatic_quantity([row], method, trial_only=zero_revenue)
+        quantity = automatic_quantity([row], method, trial_only=trial_only or cost_only)
         cost = calculated.source_costs[row.source_id]
         value = weekly_value(
             pricing_method=method,
@@ -60,18 +67,16 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
             if source["monthly"] and report.first_submitted_at
             else None,
         )
-        if zero_revenue or is_trial_work(row.work_type):
+        if zero_revenue or is_cost_only_work(row.work_type):
             value = FormulaResult(Fraction(0))
         quantities[row.source_id] = quantity if usable(quantity, row) else FormulaResult(None)
         costs[row.source_id] = cost if usable(cost, row) else FormulaResult(None)
         row_values[row.source_id] = (
             value
-            if checked is None and usable(value, row) and usable(quantity, row)
-            else FormulaResult(None)
-        )
-        trials[row.source_id] = (
-            (cost if is_trial_work(row.work_type) else external_trial_fee(row))
-            if not row.issues
+            if is_cost_only_work(row.work_type)
+            or checked is None
+            and usable(value, row)
+            and usable(quantity, row)
             else FormulaResult(None)
         )
         codes = list(dict.fromkeys(row.issues + quantity.issues + cost.issues))
@@ -187,8 +192,16 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
 
     unknown = [row for row in rows if row.source_kind not in {"internal", "external"}]
     internal = [costs[row.source_id] for row in rows if row.source_kind == "internal"]
-    external = [costs[row.source_id] for row in rows if row.source_kind == "external"]
-    quantity_unit = "件" if not zero_revenue and method == PricingMethod.PIECEWORK else "小时"
+    payments = list(source.get("settlement_costs", {}).values())
+    external = [
+        costs[row.source_id]
+        for row in rows
+        if row.source_kind == "external" and not uses_project_payment(row)
+    ]
+    external.extend(payments)
+    quantity_unit = (
+        "件" if not (trial_only or cost_only) and method == PricingMethod.PIECEWORK else "小时"
+    )
     add("automatic_quantity", "系统产值计费量", quantity_unit, list(quantities.values()))
     value_subtotal = (
         metrics["value"].value if checked is not None else subtotal(list(row_values.values()))
@@ -231,17 +244,17 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
         "external_trial_cost",
         "外部试标费用（已计入外部成本）",
         "元",
-        [trials[row.source_id] for row in rows if row.source_kind == "external"],
+        [],
         additional_missing=len(unknown),
     )
-    cost_subtotal = subtotal([*costs.values(), *fees])
-    if not rows and not global_codes:
+    cost_subtotal = subtotal([*internal, *external, *fees])
+    if not rows and not payments and not global_codes:
         cost_subtotal = sum((fee.value for fee in fees if fee.value is not None), Fraction(0))
     add(
         "cost",
         "总成本",
         "元",
-        [*costs.values(), *fees],
+        [*internal, *external, *fees],
         use_subtotal=True,
         subtotal_value=cost_subtotal,
     )
@@ -277,7 +290,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
             fact = facts[row.source_id]
             cost_lineage = (
                 position_cost_lineage(source, fact, row.role, row.day)
-                if row.source_kind == "internal"
+                if row.source_kind == "internal" and row.work_type != "培训"
                 else None
             )
 
@@ -302,9 +315,7 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
                     "unit_price": amount_text(metrics["formula_price"].value),
                     "hourly_cost": render(row.hourly_cost, "hourly_cost"),
                     "external_rate": render(row.external_rate, "external_rate"),
-                    "external_trial_fee": amount_text(external_trial_fee(row).value)
-                    if row.source_kind == "external"
-                    else None,
+                    "external_trial_fee": None,
                     "external_cost_quantity": render(row.output_quantity, "output_quantity")
                     if row.external_pricing_method == PricingMethod.PIECEWORK
                     else render(row.attendance_hours, "attendance_hours")
@@ -319,7 +330,9 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
                     if cost_lineage and cost_lineage[0]
                     else None,
                     "value": amount_text(row_values[row.source_id].value),
-                    "cost": amount_text(costs[row.source_id].value),
+                    "cost": None
+                    if uses_project_payment(row)
+                    else amount_text(costs[row.source_id].value),
                     "issues": [issue(code) for code in row_codes[row.source_id]],
                 }
             )

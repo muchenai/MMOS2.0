@@ -25,6 +25,13 @@ it('uses automatic periods without a date picker and displays the actual range',
   expect(screen.getByLabelText('实际统计范围')).toHaveTextContent('2026-10-30 至 2026-11-05');
 });
 
+it('keeps the dashboard query in normal flow below the primary tab bar', async () => {
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  const period = await screen.findByRole('combobox', { name: '经营统计周期' });
+  expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
+  expect(period.closest('[data-sticky-layer]')).toBeNull();
+});
+
 it('uses this month after a saved preset URL and preserves project and manager filters', async () => {
   window.history.replaceState({}, '', '/workbench?kind=month&date=2025-01-01&project=7&pm=9');
   render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);

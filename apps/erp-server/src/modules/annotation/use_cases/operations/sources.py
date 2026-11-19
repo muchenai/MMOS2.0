@@ -30,6 +30,7 @@ from modules.hr.services import operating_position_projection
 from modules.organization.services import company_calendar_projection, sole_calendar_company_id
 from modules.payroll.services import resolve_position_cost
 
+from ..output_effective_quantity import apply_effective_quantities
 from ..output_person_types import (
     classify_output_person,
     external_billing_category,
@@ -42,8 +43,10 @@ from .aggregation import (
     allocate_week,
     automatic_quantity,
     calculate_week,
+    only_cost_work,
     select_external_rate,
 )
+from .approved_settlement import OperatingPayments
 from .formulas import FormulaResult, weekly_value
 from .numeric_policy import BASELINE, MissingSourceColumn
 
@@ -60,8 +63,13 @@ SOURCE_NUMERIC_COLUMNS = {
 
 
 def _fact_number(fact, name):
-    if SOURCE_NUMERIC_COLUMNS[name] in getattr(fact, "missing_columns", []):
+    column = SOURCE_NUMERIC_COLUMNS[name]
+    if column in getattr(fact, "missing_columns", []):
         return MissingSourceColumn(name)
+    if name == "effective_quantity":
+        # The typed fact can contain an acceptance-dependent fallback. Only
+        # captured source evidence is a billable quantity, including zero.
+        return _decimal(source_field_value(fact, column))
     return getattr(fact, name, None)
 
 
@@ -194,9 +202,16 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         if source_reads is not None
         else ProjectOutputConfiguration.objects.filter(project=project).first()
     )
+    payments = (
+        source_reads.payments
+        if source_reads is not None
+        else OperatingPayments([project.pk], [(start, cutoff)])
+    )
+    settlement_costs = payments.costs_for(project.pk, start, cutoff)
     issues = []
     quote, price_issues = _quote(project, source_reads)
-    if not config or config.source_status != "CONFIGURED":
+    piecework = quote is not None and quote.pricing_method == PricingMethod.PIECEWORK
+    if (not config and not settlement_costs) or (config and config.source_status != "CONFIGURED"):
         issues.append("missing:configured_output_source")
     facts = (
         source_reads.facts_for(project.pk, start, cutoff)
@@ -219,9 +234,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         if config
         else []
     )
-    from ..output_effective_quantity import apply_effective_quantities
-
-    apply_effective_quantities(facts, scope=getattr(source_reads, "output_acceptance_scope", None))
+    if not piecework:
+        apply_effective_quantities(
+            facts, scope=getattr(source_reads, "output_acceptance_scope", None)
+        )
     from ..output_type_rejections import (
         TYPE_REJECTION_CODES,
         TYPE_REJECTION_STALE,
@@ -344,7 +360,8 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         role = projection.get("position_name")
         position_id, company_id = projection.get("position_id"), projection.get("company_id")
         cost_key = (position_id, company_id, fact.work_date.replace(day=1))
-        if position_id and kind == "internal" and cost_key not in cost_cache:
+        needs_position_cost = kind == "internal" and fact.work_type != "培训"
+        if position_id and needs_position_cost and cost_key not in cost_cache:
             cost_cache[cost_key] = (
                 source_reads.position_cost(position_id, company_id, fact.work_date)
                 if source_reads is not None
@@ -352,7 +369,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                     position_id=position_id, company_id=company_id, business_month=fact.work_date
                 )
             )
-        cost = cost_cache.get(cost_key) if kind == "internal" else None
+        cost = cost_cache.get(cost_key) if needs_position_cost else None
         if role and cost:
             role_lineage[f"{position_id}:{company_id}:{fact.work_date:%Y-%m}"] = [
                 cost.effective_month.isoformat() if cost.effective_month else None,
@@ -362,7 +379,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         stage = "TRIAL" if is_trial_work(fact.work_type) else "PRODUCTION"
         rate, rate_issues = (
             select_external_rate(rates, category, stage, fact.work_date)
-            if kind == "external" and stage == "PRODUCTION"
+            if kind == "external"
+            and stage == "PRODUCTION"
+            and category != "兼职"
+            and fact.work_type != "兼职"
             else (None, ())
         )
         if rate:
@@ -406,7 +426,9 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
                 attendance_hours=_fact_number(fact, "attendance_hours"),
                 settlement_hours=_fact_number(fact, "settlement_hours"),
                 output_quantity=_fact_number(fact, "output_quantity"),
-                effective_quantity=_fact_number(fact, "effective_quantity"),
+                effective_quantity=_fact_number(fact, "effective_quantity")
+                if piecework
+                else fact.effective_quantity,
                 qc_passed_quantity=qc_passed_quantity(fact),
                 hourly_cost=cost.hourly_cost if cost else None,
                 external_rate=rate.unit_rate if rate else None,
@@ -439,6 +461,19 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "formula_version": BASELINE,
         "trial_only": trial_only,
         "cost_only": cost_only,
+        "project_payment_costs": _hash(
+            (
+                [
+                    (day, _exact(cost.value), cost.issues)
+                    for day, cost in sorted(settlement_costs.items())
+                ],
+                [
+                    row
+                    for row in payments.lineage[project.pk]
+                    if row[0] is None or start <= row[0] <= cutoff
+                ],
+            )
+        ),
         "report": [report.pk, report.version, report.desired_version],
         "project": [project.pk, project.version],
         "source": [config.pk, config.version, config.logical_source_id] if config else None,
@@ -456,10 +491,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "business_effective_quantities": [
             [
                 fact.pk,
-                str(fact.effective_quantity) if fact.effective_quantity is not None else None,
-                getattr(fact, "_effective_quantity_basis", ""),
+                str(row.effective_quantity) if row.effective_quantity is not None else None,
+                "SOURCE_COLUMN" if piecework else getattr(fact, "_effective_quantity_basis", ""),
             ]
-            for fact in facts
+            for fact, row in zip(facts, inputs, strict=True)
         ],
         "jobs": [[job.pk, job.version, job.status, job.error_count] for job in jobs],
         "roles": roles,
@@ -471,6 +506,8 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "calendar_company_id": calendar_company_id,
         "cutoff": str(cutoff),
     }
+    if piecework:
+        snapshot["piecework_quantity_source"] = "有效产出量"
     classifications = {
         str(fact.pk): fact.person_type_snapshot
         for fact in facts
@@ -480,6 +517,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         snapshot["person_type_classifications"] = classifications
     return {
         "inputs": inputs,
+        "settlement_costs": settlement_costs,
         "trial_only": trial_only,
         "cost_only": cost_only,
         "facts": facts,
@@ -518,7 +556,7 @@ def calculate_report(
     )
     source["trial_only"] = trial_only
     cost_only = source.get("cost_only", False)
-    zero_revenue = trial_only or cost_only
+    zero_revenue = trial_only or cost_only or only_cost_work(source["inputs"])
     quote, monthly = source["quote"], source["monthly"]
     if zero_revenue:
         source["price_issues"] = []
@@ -532,6 +570,7 @@ def calculate_report(
         monthly_days=monthly.required_days if monthly else None,
         trial_only=trial_only,
         cost_only=cost_only,
+        settlement_costs=source.get("settlement_costs", {}),
     )
     metrics = dict(result.metrics)
     mapping_issues = tuple(
@@ -609,6 +648,8 @@ def calculate_report(
     costs_by_day = {}
     for item in source["inputs"]:
         costs_by_day.setdefault(item.day, []).append(result.source_costs[item.source_id])
+    for day, payment in source.get("settlement_costs", {}).items():
+        costs_by_day.setdefault(day, []).append(payment)
     daily = []
     shares = {row.day: row for row in allocation.days}
     charge_shares = {row.day: row for row in charges.days}
@@ -715,7 +756,7 @@ def calculate_report(
         "issues": blocking,
         "warnings": warnings,
         "quantity_unit": "小时"
-        if zero_revenue
+        if trial_only or cost_only
         else {
             PricingMethod.PIECEWORK: "件",
             PricingMethod.MONTHLY: "人月",
@@ -723,7 +764,7 @@ def calculate_report(
             PricingMethod.DAILY: "小时",
         }.get(quote.pricing_method if quote else None),
         "reference_unit": "小时"
-        if zero_revenue
+        if trial_only or cost_only
         else {
             PricingMethod.PIECEWORK: "件",
             PricingMethod.MONTHLY: "小时",

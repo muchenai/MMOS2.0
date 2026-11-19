@@ -2,10 +2,10 @@
 
 from django.db.models import Count, Q
 
-from ..models import ProjectTrial, TrialStatus
-from .access import scoped_rows, visible_projects
+from ..models import TrialStatus
 from .applications import visible_applications
 from .project_read_authorization import ProjectReadAuthorization
+from .trials import visible_trials
 
 
 def application_summary(actor):
@@ -19,13 +19,7 @@ def application_summary(actor):
 
 def trial_summary(actor):
     authorization = ProjectReadAuthorization(actor)
-    rows = ProjectTrial.objects.filter(
-        project__in=visible_projects(actor, authorization=authorization)
-    )
-    if authorization.granular:
-        rows = scoped_rows(
-            actor, rows, "annotation.view_trial", "project__pm_id", authorization=authorization
-        )
+    rows = visible_trials(actor, authorization)
     return rows.aggregate(
         in_progress=Count("pk", filter=Q(status=TrialStatus.IN_PROGRESS)),
         retrospective=Count("pk", filter=Q(status=TrialStatus.RETROSPECTIVE)),

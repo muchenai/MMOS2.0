@@ -4191,6 +4191,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/member-financial-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Member Financial Summary */
+        get: operations["modules_annotation_project_cost_api_project_member_financial_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/member-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Member Permissions */
+        get: operations["modules_annotation_api_project_member_permissions"];
+        /** Update Project Member Permissions */
+        put: operations["modules_annotation_api_update_project_member_permissions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/member-progress/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Member Progress */
+        get: operations["modules_annotation_api_member_progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/metrics": {
         parameters: {
             query?: never;
@@ -13450,7 +13502,7 @@ export interface components {
              */
             acceptance_url: string;
             /** Amount */
-            amount: string;
+            amount: string | null;
             /** Approval Group Id */
             approval_group_id?: number | null;
             /** Approved At */
@@ -14416,6 +14468,8 @@ export interface components {
              * @default false
              */
             can_view_bank_accounts: boolean;
+            /** Can View Member Trials */
+            can_view_member_trials?: boolean | null;
             /**
              * Can View Own Project Notifications
              * @default false
@@ -19703,6 +19757,45 @@ export interface components {
              */
             submitted_at: string;
         };
+        /** MemberOutputProgressItem */
+        MemberOutputProgressItem: {
+            /** Effective Quantity */
+            effective_quantity: string | null;
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Output Quantity */
+            output_quantity: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** MemberProgressItem */
+        MemberProgressItem: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** MemberProgressPage */
+        MemberProgressPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: (components["schemas"]["MemberOutputProgressItem"] | components["schemas"]["MemberProgressItem"])[];
+        };
         /** MetricDataIssue */
         MetricDataIssue: {
             /** Column */
@@ -19955,6 +20048,8 @@ export interface components {
         /** OperatingCalculationDetail */
         OperatingCalculationDetail: {
             amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
+            /** Can View Quote */
+            can_view_quote?: boolean;
             /**
              * Cost Only
              * @default false
@@ -20182,7 +20277,7 @@ export interface components {
              * Scope
              * @enum {string}
              */
-            scope: "none" | "self" | "all" | "all_except_self";
+            scope: "none" | "self" | "all" | "all_except_self" | "member";
         };
         /** OperatingCommentUpdate */
         OperatingCommentUpdate: {
@@ -20252,7 +20347,7 @@ export interface components {
             margin_comparison: components["schemas"]["OperatingComparisonOut"];
             periods: components["schemas"]["OperatingPeriodComparisonOut"];
             summary: components["schemas"]["OperatingSummaryOut"];
-            trend: components["schemas"]["OperatingTrendOut"];
+            trend: components["schemas"]["OperatingTrendOut"] | null;
         };
         /** OperatingDateRange */
         OperatingDateRange: {
@@ -20581,6 +20676,8 @@ export interface components {
             can_comment: boolean;
             /** Can Edit */
             can_edit: boolean;
+            /** Can View Quote */
+            can_view_quote?: boolean;
             /** Checked Quantity */
             checked_quantity: string;
             /** Comment Version */
@@ -20875,6 +20972,8 @@ export interface components {
             calculation_status: "PREVIEW";
             /** Can Create */
             can_create: boolean;
+            /** Can View Quote */
+            can_view_quote?: boolean;
             /** Computed At */
             computed_at: string | null;
             /**
@@ -22374,6 +22473,7 @@ export interface components {
         };
         /** PartTimeSettlementPage */
         PartTimeSettlementPage: {
+            connection?: components["schemas"]["FinanceApprovalConnectionOut"] | null;
             /** Items */
             items: components["schemas"]["SettlementRecordOut"][];
             /** Limit */
@@ -24361,6 +24461,92 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectManagerTodoOut"][];
         };
+        /** ProjectMemberAccess */
+        ProjectMemberAccess: {
+            /** Blocked */
+            blocked: string[];
+            /** Effective */
+            effective: string[];
+            /** Independent */
+            independent: string[];
+            /** Name */
+            name: string;
+            /** Overrides */
+            overrides: {
+                [key: string]: boolean;
+            };
+            /** Person Id */
+            person_id: number;
+            /** Roles */
+            roles: ("PA" | "QA")[];
+        };
+        /** ProjectMemberAction */
+        ProjectMemberAction: {
+            /** Delegable */
+            delegable: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "read" | "write" | "amount";
+            /** Label */
+            label: string;
+            /** Pa Allowed */
+            pa_allowed: boolean;
+            /** Qa Allowed */
+            qa_allowed: boolean;
+        };
+        /** ProjectMemberDefaults */
+        ProjectMemberDefaults: {
+            /** Pa */
+            PA: string[];
+            /** Qa */
+            QA: string[];
+        };
+        /** ProjectMemberFinancialSummaryOut */
+        ProjectMemberFinancialSummaryOut: {
+            /** Invoice Status */
+            invoice_status: string;
+            /** Invoiced Amount */
+            invoiced_amount: string | null;
+            /** Quote Pricing Method */
+            quote_pricing_method: string | null;
+            /** Quote Unit Price */
+            quote_unit_price: string | null;
+            /** Receipt Status */
+            receipt_status: string;
+            /** Received Amount */
+            received_amount: string | null;
+        };
+        /** ProjectMemberOverride */
+        ProjectMemberOverride: {
+            /** Overrides */
+            overrides: {
+                [key: string]: boolean;
+            };
+            /** Person Id */
+            person_id: number;
+        };
+        /** ProjectMemberPermissionsInput */
+        ProjectMemberPermissionsInput: {
+            defaults: components["schemas"]["ProjectMemberDefaults"];
+            /** Members */
+            members: components["schemas"]["ProjectMemberOverride"][];
+            /** Version */
+            version: number;
+        };
+        /** ProjectMemberPermissionsOut */
+        ProjectMemberPermissionsOut: {
+            /** Actions */
+            actions: components["schemas"]["ProjectMemberAction"][];
+            defaults: components["schemas"]["ProjectMemberDefaults"];
+            /** Members */
+            members: components["schemas"]["ProjectMemberAccess"][];
+            /** Version */
+            version: number;
+        };
         /** ProjectMetricValue */
         ProjectMetricValue: {
             /**
@@ -24444,6 +24630,11 @@ export interface components {
              * @default false
              */
             can_edit_basics: boolean;
+            /**
+             * Can Manage Member Permissions
+             * @default false
+             */
+            can_manage_member_permissions: boolean;
             /** Can Reassign */
             can_reassign: boolean;
             /**
@@ -24468,6 +24659,8 @@ export interface components {
              * @default false
              */
             can_view_finance: boolean;
+            /** Can View Full Output */
+            can_view_full_output?: boolean | null;
             /**
              * Can View History
              * @default false
@@ -24553,6 +24746,10 @@ export interface components {
             lifecycle_actions: string[];
             /** Management Document Url */
             management_document_url: string;
+            /** Member Actions */
+            member_actions?: string[];
+            /** Member Only Read */
+            member_only_read?: boolean | null;
             /** Mentor Pm Id */
             mentor_pm_id?: number | null;
             /**
@@ -29613,6 +29810,11 @@ export interface components {
              * @default false
              */
             can_record_failure: boolean;
+            /**
+             * Can Record Failure Review
+             * @default false
+             */
+            can_record_failure_review: boolean;
             /** Can Record Result */
             can_record_result: boolean;
             /** Failure Reason */
@@ -29689,6 +29891,11 @@ export interface components {
              * @default false
              */
             can_record_failure: boolean;
+            /**
+             * Can Record Failure Review
+             * @default false
+             */
+            can_record_failure_review: boolean;
             /** Can Record Result */
             can_record_result: boolean;
             /**
@@ -44062,6 +44269,7 @@ export interface operations {
                 pm_id?: number | null;
                 mode?: string;
                 selected_project_ids?: string | null;
+                metric?: "amount" | "margin";
             };
             header?: never;
             path?: never;
@@ -44205,6 +44413,7 @@ export interface operations {
                 project_ids?: string | null;
                 pm_id?: number | null;
                 trend_project_ids?: string | null;
+                include_trend?: boolean;
                 granularity?: string;
                 mode?: string;
                 selected_project_ids?: string | null;
@@ -46511,6 +46720,7 @@ export interface operations {
         parameters: {
             query?: {
                 record_id?: number | null;
+                attachment_occurrence?: string | null;
                 search?: string;
                 association_status?: string | null;
                 offset?: number;
@@ -49312,6 +49522,282 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMaintenanceHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_project_cost_api_project_member_financial_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberFinancialSummaryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_project_member_permissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberPermissionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_update_project_member_permissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectMemberPermissionsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberPermissionsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_api_member_progress: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                section: "acceptance" | "recruitment" | "output";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberProgressPage"];
                 };
             };
             /** @description Unauthorized */

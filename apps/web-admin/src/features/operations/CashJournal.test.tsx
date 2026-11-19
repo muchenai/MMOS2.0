@@ -45,6 +45,14 @@ it.each([true, false])('filters a bank account only with full account-field perm
   }
 });
 
+it('keeps journal controls above the scrolling records', async () => {
+  render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate navigate={vi.fn()} /></AppProviders>);
+  const column = await screen.findByRole("columnheader", { name: "实际收付日期" });
+  expect(column.closest(".ant-table-sticky-holder")).toBeInTheDocument();
+  expect(screen.getByRole("toolbar", { name: "日记账操作" })).not.toHaveAttribute("data-sticky-layer");
+  expect(screen.getByLabelText("财务开始日期").closest(".cash-filters")).toHaveAttribute("data-sticky-layer");
+});
+
 it("distinguishes hidden cash fields from authorized zero and false", async () => {
   const fields = fullFinanceAccess("cash");
   fields.income = { read: "hidden", editable: false, exportable: false };
@@ -152,26 +160,50 @@ it("keeps legacy cash read only while its historical source is unverified", asyn
   expect(post).not.toHaveBeenCalled();
 });
 
-it("returns through the shared icon button beside the journal heading", () => {
+it("returns to the workbench from the heading above the records", () => {
   const navigate = vi.fn();
   render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate navigate={navigate} /></AppProviders>);
+  const page = screen.getByRole("region", { name: "现金日记账" });
+  const heading = within(page).getByRole("heading", { name: "收支记录" });
   const back = screen.getByRole("button", { name: "返回工作台" });
-  expect(back).toHaveTextContent("");
-  expect(back.closest("header")).toContainElement(screen.getByRole("heading", { name: "日记账" }));
+  expect(heading.parentElement).toContainElement(back);
+  expect(within(page).queryByRole("heading", { name: "日记账" })).not.toBeInTheDocument();
+  expect(page).toHaveAttribute("id", "page-title");
+  expect(page).toHaveAttribute("tabindex", "-1");
   fireEvent.click(back);
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/");
 });
 
-it("places equally styled income and expense actions above the journal rows and hides both without maintenance rights", async () => {
+it("places income and expense after the journal filters and hides both without creation rights", async () => {
   const view = render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate navigate={vi.fn()} /></AppProviders>);
   const toolbar = screen.getByRole("toolbar", { name: "日记账操作" });
-  expect(within(toolbar).getByRole("button", { name: "登记收入" })).toHaveClass("ant-btn-primary");
-  expect(within(toolbar).getByRole("button", { name: "登记支出" })).toHaveClass("ant-btn-primary");
-  const table = await screen.findByRole("table");
-  expect(toolbar.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  const income = within(toolbar).getByRole("button", { name: "登记收入" });
+  const expense = within(toolbar).getByRole("button", { name: "登记支出" });
+  const status = screen.getByRole("combobox", { name: "筛选记账状态" });
+  expect(status.closest(".cash-filters")).toContainElement(toolbar);
+  expect(status.compareDocumentPosition(income) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(toolbar).getAllByRole("button")).toEqual([income, expense]);
+  expect(income).toHaveClass("ant-btn-primary");
+  expect(expense).toHaveClass("ant-btn-primary");
+  const firstColumn = await screen.findByRole("columnheader", { name: "实际收付日期" });
+  expect(toolbar.compareDocumentPosition(firstColumn) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   view.rerender(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate={false} canAllocate={false} navigate={vi.fn()} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记支出" })).not.toBeInTheDocument();
+});
+
+it.each([
+  ["income", "receivable_id", "登记收入"],
+  ["expense", "finance_approval_id", "登记支出"],
+])("keeps the permitted %s action when every journal filter is hidden", async (amount, target, label) => {
+  const fields = fullFinanceAccess("cash");
+  render(<AppProviders><CashJournalPage fieldAccess={{ [amount]: fields[amount], [target]: fields[target] }} canCreate navigate={vi.fn()} /></AppProviders>);
+  const toolbar = screen.getByRole("toolbar", { name: "日记账操作" });
+  const action = within(toolbar).getByRole("button", { name: label });
+  expect(within(toolbar).getAllByRole("button")).toEqual([action]);
+  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  expect(action.closest(".cash-filters")).toHaveAttribute("data-sticky-layer");
+  await screen.findByRole("columnheader", { name: "实际收付日期" });
 });
 
 it.each([

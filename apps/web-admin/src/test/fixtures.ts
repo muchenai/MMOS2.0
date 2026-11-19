@@ -10,6 +10,7 @@ export const legacyCapabilities: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 export const projectFixture: Project = {
+  can_manage_member_permissions: false,
   flow_revision: 1,
   project_origin: "NATIVE",
   project_group_state: null, project_group_chat_id: "",
@@ -48,6 +49,7 @@ export const applicationFixture: Schema["InitiationApplicationOut"] = {
   created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z",
 };
 export const trialFixture: Schema["TrialOut"] = {
+  can_record_failure_review: false,
   output_binding_required: false, output_binding_valid: false, can_configure_output: false,
   flow_revision: 1, responsibility: "", can_retry_work: false, work_update_status: "COMPLETE",
   trial_id: 1, project_id: 1, status: "IN_PROGRESS", project_status: "TRIAL", result: "", version: 1,

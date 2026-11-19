@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from datetime import timedelta
+from functools import cached_property
 from zoneinfo import ZoneInfo
 
 from django.db.models import F, Q, Window
@@ -22,6 +23,7 @@ from modules.payroll.services import resolve_position_cost
 
 from ..output_trial_scope import trial_output_filter
 from ..output_type_rejections import TYPE_REJECTION_CODES
+from .approved_settlement import OperatingPayments
 
 
 class ReportSourceReads:
@@ -31,6 +33,9 @@ class ReportSourceReads:
         ids = {report.project_id for report in reports}
         weeks = {report.week_start for report in reports}
         self.business_date = timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai"))
+        self.payments = OperatingPayments(
+            ids, [(week, min(week + timedelta(days=6), self.business_date)) for week in weeks]
+        )
         self.configs = {
             row.project_id: row
             for row in ProjectOutputConfiguration.objects.filter(project_id__in=ids)
@@ -63,9 +68,6 @@ class ReportSourceReads:
             cutoff = min(week + timedelta(days=6), self.business_date)
             fact_dates |= Q(work_date__range=(week, cutoff))
             job_dates |= Q(date_from__lte=cutoff, date_to__gte=week)
-        from ..output_effective_quantity import OutputAcceptanceScope
-
-        self.output_acceptance_scope = OutputAcceptanceScope(ids)
         self.facts, self.jobs = defaultdict(list), defaultdict(list)
         for fact in (
             ProjectOutputFact.objects.filter(
@@ -123,6 +125,12 @@ class ReportSourceReads:
         }
         self.calendar_company_id = sole_calendar_company_id()
         self.calendars, self.position_costs = {}, {}
+
+    @cached_property
+    def output_acceptance_scope(self):
+        from ..output_effective_quantity import OutputAcceptanceScope
+
+        return OutputAcceptanceScope(self.facts.keys())
 
     def facts_for(self, project_id, start, cutoff):
         return [fact for fact in self.facts[project_id] if start <= fact.work_date <= cutoff]

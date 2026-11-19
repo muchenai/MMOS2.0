@@ -72,6 +72,7 @@ export function SecurityEventsPage() {
         />
       ) : (
         <Table<Event>
+          sticky
           rowKey="id"
           dataSource={items}
           scroll={{ x: 680 }}

@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useStickyStack } from "@mmos/ui";
 import { Button, Input, Select, Space, Table, Tabs, Typography } from "antd";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { scopeLabels, type Change, type State } from "./api";
+
+const bindingLayers = [":scope > .ant-tabs", ":scope > .authorization-filters"];
 
 type Record = State["bindings"][number];
 type Group = { key: string; first: Record; rows: Record[] };
@@ -25,6 +28,8 @@ function groupRecords(rows: Record[]): Group[] {
 export function AuthorizationBindings({ data, canManage, onEdit, onDelete }: {
   data: State; canManage: boolean; onEdit: (record: Change) => void; onDelete: (record: Record) => void;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  useStickyStack(list, bindingLayers);
   const [source, setSource] = useState("current");
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<boolean>();
@@ -58,19 +63,19 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete }: {
         : canManage ? <Space wrap><Button onClick={() => onEdit(row)}>管理授权</Button><Button danger onClick={() => onDelete(row)}>删除授权</Button></Space> : "只读" },
     ]} />;
 
-  return <>
+  return <div ref={list}>
     <Tabs activeKey={source} onChange={key => { setSource(key); setExpanded([]); }} items={[
       { key: "current", label: `当前授权配置（${records.length - legacyCount}）` },
       { key: "legacy", label: `历史迁移来源（${legacyCount}）` },
     ]} />
-    <Space wrap style={{ marginBlock: 16 }}>
+    <Space wrap className="authorization-filters" style={{ width: "100%", marginBlock: 16 }}>
       <Input.Search aria-label="搜索授权对象或角色" placeholder="搜索部门、职位、人员或角色" value={search}
         onChange={e => { setSearch(e.target.value); setExpanded([]); }} />
       <Select aria-label="筛选授权状态" placeholder="全部状态" allowClear style={{ width: 150 }} value={activeFilter}
         onChange={value => { setActiveFilter(value); setExpanded([]); }}
         options={[{ value: true, label: "启用配置" }, { value: false, label: "停用配置" }]} />
     </Space>
-    <Table<Group> rowKey="key" dataSource={groupRecords(rows)} scroll={{ x: 700 }}
+    <Table<Group> sticky rowKey="key" dataSource={groupRecords(rows)} scroll={{ x: 700 }}
       locale={{ emptyText: "暂无符合条件的授权" }}
       expandable={{ columnWidth: 80, expandedRowKeys: expanded, onExpandedRowsChange: keys => setExpanded([...keys]),
         expandedRowRender: details,
@@ -84,5 +89,5 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete }: {
         { title: "授权记录", render: (_, group) => `${group.rows.length} 条记录` },
         { title: "配置状态", render: (_, group) => `启用 ${group.rows.filter(row => row.is_active).length} / 停用 ${group.rows.filter(row => !row.is_active).length}` },
       ]} />
-  </>;
+  </div>;
 }

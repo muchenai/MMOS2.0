@@ -179,8 +179,9 @@ it("shows the creation title without exposing an unauthorized requirement list",
 });
 
 it('shows settlement detail ancestry only with authorized module navigation', () => {
-  expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', [{key: '/finance/part-time-settlements', label: '兼职结算'}])).toEqual([
-    {label: 'MMOS', href: '/'}, {label: '财务'}, {label: '兼职结算', href: '/finance/part-time-settlements'}, {label: '结算详情'}
+  const navigation = [{key: '/finance/approvals', label: '财务审批', children: [{key: '/finance/approvals/project-payment', label: '项目付款'}]}];
+  expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', navigation)).toEqual([
+    {label: 'MMOS', href: '/'}, {label: '财务'}, {label: '财务审批', href: '/finance/approvals'}, {label: '项目付款', href: '/finance/approvals/project-payment'}, {label: '审批详情'}
   ]);
   expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', [])).toEqual([{label: 'MMOS', href: '/'}, {label: '页面不存在或无权访问'}]);
 });

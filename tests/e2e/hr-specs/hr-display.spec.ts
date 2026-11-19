@@ -117,8 +117,8 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
   await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: '../../scratch/hr-display/person-mobile.png', fullPage: true });
   await page.goto('/directory-sync');
-  for (const name of ['目录导入', '账号开通', '映射与配置']) await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '生成目录预览' })).toHaveCount(0);
+  for (const step of ['选择来源', '核对差异', '导入资料', '开通账号']) await expect(page.getByText(step, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '生成预览' })).toHaveCount(0);
   await page.getByRole('tab', { name: '账号开通', exact: true }).click();
   await expect(page.getByText('当前账号没有独立账号开通权限。', { exact: true })).toBeVisible();
 

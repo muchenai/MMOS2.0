@@ -41,6 +41,7 @@ export function AttendanceBatchHistory({
         <ResourceState error={state.error} reload={reload} />
       ) : (
         <Table
+          sticky
           size="small"
           rowKey="id"
           dataSource={state.data.items}

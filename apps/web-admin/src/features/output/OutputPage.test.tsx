@@ -103,6 +103,14 @@ it("opens output details from row cells or Enter while keeping row actions indep
   expect(navigate).not.toHaveBeenCalled();
 });
 
+it("uses a synchronized header above the horizontally scrollable output rows", async () => {
+  render(<AppProviders><OutputPage capabilities={capabilities} /></AppProviders>);
+  const heading = await screen.findByRole("columnheader", { name: "项目名称" });
+  const table = heading.closest(".oa-scroll-table")!;
+  expect(heading.closest(".ant-table-sticky-holder")).toBeInTheDocument();
+  expect(table.querySelector(".ant-table-body")).toContainElement(screen.getByText(row.project_name));
+});
+
 it.each(["function", "object"])("does not enable row navigation without %s output access", async (missing) => {
   const navigate = vi.fn();
   mocks.workspace.mockResolvedValue({ count: 1, items: [{ ...row, can_view_output: missing !== "object" }] });

@@ -3,9 +3,13 @@
 .commercial-stat { flex: 1 1 150px; min-width: 0; background: var(--mmos-atmosphere-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius-card); padding: 16px 18px; box-shadow: var(--mmos-atmosphere-surfaceShadow); }
 .commercial-stat-content > span { display: block; color: var(--mmos-muted); font-size: 12px; }
 .commercial-stat strong { display: block; font-size: 24px; color: var(--mmos-text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.commercial-work-card { background: var(--mmos-atmosphere-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius-card); overflow: hidden; box-shadow: var(--mmos-atmosphere-surfaceShadow); }
+.commercial-work-card { background: var(--mmos-atmosphere-surface); border: 1px solid var(--commercial-line); border-radius: var(--mmos-radius-card); overflow: visible; box-shadow: var(--mmos-atmosphere-surfaceShadow); }
 .commercial-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; background: var(--mmos-atmosphere-filter); border-bottom: 1px solid var(--commercial-line); }
 .commercial-toolbar .ant-input-search { width: 340px; max-width: 100%; }
+.commercial-toolbar > .commercial-toolbar-action { margin-inline-start: auto; }
+@media (max-width: 767px) {
+  .commercial-toolbar > .commercial-toolbar-action { margin-inline-start: 0; }
+}
 .commercial-tabs { padding: 0 18px; }
 .commercial-tabs > .ant-tabs-nav { margin: 0; }
 .commercial-entity-list .erp-table-region { padding: 0; overflow: hidden; }

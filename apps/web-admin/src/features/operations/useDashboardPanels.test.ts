@@ -1,0 +1,106 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ApiError } from '../projects/api';
+import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+import { dashboardApi, type DashboardReadQuery } from './dashboardApi';
+import { useDashboardPanels } from './useDashboardPanels';
+
+type Aggregate = Awaited<ReturnType<typeof dashboardApi.read>>;
+type Comparison = Awaited<ReturnType<typeof dashboardApi.comparison>>;
+const query: DashboardReadQuery = { kind: 'week', selected_date: '2026-11-18' };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+function snapshot(id: number): Aggregate {
+  const period = { start: '2026-11-16', end: '2026-11-22' };
+  const metric = { permitted: true, value: '0', complete: true, confirmed: true, issues: [], missing_project_count: 0 };
+  return {
+    summary: { period, computed_at: null, project_count: 1, quick: {}, issues: [], unconfirmed_week_count: 0,
+      unconfirmed_project_count: 0, incomplete_project_count: 0, source_issue_project_count: 0,
+      totals: { value: metric, cost: metric, profit: metric, margin: metric } },
+    periods: { current: null, previous: null, metrics: {}, excluded_source_project_count: 0,
+      periods: { query_range: period, comparison_status: 'waiting', current_range: null, previous_range: null, is_fallback: false, through_yesterday: false } },
+    trend: { project_ids: [id], points: [] },
+    comparison: { project_ids: [id], items: [], mode: 'default', ranking_permitted: true },
+    margin_comparison: { project_ids: [id], items: [], mode: 'default', ranking_permitted: true },
+  };
+}
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+it('merges a global response only into panels still owned by that request', async () => {
+  const first = snapshot(1);
+  const poll = deferred<Aggregate>();
+  vi.spyOn(dashboardApi, 'read').mockResolvedValueOnce(first).mockReturnValueOnce(poll.promise);
+  const latest = deferred<Comparison>();
+  vi.spyOn(dashboardApi, 'comparison').mockReturnValueOnce(latest.promise);
+  const view = renderHook(useDashboardPanels, { initialProps: query });
+  await act(async () => {});
+  act(() => window.dispatchEvent(new Event('focus')));
+  view.rerender({ ...query, mode: 'positive' });
+  expect(view.result.current.comparison.data).toBeUndefined();
+  expect(view.result.current.margin_comparison.data).toBe(first.margin_comparison);
+  const local = snapshot(3).comparison;
+  await act(async () => latest.resolve(local));
+  await act(async () => poll.resolve(snapshot(2)));
+  expect(view.result.current.comparison.data).toBe(local);
+  expect(view.result.current.margin_comparison.data?.project_ids).toEqual([2]);
+});
+
+it('keeps an independent pending trend alive across a top-level project change', async () => {
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValue(snapshot(1));
+  const pending = deferred<Awaited<ReturnType<typeof dashboardApi.trend>>>();
+  const trend = vi.spyOn(dashboardApi, 'trend').mockReturnValue(pending.promise);
+  const view = renderHook(useDashboardPanels, { initialProps: query });
+  await act(async () => {});
+  view.rerender({ ...query, granularity: 'week' });
+  view.rerender({ ...query, granularity: 'week', project_ids: '3' });
+  expect(read.mock.lastCall?.[0]).toMatchObject({ project_ids: '3', include_trend: false });
+  expect(trend.mock.calls).toHaveLength(1);
+  expect(trend.mock.calls[0][1].aborted).toBe(false);
+  await act(async () => pending.resolve(snapshot(3).trend!));
+  expect(view.result.current.trend.data?.project_ids).toEqual([3]);
+});
+
+it('settles the retained trend when its background aggregate is aborted by a scope change', async () => {
+  const previous = snapshot(1);
+  const obsolete = deferred<Aggregate>();
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValueOnce(previous).mockReturnValueOnce(obsolete.promise).mockResolvedValue(snapshot(2));
+  const view = renderHook(useDashboardPanels, { initialProps: query });
+  await act(async () => {});
+  act(() => window.dispatchEvent(new Event('focus')));
+  view.rerender({ ...query, pm_id: 8 });
+  await act(async () => {});
+  expect(read.mock.calls[1][1].aborted).toBe(true);
+  expect(view.result.current.trend.loading).toBe(false);
+  await act(async () => obsolete.resolve(snapshot(99)));
+  expect(view.result.current.trend.data).toBe(previous.trend);
+});
+
+it('clears the current scope when a retained, independent trend loses authorization', async () => {
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValue(snapshot(1));
+  const checkPermission = deferred<void>();
+  vi.spyOn(dashboardApi, 'trend').mockImplementation(async () => {
+    await checkPermission.promise;
+    throw new ApiError(403, '范围已不可访问');
+  });
+  const view = renderHook(useDashboardPanels, { initialProps: query });
+  await act(async () => {});
+  view.rerender({ ...query, granularity: 'week' });
+  view.rerender({ ...query, granularity: 'week', pm_id: 8 });
+  await act(async () => checkPermission.resolve());
+  expect(view.result.current.error?.message).toBe('范围已不可访问');
+  expect(view.result.current.data).toBeUndefined();
+  expect(view.result.current.comparison.data).toBeUndefined();
+  const count = read.mock.calls.length;
+  act(() => window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { reason: 'access-denied' } })));
+  act(() => window.dispatchEvent(new Event('focus')));
+  expect(read).toHaveBeenCalledTimes(count);
+  await act(async () => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  expect(read).toHaveBeenCalledTimes(count + 1);
+  expect(view.result.current.comparison.data?.project_ids).toEqual([1]);
+});

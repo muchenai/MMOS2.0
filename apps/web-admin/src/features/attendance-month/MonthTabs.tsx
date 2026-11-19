@@ -11,7 +11,7 @@ export function MonthTabs({
   label: string;
 }) {
   return (
-    <>
+    <div className="attendance-month-tabs">
       <div className="attendance-month-tabs-desktop">
         <Tabs activeKey={value} onChange={onChange} items={items} />
       </div>
@@ -30,6 +30,6 @@ export function MonthTabs({
           ))}
         </select>
       </label>
-    </>
+    </div>
   );
 }

@@ -1,12 +1,14 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { Tabs } from "antd";
-import { PageState } from "@mmos/ui";
+import { PageState, useStickyStack } from "@mmos/ui";
 import type { Capabilities } from "../projects/api";
 import { outputAttendanceAccess } from "./access";
 import { AttendanceTestClockBanner } from "../attendance-test-clock/AttendanceTestClock";
+import "./workspace.css";
 
 const OutputPage = lazy(() => import("../output/OutputPage"));
 const AttendancePage = lazy(() => import("../attendance/AttendancePage"));
+const workspaceLayers = [":scope > .ant-tabs > .ant-tabs-nav"];
 
 export default function OutputAttendancePage({
   path,
@@ -26,13 +28,14 @@ export default function OutputAttendancePage({
       : path.startsWith("/attendance")
         ? "attendance"
         : "output";
+  const root = useRef<HTMLElement>(null);
+  useStickyStack(root, access[selected] ? workspaceLayers : undefined);
   if (!access[selected]) return <PageState state="forbidden" />;
 
+  const isList = path === "/output-attendance" || path === "/outputs" || path === "/attendance";
   return (
-    <section aria-label="产出出勤" className="oa-workspace">
-      <h1 id="page-title" tabIndex={-1}>
-        产出出勤
-      </h1>
+    <section ref={root} aria-label="产出出勤" className="oa-workspace"
+      id={isList ? "page-title" : undefined} tabIndex={isList ? -1 : undefined}>
       {selected === "attendance" && <AttendanceTestClockBanner />}
       <Tabs
         activeKey={selected}

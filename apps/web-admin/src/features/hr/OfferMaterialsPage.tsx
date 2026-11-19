@@ -8,8 +8,14 @@ import { hrApi } from "./api";
 import { materialMatchIssues } from "./materialMatchIssues";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 
+const materialLayers = [
+  ":scope > .erp-page-header",
+  ":scope > .erp-table-region > .ant-tabs > .ant-tabs-nav",
+  ":scope > .erp-table-region > .ant-tabs [role='tabpanel'][aria-hidden='false'] > .erp-filter-panel",
+];
+
 export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean; canReview: boolean }) {
-  return <EntityListPage title="入职资料表">
+  return <EntityListPage title="入职资料表" stickyLayers={materialLayers}>
     <Tabs defaultActiveKey={canReview ? "review" : "offers"} items={[
       ...(canReview ? [{ key: "review", label: "已提交资料", children: <MaterialReview /> }] : []),
       ...(canIssue ? [{ key: "offers", label: "发放填写链接", children: <OfferSources /> }] : []),
@@ -37,7 +43,7 @@ function OfferSources() {
           <Typography.Text>有效至 {formatDateTime(generated.expires)}。重新生成会使未提交的旧链接失效。</Typography.Text>
         </>}
       />}
-      <Table rowKey="id" loading={state.loading} dataSource={state.data ?? []} pagination={false}
+      <Table sticky scroll={{ x: 540 }} rowKey="id" loading={state.loading} dataSource={state.data ?? []} pagination={false}
         locale={{ emptyText: "暂无分配给你的 Offer 来源" }} columns={[
           { title: "Offer 来源编号", dataIndex: "source_key" },
           { title: "资料状态", render: (_, row) => row.submitted_at ? `已提交 · ${formatDateTime(row.submitted_at)}` : "待提交" },
@@ -78,7 +84,7 @@ function MaterialReview() {
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {retry.error && <Alert type="error" title={retry.error.message} />}
       {confirmed && <Alert type="success" title="已重新核对，请查看最新关联状态" closable onClose={() => setConfirmed(false)} />}
-      <Table rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []} pagination={false}
+      <Table sticky scroll={{ x: 840 }} rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []} pagination={false}
         locale={{ emptyText: "暂无此状态的已提交资料" }} columns={[
           { title: "资料编号", dataIndex: "id" },
           { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },

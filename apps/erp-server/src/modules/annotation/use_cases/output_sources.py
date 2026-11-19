@@ -30,6 +30,7 @@ from ..models import (
     ProjectOutputConfigurationEvent,
     ProjectOutputSyncJob,
 )
+from .member_permissions import member_allows, member_project_ids
 from .output_mapping import preview_mapping
 from .output_source_validation import SOURCE_ERROR_MESSAGES, validate_output_headers
 from .project_read_authorization import ProjectReadAuthorization
@@ -69,16 +70,55 @@ def _scope(actor, write=False, authorization=None, granular=None):
     return next((v for v in scopes if v != "none"), "none")
 
 
-def output_allowed(actor, project, *, write=False, authorization=None, person_id=None):
+def source_scope_filter(scope, person, member_ids, *, granular):
+    delegated = Q(pk__in=member_ids)
+    if scope == "all":
+        return Q()
+    if scope == "self" and person:
+        return (Q(pm_id=person) if granular else operator_filter(person)) | delegated
+    if scope == "all_except_self":
+        return ~operator_filter(person) | delegated
+    return delegated
+
+
+def source_scope_allows(scope, person, project, delegated, *, granular):
+    if delegated or scope == "all":
+        return True
+    if scope == "all_except_self":
+        return not is_project_operator(project, person)
+    return (
+        scope == "self"
+        and person is not None
+        and (project.pm_id == person if granular else is_project_operator(project, person))
+    )
+
+
+def output_allowed(
+    actor,
+    project,
+    *,
+    write=False,
+    authorization=None,
+    person_id=None,
+    member_ids=None,
+    granular=None,
+):
     if isinstance(authorization, ProjectReadAuthorization):
         # The caller owns this snapshot for one read, including a missing person link.
-        scope = _scope(actor, write, authorization.scopes, granular=authorization.granular)
+        granular = authorization.granular
+        scope = _scope(actor, write, authorization.scopes, granular=granular)
         person = authorization.person_id
+        delegated = "output_config" in authorization.member_permissions(actor).get(project.pk, ())
     else:
-        scope = _scope(actor, write, authorization)
+        granular = business_permissions_enabled() if granular is None else granular
+        scope = _scope(actor, write, authorization, granular=granular)
         person = person_id if person_id is not None else active_person_id(actor)
-    own = is_project_operator(project, person)
-    return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
+        delegated = granular and (
+            project.pk in member_ids
+            if member_ids is not None
+            else member_allows(actor, project, "output_config")
+        )
+    return source_scope_allows(scope, person, project, delegated, granular=granular)
 
 
 def output_project(actor, project_id, *, write=False, lock=False):
@@ -89,9 +129,11 @@ def output_project(actor, project_id, *, write=False, lock=False):
     return project
 
 
-def _projects(actor, *, authorization=None, person_id=None):
-    scope = _scope(actor, authorization=authorization)
-    if scope == "none":
+def _projects(actor, *, authorization=None, person_id=None, member_ids=None, granular=None):
+    granular = business_permissions_enabled() if granular is None else granular
+    scope = _scope(actor, authorization=authorization, granular=granular)
+    member_ids = member_project_ids(actor, "output_config") if member_ids is None else member_ids
+    if scope == "none" and not member_ids:
         raise PermissionDenied
     rows = (
         Project.objects.select_related("pm")
@@ -99,15 +141,20 @@ def _projects(actor, *, authorization=None, person_id=None):
         .order_by("project_id")
     )
     person = person_id if person_id is not None else active_person_id(actor)
-    own = operator_filter(person)
-    if scope == "self":
-        rows = rows.filter(own)
-    elif scope == "all_except_self":
-        rows = rows.exclude(own)
-    return rows
+    return rows.filter(source_scope_filter(scope, person, member_ids, granular=granular))
 
 
-def _result(actor, project, row, *, authorization=None, person_id=None, latest_job=None):
+def _result(
+    actor,
+    project,
+    row,
+    *,
+    authorization=None,
+    person_id=None,
+    latest_job=None,
+    member_ids=None,
+    granular=None,
+):
     locator = row.locator if row else {}
     status = row.source_status if row else "UNCONFIGURED"
     if latest_job is None:
@@ -138,7 +185,13 @@ def _result(actor, project, row, *, authorization=None, person_id=None, latest_j
         schema_status=schema.get("status", "NOT_READ"),
         schema_error_code=schema.get("error_code", ""),
         can_edit=output_allowed(
-            actor, project, write=True, authorization=authorization, person_id=person_id
+            actor,
+            project,
+            write=True,
+            authorization=authorization,
+            person_id=person_id,
+            member_ids=member_ids,
+            granular=granular,
         ),
         sync_ready=bool(row and status == "CONFIGURED" and row.validated_at),
         logical_source_id=row.logical_source_id if row else "",
@@ -165,10 +218,26 @@ def output_configuration(actor, project_id):
     )["scopes"]
     person_id = active_person_id(actor)
     project = get_object_or_404(Project, pk=project_id)
-    if not output_allowed(actor, project, authorization=scopes, person_id=person_id):
+    member_ids = member_project_ids(actor, "output_config") if granular else set()
+    if not output_allowed(
+        actor,
+        project,
+        authorization=scopes,
+        person_id=person_id,
+        member_ids=member_ids,
+        granular=granular,
+    ):
         raise PermissionDenied
     row = ProjectOutputConfiguration.objects.filter(project=project).first()
-    return _result(actor, project, row, authorization=scopes, person_id=person_id)
+    return _result(
+        actor,
+        project,
+        row,
+        authorization=scopes,
+        person_id=person_id,
+        member_ids=member_ids,
+        granular=granular,
+    )
 
 
 def output_sources(actor, *, search="", state="", offset=0, limit=20):
@@ -181,7 +250,10 @@ def output_sources(actor, *, search="", state="", offset=0, limit=20):
         else project_authorization_summary(actor, permission_codes=(VIEW, MANAGE))
     )["scopes"]
     person_id = active_person_id(actor)
-    projects = _projects(actor, authorization=scopes, person_id=person_id)
+    member_ids = member_project_ids(actor, "output_config") if granular else set()
+    projects = _projects(
+        actor, authorization=scopes, person_id=person_id, member_ids=member_ids, granular=granular
+    )
     if search:
         projects = projects.filter(
             Q(project_name__icontains=search) | Q(project_code__icontains=search)
@@ -217,6 +289,8 @@ def output_sources(actor, *, search="", state="", offset=0, limit=20):
             authorization=scopes,
             person_id=person_id,
             latest_job=latest.get(p.pk, {}),
+            member_ids=member_ids,
+            granular=granular,
         )
         result.update(
             project_code=p.project_code,

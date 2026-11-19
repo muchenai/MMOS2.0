@@ -1,6 +1,6 @@
 import { useMonthMutation as useMutation } from "./useMonthMutation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DetailPageHeader } from "@mmos/ui";
+import { DetailPageHeader, useStickyStack } from "@mmos/ui";
 import {
   Alert,
   Button,
@@ -26,6 +26,11 @@ import { monthApi } from "./api";
 import { MonthRemovalConfirmation } from "./MonthRemovalConfirmation";
 import { MonthReviewActions } from "./MonthReviewActions";
 import { monthReason, monthStatus, sourceFieldLabels } from "./presentation";
+const changeLayers = [
+  ":scope > .ant-space-item:has(> .erp-detail-header)",
+  ".attendance-change-content > .ant-space-item:has(> .attendance-change-tabs)",
+];
+
 function MonthChangeStatus({ status }: { status: string }) {
   return (
     <Tag
@@ -47,14 +52,14 @@ function ChangeContent({
   reload,
   denied,
   onCancelled,
-  showHeading,
+  inWorkspace,
 }: {
   change: Schema["AttendanceMonthChangeOut"];
   writable: boolean;
   reload: () => void;
   denied: (error: Error) => void;
   onCancelled: () => void;
-  showHeading: boolean;
+  inWorkspace: boolean;
 }) {
   const [exclude, setExclude] = useState(false),
     [validation, setValidation] = useState("");
@@ -175,8 +180,8 @@ function ChangeContent({
   const previewing = change.status === "PREVIEW";
   const applied = ["APPLIED", "APPROVED"].includes(change.status);
   return (
-    <Space orientation="vertical" style={{ width: "100%" }}>
-      {showHeading && (
+    <Space orientation="vertical" className="attendance-change-content" style={{ width: "100%" }}>
+      {!inWorkspace && (
         <div className="attendance-change-heading">
           <h2>{previewing ? "校验与变更预览" : "出勤提报详情"}</h2>
           <MonthChangeStatus status={change.status} />
@@ -253,6 +258,7 @@ function ChangeContent({
         />
       )}
       <Tabs
+        className="attendance-change-tabs"
         activeKey={rowFilter}
         onChange={setRowFilter}
         items={[
@@ -267,6 +273,7 @@ function ChangeContent({
       />
       <Table
         key={rowFilter}
+        sticky={inWorkspace}
         size="small"
         rowKey="id"
         dataSource={rowGroups[rowFilter]}
@@ -277,6 +284,7 @@ function ChangeContent({
       />
       {fullReplacement && change.missing_records.length > 0 && (
         <Table
+          sticky={inWorkspace}
           size="small"
           rowKey="id"
           dataSource={change.missing_records}
@@ -442,6 +450,8 @@ export function MonthChangeDetail({
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
   );
   useAttendanceClockRefresh(state.reload);
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, showWorkspaceLink ? changeLayers : undefined);
   const polls = useRef(0);
   const reload = state.reload;
   useEffect(() => {
@@ -459,6 +469,7 @@ export function MonthChangeDetail({
   }, [state.data, reload]);
   return (
     <Space
+      ref={root}
       orientation="vertical"
       className="attendance-month attendance-change-panel"
       style={{ width: "100%" }}
@@ -486,7 +497,7 @@ export function MonthChangeDetail({
           }}
           denied={state.deny}
           onCancelled={() => navigate(`/attendance${window.location.search}`)}
-          showHeading={!showWorkspaceLink}
+          inWorkspace={showWorkspaceLink}
         />
       )}
     </Space>

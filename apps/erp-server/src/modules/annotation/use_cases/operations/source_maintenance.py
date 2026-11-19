@@ -136,7 +136,7 @@ def save_month_days(actor, project_id, *, month, required_days, version=None):
 
 
 def list_operating_sources(actor, project_id):
-    from .access import authorization, source_operation_capabilities
+    from .access import _denied, authorization, source_operation_capabilities
     from .sources import _quote
 
     project = _project(actor, project_id)
@@ -144,9 +144,9 @@ def list_operating_sources(actor, project_id):
     quote, _ = _quote(project)
     auth = authorization(actor)
     capabilities = source_operation_capabilities(auth)
-    from .amount_access import amount_permissions
+    from .amount_access import standing_amount_permissions
 
-    amounts = amount_permissions(actor, project, auth=auth)
+    amounts = standing_amount_permissions(project, auth)
     # Configuration operators retain the data they are explicitly allowed to maintain.
     amounts["cost"] = amounts["cost"] or capabilities["can_manage_external_rates"]
     options = billing_type_options()
@@ -164,7 +164,7 @@ def list_operating_sources(actor, project_id):
             "pricing_method": quote.pricing_method,
             "unit_price": quote.unit_price,
         }
-        if quote and amounts["value"]
+        if quote and amounts["value"] and not _denied(auth, "view_quotation", project.pm_id)
         else None,
         "person_types": [item["value"] for item in options],
         "person_type_options": options,

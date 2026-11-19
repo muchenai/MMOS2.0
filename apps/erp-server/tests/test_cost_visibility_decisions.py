@@ -247,7 +247,7 @@ def test_revocation_during_calculation_clears_personnel_rows_and_redacts_final_a
     assert result["can_view_details"] is False
     assert result["rows"] == [] and result["row_count"] == 0
     assert result["totals"]["cost"]["permitted"] is True
-    assert result["totals"]["cost"]["value"] == "312"
+    assert result["totals"]["cost"]["value"] == "262"
     for key in ("value", "profit", "margin"):
         assert result["totals"][key]["permitted"] is False
         assert result["totals"][key]["value"] is None

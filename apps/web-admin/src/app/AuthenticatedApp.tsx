@@ -1,3 +1,5 @@
+import { canViewSettlements } from '../features/part-time-settlements/access';
+import { projectPaymentPath } from '../features/part-time-settlements/paths';
 import { PilotNavigationProvider } from "../shared/navigation/PilotNavigationProvider";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Space } from "antd";
@@ -116,7 +118,7 @@ export function AuthenticatedApp({
         { key: "/settings", label: "我的设置", icon: <SettingOutlined aria-hidden /> },
       ]}
       items={items}
-      activeKey={activeNavigationKey(path, canGroupFinanceApprovals(capabilities.data ?? EMPTY_CAPABILITIES))}
+      activeKey={activeNavigationKey(path, canGroupFinanceApprovals(capabilities.data ?? EMPTY_CAPABILITIES) || (path.startsWith(projectPaymentPath) && canViewSettlements(capabilities.data ?? EMPTY_CAPABILITIES)))}
       routePath={path}
       onNavigate={navigate}
       onLogout={() => { if (canLeavePage()) void auth.logout(); }}

@@ -131,7 +131,7 @@ def test_disable_history_and_stable_identity(output_fixture):
 
 
 @pytest.mark.parametrize("role", ["PM", "PA"])
-def test_self_scope_handles_pm_and_pa_without_project_read(output_fixture, monkeypatch, role):
+def test_self_scope_without_member_delegation_is_limited_to_pm(output_fixture, monkeypatch, role):
     f = output_fixture
     user = User.objects.create_user(username=role)
     monkeypatch.setattr(domain, "active_person_id", lambda actor: f.person.pk)
@@ -145,6 +145,11 @@ def test_self_scope_handles_pm_and_pa_without_project_read(output_fixture, monke
         "business_permission_scope",
         lambda actor, code: "self" if code == domain.MANAGE else "none",
     )
+    if role == "PA":
+        with pytest.raises(PermissionDenied):
+            domain.save_output_source(user, f.project.pk, dict(version=0, table_url=""))
+        assert domain.output_sources(user)["count"] == 0
+        return
     result = domain.save_output_source(user, f.project.pk, dict(version=0, table_url=""))
     assert result["can_edit"]
     assert domain.output_sources(user)["count"] == 1

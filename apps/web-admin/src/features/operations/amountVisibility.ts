@@ -4,6 +4,9 @@ export type AmountKind = keyof AmountPermissions;
 export function amountAllowed(source: unknown, kind: AmountKind) {
   return (source as { amount_permissions?: Partial<AmountPermissions> } | null | undefined)?.amount_permissions?.[kind] !== false;
 }
+export function quoteAllowed(source: unknown) {
+  return (source as { can_view_quote?: boolean } | null | undefined)?.can_view_quote ?? amountAllowed(source, 'value');
+}
 export function marginAllowed(source: unknown) {
   return amountAllowed(source, 'profit') && amountAllowed(source, 'value');
 }

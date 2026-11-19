@@ -1,5 +1,5 @@
 import { usePilotFilters, type PilotFilters } from "../../shared/navigation/pilotNavigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -12,7 +12,7 @@ import {
   Tag,
 } from "antd";
 import dayjs from "dayjs";
-import { clickableRow, DateRangePicker, ProjectNameCell } from "@mmos/ui";
+import { clickableRow, DateRangePicker, ProjectNameCell, useStickyStack } from "@mmos/ui";
 import { outputApi, sourceStatus } from "./api";
 import { OutputSourceModal } from "./OutputSourceModal";
 import { OutputSyncModal } from "./OutputSyncModal";
@@ -30,6 +30,7 @@ import { OutputJobDetail } from "./OutputTasks";
 import { useWorkspacePolling } from "./useWorkspacePolling";
 import { ResourceState } from "../projects/ResourceState";
 import "../output-attendance/workspace.css";
+const workspaceLayers = [":scope > .ant-card-body > .oa-toolbar"];
 const workspaceModalBounds = {
   style: { top: 24, maxWidth: "calc(100vw - 32px)" },
   styles: {
@@ -107,6 +108,8 @@ function Workspace({
   capabilities?: Capabilities;
 }) {
   const [filters, setFilters] = usePilotFilters("outputs");
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, workspaceLayers);
   const { search, source, syncStatus, projectId, page, dates } = filters;
   const changeFilter = <K extends keyof PilotFilters["outputs"]>(key: K, value: PilotFilters["outputs"][K]) => setFilters(previous => ({ ...previous, [key]: value }));
   const setSearch = (value: string) => changeFilter("search", value);
@@ -240,7 +243,7 @@ function Workspace({
       ? "—"
       : outputValue(row.summary?.totals[field]);
   return (
-    <Card className="oa-work-card" variant="borderless">
+    <Card ref={root} className="oa-work-card" variant="borderless">
       <div className="oa-toolbar">
         <Input.Search
           aria-label="产出项目搜索"
@@ -377,6 +380,7 @@ function Workspace({
         <ResourceState error={state.error} reload={refresh} />
       ) : (
         <Table
+          sticky
           className="oa-scroll-table"
           rowKey="project_id"
           size="small"

@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, replace
 
+from erp_server.project_member_catalog import DELEGATION_PERMISSIONS
+
 from .finance_field_catalog import (
     FINANCE_MODEL_PERMISSIONS,
     FINANCE_PERMISSION_CODES,
@@ -69,6 +71,12 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    **{
+        "annotation." + code: PermissionDefinition(
+            label, "project_member_delegation", code, ("self",), "integrated"
+        )
+        for code, label in DELEGATION_PERMISSIONS
+    },
     **{
         f"annotation.{code}": PermissionDefinition(
             name, "bank_accounts", action, ("all",), "integrated"

@@ -33,13 +33,19 @@ it.each(['hidden', 'missing'] as const)('opens an unfiltered neutral approval li
   window.history.replaceState(null, '', '/finance/approvals?approval_search=secret&approval_read_status=FAILED');
   get.mockResolvedValue({ data: { count: 1, items: [{ ...record, approval_type: null, reason: '可读事由', field_access: access }], field_access: access, summary: {}, connection: { state: 'UNVERIFIED', reason: '' } }, response: new Response() });
   page('/finance/approvals', caps);
-  expect(await screen.findByRole('heading', { name: '财务审批' })).toBeVisible();
+  const list = await screen.findByRole('region', { name: '财务审批' });
+  expect(list).toHaveAttribute('id', 'page-title');
+  expect(within(list).queryByRole('heading', { name: '财务审批' })).not.toBeInTheDocument();
+  const toolbar = within(within(list).getByRole('search', { name: '财务审批筛选' }));
+  expect(toolbar.getByRole('combobox', { name: '读取状态' })).toBeVisible();
+  expect(toolbar.getByRole('button', { name: /刷\s*新/ })).toBeVisible();
   await screen.findByRole('button', { name: '查看详情' });
   const query = get.mock.calls[0][1].params.query;
   expect(query.approval_type).toBeUndefined();
   expect(query.q).toBe(mode === 'missing' ? undefined : 'secret');
   expect(query.read_status).toBe('FAILED');
-  expect(screen.queryByRole('searchbox', { name: '搜索财务审批' })).toBe(mode === 'missing' ? null : screen.getByRole('searchbox', { name: '搜索财务审批' }));
+  if (mode === 'missing') expect(toolbar.queryByRole('searchbox')).not.toBeInTheDocument();
+  else expect(toolbar.getByRole('searchbox', { name: '搜索财务审批' })).toHaveValue('secret');
   fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
   expect(new URL(navigate.mock.calls[0][0], window.location.origin).pathname).toBe('/finance/approvals/records/7');
   const item = buildNavigation({ capabilities: caps, canReadAudit: false }).find(item => item.key === 'finance-management')?.children?.find(item => item.key === '/finance/approvals');
@@ -51,7 +57,7 @@ it.each(['hidden', 'missing'] as const)('opens an unfiltered neutral approval li
 it('does not fetch a typed category when approval type is hidden', () => {
   page('/finance/approvals/expense-claim', { ...viewer, finance_fields: { finance_approval: {} } });
   expect(get).not.toHaveBeenCalled();
-  expect(screen.queryByRole('heading', { name: '费用报销' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: '费用报销' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看财务审批' }));
   expect(navigate).toHaveBeenCalledWith('/finance/approvals');
 });
@@ -105,12 +111,12 @@ it.each([true, false])('distinguishes a revoked invoice confirmation and payment
   expect(screen.queryByText('尚无可核对付款结果')).not.toBeInTheDocument();
   expect(screen.getAllByText('无权限').length).toBeGreaterThanOrEqual(5);
 });
-it.each([['project-payment', 8], ['expense-claim', 9]] as const)('compacts %s while preserving amount and failure evidence', async (slug, count) => {
-  page(`/finance/approvals/${slug}`);
+it('compacts expenses while preserving amount and failure evidence', async () => {
+  page('/finance/approvals/expense-claim');
   await screen.findByText('202611030104');
-  expect(screen.getAllByRole('columnheader')).toHaveLength(count);
+  expect(screen.getAllByRole('columnheader')).toHaveLength(9);
   expect(screen.getByRole('columnheader', { name: '审批金额' })).toBeInTheDocument();
-  expect(screen.getByRole('columnheader', { name: slug === 'expense-claim' ? '结算情况' : '付款情况' })).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '结算情况' })).toBeInTheDocument();
   expect(screen.queryByRole('columnheader', { name: '本次失败原因' })).not.toBeInTheDocument();
   expect(screen.getByText('120.50 CNY')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看同步失败原因' }));
@@ -163,16 +169,17 @@ it.each(["annotation.view_settlement_invoice", "annotation.view_settlement_recei
   expect(get).not.toHaveBeenCalled();
 });
 
-it("shows a category list without redundant tabs or unverified notices", async () => {
+it("opens the single project payment list from the grouped approval landing page", async () => {
   page("/finance/approvals");
-  expect(await screen.findByRole("columnheader", { name: "飞书审批单号" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "项目付款" })).toBeInTheDocument();
-  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(screen.getAllByText("120.50 CNY").length).toBeGreaterThan(0);
-  expect(screen.queryByText("0.00")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
-  expect(navigate).toHaveBeenCalledWith("/finance/approvals/project-payment/records/7");
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/finance/approvals/project-payment", { replace: true }));
+  expect(get).not.toHaveBeenCalled();
+});
+
+it("preserves a bookmarked record and its return filters for a module-only reader", async () => {
+  window.history.replaceState(null, '', '/finance/part-time-settlements/7?return_to=%2Ffinance%2Fpart-time-settlements%3Fapproval_page%3D2');
+  page('/finance/part-time-settlements/7', { ...EMPTY_CAPABILITIES, operations: { 'annotation.view_part_time_settlements_all': true } });
+  expect(navigate).toHaveBeenCalledWith('/finance/approvals/project-payment/records/7?return_to=%2Ffinance%2Fapprovals%2Fproject-payment%3Fapproval_page%3D2', { replace: true });
+  expect(get).not.toHaveBeenCalled();
 });
 
 it("offers four independent child menus and preserves category breadcrumbs and selection", () => {
@@ -192,7 +199,7 @@ it("offers four independent child menus and preserves category breadcrumbs and s
 
 it("hides successful source notices but retains row failures", async () => {
   get.mockResolvedValue(ok({ ...listed, connection: { state: "READ_SUCCEEDED", reason: "最近一次审批读取成功" } }));
-  page("/finance/approvals/project-payment");
+  page("/finance/approvals/expense-claim");
   await screen.findByRole("columnheader", { name: "飞书审批单号" });
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.getByText("读取失败")).toBeInTheDocument();
@@ -200,15 +207,16 @@ it("hides successful source notices but retains row failures", async () => {
 
 it.each(["NOT_CONFIGURED", "READ_FAILED"])("retains actionable source warning for %s", async state => {
   get.mockResolvedValue(ok({ ...listed, connection: { state, reason: "finance_approval_rejected" } }));
-  page("/finance/approvals/project-payment");
+  page("/finance/approvals/expense-claim");
   expect(await screen.findByRole("alert")).toHaveTextContent("飞书审批接口拒绝访问");
 });
 
-it("opens category detail URLs and returns to the record's category", async () => {
-  page("/finance/approvals/project-payment/records/7");
+it("opens expense detail URLs and returns to the record's category", async () => {
+  get.mockResolvedValue(ok({ ...detail, approval_type: 'EXPENSE_CLAIM' }));
+  page("/finance/approvals/expense-claim/records/7");
   await screen.findByText("真实申请内容");
   fireEvent.click(screen.getByRole("button", { name: "返回审批列表" }));
-  expect(navigate).toHaveBeenCalledWith("/finance/approvals/project-payment");
+  expect(navigate).toHaveBeenCalledWith("/finance/approvals/expense-claim");
 });
 
 it.each(["/finance/approvals/records/7", "/finance/approvals/loan-request/records/7"])("canonicalizes %s using the loaded record type without losing return filters", async path => {
@@ -222,8 +230,14 @@ it("uses the category URL and search when loading a paginated list", async () =>
   page("/finance/approvals/expense-claim");
   await screen.findByRole("columnheader", { name: "飞书审批单号" });
   expect(get).toHaveBeenCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: "EXPENSE_CLAIM", offset: 0, limit: 20 }) } }));
-  fireEvent.change(screen.getByRole("searchbox", { name: "搜索财务审批" }), { target: { value: "P-7" } });
-  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索财务审批" }), { key: "Enter", code: "Enter" });
+  const list = screen.getByRole("region", { name: "费用报销" });
+  expect(within(list).queryByRole("heading", { name: "费用报销" })).not.toBeInTheDocument();
+  const toolbar = within(within(list).getByRole("search", { name: "费用报销筛选" }));
+  expect(toolbar.getByRole("combobox", { name: "读取状态" })).toBeVisible();
+  expect(toolbar.getByRole("button", { name: /刷\s*新/ })).toBeVisible();
+  const search = toolbar.getByRole("searchbox", { name: "搜索财务审批" });
+  fireEvent.change(search, { target: { value: "P-7" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter" });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ q: "P-7", offset: 0 }) } })));
 });
 

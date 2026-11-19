@@ -140,6 +140,13 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  position: sticky;
+  top: var(--mmos-header-height, 64px);
+  z-index: 8;
+  padding: 10px 16px 12px;
+  margin: -8px -16px 8px;
+  background: var(--mmos-bg);
+  border-bottom: 1px solid var(--mmos-divider);
 }
 .erp-page-header h1.ant-typography {
   margin: 0 0 8px;
@@ -151,7 +158,6 @@ body {
 }
 .erp-page-header h1.ant-typography,
 .commercial-detail-header h1,
-.oa-workspace > h1,
 .project-group-settings > h1,
 .pd-title-row > h1 {
   position: relative;
@@ -159,7 +165,6 @@ body {
 }
 .erp-page-header h1.ant-typography::before,
 .commercial-detail-header h1::before,
-.oa-workspace > h1::before,
 .project-group-settings > h1::before,
 .pd-title-row > h1::before {
   content: "";
@@ -196,6 +201,25 @@ body {
 }
 .erp-table-region .erp-table-region { border: 0; padding: 0; box-shadow: none; background: transparent; }
 .erp-table-region .ant-table-cell { vertical-align: top; }
+/* Ant's synchronized header stays in the page scroll context. The table
+   body retains horizontal scrolling and owns its column widths. */
+.erp-workspace[data-sticky-stack] > .erp-table-region { overflow: visible; }
+[data-sticky-stack] .ant-table-wrapper:has(.ant-table-sticky-holder) { isolation: isolate; min-width: 0; }
+[data-sticky-stack] .ant-table-header.ant-table-sticky-holder {
+  top: var(--mmos-sticky-table-top, 0px) !important;
+}
+[data-sticky-stack] [data-sticky-layer="pinned"] {
+  position: sticky;
+  top: var(--mmos-sticky-top);
+  z-index: 7;
+}
+/* A detail header may be pinned directly or through its layout wrapper. */
+[data-sticky-stack] [data-sticky-layer="pinned"]:not(:where(.erp-detail-header, :has(> .erp-detail-header))) {
+  background-color: var(--mmos-surface);
+}
+[data-sticky-stack] [data-sticky-layer="flow"],
+[data-sticky-stack] .erp-page-header:not([data-sticky-layer]),
+[data-sticky-stack] .erp-detail-header:not([data-sticky-layer]) { position: static; }
 .erp-page-header > * { min-width: 0; }
 .erp-page-header > .ant-space { flex-wrap: wrap; }
 .erp-page-header .ant-space { max-width: 100%; flex-wrap: wrap; }
@@ -272,7 +296,22 @@ body {
 .ant-table-tbody > tr.mmos-clickable-row:focus-visible { outline: 2px solid var(--mmos-accent); outline-offset: -2px; }
 
 /* Shared detail navigation; list headings keep their existing hierarchy. */
-.erp-detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 24px; min-width: 0; width: 100%; }
+.erp-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 24px;
+  min-width: 0;
+  width: 100%;
+  position: sticky;
+  top: var(--mmos-header-height, 64px);
+  z-index: 8;
+  padding: 10px 16px;
+  margin: -8px -16px 8px;
+  background: transparent;
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--mmos-divider);
+}
 .erp-detail-header-main { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
 .erp-detail-header .erp-detail-back.ant-btn { flex: 0 0 36px; width: 36px; height: 36px; padding: 0; border-radius: 4px; color: var(--mmos-text); }
 .erp-detail-header-identity { min-width: 0; flex: 1; }

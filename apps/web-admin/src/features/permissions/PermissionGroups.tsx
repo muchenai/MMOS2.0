@@ -1,5 +1,6 @@
 import { permissionIsReadOnly } from "./permissionAvailability";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useStickyStack } from "@mmos/ui";
 import { Checkbox, Collapse, Empty, Input, Space, Table, Tag, Typography } from "antd";
 import { integrationLabel, permissionCategories, permissionInfo, type CatalogPermission } from "./permissionCatalog";
 import { scopeLabels } from "./api";
@@ -51,10 +52,14 @@ export function PermissionGroups({ permissions, selectedCodes, onSelectGroup, ch
   </Space>;
 }
 
+const catalogLayers = [":scope > .ant-space > .ant-space-item:first-child"];
+
 export function PermissionCatalog({ permissions }: { permissions: CatalogPermission[] }) {
-  return <PermissionGroups permissions={permissions}>{(rows) => <Table size="small" rowKey="code" pagination={false} dataSource={rows} scroll={{ x: 600 }} columns={[
+  const catalog = useRef<HTMLDivElement>(null);
+  useStickyStack(catalog, catalogLayers);
+  return <div ref={catalog}><PermissionGroups permissions={permissions}>{(rows) => <Table sticky size="small" rowKey="code" pagination={false} dataSource={rows} scroll={{ x: 600 }} columns={[
     { title: "权限与用途", render: (_, row) => <><strong>{row.name}</strong><PermissionDescription permission={row} /></> },
     { title: "可配置数据范围", render: (_, row) => row.supported_scopes.map((scope) => scopeLabels[scope] ?? scope).join("、") },
     { title: "业务接入", render: (_, row) => <PermissionStatus permission={row} /> },
-  ]} />}</PermissionGroups>;
+  ]} />}</PermissionGroups></div>;
 }

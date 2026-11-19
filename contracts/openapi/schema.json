@@ -11990,9 +11990,16 @@
             "type": "string"
           },
           "amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Amount",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "approval_group_id": {
             "anyOf": [
@@ -14714,6 +14721,17 @@
             "default": false,
             "title": "Can View Bank Accounts",
             "type": "boolean"
+          },
+          "can_view_member_trials": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can View Member Trials"
           },
           "can_view_own_project_notifications": {
             "default": false,
@@ -31994,6 +32012,118 @@
         "title": "MaterialReviewRow",
         "type": "object"
       },
+      "MemberOutputProgressItem": {
+        "properties": {
+          "effective_quantity": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Quantity"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "output_quantity": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Quantity"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "status",
+          "updated_at",
+          "output_quantity",
+          "effective_quantity"
+        ],
+        "title": "MemberOutputProgressItem",
+        "type": "object"
+      },
+      "MemberProgressItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "status",
+          "updated_at"
+        ],
+        "title": "MemberProgressItem",
+        "type": "object"
+      },
+      "MemberProgressPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MemberOutputProgressItem"
+                },
+                {
+                  "$ref": "#/components/schemas/MemberProgressItem"
+                }
+              ]
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "MemberProgressPage",
+        "type": "object"
+      },
       "MetricDataIssue": {
         "properties": {
           "column": {
@@ -32648,6 +32778,10 @@
               }
             ]
           },
+          "can_view_quote": {
+            "title": "Can View Quote",
+            "type": "boolean"
+          },
           "cost_only": {
             "default": false,
             "title": "Cost Only",
@@ -33301,7 +33435,8 @@
               "none",
               "self",
               "all",
-              "all_except_self"
+              "all_except_self",
+              "member"
             ],
             "title": "Scope",
             "type": "string"
@@ -33541,7 +33676,14 @@
             "$ref": "#/components/schemas/OperatingSummaryOut"
           },
           "trend": {
-            "$ref": "#/components/schemas/OperatingTrendOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingTrendOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -34552,6 +34694,10 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "can_view_quote": {
+            "title": "Can View Quote",
+            "type": "boolean"
+          },
           "checked_quantity": {
             "title": "Checked Quantity",
             "type": "string"
@@ -35475,6 +35621,10 @@
           },
           "can_create": {
             "title": "Can Create",
+            "type": "boolean"
+          },
+          "can_view_quote": {
+            "title": "Can View Quote",
             "type": "boolean"
           },
           "computed_at": {
@@ -39599,6 +39749,16 @@
       },
       "PartTimeSettlementPage": {
         "properties": {
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinanceApprovalConnectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SettlementRecordOut"
@@ -46009,6 +46169,287 @@
         "title": "ProjectManagerTodoPage",
         "type": "object"
       },
+      "ProjectMemberAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocked",
+            "type": "array"
+          },
+          "effective": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective",
+            "type": "array"
+          },
+          "independent": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Independent",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "overrides": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Overrides",
+            "type": "object"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "roles": {
+            "items": {
+              "enum": [
+                "PA",
+                "QA"
+              ],
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "person_id",
+          "overrides",
+          "name",
+          "roles",
+          "effective",
+          "blocked",
+          "independent"
+        ],
+        "title": "ProjectMemberAccess",
+        "type": "object"
+      },
+      "ProjectMemberAction": {
+        "properties": {
+          "delegable": {
+            "title": "Delegable",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "read",
+              "write",
+              "amount"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "pa_allowed": {
+            "title": "Pa Allowed",
+            "type": "boolean"
+          },
+          "qa_allowed": {
+            "title": "Qa Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "delegable",
+          "pa_allowed",
+          "qa_allowed"
+        ],
+        "title": "ProjectMemberAction",
+        "type": "object"
+      },
+      "ProjectMemberDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "PA": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pa",
+            "type": "array"
+          },
+          "QA": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Qa",
+            "type": "array"
+          }
+        },
+        "required": [
+          "PA",
+          "QA"
+        ],
+        "title": "ProjectMemberDefaults",
+        "type": "object"
+      },
+      "ProjectMemberFinancialSummaryOut": {
+        "properties": {
+          "invoice_status": {
+            "title": "Invoice Status",
+            "type": "string"
+          },
+          "invoiced_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoiced Amount"
+          },
+          "quote_pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Pricing Method"
+          },
+          "quote_unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Unit Price"
+          },
+          "receipt_status": {
+            "title": "Receipt Status",
+            "type": "string"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Amount"
+          }
+        },
+        "required": [
+          "quote_unit_price",
+          "quote_pricing_method",
+          "invoiced_amount",
+          "received_amount",
+          "invoice_status",
+          "receipt_status"
+        ],
+        "title": "ProjectMemberFinancialSummaryOut",
+        "type": "object"
+      },
+      "ProjectMemberOverride": {
+        "additionalProperties": false,
+        "properties": {
+          "overrides": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Overrides",
+            "type": "object"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "overrides"
+        ],
+        "title": "ProjectMemberOverride",
+        "type": "object"
+      },
+      "ProjectMemberPermissionsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/ProjectMemberDefaults"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemberOverride"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "defaults",
+          "members"
+        ],
+        "title": "ProjectMemberPermissionsInput",
+        "type": "object"
+      },
+      "ProjectMemberPermissionsOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemberAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/ProjectMemberDefaults"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemberAccess"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "actions",
+          "defaults",
+          "members"
+        ],
+        "title": "ProjectMemberPermissionsOut",
+        "type": "object"
+      },
       "ProjectMetricValue": {
         "properties": {
           "partial": {
@@ -46191,6 +46632,11 @@
             "title": "Can Edit Basics",
             "type": "boolean"
           },
+          "can_manage_member_permissions": {
+            "default": false,
+            "title": "Can Manage Member Permissions",
+            "type": "boolean"
+          },
           "can_reassign": {
             "title": "Can Reassign",
             "type": "boolean"
@@ -46218,6 +46664,17 @@
             "default": false,
             "title": "Can View Finance",
             "type": "boolean"
+          },
+          "can_view_full_output": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can View Full Output"
           },
           "can_view_history": {
             "default": false,
@@ -46412,6 +46869,24 @@
           "management_document_url": {
             "title": "Management Document Url",
             "type": "string"
+          },
+          "member_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Member Actions",
+            "type": "array"
+          },
+          "member_only_read": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Only Read"
           },
           "mentor_pm_id": {
             "anyOf": [
@@ -61398,6 +61873,11 @@
             "title": "Can Record Failure",
             "type": "boolean"
           },
+          "can_record_failure_review": {
+            "default": false,
+            "title": "Can Record Failure Review",
+            "type": "boolean"
+          },
           "can_record_result": {
             "title": "Can Record Result",
             "type": "boolean"
@@ -61528,6 +62008,11 @@
           "can_record_failure": {
             "default": false,
             "title": "Can Record Failure",
+            "type": "boolean"
+          },
+          "can_record_failure_review": {
+            "default": false,
+            "title": "Can Record Failure Review",
             "type": "boolean"
           },
           "can_record_result": {
@@ -83551,6 +84036,20 @@
               ],
               "title": "Selected Project Ids"
             }
+          },
+          {
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "amount",
+              "enum": [
+                "amount",
+                "margin"
+              ],
+              "title": "Metric",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -83876,6 +84375,16 @@
                 }
               ],
               "title": "Trend Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_trend",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Trend",
+              "type": "boolean"
             }
           },
           {
@@ -87760,6 +88269,22 @@
                 }
               ],
               "title": "Record Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attachment_occurrence",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attachment Occurrence"
             }
           },
           {
@@ -92351,6 +92876,401 @@
           }
         ],
         "summary": "Retry",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/member-financial-summary": {
+      "get": {
+        "operationId": "modules_annotation_project_cost_api_project_member_financial_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemberFinancialSummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Member Financial Summary",
+        "tags": [
+          "annotation-projects",
+          "project-cost-profit"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/member-permissions": {
+      "get": {
+        "operationId": "modules_annotation_api_project_member_permissions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemberPermissionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Member Permissions",
+        "tags": [
+          "annotation-projects"
+        ]
+      },
+      "put": {
+        "operationId": "modules_annotation_api_update_project_member_permissions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectMemberPermissionsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemberPermissionsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Update Project Member Permissions",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/member-progress/{section}": {
+      "get": {
+        "operationId": "modules_annotation_api_member_progress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "enum": [
+                "acceptance",
+                "recruitment",
+                "output"
+              ],
+              "title": "Section",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberProgressPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Member Progress",
         "tags": [
           "annotation-projects"
         ]

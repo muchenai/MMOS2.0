@@ -5,18 +5,18 @@ import { resolve } from "node:path";
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const landings = [
-  ["/", "工作台", [], "工作台", "待业务开发"],
-  ["/requirements", "需求列表", ["项目中心"], "需求列表", "合成视觉需求"],
-  ["/projects", "项目主库", ["项目中心"], "项目主库", "多语种客服语音质量评估"],
-  ["/applications", "立项申请", ["项目中心", "项目管理"], "立项申请", "合成立项申请"],
-  ["/trials", "试标管理", ["项目中心", "项目管理"], "试标管理", "合成试标项目"],
-  ["/quotations", "报价管理", ["项目中心", "项目管理"], "报价管理", "合成报价项目"],
-  ["/output-attendance", "产出出勤", ["项目中心", "项目管理"], "产出出勤", "合成产出项目"],
-  ["/acceptances", "验收管理", ["项目中心", "项目管理"], "验收管理", "暂无数据"],
+  ["/", "工作台", [], null, "待业务开发"],
+  ["/requirements", "需求列表", ["项目中心"], null, "合成视觉需求"],
+  ["/projects", "项目主库", ["项目中心"], null, "多语种客服语音质量评估"],
+  ["/applications", "立项申请", ["项目中心", "项目管理"], null, "合成立项申请"],
+  ["/trials", "试标管理", ["项目中心", "项目管理"], null, "合成试标项目"],
+  ["/quotations", "报价管理", ["项目中心", "项目管理"], null, "合成报价项目"],
+  ["/output-attendance", "产出出勤", ["项目中心", "项目管理"], null, "合成产出项目"],
+  ["/acceptances", "验收管理", ["项目中心", "项目管理"], null, "暂无数据"],
   ["/project-group-settings", "项目配置", ["项目中心"], "项目配置", "暂无已验证的同步配置"],
   ["/finance/customers", "客户管理", ["财务"], "客户管理", "合成客户"],
-  ["/invoices", "开票台账", ["财务"], "真实发票", "SYNTH-INV-002"],
-  ["/receipts", "收款台账", ["财务"], "收款台账", "SYNTH-RCP-003"],
+  ["/invoices", "开票台账", ["财务"], null, "SYNTH-INV-002"],
+  ["/receipts", "收款台账", ["财务"], null, "SYNTH-RCP-003"],
   ["/people", "人员主库", ["人事管理"], "人员主库", "合成人员"],
   ["/hr-approvals/onboarding", "入职", ["人事管理", "人事审批"], "入职审批", "暂无入职审批"],
   ["/hr-approvals/probation", "转正", ["人事管理", "人事审批"], "转正审批", "暂无数据"],
@@ -43,8 +43,17 @@ for (const [path, label, ancestors, heading, content] of landings) {
     for (const name of ancestors) await nav.getByRole("menuitem", { name, exact: true }).click();
     await nav.getByRole("menuitem", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path.replaceAll("/", "\\/")}$`));
-    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    if (path === "/invoices") {
+      await expect(page.getByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
+      await page.getByRole("tab", { name: "历史开票" }).click();
+    }
     await expect(page.locator("#main-content")).toContainText(content);
+    if (heading) {
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole("navigation", { name: "当前位置" }).getByText(label, { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: label, exact: true })).toHaveCount(0);
+    }
     expect(failures).toEqual([]);
     if (["/trials", "/organization", "/receipts"].includes(path)) {
       const screenshots = resolve(import.meta.dirname, "../../../scratch/nexerp-rollout/task2");
@@ -58,8 +67,25 @@ for (const [path, label, ancestors, heading, content] of landings) {
 test("trial landing page renders its fixed synthetic record", async ({ page, request }) => {
   expect((await request.get("/api/v1/annotation-projects/trials")).status()).toBe(200);
   await page.goto("/trials");
-  await expect(page.getByRole("heading", { name: "试标管理", exact: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "搜索试标" })).toBeVisible();
   await expect(page.getByRole("table").getByText("合成试标项目", { exact: true })).toBeVisible();
+});
+
+test("acceptance creation stays accessible after the filters on desktop and mobile", async ({ page }) => {
+  await page.goto("/acceptances");
+  const toolbar = page.getByRole("search", { name: "验收管理筛选" });
+  const create = toolbar.getByRole("button", { name: "发起验收" });
+  await expect(create).toBeVisible();
+  const bounds = await toolbar.boundingBox();
+  const buttonBounds = await create.boundingBox();
+  const searchBounds = await toolbar.getByRole("searchbox").boundingBox();
+  expect(Math.abs(searchBounds!.y + searchBounds!.height / 2 - buttonBounds!.y - buttonBounds!.height / 2)).toBeLessThan(2);
+  expect(bounds!.x + bounds!.width - buttonBounds!.x - buttonBounds!.width).toBeLessThanOrEqual(20);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await create.click();
+  await expect(page.getByRole("dialog").getByRole("combobox", { name: "项目" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 for (const [path, heading] of [

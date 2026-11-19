@@ -27,7 +27,9 @@ def assignment_ids(project, role):
     )
 
 
-def is_project_operator(project, person_id):
+def is_project_operator(project, person_id, *, pa_project_ids=None):
+    if pa_project_ids is not None and project.pk not in pa_project_ids:
+        return person_id is not None and person_id == project.pm_id
     cached = getattr(project, "_prefetched_objects_cache", {}).get("role_assignments")
     if cached is not None:
         return bool(
@@ -46,15 +48,17 @@ def is_project_operator(project, person_id):
     )
 
 
-def operator_filter(person_id, prefix=""):
+def operator_filter(person_id, prefix="", *, pa_project_ids=None):
     from .models import ProjectRoleAssignment
 
     if not person_id:
         return Q(**{prefix + "pk__in": []})
-    assigned = ProjectRoleAssignment.objects.filter(role="PA", person_id=person_id).values(
-        "project_id"
+    assigned = ProjectRoleAssignment.objects.filter(role="PA", person_id=person_id)
+    if pa_project_ids is not None:
+        assigned = assigned.filter(project_id__in=pa_project_ids)
+    return Q(**{prefix + "pm_id": person_id}) | Q(
+        **{prefix + "pk__in": assigned.values("project_id")}
     )
-    return Q(**{prefix + "pm_id": person_id}) | Q(**{prefix + "pk__in": assigned})
 
 
 def assignment_people(project):

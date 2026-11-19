@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useStickyStack } from "@mmos/ui";
 import {
   Alert,
   App,
@@ -34,6 +35,7 @@ import { sourceLabel } from "./presentation";
 import "../output-attendance/workspace.css";
 import "./attendance.css";
 import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
+const historyLayers = [":scope > .oa-toolbar"];
 const effectiveLabels: Record<string, string> = {
   ALL_EFFECTIVE: "全部有效",
   PARTIALLY_EFFECTIVE: "部分有效",
@@ -213,6 +215,8 @@ export function HistoryList({
   navigate: (path: string) => void;
   revision: number;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, historyLayers);
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1),
     [month, setMonth] = useState(""),
@@ -247,7 +251,7 @@ export function HistoryList({
     setPage(1);
   };
   return (
-    <>
+    <div ref={root}>
       <div className="oa-toolbar">
         <Input.Search
           aria-label="出勤记录搜索"
@@ -308,6 +312,7 @@ export function HistoryList({
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
+          sticky
           className="oa-scroll-table"
           size="small"
           rowKey="id"
@@ -421,7 +426,7 @@ export function HistoryList({
           ]}
         />
       )}
-    </>
+    </div>
   );
 }
 export function AttendanceWorkspace({

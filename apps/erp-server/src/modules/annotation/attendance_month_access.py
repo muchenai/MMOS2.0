@@ -88,6 +88,9 @@ def authorized_targets(actor, owner_pm_id, month, *, submit=False):
             and any(r.person_id == person_id and r.role == "PA" for r in obj.role_assignments.all())
         )
         operator = bool(own or delegated or project_pa)
+        pa_reads = scopes.get("pa_read_projects")
+        if not submit and scope == "self" and project_pa and pa_reads is not None:
+            operator = bool(own or delegated or obj.pk in pa_reads)
         # Even all-scope submitters must be actual owners or target-specific PAs.
         permitted = operator and (scope in {"all", "self"})
         if not submit:

@@ -1,5 +1,5 @@
 import { monthQuery, monthQueryId, setMonthQuery, clearMonthDetailFilters } from "./navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -12,7 +12,7 @@ import {
   Steps,
 } from "antd";
 import { DownOutlined } from "@ant-design/icons";
-import { DetailPageHeader } from "@mmos/ui";
+import { DetailPageHeader, useStickyStack } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -30,6 +30,12 @@ import "../output-attendance/workspace.css";
 import "../attendance/attendance.css";
 import "./attendance-month.css";
 import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
+
+const monthLayers = [
+  ":scope > .ant-card-body > .attendance-month-selectors",
+  ":scope > .ant-card-body > .attendance-month-tabs",
+  ":scope > .ant-card-body > .attendance-month-filters",
+];
 
 function SelectedMonth({
   ownerId,
@@ -226,6 +232,8 @@ export function AttendanceMonthWorkspace({
   onLegacy?: () => void;
 }) {
   const canOpenMonth = capabilities.can_read || capabilities.can_submit;
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, monthLayers);
   const [month, setMonth] = useState(monthQuery("month") || capabilities.selectable_months[0] || "");
   const [chosenOwner, setChosenOwner] = useState<number | undefined>(monthQueryId("owner") || capabilities.default_owner_pm_id || undefined);
   const [section, setSection] = useState("month");
@@ -261,7 +269,7 @@ export function AttendanceMonthWorkspace({
   const ownerName =
     owners.data?.items.find((item) => item.id === ownerId)?.name || "";
   return (
-    <Card className="oa-work-card attendance-month" variant="borderless">
+    <Card ref={root} className="oa-work-card attendance-month" variant="borderless">
       <DetailPageHeader
         headingLevel={2}
         title={active?.key === "month" ? "PM 月度出勤" : active?.label ?? "月度出勤"}

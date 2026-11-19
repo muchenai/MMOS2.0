@@ -105,11 +105,22 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) for (const sce
     const originalHeader = await header.boundingBox();
     expect(originalHeader).not.toBeNull();
     expect((await main.boundingBox())!.y).toBeGreaterThanOrEqual(originalHeader!.height);
+    const statusTabs = page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "全部需求", exact: true }) });
+    const column = page.getByRole("columnheader", { name: "需求 ID", exact: true });
+    const firstRow = page.getByRole("row").filter({ has: page.getByRole("button", { name: "吸顶验证需求 1", exact: true }) });
+    const initialColumn = (await column.boundingBox())!;
+    expect((await statusTabs.boundingBox())!.y).toBeGreaterThan(originalHeader!.height);
+    expect((await firstRow.boundingBox())!.y).toBeGreaterThanOrEqual(initialColumn.y + initialColumn.height - 1);
     await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
     await expect.poll(async () => (await header.boundingBox())!.y).toBeCloseTo(0, 0);
     await expect.poll(async () => (await main.boundingBox())!.y).toBeLessThan(0);
     const scrolledHeader = (await header.boundingBox())!;
+    await expect.poll(async () => Math.abs((await statusTabs.boundingBox())!.y - scrolledHeader.height)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => {
+      const tabs = (await statusTabs.boundingBox())!;
+      return Math.abs((await column.boundingBox())!.y - tabs.y - tabs.height);
+    }).toBeLessThanOrEqual(1);
     expect(scrolledHeader.height).toBe(originalHeader!.height);
     expect(scrolledHeader.x).toBe(originalHeader!.x);
     expect(scrolledHeader.width).toBe(originalHeader!.width);

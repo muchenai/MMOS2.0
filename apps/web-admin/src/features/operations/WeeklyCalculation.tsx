@@ -1,4 +1,4 @@
-import { amountAllowed, marginAllowed, metricPermitted } from './amountVisibility';
+import { amountAllowed, marginAllowed, metricPermitted, quoteAllowed } from './amountVisibility';
 import { useEffect, useState } from 'react';
 import { Button, Descriptions, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd';
 import { outputApi } from '../output/api';
@@ -16,7 +16,7 @@ export function WeeklyAmount({ report, metricKey }: { report: CalculatedReport; 
 }
 
 export function WeeklyMetricAmount({ report, metric }: { report: CalculatedReport; metric: WeeklyReport['metrics'][number] }) {
-  if (!metricPermitted(metric) || ['margin', 'profit_margin'].includes(metric.key) && !marginAllowed(report)) return <span className="weekly-note">无权限</span>;
+  if (!metricPermitted(metric) || metric.key === 'formula_price' && !quoteAllowed(report) || ['margin', 'profit_margin'].includes(metric.key) && !marginAllowed(report)) return <span className="weekly-note">无权限</span>;
   const detailMetric = calculationDetail(report)?.metrics.find(item => item.key === metric.key);
   const kind = metric.unit === '元' ? 'money' : metric.unit === '%' ? 'percent' : 'quantity';
   return <span title={detailMetric ? undefined : metric.issues.join('；')}><MetricAmount metric={detailMetric} fallback={metric.value} kind={kind} />{metric.unit && metric.unit !== '%' && <span className="weekly-note"> {metric.unit}</span>}{!detailMetric && !metric.complete && <span className="weekly-note"> · 待补齐</span>}</span>;
@@ -46,8 +46,17 @@ const isTrialRow = (row: CalculationRow) => row.work_type.trim() === '试标';
 const externalCostUnit = (row: CalculationRow) => row.external_pricing_method === '计件' ? '件' : ['包时', '包天', '包月'].includes(row.external_pricing_method ?? '') ? '小时' : '';
 const rateIssue = (code: string) => /external_rate|external_pricing_method|cost_pricing_method/.test(code);
 const parameterIssue = (code: string) => /external_rate|external_pricing_method|cost_pricing_method|monthly_days|approved_quote|unit_price/.test(code);
-const externalCostFormula = (row: CalculationRow) => isTrialRow(row) ? `计算使用原始精度：本行成本＝试标成本 ${row.external_trial_fee ?? '待补齐'} 元` : `计算使用原始精度：${row.external_cost_quantity ?? '缺少数量'} × ${row.external_rate ?? '缺少费率'} + ${row.external_trial_fee ?? '缺少独立试标成本'} = ${row.cost ?? '待补齐'} 元`;
+const hasRowRate = (row: CalculationRow) => row.cost_quantity_field !== 'project_payment' && row.cost_quantity_field !== 'trial_cost' && !isTrialRow(row);
 
+function ExternalLineCost({ row }: { row: CalculationRow }) {
+  if (row.cost_quantity_field === 'project_payment') return <>—</>;
+  const trial = isTrialRow(row);
+  const extra = row.external_trial_fee;
+  const hasExtra = extra != null || row.issues.some(issue => issue.code.endsWith(':trial_cost'));
+  const basis = trial ? '本行成本＝试标成本' : hasExtra ? '单价 × 数量 + 独立试标成本' : '单价 × 数量';
+  const operands = trial ? `本行成本＝试标成本 ${extra ?? '待补齐'}` : `${row.external_cost_quantity ?? '缺少数量'} × ${row.external_rate ?? '缺少费率'}${hasExtra ? ` + ${extra ?? '待补齐'}` : ''} = ${row.cost ?? '待补齐'}`;
+  return <><Tooltip title={`计算使用原始精度：${operands} 元`} trigger={['hover', 'focus']}><span className="weekly-number" tabIndex={0}>{formatWeeklyNumber(row.cost)}</span></Tooltip><div className="weekly-note">{basis}</div></>;
+}
 export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail | null | undefined }) {
   const common: TableColumnsType<CalculationRow> = [
     { title: '日期', dataIndex: 'date', width: 112, fixed: 'left' },
@@ -64,28 +73,37 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
   });
   const piecework = ['计件', 'PIECEWORK'].includes(detail?.pricing_method ?? '');
   const timeBased = ['包时', '包天', '包月', 'HOURLY', 'DAILY', 'MONTHLY'].includes(detail?.pricing_method ?? '');
-  const table = (columns: TableColumnsType<CalculationRow>, rows = detail?.rows, width = 1050) => rows?.length ? <Table<CalculationRow> rowKey="source_id" size="small" dataSource={rows} columns={columns} scroll={{ x: width }} pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }} /> : <p className="weekly-note">{detail ? '当前授权范围内暂无明细行。' : '此版本暂无逐行计算明细，请刷新后核对来源。'}</p>;
+  const table = (columns: TableColumnsType<CalculationRow>, rows = detail?.rows, width = 1050) => rows?.length ? <Table<CalculationRow> sticky rowKey="source_id" size="small" dataSource={rows} columns={columns} scroll={{ x: width }} pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }} /> : <p className="weekly-note">{detail ? '当前授权范围内暂无明细行。' : '此版本暂无逐行计算明细，请刷新后核对来源。'}</p>;
   const externalRows = detail?.rows.filter(isExternalRow) ?? [];
   const otherRows = detail?.rows.filter(row => !isExternalRow(row)) ?? [];
   const zeroRevenue = detail?.trial_only || detail?.cost_only;
+  const showQuote = quoteAllowed(detail);
+  const showValue = amountAllowed(detail, 'value');
+  const valueColumns: TableColumnsType<CalculationRow> = [
+    ...common,
+    numberColumn(detail?.trial_only ? '试标出勤（小时）' : detail?.cost_only ? '出勤参考（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', zeroRevenue ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'),
+    { ...numberColumn('计价单价（元）', 'unit_price'), hidden: !showQuote },
+    { ...numberColumn('行产值（元）', 'value'), hidden: !showValue || !showQuote },
+    issueColumn,
+  ];
   const externalColumns: TableColumnsType<CalculationRow> = [
     ...common,
     { title: '工作阶段 / 类型', key: 'work_stage', width: 130, render: (_, row) => isTrialRow(row) ? '试标' : `生产 · ${row.work_type || '未注明类型'}` },
-    { title: '成本方式', dataIndex: 'external_pricing_method', width: 150, render: (value: string | null, row) => isTrialRow(row) ? '按来源表试标成本' : value && ['包天', '包月'].includes(value) ? `${value}（历史按小时）` : value ?? '待配置' },
+    { title: '成本方式', dataIndex: 'external_pricing_method', width: 150, render: (value: string | null, row) => row.cost_quantity_field === 'project_payment' ? <CostMethod row={row} /> : isTrialRow(row) ? '按来源表试标成本' : value && ['包天', '包月'].includes(value) ? `${value}（历史按小时）` : value ?? '待配置' },
     { title: '来源字段', key: 'cost_source', width: 130, render: (_, row) => <CostQuantitySource row={row} /> },
-    { title: '费率生效日期', dataIndex: 'external_rate_date', width: 120, render: (value: string | null, row) => isTrialRow(row) ? '不适用' : value ?? '—' },
-    { title: '外部成本单价', key: 'external_rate', align: 'right', width: 140, render: (_, row) => isTrialRow(row) ? '不适用' : row.external_rate === null || row.external_rate === undefined ? '待配置' : <Tooltip title={`计算使用原始精度：${row.external_rate} 元/${externalCostUnit(row)}`}><span className="weekly-number">{formatWeeklyNumber(row.external_rate)} 元/{externalCostUnit(row)}</span></Tooltip> },
-    { title: '成本计费数量', key: 'external_cost_quantity', align: 'right', width: 130, render: (_, row) => isTrialRow(row) ? '不适用' : row.external_cost_quantity === null || row.external_cost_quantity === undefined ? '—' : <span className="weekly-number">{formatWeeklyNumber(row.external_cost_quantity, 'quantity')} {externalCostUnit(row)}</span> },
-    { title: '来源表试标成本（元）', dataIndex: 'external_trial_fee', align: 'right', width: 140, render: (value: string | null | undefined) => <span className="weekly-number">{formatWeeklyNumber(value)}</span> },
-    { title: '行成本（元）', key: 'cost', align: 'right', width: 190, render: (_, row) => <><Tooltip title={externalCostFormula(row)} trigger={['hover', 'focus']}><span className="weekly-number" tabIndex={0}>{formatWeeklyNumber(row.cost)}</span></Tooltip><div className="weekly-note">{isTrialRow(row) ? '本行成本＝试标成本' : '单价 × 数量 + 独立试标成本'}</div></> },
+    { title: '费率生效日期', dataIndex: 'external_rate_date', width: 120, render: (value: string | null, row) => !hasRowRate(row) ? '不适用' : value ?? '—' },
+    { title: '外部成本单价', key: 'external_rate', align: 'right', width: 140, render: (_, row) => !hasRowRate(row) ? '不适用' : row.external_rate === null || row.external_rate === undefined ? '待配置' : <Tooltip title={`计算使用原始精度：${row.external_rate} 元/${externalCostUnit(row)}`}><span className="weekly-number">{formatWeeklyNumber(row.external_rate)} 元/{externalCostUnit(row)}</span></Tooltip> },
+    { title: '成本计费数量', key: 'external_cost_quantity', align: 'right', width: 130, render: (_, row) => !hasRowRate(row) ? '不适用' : row.external_cost_quantity === null || row.external_cost_quantity === undefined ? '—' : <span className="weekly-number">{formatWeeklyNumber(row.external_cost_quantity, 'quantity')} {externalCostUnit(row)}</span> },
+    { title: '来源表试标成本（元）', dataIndex: 'external_trial_fee', hidden: !externalRows.some(row => row.external_trial_fee != null || row.cost_quantity_field === 'trial_cost' || row.issues.some(issue => issue.code.endsWith(':trial_cost'))), align: 'right', width: 140, render: (value: string | null | undefined) => <span className="weekly-number">{formatWeeklyNumber(value)}</span> },
+    { title: '行成本（元）', key: 'cost', align: 'right', width: 190, render: (_, row) => <ExternalLineCost row={row} /> },
     issueColumn,
   ];
   return <>
-    <section className="weekly-report-section"><h3>产值明细</h3>{!amountAllowed(detail, 'value') ? <p className="weekly-note">无产值查看权限</p> : <>{table([...common, numberColumn(detail?.trial_only ? '试标出勤（小时）' : detail?.cost_only ? '出勤参考（小时）' : piecework ? '有效产量（件）' : timeBased ? '结算工时（小时）' : '数量', zeroRevenue ? 'attendance_hours' : timeBased ? 'settlement_hours' : 'quantity', 'quantity'), numberColumn('计价单价（元）', 'unit_price'), numberColumn('行产值（元）', 'value'), issueColumn])}</>}</section>
+    <section className="weekly-report-section"><h3>产值明细</h3>{showValue || showQuote ? table(valueColumns) : <p className="weekly-note">无产值查看权限</p>}</section>
     <section className="weekly-report-section"><h3>成本明细</h3>
       {!amountAllowed(detail, 'cost') ? <p className="weekly-note">无成本查看权限</p> : <>
 
-      {(!externalRows.length || otherRows.length > 0) && <>{externalRows.length > 0 && <h4>内部及待核对人员成本</h4>}{table([...common, { title: '职位', dataIndex: 'position_name', width: 130, render: value => value ?? '—' }, { title: '成本结算方式', key: 'cost_method', width: 160, render: (_, row) => <CostMethod row={row} /> }, { title: '来源字段', key: 'cost_source', width: 110, render: (_, row) => <CostQuantitySource row={row} /> }, { title: '成本计费量', key: 'cost_quantity', width: 130, align: 'right', render: (_, row) => <CostQuantity row={row} /> }, { title: '成本生效月份', dataIndex: 'cost_effective_month', width: 130, render: (value: string | null | undefined) => value ?? '—' }, { title: '成本单价', key: 'cost_unit_price', width: 150, align: 'right', render: (_, row) => <CostUnitPrice row={row} /> }, numberColumn('附加试标费用（已含）', 'additional_trial_cost'), numberColumn('行成本（元）', 'cost'), issueColumn], otherRows)}</>}
+      {(!externalRows.length || otherRows.length > 0) && <>{externalRows.length > 0 && <h4>内部及待核对人员成本</h4>}{table([...common, { title: '职位', dataIndex: 'position_name', width: 130, render: value => value ?? '—' }, { title: '成本结算方式', key: 'cost_method', width: 160, render: (_, row) => <CostMethod row={row} /> }, { title: '来源字段', key: 'cost_source', width: 110, render: (_, row) => <CostQuantitySource row={row} /> }, { title: '成本计费量', key: 'cost_quantity', width: 130, align: 'right', render: (_, row) => <CostQuantity row={row} /> }, { title: '成本生效月份', dataIndex: 'cost_effective_month', width: 130, render: (value: string | null | undefined) => value ?? '—' }, { title: '成本单价', key: 'cost_unit_price', width: 150, align: 'right', render: (_, row) => <CostUnitPrice row={row} /> }, { ...numberColumn('附加试标费用（已含）', 'additional_trial_cost'), hidden: !otherRows.some(row => Number(row.additional_trial_cost)) }, numberColumn('行成本（元）', 'cost'), issueColumn], otherRows)}</>}
       {externalRows.length > 0 && <><h4>外部人员成本</h4>{table(externalColumns, externalRows, 1630)}</>}
       </>}
     </section>
@@ -94,7 +112,7 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
 
 export function WeeklyCostBreakdown({ report }: { report: CalculatedReport }) {
   if (!amountAllowed(report, 'cost')) return <p className="weekly-note">无成本查看权限</p>;
-  const metrics = calculationDetail(report)?.metrics.filter(metric => ['internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key)) ?? [];
+  const metrics = calculationDetail(report)?.metrics.filter(metric => ['internal_cost', 'external_cost'].includes(metric.key) || metric.key === 'external_trial_cost' && Boolean(Number(metric.value ?? metric.subtotal))) ?? [];
   return metrics.length ? <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={metrics.map(metric => ({ key: metric.key, label: `${metric.label}（${metric.unit}）`, children: <MetricAmount metric={metric} /> }))} /> : null;
 }
 
@@ -105,7 +123,7 @@ export function WeeklyStaffing({ report }: { report: CalculatedReport & Pick<Wee
   return <section className="weekly-report-section"><h3>内部岗位与出勤</h3>
     {hasPositions && <>
 
-      <Table rowKey={row => row.position_name ?? '__unmatched__'} size="small" dataSource={positions} pagination={false} scroll={{ x: 730 }} columns={[
+      <Table sticky rowKey={row => row.position_name ?? '__unmatched__'} size="small" dataSource={positions} pagination={false} scroll={{ x: 730 }} columns={[
         { title: '岗位', dataIndex: 'position_name', width: 250, render: value => value ?? '未关联岗位' },
         { title: '已关联人数', dataIndex: 'person_count', align: 'right', width: 110 },
         { title: '出勤工时', dataIndex: 'attendance_hours', align: 'right', width: 110, render: value => formatWeeklyNumber(value, 'quantity') },

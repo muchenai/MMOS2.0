@@ -135,3 +135,8 @@
   .pd-compact-stages .pd-stage-body { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 44px; padding: 10px 4px; white-space: normal; text-align: left; }
   .pd-compact-stages .pd-stage:not(:last-child)::after { left: 11px; top: 29px; width: 1px; height: calc(100% - 14px); }
 }
+.pd-personnel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

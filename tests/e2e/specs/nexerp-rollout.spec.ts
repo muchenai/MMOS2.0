@@ -26,11 +26,12 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
     let surface = page.locator(".erp-table-region");
     if (family === "trials") {
       await page.goto("/trials");
-      await expect(page.getByRole("heading", { name: "试标管理", exact: true })).toBeVisible();
+      surface = page.getByRole("region", { name: "试标管理表格区" });
+      await expect(page.getByRole("searchbox", { name: "搜索试标" })).toBeVisible();
       await expect(page.getByText("合成试标项目", { exact: true })).toBeVisible();
-      await page.getByRole("combobox", { name: "试标状态" }).click();
-      await page.getByRole("option", { name: "试标中", exact: true }).click();
-      await expect(page.getByRole("combobox", { name: "试标状态" })).toHaveAttribute("aria-expanded", "false");
+      const inProgress = page.getByRole("tab", { name: "试标中", exact: true });
+      await inProgress.click();
+      await expect(inProgress).toHaveAttribute("aria-selected", "true");
     } else if (family === "requirement") {
       await page.goto("/requirements/new");
       await expect(page.getByRole("heading", { name: "创建需求", exact: true })).toBeVisible();
@@ -53,7 +54,8 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
       surface = page.getByRole("complementary", { name: "审核处理", exact: true });
     } else if (family === "finance") {
       await page.goto("/invoices");
-      await expect(page.getByRole("heading", { name: "真实发票", exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: "历史开票", exact: true }).click();
+      surface = page.getByRole("region", { name: "开票台账表格区" });
       await expect(page.getByText("SYNTH-INV-002", { exact: true })).toBeVisible();
       await page.getByPlaceholder("搜索台账", { exact: true }).fill("SYNTH");
       await page.getByPlaceholder("搜索台账", { exact: true }).press("Enter");
@@ -80,7 +82,7 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
       expect(layout.width, JSON.stringify(layout.overflowing)).toBeLessThanOrEqual(width);
       if (family === "finance") {
         for (const name of ["上一页", "下一页"]) {
-          const bounds = await page.getByRole("button", { name, exact: true }).boundingBox();
+          const bounds = await surface.getByRole("listitem", { name, exact: true }).boundingBox();
           expect(bounds!.x + bounds!.width, `${name} remains inside the viewport`).toBeLessThanOrEqual(width);
         }
       }

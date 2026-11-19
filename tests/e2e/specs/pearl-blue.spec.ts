@@ -32,6 +32,7 @@ test("compact project stages remain readable without document overflow", async (
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto("/projects/12");
   await expect(page.getByRole("heading", { name: syntheticName })).toBeVisible();
+  await expect(page.locator(".pd-hero > .erp-detail-header")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const labels = page.locator(".pd-compact-stages .pd-stage button, .pd-compact-stages .pd-stage-body");
   await expect(labels.first()).toBeVisible();
   expect(await labels.evaluateAll(nodes => nodes.every(node => parseFloat(getComputedStyle(node).fontSize) >= 12))).toBe(true);
@@ -53,14 +54,15 @@ for (const [path, title, ready] of [
   test(`page family ${path} preserves reading surfaces across viewport sizes`, async ({ page }, testInfo) => {
     const control = await pearlBlueApi(page);
     await page.goto(path);
-    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    const pageLabel = path === "/output-attendance" ? page.getByRole("tab", { name: "产出收集" }) : page.getByRole("heading", { name: title, exact: true });
+    await expect(pageLabel).toBeVisible();
     await expect(page.getByText(ready, { exact: true }).first()).toBeVisible();
     // 720 CSS px models the effective width of a 1440px desktop at 200% zoom.
     // This is reflow coverage, not a claim that browser UI zoom was exercised.
     for (const width of [...widths, 720]) {
       await page.setViewportSize({ width, height: 1000 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      expect(await contrast(page.getByRole("heading", { name: title, exact: true }))).toBeGreaterThanOrEqual(4.5);
+      expect(await contrast(pageLabel)).toBeGreaterThanOrEqual(4.5);
       expect(await contrast(page.getByText(ready, { exact: true }).first())).toBeGreaterThanOrEqual(4.5);
       await page.screenshot({ path: testInfo.outputPath(`family-${width}.png`), fullPage: true, animations: "disabled" });
     }
