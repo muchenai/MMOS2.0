@@ -15,7 +15,7 @@ test('administrator imports cost history, preserves precise prices and appends v
   try {
     const page = await context.newPage();
     await page.goto('/position-costs');
-    await expect(page.getByRole('heading', { name: '岗位成本', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '适用标准' })).toBeVisible();
     await page.getByRole('button', { name: '导入历史数据', exact: true }).click();
     const input = page.getByLabel('CSV内容', { exact: true });
     const content = '生效月份,岗位名称,日成本（元/人天）,小时成本展示值（元/小时）\n2020-07,合成成本岗位A,182.73,22.84\n2020-09,合成成本岗位A,200,25.00\n2020-09,合成缺失岗位,,0.00\n2020-09,合成零值岗位,0,0.00\n2020-09,合成成本岗位A辅助,8,1.00\n';
@@ -125,7 +125,7 @@ for (const role of ['pm1', 'pmo']) {
     try {
       const page = await context.newPage();
       await page.goto('/position-costs');
-      await expect(page.getByRole('heading', { name: '岗位成本', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: '岗位成本', exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: '批量维护', exact: true })).toHaveCount(0);
       expect((await context.request.get('/api/v1/payroll/position-costs?mode=history')).status()).toBe(403);
       const capabilities = await (await context.request.get('/api/v1/annotation-projects/capabilities')).json();
@@ -140,7 +140,7 @@ test('summary reader only receives current four-field rates', async ({ browser }
   try {
     const page = await context.newPage();
     await page.goto('/position-costs');
-    await expect(page.getByRole('heading', { name: '岗位成本', exact: true })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: '岗位名称' })).toBeVisible();
     await expect(page.getByRole('tab')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '批量维护' })).toHaveCount(0);
     expect((await context.request.get('/api/v1/payroll/position-costs?mode=history')).status()).toBe(403);

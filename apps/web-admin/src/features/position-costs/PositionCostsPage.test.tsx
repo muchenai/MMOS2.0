@@ -21,6 +21,19 @@ beforeEach(() => {
   get.mockResolvedValue(ok({ items: [row, { ...row, id: 2, position_name: '缺失岗位', daily_cost: null, hourly_cost: null, hourly_cost_display: null, status: 'missing' }], total: 25, offset: 0, limit: 20, mode: 'current', month: '2026-10' }));
   post.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/file') ? { archive_id: 'source-1', original_file_id: 71, original_name: 'costs.csv' } : imported)));
 });
+it('keeps maintenance actions in the tab bar when the change log has no filters', async () => {
+  get.mockResolvedValue(ok({ items: [], total: 0 }));
+  mount();
+  expect(screen.queryByRole('heading', { name: '岗位成本' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
+  const tabBar = screen.getByRole('tablist');
+  for (const name of ['批量维护', '导入历史数据', /^刷\s*新$/]) {
+    expect(tabBar).toContainElement(screen.getByRole('button', { name }));
+  }
+  expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
+  expect(await screen.findByRole('columnheader', { name: '重算状态' })).toBeVisible();
+});
+
 it('loads daily-only fields without sending unauthorized filters on the first request or after revocation', async () => {
   const partial = { daily_cost: { read: "full" as const, editable: false, exportable: false } };
   get.mockResolvedValue(ok({ items: [{ ...row, field_access: partial }], total: 1, offset: 0, limit: 20, mode: 'current' }));

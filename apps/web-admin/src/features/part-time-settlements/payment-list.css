@@ -7,8 +7,6 @@
   min-width: 0;
 }
 
-.project-payment-workspace .erp-page-header h1 { margin: 0; }
-
 .project-payment-body {
   flex: 1;
   min-height: 0;
@@ -67,7 +65,6 @@
 
 @media (max-width: 767px) {
   .project-payment-workspace { height: calc(100dvh - var(--mmos-header-height) - 32px); }
-  .project-payment-workspace .erp-page-header { flex-direction: row; align-items: center; }
   .payment-list-filters { padding: 8px; }
   .payment-list-filters .ant-input-search { width: 100%; }
   .payment-list-pager { padding-inline: 8px; }

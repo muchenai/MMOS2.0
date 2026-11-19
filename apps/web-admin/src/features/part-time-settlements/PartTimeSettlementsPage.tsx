@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Button, Grid, Input, Popover, Select, Tabs, Typography } from 'antd';
+import { Alert, Button, Grid, Input, Popover, Select, Tabs } from 'antd';
 import { clickableRow, PageState } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from '../../shared/navigation/financeNavigation';
@@ -56,16 +56,13 @@ function SettlementList({ capabilities, navigate }: Omit<Props, 'path'>) {
     updateFinanceQuery({ person_search: next.search, person_status: next.status, person_page: next.offset ? next.offset / 20 + 1 : undefined });
   };
   if (accessError) return <ResourceState error={accessError} reload={() => setAccessError(undefined)} />;
-  return <section className="project-payment-workspace">
-    <header className="erp-page-header">
-      <Typography.Title level={1}>项目付款</Typography.Title>
-      {canRefreshSettlements(capabilities) && <Button loading={mutation.pending}
-        onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => setRevision(value => value + 1))}>刷新来源</Button>}
-    </header>
+  return <section id="page-title" tabIndex={-1} aria-label="项目付款" className="project-payment-workspace">
     {revision > 0 && <Alert type="info" title="已提交刷新" />}
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     <div className="project-payment-body">
-      <Tabs activeKey={tab} onChange={value => { setTab(value); updateFinanceQuery({ payment_tab: value === 'people' ? value : undefined }); }}
+      <Tabs className="finance-tabs-with-actions" activeKey={tab} onChange={value => { setTab(value); updateFinanceQuery({ payment_tab: value === 'people' ? value : undefined }); }}
+        tabBarExtraContent={canRefreshSettlements(capabilities) && <Button loading={mutation.pending}
+          onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => setRevision(value => value + 1))}>刷新来源</Button>}
         items={[{ key: 'records', label: '付款记录' }, ...(peopleAllowed ? [{ key: 'people', label: '人员明细' }] : [])]} />
       {tab === 'people' ? <PartTimeSettlementPeople key={revision} capabilities={capabilities} navigate={navigate}
         savedQuery={people} onQueryChange={changePeople} /> : <PaymentRecords key={revision} capabilities={capabilities} navigate={navigate} />}

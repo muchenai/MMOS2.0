@@ -165,6 +165,7 @@ it('shows the read-only ledger without contract write controls', async () => {
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
   expect(await screen.findByText('合成合同')).toBeInTheDocument();
   expect(screen.getByText('0')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '同步管理' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /新增合同|编辑合同|删除合同/ })).not.toBeInTheDocument();
 });
 
@@ -173,7 +174,10 @@ it('allows a configuration-only actor without loading contract values', async ()
     data: path?.endsWith('/companies') ? [{ id: 1, name: '公司 A' }] : { items: [], count: 0, offset: 0, limit: 20 }, response: new Response(),
   }));
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
-  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
+  const toolbar = within(screen.getByRole('search', { name: '合同管理筛选' }));
+  expect(toolbar.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(toolbar.queryByRole('button', { name: /刷\s*新/ })).not.toBeInTheDocument();
+  fireEvent.click(toolbar.getByRole('button', { name: '同步管理' }));
   fireEvent.click(await screen.findByRole('button', { name: '配置同步' }));
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: '公司' }));
   expect(await screen.findByText('公司 A')).toBeInTheDocument();
@@ -532,7 +536,14 @@ it('loads synchronization only on demand and closes it when permissions change',
   await waitFor(() => expect(get).toHaveBeenCalled());
   expect(get.mock.calls.every(([path]) => path.endsWith('/contracts'))).toBe(true);
   expect(screen.queryByRole('dialog', { name: '同步管理' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '同步管理' }));
+  const list = screen.getByRole('region', { name: '合同管理' });
+  expect(list).toHaveAttribute('id', 'page-title');
+  expect(within(list).queryByRole('heading', { name: '合同管理' })).not.toBeInTheDocument();
+  const toolbar = within(within(list).getByRole('search', { name: '合同管理筛选' }));
+  expect(toolbar.getByRole('textbox', { name: '搜索合同' })).toBeVisible();
+  const sync = toolbar.getByRole('button', { name: '同步管理' });
+  expect(toolbar.getAllByRole('button')).toEqual([toolbar.getByRole('button', { name: /刷\s*新/ }), sync]);
+  fireEvent.click(sync);
   expect(await screen.findByRole('dialog', { name: '同步管理' })).toBeVisible();
   await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith('/contract-sources'))).toBe(true));
   act(() => window.dispatchEvent(new Event('erp:permissions-changed')));
