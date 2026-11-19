@@ -16,7 +16,7 @@ import { OperatingIssues } from '../todos/OperatingTodoPanels';
 import { OperatingExplanations } from './OperatingExplanations';
 import { OperatingDataStatus } from './OperatingDataStatus';
 
-const labels = { value: '产值', cost: '成本', profit: '利润' };
+const labels = { value: '产值', cost: '理论成本', profit: '利润' };
 const money = operatingAmount;
 const metricKeys = ['value', 'cost', 'profit'] as const;
 const displayedAmount = (metric: Schema['OperatingMetric']) => !metricPermitted(metric) ? null : metric.complete ? metric.value : metric.subtotal ?? null;
@@ -112,7 +112,7 @@ const TrendPanel = memo(function TrendPanel({ projects, selected, onSelected, gr
   return <Card className="operating-panel operating-trend-panel" title="经营趋势" size="small" extra={<Space wrap><Segmented aria-label="趋势粒度" value={grain} onChange={onGrain} options={[{ label: '日', value: 'day' }, { label: '周', value: 'week' }, { label: '月', value: 'month' }]} /><Button onClick={() => setEditing(true)}>配置趋势项目</Button></Space>}>
     <Typography.Text className="operating-panel-note" type="secondary">独立项目范围：{selected === undefined ? '权限内全部项目' : `${selected.length} 个项目`}；仅与顶部共用日期。</Typography.Text>
     {data?.points.some(point => visibleKeys.some(key => metricPermitted(point.metrics[key]) && !point.metrics[key].complete)) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分日期的数据不完整，图中数值仅包含可计算部分；空值表示暂无可计算结果。</Typography.Paragraph>}
-    {!visibleKeys.length ? <Empty description="无经营金额查看权限" /> : selected?.length === 0 ? <Empty description="尚未选择趋势项目" /> : <OperatingChart title="项目产值、成本与利润趋势" option={option} />}
+    {!visibleKeys.length ? <Empty description="无经营金额查看权限" /> : selected?.length === 0 ? <Empty description="尚未选择趋势项目" /> : <OperatingChart title="项目产值、理论成本与利润趋势" option={option} />}
     {error && <Alert type="error" title={error.message} action={<Button onClick={reload}>重试</Button>} />}
     {editing && <ChartProjectPicker title="经营趋势项目" projects={projects} selected={selected ?? projects.map(p => p.id)} onClose={() => setEditing(false)} onApply={ids => {
       if (!sameProjects(ids, selected ?? projects.map(p => p.id))) onSelected(ids);
@@ -130,13 +130,13 @@ const ComparisonPanel = memo(function ComparisonPanel({ query, period, projects,
   const openProject = (id: number) => { if (period) navigate(reportLink(query, period, id)); };
   const rows = (data?.items ?? []).filter(row => !margin || marginAllowed(row) && metricPermitted(row.metrics.margin));
   const number = (value: string | null) => value == null ? null : Number(value);
-  const option: EChartsOption = { tooltip: { trigger: 'axis', renderMode: 'richText' }, legend: { top: 0, data: margin ? ['正利润率', '负利润率', '零利润率'] : ['产值', '成本', '正利润', '负利润'] }, grid: { left: 65, right: 20, top: 45, bottom: 65 }, xAxis: { type: 'category', data: rows.map(r => r.project_name), axisLabel: { width: 90, overflow: 'truncate' } }, yAxis: { type: 'value', name: margin ? '%' : '元' }, series: margin ? [
+  const option: EChartsOption = { tooltip: { trigger: 'axis', renderMode: 'richText' }, legend: { top: 0, data: margin ? ['正利润率', '负利润率', '零利润率'] : ['产值', '理论成本', '正利润', '负利润'] }, grid: { left: 65, right: 20, top: 45, bottom: 65 }, xAxis: { type: 'category', data: rows.map(r => r.project_name), axisLabel: { width: 90, overflow: 'truncate' } }, yAxis: { type: 'value', name: margin ? '%' : '元' }, series: margin ? [
     { name: '正利润率', type: 'bar', stack: 'margin', itemStyle: { color: colors[2] }, data: rows.map(r => r.margin != null && Number(r.margin) > 0 ? Number(r.margin) * 100 : null) },
     { name: '负利润率', type: 'bar', stack: 'margin', itemStyle: { color: colors[3] }, data: rows.map(r => r.margin != null && Number(r.margin) < 0 ? Number(r.margin) * 100 : null) },
     { name: '零利润率', type: 'bar', stack: 'margin', itemStyle: { color: '#8993A4' }, data: rows.map(r => r.margin != null && Number(r.margin) === 0 ? 0 : null) },
   ] : [
     { name: '产值', type: 'bar', stack: 'amount', itemStyle: { color: colors[0] }, data: rows.map(r => number(displayedAmount(r.metrics.value))) },
-    { name: '成本', type: 'bar', stack: 'amount', itemStyle: { color: colors[1] }, data: rows.map(r => number(displayedAmount(r.metrics.cost))) },
+    { name: '理论成本', type: 'bar', stack: 'amount', itemStyle: { color: colors[1] }, data: rows.map(r => number(displayedAmount(r.metrics.cost))) },
     { name: '正利润', type: 'bar', stack: 'amount', itemStyle: { color: colors[2] }, data: rows.map(r => { const value = displayedAmount(r.metrics.profit); return value != null && Number(value) >= 0 ? Number(value) : null; }) },
     { name: '负利润', type: 'bar', stack: 'amount', itemStyle: { color: colors[3] }, data: rows.map(r => { const value = displayedAmount(r.metrics.profit); return value != null && Number(value) < 0 ? Number(value) : null; }) },
   ] };

@@ -84,7 +84,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
       { key: 'week', label: '来源预览业务周', children: `${preview.week_start} 至 ${preview.week_end}` },
       { key: 'reference', label: '系统产值计费量', children: <WeeklySystemQuantity report={preview} /> },
       { key: 'value', label: '产值预览（元）', children: <WeeklyAmount report={preview} metricKey="value" /> },
-      { key: 'cost', label: '成本预览（元）', children: <WeeklyAmount report={preview} metricKey="cost" /> },
+      { key: 'cost', label: '理论成本预览（元）', children: <WeeklyAmount report={preview} metricKey="cost" /> },
       { key: 'quality', label: '数据质量', children: <WeeklyQuality report={preview} issues={preview.issues} /> },
     ]} />}
     {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">{preview ? `本次保存归入 ${preview.week_start} 至 ${preview.week_end}，不会改为其他业务周。` : '首次保存归入当前业务周（周五至周四）。'}人工核定计费量留空使用系统统计。{canReadCost ? '补贴和额外成本留空按0计算。' : '成本补充项无查看权限，本次不会修改。'}</p></>}

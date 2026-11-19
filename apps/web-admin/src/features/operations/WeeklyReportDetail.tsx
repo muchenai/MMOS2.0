@@ -78,7 +78,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
         {commentDirty && <span className="weekly-note">批注尚未保存</span>}
       </div>}
       <dl className="weekly-report-metrics" aria-label="本周经营指标">
-        {([['value', '产值（元）'], ['cost', '成本（元）'], ['profit', '利润（元）'], ['margin', '利润率']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd><WeeklyAmount report={report} metricKey={key} /></dd></div>)}
+        {([['value', '产值（元）'], ['cost', '理论成本（元）'], ['profit', '利润（元）'], ['margin', '利润率']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd><WeeklyAmount report={report} metricKey={key} /></dd></div>)}
       </dl>
     </div>
     {report.calculation_status === 'FAILED' && <Alert type="error" showIcon title="本次计算失败" description="请查看来源核对项。" action={<Button size="small" onClick={() => setTab('sources')}>查看核对项</Button>} />}

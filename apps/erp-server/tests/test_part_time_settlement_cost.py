@@ -1,5 +1,6 @@
 """Independent approved settlement facts and permission-scoped reporting."""
 
+import json
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -9,6 +10,7 @@ import pytest
 import test_finance_approval_records as fixtures
 from modules.annotation import services
 from modules.annotation.models import Customer, Project
+from modules.annotation.use_cases.operations.sources import calculate_report
 from modules.integration import services as integration
 from modules.integration.models import FinanceApprovalRecord
 from test_finance_approval_records import facts, observe, source
@@ -143,22 +145,34 @@ def test_changed_amount_records_conflict_without_overwriting(config, monkeypatch
 costs = costs_fixture
 
 
+def save_without_charges(report):
+    report.subsidy = report.extra_cost = ""
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    report.save(update_fields=["subsidy", "extra_cost", "result"])
+
+
 def test_report_does_not_add_estimate_and_actual_twice(config, monkeypatch, costs, settings):
     fixtures.configure.__wrapped__(settings)
     row = approved(config, monkeypatch, project=costs[2])
     services.ensure_part_time_approval_cost(row.pk, generation=row.approved_generation)
     result = query(costs)
-    assert result["totals"]["cost"]["value"] is None
+    assert result["totals"]["cost"]["value"] == "262"
     assert result["approved_settlement"]["value"] == "10000.00"
     assert result["approved_settlement"]["undated_count"] == 1
     custom = query(costs, date_from=date(2026, 10, 16), date_to=date(2026, 10, 22))
+    assert custom["totals"]["cost"]["value"] == "262"
     assert custom["approved_settlement"]["value"] is None
     assert custom["approved_settlement"]["complete"] is False
 
 
-def test_no_production_rows_still_exposes_cost(config, monkeypatch, costs, settings):
+def test_project_without_an_operating_period_has_only_financial_actuals(
+    config, monkeypatch, costs, settings
+):
     fixtures.configure.__wrapped__(settings)
-    row = approved(config, monkeypatch, project=costs[2])
+    project = costs[2]
+    row = approved(
+        config, monkeypatch, project=project, application={"source_end_time": 1793548800000}
+    )
     from modules.annotation.models import (
         OperatingWeeklyReport,
         ProjectOutputFact,
@@ -169,7 +183,11 @@ def test_no_production_rows_still_exposes_cost(config, monkeypatch, costs, setti
     OperatingWeeklyReport.objects.all().delete()
     ProjectOutputFact.objects.all().delete()
     ProjectOutputSyncJob.objects.all().delete()
+    project.started_on = project.ended_on = None
+    project.save(update_fields=["started_on", "ended_on"])
     result = query(costs)
+    assert result["date_from"] is None and result["date_to"] is None
+    assert result["totals"]["cost"]["value"] is None
     assert result["approved_settlement"]["value"] == "10000.00"
 
 
@@ -292,6 +310,21 @@ def test_finance_cost_status_projects_saved_fact(config, actor, monkeypatch):
     assert result["cost_status"] == "SUCCEEDED"
 
 
+def test_finance_cost_status_tracks_new_generation_while_keeping_the_settled_amount(
+    config, actor, monkeypatch
+):
+    row = approved(config, monkeypatch)
+    services.ensure_part_time_approval_cost(row.pk, generation=row.approved_generation)
+    generation = row.approved_generation + 1
+    FinanceApprovalRecord.objects.filter(pk=row.pk).update(approved_generation=generation)
+    assert integration.finance_approval_detail(actor, row.pk)["cost_status"] == "PENDING"
+    services.queue_part_time_approval_cost(row.pk, generation=generation)
+    pending = services.part_time_cost_projection([row.pk])[row.pk]
+    assert pending["status"] == "PENDING" and pending["amount"] == "10000.00"
+    services.ensure_part_time_approval_cost(row.pk, generation=generation)
+    assert integration.finance_approval_detail(actor, row.pk)["cost_status"] == "SUCCEEDED"
+
+
 @pytest.mark.parametrize("approved_generation", [0, 1])
 def test_unprocessed_approved_amount_is_not_a_reported_zero(
     config, monkeypatch, costs, settings, approved_generation
@@ -381,14 +414,15 @@ def test_pm_requires_independent_settlement_permission(config, monkeypatch, cost
     for code in ["view_project", "view_operating_reports", "view_operating_cost"]:
         grant_operation(person, "annotation." + code, "self")
     result = query(costs)
-    assert result["totals"]["cost"]["value"] is None
+    assert result["totals"]["cost"]["value"] == "262"
     assert result["approved_settlement"]["permitted"] is False
     assert result["approved_settlement"]["value"] is None
     assert result["approved_settlement"]["record_count"] == 0
+    assert result["approved_settlement"]["pending_count"] == 0
     grant_operation(person, "annotation.view_part_time_settlements_all", "all")
     result = query(costs)
     assert result["approved_settlement"]["value"] == "10000.00"
-    assert result["totals"]["cost"]["value"] is None
+    assert result["totals"]["cost"]["value"] == "262"
 
 
 def test_module_all_never_grants_project_report_access(config, monkeypatch):
@@ -634,26 +668,26 @@ def test_exhausted_older_fact_adoption_completes_current_date_before_success(
         assert marker.state == "FAILED" and marker.error_code == "part_time_cost_conflict"
 
 
-def test_same_project_payment_is_counted_once_across_three_output_rows(
+def test_approval_is_counted_once_only_in_finance_across_three_external_output_rows(
     config, costs, monkeypatch, settings
 ):
     from modules.annotation.models import ProjectOutputFact
     from modules.annotation.use_cases.operations.source_reads import ReportSourceReads
-    from modules.annotation.use_cases.operations.sources import calculate_report
 
     fixtures.configure.__wrapped__(settings)
     project, report = costs[2], costs[4]
-    report.subsidy = report.extra_cost = ""
-    report.save(update_fields=["subsidy", "extra_cost"])
     fact = ProjectOutputFact.objects.get(project=project, source_record_key="out")
     fact.raw_fields = {"外部人员类型": "兼职"}
     fact.save(update_fields=["raw_fields"])
     for key, work in [("external-trial", "试标"), ("second-part-time", "兼职")]:
         fact.pk, fact.source_record_key, fact.business_key, fact.work_type = None, key, key, work
         fact.save()
+    save_without_charges(report)
+    fingerprint = report.result["input_fingerprint"]
+    assert report.result["total_cost"] == "200"
     day = report.week_start + timedelta(days=1)
     stamp = int(datetime.combine(day, time(8), ZoneInfo("Asia/Shanghai")).timestamp() * 1000)
-    for instance, bound_project, amount in [("ours", project, "1200"), ("other", None, "8000")]:
+    for instance, bound_project, amount in [("ours", project, "10000"), ("other", None, "8000")]:
         row = approved(
             config,
             monkeypatch,
@@ -665,18 +699,33 @@ def test_same_project_payment_is_counted_once_across_three_output_rows(
         services.ensure_part_time_approval_cost(row.pk, generation=row.approved_generation)
 
     report.refresh_from_db()
-    assert report.calculation_status == "PENDING"
-    direct = calculate_report(report, include_cost_detail=True)
+    assert report.calculation_status == "SUCCEEDED"
+    direct = calculate_report(report, include_cost_detail=True, include_calculation_rows=True)
     batched = calculate_report(report, source_reads=ReportSourceReads([report]))
-    assert direct["input_fingerprint"] == batched["input_fingerprint"]
+    assert direct["input_fingerprint"] == batched["input_fingerprint"] == fingerprint
     for result in [direct, batched]:
-        assert result["details"]["external_cost"]["value"] == "1200"
-        assert result["total_cost"] == "1400"
-        assert result["daily"][1]["cost"] == "1200"
+        assert result["details"]["external_cost"]["value"] == "0"
+        assert result["total_cost"] == "200"
+        assert result["profit"] == "-40" and result["profit_margin"] == "-0.25"
+        assert result["daily"][0]["cost"] == "200"
+        assert result["daily"][1]["cost"] == "0"
+        metrics = {item["key"]: item for item in result["calculation_detail"]["metrics"]}
+        assert metrics["cost"]["value"] == metrics["cost"]["subtotal"] == "200"
+        assert metrics["external_cost"]["value"] == metrics["external_cost"]["subtotal"] == "0"
+    external = [r for r in direct["cost_detail"]["rows"] if r["source_kind"] == "external"]
+    assert len(external) == 3
+    assert all(r["amount"] is None and r["cost_unit_price"] is None for r in external)
+    assert direct["cost_detail"]["daily"][1]["components"]["external_cost"]["value"] == "0"
+    result = query(
+        costs, date_from=report.week_start, date_to=report.week_start + timedelta(days=6)
+    )
+    assert result["totals"]["cost"]["value"] == "200"
+    assert result["approved_settlement"]["value"] == "10000.00"
+    assert result["approved_settlement"]["record_count"] == 1
     fixtures.no_money()
 
 
-def test_approval_only_week_is_included_without_output_binding(
+def test_approval_only_week_has_no_operating_obligation_or_period_extension(
     config, costs, monkeypatch, settings
 ):
     from modules.annotation.models import ProjectOutputConfiguration, ProjectWorkItem
@@ -689,34 +738,70 @@ def test_approval_only_week_is_included_without_output_binding(
     fixtures.configure.__wrapped__(settings)
     project = costs[2]
     ProjectOutputConfiguration.objects.filter(project=project).delete()
+    week = date(2026, 10, 30)
+    before = query(costs, date_from=week, date_to=week + timedelta(days=6))
     row = approved(
         config, monkeypatch, project=project, application={"source_end_time": 1793548800000}
     )
+    assert not project_week_scope(project, week).reconciliation_required
     services.ensure_part_time_approval_cost(row.pk, generation=row.approved_generation)
-    week = date(2026, 10, 30)
-    assert project_week_scope(project, week).required
-    assert _range(project, None, None).end >= date(2026, 11, 2)
-    assert ensure_operating_source_work_items(project.pk) == 1
-    assert ProjectWorkItem.objects.filter(project=project, evidence__week_start=str(week)).exists()
+    assert not project_week_scope(project, week).required
+    assert _range(project, None, None).end == project.ended_on
+    assert ensure_operating_source_work_items(project.pk) == 0
+    assert not ProjectWorkItem.objects.filter(
+        project=project, evidence__week_start=str(week)
+    ).exists()
     result = query(costs, date_from=week, date_to=week + timedelta(days=6))
-    assert result["totals"]["cost"]["value"] == "10000"
-    assert result["components"]["external_cost"]["value"] == "10000"
+    assert result["totals"] == before["totals"]
+    assert result["components"] == before["components"]
+    assert result["approved_settlement"]["value"] == "10000.00"
 
 
-@pytest.mark.parametrize(
-    "change,issue",
-    [
-        ("currency", "incompatible:approval_cost_currency"),
-        ("undated", "incomplete:approval_cost_date"),
-        ("stale", "incomplete:approval_cost_processing"),
-        ("pending", "incomplete:approval_cost_processing"),
-    ],
-)
-def test_unusable_payment_blocks_period_cost_without_exposing_amount(
-    config, costs, monkeypatch, settings, change, issue
+def test_operating_cost_stays_232_from_pending_through_collection(
+    config, costs, monkeypatch, settings
 ):
-    from modules.annotation.use_cases.operations.sources import calculate_report
+    from modules.annotation.use_cases.operations.dashboard import summary
+    from modules.annotation.use_cases.operations.unsubmitted import operating_week_preview
 
+    fixtures.configure.__wrapped__(settings)
+    actor, _, project, _, report = costs
+    save_without_charges(report)
+    start, end = report.week_start, report.week_start + timedelta(days=6)
+    assert report.result["total_cost"] == "232"
+    row = approved(
+        config, monkeypatch, project=project, application={"source_end_time": 1792152000000}
+    )
+    services.queue_part_time_approval_cost(row.pk, generation=row.approved_generation)
+    for pending in [True, False]:
+        if not pending:
+            services.ensure_part_time_approval_cost(row.pk, generation=row.approved_generation)
+        report.refresh_from_db()
+        assert report.calculation_status == "SUCCEEDED"
+        result = query(costs, date_from=start, date_to=end)
+        settlement = result["approved_settlement"]
+        assert settlement["pending_count"] == int(pending)
+        assert settlement["value"] == (None if pending else "10000.00")
+        assert settlement["complete"] is not pending
+        assert result["components"]["external_cost"]["value"] == "32"
+        assert result["totals"]["cost"]["value"] == "232"
+        assert result["totals"]["profit"]["value"] == "-72"
+        assert result["totals"]["margin"]["value"] == "-0.45"
+        dashboard = summary(
+            actor, kind="custom", selected_date=start, custom_end=end, project_ids=str(project.pk)
+        )
+        assert dashboard["totals"] == result["totals"]
+    report.delete()
+    preview = operating_week_preview(actor, project.pk, start)
+    assert preview["confirmation_status"] == "UNSUBMITTED"
+    assert preview["total_cost"] == "232" and preview["profit"] == "-72"
+    assert preview["profit_margin"] == "-0.45"
+    assert query(costs, date_from=start, date_to=start)["totals"]["cost"]["value"] == "232"
+
+
+@pytest.mark.parametrize("change", ["currency", "undated", "stale", "pending"])
+def test_financial_gaps_and_non_cny_approval_never_block_operating_cost(
+    config, costs, monkeypatch, settings, change
+):
     fixtures.configure.__wrapped__(settings)
     report = costs[4]
     stamp = int(
@@ -737,6 +822,68 @@ def test_unusable_payment_blocks_period_cost_without_exposing_amount(
         )
     report.refresh_from_db()
     result = calculate_report(report)
-    assert result["total_cost"] is None
-    assert result["details"]["external_cost"]["value"] is None
-    assert issue in result["details"]["external_cost"]["issues"]
+    assert result["total_cost"] == "262"
+    assert result["details"]["external_cost"]["value"] == "32"
+    assert not any("approval_cost" in code for code in (*result["issues"], *result["warnings"]))
+    financial = query(
+        costs, date_from=report.week_start, date_to=report.week_start + timedelta(days=6)
+    )["approved_settlement"]
+    if change == "currency":
+        assert financial["value"] == "10000.00" and financial["currency"] == "USD"
+    elif change == "undated":
+        assert financial["value"] is None and financial["undated_count"] == 1
+    else:
+        assert financial["value"] is None and financial["pending_count"] == 1
+
+
+def test_historical_payment_only_work_item_retires_without_output_deletion_proof(costs):
+    from modules.annotation.models import ProjectWorkItem
+    from modules.annotation.use_cases.operations.work_items import (
+        reconcile_source_work_item_absence,
+    )
+
+    project = costs[2]
+    week = date(2026, 10, 30)
+    item = ProjectWorkItem.objects.create(
+        project=project,
+        assignee=project.pm,
+        kind="OPERATING_RECONCILE",
+        source_key=f"operating:{project.pk}:{week}",
+        evidence={"week_start": str(week), "source": "PROJECT_PAYMENT", "source_fact": None},
+    )
+    assert reconcile_source_work_item_absence(project.pk) == 1
+    item.refresh_from_db()
+    assert item.status == "DONE" and item.evidence["resolution"] == "NO_LONGER_APPLICABLE"
+
+
+@pytest.mark.parametrize("expected_source", ["OUTPUT_FACT", "OUTPUT_SYNC"])
+def test_historical_payment_work_item_follows_current_operating_evidence(costs, expected_source):
+    from modules.annotation.models import ProjectOutputFact, ProjectOutputSyncJob, ProjectWorkItem
+    from modules.annotation.use_cases.operations.work_items import source_operating_work_items
+
+    project, report = costs[2], costs[4]
+    week = report.week_start
+    report.delete()
+    item = ProjectWorkItem.objects.create(
+        project=project,
+        assignee=project.pm,
+        kind="OPERATING_RECONCILE",
+        source_key=f"operating:{project.pk}:{week}",
+        evidence={
+            "week_start": str(week),
+            "source": "PROJECT_PAYMENT",
+            "source_fact": None,
+            "weekly_reminder": True,
+        },
+    )
+    if expected_source == "OUTPUT_SYNC":
+        ProjectOutputFact.objects.filter(project=project).delete()
+        ProjectOutputSyncJob.objects.filter(project=project).update(status="FAILED")
+    source_operating_work_items(project.pk)
+    item.refresh_from_db()
+    assert item.status == "OPEN" and item.evidence["source"] == expected_source
+    if expected_source == "OUTPUT_FACT":
+        assert item.evidence["source_fact"]["id"]
+    else:
+        assert item.evidence["reconciliation_only"]
+        assert any(i["code"] == "incomplete:latest_output_sync" for i in item.evidence["issues"])

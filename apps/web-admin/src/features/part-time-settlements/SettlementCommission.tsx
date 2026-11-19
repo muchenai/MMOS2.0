@@ -7,7 +7,7 @@ import { canRevealIdentity } from './access';
 import { settlementApi, type SettlementDetail } from './api';
 import { PartTimeSettlementPeople } from './PartTimeSettlementPeople';
 import { ProtectedValue } from './ProtectedValue';
-import { attachmentLabel, processingStateLabel } from './presentation';
+import { attachmentLabel, attachmentStates, processingStateLabel } from './presentation';
 
 type Attachment = SettlementDetail['attachments'][number];
 type Processing = SettlementDetail['processing'][number];
@@ -28,7 +28,7 @@ const issueLabels: Record<string, string> = {
   finance_approval_attachment_expired: '附件链接已过期', finance_approval_attachment_unavailable: '附件暂不可获取',
   finance_approval_attachment_too_large: '附件过大', part_time_archive_failed: '附件归档失败',
   part_time_archive_corrupt: '归档文件损坏', part_time_attachment_changed: '来源附件已变更',
-  part_time_attachment_missing: '来源附件缺失', part_time_manifest_unavailable: '附件清单暂不可用',
+  part_time_attachment_missing: '来源附件缺失', part_time_manifest_unavailable: attachmentStates.UNAVAILABLE,
 };
 
 export function AttachmentDownload({ recordId, attachment, deny }: { recordId: number; attachment: Attachment; deny: CommissionProps['deny'] }) {
@@ -82,7 +82,7 @@ export function SettlementCommission({ row, occurrence, onSelectOccurrence, capa
       <div className="payment-section-bar">
         <Space wrap><h2>发佣附件</h2>{options.length > 1
           ? <Select aria-label="选择附件" value={selected} options={options} onChange={onSelectOccurrence} className="payment-file-select" />
-          : <span>{current?.label ?? '暂无附件'}</span>}</Space>
+          : <span>{current?.label ?? (row.attachment_read_status === 'UNAVAILABLE' ? attachmentStates.UNAVAILABLE : '暂无附件')}</span>}</Space>
         <Space wrap>{current?.attachment && <AttachmentDownload key={selected} recordId={row.id} attachment={current.attachment} deny={deny} />}
           {current?.processing && <Button onClick={() => setDialog('processing')}>{current.processing.issues.length ? '解析异常' : '处理详情'}</Button>}
           {canRetry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => settlementApi.retry(row.id, row.version), onChanged)}>重试处理</Button>}

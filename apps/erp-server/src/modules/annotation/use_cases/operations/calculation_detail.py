@@ -192,13 +192,11 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
 
     unknown = [row for row in rows if row.source_kind not in {"internal", "external"}]
     internal = [costs[row.source_id] for row in rows if row.source_kind == "internal"]
-    payments = list(source.get("settlement_costs", {}).values())
     external = [
         costs[row.source_id]
         for row in rows
         if row.source_kind == "external" and not uses_project_payment(row)
     ]
-    external.extend(payments)
     quantity_unit = (
         "件" if not (trial_only or cost_only) and method == PricingMethod.PIECEWORK else "小时"
     )
@@ -239,24 +237,19 @@ def build_calculation_detail(report, source, calculated, metrics, *, include_row
         "元",
         [costs[row.source_id] for row in rows if not is_trial_work(row.work_type)],
     )
-    add("external_cost", "外部人员费用（含试标）", "元", external, additional_missing=len(unknown))
+    add("external_cost", "外部理论成本", "元", external, additional_missing=len(unknown))
     add(
         "external_trial_cost",
-        "外部试标费用（已计入外部成本）",
+        "外部试标理论成本",
         "元",
         [],
         additional_missing=len(unknown),
     )
-    cost_subtotal = subtotal([*internal, *external, *fees])
-    if not rows and not payments and not global_codes:
-        cost_subtotal = sum((fee.value for fee in fees if fee.value is not None), Fraction(0))
     add(
         "cost",
-        "总成本",
+        "理论成本",
         "元",
         [*internal, *external, *fees],
-        use_subtotal=True,
-        subtotal_value=cost_subtotal,
     )
     add("profit", "利润", "元", [], derived=True)
     add("margin", "利润率", "%", [], derived=True)

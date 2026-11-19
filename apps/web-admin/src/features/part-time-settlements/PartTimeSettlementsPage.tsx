@@ -15,9 +15,9 @@ import { PartTimeSettlementPeople, type PeopleQuery } from './PartTimeSettlement
 import { PaymentListTable } from './PaymentListTable';
 import { paymentRecordColumns } from './PaymentRecordColumns';
 import { projectPaymentPath, projectPaymentRecordPath } from './paths';
+import { attachmentStates } from './presentation';
 
 type Props = { path: string; capabilities: Capabilities; navigate: (path: string) => void };
-const attachmentStates = { PENDING: '未读取', PROCESSING: '读取中', PARTIAL: '部分成功', READ: '读取成功', FAILED: '读取失败' };
 const paymentStates = ['UNPAID', 'PARTIAL', 'PAID', 'OVERPAID', 'UNKNOWN'];
 const connectionWarnings: Record<string, string> = { NOT_CONFIGURED: '审批来源未配置，请联系管理员', READ_FAILED: '审批同步失败，请核对来源配置' };
 const recordRoute = new RegExp(`^${projectPaymentPath}/records/([1-9]\\d*)$`);

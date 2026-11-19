@@ -16,10 +16,10 @@ import './project-cost-profit.css';
 type Range = { date_from: string; date_to: string };
 type Props = { projectId: number; navigate: (path: string) => void };
 type Metric = Schema['ProjectCostMetric'];
-const labels = { value: '产值', cost: '总成本', profit: '利润', margin: '利润率' };
+const labels = { value: '产值', cost: '理论成本', profit: '利润', margin: '利润率' };
 const components = [
   ['internal_cost', '内部出勤成本', '岗位结算成本与内部培训人天成本'],
-  ['external_cost', '外部成本', '项目付款与其他外部人员计时、计件成本'],
+  ['external_cost', '外部成本', '外部产出对应的计时或计件成本'],
   ['subsidy', '项目补贴', '来自经营周报；非整周期间按公司工作日分摊'],
   ['extra_cost', '额外成本', '来自经营周报；非整周期间按公司工作日分摊'],
   ['external_trial_cost', '其中：试标成本', '已包含在外部成本中，不再计入一次总成本'],
@@ -36,6 +36,12 @@ function percent(value: string | null | undefined) {
 function Quality({ metric }: { metric?: Metric }) {
   if (!metricPermitted(metric)) return null;
   return <Space size={4} wrap>{!metric?.complete && <Tag color="warning">{metric?.issues.includes('zero:value') ? '产值为0，无法计算' : '数据不完整'}</Tag>}{metric && !metric.confirmed && <Tag>含未确认数据</Tag>}</Space>;
+}
+
+function settlementStatus(settlement: Schema['ApprovedSettlementCostOut']) {
+  if (settlement.pending_count > 0) return '归集处理中';
+  if (!settlement.complete) return '待核对';
+  return settlement.record_count > 0 ? '已归集' : '暂无结算';
 }
 
 export function ProjectCostProfit(props: Props) {
@@ -78,13 +84,13 @@ function CostResults({ projectId, query, navigate, onPage }: Props & { query: Pa
       return <div key={key} className="project-cost-total"><Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text><strong>{!permitted ? '无权限' : key === 'margin' ? percent(data.totals[key]?.value) : operatingAmount(data.totals[key]?.value)}</strong>{permitted && <Quality metric={data.totals[key]} />}</div>;
     })}</div>
     {data.issues.length > 0 && <Alert type="warning" showIcon title={`${new Set(data.issues.map(issue => issue.message)).size} 项经营数据需核对`} description={<><ul>{[...new Set(data.issues.map(issue => issue.message))].map(message => <li key={message}>{message}</li>)}</ul>{data.missing_week_count > 0 && <span>{data.missing_week_count} 周缺少产出来源，未按零计入。</span>}</>} />}
-    {data.approved_settlement?.permitted === true && <section aria-label="项目付款"><h3>项目付款（外部成本分项）</h3><Descriptions bordered size="small" items={[
-      { key: 'amount', label: '批准金额', children: operatingAmount(data.approved_settlement.value) },
+    {data.approved_settlement?.permitted === true && <section aria-label="项目付款"><h3>财务结算成本</h3><Descriptions bordered size="small" items={[
+      { key: 'amount', label: '已归集金额', children: operatingAmount(data.approved_settlement.value) },
       { key: 'subtotal', label: '已知小计', children: operatingAmount(data.approved_settlement.subtotal) },
-      { key: 'count', label: '审批数量', children: data.approved_settlement.record_count },
+      { key: 'count', label: '归集单数', children: data.approved_settlement.record_count },
       { key: 'pending', label: '待归集', children: data.approved_settlement.pending_count },
-      { key: 'state', label: '归集状态', children: data.approved_settlement.complete ? '完整' : '不完整' },
-      { key: 'period', label: '期间状态', children: data.approved_settlement.period_complete ? '完整' : '日期缺失' },
+      { key: 'state', label: '归集状态', children: settlementStatus(data.approved_settlement) },
+      { key: 'period', label: '期间状态', children: data.approved_settlement.undated_count > 0 ? '日期缺失' : data.approved_settlement.period_complete ? '完整' : '待核对' },
       { key: 'undated', label: '缺日期数', children: data.approved_settlement.undated_count },
       { key: 'undatedAmount', label: '缺日金额', children: operatingAmount(data.approved_settlement.undated_amount) },
     ]} /></section>}

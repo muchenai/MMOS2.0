@@ -33,8 +33,8 @@ VALUE_KEYS = ("automatic_quantity", "output_value", "total_cost", "profit", "pro
 DETAIL_METRICS = (
     ("formula_price", "用于计算的价格", "operating", "元"),
     ("internal_cost", "内部人员成本", "operating", "元"),
-    ("external_cost", "外部人员费用（已含试标）", "operating", "元"),
-    ("external_trial_cost", "外部试标费用", "operating", "元"),
+    ("external_cost", "外部理论成本", "operating", "元"),
+    ("external_trial_cost", "外部试标理论成本", "operating", "元"),
     ("trial_hours", "试标出勤工时", "operating", "小时"),
     ("trial_cost_total", "试标成本（已计入总成本）", "operating", "元"),
     ("production_cost", "非试标人员成本", "operating", "元"),

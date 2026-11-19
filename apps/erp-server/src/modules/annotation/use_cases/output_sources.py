@@ -401,9 +401,8 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
         snapshot = None
         if not disable:
             if kind == "FEISHU":
-                resolved = integration.resolve_project_table_source(url)
-                # Persist the resolved selection, so a later edit/re-save does
-                # not reselect another table after workbook ordering changes.
+                resolved = integration.resolve_project_output_source(url)
+                # Pin the verified resource so subsequent reads use the same sheet or view.
                 parts = urlsplit(url)
                 query = dict(parse_qsl(parts.query))
                 query.update(
@@ -542,7 +541,7 @@ def preview_output_source(actor, project_id, data):
     )
     try:
         if data.get("kind", "FEISHU") == "FEISHU":
-            locator = integration.resolve_project_table_source(data.get("table_url", "").strip())
+            locator = integration.resolve_project_output_source(data.get("table_url", "").strip())
             snapshot = integration.read_project_table_source(
                 locator, schema_only=True, field_mapping=data.get("field_mapping", {})
             )

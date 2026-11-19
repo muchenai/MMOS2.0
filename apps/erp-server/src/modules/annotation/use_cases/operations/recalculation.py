@@ -12,7 +12,12 @@ from django.db.models.functions import Cast, Least
 from django.utils import timezone
 
 from ...models import OperatingReportCalculationSnapshot, OperatingWeeklyReport, Project
-from .numeric_policy import BASELINE, needs_piecework_review
+from .numeric_policy import (
+    BASELINE,
+    EMPTY_PROJECT_PAYMENT_DIGEST,
+    includes_legacy_payment_costs,
+    needs_piecework_review,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +168,12 @@ def recalculate_operating_report(report_id, target_version):
     return "SUCCEEDED"
 
 
+def legacy_payment_cost_filter():
+    return Q(result__source_snapshot__project_payment_costs__isnull=False) & ~Q(
+        result__source_snapshot__project_payment_costs=EMPTY_PROJECT_PAYMENT_DIGEST
+    )
+
+
 def invalidate_legacy_calculations(*, limit=100):
     """Version old result caches in bounded batches, retaining published evidence."""
     from .work_items import sync_operating_work_item
@@ -178,6 +189,7 @@ def invalidate_legacy_calculations(*, limit=100):
                 | Q(result__calculation_detail=None)
                 | Q(result__calculation_detail__position_attendance__isnull=True)
                 | Q(result__calculation_detail__position_attendance=None)
+                | legacy_payment_cost_filter()
             )
             .order_by("pk")
             .values_list("pk", flat=True)[:limit]
@@ -255,6 +267,7 @@ def recover_operating_calculations():
 
 def operating_report_computation(report):
     data = {**report.result}
+    payment_stale = includes_legacy_payment_costs(data)
     effective_stale = (
         needs_piecework_review(data)
         or bool(report.result)
@@ -282,10 +295,21 @@ def operating_report_computation(report):
             scope_keys={(report.project_id, report.week_start)},
         )
         identity_stale = bool(keys) or blocked > 0
+    if payment_stale:
+        # Keep the original result in storage for audit. Until the correction is published,
+        # only the independent production figures can be presented from this snapshot.
+        data = {
+            key: data[key]
+            for key in ("automatic_quantity", "output_value", "quantity_unit", "reference_unit")
+            if key in data
+        }
+        data["details"] = {"lookups": report.result.get("details", {}).get("lookups", {})}
     issues = [
         item if isinstance(item, dict) else {"code": item, "message": issue_message(item)}
         for item in data.get("issues", [])
     ]
+    if payment_stale:
+        issues.append({"code": "THEORETICAL_COST_PENDING", "message": "理论成本待重算"})
     if effective_stale:
         issues.append(
             {
@@ -316,7 +340,9 @@ def operating_report_computation(report):
         )
     data.update(
         calculation_status="PENDING"
-        if identity_stale or effective_stale and report.calculation_status == "SUCCEEDED"
+        if identity_stale
+        or (effective_stale or payment_stale)
+        and report.calculation_status == "SUCCEEDED"
         else report.calculation_status,
         computed_at=report.computed_at,
         input_version=report.desired_version,

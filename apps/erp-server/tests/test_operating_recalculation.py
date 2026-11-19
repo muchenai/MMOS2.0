@@ -344,6 +344,46 @@ def _published_report(report, week, cutoff):
 
 
 @pytest.mark.django_db
+def test_payment_cost_upgrade_selects_only_snapshots_with_payment_inputs(report):
+    from modules.annotation.use_cases.operations.dashboard import _entry
+    from modules.annotation.use_cases.operations.periods import DateRange
+    from modules.annotation.use_cases.operations.recalculation import (
+        invalidate_legacy_calculations,
+        operating_report_computation,
+    )
+    from modules.annotation.use_cases.operations.sources import _hash
+
+    affected = _published_report(report, date(2026, 10, 16), "2026-10-22")
+    unaffected = _published_report(report, date(2026, 10, 9), "2026-10-15")
+    for row, payment_inputs in [
+        (affected, ([("2026-10-16", ["10000", "1"], [])], [])),
+        (unaffected, ([], [])),
+    ]:
+        row.result["source_snapshot"].update(
+            project_payment_costs=_hash(payment_inputs),
+            position_cost_identity=True,
+            business_effective_quantities=[],
+        )
+        row.result["total_cost"] = "10200" if row == affected else "200"
+        row.save(update_fields=["result"])
+
+    period = DateRange(affected.week_start, affected.week_start + timedelta(days=6))
+    assert _entry(affected, period)["cost_complete"] is False
+    pending = operating_report_computation(affected)
+    assert pending["calculation_status"] == "PENDING"
+    assert pending["total_cost"] is None and pending["profit"] is None
+    assert pending["output_value"] == "100"
+    assert operating_report_computation(unaffected)["calculation_status"] == "SUCCEEDED"
+    assert invalidate_legacy_calculations(limit=1) == 1
+    affected.refresh_from_db()
+    unaffected.refresh_from_db()
+    assert affected.calculation_status == "PENDING"
+    assert affected.result["total_cost"] == "10200"
+    assert unaffected.calculation_status == "SUCCEEDED"
+    assert invalidate_legacy_calculations(limit=1) == 0
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "week,cutoff,now,required_cutoff",
     [

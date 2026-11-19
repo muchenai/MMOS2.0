@@ -38,7 +38,7 @@ def output_fixture(db, monkeypatch, settings):
         },
     )
     locator = SimpleNamespace(kind="SHEETS", document_id="doc1", table_id="tab1", view_id="")
-    monkeypatch.setattr(domain.integration, "resolve_project_table_source", lambda url: locator)
+    monkeypatch.setattr(domain.integration, "resolve_project_output_source", lambda url: locator)
     monkeypatch.setattr(
         domain.integration,
         "read_project_table_source",

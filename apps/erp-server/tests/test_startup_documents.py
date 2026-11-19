@@ -8,7 +8,11 @@ from tests.test_rev7_startup import waiting_project
 from modules.annotation import services
 from modules.annotation.models import ProjectOutputConfiguration, ProjectStatusHistory
 from modules.annotation.models.project_flow import ProjectFlowCommand, ProjectStartupLink
-from modules.integration.dto.project_tables import ProjectTableLocator, ProjectTableSnapshot
+from modules.integration.dto.project_tables import (
+    OUTPUT_COLUMNS,
+    ProjectTableLocator,
+    ProjectTableSnapshot,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -37,12 +41,12 @@ def payload(project, **changes):
 def source():
     with (
         patch(
-            "modules.integration.services.resolve_project_table_source",
+            "modules.integration.services.resolve_project_output_source",
             return_value=ProjectTableLocator("SHEETS", "book", "output"),
         ),
         patch(
             "modules.integration.services.read_project_table_source",
-            return_value=ProjectTableSnapshot(("日期", "工号", "项目名称"), (), True, "SCHEMA", ()),
+            return_value=ProjectTableSnapshot(OUTPUT_COLUMNS, (), True, "SCHEMA", ()),
         ) as read,
     ):
         yield read
@@ -150,7 +154,7 @@ def test_source_io_outside_own_atomic_block(source):
 
     def read(*args, **kwargs):
         assert len(connection.atomic_blocks) == baseline
-        return ProjectTableSnapshot(("日期", "工号", "项目名称"), (), True, "SCHEMA", ())
+        return ProjectTableSnapshot(OUTPUT_COLUMNS, (), True, "SCHEMA", ())
 
     source.side_effect = read
     services.submit_project_startup_documents(user, project.pk, payload(project))
@@ -175,7 +179,7 @@ def test_final_validation_rechecks_identity_version_and_lease(source, change):
             ProjectOutputConfiguration.objects.filter(project=project).update(
                 validation_expires_at=timezone.now() - timedelta(seconds=1)
             )
-        return ProjectTableSnapshot(("日期", "工号", "项目名称"), (), True, "SCHEMA", ())
+        return ProjectTableSnapshot(OUTPUT_COLUMNS, (), True, "SCHEMA", ())
 
     source.side_effect = read
     with pytest.raises((PermissionDenied, HttpError)):
@@ -230,7 +234,7 @@ def test_file_source_keeps_real_controlled_file_binding():
     )
     with patch(
         "modules.integration.services.inspect_project_output_file",
-        return_value=ProjectTableSnapshot(("日期", "工号", "项目名称"), (), True, "SCHEMA", ()),
+        return_value=ProjectTableSnapshot(OUTPUT_COLUMNS, (), True, "SCHEMA", ()),
     ):
         result = services.submit_project_startup_documents(
             user,
@@ -288,7 +292,7 @@ def test_final_publication_locks_authority_before_project(source):
 
         def read(*args, **kwargs):
             after_io.append(len(queries.captured_queries))
-            return ProjectTableSnapshot(("日期", "工号", "项目名称"), (), True, "SCHEMA", ())
+            return ProjectTableSnapshot(OUTPUT_COLUMNS, (), True, "SCHEMA", ())
 
         source.side_effect = read
         services.submit_project_startup_documents(user, project.pk, payload(project))

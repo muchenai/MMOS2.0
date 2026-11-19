@@ -48,21 +48,23 @@ def submit(user, project, kind, *, key=None):
     if kind == "OUTPUT":
         from modules.annotation import services
         from modules.annotation.models import ProjectOutputConfiguration
-        from modules.integration.dto.project_tables import ProjectTableLocator, ProjectTableSnapshot
+        from modules.integration.dto.project_tables import (
+            OUTPUT_COLUMNS,
+            ProjectTableLocator,
+            ProjectTableSnapshot,
+        )
 
         # Mock only Feishu IO; canonical configuration, validation, permissions and work are real.
         config = ProjectOutputConfiguration.objects.filter(project=project).first()
         if not config:
             with (
                 patch(
-                    "modules.integration.services.resolve_project_table_source",
+                    "modules.integration.services.resolve_project_output_source",
                     return_value=ProjectTableLocator("SHEETS", "book", "output"),
                 ),
                 patch(
                     "modules.integration.services.read_project_table_source",
-                    return_value=ProjectTableSnapshot(
-                        ("日期", "工号", "项目名称"), (), True, "SCHEMA", ()
-                    ),
+                    return_value=ProjectTableSnapshot(OUTPUT_COLUMNS, (), True, "SCHEMA", ()),
                 ),
             ):
                 services.save_output_source(
@@ -453,14 +455,14 @@ def test_output_configuration_starts_project_without_separate_link_submission(
     submit(user, project, "MANAGEMENT")
     monkeypatch.setattr(
         integration,
-        "resolve_project_table_source",
+        "resolve_project_output_source",
         lambda url: SimpleNamespace(kind="SHEETS", document_id="doc", table_id="sheet", view_id=""),
     )
     monkeypatch.setattr(
         integration,
         "read_project_table_source",
         lambda *args, **kwargs: SimpleNamespace(
-            headers=("日期", "工号", "产出量", "项目名称"), complete=True, errors=()
+            headers=integration.OUTPUT_COLUMNS, complete=True, errors=()
         ),
     )
     with django_capture_on_commit_callbacks(execute=True):

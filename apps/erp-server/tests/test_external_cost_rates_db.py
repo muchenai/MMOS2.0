@@ -286,7 +286,7 @@ def output_report(data):
         output_quantity=12,
         effective_quantity=9,
         trial_cost=0,
-        raw_fields={"质检通过量": "7", "外部人员类型": "外包"},
+        raw_fields={"有效产出量": "9", "质检通过量": "7", "外部人员类型": "外包"},
     )
     return SimpleNamespace(
         project=project,

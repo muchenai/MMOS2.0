@@ -698,7 +698,7 @@ def test_replacement_collection_status_only_current_logical_source(request_fixtu
     f.sync([f.row()])
     monkeypatch.setattr(
         output_sources.integration,
-        "resolve_project_table_source",
+        "resolve_project_output_source",
         lambda *a: SimpleNamespace(
             kind="SHEETS", document_id="replacement", table_id="tab2", view_id=""
         ),

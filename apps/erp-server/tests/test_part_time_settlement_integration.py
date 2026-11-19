@@ -1,12 +1,19 @@
 """Persisted source, duplicate details, independent cost and shared cash lifecycle."""
 
+import json
+from dataclasses import replace
 from decimal import Decimal
+from functools import partial
 
+import httpx
 import pytest
+from django.core.exceptions import PermissionDenied
+from django.core.files.storage import InMemoryStorage
 from django.db.models import Sum
 
 import test_finance_approval_records as fixtures
 import test_part_time_settlement_import as imports
+from granular_helpers import grant_operation
 from modules.annotation import services
 from modules.annotation.models import (
     CashJournalEntry,
@@ -17,15 +24,171 @@ from modules.annotation.models import (
     Project,
 )
 from modules.integration import services as integration
+from modules.integration.feishu.finance_approval_attachments import download_attachment_bytes
+from modules.integration.feishu.finance_approval_client import FeishuFinanceApprovalClient
+from modules.integration.use_cases import finance_approval_archive, finance_approval_downloads
 from test_cash_allocation_changes import change
 from test_finance_1030_cash import default_cash_account
 from test_finance_1030_cash import finance as finance
+from test_finance_approval_normalization import project_mapping, project_payment_source
+from test_finance_source_fields import actor_for, fields
+from test_finance_source_review import normalized_record
 from test_part_time_settlement_identity import identity_keys as identity_keys
 from test_part_time_settlement_parser import workbook
 
 config = fixtures.config
 configure = fixtures.configure
 pytestmark = pytest.mark.django_db
+
+
+def payment_with_files(settings, monkeypatch, files):
+    approval_code = fixtures.DEFINITIONS["PROJECT_PAYMENT"]
+    settings.FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS = {
+        "PROJECT_PAYMENT": {**project_mapping(), "approval_code": approval_code}
+    }
+    source = project_payment_source()
+    controls = json.loads(source.form_json)
+    controls[1]["value"] = [controls[1]["value"][0]]
+    controls[2]["value"] = files
+    source = replace(
+        source, app_id=fixtures.APP, approval_code=approval_code, form_json=json.dumps(controls)
+    )
+    monkeypatch.setattr(FeishuFinanceApprovalClient, "fetch_instance", lambda *args: source)
+    job = fixtures.observe(kind="PROJECT_PAYMENT", instance=source.instance_code)
+    integration.process_finance_approval_read_job(job.pk)
+    job.refresh_from_db()
+    return job.record
+
+
+def test_signed_payment_attachment_is_archived_and_imported_once_through_retries(
+    config, settings, monkeypatch, identity_keys, finance, caplog
+):
+    project = Project.objects.create(
+        project_code="P-A",
+        project_name="甲项目",
+        customer=Customer.objects.create(customer_name="样例"),
+    )
+    signed = "https://files.feishu.cn/test-sheet?sig=test%2Fvalue%2B&tag=1&tag=2"
+    row = payment_with_files(settings, monkeypatch, [signed + "#sheet-local"])
+    assert row.read_status == "READ" and row.source_completeness["attachments"]
+    content = workbook([["合成", "000000000000000000", "1.23"]])
+    requests = []
+
+    def respond(request):
+        requests.append(request.url)
+        return httpx.Response(200, content=content)
+
+    monkeypatch.setattr(finance_approval_archive, "default_storage", InMemoryStorage())
+    monkeypatch.setattr(
+        finance_approval_archive,
+        "download_attachment_bytes",
+        partial(download_attachment_bytes, transport=httpx.MockTransport(respond)),
+    )
+    key = f"{row.pk}:attachment:1"
+    generation = row.approved_generation
+    for attempt in range(2):
+        if attempt:
+            retry = integration.retry_finance_approval_read(
+                finance, row.pk, {"version": row.version, "idempotency_key": "signed-file-retry"}
+            )
+            integration.process_finance_approval_read_job(retry["id"])
+            row.refresh_from_db()
+        assert integration.queue_part_time_attachments(row.pk, generation=generation) == 1
+        integration.archive_part_time_attachment(row.pk, key, generation=generation)
+        services.import_part_time_attachment(row.pk, key, generation=generation)
+        services.ensure_part_time_approval_cost(row.pk, generation=generation)
+    assert row.read_jobs.filter(state="SUCCEEDED").count() == 2
+    assert [str(url) for url in requests] == [signed]
+    stored = row.part_time_archives.get()
+    assert (stored.state, stored.attempts, stored.byte_count) == ("ARCHIVED", 1, len(content))
+    line = PartTimeSettlementLine.objects.get()
+    assert (line.import_batch.attachment_id, line.row_number, line.amount) == (
+        stored.pk,
+        2,
+        Decimal("1.23"),
+    )
+    cost = PartTimeApprovalCost.objects.get()
+    assert (cost.project_id, cost.amount) == (project.pk, Decimal("80.10"))
+    detail = services.part_time_settlement_detail(finance, row.pk)
+    assert detail["attachment_read_status"] == "READ"
+    assert detail["attachments"][0]["status"] == "CONTROLLED"
+    response = integration.part_time_settlement_attachment(finance, row.pk, 0)
+    assert b"".join(response.streaming_content) == content
+    assert response["Cache-Control"] == "no-store, private"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    evidence = repr(
+        (
+            row.attachments,
+            row.approved_snapshot,
+            list(row.read_jobs.values("result_snapshot")),
+            detail,
+            caplog.text,
+        )
+    )
+    assert all(
+        value not in evidence
+        for value in ("files.feishu.cn", "test%2Fvalue", "sheet-local", "000000000000000000")
+    )
+
+
+def test_incomplete_manifest_status_respects_attachment_read_permission(
+    config, settings, monkeypatch
+):
+    row = payment_with_files(settings, monkeypatch, ["https://invalid.example/file#sheet"])
+    assert row.read_status == "READ" and row.approved_amount == Decimal("80.10")
+    assert row.source_completeness["attachments"] is False
+    actor, person = actor_for(settings, config.company, "integration.view_finance_approval")
+    fields(person, "finance_approval")
+    detail = services.part_time_settlement_detail(actor, row.pk)
+    assert detail["attachments"] == []
+    assert detail["attachment_read_status"] == "UNAVAILABLE"
+    assert services.part_time_settlements(actor, attachment_status="UNAVAILABLE")["total"] == 1
+    grant_operation(person, "iam.fin_finance_approval_attachments_view", effect="deny")
+    assert services.part_time_settlement_detail(actor, row.pk)["attachment_read_status"] is None
+    with pytest.raises(PermissionDenied):
+        services.part_time_settlements(actor, attachment_status="UNAVAILABLE")
+    with pytest.raises(PermissionDenied):
+        integration.part_time_settlement_attachment(actor, row.pk, 0)
+
+
+def test_refetched_signed_original_requires_current_export_permission(
+    config, settings, monkeypatch
+):
+    record, source = normalized_record(settings, config, project=True)
+    controls = json.loads(source.form_json)
+    controls[-1]["value"][0] = "https://files.feishu.cn/review-original?sig=fresh%2Bvalue#sheet"
+    source = replace(source, form_json=json.dumps(controls))
+    monkeypatch.setattr(FeishuFinanceApprovalClient, "fetch_instance", lambda *args: source)
+    actor, person = actor_for(settings, config.company, "integration.view_finance_approval")
+    fields(person, "finance_approval")
+    requests = []
+
+    def respond(request):
+        requests.append(str(request.url))
+        return httpx.Response(200, content=b"controlled-test-file")
+
+    monkeypatch.setattr(
+        finance_approval_downloads,
+        "download_attachment_bytes",
+        partial(download_attachment_bytes, transport=httpx.MockTransport(respond)),
+    )
+    response = integration.finance_approval_attachment(actor, record.pk, 0)
+    assert b"".join(response.streaming_content) == b"controlled-test-file"
+    grant_operation(person, "iam.fin_finance_approval_attachments_export", effect="deny")
+    with pytest.raises(PermissionDenied):
+        integration.finance_approval_attachment(actor, record.pk, 0)
+    assert requests == ["https://files.feishu.cn/review-original?sig=fresh%2Bvalue"]
+
+
+def test_complete_empty_manifest_stays_distinct_from_unavailable(
+    config, settings, monkeypatch, finance
+):
+    row = payment_with_files(settings, monkeypatch, [])
+    assert row.source_completeness["attachments"] is True
+    assert (
+        services.part_time_settlement_detail(finance, row.pk)["attachment_read_status"] == "PENDING"
+    )
+    assert services.part_time_settlements(finance, attachment_status="UNAVAILABLE")["total"] == 0
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])

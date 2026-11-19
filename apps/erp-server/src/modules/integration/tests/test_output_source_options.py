@@ -50,6 +50,64 @@ def test_base_options_preserve_explicit_table_and_view_selection(monkeypatch):
     assert options[0]["label"] == "产出 / 质检"
 
 
+def test_base_view_without_a_unique_parent_offers_each_matching_table(monkeypatch):
+    def pages(self, path, params=None):
+        if path.endswith("/tables"):
+            return [{"table_id": "t1"}, {"table_id": "t2"}]
+        return [{"view_id": "v"}]
+
+    monkeypatch.setattr(FeishuTableClient, "pages", pages)
+    url = "https://tenant.feishu.cn/base/book?view=v"
+    choices = services.project_table_source_options(url)
+    assert [choice["canonical_url"] for choice in choices] == [
+        "https://tenant.feishu.cn/base/book?table=t1&view=v",
+        "https://tenant.feishu.cn/base/book?table=t2&view=v",
+    ]
+    with pytest.raises(services.ProjectTableSourceError, match="source_selection_required"):
+        services.resolve_project_output_source(url)
+    assert services.resolve_project_output_source(choices[1]["canonical_url"]).table_id == "t2"
+
+
+@pytest.mark.parametrize("path", ["sheets/book?view=v", "base/book?sheet=s"])
+def test_explicit_identifier_cannot_bind_an_unrelated_resource_kind(monkeypatch, path):
+    monkeypatch.setattr(FeishuTableClient, "get", lambda *a, **kw: {"sheets": [{"sheet_id": "s"}]})
+    monkeypatch.setattr(
+        FeishuTableClient,
+        "pages",
+        lambda self, path: [{"table_id": "t"}] if path.endswith("/tables") else [{"view_id": "v"}],
+    )
+    with pytest.raises(services.ProjectTableSourceError, match="invalid_source_url"):
+        services.resolve_project_output_source(f"https://tenant.feishu.cn/{path}")
+
+
+@pytest.mark.parametrize("wiki", [False, True])
+def test_unique_base_view_is_available_even_after_empty_tables(monkeypatch, wiki):
+    monkeypatch.setattr(
+        FeishuTableClient,
+        "get",
+        lambda *a, **kw: {"node": {"obj_type": "bitable", "obj_token": "book"}},
+    )
+
+    def pages(self, path, params=None):
+        if path.endswith("/tables"):
+            return [{"table_id": "empty"}, {"table_id": "t2"}]
+        return [] if "/empty/" in path else [{"view_id": "v2"}]
+
+    monkeypatch.setattr(FeishuTableClient, "pages", pages)
+    path = "wiki/node" if wiki else "base/book"
+    options = services.project_table_source_options(f"https://tenant.feishu.cn/{path}")
+    assert [item["canonical_url"] for item in options] == [
+        "https://tenant.feishu.cn/base/book?table=t2&view=v2"
+    ]
+    locator = services.resolve_project_output_source(f"https://tenant.feishu.cn/{path}")
+    assert (locator.kind, locator.document_id, locator.table_id, locator.view_id) == (
+        "BASE",
+        "book",
+        "t2",
+        "v2",
+    )
+
+
 @pytest.mark.parametrize(
     "url",
     [

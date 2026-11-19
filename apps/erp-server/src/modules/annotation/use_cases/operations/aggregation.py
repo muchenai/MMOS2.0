@@ -138,7 +138,7 @@ def uses_project_payment(row):
 
 
 def external_output_cost(row, pricing_method=None):
-    """Payments are counted by project and approval date, never per output row."""
+    """Return the estimated row cost. Approval-only work has no operating rate."""
     if uses_project_payment(row):
         return FormulaResult(Fraction(0))
     if not row.recognized_external_type and row.person_type not in EXTERNAL_TYPES:
@@ -246,7 +246,6 @@ def calculate_week(
     monthly_days=None,
     trial_only=False,
     cost_only=False,
-    settlement_costs=None,
 ):
     all_rows = tuple(rows)
     rows = tuple(row for row in all_rows if TYPE_REJECTION_STALE not in row.issues)
@@ -287,11 +286,9 @@ def calculate_week(
     metrics["external_hours"] = summed(
         number(row.attendance_hours, "attendance_hours") for row in external
     )
-    # Project payments can cover both trial and production. They have no work-type split.
+    # External trial work is settled through finance and has no theoretical row cost.
     metrics["external_trial_cost"] = FormulaResult(Fraction(0))
-    metrics["external_cost"] = summed(
-        [*(costs[row.source_id] for row in external), *(settlement_costs or {}).values()]
-    )
+    metrics["external_cost"] = summed(costs[row.source_id] for row in external)
     metrics["internal_cost"] = summed(costs[row.source_id] for row in internal)
     trial_rows = [row for row in rows if is_trial_work(row.work_type)]
     metrics["trial_hours"] = summed(

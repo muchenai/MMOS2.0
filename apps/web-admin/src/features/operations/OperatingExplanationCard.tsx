@@ -3,7 +3,7 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 import { jobStatuses, outputError } from '../output/presentation';
 import { explanationJobs, groupReasons, type ExplanationRow } from './explanationPresentation';
 
-const metrics: Record<string, string> = { value: '产值', cost: '成本', profit: '利润', margin: '利润率' };
+const metrics: Record<string, string> = { value: '产值', cost: '理论成本', profit: '利润', margin: '利润率' };
 const reportStatuses: Record<string, string> = { UNSUBMITTED: '周报未提交', SUBMITTED: '周报已提交', RECONCILIATION_REQUIRED: '来源待核对', NOT_REQUIRED: '本周无需填报' };
 export function OperatingExplanationCard({ row, open }: { row: ExplanationRow; open: (path: string) => void }) {
   const groups = groupReasons(row.reasons);

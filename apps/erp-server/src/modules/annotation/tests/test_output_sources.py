@@ -15,15 +15,51 @@ def test_output_source_public_service_exists():
     assert callable(getattr(services, "save_output_source", None))
 
 
-def test_default_binding_persists_selection_across_reordering(output_fixture, monkeypatch):
+@pytest.mark.parametrize(
+    "path",
+    ["sheets/book", "wiki/sheetnode", "base/book", "base/book?table=t1", "wiki/basenode"],
+)
+def test_preview_and_save_reject_unselected_output_candidates(output_fixture, monkeypatch, path):
     from modules.integration.feishu.table_client import FeishuTableClient
-    from modules.integration.use_cases.project_tables import resolve_project_table_source
+    from modules.integration.use_cases.output_source_options import resolve_project_output_source
+
+    f = output_fixture
+    previous = f.configure()
+
+    def get(self, path, params=None):
+        if "get_node" in path:
+            kind = "sheet" if params["token"] == "sheetnode" else "bitable"
+            return {"node": {"obj_type": kind, "obj_token": "book"}}
+        return {"sheets": [{"sheet_id": "s1"}, {"sheet_id": "s2"}]}
+
+    def pages(self, path, params=None):
+        if path.endswith("/tables"):
+            return [{"table_id": "t1"}, {"table_id": "t2"}]
+        return [{"view_id": "v1"}, {"view_id": "v2"}] if "/t1/" in path else [{"view_id": "v3"}]
+
+    monkeypatch.setattr(FeishuTableClient, "get", get)
+    monkeypatch.setattr(FeishuTableClient, "pages", pages)
+    monkeypatch.setattr(
+        domain.integration, "resolve_project_output_source", resolve_project_output_source
+    )
+    data = {"version": previous["version"], "table_url": f"https://tenant.feishu.cn/{path}"}
+    for action in (services.preview_output_source, services.save_output_source):
+        with pytest.raises(HttpError, match="请选择子表或视图") as error:
+            action(f.actor, f.project.pk, data)
+        assert error.value.status_code == 422
+    assert domain.output_configuration(f.actor, f.project.pk) == previous
+    assert ProjectOutputConfigurationEvent.objects.count() == 1
+
+
+def test_explicit_binding_persists_selection_across_reordering(output_fixture, monkeypatch):
+    from modules.integration.feishu.table_client import FeishuTableClient
+    from modules.integration.use_cases.output_source_options import resolve_project_output_source
 
     f = output_fixture
     sheets = [{"sheet_id": "s1", "index": 0}, {"sheet_id": "s2", "index": 1}]
     monkeypatch.setattr(FeishuTableClient, "get", lambda *a, **kw: {"sheets": sheets})
     monkeypatch.setattr(
-        domain.integration, "resolve_project_table_source", resolve_project_table_source
+        domain.integration, "resolve_project_output_source", resolve_project_output_source
     )
     saved = services.save_output_source(
         f.actor,
@@ -65,7 +101,7 @@ def test_failed_replacement_preserves_good_configuration(output_fixture, monkeyp
     def failed(url):
         raise ValueError("SECRET_EXTERNAL_BODY")
 
-    monkeypatch.setattr(domain.integration, "resolve_project_table_source", failed)
+    monkeypatch.setattr(domain.integration, "resolve_project_output_source", failed)
     with pytest.raises(HttpError) as error:
         f.configure(version=1)
     assert "SECRET" not in str(error.value)
@@ -80,7 +116,7 @@ def test_stale_version_rejected_before_network(output_fixture, monkeypatch):
     def unexpected(url):
         pytest.fail("stale request must not perform IO")
 
-    monkeypatch.setattr(domain.integration, "resolve_project_table_source", unexpected)
+    monkeypatch.setattr(domain.integration, "resolve_project_output_source", unexpected)
     with pytest.raises(HttpError) as error:
         f.configure(version=0)
     assert error.value.status_code == 409
@@ -301,7 +337,7 @@ def test_source_error_codes_are_sanitized_and_actionable(output_fixture, monkeyp
     def failed(url):
         raise domain.integration.ProjectTableSourceError(code)
 
-    monkeypatch.setattr(domain.integration, "resolve_project_table_source", failed)
+    monkeypatch.setattr(domain.integration, "resolve_project_output_source", failed)
     with pytest.raises(HttpError) as error:
         f.configure()
     assert phrase in str(error.value)
@@ -423,7 +459,7 @@ def test_actual_adapter_error_codes_give_safe_guidance(output_fixture, monkeypat
     def fail(url):
         raise domain.integration.ProjectTableSourceError(code)
 
-    monkeypatch.setattr(domain.integration, "resolve_project_table_source", fail)
+    monkeypatch.setattr(domain.integration, "resolve_project_output_source", fail)
     with pytest.raises(HttpError) as error:
         f.configure()
     assert phrase in str(error.value)
@@ -503,7 +539,7 @@ def test_invalid_replacement_keeps_startup_evidence(output_fixture, monkeypatch)
     good = f.configure()
     monkeypatch.setattr(
         domain.integration,
-        "resolve_project_table_source",
+        "resolve_project_output_source",
         lambda url: (_ for _ in ()).throw(ValueError()),
     )
     with pytest.raises(HttpError):

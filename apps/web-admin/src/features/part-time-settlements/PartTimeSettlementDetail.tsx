@@ -19,7 +19,7 @@ import { canRefreshSettlements } from './access';
 import { settlementApi, type SettlementDetail } from './api';
 import { projectPaymentPath } from './paths';
 import { AttachmentDownload, SettlementCommission } from './SettlementCommission';
-import { attachmentLabel } from './presentation';
+import { attachmentLabel, attachmentStates } from './presentation';
 import { paymentMoney } from './paymentAmounts';
 import { SettlementBankPayments } from './SettlementBankPayments';
 import './project-payment-detail.css';
@@ -44,6 +44,8 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
   const row = state.data;
   const approved = row?.field_access.conclusion?.read === 'full' && row?.conclusion === 'APPROVED';
   const canViewLines = row?.field_access.attachments?.read === 'full';
+  const manifestUnavailable = canViewLines && row?.attachment_read_status === 'UNAVAILABLE';
+  const originals = row?.attachments.filter(item => canOpenOriginal(item.field_access, 'attachments')) ?? [];
   const activeTab = tab === 'lines' && !canViewLines ? 'approval' : tab ?? (approved && canViewLines ? 'lines' : 'approval');
   const retryAllowed = canRefreshSettlements(capabilities) && row?.can_retry;
   const allowedLists = ['/finance/part-time-settlements'];
@@ -73,13 +75,15 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
             ].filter(item => canReadField(row.field_access, item.key) && !(item.key === 'reason' && (!row.reason || row.reason === row.application.reason)))} />
             {row.cost_error_code && <Alert type="error" title={row.cost_error_code} />}
           </section>
-          {row.attachments.some(item => canOpenOriginal(item.field_access, 'attachments')) && <section aria-label="来源附件">
-            <h2>来源附件</h2><Table sticky size="small" rowKey="occurrence_key" pagination={false} scroll={{x: 620}}
-              dataSource={row.attachments.filter(item => canOpenOriginal(item.field_access, 'attachments'))} columns={[
+          {(manifestUnavailable || originals.length > 0) && <section aria-label="来源附件">
+            <h2>来源附件</h2>
+            {manifestUnavailable && <span>{attachmentStates.UNAVAILABLE}</span>}
+            {originals.length > 0 && <Table sticky size="small" rowKey="occurrence_key" pagination={false} scroll={{x: 620}}
+              dataSource={originals} columns={[
                 { title: '附件名称', render: (_, item) => attachmentLabel(item.ordinal, item.name, item.occurrence_key) },
                 { title: '来源字段', dataIndex: 'source_field_id' }, { title: '来源引用', dataIndex: 'source_reference' },
                 { title: '操作', render: (_, item) => <AttachmentDownload recordId={recordId} attachment={item} deny={state.deny} /> },
-              ]} />
+              ]} />}
           </section>}
           <section aria-label="来源读取">
             <div className="payment-section-bar"><h2>来源读取</h2><Space wrap>
