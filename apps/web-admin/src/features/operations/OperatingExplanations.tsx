@@ -7,7 +7,7 @@ import { ApiError } from '../projects/api';
 import { OperatingExplanationCard } from './OperatingExplanationCard';
 import './OperatingExplanations.css';
 
-const metrics: Record<string, string> = { value: '产值', cost: '成本', profit: '利润', margin: '利润率' };
+const metrics: Record<string, string> = { value: '产值', cost: '理论成本', profit: '利润', margin: '利润率' };
 export function OperatingExplanations({ query, category, metric, navigate, onClose }: {
   query: DashboardQuery; category: string; metric?: string; navigate: (path: string) => void; onClose: () => void;
 }) {

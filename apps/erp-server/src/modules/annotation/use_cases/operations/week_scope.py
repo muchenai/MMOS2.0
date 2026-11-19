@@ -17,7 +17,6 @@ from ...models import (
 )
 from ...project_status import TERMINAL_PROJECT_STATUSES
 from ..output_trial_scope import trial_output_filter
-from .approved_settlement import dated_project_payments, pending_payment_days
 
 BJ = ZoneInfo("Asia/Shanghai")
 ACTIVE = frozenset({"OPERATING", "STAGE_DELIVERED"})
@@ -33,7 +32,6 @@ class WeekScope:
 
     def projection(self):
         messages = {
-            "incomplete:approval_cost_processing": "项目付款审批成本待归集",
             "status_time_unknown": "状态时间记录不完整，请核对；未按最后编辑时间推算。",
             "status_date_conflict": "基础资料结束日期与状态记录不一致，请核对。",
             "output_after_pause_or_end": "暂停或结束后仍有产出记录，已保留数据，请核对业务日期。",
@@ -125,17 +123,6 @@ def project_week_scopes(projects, weeks, *, now=None):
         work_date__range=(first, last),
     ).values_list("project_id", "work_date", "work_type"):
         facts[pk].append((day, work))
-    payment_weeks = {
-        (pk, day - timedelta(days=(day.weekday() - 4) % 7))
-        for pk, day in dated_project_payments()
-        .filter(project_id__in=ids, cost_date__range=(first, last))
-        .values_list("project_id", "cost_date")
-        .distinct()
-    }
-    pending_weeks = {
-        (pk, day - timedelta(days=(day.weekday() - 4) % 7))
-        for pk, day in pending_payment_days(ids, first, last)
-    }
     submitted = set(
         OperatingWeeklyReport.objects.filter(
             project_id__in=ids,
@@ -209,11 +196,9 @@ def project_week_scopes(projects, weeks, *, now=None):
                     if any(work.strip() == "试标" for _, work in within)
                     else "本周有产出记录"
                 )
-            if key in payment_weeks:
-                reasons.append("本周有项目付款")
             if key in submitted:
                 reasons.append("已提交周报")
-            required = bool(within) or key in submitted or key in payment_weeks
+            required = bool(within) or key in submitted
             # A recorded terminal transition before the week ends routine source
             # checks. Explicit attempts still surface failures, even after closure.
             ended_before_week = bool(
@@ -233,13 +218,11 @@ def project_week_scopes(projects, weeks, *, now=None):
             if not required:
                 reasons, issues = [], []
             issues.extend(source_issues)
-            if key in pending_weeks:
-                issues.append("incomplete:approval_cost_processing")
             result[key] = WeekScope(
                 required,
                 tuple(dict.fromkeys(reasons)),
                 tuple(dict.fromkeys(issues)),
-                reconciliation_required=bool(source_issues) or key in pending_weeks,
+                reconciliation_required=bool(source_issues),
             )
     return result
 

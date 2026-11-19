@@ -46,9 +46,8 @@ from .aggregation import (
     only_cost_work,
     select_external_rate,
 )
-from .approved_settlement import OperatingPayments
 from .formulas import FormulaResult, weekly_value
-from .numeric_policy import BASELINE, MissingSourceColumn
+from .numeric_policy import BASELINE, EMPTY_PROJECT_PAYMENT_DIGEST, MissingSourceColumn
 
 SOURCE_NUMERIC_COLUMNS = {
     "attendance_hours": "出勤工时",
@@ -202,16 +201,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         if source_reads is not None
         else ProjectOutputConfiguration.objects.filter(project=project).first()
     )
-    payments = (
-        source_reads.payments
-        if source_reads is not None
-        else OperatingPayments([project.pk], [(start, cutoff)])
-    )
-    settlement_costs = payments.costs_for(project.pk, start, cutoff)
     issues = []
     quote, price_issues = _quote(project, source_reads)
     piecework = quote is not None and quote.pricing_method == PricingMethod.PIECEWORK
-    if (not config and not settlement_costs) or (config and config.source_status != "CONFIGURED"):
+    if not config or config.source_status != "CONFIGURED":
         issues.append("missing:configured_output_source")
     facts = (
         source_reads.facts_for(project.pk, start, cutoff)
@@ -461,19 +454,8 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "formula_version": BASELINE,
         "trial_only": trial_only,
         "cost_only": cost_only,
-        "project_payment_costs": _hash(
-            (
-                [
-                    (day, _exact(cost.value), cost.issues)
-                    for day, cost in sorted(settlement_costs.items())
-                ],
-                [
-                    row
-                    for row in payments.lineage[project.pk]
-                    if row[0] is None or start <= row[0] <= cutoff
-                ],
-            )
-        ),
+        # Preserve the V10 fingerprint for weeks that had no payment inputs.
+        "project_payment_costs": EMPTY_PROJECT_PAYMENT_DIGEST,
         "report": [report.pk, report.version, report.desired_version],
         "project": [project.pk, project.version],
         "source": [config.pk, config.version, config.logical_source_id] if config else None,
@@ -517,7 +499,6 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         snapshot["person_type_classifications"] = classifications
     return {
         "inputs": inputs,
-        "settlement_costs": settlement_costs,
         "trial_only": trial_only,
         "cost_only": cost_only,
         "facts": facts,
@@ -570,7 +551,6 @@ def calculate_report(
         monthly_days=monthly.required_days if monthly else None,
         trial_only=trial_only,
         cost_only=cost_only,
-        settlement_costs=source.get("settlement_costs", {}),
     )
     metrics = dict(result.metrics)
     mapping_issues = tuple(
@@ -648,8 +628,6 @@ def calculate_report(
     costs_by_day = {}
     for item in source["inputs"]:
         costs_by_day.setdefault(item.day, []).append(result.source_costs[item.source_id])
-    for day, payment in source.get("settlement_costs", {}).items():
-        costs_by_day.setdefault(day, []).append(payment)
     daily = []
     shares = {row.day: row for row in allocation.days}
     charge_shares = {row.day: row for row in charges.days}

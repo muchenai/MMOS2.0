@@ -130,40 +130,119 @@ it("does not make an unchanged mapping dirty by confirming it", async () => {
   expect(await draft.current!.getDraft()).toBeNull();
 });
 
-it("pins the default chosen for preview when options later reorder", async () => {
-  const options = [
-    { label: "标注", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s1" },
-    { label: "质检", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s2" },
-  ];
-  sourceOptions.mockResolvedValue({ options });
+const workbook = "https://company.feishu.cn/sheets/book";
+const sheetOptions = [
+  { label: "标注", canonical_url: workbook + "?sheet=s1", resource_kind: "SHEETS", document_id: "book", table_id: "s1", view_id: "" },
+  { label: "质检", canonical_url: workbook + "?sheet=s2", resource_kind: "SHEETS", document_id: "book", table_id: "s2", view_id: "" },
+];
+
+it.each(["读取子表或视图", "预览字段", "保存产出配置"])("requires a choice when %s discovers multiple sheets", async action => {
+  sourceOptions.mockResolvedValue({ options: sheetOptions });
   preview.mockResolvedValue({ actual_columns: [], canonical_columns: [], suggested_mapping: {} });
   save.mockResolvedValue({});
   render(<AppProviders><OutputSourceForm config={config} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/sheets/book" } });
-  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
-  await waitFor(() => expect(preview).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: options[0].canonical_url })));
-  await screen.findByText("已匹配 0");
-  sourceOptions.mockResolvedValue({ options: [...options].reverse() });
-  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: options[0].canonical_url })));
-  expect(sourceOptions).toHaveBeenCalledTimes(1);
-});
+  const input = screen.getByLabelText("飞书产出表格链接");
+  const saveButton = screen.getByRole("button", { name: "保存产出配置" });
+  const previewButton = screen.getByRole("button", { name: "预览字段" });
+  const readButton = screen.getByRole("button", { name: "读取子表或视图" });
+  fireEvent.change(input, { target: { value: workbook } });
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  const select = await screen.findByRole("combobox", { name: "选择子表或视图" });
+  expect(screen.getByText("请选择子表或视图")).toBeVisible();
+  expect(screen.queryByText("标注")).not.toBeInTheDocument();
+  await waitFor(() => expect(saveButton).not.toHaveClass("ant-btn-loading"));
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(saveButton).not.toHaveClass("ant-btn-loading"));
+  expect(preview).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 
-it("defaults the workbook selection and allows switching before save", async () => {
-  sourceOptions.mockResolvedValue({ options: [
-    { label: "标注", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s1", resource_kind: "SHEETS", document_id: "book", table_id: "s1", view_id: "" },
-    { label: "质检", canonical_url: "https://company.feishu.cn/sheets/book?sheet=s2", resource_kind: "SHEETS", document_id: "book", table_id: "s2", view_id: "" },
-  ] });
-  save.mockResolvedValue({});
-  render(<AppProviders><OutputSourceForm config={config} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/sheets/book" } });
-  fireEvent.click(screen.getByRole("button", { name: "读取子表或视图" }));
-  const select = await screen.findByLabelText("选择子表或视图");
-  expect(await screen.findByText("标注")).toBeInTheDocument();
   fireEvent.mouseDown(select);
   fireEvent.click(await screen.findByText("质检", { selector: ".ant-select-item-option-content" }));
-  fireEvent.click(screen.getByRole("button", { name: /保存产出配置/ }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: "https://company.feishu.cn/sheets/book?sheet=s2" })));
+  fireEvent.click(previewButton);
+  await screen.findByText("已匹配 0");
+  expect(preview).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: workbook + "?sheet=s2" }));
+  sourceOptions.mockResolvedValue({ options: [...sheetOptions].reverse() });
+  await waitFor(() => expect(readButton).not.toHaveClass("ant-btn-loading"));
+  fireEvent.click(readButton);
+  await waitFor(() => expect(sourceOptions).toHaveBeenCalledTimes(2));
+  fireEvent.click(saveButton);
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: workbook + "?sheet=s2" }));
+
+  await waitFor(() => expect(saveButton).not.toHaveClass("ant-btn-loading"));
+  fireEvent.change(input, { target: { value: "https://company.feishu.cn/sheets/another" } });
+  expect(screen.queryByLabelText("选择子表或视图")).not.toBeInTheDocument();
+  expect(screen.queryByText("已匹配 0")).not.toBeInTheDocument();
+  fireEvent.click(saveButton);
+  expect(await screen.findByText("请选择子表或视图")).toBeVisible();
+  expect(save).toHaveBeenCalledTimes(1);
+});
+
+it("prevents a startup draft from binding an unselected sheet", async () => {
+  sourceOptions.mockResolvedValue({ options: sheetOptions });
+  const draft = createRef<OutputSourceDraft>();
+  render(<AppProviders><OutputSourceForm config={config} draftRef={draft} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: workbook } });
+  await act(async () => { await expect(draft.current!.getDraft()).rejects.toThrow("请选择子表或视图"); });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择子表或视图" }));
+  fireEvent.click(await screen.findByText("质检", { selector: ".ant-select-item-option-content" }));
+  await expect(draft.current!.getDraft()).resolves.toMatchObject({ table_url: workbook + "?sheet=s2" });
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("asks again when the only available sheet becomes one of several", async () => {
+  sourceOptions.mockResolvedValueOnce({ options: [sheetOptions[0]] }).mockResolvedValue({ options: sheetOptions });
+  render(<AppProviders><OutputSourceForm config={{ ...config, table_url: workbook }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  const read = screen.getByRole("button", { name: "读取子表或视图" });
+  const saveButton = screen.getByRole("button", { name: "保存产出配置" });
+  fireEvent.click(read);
+  await screen.findByText("标注");
+  await waitFor(() => expect(read).not.toHaveClass("ant-btn-loading"));
+  fireEvent.click(read);
+  expect(await screen.findByText("请选择子表或视图")).toBeVisible();
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(saveButton).not.toHaveClass("ant-btn-loading"));
+  expect(save).not.toHaveBeenCalled();
+});
+
+it.each(["读取子表或视图", "保存产出配置"])("requires the owning Base table when %s finds the same view ID twice", async action => {
+  const base = "https://company.feishu.cn/base/book";
+  const options = ["t1", "t2"].map(table => ({
+    label: table, canonical_url: base + "?table=" + table + "&view=v", resource_kind: "BASE",
+    document_id: "book", table_id: table, view_id: "v",
+  }));
+  sourceOptions.mockResolvedValue({ options });
+  save.mockResolvedValue({});
+  render(<AppProviders><OutputSourceForm config={{ ...config, table_url: base + "?view=v" }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  const saveButton = screen.getByRole("button", { name: "保存产出配置" });
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  expect(await screen.findByText("请选择子表或视图")).toBeVisible();
+  await waitFor(() => expect(saveButton).not.toHaveClass("ant-btn-loading"));
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(saveButton).not.toHaveClass("ant-btn-loading"));
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByLabelText("选择子表或视图"));
+  fireEvent.click(await screen.findByText("t2", { selector: ".ant-select-item-option-content" }));
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledWith(12, expect.objectContaining({ table_url: options[1].canonical_url }));
+});
+
+it.each([
+  ["https://company.feishu.cn/wiki/node?sheet=s2&from=share", sheetOptions[1]],
+  ["https://company.feishu.cn/base/base1?view=v2", {
+    label: "产出 / 质检", canonical_url: "https://company.feishu.cn/base/base1?table=t1&view=v2",
+    resource_kind: "BASE", document_id: "base1", table_id: "t1", view_id: "v2",
+  }],
+] as const)("keeps the explicit link %s and its mapping after reading choices", async (url, option) => {
+  sourceOptions.mockResolvedValue({ options: [option] });
+  const draft = createRef<OutputSourceDraft>();
+  render(<AppProviders><OutputSourceForm config={{ ...config, table_url: url, field_mapping: { 产出量: "实际产量" } }} draftRef={draft} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "读取子表或视图" }));
+  await screen.findByText(option.label);
+  expect(screen.getByText("确认使用以上字段映射")).toBeVisible();
+  expect(await draft.current!.getDraft()).toBeNull();
 });
 
 it("ignores source options from a URL that was edited during the request", async () => {
@@ -178,6 +257,25 @@ it("ignores source options from a URL that was edited during the request", async
   await act(async () => resolve({ options: [{ label: "过期子表", canonical_url: "https://company.feishu.cn/sheets/old?sheet=s1" }] }));
   expect(screen.queryByLabelText("选择子表或视图")).not.toBeInTheDocument();
   expect(input).toHaveValue("https://company.feishu.cn/sheets/new");
+});
+
+it("rejects an old draft response even when the original link was re-entered", async () => {
+  let finish!: (value: unknown) => void;
+  sourceOptions.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const draft = createRef<OutputSourceDraft>();
+  render(<AppProviders><OutputSourceForm config={config} draftRef={draft} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  const input = screen.getByLabelText("飞书产出表格链接");
+  fireEvent.change(input, { target: { value: workbook } });
+  const rejected = expect(draft.current!.getDraft()).rejects.toThrow("来源已变更");
+  await waitFor(() => expect(sourceOptions).toHaveBeenCalledOnce());
+  fireEvent.change(input, { target: { value: workbook + "other" } });
+  fireEvent.change(input, { target: { value: workbook } });
+  await act(async () => {
+    finish({ options: [sheetOptions[0]] });
+    await rejected;
+  });
+  expect(screen.queryByLabelText("选择子表或视图")).not.toBeInTheDocument();
+  expect(screen.queryByText(/来源已变更/)).not.toBeInTheDocument();
 });
 it("blocks duplicate uploads and saving until upload completes", async () => {
   let resolve!: (value: { file_id: number; original_name: string }) => void;
@@ -255,6 +353,10 @@ it("clears on upload revocation and rejects a response after unmount", async () 
 });
 
 it("accepts a Base view without a table parameter and confirms disable with frozen version", async () => {
+  sourceOptions.mockResolvedValue({ options: [{
+    label: "产出 / 质检", canonical_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1",
+    resource_kind: "BASE", document_id: "abc", table_id: "tbl1", view_id: "vew1",
+  }] });
   save.mockResolvedValue({});
   const saved = vi.fn();
   render(

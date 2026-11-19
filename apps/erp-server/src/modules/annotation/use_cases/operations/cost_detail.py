@@ -42,8 +42,6 @@ def project_cost_detail(report, source, calculated, metrics, charges):
             value = summed(
                 calculated.source_costs[row.source_id] for row in inputs if row.source_kind == kind
             )
-            if kind == "external" and day in source.get("settlement_costs", {}):
-                value = summed([value, source["settlement_costs"][day]])
             parts[key] = metric(FormulaResult(None, issues) if issues else value)
         parts["external_trial_cost"] = metric(FormulaResult(None, issues) if issues else summed([]))
         for key in COMPONENTS[3:]:

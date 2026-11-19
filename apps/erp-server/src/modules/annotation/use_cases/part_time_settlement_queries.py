@@ -99,8 +99,9 @@ def part_time_settlements(
     if not (payment_status or attachment_status):
         total = rows.count()
         rows = rows[page]
-    projected = integration.part_time_source_projection(actor, list(rows))
-    attachment_states = _attachment_states([item["id"] for item in projected])
+    records = list(rows)
+    projected = integration.part_time_source_projection(actor, records)
+    attachment_states = _attachment_states(records)
     for item in projected:
         item["attachment_read_status"] = (
             attachment_states.get(item["id"], "PENDING")
@@ -146,7 +147,7 @@ def part_time_settlement_detail(actor, record_id):
         else []
     )
     row["attachment_read_status"] = (
-        _attachment_states([record_id]).get(record_id, "PENDING")
+        _attachment_states([record]).get(record_id, "PENDING")
         if row["field_access"]["attachments"]["read"] == "full"
         else None
     )
@@ -394,11 +395,11 @@ def part_time_settlement_lines(
     return {"items": items, "total": total, "offset": offset, "limit": limit}
 
 
-def _attachment_states(record_ids):
+def _attachment_states(records):
     from modules.integration.models import PartTimeAttachmentArchive
 
     archives = list(
-        PartTimeAttachmentArchive.objects.filter(record_id__in=record_ids).values(
+        PartTimeAttachmentArchive.objects.filter(record_id__in=[row.pk for row in records]).values(
             "id", "record_id", "state"
         )
     )
@@ -413,7 +414,16 @@ def _attachment_states(record_ids):
         grouped.setdefault(archive["record_id"], []).append(
             batches.get(archive["id"], archive["state"])
         )
-    result = {}
+    # A frozen, complete manifest remains usable after a partial reread. Older records
+    # without a completeness flag keep the existing queue/processing states.
+    result = {
+        row.pk: "UNAVAILABLE"
+        for row in records
+        if row.approved_snapshot.get("completeness", {}).get(
+            "attachments", row.source_completeness.get("attachments")
+        )
+        is False
+    }
     for record_id, states in grouped.items():
         if all(state == "PARSED" for state in states):
             result[record_id] = "READ"

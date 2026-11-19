@@ -189,6 +189,35 @@ def test_blank_manual_charges_are_zero_without_hiding_attendance(costs):
     assert result["totals"]["profit"]["value"] == "-82"
 
 
+@pytest.mark.parametrize("old_cost,delta", [("10262", "-10000"), (None, "")])
+def test_preview_payment_cost_corrections_keeps_submissions_and_versions(costs, old_cost, delta):
+    import csv
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    report = costs[4]
+    old = report.result
+    old["total_cost"] = old_cost
+    old["source_snapshot"]["project_payment_costs"] = "a" * 64
+    report.result = old
+    report.save(update_fields=["result"])
+    original = (report.version, report.calculation_version, report.desired_version)
+
+    out = StringIO()
+    call_command("preview_weekly_cost_corrections", stdout=out)
+    rows = list(csv.DictReader(StringIO(out.getvalue())))
+    assert len(rows) == 1
+    assert rows[0]["项目编号"] == report.project.project_code
+    assert rows[0]["周开始"] == str(report.week_start)
+    assert rows[0]["原成本"] == (old_cost or "")
+    assert Decimal(rows[0]["新理论成本"]) == 262
+    assert rows[0]["差额"] == delta
+    report.refresh_from_db()
+    assert report.result == old
+    assert (report.version, report.calculation_version, report.desired_version) == original
+
+
 def test_pending_or_changed_source_does_not_mix_old_totals_with_new_lines(costs):
     report = costs[4]
     report.calculation_status = "PENDING"

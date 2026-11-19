@@ -29,7 +29,6 @@ from ...models import (
     ProjectOutputSyncJob,
     ProjectWorkItem,
 )
-from .approved_settlement import dated_project_payments
 from .week_scope import current_source_detail_filter, project_week_scope, project_week_scopes
 
 logger = logging.getLogger(__name__)
@@ -110,15 +109,8 @@ def _ensure_unsubmitted_week(project_id, week):
             .values("id", "logical_source_id", "source_version")
             .first()
         )
-        source = "OUTPUT_FACT"
         if fact is None:
-            if (
-                not dated_project_payments()
-                .filter(project_id=project_id, cost_date__range=(week, week + timedelta(days=6)))
-                .exists()
-            ):
-                return 0
-            source = "PROJECT_PAYMENT"
+            return 0
         item, created = ProjectWorkItem.objects.get_or_create(
             source_key=f"operating:{project.pk}:{week}",
             defaults={
@@ -128,7 +120,7 @@ def _ensure_unsubmitted_week(project_id, week):
                 "title": "核对项目周经营数据",
                 "evidence": {
                     "week_start": str(week),
-                    "source": source,
+                    "source": "OUTPUT_FACT",
                     "issues": [],
                     "source_fact": fact,
                 },
@@ -138,7 +130,7 @@ def _ensure_unsubmitted_week(project_id, week):
             item.status != "OPEN"
             or item.evidence.get("source_absence_checked")
             or item.evidence.get("reconciliation_only")
-            or item.evidence.get("source") == "OUTPUT_SYNC"
+            or item.evidence.get("source") in {"OUTPUT_SYNC", "PROJECT_PAYMENT"}
         )
         if refreshed:
             item.status = "OPEN"
@@ -146,7 +138,7 @@ def _ensure_unsubmitted_week(project_id, week):
             item.assignee_id = project.pm_id
             item.evidence = {
                 **item.evidence,
-                "source": source,
+                "source": "OUTPUT_FACT",
                 "source_fact": fact,
                 "source_absence_checked": False,
                 "reconciliation_only": False,
@@ -166,26 +158,11 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
         project__pm__isnull=False,
         work_date__lte=timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")),
     )
-    payments = dated_project_payments().filter(
-        project__is_legacy=False,
-        project__pm__isnull=False,
-        cost_date__lte=timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")),
-    )
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
-        payments = payments.filter(project_id=project_id)
-    keys = (
-        _missing_week_keys(rows, "work_date")
-        .union(_missing_week_keys(payments, "cost_date"))
-        .order_by("project_id", "operating_week")
-    )
-    return sum(_ensure_unsubmitted_week(pk, week) for pk, week in keys[:limit])
-
-
-def _missing_week_keys(rows, date_field):
     week = ExpressionWrapper(
-        F(date_field)
-        - Cast(Mod(ExtractIsoWeekDay(date_field) + Value(2), Value(7)), IntegerField()),
+        F("work_date")
+        - Cast(Mod(ExtractIsoWeekDay("work_date") + Value(2), Value(7)), IntegerField()),
         output_field=DateField(),
     )
     rows = (
@@ -201,6 +178,7 @@ def _missing_week_keys(rows, date_field):
         .filter(
             ~Exists(
                 ProjectWorkItem.objects.filter(source_key=OuterRef("operating_key"), status="OPEN")
+                .filter(Q(evidence__source__isnull=True) | ~Q(evidence__source="PROJECT_PAYMENT"))
                 .filter(
                     Q(evidence__source_absence_checked=False)
                     | Q(evidence__source_absence_checked__isnull=True)
@@ -216,10 +194,11 @@ def _missing_week_keys(rows, date_field):
                 )
             ),
         )
-        .order_by()
+        .order_by("project_id", "operating_week")
         .values_list("project_id", "operating_week")
+        .distinct()
     )
-    return rows
+    return sum(_ensure_unsubmitted_week(pk, week) for pk, week in rows[:limit])
 
 
 def recover_operating_weekly_reminders(*, now=None, limit=50, project_id=None):
@@ -360,9 +339,10 @@ def reconcile_operating_source_state(project_id=None, *, limit=50):
             if scope.required:
                 continue
             item = ProjectWorkItem.objects.filter(source_key=f"operating:{pk}:{week}").first()
+            source = item.evidence.get("source") if item else None
             if (
                 item
-                and item.evidence.get("source") != "OUTPUT_SYNC"
+                and source not in {"OUTPUT_SYNC", "PROJECT_PAYMENT"}
                 and (not scope.reconciliation_required or item.status == "OPEN")
             ):
                 continue
@@ -370,7 +350,7 @@ def reconcile_operating_source_state(project_id=None, *, limit=50):
                 evidence = {
                     **(item.evidence if item else {}),
                     "week_start": str(week),
-                    "source": item.evidence.get("source", "OUTPUT_SYNC") if item else "OUTPUT_SYNC",
+                    "source": "OUTPUT_SYNC" if source in {None, "PROJECT_PAYMENT"} else source,
                     "reconciliation_only": True,
                     "source_absence_checked": False,
                 }
@@ -583,7 +563,12 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
             kind__in=["OPERATING_RECONCILE", "OPERATING_STAFFING"],
             status="OPEN",
         )
-        .filter(Q(evidence__source="OUTPUT_FACT") | Q(evidence__weekly_reminder=True))
+        .filter(
+            Q(evidence__source__in=["OUTPUT_FACT", "PROJECT_PAYMENT"])
+            | Q(evidence__weekly_reminder=True)
+        )
+        # A recovered sync diagnostic follows its job, even if the old item was a reminder.
+        .filter(Q(evidence__source__isnull=True) | ~Q(evidence__source="OUTPUT_SYNC"))
         .annotate(source_week=Cast(KeyTextTransform("week_start", "evidence"), DateField()))
         .annotate(
             source_end=Least(
@@ -604,13 +589,6 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
         )
         .filter(
             ~Exists(
-                dated_project_payments().filter(
-                    project_id=OuterRef("project_id"),
-                    cost_date__gte=OuterRef("source_week"),
-                    cost_date__lte=OuterRef("source_end"),
-                )
-            ),
-            ~Exists(
                 ProjectOutputFact.objects.filter(
                     current_source_detail_filter(),
                     project_id=OuterRef("project_id"),
@@ -626,6 +604,7 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
         )
         .filter(
             Q(has_absence_proof=True)
+            | Q(evidence__source="PROJECT_PAYMENT")
             | Q(evidence__source_absence_checked=False)
             | Q(evidence__source_absence_checked__isnull=True)
         )
@@ -666,7 +645,7 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
                 .exists()
             )
             if (
-                proof
+                (proof or item.evidence.get("source") == "PROJECT_PAYMENT")
                 and not scope.reconciliation_required
                 or status_only
                 or item.kind == "OPERATING_STAFFING"

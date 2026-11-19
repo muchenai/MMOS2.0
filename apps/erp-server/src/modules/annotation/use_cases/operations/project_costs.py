@@ -1,7 +1,7 @@
 """Scoped project lifetime cost projection; no writes or external source reads."""
 
 from copy import copy
-from datetime import date, timedelta
+from datetime import timedelta
 from fractions import Fraction
 
 from django.db.models import Max, Min
@@ -21,11 +21,7 @@ from ..output_trial_scope import trial_output_filter
 from .access import authorization, require_project
 from .amount_access import standing_amount_permissions
 from .amount_projection import project_cost_projection
-from .approved_settlement import (
-    approved_settlement_projection,
-    dated_project_payments,
-    pending_payment_days,
-)
+from .approved_settlement import approved_settlement_projection
 from .cost_detail import COMPONENTS
 from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
@@ -41,8 +37,8 @@ def _issue(code, contexts=()):
         "calculation:pending": "最新输入待重算，未显示旧汇总和新明细",
         "calculation:failed": "本次经营计算失败，请查看经营周报",
         "incomplete:internal_cost": "内部出勤成本不完整，请核对工时和岗位成本标准",
-        "incomplete:external_cost": "外部成本不完整，请核对外部类别、费率和试标费用",
-        "incomplete:external_trial_cost": "外部试标费用不完整，不能默认为零",
+        "incomplete:external_cost": "外部理论成本不完整，请核对人员类别和费率",
+        "incomplete:external_trial_cost": "外部试标理论成本不完整",
     }
     message = messages.get(code) or issue_message(code)
     if contexts:
@@ -113,22 +109,9 @@ def _range(project, date_from, date_to):
     reports = OperatingWeeklyReport.objects.filter(
         project=project, week_start__lte=today
     ).aggregate(lo=Min("week_start"), hi=Max("week_start"))
-    payments = (
-        dated_project_payments()
-        .filter(project=project, cost_date__lte=today)
-        .aggregate(lo=Min("cost_date"), hi=Max("cost_date"))
-    )
-    pending = [day for _, day in pending_payment_days([project.pk], date(1970, 1, 1), today)]
     starts = [
         day
-        for day in (
-            project.started_on,
-            facts["lo"],
-            jobs["lo"],
-            reports["lo"],
-            payments["lo"],
-            min(pending, default=None),
-        )
+        for day in (project.started_on, facts["lo"], jobs["lo"], reports["lo"])
         if day and day <= today
     ]
     if not starts:
@@ -139,8 +122,6 @@ def _range(project, date_from, date_to):
             project.ended_on,
             facts["hi"],
             jobs["hi"],
-            payments["hi"],
-            max(pending, default=None),
             reports["hi"] + timedelta(days=6) if reports["hi"] else None,
         )
         if day

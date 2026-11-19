@@ -46,7 +46,7 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
     {required && <><section className="weekly-report-section"><h3>经营数据预览</h3><Descriptions column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: 'automatic', label: '系统产值计费量', children: <WeeklySystemQuantity report={row} /> },
       { key: 'value', label: '产值（元）', children: <WeeklyAmount report={row} metricKey="value" /> },
-      { key: 'cost', label: '成本（元）', children: <WeeklyAmount report={row} metricKey="cost" /> },
+      { key: 'cost', label: '理论成本（元）', children: <WeeklyAmount report={row} metricKey="cost" /> },
       { key: 'profit', label: '利润（元）', children: <WeeklyAmount report={row} metricKey="profit" /> },
       { key: 'margin', label: '利润率', children: <WeeklyAmount report={row} metricKey="margin" /> },
       { key: 'first', label: '首次提交时间', children: '尚未提交' },

@@ -1,3 +1,8 @@
+export const attachmentStates = {
+  PENDING: '未读取', PROCESSING: '读取中', PARTIAL: '部分成功', READ: '读取成功', FAILED: '读取失败',
+  UNAVAILABLE: '附件清单暂不可用',
+};
+
 export function processingStateLabel(status: string | null | undefined) {
   const labels: Record<string, string> = {
     PENDING: '待处理', PROCESSING: '处理中', READ: '读取成功', PARTIAL: '部分成功',

@@ -75,16 +75,35 @@ it('opens a rejected payment on its approval materials without an unpaid balance
     expect(get.mock.calls.some(call => String(call[0]).endsWith('/part-time-settlement-lines'))).toBe(false);
 });
 
+it('shows an unavailable attachment manifest alongside a successful approval read on both tabs', async () => {
+    const fields = fullFinanceAccess('finance_approval');
+    const row = { id: 7, version: 1, approval_type: 'PROJECT_PAYMENT', conclusion: 'APPROVED',
+        read_status: 'READ', attachment_read_status: 'UNAVAILABLE', approved_amount: '80.10', currency: 'CNY',
+        field_access: fields, application: { field_access: fields, payment_details: [] },
+        attachments: [], processing: [], jobs: [], payments: [], payment_history: [], history: [] };
+    get.mockImplementation((path: string) => Promise.resolve({
+        data: path.endsWith('/part-time-settlement-lines') ? {items: [], total: 0} : row, response: new Response(),
+    }));
+    render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
+    expect(await screen.findByText('附件清单暂不可用')).toBeVisible();
+    expect(screen.getByText('80.10 CNY')).toBeVisible();
+    expect(screen.queryByText('暂无附件')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: '审批资料'}));
+    expect(await within(screen.getByRole('region', {name: '来源附件'})).findByText('附件清单暂不可用')).toBeVisible();
+    expect(screen.queryByRole('button', {name: '下载附件'})).not.toBeInTheDocument();
+});
+
 it.each(['APPROVED', null])('omits restricted lines, preserves readable amounts and masks unavailable currency (conclusion=%s)', async conclusion => {
     const hidden = {read: 'hidden', exportable: false, editable: false};
     const fields = {...fullFinanceAccess('finance_approval'), attachments: hidden, currency: hidden, paid_amount: hidden,
         ...(!conclusion ? {conclusion: hidden} : {})};
-    get.mockResolvedValue({data: {id: 7, version: 1, conclusion, currency: null, paid_amount: null, unpaid_amount: '728.57',
+    get.mockResolvedValue({data: {id: 7, version: 1, conclusion, currency: null, paid_amount: null, unpaid_amount: '728.57', attachment_read_status: 'UNAVAILABLE',
         approval_type: 'PROJECT_PAYMENT', field_access: fields, application: {field_access: fields, payment_details: []},
         attachments: [], history: [], processing: [], jobs: [], payments: [], payment_history: []}, response: new Response()});
     render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
     expect(await screen.findByRole('tab', {name: '审批资料'})).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', {name: '发佣明细'})).not.toBeInTheDocument();
+    expect(screen.queryByText('附件清单暂不可用')).not.toBeInTheDocument();
     const summary = screen.getByLabelText('付款摘要');
     expect(within(summary).getByText(/728\.57.*币种无权限/)).toBeVisible();
     expect(within(summary).getByText('已付金额').nextElementSibling).toHaveTextContent('无权限');

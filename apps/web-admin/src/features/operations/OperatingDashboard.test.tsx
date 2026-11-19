@@ -60,7 +60,7 @@ afterEach(() => vi.useRealTimers());
 const panel = (title: string) => within(screen.getByText(title).closest('.ant-card') as HTMLElement);
 const calls = (endpoint: string) => get.mock.calls.filter(([path]) => (path as string).endsWith('/' + endpoint));
 const readCalls = () => calls('dashboard/read');
-const trendTitle = '项目产值、成本与利润趋势';
+const trendTitle = '项目产值、理论成本与利润趋势';
 const trendDraws = () => drawChart.mock.calls.filter(([title]) => title === trendTitle);
 
 function openPicker(title: string) {
