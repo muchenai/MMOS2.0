@@ -171,8 +171,8 @@ describe("App", () => {
     });
     renderApp();
 
-    await waitFor(() => expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument());
-    expect(await screen.findByText("暂无需求")).toBeInTheDocument();
+    expect(await screen.findByText("暂无需求", {}, { timeout: 10_000 })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "需求列表" })).toBeVisible();
   });
 
   it.each([
@@ -188,10 +188,10 @@ describe("App", () => {
       response: new Response(null, { status: 200 }),
     }));
     renderApp();
-    expect(await screen.findByRole("heading", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
+    expect(await screen.findByRole(path === "/acceptances" ? "region" : "heading", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith(endpoint,
       expect.objectContaining({ params: { query: expect.objectContaining({ offset: 0, limit: 20 }) } })));
-    expect(within(screen.getByRole("main")).getByRole("table")).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getAllByRole("table").length).toBeGreaterThan(0);
     expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
     expect(screen.queryByText("登记收款")).not.toBeInTheDocument();
     if (path === "/invoices") {

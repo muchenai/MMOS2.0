@@ -9,6 +9,23 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 
 beforeEach(() => { get.mockReset(); localStorage.clear(); });
 
+it("keeps permitted master list actions in the search row", async () => {
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/capabilities") ? { allowed: true } : { count: 0, items: [] },
+    response: new Response(),
+  }));
+  const navigate = vi.fn();
+  render(<ProjectList manageAll navigate={navigate} userId={7} />);
+  await screen.findByText("暂无项目");
+  expect(screen.queryByRole("heading", { name: "项目主库" })).not.toBeInTheDocument();
+  const searchRow = within(screen.getByRole("search"));
+  expect(searchRow.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
+  fireEvent.click(searchRow.getByRole("button", { name: "历史项目导入" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/historical-import");
+  fireEvent.click(searchRow.getByRole("button", { name: "创建项目" }));
+  expect(navigate).toHaveBeenLastCalledWith("/projects/new");
+});
+
 it.each([
   ["WAITING_START", "待启动"],
   ["STAGE_DELIVERED", "阶段验收"],

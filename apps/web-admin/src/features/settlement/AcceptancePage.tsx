@@ -1,7 +1,7 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table, Tabs } from "antd";
-import { CommercialWorkbench, ProjectNameCell, clickableRow, useStickyStack } from "@mmos/ui";
+import { CommercialListPage, ProjectNameCell, clickableRow, useStickyStack } from "@mmos/ui";
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
 import { FileTextOutlined, PlusOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
@@ -82,16 +82,23 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); setSelected(undefined); setCreating(false); state.reload(); }
   if ((state.error && (selected !== undefined || creating)) || (!canView && selected !== undefined)) { setSelected(undefined); setCreating(false); setCreateProject(undefined); }
   if (selected !== undefined) return <AcceptanceDetailPage navigate={navigate} capabilities={capabilities} id={selected} onBack={() => { setSelected(undefined); state.reload(); }} onDenied={state.deny} />;
-  return <CommercialWorkbench title="验收管理" description=""
-    actions={<Space>{canCreate && !state.error && (!canView || state.data) && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}</Space>}
-    stats={[]}
+  return <CommercialListPage label="验收管理"
     tabs={{ activeKey: stage, onChange: key => { setFilters(previous => ({ ...previous, stage: key as typeof stage, status: undefined, page: 1 })); }, items: [{ key: "ALL", label: "全部" }, { key: "REVIEW", label: "待审核" }, { key: "CHANGES", label: "待修改" }, { key: "ACCEPTED", label: "已通过" }] }}
-    toolbar={<><Input.Search placeholder="搜索验收编号、项目、客户、PM" allowClear value={searchInput} onChange={event => setSearchInput(event.target.value)} onSearch={(v) => { setSearchInput(v.trim()); setFilters(previous => ({ ...previous, search: v.trim(), page: 1 })); }} /><Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }} onChange={(value) => { setFilters(previous => ({ ...previous, status: value, stage: "ALL", page: 1 })); }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} /></>}>
+    toolbar={<>
+      <Input.Search aria-label="搜索验收" placeholder="搜索验收编号、项目、客户、PM" allowClear value={searchInput}
+        onChange={event => setSearchInput(event.target.value)}
+        onSearch={value => { setSearchInput(value.trim()); setFilters(previous => ({ ...previous, search: value.trim(), page: 1 })); }} />
+      <Select aria-label="验收状态" placeholder="全部状态" allowClear value={status} style={{ minWidth: 140 }}
+        onChange={value => setFilters(previous => ({ ...previous, status: value, stage: "ALL", page: 1 }))}
+        options={Object.entries(labels).map(([value, label]) => ({ value, label }))} />
+      {canCreate && !state.error && (!canView || state.data) && <Button className="commercial-toolbar-action" type="primary" icon={<PlusOutlined aria-hidden />}
+        onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}
+    </>}>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !canView ? <Alert type="info" title="可发起验收，但无权查看验收列表。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><AcceptanceTable capabilities={capabilities} items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} onSelect={capabilities?.permissions_mode === "GRANULAR" ? undefined : setSelected} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setFilters(previous => ({ ...previous, page: value }))} /></>}
     {!state.error && creating && createProject === undefined && <Modal width={720} title="选择验收项目" open={!canView || !!state.data} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} /></Modal>}
     {!state.error && creating && createProject !== undefined && <CreateForSelectedProject capabilities={capabilities} key={createProject} projectId={createProject} onCancel={() => { setCreating(false); setCreateProject(undefined); }} onChanged={() => { setCreating(false); setCreateProject(undefined); state.reload(); }} onDenied={state.deny} />}
 
-  </CommercialWorkbench>;
+  </CommercialListPage>;
 }
 
 const reviewTabLayer = [":scope > .ant-tabs > .ant-tabs-nav"];

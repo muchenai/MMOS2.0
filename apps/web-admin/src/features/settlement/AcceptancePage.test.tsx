@@ -30,6 +30,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it("opens acceptance creation at the end of the search row", async () => {
+  render(<AppProviders><AcceptancePage canCreate navigate={vi.fn()} /></AppProviders>);
+  const create = await screen.findByRole("button", { name: "发起验收" });
+  expect(screen.queryByRole("heading", { name: "验收管理" })).not.toBeInTheDocument();
+  const searchRow = screen.getByRole("search");
+  expect(within(searchRow).getByRole("searchbox")).toBeVisible();
+  expect(within(searchRow).getByRole("combobox", { name: "验收状态" })).toBeVisible();
+  expect(searchRow.lastElementChild).toBe(create);
+  fireEvent.click(create);
+  const picker = within(await screen.findByRole("dialog"));
+  expect(picker.getByText("选择验收项目")).toBeInTheDocument();
+  expect(picker.getByRole("combobox", { name: "项目" })).toBeEnabled();
+});
+
 it("copies the full project name directly without triggering either navigation", async () => {
   const navigate = vi.fn(); const select = vi.fn(); const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });

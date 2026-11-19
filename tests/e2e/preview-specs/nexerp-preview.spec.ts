@@ -28,7 +28,7 @@ test("preview navigation and real project controls work with fixed synthetic res
   await page.goto("/projects");
   const notice = page.getByRole("complementary", { name: "视觉样板预览说明" });
   await expect(notice).toContainText("视觉样板 · 合成数据 · 写入禁用");
-  await expect(page.getByRole("heading", { name: "项目主库", exact: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
   const projectLink = notice.getByRole("link", { name: "项目主库", exact: true });
   await projectLink.focus();
   await expect(projectLink).toBeFocused();

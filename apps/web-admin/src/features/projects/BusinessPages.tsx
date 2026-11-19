@@ -141,7 +141,6 @@ function BusinessRoute({
         canCreate={can("annotation.create_requirement")}
         canClaim={can("annotation.claim_requirement")}
         canPmoInitiate={capabilities.can_pmo_ordinary_initiate}
-        title="需求列表"
         fixedStatus={section.status}
         canViewApplications={can("annotation.view_application")}
       />

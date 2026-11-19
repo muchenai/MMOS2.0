@@ -2,7 +2,7 @@ import { RequirementCustomerFilter } from "./RequirementCustomerFilter";
 import { readRequirementFilters, requirementListUrl, requirementDetailUrl } from "./requirementFilters";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Input, Select, Table } from "antd";
-import { CommercialWorkbench, ProjectNameCell } from "@mmos/ui";
+import { CommercialListPage, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { api, type RequirementQuery, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
@@ -17,7 +17,6 @@ import { PmoApplicationPicker } from "./PmoApplicationPicker";
 export function RequirementsList({
   navigate,
   readOnly = false,
-  title = "需求列表",
   canCreate = !readOnly,
   canClaim = readOnly,
   fixedStatus,
@@ -26,7 +25,6 @@ export function RequirementsList({
 }: {
   navigate: (path: string) => void;
   readOnly?: boolean;
-  title?: string;
   canCreate?: boolean;
   canClaim?: boolean;
   fixedStatus?: RequirementQuery["status"];
@@ -61,18 +59,7 @@ export function RequirementsList({
   );
   const state = useResource(loader);
   return (
-    <CommercialWorkbench
-      pinStatusTabs
-      title={title}
-      description="查看可申请需求、承接申请进度与下架记录。"
-      stats={[]}
-      actions={
-        canCreate && (
-          <Button type="primary" onClick={() => navigate("/requirements/new")}>
-            创建需求
-          </Button>
-        )
-      }
+    <CommercialListPage label="需求列表" pinStatusTabs
       toolbar={<>
         <RequirementCustomerFilter value={customerId} onChange={value => changeFilters({ customerId: value, page: 1 })} />
         {!readOnly && !fixedStatus && <Select
@@ -101,7 +88,9 @@ export function RequirementsList({
             changeFilters({ search: value.trim(), page: 1 });
           }}
         />
-
+        {canCreate && <Button className="commercial-toolbar-action" type="primary" onClick={() => navigate("/requirements/new")}>
+          创建需求
+        </Button>}
       </>}
       tabs={{
         activeKey: requirementSections.find(section => section.status === fixedStatus)?.path ?? "/requirements",
@@ -200,7 +189,7 @@ export function RequirementsList({
         <Alert type="error" title={claimMutation.error.message} />
       )}
       {canPmoInitiate && pmoRequirement && <PmoApplicationPicker requirement={pmoRequirement} navigate={navigate} onClose={() => { setPmoRequirement(undefined); state.reload(); }} />}
-    </CommercialWorkbench>
+    </CommercialListPage>
   );
 }
 import { clickableRow } from "@mmos/ui";

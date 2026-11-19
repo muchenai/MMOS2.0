@@ -1,6 +1,6 @@
 import { financeAllowed } from "../../shared/finance/fieldAccess";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Select, Tabs, Typography } from 'antd';
+import { Alert, Button, DatePicker, Select, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import { PageState, useStickyStack } from '@mmos/ui';
 import { useResource } from '../projects/useResource';
@@ -52,7 +52,6 @@ export default function OperationsWorkbench({ path, navigate }: { path: string; 
   if (preview) return caps.can_view ? <WeeklyReportPreview projectId={Number(preview[1])} weekStart={preview[2]} navigate={go} /> : <PageState state="forbidden" />;
   if (!caps.can_view && !caps.can_view_cash && !caps.can_view_cash_balance && !caps.can_view_bank_accounts) return <PageState state="forbidden" />;
   return <section ref={root} className="operations-workbench">
-    <div className="operating-heading"><Typography.Title level={2}>工作台</Typography.Title></div>
     {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} /> : <Tabs className="operating-primary-tabs" items={[{ key: 'cash', label: '财务概览', children: <CashOverview canViewBankAccounts={caps.can_view_bank_accounts === true} canViewBalance={caps.can_view_cash_balance} canViewJournal={caps.can_view_cash} balanceAccess={caps.finance_fields?.cash_balance} cashAccess={caps.finance_fields?.cash} overviewAccess={caps.finance_fields?.cash_overview} canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={go} /> }]} />}
   </section>;
 }

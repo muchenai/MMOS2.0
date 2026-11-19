@@ -28,5 +28,5 @@ it("opens the requirement list without loading project detail code", async () =>
   // Keep the cold dynamic import in this isolation test; allow it to finish
   // before asserting the server's empty result (RTL defaults to just 1 second).
   expect(await screen.findByText("暂无需求", {}, { timeout: 10_000 })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "需求列表" })).not.toBeInTheDocument();
 });

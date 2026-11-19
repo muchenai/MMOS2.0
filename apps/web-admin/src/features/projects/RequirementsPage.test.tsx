@@ -89,7 +89,7 @@ it.each([
   render(<BusinessPages path={`/requirements/${path}`} navigate={vi.fn()} userId={1}
     capabilities={{ ...legacyCapabilities, manage_all_projects: true, can_view_projects: true }} />);
   expect(await screen.findByRole("tab", { name: title, selected: true })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "需求列表" })).not.toBeInTheDocument();
   await waitFor(() => expect(get).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/requirements",
     expect.objectContaining({ params: { query: { search: "", offset: 0, limit: 20, status } } }),
@@ -149,6 +149,8 @@ it.each(["CLAIMED", "DRAFT", "OFFLINE"])("never offers unpublish for %s", async 
 
 it("filters offline requirements", async () => {
   render(<RequirementsList navigate={vi.fn()} />);
+  expect(screen.queryByRole("heading", { name: "需求列表" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "创建需求" }).closest(".commercial-toolbar")).not.toBeNull();
   await screen.findByText("待补充需求");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "需求状态" }));
   fireEvent.click(screen.getByText("已下架", { selector: ".ant-select-item-option-content" }));
@@ -206,7 +208,8 @@ it.each(["AVAILABLE", "CLAIMED"])("does not offer claim details for %s without a
 it("keeps the requirement table layout visible while waiting for the list", () => {
   get.mockReturnValue(new Promise(() => {}));
   render(<RequirementsList navigate={vi.fn()} />);
-  expect(screen.getByRole("heading", { name: "需求列表" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "需求列表" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "创建需求" }).closest(".commercial-toolbar")).not.toBeNull();
   expect(screen.getByRole("columnheader", { name: "需求 ID" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "需求截止时间" })).toBeInTheDocument();
   expect(screen.getByRole("status", { name: "正在加载需求列表" })).toHaveAttribute("aria-busy", "true");
