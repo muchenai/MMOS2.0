@@ -510,6 +510,7 @@ def todo_count(actor):
     from modules.annotation.services import (
         operating_issue_count,
         pending_startup_count,
+        personnel_schedule_todo_counts,
         signing_todo_count,
     )
 
@@ -519,6 +520,7 @@ def todo_count(actor):
             _todo_query(actor, "PENDING", authorization).count()
             + operating_issue_count(actor, authorization=authorization)
             + pending_startup_count(actor, authorization=authorization)
+            + sum(personnel_schedule_todo_counts(actor).values())
             + signing_todo_count(actor, authorization=authorization)
         )
     }

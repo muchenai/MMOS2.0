@@ -22,9 +22,9 @@ def role_snapshots(values, *, existing=None, lock=True):
     ids = {values[f"{role}_id"] for role in ROLE_FIELDS if values.get(f"{role}_id") is not None}
     people = {
         person.pk: person
-        for person in (eligible_people().select_for_update() if lock else eligible_people()).filter(
-            pk__in=ids
-        )
+        for person in (
+            eligible_people().select_for_update(no_key=True) if lock else eligible_people()
+        ).filter(pk__in=ids)
     }
     if ids - people.keys():
         raise HttpError(422, "角色负责人必须是人员主库中有工号的在职内部人员，请重新选择")

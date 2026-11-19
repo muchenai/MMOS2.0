@@ -43,6 +43,7 @@ from .project_status import ProjectStatus
 from .quotation_amendment_api import router as quotation_amendment_router
 from .quotation_api import router as quotation_router
 from .reminder_api import router as reminder_router
+from .scheduling_api import router as scheduling_router
 from .schemas import (
     ApplicationAction,
     ApplicationCandidatePage,
@@ -100,6 +101,7 @@ router = Router(tags=["annotation-projects"])
 router.add_router("", customer_contacts_router)
 router.add_router("", cash_router)
 router.add_router("", bank_router)
+router.add_router("scheduling/", scheduling_router)
 router.add_router("", bank_import_router)
 router.add_router("", contract_router)
 router.add_router("/operations", operations_router)

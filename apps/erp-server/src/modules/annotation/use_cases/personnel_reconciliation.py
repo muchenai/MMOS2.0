@@ -1,0 +1,665 @@
+"""Reconcile immutable output snapshots with business-date scheduling evidence."""
+
+from datetime import date
+from decimal import Decimal
+from hashlib import sha256
+from itertools import groupby
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.db.models import F, Q
+from django.utils import timezone
+
+from modules.hr.models import Person
+from modules.iam.services import active_person_id, require_business_permission
+
+from ..models import (
+    PersonnelArrangement,
+    PersonnelOutputCase,
+    PersonnelOutputObservation,
+    PersonnelScheduleEvidence,
+    Project,
+    ProjectOutputConfiguration,
+    ProjectOutputFact,
+    SchedulingProjectManagerPeriod,
+)
+from .output_person_types import classify_output_person
+from .personnel_loans import _historical_evidence, _historical_project_pm
+from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
+from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
+from .personnel_scheduling_state import (
+    covering_day,
+    management_on,
+    require_work_project,
+    schedule_date,
+    schedule_today,
+)
+from .personnel_transfers import _verified_work
+
+CROSS_PROJECT_HOURS = "CROSS_PROJECT_HOURS"
+
+
+def project_manager_on(actor, *, project_id, day):
+    personnel_schedule_project(actor, project_id, None, "read")
+    day = schedule_date(day)
+    try:
+        period = _historical_project_pm(project_id, day, day)
+    except SchedulingVerificationRequired as exc:
+        return {"manager_id": None, "reason": exc.code}
+    return {
+        "manager_id": period.manager_id,
+        "evidence_id": period.evidence_id,
+        "period_id": period.pk,
+    }
+
+
+def record_project_pm_change(project, before, actor):
+    day = schedule_today()
+    periods = SchedulingProjectManagerPeriod.objects.filter(
+        project=project, superseded_at__isnull=True
+    )
+    proof = PersonnelScheduleEvidence.objects.create(
+        source_system="project_pm_change",
+        source_key=str(project.pk),
+        source_version=str(project.version),
+        verified=True,
+        snapshot={
+            "previous_pm_id": before["pm_id"],
+            "manager_id": project.pm_id,
+            "starts_on": day.isoformat(),
+            "actor_id": actor.pk,
+            "recorded_at": timezone.now().isoformat(),
+        },
+    )
+    for period in covering_day(periods, day):
+        if period.starts_on == day or period.manager_id != before["pm_id"]:
+            period.superseded_at = timezone.now()
+        else:
+            period.ends_on = day - date.resolution
+        period.version += 1
+        period.save()
+    following = periods.filter(starts_on__gt=day).order_by("starts_on").first()
+    periods.create(
+        project=project,
+        manager_id=project.pm_id,
+        starts_on=day,
+        ends_on=following.starts_on - date.resolution if following else None,
+        evidence=proof,
+        confirmed_by=actor,
+        version=1,
+    )
+    queue_project_recheck(project.pk, day)
+
+
+def queue_project_recheck(project_id, day, end=None):
+    affected = PersonnelOutputObservation.objects.filter(
+        project_id=project_id, current=True, work_date__gte=day
+    )
+    if end:
+        affected = affected.filter(work_date__lte=end)
+    affected.update(processed=False, processing_version=F("processing_version") + 1)
+    schedule_observations(affected)
+
+
+def _source_reason(fact):
+    if fact.record_kind != "DETAIL":
+        return "SUMMARY"
+    if (
+        not fact.person_id
+        or not fact.employee_no
+        or fact.external_subject_id
+        or fact.external_identity_id
+        or fact.person.employee_no != fact.employee_no
+        or fact.person.person_type != "INTERNAL"
+        or (fact.person_type_snapshot and "source_kind" not in fact.person_type_snapshot)
+        or classify_output_person(fact, fact.person.person_type).kind != "internal"
+    ):
+        return "IDENTITY_UNVERIFIED"
+    config = ProjectOutputConfiguration.objects.filter(project_id=fact.project_id).first()
+    if (
+        not config
+        or config.logical_source_id != fact.logical_source_id
+        or config.source_status != "CONFIGURED"
+    ):
+        return "SOURCE_INACTIVE"
+    if (
+        fact.last_job.status not in {"SUCCEEDED", "PARTIAL"}
+        or fact.last_job.project_id != fact.project_id
+        or fact.last_job.logical_source_id != fact.logical_source_id
+        or not fact.source_record_key
+    ):
+        return "SOURCE_UNVERIFIED"
+    if fact.confirmation_status != "已确认":
+        return "UNCONFIRMED"
+    if fact.attendance_hours is None:
+        return "MISSING_HOURS"
+    if fact.attendance_hours == 0:
+        return "ZERO_HOURS"
+    if fact.attendance_hours < 0:
+        return "NEGATIVE_HOURS"
+    return ""
+
+
+def capture_output(fact, *, withdrawal=None, job_id=None):
+    """Caller holds Project lock. Publication never acquires a scheduling/person lock."""
+    key = sha256(
+        f"{fact.project_id}:{len(fact.logical_source_id)}:{fact.logical_source_id}:{fact.source_record_key}".encode()
+    ).hexdigest()
+    previous = (
+        PersonnelOutputObservation.objects.select_related("evidence")
+        .filter(source_key=key, current=True)
+        .first()
+    )
+    reason = withdrawal or _source_reason(fact)
+    snapshot = {
+        "project_id": fact.project_id,
+        "person_id": fact.person_id,
+        "person_key": fact.person_key,
+        "matched_employee_no": fact.employee_no,
+        "publication_job_id": fact.last_job_id,
+        "fact_id": fact.pk,
+        "logical_source_id": fact.logical_source_id,
+        "source_record_key": fact.source_record_key,
+        "source_config_version": fact.source_version,
+        "revision_id": fact.revisions.order_by("-pk").values_list("pk", flat=True).first(),
+        "work_date": fact.work_date.isoformat(),
+        "attendance_hours": format(fact.attendance_hours, ".6f")
+        if fact.attendance_hours is not None
+        else None,
+        "confirmation_status": fact.confirmation_status,
+        "reason": reason,
+        "withdrawal_job_id": job_id,
+        "record_kind": fact.record_kind,
+    }
+    volatile = {"source_config_version", "revision_id", "publication_job_id"}
+    if previous and all(
+        previous.evidence.snapshot.get(k) == v for k, v in snapshot.items() if k not in volatile
+    ):
+        return previous
+    if previous:
+        previous.current = False
+        previous.save(update_fields=["current"])
+        previous.evidence.verified = False
+        previous.evidence.save(update_fields=["verified"])
+    evidence = PersonnelScheduleEvidence.objects.create(
+        source_system="project_output",
+        source_key=key,
+        source_version=str(previous.pk + 1 if previous else 1),
+        snapshot=snapshot,
+        verified=not reason,
+    )
+    return PersonnelOutputObservation.objects.create(
+        evidence=evidence,
+        source_key=key,
+        project_id=fact.project_id,
+        person_id=fact.person_id,
+        work_date=fact.work_date,
+        reason=reason,
+        previous_person_id=previous.person_id if previous else None,
+    )
+
+
+def capture_withdrawals(facts, job, reason):
+    observations = []
+    for fact in facts:
+        capture_output(fact)
+        observations.append(capture_output(fact, withdrawal=reason, job_id=job.pk))
+    schedule_observations(observations)
+
+
+def schedule_observations(observations):
+    from ..tasks import run_personnel_job_task
+
+    keys = {(row.pk, row.processing_version) for row in observations if not row.processed}
+    for pk, version in sorted(keys):
+        transaction.on_commit(
+            lambda pk=pk, version=version: run_personnel_job_task.delay("observation", pk, version),
+            robust=True,
+        )
+
+
+def capture_project_output(project_id, *, job_id=None):
+    facts = ProjectOutputFact.objects.filter(project_id=project_id).select_related(
+        "person", "last_job"
+    )
+    if job_id:
+        facts = facts.filter(last_job_id=job_id)
+    schedule_observations(capture_output(fact) for fact in facts.iterator())
+
+
+def reconcile_personnel_output_fact(fact_id):
+    with transaction.atomic():
+        project_id = ProjectOutputFact.objects.values_list("project_id", flat=True).get(pk=fact_id)
+        Project.objects.select_for_update(no_key=True).get(pk=project_id)
+        fact = ProjectOutputFact.objects.select_related("person", "last_job").get(pk=fact_id)
+        row = capture_output(fact)
+    process_personnel_observations([row.pk])
+    return row.evidence_id
+
+
+def process_personnel_observations(ids, *, version=None):
+    from .personnel_rest_corrections import correct_personnel_rests
+
+    groups = {}
+    rows = PersonnelOutputObservation.objects.filter(pk__in=ids)
+    if version is not None:
+        rows = rows.filter(processing_version=version, processed=False)
+    unidentified = set(
+        PersonnelOutputObservation.objects.filter(
+            person_id__isnull=True, source_key__in=rows.values("source_key")
+        ).values_list("source_key", flat=True)
+    )
+    for row in rows.order_by("pk"):
+        people = tuple(
+            sorted(
+                {value for value in (row.person_id, row.previous_person_id) if value is not None}
+            )
+        )
+        # A former unknown identity has no Person lock. Serialize its case by stable source.
+        orphan = row.source_key if row.source_key in unidentified else ""
+        groups.setdefault((people, orphan, row.processing_version), []).append(row.pk)
+    for (people, orphan, generation), pks in groups.items():
+        with transaction.atomic():
+            for person in (
+                Person.objects.select_for_update(no_key=True).filter(pk__in=people).order_by("pk")
+            ):
+                correct_personnel_rests(person)
+                refresh_output_cases(person.pk)
+            if orphan:
+                PersonnelOutputObservation.objects.select_for_update(no_key=True).filter(
+                    source_key=orphan
+                ).order_by("pk").first()
+                refresh_output_cases(None, source_key=orphan)
+            PersonnelOutputObservation.objects.filter(
+                pk__in=pks, processing_version=generation
+            ).update(processed=True)
+
+
+def _coverage(row, proof):
+    if row.reason:
+        return row.reason, None, None
+    if row.work_date > schedule_today():
+        return "FUTURE_ATTENDANCE", None, None
+    try:
+        project_pm = _historical_project_pm(row.project_id, row.work_date, row.work_date)
+    except SchedulingVerificationRequired as exc:
+        return exc.code, None, None
+    pm = project_pm.manager_id
+    proof.update(
+        project_manager_period_id=project_pm.pk, project_manager_evidence_id=project_pm.evidence_id
+    )
+    try:
+        period = management_on(row.person_id, row.work_date)
+    except SchedulingVerificationRequired as exc:
+        return exc.code, None, pm
+    proof.update(
+        management_period_id=period.pk,
+        management_evidence_id=period.evidence_id,
+        classification=period.classification,
+    )
+    if period.classification == "UNKNOWN":
+        return "CLASSIFICATION_UNVERIFIED", period.manager_id, pm
+    arrangements = covering_day(
+        PersonnelArrangement.objects.filter(
+            person_id=row.person_id, project_id=row.project_id, manager_id=pm
+        ),
+        row.work_date,
+    )
+    covered = (
+        arrangements.filter(
+            kind="SECONDMENT",
+            status__in=["ACTIVE", "RETURNED", "ENDED"],
+        )
+        .filter(
+            Q(source__handling_pm_id=period.manager_id)
+            | Q(source__handling_pm_id__isnull=True, source__original_pm_id=period.manager_id)
+        )
+        .first()
+    )
+    if not covered and period.manager_id == pm:
+        covered = next(
+            (
+                work
+                for work in arrangements.filter(kind="WORK", status__in=["ACTIVE", "ENDED"])
+                if _verified_work(work)
+            ),
+            None,
+        )
+    if covered:
+        proof.update(arrangement_id=covered.pk, arrangement_version=covered.version)
+        return "", period.manager_id, pm
+    return "UNCOVERED", period.manager_id, pm
+
+
+def output_coverage(row):
+    return _coverage(row, {})
+
+
+def _assess(row):
+    snapshot = {
+        "evidence_id": row.evidence_id,
+        "person_id": row.person_id,
+        "project_id": row.project_id,
+        "work_date": row.work_date.isoformat(),
+    }
+    reason, owner, pm = _coverage(row, snapshot)
+    snapshot.update(reason=reason or "COVERED", manager_id=owner, using_pm_id=pm)
+    previous = _last_assessment(row)
+    if not previous or previous.snapshot != snapshot:
+        PersonnelScheduleEvidence.objects.create(
+            source_system="personnel_output_review",
+            source_key=str(row.pk),
+            source_version=str(previous.pk + 1 if previous else 1),
+            snapshot=snapshot,
+            verified=not reason,
+        )
+    return reason, owner, pm
+
+
+def _last_assessment(row):
+    return (
+        PersonnelScheduleEvidence.objects.filter(
+            source_system="personnel_output_review", source_key=str(row.pk)
+        )
+        .order_by("-pk")
+        .first()
+    )
+
+
+def _hours_projects(rows):
+    """Each row is the latest revision of a distinct logical-source record."""
+    projects = {}
+    total = Decimal(0)
+    for row in rows:
+        if row.person_id and not row.reason and row.evidence.verified:
+            projects.setdefault(row.project_id, []).append(row)
+            total += Decimal(row.evidence.snapshot["attendance_hours"])
+    return projects if len(projects) >= 2 and total > 8 else {}
+
+
+def _hours_manager(project_id, day):
+    try:
+        return _historical_project_pm(project_id, day, day).manager_id
+    except SchedulingVerificationRequired:
+        return None
+
+
+def hours_case_has_current_manager(case):
+    return _hours_manager(case.project_id, case.starts_on) == case.using_pm_id
+
+
+def current_hours_case_rows(case):
+    if case.closed_at or not hours_case_has_current_manager(case):
+        return set()
+    rows = PersonnelOutputObservation.objects.filter(
+        person_id=case.person_id, work_date=case.starts_on, current=True
+    ).select_related("evidence")
+    return {row.pk for row in _hours_projects(rows).get(case.project_id, [])}
+
+
+def _refresh_hours_cases(person_id, rows, previous):
+    from .personnel_notices import system_event
+
+    open_cases = {
+        (case.starts_on, case.project_id, case.using_pm_id): case
+        for case in previous
+        if case.reason == CROSS_PROJECT_HOURS
+    }
+    active = set()
+    for day, observations in groupby(rows, key=lambda row: row.work_date):
+        for project_id, own_rows in _hours_projects(observations).items():
+            pm = _hours_manager(project_id, day)
+            case = open_cases.get((day, project_id, pm))
+            created = case is None
+            if created:
+                case = PersonnelOutputCase.objects.create(
+                    project_id=project_id,
+                    person_id=person_id,
+                    reason=CROSS_PROJECT_HOURS,
+                    using_pm_id=pm,
+                    starts_on=day,
+                    ends_on=day,
+                )
+            case.observations.add(*own_rows)
+            if created:
+                system_event(
+                    f"case:{case.pk}",
+                    "cross_project_hours",
+                    {
+                        "case_id": case.pk,
+                        "person_id": person_id,
+                        "project_id": project_id,
+                        "manager_id": pm,
+                        "starts_on": day.isoformat(),
+                    },
+                    pm,
+                )
+            active.add(case.pk)
+    return active
+
+
+def refresh_output_cases(person_id, *, source_key=None):
+    """Serialize under the Person lock. Unidentified rows belong only to their own source."""
+    rows = PersonnelOutputObservation.objects.filter(
+        person_id=person_id, current=True
+    ).select_related("evidence")
+    cases = PersonnelOutputCase.objects.filter(person_id=person_id, closed_at__isnull=True)
+    if person_id is None:
+        rows = rows.filter(source_key=source_key)
+        cases = cases.filter(observations__source_key=source_key).distinct()
+    previous = list(cases.order_by("pk"))
+    rows = list(rows.order_by("work_date", "pk"))
+    active = _refresh_hours_cases(person_id, rows, previous) if person_id else set()
+    for row in rows:
+        reason, owner, pm = _assess(row)
+        if reason in {"", "SUMMARY", "REPLACED"}:
+            continue
+        matching = [
+            case
+            for case in previous
+            if (case.project_id, case.reason, case.manager_id, case.using_pm_id)
+            == (row.project_id, reason, owner, pm)
+            and case.starts_on - date.resolution <= row.work_date <= case.ends_on + date.resolution
+        ]
+        if matching:
+            case = matching[0]
+            if row.work_date < case.starts_on or row.work_date > case.ends_on:
+                case.starts_on = min(case.starts_on, row.work_date)
+                case.ends_on = max(case.ends_on, row.work_date)
+                case.save(update_fields=["starts_on", "ends_on"])
+            for other in matching[1:]:
+                case.observations.add(*other.observations.all())
+                case.starts_on = min(case.starts_on, other.starts_on)
+                case.ends_on = max(case.ends_on, other.ends_on)
+                case.save(update_fields=["starts_on", "ends_on"])
+                other.closed_at = timezone.now()
+                other.save(update_fields=["closed_at"])
+                previous.remove(other)
+                active.discard(other.pk)
+        else:
+            case = PersonnelOutputCase.objects.create(
+                person_id=person_id,
+                project_id=row.project_id,
+                reason=reason,
+                manager_id=owner,
+                using_pm_id=pm,
+                starts_on=row.work_date,
+                ends_on=row.work_date,
+            )
+            previous.append(case)
+        case.observations.add(row)
+        active.add(case.pk)
+    PersonnelOutputCase.objects.filter(
+        pk__in=[case.pk for case in previous if case.pk not in active]
+    ).update(closed_at=timezone.now())
+
+
+def pending_output_requests(row, owner, pm):
+    # A transfer replaces only its starting management period, even if another
+    # independently verified period later names the same PM.
+    period = management_on(row.person_id, row.work_date)
+    pending = covering_day(
+        PersonnelArrangement.objects.filter(
+            person_id=row.person_id,
+            project_id=row.project_id,
+            manager_id=pm,
+            source__original_pm_id=owner,
+            kind__in=["TRANSFER", "SECONDMENT"],
+            status="PENDING",
+            starts_on__gte=period.starts_on,
+        ),
+        row.work_date,
+    )
+    for request in pending.select_related("project", "person"):
+        saved = request.source.get("historical_evidence")
+        if saved is not None:
+            through = (
+                request.ends_on
+                if request.kind == "SECONDMENT"
+                else date.fromisoformat(request.source["verified_through"])
+            )
+            try:
+                current = _historical_evidence(
+                    {
+                        "person_id": row.person_id,
+                        "project_id": row.project_id,
+                        "evidence_ids": [proof["id"] for proof in saved],
+                    },
+                    (request.starts_on, through),
+                )
+            except PermissionDenied:
+                continue
+            if current != saved:
+                continue
+            if row.work_date > through:
+                if (
+                    request.person.status != "ACTIVE"
+                    or request.person.employment_status != "EMPLOYED"
+                ):
+                    continue
+                try:
+                    require_work_project(request.project, schedule_today())
+                except (SchedulingConflict, SchedulingVerificationRequired):
+                    continue
+        yield request.pk
+
+
+def _case_result(case):
+    details = []
+    pending_ids = set()
+    hours_case = case.reason == CROSS_PROJECT_HOURS
+    hours_rows = current_hours_case_rows(case) if hours_case else set()
+    observations = list(case.observations.select_related("evidence").order_by("work_date", "pk"))
+    # Keep the predecessor within the same authorized project, person and business day.
+    predecessors = {}
+    last = {}
+    for observation in (
+        PersonnelOutputObservation.objects.filter(
+            project_id=case.project_id,
+            person_id=case.person_id,
+            source_key__in={r.source_key for r in observations},
+        )
+        .select_related("evidence")
+        .order_by("pk")
+    ):
+        key = (observation.source_key, observation.work_date)
+        predecessors[observation.pk] = last.get(key)
+        last[key] = observation.evidence
+    for row in observations:
+        previous = predecessors.get(row.pk)
+        if hours_case and row.current:
+            reason = CROSS_PROJECT_HOURS if row.pk in hours_rows else "RESOLVED"
+            owner, pm = None, case.using_pm_id
+        else:
+            reason, owner, pm = output_coverage(row) if row.current else ("SUPERSEDED", None, None)
+        resolved = case.closed_at is not None or (reason, owner, pm) != (
+            case.reason,
+            case.manager_id,
+            case.using_pm_id,
+        )
+        assessment = None if hours_case else _last_assessment(row)
+        pending = (
+            list(pending_output_requests(row, owner, pm)) if not resolved and pm and owner else []
+        )
+        pending_ids.update(pending)
+        details.append(
+            {
+                "assessment_id": assessment.pk if assessment else None,
+                "source_version": row.evidence.source_version,
+                "source_revision_id": row.evidence.snapshot.get("revision_id"),
+                "previous_evidence_id": previous.pk if previous else None,
+                "previous_hours": previous.snapshot.get("attendance_hours") if previous else None,
+                "evidence_id": row.evidence_id,
+                "work_date": row.work_date.isoformat(),
+                "attendance_hours": row.evidence.snapshot["attendance_hours"],
+                "resolved": resolved,
+                "pending": bool(pending),
+                "current_reason": reason or "COVERED",
+            }
+        )
+    open_details = [d for d in details if not d["resolved"]]
+    return {
+        "case_id": case.pk,
+        "person_id": case.person_id,
+        "project_id": case.project_id,
+        "reason": case.reason,
+        "manager_id": case.manager_id,
+        "using_pm_id": case.using_pm_id,
+        "starts_on": case.starts_on.isoformat(),
+        "ends_on": case.ends_on.isoformat(),
+        "status": "CLOSED"
+        if not open_details
+        else "PENDING_CONFIRMATION"
+        if pending_ids
+        else "OPEN",
+        "evidence_id": (open_details or details)[0]["evidence_id"],
+        "details": details,
+        "pending_ids": sorted(pending_ids),
+    }
+
+
+def _visible_output_cases(actor, project_id, **filters):
+    cases = PersonnelOutputCase.objects.filter(project_id=project_id, **filters)
+    try:
+        personnel_schedule_project(actor, project_id, None, "read")
+        return cases
+    except PermissionDenied:
+        fresh = active_schedule_actor(actor)
+        person_id = active_person_id(fresh)
+        if not person_id:
+            raise
+        require_business_permission(
+            fresh, "annotation.read_personnel_schedule", owner_person_id=person_id
+        )
+        historic = []
+        for case in cases.filter(using_pm_id=person_id):
+            days = case.observations.values_list("work_date", flat=True).distinct()
+            try:
+                if all(
+                    _historical_project_pm(project_id, day, day).manager_id == person_id
+                    for day in days
+                ):
+                    historic.append(case.pk)
+            except SchedulingVerificationRequired:
+                continue
+        if not historic:
+            raise
+        return cases.filter(pk__in=historic)
+
+
+def personnel_output_case(actor, *, project_id, case_id):
+    return _case_result(_visible_output_cases(actor, project_id, pk=case_id).get())
+
+
+def can_read_personnel_output_case(actor, case):
+    try:
+        return _visible_output_cases(actor, case.project_id, pk=case.pk).exists()
+    except PermissionDenied:
+        return False
+
+
+def personnel_output_reviews(actor, *, project_id):
+    cases = _visible_output_cases(actor, project_id, closed_at__isnull=True).order_by(
+        "starts_on", "pk"
+    )
+    return [result for case in cases if (result := _case_result(case))["status"] != "CLOSED"]

@@ -1,0 +1,305 @@
+"""Shared date, eligibility, audit, and occupation rules for personnel scheduling."""
+
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import URLValidator
+from django.db import OperationalError, transaction
+from django.db.models import F, Q
+from django.db.models.functions import TruncDate
+from django.utils import timezone
+
+from modules.annotation.models import (
+    AcceptanceBatch,
+    PersonnelArrangement,
+    PersonnelManagementPeriod,
+    PersonnelScheduleEvent,
+    Project,
+    ProjectMember,
+)
+from modules.annotation.models.personnel_scheduling import EFFECTIVE_SECONDMENT_STATUSES
+from modules.annotation.project_status import ProjectStatus
+from modules.audit.services import record_business_operation
+from modules.hr.models import Person
+
+from .personnel_scheduling import (
+    SchedulingConflict,
+    SchedulingProjectBusy,
+    SchedulingVerificationRequired,
+    SchedulingVersionConflict,
+    execute_personnel_batch,
+)
+from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
+
+BUSINESS_ZONE = ZoneInfo("Asia/Shanghai")
+TRANSFER_EVIDENCE_SOURCE = "personnel_transfer"
+OUTPUT_EVIDENCE_SOURCE = "project_output"
+REST_EVIDENCE_SOURCE = "personnel_rest"
+WORK_PROJECT_STATUSES = {
+    ProjectStatus.ESTABLISHED,
+    ProjectStatus.WAITING_START,
+    ProjectStatus.OPERATING,
+    ProjectStatus.STAGE_DELIVERED,
+    ProjectStatus.FINAL_DELIVERED,
+    ProjectStatus.DELIVERY_COMPLETED,
+    ProjectStatus.ACCEPTING,
+    ProjectStatus.SETTLING,
+}
+
+
+def schedule_today():
+    return timezone.localdate(timezone=BUSINESS_ZONE)
+
+
+def day_start(day):
+    return datetime.combine(day, time.min, BUSINESS_ZONE)
+
+
+def schedule_date(value):
+    if type(value) is date:
+        return value
+    if not isinstance(value, str):
+        raise ValueError("missing business date")
+    return date.fromisoformat(value)
+
+
+def covering_day(query, day):
+    return query.filter(starts_on__lte=day).filter(Q(ends_on__isnull=True) | Q(ends_on__gte=day))
+
+
+def effective_management_periods(person_id):
+    return PersonnelManagementPeriod.objects.filter(person_id=person_id, superseded_at__isnull=True)
+
+
+def actual_intern_rests(person_id):
+    return PersonnelArrangement.objects.filter(person_id=person_id, kind="LEAVE").filter(
+        Q(status__in=("ACTIVE", "CLAIMED"), restored_on__isnull=True)
+        | Q(status="RESTORED", restored_on__gt=F("starts_on"))
+    )
+
+
+def management_on(person_id, day):
+    periods = list(
+        covering_day(effective_management_periods(person_id), day).select_related("evidence")[:2]
+    )
+    if len(periods) != 1 or not periods[0].evidence.verified:
+        raise SchedulingVerificationRequired("MANAGEMENT_UNVERIFIED")
+    return periods[0]
+
+
+def require_scheduling_employment(person):
+    if person.person_type != "INTERNAL" or person.status != "ACTIVE" or not person.employee_no:
+        raise SchedulingConflict("PERSON_INELIGIBLE")
+    if person.employment_status is None:
+        raise SchedulingVerificationRequired("EMPLOYMENT_UNVERIFIED")
+    if person.employment_status != Person.EmploymentStatus.EMPLOYED:
+        raise SchedulingConflict("PERSON_INELIGIBLE")
+
+
+def require_scheduling_person(person, classification, *, day=None):
+    require_scheduling_employment(person)
+    period = management_on(person.pk, day or schedule_today())
+    if period.classification == "UNKNOWN":
+        raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
+    if period.classification != classification:
+        raise SchedulingConflict("CLASSIFICATION_INELIGIBLE")
+    return period
+
+
+def effective_secondments(person_id):
+    return PersonnelArrangement.objects.filter(
+        person_id=person_id, kind="SECONDMENT", status__in=EFFECTIVE_SECONDMENT_STATUSES
+    )
+
+
+def active_memberships(person_id):
+    return ProjectMember.objects.filter(
+        person_id=person_id,
+        member_type=ProjectMember.MemberType.INTERNAL,
+        status="ACTIVE",
+        exited_at__isnull=True,
+    )
+
+
+def active_memberships_on(person_id, day):
+    return (
+        active_memberships(person_id)
+        .alias(joined_on=TruncDate("joined_at", tzinfo=BUSINESS_ZONE))
+        .filter(joined_on__lte=day)
+    )
+
+
+def has_work_project(person_id, project_id, day):
+    if active_memberships_on(person_id, day).filter(project_id=project_id).exists():
+        return True
+    return covering_day(
+        PersonnelArrangement.objects.filter(
+            kind="WORK", person_id=person_id, project_id=project_id, status__in=["ACTIVE", "ENDED"]
+        ),
+        day,
+    ).exists()
+
+
+def require_work_project(project, starts_on, *, current_version=0):
+    accepted = AcceptanceBatch.objects.filter(project=project, is_final=True, status="ACCEPTED")
+    now = timezone.now()
+    today = timezone.localdate(now, timezone=BUSINESS_ZONE)
+    unverified = False
+    for flow, effective_at, confirmed_on, evidence_url in accepted.values_list(
+        "workflow_version", "effective_at", "confirmed_on", "evidence_url"
+    ):
+        if flow == 2 and effective_at is not None and effective_at <= now:
+            raise SchedulingConflict("PROJECT_INELIGIBLE", current_version=current_version)
+        if flow == 1 and confirmed_on is not None and confirmed_on <= today:
+            try:
+                URLValidator(schemes=["http", "https"])(evidence_url)
+            except ValidationError:
+                pass
+            else:
+                raise SchedulingConflict("PROJECT_INELIGIBLE", current_version=current_version)
+        unverified = True
+    if unverified:
+        raise SchedulingVerificationRequired(
+            "FINAL_ACCEPTANCE_UNVERIFIED", current_version=current_version
+        )
+    if project.status not in WORK_PROJECT_STATUSES or (
+        project.started_on and project.started_on > starts_on
+    ):
+        raise SchedulingConflict("PROJECT_INELIGIBLE", current_version=current_version)
+
+
+def lock_schedule_projects(*project_ids):
+    # Project role edits can hold a project row while locking the same person.
+    # Never wait for that project while scheduling already holds the person lock.
+    try:
+        with transaction.atomic():
+            list(
+                Project.objects.select_for_update(no_key=True, nowait=True)
+                .filter(pk__in=project_ids)
+                .order_by("pk")
+            )
+    except OperationalError as exc:
+        if getattr(exc.__cause__, "sqlstate", None) != "55P03":
+            raise
+        raise SchedulingProjectBusy from exc
+
+
+def check_version(arrangement, expected):
+    if type(expected) is not int or arrangement.version != expected:
+        raise SchedulingVersionConflict(current_version=arrangement.version)
+
+
+def authorize_project_row(actor, row, action, *, include_new_project=False):
+    project_id = row.get("project_id")
+    represented_pm_id = row.get("represented_pm_id")
+    personnel_schedule_project(actor, project_id, represented_pm_id, action)
+    if include_new_project and row.get("new_project_id", project_id) != project_id:
+        personnel_schedule_project(actor, row.get("new_project_id"), represented_pm_id, action)
+
+
+def require_arrangement_scope(row, kind, **project_scope):
+    arrangement = PersonnelArrangement.objects.filter(
+        pk=row.get("arrangement_id"), person_id=row["person_id"], kind=kind, **project_scope
+    ).first()
+    if arrangement is None:
+        raise PermissionDenied
+    return arrangement
+
+
+def scheduling_operation(actor, request_key, action, rows, authorize, apply, *, authorize_row):
+    actor = active_schedule_actor(actor)
+    by_person = {row["person_id"]: row for row in rows}
+    return execute_personnel_batch(
+        actor,
+        request_key,
+        action,
+        rows,
+        lambda item: apply(item, by_person[item.person_id]),
+        authorize_person=lambda item: authorize(item, by_person[item.person_id]),
+        authorize_row=authorize_row,
+    )
+
+
+def arrangement_for(item, row, kind):
+    arrangement = PersonnelArrangement.objects.select_for_update().get(
+        person_id=item.person_id, pk=row.get("arrangement_id"), kind=kind
+    )
+    return arrangement
+
+
+def arrangement_snapshot(arrangement):
+    return {
+        "arrangement_id": arrangement.pk,
+        "person_id": arrangement.person_id,
+        "kind": arrangement.kind,
+        "status": arrangement.status,
+        "project_id": arrangement.project_id,
+        "manager_id": arrangement.manager_id,
+        "starts_on": arrangement.starts_on.isoformat(),
+        "ends_on": arrangement.ends_on.isoformat() if arrangement.ends_on else None,
+        "version": arrangement.version,
+    }
+
+
+def record_schedule_event(
+    item, *, actor, represented_pm_id, action, after, before=None, reason="", system=False
+):
+    subject_id = after.get("arrangement_id") or after["person_id"]
+    details = {"represented_pm_id": represented_pm_id, **after}
+    record_business_operation(
+        actor=None if system else actor,
+        action=f"personnel_schedule.{action}",
+        object_type="personnel_schedule",
+        object_id=subject_id,
+        before=before,
+        after=details,
+        reason=reason,
+    )
+    event = PersonnelScheduleEvent.objects.create(
+        item=item,
+        actor=actor,
+        represented_pm_id=represented_pm_id,
+        event_key=f"personnel_schedule:{item.pk}:{action}",
+        action=action,
+        payload={**details, "previous_plan": before} if action == "transfer_changed" else details,
+    )
+    from .personnel_notices import prepare_schedule_notices
+    from .personnel_reconciliation import refresh_output_cases
+
+    prepare_schedule_notices(event, system=system)
+
+    if action == "rest_started":
+        from .personnel_rest_corrections import correct_personnel_rests
+
+        # Output may have been processed before this leave could participate in reconciliation.
+        correct_personnel_rests(item.person)
+    refresh_output_cases(item.person_id)
+
+
+def record_arrangement_change(
+    item,
+    arrangement,
+    action,
+    *,
+    actor=None,
+    represented_pm_id=None,
+    before=None,
+    system=False,
+    **extra,
+):
+    actor = actor or item.request.actor
+    represented_pm_id = represented_pm_id or arrangement.manager_id
+    if not represented_pm_id:
+        raise PermissionDenied
+    result = {**arrangement_snapshot(arrangement), **extra}
+    record_schedule_event(
+        item,
+        actor=actor,
+        represented_pm_id=represented_pm_id,
+        action=action,
+        before=before,
+        after=result,
+        system=system,
+    )
+    return result

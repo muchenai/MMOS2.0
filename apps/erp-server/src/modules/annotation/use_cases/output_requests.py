@@ -226,7 +226,7 @@ def review_output_sync(actor, request_id, data, *, task_id=None):
 
 @transaction.atomic
 def cancel_unstarted_output_sync(project_id, *, actor_id=None):
-    Project.objects.select_for_update().get(pk=project_id)
+    Project.objects.select_for_update(no_key=True).get(pk=project_id)
     jobs = ProjectOutputSyncJob.objects.select_for_update().filter(
         project_id=project_id, status__in=("QUEUED", "PENDING_APPROVAL"), started_at__isnull=True
     )

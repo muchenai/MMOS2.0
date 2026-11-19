@@ -82,7 +82,7 @@ def output_allowed(actor, project, *, write=False, authorization=None, person_id
 
 
 def output_project(actor, project_id, *, write=False, lock=False):
-    rows = Project.objects.select_for_update() if lock else Project.objects
+    rows = Project.objects.select_for_update(no_key=True) if lock else Project.objects
     project = get_object_or_404(rows, pk=project_id)
     if not output_allowed(actor, project, write=write):
         raise PermissionDenied
@@ -424,7 +424,13 @@ def save_output_source(actor, project_id, data, *, _project_for_update=None, _be
             row.validation_expires_at = None
             row.save()
             from .. import services
+            from .personnel_reconciliation import capture_project_output
 
+            if (
+                before["status"] != row.source_status
+                or before["logical_source_id"] != row.logical_source_id
+            ):
+                capture_project_output(project_id)
             services.cancel_unstarted_output_sync(project_id, actor_id=actor.pk)
             ProjectOutputConfigurationEvent.objects.create(
                 configuration=row,

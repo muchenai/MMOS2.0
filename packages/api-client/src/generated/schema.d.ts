@@ -5185,6 +5185,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/scheduling/actions/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Schedule Action */
+        post: operations["modules_annotation_scheduling_api_schedule_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/scheduling/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Schedule Rows */
+        get: operations["modules_annotation_scheduling_api_schedule_rows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/scheduling/todo-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Schedule Todo Counts */
+        get: operations["modules_annotation_scheduling_api_schedule_todo_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/scheduling/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Schedule Workspace */
+        get: operations["modules_annotation_scheduling_api_schedule_workspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/settlement/allocation-options": {
         parameters: {
             query?: never;
@@ -27633,6 +27701,282 @@ export interface components {
              * @enum {string}
              */
             state: "ready" | "unknown";
+        };
+        /** ScheduleAuditStep */
+        ScheduleAuditStep: {
+            /** Action */
+            action: string;
+            /** Actor Name */
+            actor_name: string;
+            /** After */
+            after: {
+                [key: string]: string;
+            };
+            /** Before */
+            before: {
+                [key: string]: string;
+            };
+            /** Recorded At */
+            recorded_at: string;
+        };
+        /** ScheduleCommand */
+        ScheduleCommand: {
+            /** Request Key */
+            request_key: string;
+            /** Rows */
+            rows: components["schemas"]["ScheduleCommandRow"][];
+        };
+        /** ScheduleCommandRow */
+        ScheduleCommandRow: {
+            /** Approved */
+            approved?: boolean | null;
+            /** Arrangement Id */
+            arrangement_id?: number | null;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Evidence Ids */
+            evidence_ids?: number[] | null;
+            /** New Project Id */
+            new_project_id?: number | null;
+            /** Original Project Id */
+            original_project_id?: number | null;
+            /** Person Id */
+            person_id: number;
+            /** Project Id */
+            project_id: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Release Id */
+            release_id?: number | null;
+            /** Represented Pm Id */
+            represented_pm_id: number;
+            /** Starts On */
+            starts_on?: string | null;
+            /** Verified Through */
+            verified_through?: string | null;
+            /** Version */
+            version?: number | null;
+        };
+        /** ScheduleCounts */
+        ScheduleCounts: {
+            /** Backfill */
+            backfill: number;
+            /** Confirm */
+            confirm: number;
+            /** Coordination */
+            coordination: number;
+        };
+        /** ScheduleEvidenceDetail */
+        ScheduleEvidenceDetail: {
+            /** Attendance Hours */
+            attendance_hours: string | null;
+            /** Current Reason */
+            current_reason: string;
+            /** Evidence Id */
+            evidence_id: number;
+            /** Pending */
+            pending: boolean;
+            /** Previous Evidence Id */
+            previous_evidence_id: number | null;
+            /** Previous Hours */
+            previous_hours: string | null;
+            /** Resolved */
+            resolved: boolean;
+            /** Source Revision Id */
+            source_revision_id: number | null;
+            /** Source Version */
+            source_version: string;
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /** ScheduleOption */
+        ScheduleOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** ScheduleOutcome */
+        ScheduleOutcome: {
+            /** Error Code */
+            error_code: string;
+            /** Person Id */
+            person_id: number;
+            /** Status */
+            status: string;
+            /** Version */
+            version: number;
+        };
+        /** ScheduleOutputCheck */
+        ScheduleOutputCheck: {
+            /** Projects */
+            projects: components["schemas"]["ScheduleOption"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "NEEDS_VERIFICATION" | "TARGET_ATTENDANCE" | "PROJECT_DIFFERENCE" | "ACTUAL_ATTENDANCE";
+            /**
+             * Work Date
+             * Format: date
+             */
+            work_date: string;
+        };
+        /** ScheduleProject */
+        ScheduleProject: {
+            /** Actions */
+            actions: string[];
+            /** Eligible Target */
+            eligible_target: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Pm Id */
+            pm_id: number | null;
+            /** Pm Name */
+            pm_name: string;
+            /** Project Code */
+            project_code?: string | null;
+        };
+        /** ScheduleRestSummary */
+        ScheduleRestSummary: {
+            /** Original Pm Name */
+            original_pm_name: string | null;
+            /** Planned Resume On */
+            planned_resume_on: string | null;
+            /** Receiver Pm Name */
+            receiver_pm_name: string | null;
+            /** Receiver Project Name */
+            receiver_project_name: string | null;
+            /** Rest Days */
+            rest_days: number | null;
+            /** Restored On */
+            restored_on: string | null;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+        };
+        /** ScheduleRow */
+        ScheduleRow: {
+            /** Action Pm Id */
+            action_pm_id?: number | null;
+            /** Action Project Id */
+            action_project_id?: number | null;
+            /** Actions */
+            actions: string[];
+            /**
+             * Actor Name
+             * @default
+             */
+            actor_name: string;
+            /** Arrangement Id */
+            arrangement_id?: number | null;
+            /**
+             * Authorizer Name
+             * @default
+             */
+            authorizer_name: string;
+            /** Case Id */
+            case_id?: number | null;
+            /**
+             * Classification
+             * @default
+             */
+            classification: string;
+            /** Delivery Attempts */
+            delivery_attempts?: number | null;
+            /** Details */
+            details?: components["schemas"]["ScheduleEvidenceDetail"][];
+            /** Employee No */
+            employee_no: string;
+            /** Ends On */
+            ends_on?: string | null;
+            /**
+             * Historical
+             * @default false
+             */
+            historical: boolean;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Manager Id */
+            manager_id: number | null;
+            /** Manager Name */
+            manager_name: string;
+            /** Name */
+            name: string;
+            /** Origin Choices */
+            origin_choices?: components["schemas"]["ScheduleOption"][];
+            /** Original Pm Name */
+            original_pm_name?: string | null;
+            output_check?: components["schemas"]["ScheduleOutputCheck"] | null;
+            /** Person Id */
+            person_id: number | null;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Recorded At
+             * @default
+             */
+            recorded_at: string;
+            /**
+             * Relation
+             * @default
+             */
+            relation: string;
+            rest_summary?: components["schemas"]["ScheduleRestSummary"] | null;
+            /** Starts On */
+            starts_on?: string | null;
+            /** Status */
+            status: string;
+            /** Timeline */
+            timeline?: components["schemas"]["ScheduleAuditStep"][];
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
+        };
+        /** ScheduleRows */
+        ScheduleRows: {
+            /** Items */
+            items: components["schemas"]["ScheduleRow"][];
+            /** Managers */
+            managers?: components["schemas"]["ScheduleOption"][];
+            /** Total */
+            total: number;
+        };
+        /** ScheduleWorkspace */
+        ScheduleWorkspace: {
+            /** Can Handle Assigned */
+            can_handle_assigned: boolean;
+            /** Confirm */
+            confirm: number;
+            /** Fulltime */
+            fulltime: number;
+            /** Interns */
+            interns: number;
+            /** Projects */
+            projects: components["schemas"]["ScheduleProject"][];
+            /** Reviews */
+            reviews: number;
         };
         /** SecondmentRequestInput */
         SecondmentRequestInput: {
@@ -53575,6 +53919,289 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequirementOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_scheduling_api_schedule_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleCommand"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleOutcome"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_scheduling_api_schedule_rows: {
+        parameters: {
+            query: {
+                view: "roster" | "intern" | "fulltime" | "requests" | "rests" | "cases" | "history";
+                project_id?: number | null;
+                arrangement_id?: number | null;
+                case_id?: number | null;
+                row_key?: string;
+                search?: string;
+                manager_id?: number | null;
+                classification?: string;
+                relation?: string;
+                status?: string;
+                starts_from?: string | null;
+                starts_to?: string | null;
+                availability?: string;
+                offset?: number;
+                limit?: number;
+                select_all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleRows"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_scheduling_api_schedule_todo_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleCounts"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_scheduling_api_schedule_workspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleWorkspace"];
                 };
             };
             /** @description Unauthorized */

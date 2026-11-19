@@ -874,6 +874,21 @@ for _code, _name, _action in (
         _name, "part_time_settlement", _action, ("all",), "integrated"
     )
 
+for _action, _name in (
+    ("read", "查看人员调配"),
+    ("release", "人员预释放"),
+    ("request", "发起人员调配"),
+    ("confirm", "确认人员调配"),
+    ("change", "修改取消人员调配"),
+    ("return", "归还借调人员"),
+    ("leave", "安排人员调休"),
+    ("extract", "提取调休人员"),
+    ("recheck", "补办复核人员调配"),
+):
+    BUSINESS_CATALOG[f"annotation.{_action}_personnel_schedule"] = PermissionDefinition(
+        _name, "personnel_schedule", _action, ("self", "all"), "integrated"
+    )
+
 PERMISSION_CATALOG = {
     "annotation.view_settlement": PermissionDefinition(
         "查看开票回款进度（历史）",

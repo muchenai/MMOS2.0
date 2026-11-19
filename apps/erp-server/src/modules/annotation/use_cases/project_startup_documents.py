@@ -80,7 +80,7 @@ def submit_project_startup_documents(actor, project_id, data):
 
     def project_for_update():
         # Preserve the original write-side lock order: authority, then project.
-        project = project_for_actor(actor, project_id, lock=True)
+        project = project_for_actor(actor, project_id, lock=True, no_key=True)
         authorize(project)
         if existing(project):
             raise _CompletedReplay()

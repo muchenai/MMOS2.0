@@ -588,7 +588,7 @@ def visible_projects(actor, *, authorization=None):
     return rows.filter(pm_id=person_id) if person_id else rows.none()
 
 
-def project_for_actor(actor, project_id, *, lock=False, authorization=None):
+def project_for_actor(actor, project_id, *, lock=False, no_key=False, authorization=None):
     if lock:
         from modules.organization.services import lock_structure_mutation
 
@@ -597,7 +597,7 @@ def project_for_actor(actor, project_id, *, lock=False, authorization=None):
         authorization = None
     rows = visible_projects(actor, authorization=authorization)
     if lock:
-        rows = rows.select_for_update()
+        rows = rows.select_for_update(no_key=no_key)
     return get_object_or_404(rows, pk=project_id)
 
 

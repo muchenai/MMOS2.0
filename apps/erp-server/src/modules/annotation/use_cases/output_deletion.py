@@ -19,7 +19,7 @@ from .output_trial_scope import is_trial_project
 def verify_output_source_deletions(job_id):
     with transaction.atomic():
         initial = ProjectOutputSyncJob.objects.get(pk=job_id)
-        project = Project.objects.select_for_update().get(pk=initial.project_id)
+        project = Project.objects.select_for_update(no_key=True).get(pk=initial.project_id)
         job = (
             ProjectOutputSyncJob.objects.select_for_update(of=("self",))
             .select_related("actor")
@@ -71,6 +71,9 @@ def verify_output_source_deletions(job_id):
                 job__logical_source_id=job.logical_source_id,
                 source_record_key__in=keys,
             ).delete()
+            from .personnel_reconciliation import capture_withdrawals
+
+            capture_withdrawals(facts.select_related("person", "last_job"), job, "WITHDRAWN")
             facts.delete()
             ProjectOutputDeletionLog.objects.create(
                 project_id=job.project_id,

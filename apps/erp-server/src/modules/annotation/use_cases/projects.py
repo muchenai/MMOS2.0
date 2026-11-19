@@ -449,7 +449,7 @@ def project_history(actor, project_id):
 @transaction.atomic
 def update_project(actor, project_id, data):
     lock_structure_mutation()
-    project = project_for_actor(actor, project_id, lock=True)
+    project = project_for_actor(actor, project_id, lock=True, no_key=True)
     if not business_permissions_enabled() and not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
@@ -509,8 +509,8 @@ def reassign_project(actor, project_id, data):
     if not business_permissions_enabled():
         require_pmo(actor)
     data = validated(ReassignInput, data)
-    pm = valid_pm(data["pm_id"])
-    project = project_for_actor(actor, project_id, lock=True)
+    pm = valid_pm(data["pm_id"], no_key=True)
+    project = project_for_actor(actor, project_id, lock=True, no_key=True)
     require_project_operation(actor, project, "reassign_project")
     check_version(project, data["version"])
     if project.pm_id == pm.pk:
@@ -519,6 +519,9 @@ def reassign_project(actor, project_id, data):
     project.pm = pm
     project.version += 1
     project.save()
+    from .personnel_reconciliation import record_project_pm_change
+
+    record_project_pm_change(project, before, actor)
     if project.flow_revision == 7 and project.status == "WAITING_START":
         from .project_work_items import ensure_startup_work_items
 

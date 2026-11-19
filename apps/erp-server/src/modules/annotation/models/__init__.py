@@ -387,3 +387,33 @@ __all__ += [
     "PartTimeSettlementImport",
     "PartTimeSettlementLine",
 ]
+
+from .personnel_scheduling import PersonnelScheduleItem, PersonnelScheduleRequest  # noqa: E402
+
+__all__ += ["PersonnelScheduleItem", "PersonnelScheduleRequest"]
+
+from .personnel_scheduling import PersonnelArrangement  # noqa: E402
+
+__all__ += ["PersonnelArrangement"]
+
+from .personnel_scheduling import (  # noqa: E402
+    PersonnelManagementPeriod,
+    PersonnelOutputCase,
+    PersonnelOutputObservation,
+    PersonnelScheduleEvent,
+    PersonnelScheduleEvidence,
+    PersonnelScheduleExecution,
+    PersonnelScheduleNotice,
+    SchedulingProjectManagerPeriod,
+)
+
+__all__ += [
+    "PersonnelManagementPeriod",
+    "PersonnelScheduleEvidence",
+    "PersonnelScheduleExecution",
+    "PersonnelScheduleNotice",
+    "PersonnelScheduleEvent",
+    "SchedulingProjectManagerPeriod",
+    "PersonnelOutputObservation",
+    "PersonnelOutputCase",
+]

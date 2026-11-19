@@ -132,7 +132,9 @@ def validate_role_ids(ids, *, retained=(), lock=True):
         raise HttpError(422, "角色人员 ID 必须为不重复的正整数列表")
     people = {
         p.pk: p
-        for p in (Person.objects.select_for_update() if lock else Person.objects).filter(pk__in=ids)
+        for p in (Person.objects.select_for_update(no_key=True) if lock else Person.objects).filter(
+            pk__in=ids
+        )
     }
     if set(ids) - people.keys() or any(
         pk not in retained
