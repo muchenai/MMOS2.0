@@ -1,4 +1,5 @@
 import { applicationFixture, legacyCapabilities, projectFixture, trialFixture } from "../../../apps/web-admin/src/test/fixtures";
+import { previewFinanceResponses } from "./preview/finance";
 
 /** Additional exact-path synthetic reads; reusable by the separate preview task. */
 export const nexerpRolloutResponses: Record<string, unknown> = {
@@ -16,7 +17,8 @@ export const nexerpRolloutResponses: Record<string, unknown> = {
   "/api/v1/annotation-projects/trials/summary": { in_progress: 1, retrospective: 0, succeeded: 0, failed: 0 },
   "/api/v1/annotation-projects/options/customers": { count: 1, items: [{ id: 1, label: "SYNTH-C001 · 合成客户" }] },
   "/api/v1/annotation-projects/projects": { count: 1, items: [{ ...projectFixture, project_id: 12, project_name: "合成财务项目" }] },
-  "/api/v1/annotation-projects/settlement/invoices": { count: 1, items: [{ id: 2, project_id: 12, project_name: "合成财务项目", invoice_no: "SYNTH-INV-002", issued_on: "2026-10-20", amount: "12345.67", status: "POSTED", evidence_url: "https://example.com/synthetic-evidence", reason: "", reversal_evidence_url: "", version: 1, can_reverse: false, allocations: [] }] },
+  "/api/v1/annotation-projects/finance/invoice-matters": previewFinanceResponses["/api/v1/annotation-projects/finance/invoice-matters"],
+  "/api/v1/annotation-projects/settlement/invoices": previewFinanceResponses["/api/v1/annotation-projects/settlement/invoices"],
   "/api/v1/approvals/todos/8": {
     id: 8, type: "PROJECT_INITIATION", title: "合成立项审核", application_id: 9,
     customer_name: "合成客户", initiator_id: 2, initiator_name: "合成申请人", initiator_department_name: "合成部门",

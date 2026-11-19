@@ -33,13 +33,19 @@ it.each(['hidden', 'missing'] as const)('opens an unfiltered neutral approval li
   window.history.replaceState(null, '', '/finance/approvals?approval_search=secret&approval_read_status=FAILED');
   get.mockResolvedValue({ data: { count: 1, items: [{ ...record, approval_type: null, reason: '可读事由', field_access: access }], field_access: access, summary: {}, connection: { state: 'UNVERIFIED', reason: '' } }, response: new Response() });
   page('/finance/approvals', caps);
-  expect(await screen.findByRole('heading', { name: '财务审批' })).toBeVisible();
+  const list = await screen.findByRole('region', { name: '财务审批' });
+  expect(list).toHaveAttribute('id', 'page-title');
+  expect(within(list).queryByRole('heading', { name: '财务审批' })).not.toBeInTheDocument();
+  const toolbar = within(within(list).getByRole('search', { name: '财务审批筛选' }));
+  expect(toolbar.getByRole('combobox', { name: '读取状态' })).toBeVisible();
+  expect(toolbar.getByRole('button', { name: /刷\s*新/ })).toBeVisible();
   await screen.findByRole('button', { name: '查看详情' });
   const query = get.mock.calls[0][1].params.query;
   expect(query.approval_type).toBeUndefined();
   expect(query.q).toBe(mode === 'missing' ? undefined : 'secret');
   expect(query.read_status).toBe('FAILED');
-  expect(screen.queryByRole('searchbox', { name: '搜索财务审批' })).toBe(mode === 'missing' ? null : screen.getByRole('searchbox', { name: '搜索财务审批' }));
+  if (mode === 'missing') expect(toolbar.queryByRole('searchbox')).not.toBeInTheDocument();
+  else expect(toolbar.getByRole('searchbox', { name: '搜索财务审批' })).toHaveValue('secret');
   fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
   expect(new URL(navigate.mock.calls[0][0], window.location.origin).pathname).toBe('/finance/approvals/records/7');
   const item = buildNavigation({ capabilities: caps, canReadAudit: false }).find(item => item.key === 'finance-management')?.children?.find(item => item.key === '/finance/approvals');
@@ -51,7 +57,7 @@ it.each(['hidden', 'missing'] as const)('opens an unfiltered neutral approval li
 it('does not fetch a typed category when approval type is hidden', () => {
   page('/finance/approvals/expense-claim', { ...viewer, finance_fields: { finance_approval: {} } });
   expect(get).not.toHaveBeenCalled();
-  expect(screen.queryByRole('heading', { name: '费用报销' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: '费用报销' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看财务审批' }));
   expect(navigate).toHaveBeenCalledWith('/finance/approvals');
 });
@@ -224,8 +230,14 @@ it("uses the category URL and search when loading a paginated list", async () =>
   page("/finance/approvals/expense-claim");
   await screen.findByRole("columnheader", { name: "飞书审批单号" });
   expect(get).toHaveBeenCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: "EXPENSE_CLAIM", offset: 0, limit: 20 }) } }));
-  fireEvent.change(screen.getByRole("searchbox", { name: "搜索财务审批" }), { target: { value: "P-7" } });
-  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索财务审批" }), { key: "Enter", code: "Enter" });
+  const list = screen.getByRole("region", { name: "费用报销" });
+  expect(within(list).queryByRole("heading", { name: "费用报销" })).not.toBeInTheDocument();
+  const toolbar = within(within(list).getByRole("search", { name: "费用报销筛选" }));
+  expect(toolbar.getByRole("combobox", { name: "读取状态" })).toBeVisible();
+  expect(toolbar.getByRole("button", { name: /刷\s*新/ })).toBeVisible();
+  const search = toolbar.getByRole("searchbox", { name: "搜索财务审批" });
+  fireEvent.change(search, { target: { value: "P-7" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter" });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/integrations/finance-approvals", expect.objectContaining({ params: { query: expect.objectContaining({ q: "P-7", offset: 0 }) } })));
 });
 

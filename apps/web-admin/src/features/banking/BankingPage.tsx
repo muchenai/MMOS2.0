@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, Switch, Table, Tabs, Typography } from 'antd';
-import { PageHeader, useStickyStack } from '@mmos/ui';
+import { useStickyStack } from '@mmos/ui';
 import { BalanceAction } from './BankBalanceAction';
 import { CashRecords } from '../operations/CashRecords';
 import { canReadField } from '../../shared/finance/fieldAccess';
@@ -55,10 +55,15 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     return balances.data[key] == null ? '待完善' : formatCashDisplay(balances.data[key]);
   };
 
-  return <section ref={root} className="banking-page" aria-label="银行管理"><PageHeader title="银行管理" actions={<Space>{can('import_bank_statements') && <Button onClick={() => setImporting(true)}>导入流水</Button>}<Button onClick={changed}>刷新</Button></Space>} />
+  return <section ref={root} id="page-title" tabIndex={-1} className="banking-page" aria-label="银行管理">
     <Space className="banking-status" wrap><Typography.Text strong>全部银行余额：{summaryAmount('total_balance')} CNY</Typography.Text>{(['period_income', 'period_expense'] as const).map(key => <Typography.Text key={key}>{key === 'period_income' ? '对外收入' : '对外支出'}：{summaryAmount(key)}</Typography.Text>)}</Space>
     {balances.error && <Alert type="error" title={balances.error instanceof ApiError && balances.error.status === 403 ? "无银行汇总查看权限" : balances.error instanceof ApiError && balances.error.status === 401 ? "登录已失效" : "银行汇总加载失败"} action={<Button onClick={balances.reload}>重试</Button>} />}
-    <Tabs activeKey={tab} onChange={setTab} items={[
+    <Tabs className="finance-tabs-with-actions" activeKey={tab} onChange={setTab}
+      tabBarExtraContent={<Space wrap>
+        {can('import_bank_statements') && <Button onClick={() => setImporting(true)}>导入流水</Button>}
+        <Button onClick={changed}>刷新</Button>
+      </Space>}
+      items={[
       { key: 'banks', label: '银行汇总', children: <>{can('manage_banks') && <Button className="banking-toolbar" type="primary" onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}<Table<Schema['BankSummaryOut']> sticky rowKey="id" dataSource={balances.data?.banks ?? []} loading={balances.loading} scroll={{ x: 1000 }} locale={{ emptyText: '暂无银行' }} columns={[
         { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <Button type="link" disabled={row.bank_id == null} onClick={() => { setBankId(row.bank_id!); setPage(1); setTab('accounts'); }}>{value ?? '无权限'}</Button> },
         { title: '账户数', dataIndex: 'account_count', render: value => value ?? '无权限' },

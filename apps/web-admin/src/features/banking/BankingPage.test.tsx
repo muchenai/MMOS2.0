@@ -12,22 +12,44 @@ const account = { id: 1, bank_id: 1, bank_name: '测试银行', name: '基本户
 const caps = { ...legacyCapabilities, finance_access: true, operations: Object.fromEntries(['view_cash_journal', 'view_bank_accounts', 'manage_banks', 'manage_bank_accounts', 'import_bank_statements', 'post_bank_statements', 'match_bank_statements', 'reconcile_bank_accounts', 'cancel_bank_imports', 'view_bank_sources', 'manage_bank_transfers'].map(code => [`annotation.${code}`, true])) };
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith('/banks') ? { items: [{ id: 1, name: '测试银行', is_active: true, version: 1 }], count: 1 } : path.endsWith('/bank-balances') ? { items: [{ ...account, current_balance: null, readiness: 'OPENING_UNCONFIRMED' }, { ...account, id: 2, name: '零余额户', opening_amount: '0.00', current_balance: '0.00', readiness: 'READY' }], total_balance: null, account_mode_active: false, version: 1, can_activate: true, field_access: access } : path.endsWith('/bank-accounts') ? { items: [account, { ...account, id: 2, name: '零余额户' }], count: 2, account_mode_active: false, field_access: access } : { items: [], count: 0 })); post.mockResolvedValue(ok(account)); });
-const openPage = () => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankingPage capabilities={caps} /></ConfigProvider></AppProviders>);
+const openPage = (capabilities = caps) => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankingPage capabilities={capabilities} /></ConfigProvider></AppProviders>);
 
 it('pins the current bank tab and its table and keeps the batch dialog on its own scroll surface', async () => {
   openPage();
   const tabs = screen.getByRole('tablist');
+  const importAction = within(tabs).getByRole('button', { name: '导入流水' });
+  const refresh = within(tabs).getByRole('button', { name: /刷\s*新/ });
+  const lastTab = within(tabs).getByRole('tab', { name: '导入批次' });
+  expect(lastTab.compareDocumentPosition(importAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(importAction.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const page = screen.getByRole('region', { name: '银行管理' });
+  expect(page).toHaveAttribute('id', 'page-title');
+  expect(page).toHaveAttribute('tabindex', '-1');
+  expect(within(page).queryByRole('heading', { name: '银行管理' })).not.toBeInTheDocument();
+  expect(within(page).getByText(/^全部银行余额/).compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(screen.getByRole('tabpanel')).getByRole('button', { name: '新增银行' })).toBeVisible();
   expect((await screen.findByRole('columnheader', { name: '银行名称' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
   expect(tabs).toHaveAttribute('data-sticky-layer');
   fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
   expect((await screen.findByRole('columnheader', { name: '账户名称' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  expect(within(screen.getByRole('tabpanel')).getByRole('button', { name: '新增账户' })).toBeVisible();
   await waitFor(() => expect(screen.getByLabelText('搜索账户').closest('.banking-toolbar')).toHaveAttribute('data-sticky-layer'));
   fireEvent.click(screen.getByRole('tab', { name: '导入批次' }));
   expect((await screen.findByRole('columnheader', { name: '批次' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '导入流水' }));
+  fireEvent.click(within(tabs).getByRole('button', { name: '导入流水' }));
   const dialog = await screen.findByRole('dialog');
   expect(dialog.closest('[data-sticky-stack]')).toBeNull();
   expect(dialog.querySelector('.ant-modal-body')).toHaveStyle({ overflowY: 'auto' });
+});
+
+it('keeps refresh on the bank tab row when import is unavailable', async () => {
+  openPage({ ...caps, operations: { 'annotation.view_bank_accounts': true } });
+  const tabs = screen.getByRole('tablist');
+  expect(screen.queryByRole('button', { name: '导入流水' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '导入批次' })).not.toBeInTheDocument();
+  await screen.findByText(/^全部银行余额：待完善/);
+  fireEvent.click(within(tabs).getByRole('button', { name: /刷\s*新/ }));
+  await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/bank-balances'))).toHaveLength(2));
 });
 
 it('shows unknown and authorized zero separately and hides an unavailable total', async () => {

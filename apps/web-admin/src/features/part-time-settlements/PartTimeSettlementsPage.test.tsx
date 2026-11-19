@@ -5,8 +5,8 @@ import { EMPTY_CAPABILITIES } from '../projects/permissions';
 import { fullFinanceAccess } from '../../test/financeFixtures';
 import { projectPaymentPath, projectPaymentRecordPath } from './paths';
 import PartTimeSettlementsPage from './PartTimeSettlementsPage';
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: vi.fn() } }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post } }));
 const capabilities = { ...EMPTY_CAPABILITIES, operations: { 'annotation.view_part_time_settlements_all': true } };
 beforeEach(() => { window.history.replaceState(null, '', projectPaymentPath); get.mockReset(); get.mockResolvedValue({ data: { items: [], total: 0, offset: 0, limit: 20 }, response: new Response() }); });
 it.each(['/unknown', '/records/0', '/records/9007199254740992'])('rejects invalid project payment route %s before querying records', suffix => {
@@ -25,6 +25,32 @@ it('searches by button and Enter without a project selector', async () => {
   fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
   await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.search).toBe('审批2'));
   expect(screen.queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
+});
+
+it('keeps source refresh on the payment tab bar when switching to people', async () => {
+  const finance = { ...capabilities, finance_access: true, operations: {
+    ...capabilities.operations, 'integration.view_finance_approval': true, 'integration.read_finance_approval': true,
+  } };
+  post.mockResolvedValueOnce({
+    data: { id: 1, state: 'PENDING', scan_complete: false, scope: { mode: 'query' }, error_code: '', discovered_count: 0 },
+    response: new Response(),
+  });
+  render(<AppProviders><PartTimeSettlementsPage path={projectPaymentPath} capabilities={finance} navigate={vi.fn()} /></AppProviders>);
+  const list = screen.getByRole('region', { name: '项目付款' });
+  expect(list).toHaveAttribute('id', 'page-title');
+  list.focus();
+  expect(list).toHaveFocus();
+  expect(within(list).queryByRole('heading', { name: '项目付款' })).not.toBeInTheDocument();
+  const tabBar = within(within(list).getByRole('tablist'));
+  expect(tabBar.getByRole('tab', { name: '付款记录' })).toHaveAttribute('aria-selected', 'true');
+  expect(tabBar.getByRole('button', { name: '刷新来源' })).toBeVisible();
+  fireEvent.click(tabBar.getByRole('tab', { name: '人员明细' }));
+  await screen.findByText('暂无明细');
+  fireEvent.click(tabBar.getByRole('button', { name: '刷新来源' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('已提交刷新');
+  expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/part-time-settlements/refresh', {
+    body: { idempotency_key: expect.any(String) },
+  });
 });
 
 it('resets paging when a search is submitted and displays server errors', async () => {
@@ -148,6 +174,7 @@ it('omits unauthorized filters, people queries and financial fields for a scoped
     project_name: 'hidden-project', serial_number: 'hidden-serial', read_status: 'READ' }], total: 1 }, response: new Response() });
   render(<AppProviders><PartTimeSettlementsPage path={projectPaymentPath} capabilities={finance} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole('button', { name: '查看详情' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
   expect(screen.queryByRole('tab', { name: '人员明细' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('审批状态')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('付款状态')).not.toBeInTheDocument();

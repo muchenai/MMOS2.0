@@ -10,6 +10,9 @@ it('loads only the four-field current summary for a summary-only reader', async 
   get.mockResolvedValue({ data: withFinanceFields({ items: [{ position_name: '同名岗位', month: '2026-11', daily_cost: '0.00', hourly_cost: '0.000000' }, { position_name: '同名岗位', month: '2026-11', daily_cost: '12.00', hourly_cost: '1.500000' }], total: 2, offset: 0, limit: 20 }, "position_cost"), response: new Response() });
   render(<AppProviders><PositionCostsPage capabilities={{ ...legacyCapabilities, position_costs: { view_current_position_cost_summary: true } }} /></AppProviders>);
   expect(await screen.findAllByText('同名岗位')).toHaveLength(2);
+  expect(screen.queryByRole('heading', { name: '岗位成本' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('search')).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '岗位成本' })).toHaveAttribute('tabindex', '-1');
   expect(screen.getByRole('columnheader', { name: '岗位名称' }).closest('.ant-table-sticky-holder')).toBeInTheDocument();
   expect(get).toHaveBeenCalledTimes(1);
   expect(get.mock.calls[0][0]).toBe('/api/v1/payroll/position-costs/summary/current');

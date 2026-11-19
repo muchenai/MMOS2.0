@@ -40,7 +40,7 @@ test("finance reads four source types, preserves previous facts on retry failure
     const record = records.items[0];
     const page = await finance.newPage();
     await page.goto("/finance/approvals/expense-claim");
-    await expect(page.getByRole("heading", { name: "费用报销", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "费用报销", exact: true })).toBeVisible();
     for (const name of ["项目付款", "费用报销", "对公付款", "借款"]) {
       await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }

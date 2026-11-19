@@ -15,8 +15,8 @@ const landings = [
   ["/acceptances", "验收管理", ["项目中心", "项目管理"], null, "暂无数据"],
   ["/project-group-settings", "项目配置", ["项目中心"], "项目配置", "暂无已验证的同步配置"],
   ["/finance/customers", "客户管理", ["财务"], "客户管理", "合成客户"],
-  ["/invoices", "开票台账", ["财务"], "真实发票", "SYNTH-INV-002"],
-  ["/receipts", "收款台账", ["财务"], "收款台账", "SYNTH-RCP-003"],
+  ["/invoices", "开票台账", ["财务"], null, "SYNTH-INV-002"],
+  ["/receipts", "收款台账", ["财务"], null, "SYNTH-RCP-003"],
   ["/people", "人员主库", ["人事管理"], "人员主库", "合成人员"],
   ["/hr-approvals/onboarding", "入职", ["人事管理", "人事审批"], "入职审批", "暂无入职审批"],
   ["/hr-approvals/probation", "转正", ["人事管理", "人事审批"], "转正审批", "暂无数据"],
@@ -43,6 +43,10 @@ for (const [path, label, ancestors, heading, content] of landings) {
     for (const name of ancestors) await nav.getByRole("menuitem", { name, exact: true }).click();
     await nav.getByRole("menuitem", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path.replaceAll("/", "\\/")}$`));
+    if (path === "/invoices") {
+      await expect(page.getByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
+      await page.getByRole("tab", { name: "历史开票" }).click();
+    }
     await expect(page.locator("#main-content")).toContainText(content);
     if (heading) {
       await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
