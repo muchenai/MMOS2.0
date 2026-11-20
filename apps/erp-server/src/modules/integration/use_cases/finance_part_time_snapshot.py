@@ -181,23 +181,15 @@ def freeze_approved_source(record, values, snapshot, *, config):
         if completeness.get("attachments", True):
             if prior["attachments"]:
                 old = [
-                    {
-                        key: value
-                        for key, value in item.items()
-                        if key not in {"occurrence_key", "source_reference"}
-                    }
+                    {key: value for key, value in item.items() if key != "occurrence_key"}
                     for item in frozen["attachments"]
                 ]
                 current = [
-                    {
-                        key: value
-                        for key, value in item.items()
-                        if key not in {"occurrence_key", "source_reference"}
-                    }
+                    {key: value for key, value in item.items() if key != "occurrence_key"}
                     for item in snapshot["attachments"]
                 ]
                 if old != current:
-                    diagnostic = "part_time_source_discrepancy"
+                    diagnostic = "part_time_attachment_changed"
             else:
                 frozen["attachments"] = copy.deepcopy(snapshot["attachments"])
                 for index, item in enumerate(frozen["attachments"], 1):
@@ -237,7 +229,9 @@ def freeze_approved_source(record, values, snapshot, *, config):
         from ..services import queue_part_time_attachments
 
         transaction.on_commit(
-            lambda: queue_part_time_attachments(record.pk, generation=record.approved_generation),
+            lambda: queue_part_time_attachments(
+                record.pk, generation=record.approved_generation, verify_source=True
+            ),
             robust=True,
         )
     return diagnostic

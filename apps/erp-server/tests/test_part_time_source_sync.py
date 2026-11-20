@@ -34,6 +34,37 @@ def test_approved_source_is_frozen_across_retry(config, actor, monkeypatch):
     )
 
 
+def test_changed_attachment_reference_reports_discrepancy_without_replacing_archive(
+    config, actor, monkeypatch
+):
+    source(monkeypatch, facts())
+    job = observe(kind="PROJECT_PAYMENT")
+    services.process_finance_approval_read_job(job.pk)
+    record = FinanceApprovalRecord.objects.get(pk=job.record_id)
+    source(
+        monkeypatch,
+        facts(
+            attachments=[
+                {
+                    "name": "原发票.pdf",
+                    "source_reference": "replacement-file-token",
+                    "source_field_id": "invoice-widget",
+                }
+            ]
+        ),
+    )
+    retry = services.retry_finance_approval_read(
+        actor, record.pk, {"version": record.version, "idempotency_key": "changed-attachment"}
+    )
+    services.process_finance_approval_read_job(retry["id"])
+    record.refresh_from_db()
+    failed = record.read_jobs.get(pk=retry["id"])
+    assert failed.state == "FAILED"
+    assert failed.error_code == "part_time_attachment_changed"
+    assert record.approved_amount == 1200
+    assert record.attachments[0]["source_reference"] == "opaque-file-token"
+
+
 def test_unknown_status_blocks_eligibility_without_erasing_archive(config, actor, monkeypatch):
     source(monkeypatch, facts())
     job = observe(kind="PROJECT_PAYMENT")

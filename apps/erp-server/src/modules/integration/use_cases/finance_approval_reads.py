@@ -59,6 +59,7 @@ def _audit(record, job, action):
 def _reason(code):
     return {
         "part_time_source_discrepancy": "来源与固定依据不一致，已保留固定金额、项目和附件",
+        "part_time_attachment_changed": "来源附件已变更，已保留原归档和金额",
         "finance_approval_amount_missing": "来源金额尚未完整读取，已保留可用依据",
         "finance_approval_fields_unconfirmed": "来源字段映射尚未确认，保留此前成功数据",
         "finance_approval_queue_unavailable": "读取队列暂不可用，任务已保存等待恢复",

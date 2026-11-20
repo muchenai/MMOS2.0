@@ -38,10 +38,12 @@ def _item(snapshot, attachment_id):
     raise FinanceApprovalSourceError("part_time_attachment_missing")
 
 
-def _enqueue(record_id, attachment_id, generation):
+def _enqueue(record_id, attachment_id, generation, verify_source=False):
     from ..tasks import archive_part_time_attachment_task
 
-    archive_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
+    archive_part_time_attachment_task.delay(
+        record_id, attachment_id, generation=generation, verify_source=verify_source
+    )
 
 
 def _import(record_id, attachment_id, generation):
@@ -50,7 +52,7 @@ def _import(record_id, attachment_id, generation):
     import_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
 
 
-def queue_part_time_attachments(record_id, *, generation):
+def queue_part_time_attachments(record_id, *, generation, verify_source=False):
     with transaction.atomic():
         snapshot = _manifest(record_id, generation)
         for item in snapshot["attachments"]:
@@ -60,7 +62,12 @@ def queue_part_time_attachments(record_id, *, generation):
                 defaults={"source_reference": item["source_reference"], "generation": generation},
             )
             transaction.on_commit(
-                lambda key=item["occurrence_key"]: _enqueue(record_id, key, generation), robust=True
+                lambda key=item["occurrence_key"]: (
+                    _enqueue(record_id, key, generation, verify_source=True)
+                    if verify_source
+                    else _enqueue(record_id, key, generation)
+                ),
+                robust=True,
             )
     return len(snapshot["attachments"])
 
@@ -94,7 +101,7 @@ def _download(snapshot, saved):
     return download_attachment_bytes(matches[ordinal])
 
 
-def archive_part_time_attachment(record_id, attachment_id, *, generation):
+def archive_part_time_attachment(record_id, attachment_id, *, generation, verify_source=False):
     token = uuid4()
     with transaction.atomic():
         snapshot = _manifest(record_id, generation)
@@ -105,7 +112,8 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation):
             defaults={"generation": generation, "source_reference": saved["source_reference"]},
         )
         source_changed = archive.source_reference != saved["source_reference"]
-        if archive.state == "ARCHIVED" and not source_changed:
+        source_check_required = source_changed or verify_source
+        if archive.state == "ARCHIVED" and not source_check_required:
             transaction.on_commit(
                 lambda: _import(record_id, attachment_id, generation), robust=True
             )
@@ -124,13 +132,17 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation):
         archive.save()
     try:
         # The reserved path survives a crash between storage write and DB publication.
-        if default_storage.exists(archive.storage_name) and not source_changed:
+        if default_storage.exists(archive.storage_name) and not source_check_required:
             with default_storage.open(archive.storage_name, "rb") as handle:
                 data = handle.read(MAX_ATTACHMENT_BYTES + 1)
         else:
             data = _download(snapshot, saved)
             digest = hashlib.sha256(data).hexdigest()
-            if source_changed and archive.content_digest and digest != archive.content_digest:
+            if (
+                source_check_required
+                and archive.content_digest
+                and digest != archive.content_digest
+            ):
                 raise FinanceApprovalSourceError("part_time_attachment_changed")
             if not default_storage.exists(archive.storage_name):
                 stored = default_storage.save(archive.storage_name, ContentFile(data))
