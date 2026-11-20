@@ -1,8 +1,10 @@
-"""在本地入职清单记录模拟的飞书账号创建和激活结果。"""
+"""查询培训生成的入职清单并保存人事办理信息。"""
 
 import json
 import re
+from collections import defaultdict
 from datetime import date
+from itertools import islice
 from tempfile import SpooledTemporaryFile
 from zipfile import ZIP_STORED, ZipFile
 from zoneinfo import ZoneInfo
@@ -13,16 +15,19 @@ from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.db.models.fields.json import KeyTextTransform
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
+from modules.iam.services import company_department_valid
 from modules.organization import services as organization_services
 from modules.organization.models import Organization, Position
 
 from ..contract_execution_policy import contract_execution
+from ..material_intake_form import saved_material_check
 from ..models import EmploymentContract, OnboardingMaterialIntake, PendingOnboarding, Person
 from ..onboarding_policy import (
     ActivationTimeout,
@@ -33,13 +38,23 @@ from ..onboarding_policy import (
     onboarding_blockers,
     resolve_contract_signing_status,
 )
+from .candidate_numbers import claim_person_number
 from .candidate_sample_supplement import _authorize, lock_local_candidate_updates
-from .candidate_training import _local_candidates, _training_scope, training_candidates_in_scope
+from .candidate_training import (
+    _is_formal,
+    _local_candidates,
+    _training_scope,
+    _within_training_scope,
+    recruitment_number_verified,
+    training_candidates_in_scope,
+)
 from .onboarding_access import (
+    onboarding_simulation_enabled,
     permits_contract_action,
     permits_material_review,
     permits_onboarding_action,
     person_status_scope,
+    require_onboarding_simulation,
     require_pending_person_status_change,
 )
 
@@ -47,9 +62,11 @@ from .onboarding_access import (
 @transaction.atomic
 def record_local_account_result(actor, onboarding_id, *, account_id, activated=False):
     """按同一入职清单处理创建和激活回执，保留首次成功时间。"""
+    require_onboarding_simulation()
     if not account_id or len(account_id) > 128:
         raise HttpError(400, "账号标识无效")
     onboarding = _lock_local_onboarding(actor, onboarding_id)
+    _require_sample_case(onboarding)
 
     # 旧清单没有账号状态时，从待开通开始处理。
     previous = onboarding.details.get("local_account", {"status": "pending"})
@@ -82,14 +99,30 @@ def record_local_account_result(actor, onboarding_id, *, account_id, activated=F
 
 
 def _onboarding_account(row):
-    account = row.details.get("local_account", {"status": "pending"})
+    account = {"status": "pending"}
+    formal = bool(row.details.get("formal_candidate_source"))
+    if not formal and onboarding_simulation_enabled():
+        account.update(row.details.get("local_account", {}))
     evidence = row.details.get("feishu_account", {})
+    if formal and evidence:
+        account["status"] = "created"
+        account["evidence_source"] = evidence.get("evidence_source", "existing_binding")
+        account["activation_state"] = (
+            evidence.get("activation_status") if evidence.get("checked_at") else "review"
+        )
+        account["activation_verified_at"] = evidence.get("checked_at")
+        if account["activation_state"] == "review" and evidence.get("last_confirmed_at"):
+            account["last_confirmed_activation_state"] = evidence.get("last_confirmed_state")
+            account["last_confirmed_activation_at"] = evidence["last_confirmed_at"]
+        account["activation_check"] = evidence.get("activation_timeout", "review")
+    if formal and row.details.get("local_account", {}).get("abandoned_at"):
+        account["abandoned_at"] = row.details["local_account"]["abandoned_at"]
     if evidence.get("created_at"):
         account = {
             **account,
             "created_at": evidence["created_at"],
             "status": "created",
-            "activation_check": evidence.get("activation_timeout"),
+            "activation_check": evidence.get("activation_timeout", "review" if formal else None),
         }
     if evidence.get("activation_status") == "activated" and evidence.get("checked_at"):
         return {
@@ -126,6 +159,11 @@ def _direct_contract_view(row, contracts):
     facts = contract.details
     task_id = facts.get("task_id")
     signed_at = facts.get("signed_at") if task_id else None
+    if (
+        row.details.get("formal_candidate_source")
+        and facts.get("formal_task_completed") is not True
+    ):
+        signed_at = None
     return {
         "id": contract.pk,
         "task_id": task_id,
@@ -153,21 +191,60 @@ def _direct_contract_view(row, contracts):
     }
 
 
-def _local_registration_blockers(row):
-    """按现有本地办理事实列出待核对条件。"""
+def _preparation_facts(row):
+    saved = row.details.get("hr_preparation")
+    saved = saved if isinstance(saved, dict) else {}
+    intent = saved.get("hiring_intent")
+    if intent not in ("PENDING", "CONFIRMED", "DECLINED"):
+        sample_confirmed = not row.details.get("formal_candidate_source") and row.details.get(
+            "local_hiring_confirmed_at"
+        )
+        intent = "CONFIRMED" if sample_confirmed else "PENDING"
+    return {
+        "hiring_intent": intent,
+        "department_id": saved.get("department_id"),
+        "position_id": saved.get("position_id"),
+        "work_location_id": row.work_location_id,
+        "manager_id": saved.get("manager_id"),
+    }
+
+
+def _preparation_open(row, candidate_details):
+    training = candidate_details.get("local_training", {}).get("day_2", {})
+    return (
+        row.details.get("formal_candidate_source") is not None
+        and row.status == "ACTIVE"
+        and row.person_id is None
+        and not row.details.get("local_registered_at")
+        and not row.details.get("local_exit")
+        and not row.details.get("training_terminated_at")
+        and not row.details.get("local_account", {}).get("abandoned_at")
+        and row.details.get("feishu_account", {}).get("activation_timeout")
+        != ActivationTimeout.ABANDONED
+        and training.get("onboarding_id") == row.pk
+        and training.get("outcome", "passed") == "passed"
+        and bool(training.get("passed_date"))
+    )
+
+
+def _local_registration_blockers(row, *, material_complete=False):
+    """按已有办理事实列出待核对条件。"""
     account = _onboarding_account(row)
+    preparation = _preparation_facts(row)
+    registered = bool(row.details.get("local_registered_at"))
     return onboarding_blockers(
         OnboardingEvidence(
             training_passed=bool(row.details.get("training_passed_date")),
             account_activated=account.get("status") == "activated",
-            abandoned=bool(account.get("abandoned_at")),
-            hiring_confirmed=bool(row.details.get("local_hiring_confirmed_at")),
-            personal_data_complete=bool(row.details.get("local_registered_at")),
-            identity_verified=bool(row.details.get("local_registered_at")),
-            department_confirmed=bool(row.details.get("local_registered_at")),
-            position_confirmed=bool(row.details.get("local_registered_at")),
+            abandoned=bool(account.get("abandoned_at"))
+            or account.get("activation_check") == ActivationTimeout.ABANDONED,
+            hiring_confirmed=preparation["hiring_intent"] == "CONFIRMED",
+            personal_data_complete=material_complete or registered,
+            identity_verified=registered,
+            department_confirmed=bool(preparation["department_id"]) or registered,
+            position_confirmed=bool(preparation["position_id"]) or registered,
             work_location_confirmed=row.work_location_id is not None,
-            manager_confirmed=bool(row.details.get("local_registered_at")),
+            manager_confirmed=bool(preparation["manager_id"]) or registered,
         )
     )
 
@@ -209,14 +286,65 @@ def _visible_local_onboarding(actor, *, write=False):
     return rows, candidates
 
 
-def list_local_onboarding_accounts(actor):
+def _linked_material_check(row, submissions, *, can_review):
+    if not submissions:
+        return {"state": "UNLINKED"}, None
+    if len(submissions) != 1:
+        return {"state": "REVIEW"}, None
+    intake = submissions[0]
+    receipt = intake.receipt
+    recruitment_number = row.details.get("recruitment_number")
+    if (
+        receipt.match_status != "MATCHED"
+        or not recruitment_number
+        or intake.recruitment_number != recruitment_number
+        or receipt.recruitment_number != recruitment_number
+        or str(receipt.candidate_id) != row.training_candidate
+        or (receipt.bound_person_id is not None and receipt.bound_person_id != row.person_id)
+    ):
+        return {"state": "REVIEW"}, None
+    if not can_review:
+        return {"state": "SUBMITTED"}, intake
+    return saved_material_check(intake), intake
+
+
+@sensitive_variables()
+def list_local_onboarding_accounts(actor, *, person_id=None):
     """查询本地培训生成的入职清单及账号回执。"""
     rows, candidates = _visible_local_onboarding(actor)
-    can_simulate = permits_onboarding_action(actor, "hr.change_pendingonboarding")
+    if person_id is not None:
+        rows = rows.filter(person_id=person_id)
+    can_manage = permits_onboarding_action(actor, "hr.change_pendingonboarding")
+    simulation_enabled = onboarding_simulation_enabled()
     has_hr_scope = _training_scope(actor) is None
-    can_request_exit = can_simulate and has_hr_scope
+    can_request_exit = can_manage and has_hr_scope
     can_view_material = has_hr_scope and permits_material_review(actor)
-    rows = list(rows)
+    from modules.iam.services import business_permissions_enabled
+
+    from .formal_onboarding_registration import may_retry_registration, registration_projection
+    from .onboarding_company_account import account_request_view, can_request_account
+    from .training_account_exit import training_account_exit_view
+    from .training_subsidy import redact_exit, subsidy_projections
+
+    may_register = settings.HR_ONBOARDING_ENABLED and may_retry_registration(actor)
+    can_open_person = business_permissions_enabled()
+
+    rows = list(rows.select_related("account_request", "signing_receipt", "training_account_exit"))
+    subsidies = subsidy_projections(
+        actor, {int(row.training_candidate): candidates[row.training_candidate] for row in rows}
+    )
+    may_request_account = (
+        can_manage and settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED and can_request_account(actor)
+    )
+    writable_candidates = candidates
+    if not has_hr_scope and (
+        (can_manage or may_register)
+        and any(_preparation_open(row, candidates[row.training_candidate]) for row in rows)
+        or any(subsidy["can_retry"] for subsidy in subsidies.values())
+    ):
+        writable_candidates = {
+            str(candidate.pk) for candidate in training_candidates_in_scope(actor, write=True)
+        }
     direct_contracts = _direct_contracts(rows)
     pending_person_ids = {
         row.person_id
@@ -232,45 +360,161 @@ def list_local_onboarding_accounts(actor):
             .filter(pk__in=pending_person_ids)
             .values_list("pk", flat=True)
         )
-        if can_simulate and pending_person_ids
+        if can_manage and simulation_enabled and pending_person_ids
         else set()
     )
-    submitted = dict(
-        OnboardingMaterialIntake.objects.filter(
-            submitted_at__isnull=False,
-            receipt__match_status="MATCHED",
-            receipt__onboarding_id__in=[row.pk for row in rows],
-        ).values_list("receipt__onboarding_id", "pk")
-    )
+    submitted = defaultdict(list)
+    intakes = OnboardingMaterialIntake.objects.filter(
+        submitted_at__isnull=False,
+        receipt__onboarding_id__in=[row.pk for row in rows],
+    ).select_related("receipt")
+    if not can_view_material:
+        intakes = intakes.defer(
+            "materials", "contact_overrides", "education_overrides", "attachment_paths"
+        )
+    for intake in intakes:
+        submitted[intake.receipt.onboarding_id].append(intake)
     results = []
     for row in rows:
         direct = _direct_contract_view(row, direct_contracts)
+        candidate = candidates[row.training_candidate]
+        subsidy = subsidies.get(int(row.training_candidate))
+        material_check, intake = _linked_material_check(
+            row, submitted[row.pk], can_review=can_view_material
+        )
+        formal = bool(row.details.get("formal_candidate_source"))
+        row_simulation = simulation_enabled and not formal
+        can_manage_row = can_manage and row.status == "ACTIVE" and "local_exit" not in row.details
+        hiring_intent = _preparation_facts(row)["hiring_intent"]
+        can_prepare = (
+            settings.HR_ONBOARDING_ENABLED
+            and can_manage_row
+            and row.training_candidate in writable_candidates
+            and _preparation_open(row, candidate)
+        )
+        contract_status = "unknown"
+        contract_launch = {
+            "status": "pending",
+            "task_id": None,
+            "missing": ["尚未取得真实签署任务"],
+        }
+        if direct:
+            contract_status = direct["contract_status"]
+            contract_launch = {
+                "status": direct["launch_status"],
+                "task_id": direct["task_id"],
+                "missing": [],
+            }
+        elif row_simulation:
+            contract_status = row.details.get("local_contract_status", "unknown")
+            contract_launch = _contract_launch_summary(row)
+        signing_receipt = getattr(row, "signing_receipt", None) if formal else None
+        if (
+            signing_receipt
+            and signing_receipt.candidate_source_key == row.details.get("formal_candidate_source")
+            and signing_receipt.employee_no == row.details.get("employee_no")
+            and signing_receipt.recruitment_number == row.details.get("recruitment_number")
+            and (
+                not direct
+                or direct["task_id"] == signing_receipt.task_id
+                or signing_receipt.applied_at
+            )
+        ):
+            if contract_status != "signed":
+                contract_status = (
+                    signing_receipt.state
+                    if (
+                        not row.person_id
+                        or signing_receipt.state != "signed"
+                        or signing_receipt.applied_at
+                    )
+                    else "unknown"
+                )
+            contract_launch = {
+                "status": "launched",
+                "task_id": signing_receipt.task_id,
+                "missing": [],
+            }
+        else:
+            signing_receipt = None
         results.append(
             {
                 "id": row.pk,
                 "candidate_id": int(row.training_candidate),
                 "recruitment_number": row.details.get("recruitment_number"),
                 "training_passed_date": row.details.get("training_passed_date"),
-                "person_name": row.person.name if row.person_id else None,
-                "employee_no": row.person.employee_no if row.person_id else None,
-                "project": candidates[row.training_candidate].get("project"),
-                "hiring_confirmed": bool(row.details.get("local_hiring_confirmed_at")),
-                "registration_completed": row.person_id is not None,
-                "account": _onboarding_account(row),
-                "contract_status": direct["contract_status"]
-                if direct
-                else row.details.get("local_contract_status", "unknown"),
-                "contract_launch": (
-                    {"status": direct["launch_status"], "task_id": direct["task_id"], "missing": []}
-                    if direct
-                    else _contract_launch_summary(row)
-                ),
-                "registration_blockers": _local_registration_blockers(row),
-                "recruitment_link_verified": bool(row.details.get("local_materials_verified_at")),
-                **({"material_submitted": True} if row.pk in submitted else {}),
+                "person_name": row.person.name if row.person_id else candidate.get("name"),
+                "employee_no": row.person.employee_no
+                if row.person_id
+                else candidate.get("employee_no"),
+                "project": candidate.get("project"),
+                "hiring_confirmed": hiring_intent == "CONFIRMED",
+                "hiring_intent": hiring_intent if formal else None,
+                "can_prepare": can_prepare,
                 **(
-                    {"material_intake_id": submitted[row.pk]}
-                    if can_view_material and row.pk in submitted
+                    {"account_request": account_request_view(row.account_request)}
+                    if formal and hasattr(row, "account_request")
+                    else {}
+                ),
+                **(
+                    {"can_request_account": True}
+                    if formal
+                    and may_request_account
+                    and can_manage_row
+                    and row.training_candidate in writable_candidates
+                    and (
+                        row.details.get("feishu_account")
+                        or can_prepare
+                        and (
+                            settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED
+                            or hasattr(row, "account_request")
+                            and row.account_request.sent_at
+                        )
+                    )
+                    and not row.details.get("training_terminated_at")
+                    else {}
+                ),
+                "account": _onboarding_account(row),
+                "contract_status": contract_status,
+                "contract_launch": contract_launch,
+                **(
+                    {"signing_table_lookup_missing": signing_receipt.lookup_missing}
+                    if signing_receipt
+                    else {}
+                ),
+                **(
+                    registration_projection(
+                        row,
+                        candidate_details=candidate,
+                        may_retry=may_register and row.training_candidate in writable_candidates,
+                        can_open_person=can_open_person,
+                    )
+                    if formal
+                    else {
+                        "registration_completed": row.person_id is not None,
+                        "registration_blockers": _local_registration_blockers(row),
+                        "recruitment_link_verified": bool(
+                            row.details.get("local_materials_verified_at")
+                        ),
+                    }
+                ),
+                "material_check": material_check,
+                **(
+                    {
+                        "training_subsidy": {
+                            **subsidy,
+                            "can_retry": subsidy["can_retry"]
+                            and (has_hr_scope or row.training_candidate in writable_candidates),
+                        }
+                    }
+                    if subsidy
+                    else {}
+                ),
+                **({"material_submitted": True} if intake is not None else {}),
+                **({"material_intake_id": intake.pk} if can_view_material and intake else {}),
+                **(
+                    {"training_account_exit": training_account_exit_view(row.training_account_exit)}
+                    if getattr(row, "training_account_exit", None)
                     else {}
                 ),
                 "training_terminated_at": row.details.get("training_terminated_at"),
@@ -278,7 +522,7 @@ def list_local_onboarding_accounts(actor):
                     row.details.get("training_account_followup_required")
                 ),
                 **(
-                    {"exit": row.details["local_exit"]}
+                    {"exit": redact_exit(actor, row.details["local_exit"])}
                     if "local_exit" in row.details
                     else {"can_request_exit": True}
                     if can_request_exit and row.status == "ACTIVE" and row.person_id is None
@@ -290,21 +534,24 @@ def list_local_onboarding_accounts(actor):
                     and row.person_id not in writable_person_ids
                     else {}
                 ),
-                "can_simulate": can_simulate
-                and row.status == "ACTIVE"
-                and "local_exit" not in row.details
-                and "direct_contract_id" not in row.details,
+                "can_manage": can_manage_row,
+                "can_simulate": (
+                    can_manage_row and row_simulation and "direct_contract_id" not in row.details
+                ),
             }
         )
     return results
 
 
-def list_local_onboarding_contracts(actor):
+def list_local_onboarding_contracts(actor, *, person_id=None):
     """从已保存的合同读取签署状态，并核对本次入职及任务关联。"""
     from .direct_onboarding_contract import UNCERTAIN_STATES, permits_direct_recovery
 
     can_recover = permits_direct_recovery(actor)
     rows, _ = _visible_local_onboarding(actor)
+    if person_id is not None:
+        rows = rows.filter(person_id=person_id)
+    simulation_enabled = onboarding_simulation_enabled()
     linked_rows = [
         (row, row.details.get("local_contract_launch", {}).get("contract_id")) for row in rows
     ]
@@ -354,6 +601,8 @@ def list_local_onboarding_contracts(actor):
                     ),
                 }
             )
+            continue
+        if not simulation_enabled:
             continue
         launch = row.details.get("local_contract_launch", {})
         contract = contracts.get(contract_id) if type(contract_id) is int else None
@@ -419,37 +668,59 @@ def local_registration_options(actor, onboarding_id, *, kind, department_id=None
 
     if not settings.DEBUG:
         raise HttpError(404, "未找到入职清单")
+    require_onboarding_simulation()
     require_people_admin(actor, "create_person")
     _authorize(actor, "hr.change_pendingonboarding")
     rows, _ = _visible_local_onboarding(actor)
     if not rows.filter(pk=onboarding_id, status="ACTIVE", person__isnull=True).exists():
         raise HttpError(404, "未找到待建档入职清单")
 
+    return _registration_options(actor, kind=kind, department_id=department_id, search=search)
+
+
+def _registration_options(actor, *, kind, department_id, search, business_day=None):
     search = search.strip()
     if kind == "work_locations":
         return organization_services.selectable_work_location_options(
-            business_day=timezone.localdate(), search=search
+            business_day=business_day or timezone.localdate(), search=search
         )
+    context = {"departments": Organization.objects.in_bulk()} if business_day else None
     if kind == "departments":
         rows = (
             _registration_departments()
             .filter(organization_name__icontains=search)
             .order_by("organization_name", "pk")
-            .values_list("pk", "organization_name", "company__organization_name")[:50]
+            .values_list("pk", "organization_name", "company_id", "company__organization_name")
         )
-        return [{"id": pk, "label": f"{name} · {company}"} for pk, name, company in rows]
+        if context is None:
+            departments = rows[:50]
+        else:
+            available = (
+                row for row in rows.iterator() if company_department_valid(row[0], row[2], context)
+            )
+            departments = islice(available, 50)
+        return [{"id": pk, "label": f"{name} · {company}"} for pk, name, _, company in departments]
 
     department = _registration_departments().filter(pk=department_id).first()
-    if department is None:
+    if department is None or (
+        context is not None
+        and not company_department_valid(department.pk, department.company_id, context)
+    ):
         return []
     if kind == "positions":
         rows = (
             _registration_positions(department)
             .filter(position_name__icontains=search)
             .order_by("position_name", "pk")
-            .values_list("pk", "position_name")[:50]
         )
-        return [{"id": pk, "label": name} for pk, name in rows]
+        if business_day is None:
+            return [{"id": row.pk, "label": row.position_name} for row in rows[:50]]
+        available = (
+            row
+            for row in rows.iterator()
+            if organization_services.position_is_selectable(row, business_day, context=context)
+        )
+        return [{"id": row.pk, "label": row.position_name} for row in islice(available, 50)]
 
     managers = _registration_managers(department).filter(pk__in=_visible_onboarding_people(actor))
     rows = (
@@ -460,6 +731,174 @@ def local_registration_options(actor, onboarding_id, *, kind, department_id=None
     return [
         {"id": pk, "label": f"{name} · {number}" if number else name} for pk, name, number in rows
     ]
+
+
+def _preparation_case(actor, onboarding_id, *, lock=False):
+    if not settings.HR_ONBOARDING_ENABLED:
+        raise HttpError(404, "正式入职办理尚未启用")
+    _authorize(actor, "hr.change_pendingonboarding")
+    rows, candidates = _visible_local_onboarding(actor, write=True)
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    row = rows.filter(pk=onboarding_id).first()
+    if row is None:
+        raise HttpError(404, "未找到本次入职办理")
+    if not _preparation_open(row, candidates[row.training_candidate]):
+        raise HttpError(409, "入职已建档、停止办理或培训关联待核对，请重新读取")
+    candidate = (
+        _local_candidates(include_samples=False)
+        .select_related("formal_source", "training_project")
+        .filter(pk=row.training_candidate, source_key=row.details["formal_candidate_source"])
+        .first()
+    )
+    if candidate is None or not _is_formal(candidate) or not hasattr(candidate, "formal_source"):
+        raise HttpError(409, "正式候选来源关联待核对")
+    if not _within_training_scope(actor, candidate, _training_scope(actor), write=True, lock=lock):
+        raise HttpError(404, "未找到本次入职办理")
+    return row
+
+
+_ASSIGNMENT_LABELS = {
+    "department": "部门",
+    "position": "岗位",
+    "work_location": "工作地点",
+    "manager": "直属经理",
+}
+
+
+def _saved_reference(value):
+    text = str(value) if isinstance(value, (str, int)) else ""
+    if not re.fullmatch(r"[0-9]{1,19}", text):
+        return None
+    key = int(text)
+    return key if 0 < key < 2**63 else None
+
+
+def _preparation_targets(facts, *, viewer=None):
+    facts = {key: _saved_reference(value) for key, value in facts.items() if key.endswith("_id")}
+    business_day = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
+    department = _registration_departments().filter(pk=facts["department_id"]).first()
+    context = {"departments": Organization.objects.in_bulk()} if department else None
+    if department and not company_department_valid(department.pk, department.company_id, context):
+        department = None
+    position = manager = location = None
+    if department:
+        if facts["position_id"]:
+            position = _registration_positions(department).filter(pk=facts["position_id"]).first()
+            if position and not organization_services.position_is_selectable(
+                position, business_day, context=context
+            ):
+                position = None
+        if facts["manager_id"]:
+            managers = _registration_managers(department).filter(pk=facts["manager_id"])
+            if viewer is not None:
+                managers = managers.filter(pk__in=_visible_onboarding_people(viewer))
+            manager = managers.first()
+    if facts["work_location_id"]:
+        try:
+            location = organization_services.selectable_work_location(
+                facts["work_location_id"], business_day=business_day
+            )
+        except Http404:
+            pass
+        except HttpError as exc:
+            if exc.status_code != 422:
+                raise
+
+    return dict(department=department, position=position, manager=manager, work_location=location)
+
+
+def _preparation_options_for_facts(actor, facts):
+    targets = _preparation_targets(facts, viewer=actor)
+    department, position = targets["department"], targets["position"]
+    manager, location = targets["manager"], targets["work_location"]
+    return {
+        "department": {"id": department.pk, "label": department.organization_name}
+        if department
+        else None,
+        "position": {"id": position.pk, "label": position.position_name} if position else None,
+        "work_location": {"id": location.pk, "label": location.name} if location else None,
+        "manager": {"id": manager.pk, "label": manager.name} if manager else None,
+    }
+
+
+def onboarding_preparation(actor, onboarding_id):
+    row = _preparation_case(actor, onboarding_id)
+    facts = _preparation_facts(row)
+    options = _preparation_options_for_facts(actor, facts)
+    return {
+        # Use the full timestamp as the edit token; JSON datetime encoding truncates it.
+        "version": row.updated_at.isoformat(timespec="microseconds"),
+        "hiring_intent": facts["hiring_intent"],
+        **options,
+        "fields_to_review": [
+            label
+            for field, label in _ASSIGNMENT_LABELS.items()
+            if facts[f"{field}_id"] is not None and options[field] is None
+        ],
+    }
+
+
+def onboarding_preparation_options(actor, onboarding_id, *, kind, department_id=None, search=""):
+    _preparation_case(actor, onboarding_id)
+    return _registration_options(
+        actor,
+        kind=kind,
+        department_id=department_id,
+        search=search,
+        business_day=timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
+    )
+
+
+@transaction.atomic
+def save_onboarding_preparation(actor, onboarding_id, payload):
+    lock_local_candidate_updates()
+    organization_services.lock_structure_mutation()
+    row = _preparation_case(actor, onboarding_id, lock=True)
+    if row.updated_at != payload.expected_version:
+        raise HttpError(409, "办理记录已变化，请重新读取核对")
+    reason = payload.reason.strip()
+    if not reason:
+        raise HttpError(422, "请填写保存原因")
+    before = _preparation_facts(row)
+    after = payload.model_dump(exclude={"expected_version", "reason"})
+    options = _preparation_options_for_facts(actor, after)
+    for field, label in _ASSIGNMENT_LABELS.items():
+        if after[f"{field}_id"] is not None and options[field] is None:
+            raise HttpError(422, f"{label}不可选，请重新选择")
+
+    if after != before:
+        row.details = {
+            **row.details,
+            "hr_preparation": {
+                key: value for key, value in after.items() if key != "work_location_id"
+            },
+        }
+        fields = ["details", "updated_at"]
+        if row.work_location_id != after["work_location_id"]:
+            row.work_location_id = after["work_location_id"]
+            row.work_location_version += 1
+            fields.extend(("work_location", "work_location_version"))
+        row.save(update_fields=fields)
+        record_business_operation(
+            actor=actor,
+            action="onboarding.preparation_saved",
+            object_type="pending_onboarding",
+            object_id=row.pk,
+            before=before,
+            after=after,
+            reason=reason,
+        )
+
+    from ..services import schedule_formal_onboarding_registration
+
+    schedule_formal_onboarding_registration(row.pk)
+    return {
+        "version": row.updated_at.isoformat(timespec="microseconds"),
+        "hiring_intent": after["hiring_intent"],
+        **options,
+        "fields_to_review": [],
+    }
 
 
 def _lock_verified_contract(actor, onboarding_id):
@@ -678,6 +1117,7 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
     """以人工核验的本地测试资料建档，同一办理只创建一条主库记录。"""
     if not settings.DEBUG:
         raise HttpError(404, "本地建档未启用")
+    require_onboarding_simulation()
     from modules.iam.services import business_permissions_enabled, business_read_scope
 
     from .onboarding_material_matching import preserve_registered_material_binding
@@ -700,6 +1140,7 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
             raise HttpError(409, "办理已关联人员，请核对现有主库记录")
         return {"person_id": row.person_id}
 
+    _require_sample_case(row)
     account = _onboarding_account(row)
     prerequisites = {"abandoned", "exited", "training", "hiring_intent", "account_activation"}
     if prerequisites.intersection(_local_registration_blockers(row)):
@@ -741,6 +1182,9 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
                     else Person.EmploymentStatus.PENDING_ONBOARDING
                 ),
             )
+            claim_person_number(person.employee_no, person.pk)
+    except ValueError:
+        raise HttpError(409, "员工编号已占用，请核对编号登记") from None
     except IntegrityError as exc:
         if Person.objects.filter(employee_no=payload.employee_no).exists():
             raise HttpError(409, "员工编号已存在，请核对主库记录") from exc
@@ -767,18 +1211,29 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
 
 @transaction.atomic
 def request_local_onboarding_exit(actor, onboarding_id, *, reason):
+    from .candidate_sample_supplement import lock_local_candidate_updates
+    from .training_subsidy import confirmed_exit_subsidy, publish_subsidy, redact_exit
+
     _authorize(actor, "hr.change_pendingonboarding")
     if _training_scope(actor) is not None:
         raise PermissionDenied
     reason = reason.strip()
     if not reason:
         raise HttpError(422, "请填写确认不入职的依据")
+    lock_local_candidate_updates()
     rows, candidates = _visible_local_onboarding(actor, write=True)
     row = rows.select_for_update(of=("self",)).filter(pk=onboarding_id).first()
     if row is None:
         raise HttpError(404, "未找到本次入职办理")
     if row.details.get("local_exit"):
-        return row.details["local_exit"]
+        result = row.details["local_exit"]
+        fact = confirmed_exit_subsidy(row, candidates[row.training_candidate])
+        if fact:
+            before = result.get("subsidy_generation")
+            publish_subsidy(actor, int(row.training_candidate), fact)
+            if before != result.get("subsidy_generation"):
+                row.save(update_fields=["details", "updated_at"])
+        return redact_exit(actor, result)
     if row.status != "ACTIVE" or row.person_id is not None:
         raise HttpError(409, "已建档或已终止的记录请按对应人事流程处理")
     training = candidates[row.training_candidate].get("local_training", {}).get("day_2", {})
@@ -808,16 +1263,19 @@ def request_local_onboarding_exit(actor, onboarding_id, *, reason):
     }
     row.status = row.status if activated else "TERMINATED"
     row.details = {**row.details, "local_exit": result}
+    fact = confirmed_exit_subsidy(row, candidates[row.training_candidate])
+    if fact:
+        publish_subsidy(actor, int(row.training_candidate), fact)
     row.save(update_fields=["status", "details", "updated_at"])
     record_business_operation(
         actor=actor,
         action="onboarding.local_exit_requested",
         object_type="pending_onboarding",
         object_id=row.pk,
-        after={key: result[key] for key in ("state", "account_cleanup", "subsidy_amount")},
+        after={key: result[key] for key in ("state", "account_cleanup")},
         reason=reason,
     )
-    return result
+    return redact_exit(actor, result)
 
 
 @transaction.atomic
@@ -826,6 +1284,7 @@ def simulate_local_onboarding_account(actor, onboarding_id, *, stage):
     if stage == "verify_materials":
         return _verify_local_materials(actor, row)
     if stage == "confirm_hiring":
+        _require_sample_case(row)
         account = row.details.get("local_account", {"status": "pending"})
         if account.get("abandoned_at"):
             raise HttpError(409, "已判定放弃入职，请核对退出办理")
@@ -840,18 +1299,25 @@ def simulate_local_onboarding_account(actor, onboarding_id, *, stage):
                 after={"hiring_confirmed": True},
             )
         return account
+    _require_sample_case(row)
     if stage == "check_timeout":
+        require_onboarding_simulation()
         return _check_local_activation_timeout(actor, row)
     if stage not in ("create", "activate"):
         raise HttpError(400, "模拟操作无效")
     # 回执标识由本地清单决定，重试时复用原账号。
-    account = row.details.get("local_account", {})
+    account = _onboarding_account(row)
     return record_local_account_result(
         actor,
         onboarding_id,
         account_id=account.get("account_id") or f"demo-onboarding-{onboarding_id}",
         activated=stage == "activate",
     )
+
+
+def _require_sample_case(row):
+    if row.details.get("formal_candidate_source"):
+        raise HttpError(409, "正式入职办理须使用已核实的外部凭证")
 
 
 def _lock_local_onboarding(actor, onboarding_id):
@@ -879,15 +1345,15 @@ def _verify_local_materials(actor, row):
     matches = list(
         _local_candidates()
         .filter(details__recruitment_number=number)
-        .order_by("pk")
-        .values_list("pk", "details__recruitment_link")[:2]
+        .select_related("formal_source")
+        .order_by("pk")[:2]
     )
     candidate_id = str(row.details.get("local_training_candidate_id"))
     if len(matches) > 1:
         raise HttpError(409, "招聘编号重复，请先在候选人库核对来源。")
-    if not matches or str(matches[0][0]) != candidate_id:
+    if not matches or str(matches[0].pk) != candidate_id:
         raise HttpError(409, "招聘编号与本次入职关联的候选人不一致，请先核对来源。")
-    if matches[0][1] != "ready":
+    if not recruitment_number_verified(matches[0]):
         raise HttpError(409, "请先在候选人库搜索该招聘编号并完成核验，再回到入职清单核对关联。")
     if not row.details.get("local_materials_verified_at"):
         row.details = {**row.details, "local_materials_verified_at": timezone.now().isoformat()}
@@ -982,7 +1448,9 @@ def _local_contract_for_task(row, launch, task_id, status):
 @transaction.atomic
 def simulate_local_contract_launch(actor, onboarding_id, *, action):
     """用本地样本验证发起条件、防重和超时处理。"""
+    require_onboarding_simulation()
     row = _lock_local_onboarding(actor, onboarding_id)
+    _require_sample_case(row)
     if "direct_contract_id" in row.details:
         raise HttpError(409, "此合同已关联法大大办理，请查看真实签署结果")
     summary = _contract_launch_summary(row)
@@ -1039,8 +1507,10 @@ def apply_local_contract_evidence(actor, onboarding_id, *, evidence: ContractSig
 @transaction.atomic
 def _apply_local_contract_receipt(actor, onboarding_id, *, evidence=None, simulated_status=None):
     """用同一份测试任务核对签署回执，保留已确认的结果。"""
+    require_onboarding_simulation()
     organization_services.lock_structure_mutation()
     row = _lock_local_onboarding(actor, onboarding_id)
+    _require_sample_case(row)
     if "direct_contract_id" in row.details:
         raise HttpError(409, "此合同已关联法大大办理，请查看真实签署结果")
     recruitment_number = row.details.get("recruitment_number")

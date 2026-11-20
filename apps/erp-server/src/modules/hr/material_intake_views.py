@@ -2,6 +2,7 @@
 
 import re
 
+from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -10,10 +11,12 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods
 
+from modules.iam import services as iam
 from modules.iam.services import current_actor
 
 from . import services
 from .material_intake_form import MaterialIntakeForm
+from .models import Person
 from .use_cases.onboarding_material_intake import MaterialIntakeUnavailable
 
 SESSION_KEY = "hr_material_intake"
@@ -101,6 +104,15 @@ def submitted_material_attachment(request, intake_id, field):
     intake = services.read_submitted_material(actor, intake_id)
     if intake is None or field not in {"identity_file", "education_file", "bank_file"}:
         raise Http404
+    if field == "bank_file":
+        raise Http404
+    try:
+        scope = iam.business_object_scope(actor, "hr.view_person_material_attachments")
+    except PermissionDenied:
+        return HttpResponse(status=403)
+    person_id = intake.receipt.bound_person_id if intake.receipt else None
+    if not person_id or not Person.objects.filter(scope.people_filter(), pk=person_id).exists():
+        return HttpResponse(status=403)
     path = intake.attachment_paths.get(field)
     pattern = rf"hr/onboarding-materials/{intake.pk}/[0-9a-f]{{32}}\.(?:pdf|png|jpg)"
     if not isinstance(path, str) or not re.fullmatch(pattern, path):

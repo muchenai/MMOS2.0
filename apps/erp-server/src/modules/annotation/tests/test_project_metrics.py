@@ -240,10 +240,11 @@ def test_zero_hours_and_unclassified_people_are_explicit():
 
 
 @pytest.mark.parametrize("source_type", ["全职", "QA", "项目经理", "线上实习生", ""])
-def test_metrics_use_bound_hr_identity_for_source_job_categories(source_type):
+def test_metrics_keep_frozen_identity_after_a_person_changes_type(source_type):
     fact = row(1, person_type=source_type)
     fact.person_id = 9
-    fact.person = SimpleNamespace(person_type="INTERNAL")
+    fact.person = SimpleNamespace(person_type="EXTERNAL")
+    fact.person_type_snapshot = {"source_kind": "internal"}
     result = summarize_metrics([fact])
     assert result["warnings"] == []
     assert result["unknown_type_rows"] == result["unknown_type_people"] == 0
@@ -256,6 +257,7 @@ def test_unknown_or_conflicting_people_do_not_hide_known_subtotals():
     conflict = row(2, person_type="外部")
     conflict.person_id = 10
     conflict.person = SimpleNamespace(person_type="INTERNAL")
+    conflict.person_type_snapshot = {"source_kind": "unknown", "reason": "IDENTITY_CONFLICT"}
     missing = row(3, person_type="未知")
     missing.person_key = "unknown-person"
     missing2 = row(4, person_type="未知")
@@ -315,6 +317,10 @@ def test_issue_details_share_source_month_confirmation_and_authorization(
             person=f.person,
             employee_no=f.person.employee_no,
             person_type=source_type,
+            person_type_snapshot={
+                "source_kind": "internal" if source_type == "全职" else "unknown",
+                "reason": "" if source_type == "全职" else "IDENTITY_CONFLICT",
+            },
             work_date=day,
             confirmation_status=status,
             output_quantity="10",
@@ -346,3 +352,245 @@ def test_overlapping_summaries_cannot_produce_a_total():
     data = summarize_metrics([first, second])
     assert data["metrics"]["total_output"]["value"] is None
     assert data["metrics"]["total_output"]["reason"] == "overlapping_summary_scopes"
+
+
+def test_unfrozen_job_category_does_not_inherit_current_master():
+    fact = row(1, person_type="全职")
+    fact.person_id = 12
+    fact.person = SimpleNamespace(person_type="INTERNAL")
+    assert summarize_metrics([fact])["unknown_type_rows"] == 1
+    assert summarize_metrics([fact], person_scope="internal")["detail_count"] == 0
+
+
+def test_scoped_results_do_not_use_project_summaries_or_mix_units():
+    first = row(1, quantity="5")
+    first.raw_fields = {"单位": "条", "产出量": "5", "出勤工时": "2"}
+    second = row(2, quantity="8")
+    second.raw_fields = {"单位": "页", "产出量": "8", "出勤工时": "2"}
+    third = row(3, kind="SUMMARY", quantity="100")
+    scopes = summarize_metrics([first, second, third], person_scope="internal")
+    assert scopes["summary_count"] == 0
+    assert scopes["metrics"]["total_output"]["reason"] == "MIXED_UNITS"
+    assert scopes["metrics"]["efficiency"]["reason"] == "MIXED_UNITS"
+    assert scopes["metrics"]["internal_hours"]["value"] == "4"
+
+
+def test_output_metric_scope_matches_cross_page_details_with_failed_source(metrics_fixture):
+    from django.utils import timezone
+    from ninja.testing import TestClient
+
+    from modules.annotation.models import ProjectOutputFact, ProjectOutputSyncJob
+    from modules.annotation.output_api import router
+
+    f = metrics_fixture
+    source = f.configure()["logical_source_id"]
+    stamp = timezone.now()
+    run = ProjectOutputSyncJob.objects.create(
+        project=f.project,
+        actor=f.actor,
+        source_version=1,
+        status="FAILED",
+        date_from=date(2026, 10, 1),
+        date_to=date(2026, 10, 31),
+        logical_source_id=source,
+        finished_at=stamp,
+    )
+    for index, (kind, quantity, type_snapshot, confirmation) in enumerate(
+        [("DETAIL", "2", "external", "已确认")] * 23
+        + [
+            ("DETAIL", "0", "internal", "已确认"),
+            ("DETAIL", "3", "unknown", "已确认"),
+            ("SUMMARY", "49", "", "已确认"),
+            ("DETAIL", "100", "external", "待确认"),
+        ]
+    ):
+        ProjectOutputFact.objects.create(
+            project=f.project,
+            last_job=run,
+            source_version=1,
+            logical_source_id=source,
+            source_record_key=f"scope:{index}",
+            business_key=f"scope:{index}",
+            person_key=f"person:{index + 1}",
+            work_date=date(2026, 10, 1),
+            record_kind=kind,
+            work_type="标注",
+            person_type="全职",
+            person_type_snapshot={"source_kind": type_snapshot} if type_snapshot else {},
+            confirmation_status=confirmation,
+            output_quantity=quantity,
+            attendance_hours="1",
+            normalized_fields={"产出量": quantity, "出勤工时": "1", "产出单位": "条"},
+        )
+    client = TestClient(router)
+    root = f"/projects/{f.project.pk}"
+    filter_query = "month=2026-10&confirmation_status=已确认"
+
+    def metrics(scope):
+        response = client.get(
+            root + "/metrics?" + filter_query + "&person_scope=" + scope, auth=f.actor
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    external = metrics("external")["output"]
+    assert external["detail_count"] == external["people_count"] == 23
+    assert external["summary_count"] == 0 and external["metrics"]["total_output"]["value"] == "46"
+    assert external["last_sync_status"] == "FAILED"
+    assert "internal_output" not in external["metrics"]
+    internal = metrics("internal")["output"]
+    assert internal["metrics"]["total_output"]["value"] == "0"
+    assert metrics("all")["output"]["unknown_type_rows"] == 1
+    assert metrics("external")["attendance"] is None
+    url = (
+        root + f"/output-records?logical_source_id={source}&date_from=2026-10-01"
+        "&date_to=2026-10-31&confirmation_status=已确认&person_scope=external"
+    )
+    pages = [client.get(url + f"&offset={offset}", auth=f.actor).json() for offset in (0, 20)]
+    assert [page["count"] for page in pages] == [23, 23]
+    details = [row for page in pages for row in page["items"]]
+    assert len(details) == len({r["id"] for r in details}) == 23
+    assert set(r["person_category"] for r in details) == {"external"}
+    assert sum(int(r["normalized_fields"]["产出量"]) for r in details) == 46
+
+
+@pytest.mark.parametrize("modern", [False, True])
+def test_project_attendance_filter_uses_same_generation_and_record_time_identity(
+    metrics_fixture, settings, modern, monkeypatch
+):
+    from uuid import uuid4
+
+    from django.core.exceptions import PermissionDenied
+    from django.utils import timezone
+
+    from modules.annotation import services
+    from modules.annotation.models import (
+        AttendanceMonth,
+        AttendanceMonthChange,
+        AttendanceMonthEffective,
+        AttendanceMonthRow,
+        EffectiveMonthlyAttendance,
+        MonthlyAttendanceRow,
+        MonthlyAttendanceSubmission,
+    )
+    from modules.annotation.use_cases import project_metrics as domain
+    from modules.hr.models import Person
+
+    f = metrics_fixture
+    settings.ATTENDANCE_MONTH_ENABLED = modern
+    monkeypatch.setattr(domain, "output_project_allowed", lambda *args: False)
+    f.actor.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="annotation",
+            codename="view_monthly_attendance",
+        )
+    )
+    month = date(2026, 10, 1)
+    stamp = timezone.now()
+    legacy = MonthlyAttendanceSubmission.objects.create(
+        project=f.project,
+        month=month,
+        actor=f.actor,
+        submitted_at=stamp,
+        source_kind="ONLINE",
+        idempotency_key=uuid4(),
+        intent={},
+    )
+    owner_month = AttendanceMonth.objects.create(month=month, owner_pm=f.person)
+    change = AttendanceMonthChange.objects.create(
+        month=owner_month, actor=f.actor, submitted_at=stamp, idempotency_key=uuid4()
+    )
+    groups = ["internal"] + ["external"] * 21 + ["unknown"]
+    for index, category in enumerate(groups, start=1):
+        # The current type deliberately disagrees with the immutable identity captured on the row.
+        person = Person.objects.create(
+            name=f"记录{index}", person_type="EXTERNAL" if category == "internal" else "INTERNAL"
+        )
+        number = {
+            "internal": f"MCE{index:08}",
+            "external": f"EXT{index:010}",
+            "unknown": "LEGACY" + str(index),
+        }[category]
+        days = {
+            "attendance_days": "0"
+            if category == "internal"
+            else "2"
+            if category == "external"
+            else "1"
+        }
+        key = f"person:{person.pk}"
+        if modern:
+            detail = AttendanceMonthRow.objects.create(
+                change=change,
+                ordinal=index,
+                person=person,
+                project=f.project,
+                role="OPERATOR",
+                employee_no=number,
+                name=person.name,
+            )
+            AttendanceMonthEffective.objects.create(
+                month=owner_month,
+                project=f.project,
+                person=person,
+                row=detail,
+                values=days,
+                effective_at=stamp,
+                submitted_at=stamp,
+            )
+        else:
+            detail = MonthlyAttendanceRow.objects.create(
+                submission=legacy,
+                ordinal=index,
+                person_key=key,
+                employee_no=number,
+                role="OPERATOR",
+                name=person.name,
+            )
+            EffectiveMonthlyAttendance.objects.create(
+                project=f.project,
+                month=month,
+                person_key=key,
+                row=detail,
+                role="OPERATOR",
+                values=days,
+                effective_at=stamp,
+            )
+    results = services.project_metrics(
+        f.actor, f.project.pk, month="2026-10", person_scope="external"
+    )
+    summary = results["attendance"]
+    assert results["output"] is None
+    assert summary["row_count"] == summary["people_count"] == 21
+    assert summary["total_days"]["value"] == "42" and not summary["unknown_type_rows"]
+    pages = [
+        services.effective_project_attendance(
+            f.actor, f.project.pk, "2026-10", {"person_scope": "external", "offset": offset}
+        )
+        for offset in (0, 20)
+    ]
+    assert [p["count"] for p in pages] == [21, 21]
+    rows = [entry for page in pages for entry in page["items"]]
+    assert len({entry["person_key"] for entry in rows}) == 21
+    assert {entry["person_category"] for entry in rows} == {"external"}
+    assert sum(int(entry["values"]["attendance_days"]) for entry in rows) == 42
+    all_rows = services.effective_project_attendance(f.actor, f.project.pk, "2026-10", {})
+    assert all_rows["count"] == 23
+    all_summary = services.project_metrics(f.actor, f.project.pk, month="2026-10")["attendance"]
+    assert all_summary["row_count"] == 23 and all_summary["unknown_type_rows"] == 1
+    zero = services.project_metrics(f.actor, f.project.pk, month="2026-10", person_scope="internal")
+    assert zero["attendance"]["total_days"]["value"] == "0"
+    empty = services.project_metrics(
+        f.actor, f.project.pk, month="2026-11", person_scope="external"
+    )
+    assert empty["attendance"]["total_days"]["reason"] == "NO_DATA"
+    f.actor.user_permissions.remove(
+        Permission.objects.get(
+            content_type__app_label="annotation",
+            codename="view_monthly_attendance",
+        )
+    )
+    with pytest.raises(PermissionDenied):
+        services.effective_project_attendance(
+            f.actor, f.project.pk, "2026-10", {"person_scope": "all"}
+        )

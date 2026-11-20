@@ -1,11 +1,11 @@
-import { approvalSection } from '../features/hr/approvalSections';
+import { canonicalApprovalPath, HR_APPROVAL_ROOT, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
 import { legacyProjectPaymentPath, projectPaymentPath } from '../features/part-time-settlements/paths';
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from '../features/finance-approvals/presentation';
 
 export function normalizePath(path: string): string {
   if (path === "/login") return "/";
   const normalized = path.replace(/\/$/, "") || "/";
-  return normalized === "/customers" ? "/finance/customers" : normalized;
+  return normalized === "/customers" ? "/finance/customers" : canonicalApprovalPath(normalized);
 }
 
 export function activeNavigationKey(path: string, groupFinanceApprovals = true): string {
@@ -16,10 +16,13 @@ export function activeNavigationKey(path: string, groupFinanceApprovals = true):
   if (financeSection && groupFinanceApprovals) return financeApprovalSectionPath(financeSection.type);
   if (path === "/workbench/cash") return "/workbench/cash";
   if (/^\/workbench(?:\/|$)/.test(path)) return '/';
-  const section = approvalSection(path);
-  if (section) return section.path;
+  const approvalPath = canonicalApprovalPath(path);
+  if (isApprovalCategoryPath(approvalPath)) return approvalPath;
+  if (path === HR_APPROVAL_ROOT) return HR_APPROVAL_ROOT;
+  if (path === LEGACY_ONBOARDING_APPROVAL) return HR_APPROVAL_ROOT;
   if (/^\/(outputs|attendance|output-attendance)(?:\/|$)/.test(path)) return "/output-attendance";
-  for (const prefix of ['/recruitment-requests', '/people', '/external-people', '/hr-approvals', '/personnel-changes']) if (path.startsWith(`${prefix}/`)) return prefix;
+  if (/^\/personnel-changes\/\d+$/.test(path)) return '/people';
+  for (const prefix of ['/recruitment-requests', '/people', '/external-people', '/hr/onboarding', '/hr-approvals']) if (path.startsWith(`${prefix}/`)) return prefix;
   if (/^\/(invoices|receipts)(?:\/|$)/.test(path)) return `/${path.split("/")[1]}`;
   if (/^\/finance\/billing-applications\//.test(path)) return "/invoices";
   if (/^\/billing-applications\//.test(path)) return "/acceptances";

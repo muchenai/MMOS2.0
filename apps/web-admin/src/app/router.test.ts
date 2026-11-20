@@ -10,6 +10,7 @@ describe("application paths", () => {
     ["/requirements/applying", "/requirements"],
     ["/requirements/claimed", "/requirements"],
     ["/requirements/offline", "/requirements"],
+    ["/personnel-changes/9", "/people"],
     ["/applications/3", "/applications"],
     ["/trials/3", "/trials"],
     ["/quotations", "/quotations"],
@@ -36,6 +37,12 @@ it("maps legacy customer links to finance", () => {
   expect(activeNavigationKey("/finance/customers/7")).toBe("/finance/customers");
 });
 
-it.each(['/hr-approvals/onboarding', '/hr-approvals/probation', '/hr-approvals/transfer', '/hr-approvals/resignation'])('selects the independent HR approval menu entry for %s', path => {
-  expect(activeNavigationKey(path)).toBe(path);
+it.each([
+  ['/hr-approvals/probation', '/hr-approvals/types/PROBATION_CONVERSION'],
+  ['/hr-approvals/transfer', '/hr-approvals/types/POSITION_TRANSFER'],
+  ['/hr-approvals/resignation', '/hr-approvals/types/RESIGNATION'],
+  ['/hr-approvals/types/REMOTE_WORK', '/hr-approvals/types/REMOTE_WORK'],
+  ['/hr-approvals/onboarding', '/hr-approvals'],
+])('selects the current HR approval menu for %s', (path, expected) => {
+  expect(activeNavigationKey(path)).toBe(expected);
 });

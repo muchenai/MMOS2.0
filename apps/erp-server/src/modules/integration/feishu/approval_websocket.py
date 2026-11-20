@@ -14,7 +14,11 @@ from django.db import close_old_connections, connections
 from django.views.decorators.debug import sensitive_variables
 
 from .apps import approval_app
-from .event_verifier import VerificationError, parse_approval_notification
+from .event_verifier import (
+    VerificationError,
+    approval_observation_codes,
+    parse_approval_notification,
+)
 from .onboarding_contact_event import dispatch_onboarding_contact_change
 
 logger = logging.getLogger(__name__)
@@ -109,6 +113,7 @@ class _SdkOnlyDispatcher:
                 app_id=app_id,
                 allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
                 now=time.time(),
+                approval_codes=approval_observation_codes(),
             )
         else:
             self._parser(body)

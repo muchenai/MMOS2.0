@@ -1,0 +1,95 @@
+{
+  "recorded_at": "2026-11-18T10:55:02.7625623+08:00",
+  "repository": "C:/MMOS-HR-PR",
+  "branch": "codex/hr-changes",
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "status_count": 82,
+  "scope": "Static design evidence, not acceptance",
+  "files": [
+    {
+      "path": "apps/web-admin/src/features/hr/approvalSections.ts",
+      "sha256": "2cd98362839785dc550874f09b878dda71475ea30baae99c8fead2f10d6ae383"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/ApprovalListPage.tsx",
+      "sha256": "1fa8a97bab252595bf5b419117d386d878f934be9f3ace9b7a2ef263f9c82b8f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/approval_field_mapping.py",
+      "sha256": "9e9b95fea5f12991e618209eac7f28813ae1bc94554ebda776b9d0d3cc74b12e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/approval_client.py",
+      "sha256": "41614c17f7cf91521028fe61330fa6823cdd018f8d3ccf92ae5cabc8cfb8df22"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/approval_websocket.py",
+      "sha256": "3192d5a86b0cd982f227642c776df1674ecd947131c6846333d4289e716f905c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/approval_controls.py",
+      "sha256": "93e925df257af00f36328cb95690f1f8675fd48d0ea94c387349c9f8d328bec9"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/approval_display.py",
+      "sha256": "3c089689969135ca0c9ea4f75ea53ca192d573195edb25f8983d07ef806fd263"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/dto/approval_display.py",
+      "sha256": "c7b276e3febbf57e3188b3d26af10cf6061a7766a4b5e0e9d276272c910a5e07"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/models/approval_display.py",
+      "sha256": "98c8b6deb4b7ad8457baeed6ca13d6b2c211c023183edfc115e5970332ecaea6"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/approval_changes.py",
+      "sha256": "9a7ce618e6cc47455277d2c6f004981a44cb56be9cb1461916aa8200a365f0cb"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/models/lifecycle.py",
+      "sha256": "c87f0a2165090ad394f0d04a912eca743bf38cb81248d7bde7108b0cb567bfa9"
+    },
+    {
+      "path": "apps/erp-server/src/modules/payroll/services.py",
+      "sha256": "66f7e44a2b6605eac47346b85037cdc502d36d556fc8018eec5ba5b6396e8245"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/use_cases/hr_approval_authorities.py",
+      "sha256": "f17f3db88983bdb72b242961c78c0ffba2cd16fbdd542f3e46e91125b4491078"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/oauth_client.py",
+      "sha256": "4742967f3b2019de17a6e34e0bdad39f710c56a20547e6a55602de67d94e8978"
+    }
+  ],
+  "requirements": [
+    {
+      "name": "MMOS 2.0 产品说明：定位、现状与规划.md",
+      "sha256": "337cfe483ebf2e3904d8ab3939d0159d5e23e55bb629eeac89abffd39ecbb509"
+    },
+    {
+      "name": "MMOS 2.10.0 人员合同与飞书出勤记录及人事调整开发交付文档.md",
+      "sha256": "da73df094c38e45490f3088e4101d3a6e1f89a227cfe7a3728781ad41a6efc66"
+    },
+    {
+      "name": "MMOS 2.11.0 人员续签管理开发交付文档.md",
+      "sha256": "902ca7b2684c1df1f416f2f61f7fb53a13bcbc76e8f88223424dd02669e366e3"
+    },
+    {
+      "name": "MMOS 2.8.0 人事基础管理相关模块开发交付文档.md",
+      "sha256": "754b83410c2a25f8c6f61a7e1d65d224bcf02ece5c42d1dbe005ba639903d733"
+    },
+    {
+      "name": "MMOS 2.8.1 人事基础管理开发变更说明.md",
+      "sha256": "0192ed3ab35ff1d89a8e6c87980d47a917382da2e3dd559612dc36eaf9819054"
+    }
+  ],
+  "close_check": {
+    "checked_at": "2026-11-18T11:02:54.7122802+08:00",
+    "changed_files": [],
+    "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+    "branch": "codex/hr-changes",
+    "status_count": 82
+  }
+}

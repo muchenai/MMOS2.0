@@ -12,16 +12,21 @@ from ninja.errors import HttpError
 from ..attendance_access import VIEW, allowed, authorization
 from ..attendance_queries import month_date
 from ..models import (
-    EffectiveMonthlyAttendance,
     ProjectOutputConfiguration,
     ProjectOutputFact,
     ProjectOutputSyncJob,
 )
 from .access import project_for_actor
+from .metric_output_people import filter_metric_people, metric_person
 from .output_access import output_project_allowed, output_sync_allowed
 from .output_effective_quantity import apply_effective_quantities
-from .output_person_types import classify_output_person, source_field_value
+from .output_person_types import source_field_value
 from .output_trial_scope import trial_output_filter
+from .project_metric_attendance import (
+    legacy_metric_attendance,
+    modern_metric_attendance,
+    summarize_attendance,
+)
 from .project_metric_numbers import (
     contributing_rows,
     fact_issues,
@@ -33,11 +38,6 @@ from .project_metric_numbers import (
 
 def metric(value=None, reason=""):
     return {"value": str(value) if value is not None else None, "reason": reason}
-
-
-def person_classification(row):
-    person = getattr(row, "person", None) if getattr(row, "person_id", None) else None
-    return classify_output_person(row, person.person_type if person else None)
 
 
 def person_identity(row):
@@ -59,17 +59,21 @@ def exclude_rejected_facts(rows, rejected_issues):
     ]
 
 
-def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=()):
+def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=(), person_scope="all"):
     quantity = "effective_quantity" if quantity_basis == "EFFECTIVE" else "output_quantity"
-    rows = apply_effective_quantities(exclude_rejected_facts(rows, rejected_issues))
+    rows = apply_effective_quantities(
+        filter_metric_people(exclude_rejected_facts(rows, rejected_issues), person_scope)
+    )
+    if person_scope != "all":
+        rejected_issues = ()
     details = [row for row in rows if row.record_kind == "DETAIL"]
     groups = {"internal": [], "external": [], "unknown": []}
     for row in details:
-        groups[person_classification(row).kind].append(row)
+        groups[metric_person(row).kind].append(row)
     unknown = bool(groups["unknown"])
     issues = fact_issues(rows, quantity) + list(rejected_issues)
     metrics = {}
-    for name in ("internal", "external"):
+    for name in ("internal", "external") if person_scope == "all" else (person_scope,):
         for suffix, field in (("output", quantity), ("hours", "attendance_hours")):
             value = sum_metric(groups[name], field, empty_zero=bool(details))
             value["partial"] |= unknown or bool(rejected_issues)
@@ -95,6 +99,8 @@ def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=()):
     if details:
         if detail_total["partial"] or hours["partial"] or rejected_issues:
             efficiency = metric(reason="INCOMPLETE_EFFICIENCY")
+        elif detail_total["reason"] == "MIXED_UNITS":
+            efficiency = metric(reason="MIXED_UNITS")
         elif len({row.work_type for row in details}) != 1:
             efficiency = metric(reason="MIXED_WORK_TYPES")
         elif not details[0].work_type.strip():
@@ -116,6 +122,7 @@ def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=()):
         "basis": summary["basis"],
         "quantity_basis": quantity_basis,
         "detail_count": len(details),
+        "people_count": len({person_identity(row) for row in details}),
         "summary_count": len(rows) - len(details),
         "unknown_type_rows": len(groups["unknown"]),
         "unknown_type_people": len({person_identity(row) for row in groups["unknown"]}),
@@ -143,6 +150,7 @@ def metric_rows(project, source, start, end):
         .select_related("person")
         .only(
             "record_kind",
+            "project_id",
             "source_record_key",
             "person_type",
             "person_type_snapshot",
@@ -184,7 +192,7 @@ def project_person_type_issues(
     for row in (
         rows.filter(record_kind="DETAIL").order_by("work_date", "pk").iterator(chunk_size=1000)
     ):
-        classification = person_classification(row)
+        classification = metric_person(row)
         if classification.kind != "unknown":
             continue
         if offset <= count < offset + limit:
@@ -207,7 +215,7 @@ def project_person_type_issues(
 
 
 def project_metric_data_issues(
-    actor, project_id, *, month="", confirmation_status="", offset=0, limit=20
+    actor, project_id, *, month="", confirmation_status="", offset=0, limit=20, person_scope="all"
 ):
     project = project_for_actor(actor, project_id)
     if not output_project_allowed(actor, project):
@@ -221,18 +229,22 @@ def project_metric_data_issues(
     if confirmation_status:
         rows = rows.filter(confirmation_status=confirmation_status)
     rejected = rejected_number_issues(project, source, start, end, confirmation_status)
-    facts = apply_effective_quantities(exclude_rejected_facts(rows, rejected))
+    facts = apply_effective_quantities(
+        filter_metric_people(exclude_rejected_facts(rows, rejected), person_scope)
+    )
     quantity = (
         "effective_quantity"
         if config and config.quantity_basis == "EFFECTIVE"
         else "output_quantity"
     )
-    issues = fact_issues(facts, quantity) + rejected
+    issues = fact_issues(facts, quantity)
+    if person_scope == "all":
+        issues += rejected
     issues.sort(key=lambda item: (item["work_date"], item["key"]))
     return {"count": len(issues), "items": issues[offset : offset + limit]}
 
 
-def project_metrics(actor, project_id, *, month="", confirmation_status=""):
+def project_metrics(actor, project_id, *, month="", confirmation_status="", person_scope="all"):
     project = project_for_actor(actor, project_id)
     start, end = metric_period(month, confirmation_status)
     result = dict(
@@ -255,7 +267,8 @@ def project_metrics(actor, project_id, *, month="", confirmation_status=""):
         )
         if confirmation_status:
             rows = rows.filter(confirmation_status=confirmation_status)
-        facts = list(rows)
+        rejected = rejected_number_issues(project, source, start, end, confirmation_status)
+        facts = filter_metric_people(exclude_rejected_facts(rows, rejected), person_scope)
         jobs = (
             ProjectOutputSyncJob.objects.filter(project=project, logical_source_id=source)
             if source
@@ -272,9 +285,8 @@ def project_metrics(actor, project_id, *, month="", confirmation_status=""):
             **summarize_metrics(
                 facts,
                 quantity_basis=config.quantity_basis if config else "OUTPUT",
-                rejected_issues=rejected_number_issues(
-                    project, source, start, end, confirmation_status
-                ),
+                rejected_issues=rejected,
+                person_scope=person_scope,
             ),
             source_status=config.source_status if config else "UNCONFIGURED",
             logical_source_id=source,
@@ -282,37 +294,22 @@ def project_metrics(actor, project_id, *, month="", confirmation_status=""):
             last_sync_status=latest.status if latest else "NOT_SYNCED",
             last_sync_at=latest.finished_at or latest.requested_at if latest else None,
             last_success_at=success.finished_at if success else None,
-            error_count=latest.error_count if latest else 0,
+            error_count=latest.error_count if latest and person_scope == "all" else 0,
             coverage_from=min((row.work_date for row in facts), default=None),
             coverage_to=max((row.work_date for row in facts), default=None),
             can_sync=output_sync_allowed(actor, project),
             active_job=active,
         )
+    modern = getattr(settings, "ATTENDANCE_MONTH_ENABLED", False)
     try:
-        _, scopes, person = authorization(actor)
-        can_attend = allowed(project, scopes, person, VIEW)
-    except PermissionDenied:
-        can_attend = False
-    if can_attend:
-        if getattr(settings, "ATTENDANCE_MONTH_ENABLED", False):
-            from ..models import AttendanceMonthEffective
-
-            rows = list(
-                AttendanceMonthEffective.objects.filter(
-                    project=project, month__month=start, is_removed=False
-                )
-            )
-            people_count = len({row.person_id for row in rows})
+        if modern:
+            attendance = modern_metric_attendance(actor, project.pk, start, person_scope)
         else:
-            rows = list(EffectiveMonthlyAttendance.objects.filter(project=project, month=start))
-            people_count = len({row.person_key for row in rows})
-        days = [row.values.get("attendance_days") for row in rows]
-        result["attendance"] = dict(
-            row_count=len(rows),
-            people_count=people_count,
-            total_days=metric(sum((Decimal(str(day)) for day in days), Decimal(0)))
-            if days and all(day not in (None, "") for day in days)
-            else metric(reason="MISSING_FIELD" if days else "NO_DATA"),
-            latest_effective_at=max((row.effective_at for row in rows), default=None),
-        )
+            _, scopes, person = authorization(actor)
+            if not allowed(project, scopes, person, VIEW):
+                return result
+            attendance = legacy_metric_attendance(project.pk, start, person_scope)
+        result["attendance"] = summarize_attendance(attendance, modern=modern)
+    except PermissionDenied:
+        pass
     return result

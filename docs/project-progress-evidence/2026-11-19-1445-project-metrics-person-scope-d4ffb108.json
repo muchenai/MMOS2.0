@@ -1,0 +1,193 @@
+{
+  "title": "项目产量与出勤按历史人员类别筛选（检查点 35）",
+  "code": "project-metrics-person-scope",
+  "notes": [
+    "依据 2.8.0 第 11、13 章。在项目主库 → 项目详情 → 产量与出勤新增全部人员、内部人员、外部人员。人员范围与原月份、产出确认状态一起提交。汇总、产出明细、出勤明细及各自分页总条数采用同一范围，切换回第一页。按选中组计算人数和指标，分组时排除项目级源汇总。产量保持原计量字段，遇到不同单位或单位依据不足时分行查看。",
+    "产出优先读取同步时的分类快照，历史明细可用明确的原始类别，未知不回查当前人员类型。出勤使用该笔记录绑定的人事或外部身份键、保存的标准工号或既有历史快照，只在全部视图显示不能归类的行以及待核原因。出勤数据独立，空来源显示暂无数据。新版月度出勤开启时，统计与项目只读明细均使用新版生效记录和新版范围；旧版启用时均使用旧版。省略筛选仍可查询全部。",
+    "授权分别调用原项目、产出和出勤的校验。范围变更和权限回收后不会继续显示旧范围响应。有效产量采用 f207e5ff 的 apply_effective_quantities 计算，再与明细对账，保留有效量缺项、未验收回退及原值。无新增数据库迁移。",
+    "隔离 PostgreSQL 18 上最终项目指标 25 项、旧版月度出勤 58 项通过。用 23 条外部产出及 21 条外部出勤跨页，对齐人员类别、总条数、合计和真实零值。两代出勤均核对历史身份，覆盖未知、来源失败、仅产出/仅出勤、范围外与权限变化。扩展后端 147 项中 6 项失败，用本批前模块源码复跑重现同名 6 项，见对照证据。前端相关 243 项、统一静态、类型、构建、Django 检查与迁移漂移均通过。OpenAPI 和客户端已重新生成。",
+    "本机默认前端 4185 与后端 8080 已载入，验证三个读取接口的筛选契约、页面模块和未登录 401。四份现有测试资料和附件关联指纹一致。实际项目浏览器登录、真实分类缺口以及远端 CI 留待后续验收。检查点 35 本地筛选链路交付，计分由技术负责人复核。",
+    "本批为只读筛选与展示变更。回退时按文件哈希逆向应用本批补丁并重新加载本机前后端；数据库继续沿用已交付的人事迁移。"
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/annotation/metric_people.py",
+      "before_sha256": null,
+      "current_sha256": "6eafc55e46961fd59fe988be579e931b97f963daff50edeaf30487b71819e1bf"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/use_cases/project_metric_attendance.py",
+      "before_sha256": null,
+      "current_sha256": "76b9f13cbd4333ce224175ce688afa573e510133f3a21f030ceb42387f13b7fb"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/attendance_queries.py",
+      "before_sha256": "5ff5d5e3c4e17323bd0024f9a5953e456726d1370b2bc981f39f1c95d0774043",
+      "current_sha256": "28b6a1e9ea984a8c151b12ac60646d2e914479a6de7c0b6a9856b7a36cf3e3cb"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/attendance_api.py",
+      "before_sha256": "fc45b78f118b958dd1bef77e732a6403b77887c8911acab41be856c6159eb376",
+      "current_sha256": "5340ff25d10cc3e694f69321e418f72508509567fd3e9c770b1df2465d61f659"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/attendance_schemas.py",
+      "before_sha256": "cac50750a11e08dd2a8c41b43f4116e8e260ce47019134cac85977aece523fcb",
+      "current_sha256": "e8ad548610dffc47edc8264a07501c9bb867b66ef219c811cc33273f5f8e8bed"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "c4f745a0ed088dbee2e1bf041d9222b71bb3a43bbc14ffb5187ae069ce84889c",
+      "current_sha256": "9b02516c8ba08cf157bdce4ec001742452ae6323e41a6e524303a396d0dcf71c"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "8c39da7f42694947ddc1363b08c2db48a795201c08ac97086110b37499f4ed16",
+      "current_sha256": "53f4112959b14a1e833264cb01a3bdbb60e8687a5ab84ff0a9dd07a6454cf6c2"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/use_cases/output_effective_quantity.py",
+      "before_sha256": null,
+      "current_sha256": "d8e2c9492a50588cb781cffc54de42c634df59664f82645e6ed34af6dde79523"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/use_cases/metric_output_people.py",
+      "before_sha256": null,
+      "current_sha256": "4003649869d68cf48cfd2ba8562fc53164f56a0c6a537212d624a5dec8419c5d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/use_cases/project_metric_numbers.py",
+      "before_sha256": "89618f05e4632356edebf364faa006cdfcda3c481ad44c536443eb973b3c087e",
+      "current_sha256": "101c4c0e377ae47d0a92ec655186f056cd508e765fa9a717ffb61c8550b30d0a"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/use_cases/project_metrics.py",
+      "before_sha256": "d8a68222e7afe9a6058858cee0fab154414beb08b2284818b3325b114d5a7767",
+      "current_sha256": "95e4fe771d6360ad516969a3b1f8a320eb6ec509972a96c100cbad1380effb69"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/use_cases/output_queries.py",
+      "before_sha256": "32a3538cbe2ef276427a27c56fb207cb7ca5d00e30792a4fa68a411cf8a4f1c4",
+      "current_sha256": "214dbdc92e0f676469b5d5fd51177d034b7fa9d26f0310fa58a9ce042d7fbc33"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/output_schemas.py",
+      "before_sha256": "0396e7c7ce27d4a13ad3596abd7b352e3b5fb6a43bdcc5bb4a91dca6cea895bd",
+      "current_sha256": "1d6a577175f08ee7ff608068293014cedc53a55a652a5fe389ca41c6eea53c4e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/output_api.py",
+      "before_sha256": "3a622b3128d0a03dfd23ef788423b40ced7ab6a661d7a0611752b4c15c36158d",
+      "current_sha256": "7049ba66374ef24629d7441d340715dd8415d9b17fd83062a0e1923798a8c390"
+    },
+    {
+      "path": "apps/web-admin/src/features/output/api.ts",
+      "before_sha256": "a49f324e1989cc0ec500a5a7860f6c126f1460eca35cacf2bb97d3e70d9ad905",
+      "current_sha256": "ab2d31ea7ed70d5f04a89b794e6d1213a74c40022342fb6539be5527cc4f3de0"
+    },
+    {
+      "path": "apps/web-admin/src/features/attendance/api.ts",
+      "before_sha256": "b26a1f60dabe6ad729967246f0e7778299d46c7118474b37a23eec263a96e21b",
+      "current_sha256": "e2d43cf6c91cd3c2ca2cedc6c21868c008fdd287c982ebcbf0e35656d3ee927f"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectMetricTables.tsx",
+      "before_sha256": "29e37e79e80d427d6595cd0d2377f24e849d5ddae589fd633523c16fa3780fc3",
+      "current_sha256": "e375ef0feeaddac066918a70ca29f41847fa3a79f75601deace7a621c8fcea87"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectMetricDataIssues.tsx",
+      "before_sha256": "ea7a7c2dc4d1640e2f4c869e6a1fef1d7199e5be845e6e5a1af9935f39e89bba",
+      "current_sha256": "a79cf880e8d30cfee1b26288c68b22d87acf83d357bbb36c510b3fa12843285f"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectMetrics.tsx",
+      "before_sha256": "bf76188ccb48eb3023f7b0eeb929b5ab95cb420daef11eb91a73dc4a9f282ed7",
+      "current_sha256": "5949c49fe64e36630982d028be786ec002e31242c1ca8722c6331b828d0d2dfc"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/tests/test_project_metrics.py",
+      "before_sha256": "2600c18a071ffb41923f615d158cf833931d793112916cab6580efcd9876d744",
+      "current_sha256": "cc3a67aaefdce2b2a8b2cd36676b84611db399facf22f44e51c8fd117b06ae5d"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectMetrics.test.tsx",
+      "before_sha256": "5b0eb25b9139a2c0b82e1eb85393613f4bb101b36f459608fd956ce831188e41",
+      "current_sha256": "074a1e39c47a686c84e9a3f2dd3769fc8eb61afcbc95c1a9bb85387736e96ca0"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\contract.log",
+      "sha256": "8f11331d660d4c20f23854fc963ae0ad62a2cdecc62b50d14581a23c5606dd11"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\checks.json",
+      "sha256": "4c543d6e1955165a95cad5ed8bbf7160e41bced68c4f6a5208614ef14237df38"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\metrics-ui.xml",
+      "sha256": "51ed9ee3db90d618bacc211cd3b207d2f34b35f36229e56b1e5cc97eb2d9ab25"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\project-metrics.xml",
+      "sha256": "6ef9919f115c07e667206014de42a7d536c29371f0f047419d9cb140824b2da4"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\legacy-attendance.xml",
+      "sha256": "8a03ad80c7e91f54edae6c6fa7ca551e1541c905ee1934856f4d04d5bde43489"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\attendance-output-regression.xml",
+      "sha256": "185036e94f3e10d670ae74f3ec22e0570a22b20969c0db35a8c72bc98d5d0ac0"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\baseline-neighbor.xml",
+      "sha256": "53ff22dcde3aef3827462f35af348c0012de0ee1afc573acc1f5da7bdc26220b"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\neighbor-comparison.json",
+      "sha256": "5b1a6e5b70e781c8f0f96b30cc168c4281bf4b32541ad0c5486de155ca3278c5"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\final-owned-suite-results.json",
+      "sha256": "c9f85180496347dc9478d2f43f2679c54788d9b1b992180b79cf023a17b36d41"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\django-check.log",
+      "sha256": "f87ceb15410bde28ff826ce26228e0576558258fa64d145847921a593a61ee63"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\migration-drift.log",
+      "sha256": "93e6e2d5be3c054add80c0f19101608803f7ca8a7df1fa41f76bbb9a1f570f4a"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\static-final.log",
+      "sha256": "7882d5308e0c09576382850e6bcf11610ff299eba28e2ba2d113283b2ac5b142"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\typecheck.log",
+      "sha256": "f380cec0018ceda2096221bb839f3b0b40b111d44be78f80109cb034026838c6"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\build.log",
+      "sha256": "5109e2ff13a9ab9c32992cb9eedb377a37ab6fc00c584289ee12884c8659e546"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\preview-state.json",
+      "sha256": "e69937f0f70c9e895fe5d05d4f9565d6281038d3f8a60b2f4c441f3775fd5075"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\metrics\\preview-checks.json",
+      "sha256": "5ac45e3856675dc02fc8a9f161eb9ec15fb2be75b8933e84969d687cac35ed11"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1445-project-metrics-person-scope-d4ffb108.patch",
+    "sha256": "16a00195db1ac167c6292c4d3f11d8eeced7fa6ff88e5920021a024487fcde57"
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "title": "入职资料重新核对关联与本机 4185 更新",
+  "code": "material-rematch-feedback",
+  "notes": [
+    "依据 2.8.0 第 8、13 章和 2.8.1 第 6、11 项。原布尔核对接口保留。新接口复用招聘编号匹配和权限，返回当前资料、关联状态、依据及变更标志。缺编号时不查询候选；有号待候选、号码唯一性待核、已找到候选待清单以及重复来源均区分。点击核对只处理关联，建档和培训仍由各自入口负责。",
+    "已提交资料在所点行显示核对中、实际结果及下一步。同条进行中禁止重复请求，切换记录时迟到响应不覆盖新反馈，权限变化清理旧信息。关联变化后按当前搜索、筛选和页码更新；记录移出筛选时在列表上方显示回执。",
+    "隔离 PostgreSQL 18 后端 69 项及默认前端 65 项通过，含 6 项专门的核对提示交互用例。验证缺号、无候选、候选未核验、待清单、恢复关联、重复、无权、筛选移出和请求失败。Django check、迁移漂移、统一静态检查和 TypeScript 通过，契约及客户端已生成。",
+    "本机 4185 使用 C:/MMOS2.0 自带的默认前端，8080 已重启至这批代码并完成已有的 0045 迁移。前端模块和后端契约均能从 4185 读取新接口，数据库及缓存健康。四份测试资料在更新前后比对一致。本批浏览器内的登录与手动体验留给用户；隔离测试未使用日常账号。",
+    "本批代码无新增迁移。回退时核对哈希后反向应用本批补丁，再重启本机后端；已有业务数据和此前建档迁移沿用各自版本。"
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/hr/api.py",
+      "before_sha256": "06d18c84856269e7de13223694979719801d422823d24a96ab54dbb4d7a80ba4",
+      "current_sha256": "603d41562ccc31803f4f056ef6365fbf11ec6412446b3533a376739edfa0d60f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/services.py",
+      "before_sha256": "5dccbcc8bbc6daf48d0c41efca024ff254bad7314c273244f49021e0a6f637b3",
+      "current_sha256": "99f23f1cf7aeddeee9c50d8bc2a88663dbaabce93f1f09f12c35081affcc89b3"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+      "before_sha256": "e03249da08d68fee230b80ce6a86fa6c79e14b15fdd0153523e86eb0694169b5",
+      "current_sha256": "9ae59ed9c47a7715ae0568e3be1c63397965deea6b7083dd182144704b8e0eba"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py",
+      "before_sha256": "e2abdf38711b8adc0ba2cfc38697b4c38e493af46895282a6183a271d318c6b1",
+      "current_sha256": "dc5ab8d688821b9e9c8db8766bfd2e31acd3ed186cc95f5e342bdc3ea74319d9"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py",
+      "before_sha256": "3a42df3a8142990748a33f9ae37be6d47f9ccc0d4919c7e69abd0e3fbda0cb69",
+      "current_sha256": "f92416b332661c91235f66e4734d87d58b32dbc5de60eab15378e9d3db1d0ccb"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_onboarding_material_intake.py",
+      "before_sha256": "73211c5cc4a1b7cd2d0e9c5d4327023a92cfe9ef22c77d0215cad2cbaa261352",
+      "current_sha256": "5a8f6d804a6a6567dbe505b688ea7b3c70b122a7aba0f482651d3808fdf4138b"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OfferMaterialsPage.tsx",
+      "before_sha256": "d79d5f4255aa7fad371bfbecebd45df6d17e2c8b17d1f9c8de28987b2ac9f361",
+      "current_sha256": "2109f8a1f189205c2edf20e66fbd0b495a3bc8f4b9ba4799d7f3419b5ea1bde2"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/api.ts",
+      "before_sha256": "58e9ce5f959b1c369d103a1a4f98192b02d6f45799187869093ab8bc3318815f",
+      "current_sha256": "d3eace410ebceec02fe8a564e94d617ea901473200c1fbb3d85bef782ee12d0f"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/useMaterialRematch.ts",
+      "before_sha256": null,
+      "current_sha256": "c23f3e691a39bb165361a67c46d6c60500238c3508f0fb2aa96e0f12052a0c16"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OfferMaterialsRematch.test.tsx",
+      "before_sha256": null,
+      "current_sha256": "3a7251f58244a8d7a5d764ac17b4236b2bc55ba17aa1392b2ed11437b2671dfe"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "f92fa36b2438ad6f2c4ca488b99ed0edaa40ed7346885962cb0302cc2957e3a2",
+      "current_sha256": "afe44b98636eac0f38d8d75a1eaf29347ed4a917478c44191acd8a6c230d692a"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "3157c1c717dc1eb9418544b4038af66a2bdff499d6703163bc097fde3456b91f",
+      "current_sha256": "b8e0644bbdb012d219acc61d167ad47383fc4c4fba615dc514ccc91a11224936"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials\\materials-backend.xml",
+      "sha256": "7ce45b350e53f7519012fab2a81bf28f4a0f7973021bee040895fdbfcdf32858"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials\\material-ui.xml",
+      "sha256": "e13b00b82828d43802f1554bde741640e5735c4737ae9edae18cc687a90e6cca"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials\\static-final.log",
+      "sha256": "e66b4c1e22d480770738c2ede02d38e7660f151b3d450dced0a6af985c23aa83"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials\\typecheck.log",
+      "sha256": "f380cec0018ceda2096221bb839f3b0b40b111d44be78f80109cb034026838c6"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials\\contract.log",
+      "sha256": "9bb44c71768b54ee37f16ef6b91bb3e47c6b0f2e35488703a683ce503c0a1273"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials\\owned-suite-results.json",
+      "sha256": "b5d7e17dc85234de4e7c4a5b1ad763b30a746d14a5186a4039e027864769f6e7"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials\\preview-state.json",
+      "sha256": "32422feb9800d46db16da4be639eae9b4648e259f99b644ece3bba9409df2ce1"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1215-material-rematch-feedback-d4ffb108.patch",
+    "sha256": "5f76d001f62cfc9baf29b55c775593f1bb8f735fcb31936624309185d8245f76"
+  }
+}

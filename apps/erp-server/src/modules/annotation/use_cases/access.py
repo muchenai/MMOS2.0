@@ -508,8 +508,10 @@ def capabilities(actor):
         actor, authorization=authorization, person_id=person_id
     )
     from modules.hr.services import onboarding_page_capabilities
+    from modules.integration.services import candidate_sync_capabilities
 
     result["operations"].update(onboarding_page_capabilities(actor))
+    result["operations"].update(candidate_sync_capabilities(actor))
     result["operations"]["iam.view_system_status"] = can_view_system_status(actor)
     from modules.iam.services import can_diagnose_object_permissions
 

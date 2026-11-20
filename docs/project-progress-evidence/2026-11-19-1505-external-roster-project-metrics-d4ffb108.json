@@ -1,0 +1,84 @@
+{
+  "title": "外部人员库直达项目产量与出勤",
+  "code": "external-roster-project-metrics",
+  "notes": [
+    "依据 2.8.0 第 11 章、2.8.1 第 19 项。外部人员库只在当前在项列表依据后端返回的有效项目 ID 给出跳转。返回过期、缺失或不明确的项目关系时没有可点击捷径。沿用项目及指标服务权限。外部名单进入首个汇总和明细请求固定为 external，随后可手动切换。项目主库进入仍默认 all。",
+    "Vitest 三个相关文件 54 通过、1 失败。本轮新增五个场景全部通过，覆盖双入口、首个请求、汇总和两类明细、人员范围切换、项目 403／404、历史或缺项目。剩余 1 项为全站基线中同名的项目人员展示测试，依然找不到「李明」。统一静态检查、前端类型检查及打包通过。",
+    "4185 代理的本地开发库原有普通项目 0 条。按既有授权加入一条标记【测试】的本地合成项目 TEST-HR-METRICS，项目 ID 2。现有本地登录账号已具项目、外部人员、产量、月度出勤的读取权限。以该账号身份在进程内调用现有 API，核对项目列表、外部名单和详情，并验证 2026-11 的全部 48 条／3 天、内部 17 条／1 天、外部 31 条／2 天，明细分别 2、1、1 行。重复执行复用同一个项目与明细。没有登录浏览器或修改账号授权；未接外部源。",
+    "浏览器点击路径为 项目中心 → 项目主库 → 【测试】内外部人员产量与出勤 → 产量与出勤，从 人事管理 → 外部人员库 → 当前在项 → 【测试】外部兼职样例所在行的参与项目可直接进入。浏览器已登录的实际点击留给用户。代码回退对应本批补丁；合成数据位于 mmos12_local_dev，可按 TEST-HR-METRICS 和 local-test-project-metrics-20261119 定位并独立处理。"
+  ],
+  "files": [
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectMetrics.tsx",
+      "before_sha256": "5949c49fe64e36630982d028be786ec002e31242c1ca8722c6331b828d0d2dfc",
+      "current_sha256": "c38ad498fd57ee783f9023f635ba2a3dd93c9feb5ac5cd99fd7a648e69acf72e"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/BusinessPages.tsx",
+      "before_sha256": "5975350a7b535c45821ebfda0ee208902ca50bf2a89f88fda82a8b9e701947ef",
+      "current_sha256": "7ed4b4165d2995b8f38d49f8996407fc8ade744e5de893f1234b8b80ba3414d7"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectDetail.tsx",
+      "before_sha256": "586fb8433d83c1d5164e19865ba87533cd452212fba060a02e002b24c1da421c",
+      "current_sha256": "f15c5e3835fd65e06a8e3d1465081d50ce7e52bd2e9fe271f59a052a96fa82f0"
+    },
+    {
+      "path": "apps/web-admin/src/features/external-people/ExternalPeople.tsx",
+      "before_sha256": "df0d25ea069cc445c0675b95501862422817e42e47d25b63130d472d9dd9edc7",
+      "current_sha256": "663560f9d646a505466cc2e4a782f986669d1838ec408139d34b6be5d4b714da"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectDetail.layout.test.tsx",
+      "before_sha256": "8cbac2f255dca2cd7aae0c3d3a3b260b83f99c74d20509013f863c9a7936d220",
+      "current_sha256": "9bbccd1600f9a3dc60aa925dc9a89c0f5a611234adc1ee3d62f068afae264cd4"
+    },
+    {
+      "path": "apps/web-admin/src/features/external-people/ExternalPeople.test.tsx",
+      "before_sha256": "3277804d223caff676b2583d35cb85c5d01785bc12de31cfe591becb9cd648ce",
+      "current_sha256": "955a6ebdc8d8f4e704ed5cd90784bc944e342056b228b6b447c4df287c1ecac0"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\external-metrics-link\\frontend.xml",
+      "sha256": "5d1d53c81846084b558cffa85fc38662d6dff3443a06d776d2a034acd8b1a006"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\external-metrics-link\\frontend.log",
+      "sha256": "f5bbcb45c10f9d401dee922f9ceb3fc47f9244c7561e33cb069d4037b38d59e4"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\external-metrics-link\\baseline-failure.log",
+      "sha256": "7090fb8ef16a6301c5e0f2e2d19fffb3ee66e4d63295852cc1561324d63ae616"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\external-metrics-link\\static.log",
+      "sha256": "1e30ddd55a747820f865c514892969c82ebfb99091832fda96aba1f4ca0718e9"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\external-metrics-link\\build.log",
+      "sha256": "5dddbc094c7164e3d7bf7245b2ac0e82e257a230fe5ff4ff5ec1ca7b9d35a7a1"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\external-metrics-link\\preview.log",
+      "sha256": "f6bc39cdb2088407b6c983606a8ae27e154caa99f52fbf32ab88e8e3260a0c34"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\external-metrics-link\\seed.log",
+      "sha256": "3f5490cd841d6a19c965babd2cedcdb6ab1a9add4417e84cd7088165cb31456d"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\external-metrics-link\\seed_preview.py",
+      "sha256": "a9f4529fe4ec829a61037948d19533de799efaac4396cbcbc446691a56089580"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1505-external-roster-project-metrics-d4ffb108.patch",
+    "sha256": "a6efac543cae7a81101ac9d26b99bc55df1d4e4715a8ebb2fe88ca97a00de8da"
+  }
+}

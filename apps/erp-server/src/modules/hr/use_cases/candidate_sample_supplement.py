@@ -7,6 +7,7 @@ from modules.audit.services import record_business_operation
 
 from ..models import Candidate
 from .onboarding_access import authorize_onboarding_action as _authorize
+from .onboarding_access import require_onboarding_simulation
 
 SOURCE_PREFIX = "local-candidate-sample:"
 ELIGIBLE_IDS = frozenset(f"sample-{index + 1}" for index in range(36) if index % 4 in (0, 1))
@@ -20,6 +21,7 @@ def lock_local_candidate_updates():
 
 
 def candidate_sample_confirmations(actor):
+    require_onboarding_simulation()
     _authorize(actor, "hr.view_candidate")
     keys = Candidate.objects.filter(source_key__startswith=SOURCE_PREFIX).values_list(
         "source_key", flat=True
@@ -29,6 +31,7 @@ def candidate_sample_confirmations(actor):
 
 @transaction.atomic
 def confirm_candidate_samples(actor, source_ids, *, recruitment_number=None):
+    require_onboarding_simulation()
     _authorize(actor, "hr.view_candidate")
     _authorize(actor, "hr.add_candidate")
     lock_local_candidate_updates()

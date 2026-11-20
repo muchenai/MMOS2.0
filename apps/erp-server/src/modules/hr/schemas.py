@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, StrictInt
 
@@ -113,7 +113,76 @@ class PeoplePage(StrictSchema):
     filter_options: PeopleFilterOptions | None = None
 
 
+class PersonDossierFields(StrictSchema):
+    gender: str | None
+    phone: str | None
+    address: str | None
+    emergency_name: str | None
+    emergency_relationship: str | None
+    emergency_phone: str | None
+    education: str | None
+    school: str | None
+    major: str | None
+    graduation: str | None
+    english: str | None
+    ethnicity: str | None = None
+    political_status: str | None = None
+    birthday: str | None = None
+    native_place: str | None = None
+    has_previous_name: bool | None = None
+    previous_name: str | None = None
+    institution_tier: str | None = None
+    major_type: str | None = None
+    resume_supplement: str | None = None
+    ability_tags: str | None = None
+    identity_type: str | None = None
+    identity_number: str | None = None
+    entered_on: str | None = None
+    leaves_on: str | None = None
+
+
+class PersonDossier(StrictSchema):
+    state: Literal["AVAILABLE", "NOT_CONNECTED", "NEEDS_REVIEW"]
+    submitted_at: datetime | None = None
+    values: PersonDossierFields | None = None
+    intake_id: int | None = None
+    attachment_fields: list[Literal["identity_file", "education_file", "bank_file"]] = []
+
+
+class PersonBenefits(StrictSchema):
+    bank: dict[str, str | None] | None = None
+    benefits: dict[str, str] | None = None
+
+
+class PersonProjectAssociation(StrictSchema):
+    project_id: int
+    project_code: str
+    project_name: str
+    project_status: str
+    project_manager: str | None = None
+    delivery_line: str | None = None
+    roles: list[str]
+    source: str
+
+
+class PersonAttendanceDay(StrictSchema):
+    date: str
+    status: str | None = None
+    values: dict[str, Any] = {}
+
+
+class PersonAttendance(StrictSchema):
+    state: Literal["AVAILABLE", "NOT_CONNECTED"]
+    month: str
+    total_days: int | None = None
+    daily: list[PersonAttendanceDay] = []
+    source: str
+
+
 class PersonDetail(PersonnelDirectoryEntry):
+    dossier: PersonDossier | None = None
+    benefits: PersonBenefits | None = None
+    projects: list[PersonProjectAssociation] = []
     hire_date: date | None
     employment_type: str
     job_level: str
@@ -285,6 +354,7 @@ class CompanyAssignmentHistoryEntry(StrictSchema):
     manager_name_snapshot: str | None
     work_location_id: int | None = None
     work_location_name_snapshot: str | None = None
+    source_change_id: int | None = None
 
 
 class CompanyAssignmentHistoryPage(StrictSchema):

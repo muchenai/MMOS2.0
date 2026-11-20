@@ -1,0 +1,228 @@
+{
+  "title": "正式入职建档与本次合同签署结果联动（ONB-03b）",
+  "code": "formal-onboarding-signing-result",
+  "notes": [
+    "依据 2.8.0 第 5.2、8.5、13 章和 2.8.1 第 15 项。已建档待入职时，收到可核验的本次企业任务签完回执，同一事务更新对应人员、入职清单所用的签署依据及审计。先签完时先保存该清单的依据，建档时再转为在职。重复、部分签署、结果不明、身份冲突和退出后的迟到结果保留原有效状态。PDF 缺失可从原归档流程继续办理。",
+    "签署表读取使用与正式候选相同租户的人事应用。在指定视图核对公司任务 ID 和公司流程状态的字段 ID、类型、字段名并读完整页，再交给人事服务核对清单、来源候选、招聘编号及 MCE 占用。查找招聘编号为空时必须核对原任务和受信 MCE。默认关闭正式读取，复用既有直连任务的办理入口，清单可显示签署来源与查找字段缺失。",
+    "新增 hr.0046_onboarding_signing_receipt，保留清单唯一的签署关联以及来源记录键和任务 ID 的唯一约束。隔离 PostgreSQL 18 实测应用、退回 0045、再应用 0046。正式建档与签署专项 37 项、相关后端 172 项、默认前端人事 112 项通过，含两种签署时序、并发、失败回滚与重复投递、退出保护、分页失败、个人状态及归档重试。资料关联补充后的默认前端人事最终回归为 113 项。",
+    "OpenAPI 和客户端已重新生成，Django、迁移漂移、统一静态检查、类型及默认前端打包通过。本机 4185 / 8080 已更新，自带前端实际提供签署详情字段，后端及代理健康，已登录页面留给用户验收。四份日常资料的字段、回执及附件关联指纹在前后更新中一致。",
+    "全站前端第一轮测试跨越资料页更新，出现 58 个与前一版同名的失败及 1 个资料提示失败。在固定的 866 个前端/共享包与配置文件上重新运行，开始与结束的合计哈希相同。2497 项中 2438 通过、59 失败，另有 1 个未捕获异常。资料核对组件 7 项在这轮全部通过。58 个失败用例与 11:07 版本相同，额外 1 项为项目签单编辑器的确认时间必填提示可见性，在原模块单独复跑 17 项全部通过。全站检查仍未通过，正式签署表与法大大任务回执的真实联调仍待办理。",
+    "外部验证仍需正式获准的签署表与视图、字段 ID 与类型、应用对该视图的读权及同一次有效签署任务样本。飞书表的替代响应与法大大回执均在隔离环境测试；这批没有发起真实签约或创建企业账号。两次内置浏览器的隔离交互尝试超时，浏览器可视验收待补；页面组件自动化和本机页面/接口连通性已单独核实。",
+    "回退时先停用本批签署采集和定时读取，核对当前哈希，按各批相反的交付顺序应用回退补丁并恢复匹配版本的服务。需要从 0046 退回 0045 时，先备份已有签署回执，并在保留新迁移文件的版本上完成退迁后切换代码。单次隔离回退已验证。已按真实证据转在职的历史人员状态须按业务记录逐条核对。"
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/hr/models/recruitment.py",
+      "before_sha256": "68ab98ca8f304d1e3d2fb583e94699f282c8a2b9235c6b4969285c8cd828e1a9",
+      "current_sha256": "1d211cd2481e9b1236a3db3f989a28084f48f3c0ae838a18730ab54daefff8bf"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/models/__init__.py",
+      "before_sha256": "84ebecde77d0e1218316a619ac113b318b6bb406703b6747223c7500fad00a47",
+      "current_sha256": "55c09844f2a0f3129f28e69934c562159baa9b771ed15264eb86010cdf94f902"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0046_onboarding_signing_receipt.py",
+      "before_sha256": null,
+      "current_sha256": "3e53b1de2ce5abf54deb9ee5d821e91828920ffdcd822d98ad00e0c42b655f7b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py",
+      "before_sha256": "aa6f7e6ba428d9001da9acd77cb21cc02def276a8c3f97e8a87a0cd6c383a8c7",
+      "current_sha256": "e0e7f8b33f4795f5b715462e87f6ff17e3c379a623da51236041b29493cf3493"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_onboarding_signing.py",
+      "before_sha256": null,
+      "current_sha256": "4f12cea531393580d0d020eb2a427d3d11fc4278d37d8001ef15a1e93761d071"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/direct_onboarding_contract.py",
+      "before_sha256": "1e9a8fd528fed57044f384f24542aec185839c90477a475c29981100d080c02e",
+      "current_sha256": "aa008b451e59403e8ecfd221593b35f2cbbafd8e5039a58e4a9aee802fec60dd"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+      "before_sha256": "bb00d7a8787c6c20b19e476f41cb31a89ec051f5ba2ddc472fa616e2c4621d5f",
+      "current_sha256": "23607e47f499a0242a694d881ddf3c2b0a4f2bf4a88157dbb876fbbe182b0d2e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/services.py",
+      "before_sha256": "99f23f1cf7aeddeee9c50d8bc2a88663dbaabce93f1f09f12c35081affcc89b3",
+      "current_sha256": "7ac6ceb3cd4c35d169e0b924b9933c1125e73b6b6baf5966aabde7dbc717bef1"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+      "before_sha256": "9ae59ed9c47a7715ae0568e3be1c63397965deea6b7083dd182144704b8e0eba",
+      "current_sha256": "c8f62df446ef47a5a0d0d669588c746dbb597f0e6eb0a80d90e9680a6e7db6ba"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_formal_onboarding_registration.py",
+      "before_sha256": "8ad0339c594f99f9395daf624a2a305708232b1b4a1c6a9a5979f95749e00bf6",
+      "current_sha256": "dc20046ff2c31640e68191303bb6607add3dc009bf0e36357962cd48ef197037"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/services.py",
+      "before_sha256": "e60aef519fc0513a0908f94ae6d4777c44ebd4782d9cde861223cc80f82cf752",
+      "current_sha256": "935c22a89e5dafc812d6245763c5fd40e22fe01082daddc917c119ec551a158d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tasks.py",
+      "before_sha256": "b45e59b7a5d2aacfc7831ddfe6b3002ed565393d165edd8b03c3f9f5a7d13c79",
+      "current_sha256": "501955c0b1711688c76b14b8d15a726c76b25691b4c7506ae6c10f7a89b43d4e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/onboarding_signing_reader.py",
+      "before_sha256": null,
+      "current_sha256": "d9b89ecd34388965d82fa0a3717e72ec2aab1763d120dd1b6b84a5b993a38509"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/onboarding_signing_sync.py",
+      "before_sha256": null,
+      "current_sha256": "6c5b57be61ad035c953f85ff7ae08baf788a232157de8ab6c58a8d62583e6a85"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tests/test_onboarding_signing_sync.py",
+      "before_sha256": null,
+      "current_sha256": "1771a3a2f41d3e106579715a7bec92ac34bc9e9e67ef29ae29dc654c62723bc7"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/direct_contract_types.py",
+      "before_sha256": "60cdfcb1aa56faa4140e81313b239a334b6cd1f7957a1d1d0d681d906cdfc8bd",
+      "current_sha256": "ea90128f66ec8ac43d7eadf018b3bcd3f41d019141924a0ec3f01ee5f0470a21"
+    },
+    {
+      "path": "apps/erp-server/src/erp_server/settings/base.py",
+      "before_sha256": "61e494e635e620d6660e56184db2b36470a76de1d7c0b41f023773146232f4e9",
+      "current_sha256": "c5800070a428d933a1a7ad26e4b21a37907cd0b2d6c49dd5378fc00de87a4443"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.tsx",
+      "before_sha256": "86bc0638b9149431499bcff1e4bebec7c356e681c9a649144d8995ba8b0a55bd",
+      "current_sha256": "dbe1571c82fd15d261e37cba4315cdb97e1cb4415fd2cca5827a1da1e4167a8c"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx",
+      "before_sha256": "22c5b242ec405b64f2e6d0f3cfe007c10a49a15e4b49c9560fe7dba0f2ff4ec2",
+      "current_sha256": "1ff7d00e66f405c8f7c4ff2a7de55a910e3475d1e47abb6b776cf03f4a4b6128"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "afe44b98636eac0f38d8d75a1eaf29347ed4a917478c44191acd8a6c230d692a",
+      "current_sha256": "ec7e2c783f400598b8b03693ef1fc76c3e944d68ef2711886047ddb4434b6109"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "b8e0644bbdb012d219acc61d167ad47383fc4c4fba615dc514ccc91a11224936",
+      "current_sha256": "81a2fa55a7d3c28c6ab8aa8548985ffcef8edc313fa1ec1549442b3e2ea78901"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/onboarding_offer_sync.py",
+      "before_sha256": "927ba4ee4963e5571177bb933228f3bd3f3b34fa9f6071099392cea50b738e50",
+      "current_sha256": "dd20a3f05659c44d7799f3010bb06b5185902eba1bcef148d394bee2ecb8a216"
+    },
+    {
+      "path": "apps/erp-server/src/modules/audit/services.py",
+      "before_sha256": "07284df86f654f1cc9ab66b3ef13f3c83fab5ceeb127efb42665e142369205cc",
+      "current_sha256": "0d36e5f9db0d7a2dea505b1558b8f9331eebe9829f9153504f452b94b64ee4bb"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\canonical-registration.xml",
+      "sha256": "50733be98afa7257371dbe63c845abe5a304ae40a0df3b2110b4cc8b595aefb7"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\related-backend.xml",
+      "sha256": "fe19adb75dbf56dc58ee8d053116f0fd1d6a2b79c1445167d3cc601f1b91bf77"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\hr-ui.xml",
+      "sha256": "c7462a554a40c6713aff2535db9df5dcb0178b3136b3db67911035891cbb38b0"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\owned-suite-results.json",
+      "sha256": "7d196e42322b5c781c47c071706a46c9f16054ff04c821f0c0bae58593838319"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\django-check.log",
+      "sha256": "f87ceb15410bde28ff826ce26228e0576558258fa64d145847921a593a61ee63"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\migration-drift.log",
+      "sha256": "93e6e2d5be3c054add80c0f19101608803f7ca8a7df1fa41f76bbb9a1f570f4a"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\migration-apply.log",
+      "sha256": "feb32904924586a0778dbda3c3af6b6e03236eff58105c0189d927c83560f37f"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\migration-rollback.log",
+      "sha256": "1f2b0e4eaa4ec87c21b6d34f67592adb22a25a49a628b35008cc4bf9d960c045"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\migration-reapply.log",
+      "sha256": "396b2a1c8f5732e810456a9efe9b52814013e70dfd346db6d85f7d7b584d495d"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\static-final.log",
+      "sha256": "df16a7561485d05a858f6804182adf6f18b55326d41eba0b2a10673df19f9b26"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\checks.json",
+      "sha256": "e3610db05ebb2ad336eb98d75a414c9ca33eb18e6928902cb4f901c5d0ee8e51"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\typecheck.log",
+      "sha256": "ea5bf6920d331954927c9e664c4410cffdeed6eabe6341df8f9d12f7c1dc43d4"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\build.log",
+      "sha256": "7314ddef1cd4614929f0690e39ddd20d991a3c94cca09906d53e965e35a7a18d"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\contract.log",
+      "sha256": "8f11331d660d4c20f23854fc963ae0ad62a2cdecc62b50d14581a23c5606dd11"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\preview-state.json",
+      "sha256": "1bf967482a26a3c20f842e3a3095786e5fe7513571889d306b18966c7b740330"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\preview-checks.json",
+      "sha256": "e42fe7d37a95da56fc8f2339fec4cc5aa9742bdcc3f293f9a3d6483dcf3ae248"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\full-web-comparison.json",
+      "sha256": "1c4fd0055b738518342a7ef325f445f48a12520d18a0cffa9d0618e6e62ef842"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\full-web.log",
+      "sha256": "8354a6a42787d8170c7d3e1188754aae4ff29d64ab596fcd2145a21c02140dc7"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\final-full-web.log",
+      "sha256": "2f784584b9f102dac481986b74d606fafaba1cb0213acaa09b7a3cfa214883a8"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\final-full-web-comparison.json",
+      "sha256": "d5c797dfef63ad21687faa01ba20ed884648a9441b0aecc34485fefdeafdf274"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\final-test-source.json",
+      "sha256": "4a7fd1bd64f28af69b0d384130f85ac72979fed3e495e4fb901a60f044dbddd3"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\signing\\project-signing-editor-rerun.xml",
+      "sha256": "fdb11a3beebd6ec468895a98f6adca6fd73370803ccc99a4cafff10d72567f61"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1315-formal-onboarding-signing-result-d4ffb108.patch",
+    "sha256": "3f19a4447aed43d80125770b753fb7c1b7f5f74e714995194bdf517578a85a43"
+  }
+}

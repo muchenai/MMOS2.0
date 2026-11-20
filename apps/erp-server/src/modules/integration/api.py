@@ -1,4 +1,6 @@
-from ninja import Query, Router, Schema, Status
+from django.http import JsonResponse
+from ninja import Query, Router, Schema
+from ninja.errors import HttpError
 
 from erp_server.business import ERRORS, Error
 
@@ -6,6 +8,7 @@ from . import services
 from .approval_display_api import router as approval_display_router
 from .approval_execution_api import router as approval_execution_router
 from .approval_mapping_api import router as approval_mapping_router
+from .candidate_sync_api import router as candidate_sync_router
 from .contract_api import router as contract_router
 from .dto.directory_accounts import (
     DirectoryAccountConfirmInput,
@@ -33,9 +36,12 @@ from .dto.directory_review import (
     SyncPageQuery,
     SyncQuery,
 )
+from .dto.hr_approval_definitions import HRApprovalDefinitions
 from .dto.sync_configuration import SyncConfigurationOut
+from .feishu.event_verifier import VerificationChallenge, VerificationError
 from .file_api import router as file_router
 from .finance_approval_api import router as finance_approval_router
+from .outing_approval_api import router as outing_approval_router
 from .person_link_api import router as person_link_router
 from .project_group_api import router as project_group_router
 from .project_incentive_api import router as project_incentive_router
@@ -44,13 +50,24 @@ from .runtime_status_api import router as runtime_status_router
 router = Router(tags=["integration"])
 router.add_router("runtime-status", runtime_status_router)
 router.add_router("contract-sources", contract_router)
+router.add_router("candidate-sync-jobs", candidate_sync_router)
 router.add_router("finance-approvals", finance_approval_router)
 router.add_router("project-groups", project_group_router)
 router.add_router("feishu/approvals", approval_display_router)
+router.add_router("feishu/outing-approvals", outing_approval_router)
 router.add_router("feishu/approval-execution", approval_execution_router)
 router.add_router("files", file_router)
 router.add_router("feishu/configs", approval_mapping_router)
 router.add_router("feishu/person-links", person_link_router)
+
+
+@router.get(
+    "feishu/hr-approval-definitions",
+    response={200: HRApprovalDefinitions, **ERRORS},
+    operation_id="hrApprovalDefinitions",
+)
+def hr_approval_definitions(request):
+    return services.hr_approval_definitions(request.auth)
 
 
 @router.get("feishu/configs", response={200: list[SyncConfigurationOut], **ERRORS})
@@ -204,22 +221,55 @@ def preview_directory_accounts(request, batch_id: int, payload: DirectoryAccount
     return services.preview_directory_accounts(request.auth, batch_id, payload.model_dump())
 
 
-class CallbackUnavailable(Schema):
-    code: str
-    message: str
+class CallbackResponse(Schema):
+    code: str | None = None
+    message: str | None = None
+    challenge: str | None = None
 
 
-@router.post("feishu/approval/events", auth=None, response={503: CallbackUnavailable})
+@router.post(
+    "feishu/approval/events",
+    auth=None,
+    response={
+        200: CallbackResponse,
+        400: CallbackResponse,
+        409: CallbackResponse,
+        503: CallbackResponse,
+    },
+)
 def feishu_approval_event(request):
-    # 未完成验签、租户校验及重放防护前，禁止接收事件或回显 challenge。
-    # 不提供可绕过安全实现的配置开关；恢复入口须经实现与测试评审。
-    return Status(
-        503,
-        {
-            "code": "approval_callback_unavailable",
-            "message": "审批事件接收暂未开放",
-        },
-    )
+    """Receive Feishu's signed approval callback without applying HR changes inline."""
+    try:
+        result = services.receive_approval_request(request.body, request.headers)
+    except VerificationError as error:
+        if error.code == "approval_not_configured":
+            return JsonResponse(
+                {
+                    "code": "approval_callback_not_configured",
+                    "message": "审批回调配置尚未完成",
+                },
+                status=503,
+            )
+        return JsonResponse(
+            {"code": "invalid_approval_event", "message": "审批事件校验失败"},
+            status=400,
+        )
+    except HttpError as error:
+        if error.status_code not in {409, 503}:
+            raise
+        message = str(error.message)
+        return JsonResponse(
+            {
+                "code": "approval_event_conflict"
+                if error.status_code == 409
+                else "approval_callback_not_configured",
+                "message": message,
+            },
+            status=error.status_code,
+        )
+    if isinstance(result, VerificationChallenge):
+        return JsonResponse({"challenge": result.challenge})
+    return JsonResponse({"code": "ok"})
 
 
 router.add_router("project-incentives", project_incentive_router)

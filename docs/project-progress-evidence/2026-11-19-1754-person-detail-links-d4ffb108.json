@@ -1,0 +1,47 @@
+{
+  "title": "人员详情页签基础跳转",
+  "repository": "C:/MMOS2.0",
+  "branch": "codex/hr-changes",
+  "baseline": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "delivery": "uncommitted_delta",
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/hr/schemas.py",
+      "sha256": "6823cb25b7f4de3af36f167815242204dad836c018fca4f18cfc737661ba4c99"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/company_assignment_queries.py",
+      "sha256": "6a1ad2690a061e0d4d188e3b31e72d02db26a96cbd3a824d778dbbc18b70407f"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OnboardingLocationPanel.tsx",
+      "sha256": "3a045412764bf4163388a32bfa658dbf2ebfba4b5476614a835ceb743c1574c3"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/PersonDetailPage.tsx",
+      "sha256": "90bc90ef37f12b2b7acaf85d8e886bf22c9bdf8d8e0336174a121bc8d4d4e0df"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/PersonSourcePanels.tsx",
+      "sha256": "bc2d2c33611adfc45f3b2c41fa58f63875bc569d0fa74e2bea3a74edf16a620f"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "sha256": "b1e0413fd3fd912eeb506f7b898d6d10de9a237db35ee4feca45c475fbeffbdf"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "sha256": "f96e70c6054893c9ede9f5085be46a0755760674449a816f8aa70a93c3744ab1"
+    }
+  ],
+  "tests": [
+    "detail-links-frontend-final.log: 3 test files, 82 passed",
+    "detail-links-backend.log: 47 passed",
+    "detail-links-static.log: Ruff, ESLint passed"
+  ],
+  "pending": [
+    "出勤真实飞书明细待来源接入",
+    "合同独立详情接口尚未新增",
+    "未使用内置浏览器登录态实点"
+  ]
+}

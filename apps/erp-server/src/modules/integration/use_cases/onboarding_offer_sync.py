@@ -16,16 +16,16 @@ SYNC_LOCK = 245745861
 
 
 @contextmanager
-def _sync_lock():
+def _sync_lock(key=SYNC_LOCK):
     with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_try_advisory_lock(%s)", [SYNC_LOCK])
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", [key])
         acquired = cursor.fetchone()[0]
     try:
         yield acquired
     finally:
         if acquired:
             with connection.cursor() as cursor:
-                cursor.execute("SELECT pg_advisory_unlock(%s)", [SYNC_LOCK])
+                cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
 
 
 def sync_onboarding_offer_sources(*, check_only=False, transport=None):

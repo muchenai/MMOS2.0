@@ -1,0 +1,197 @@
+{
+  "dirty_count": 89,
+  "source_files": [
+    {
+      "path": "C:/MMOS-HR-PR/AGENTS.md",
+      "sha256": "30568d9bf544c667a171bc0a66012b7ef56c8619df79ca1236078a8b502604f8"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/features/hr/approvalSections.ts",
+      "sha256": "2cd98362839785dc550874f09b878dda71475ea30baae99c8fead2f10d6ae383"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/features/hr/ApprovalSectionPage.tsx",
+      "sha256": "f464bccf339529a7cea2ab39d427c65e1f959a575dcb4d889bfa7f4ef1ffdd3a"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/features/hr/ApprovalListPage.tsx",
+      "sha256": "1fa8a97bab252595bf5b419117d386d878f934be9f3ace9b7a2ef263f9c82b8f"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/features/hr/ApprovalDetailPage.tsx",
+      "sha256": "4f9f8a3980b1773ad8e9fb6cd47bc56f73733c4853c60af7fd0eba90f86a9feb"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/features/hr/api.ts",
+      "sha256": "710fd7144eed28ddabceaee0dd65ecd9660f852ab7eff2079fc785c81642956b"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/features/hr/permissions.ts",
+      "sha256": "1ce8cbfe05fcd3735fde69f30246308c97fd04ba0e9e75f7aa3d646f8a6c30fd"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/features/projects/BusinessPages.tsx",
+      "sha256": "92c13fe42335b83c57ab6e1731eeb01c969d2fab7445e0a56d913ff35c76333c"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/app/navigation.tsx",
+      "sha256": "f53a03e9ba7f080e51828fe8e15bc9c92e7aff8ef02402b9223464f6ead332ab"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/app/router.ts",
+      "sha256": "cabb563ca0baadda787f940558d2aa7bdb5e043f9036103b2fd197a77f5b0d8d"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/web-admin/src/app/breadcrumbs.ts",
+      "sha256": "1e85eff314969a89e5efbe29715df71ad7e7b49c2a295ca6598380c91a9a6f16"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/integration/api.py",
+      "sha256": "dfad86e355e1b81005036319273be8919d073be95dbbcdda0a58b5689b761624"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/integration/services.py",
+      "sha256": "330c5a771978a0a4941911d69ad0e84e8abe28d6b4b548c334adf010ded66701"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/integration/approval_display_api.py",
+      "sha256": "30ff22e2490622082b551cd5fd827f1fac4b94fbc0aef6bab28f22e5aa9b7c79"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/integration/dto/approval_display.py",
+      "sha256": "c7b276e3febbf57e3188b3d26af10cf6061a7766a4b5e0e9d276272c910a5e07"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/integration/use_cases/approval_display.py",
+      "sha256": "3c089689969135ca0c9ea4f75ea53ca192d573195edb25f8983d07ef806fd263"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/integration/use_cases/approval_display_access.py",
+      "sha256": "6ce717f47e1a8eda75cc5bac98bfde79e8890a70cf8699b1bc136610fe436bc0"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/integration/feishu/approval_field_mapping.py",
+      "sha256": "9e9b95fea5f12991e618209eac7f28813ae1bc94554ebda776b9d0d3cc74b12e"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/integration/use_cases/approval_execution.py",
+      "sha256": "0dc02e85a5cba26aee760372bc09922834190922f9c15a707542be1313992f54"
+    },
+    {
+      "path": "C:/MMOS-HR-PR/apps/erp-server/src/modules/iam/permission_catalog.py",
+      "sha256": "ed91dc3e35cde08cdc2923a3ee4b69f5dbde3fd33dd40ed3e9e23d75c3eddfa1"
+    }
+  ],
+  "worktree_status": [
+    " M .env.example",
+    " M AGENTS.md",
+    " M README.md",
+    " M apps/erp-server/src/erp_server/settings/base.py",
+    " M apps/erp-server/src/erp_server/settings/local.py",
+    " M apps/erp-server/src/erp_server/settings/test.py",
+    " M apps/erp-server/src/modules/annotation/use_cases/access.py",
+    " M apps/erp-server/src/modules/audit/services.py",
+    " M apps/erp-server/src/modules/hr/api.py",
+    " M apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+    " M apps/erp-server/src/modules/hr/historical_contract_schemas.py",
+    " M apps/erp-server/src/modules/hr/models/__init__.py",
+    " M apps/erp-server/src/modules/hr/services.py",
+    " M apps/erp-server/src/modules/hr/tests/test_candidate_training.py",
+    " M apps/erp-server/src/modules/hr/tests/test_historical_contracts.py",
+    " M apps/erp-server/src/modules/hr/use_cases/candidate_intake.py",
+    " M apps/erp-server/src/modules/hr/use_cases/candidate_sample_supplement.py",
+    " M apps/erp-server/src/modules/hr/use_cases/candidate_training.py",
+    " M apps/erp-server/src/modules/hr/use_cases/historical_contracts.py",
+    " M apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+    " M apps/erp-server/src/modules/hr/use_cases/onboarding_access.py",
+    " M apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py",
+    " M apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py",
+    " M apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py",
+    " M apps/erp-server/src/modules/hr/use_cases/people.py",
+    " M apps/erp-server/src/modules/iam/permission_catalog.py",
+    " M apps/erp-server/src/modules/integration/api.py",
+    " M apps/erp-server/src/modules/integration/feishu/contract_client.py",
+    " M apps/erp-server/src/modules/integration/models/__init__.py",
+    " M apps/erp-server/src/modules/integration/services.py",
+    " M apps/erp-server/src/modules/integration/tasks.py",
+    " M apps/web-admin/src/app/App.test.tsx",
+    " M apps/web-admin/src/app/AppRoutes.tsx",
+    " M apps/web-admin/src/app/breadcrumbs.test.ts",
+    " M apps/web-admin/src/app/breadcrumbs.ts",
+    " M apps/web-admin/src/app/navigation.test.tsx",
+    " M apps/web-admin/src/app/navigation.tsx",
+    " M apps/web-admin/src/app/router.test.ts",
+    " M apps/web-admin/src/app/router.ts",
+    " M apps/web-admin/src/features/contracts/ContractsPage.test.tsx",
+    " M apps/web-admin/src/features/contracts/HistoricalContractsDrawer.tsx",
+    " M apps/web-admin/src/features/hr/CandidateListPage.test.tsx",
+    " M apps/web-admin/src/features/hr/CandidateListPage.tsx",
+    " M apps/web-admin/src/features/hr/HrPages.test.tsx",
+    " M apps/web-admin/src/features/hr/LocalCandidateTraining.tsx",
+    " M apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx",
+    " M apps/web-admin/src/features/hr/LocalOnboardingPage.tsx",
+    " M apps/web-admin/src/features/hr/OfferMaterialsPage.tsx",
+    " M apps/web-admin/src/features/hr/PersonDetailPage.tsx",
+    " M apps/web-admin/src/features/hr/PersonnelChangeDetailPage.tsx",
+    " M apps/web-admin/src/features/hr/PersonnelChangesPage.tsx",
+    " M apps/web-admin/src/features/hr/TrainingScopeDialog.tsx",
+    " M apps/web-admin/src/features/hr/api.ts",
+    " M apps/web-admin/src/features/hr/permissions.ts",
+    " M apps/web-admin/src/features/projects/BusinessPages.tsx",
+    " M contracts/cli/manifest.json",
+    " M contracts/openapi/schema.json",
+    " M deploy/compose/compose.yaml",
+    " M docs/runbooks/hr-management.md",
+    " M packages/api-client/src/generated/schema.d.ts",
+    " M tests/e2e/hr-specs/hr-display.spec.ts",
+    "?? apps/erp-server/src/modules/hr/candidate_schemas.py",
+    "?? apps/erp-server/src/modules/hr/management/commands/initialize_candidate_numbers.py",
+    "?? apps/erp-server/src/modules/hr/migrations/0040_official_candidate_sync.py",
+    "?? apps/erp-server/src/modules/hr/migrations/0041_candidate_source_modified_time.py",
+    "?? apps/erp-server/src/modules/hr/models/candidate_source.py",
+    "?? apps/erp-server/src/modules/hr/tests/test_formal_candidates.py",
+    "?? apps/erp-server/src/modules/hr/use_cases/candidate_numbers.py",
+    "?? apps/erp-server/src/modules/hr/use_cases/formal_candidate_intake.py",
+    "?? apps/erp-server/src/modules/hr/use_cases/formal_candidate_queries.py",
+    "?? apps/erp-server/src/modules/integration/candidate_sync_api.py",
+    "?? apps/erp-server/src/modules/integration/feishu/candidate_reader.py",
+    "?? apps/erp-server/src/modules/integration/management/commands/check_onboarding_candidate_source.py",
+    "?? apps/erp-server/src/modules/integration/migrations/0043_official_candidate_sync.py",
+    "?? apps/erp-server/src/modules/integration/migrations/0044_candidate_source_modified_time.py",
+    "?? apps/erp-server/src/modules/integration/models/candidate_sync.py",
+    "?? apps/erp-server/src/modules/integration/tests/test_candidate_sync.py",
+    "?? apps/erp-server/src/modules/integration/tests/test_onboarding_candidate_preflight.py",
+    "?? apps/erp-server/src/modules/integration/use_cases/candidate_sync.py",
+    "?? apps/erp-server/src/modules/integration/use_cases/candidate_sync_config.py",
+    "?? apps/erp-server/src/modules/integration/use_cases/onboarding_candidate_preflight.py",
+    "?? apps/web-admin/src/features/hr/CandidateSyncDialog.tsx",
+    "?? apps/web-admin/src/features/hr/ContractRenewalsPage.tsx",
+    "?? apps/web-admin/src/features/hr/FormalCandidatesPage.test.tsx",
+    "?? apps/web-admin/src/features/hr/FormalCandidatesPage.tsx",
+    "?? apps/web-admin/src/features/hr/PersonContractsPanel.test.tsx",
+    "?? apps/web-admin/src/features/hr/PersonContractsPanel.tsx",
+    "?? apps/web-admin/src/features/hr/PersonSourcePanels.tsx",
+    "?? apps/web-admin/src/features/hr/candidateSourceLabels.ts"
+  ],
+  "verification": "Static design trace only; no new project tests, CI, deployment or external approval actions",
+  "branch": "codex/hr-changes",
+  "repository": "C:/MMOS-HR-PR",
+  "captured_at": "2026-11-18T12:37:17.8059933+08:00",
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "scope": "Catalog, navigation, existing three-category read regression; four new readers deferred, personal information paused",
+  "requirements": [
+    {
+      "path": "C:/Users/Administrator/Desktop/开发文档/MMOS 2.8.0 人事基础管理相关模块开发交付文档.md",
+      "sha256": "754b83410c2a25f8c6f61a7e1d65d224bcf02ece5c42d1dbe005ba639903d733"
+    },
+    {
+      "path": "C:/Users/Administrator/Desktop/开发文档/MMOS 2.8.1 人事基础管理开发变更说明.md",
+      "sha256": "0192ed3ab35ff1d89a8e6c87980d47a917382da2e3dd559612dc36eaf9819054"
+    },
+    {
+      "path": "C:/Users/Administrator/Desktop/开发文档/MMOS 2.10.0 人员合同与飞书出勤记录及人事调整开发交付文档.md",
+      "sha256": "da73df094c38e45490f3088e4101d3a6e1f89a227cfe7a3728781ad41a6efc66"
+    }
+  ],
+  "role": "technical_lead"
+}

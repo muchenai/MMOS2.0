@@ -9,17 +9,20 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
   await context.addCookies(fixture.cookies);
   await page.goto('/people');
   await expect(page.getByRole('heading', { name: '人员主库', exact: true })).toBeVisible();
-  for (const name of ['人员主库', '人事审批', '人事异动', '飞书同步中心']) await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  for (const name of ['人员主库', '人事审批', '飞书同步中心']) await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '人事异动', exact: true })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: '身份关联' })).toHaveCount(0);
   await expect(page.getByText('隐藏姓名', { exact: true })).toHaveCount(0);
   await expect(page.getByText('同部门关联隔离人员', { exact: true })).toBeVisible();
-  const approvalsResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/integrations/feishu/approvals');
-  const changesResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/hr/personnel-changes');
   await page.getByRole('cell', { name: '合成人事验收人员', exact: true }).click();
-  for (const [pending, path] of [
-    [approvalsResponse, '/api/v1/integrations/feishu/approvals'],
-    [changesResponse, '/api/v1/hr/personnel-changes'],
+  await expect(page.getByRole('heading', { name: '合成人事验收人员', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '任职记录', exact: true })).toBeVisible();
+  for (const [tab, path] of [
+    ['人事变动', '/api/v1/hr/personnel-changes'],
+    ['关联审批', '/api/v1/integrations/feishu/approvals'],
   ] as const) {
+    const pending = page.waitForResponse(response => new URL(response.url()).pathname === path);
+    await page.getByRole('tab', { name: tab, exact: true }).click();
     const response = await pending;
     const url = new URL(response.url());
     expect(url.pathname).toBe(path);
@@ -30,10 +33,6 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
     expect(data.items.every((item: { person_id: number }) => item.person_id === fixture.personId)).toBe(true);
     expect(data.count).toBe(path.endsWith('/approvals') ? 2 : 1);
   }
-  await expect(page.getByRole('heading', { name: '人员详情', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '当前任职', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '任职历史', exact: true })).toBeVisible();
-  await expect(page.getByText('历史未采集', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('HR-SYNTH-001', { exact: true })).toBeVisible();
   await expect(page.getByText('HR-SYNTH-002', { exact: true })).toBeVisible();
   await expect(page.getByText('HR-SAME-DEPT-APPROVAL', { exact: true })).toHaveCount(0);
@@ -42,29 +41,34 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
   await page.getByRole('button', { name: '返回人员主库', exact: true }).click();
   const row = page.locator('tr.mmos-clickable-row').filter({ hasText: '合成人事验收人员' });
   await row.focus(); await row.press('Enter');
-  await expect(page.getByRole('heading', { name: '人员详情', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '合成人事验收人员', exact: true })).toBeVisible();
 
+  await page.goto('/hr-approvals/onboarding');
+  await expect(page.getByText('入职办理请使用入职清单', { exact: true })).toBeVisible();
   await page.goto('/hr-approvals');
-  await expect(page.getByRole('heading', { name: '入职审批', exact: true })).toBeVisible();
-  for (const name of ['入职', '转正', '调岗', '离职']) await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: '入职', exact: true })).toHaveClass(/ant-menu-item-selected/);
+  await expect(page.getByRole('heading', { name: '人事审批', exact: true })).toBeVisible();
+  await expect(page.getByText('审批记录待接入', { exact: true })).toHaveCount(4);
+  await expect(page.getByText('接入暂缓', { exact: true })).toHaveCount(1);
+  await page.getByRole('menuitem', { name: '人事审批', exact: true }).click();
+  for (const name of ['外出申请', '主库个人信息变更申请/提交', '出差申请', '薪资变动审批', '岗位变动申请', '转正申请', '居家办公申请', '离职申请']) {
+    await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  }
   await expect(page.getByRole('tab')).toHaveCount(0);
-  await expect(page.getByText('暂无入职审批', { exact: true })).toBeVisible();
-  await page.getByRole('menuitem', { name: '转正', exact: true }).click();
-  await expect(page).toHaveURL(/\/hr-approvals\/probation$/);
+  await page.getByRole('menuitem', { name: '转正申请', exact: true }).click();
+  await expect(page).toHaveURL(/\/hr-approvals\/types\/PROBATION_CONVERSION$/);
   await expect(page.getByLabel('仅观察数量')).toContainText('0');
-  await page.getByRole('menuitem', { name: '调岗', exact: true }).click();
-  await expect(page).toHaveURL(/\/hr-approvals\/transfer$/);
+  await page.getByRole('menuitem', { name: '岗位变动申请', exact: true }).click();
+  await expect(page).toHaveURL(/\/hr-approvals\/types\/POSITION_TRANSFER$/);
   await expect(page.getByLabel('仅观察数量')).toContainText('0');
   await page.goBack();
-  await expect(page.getByRole('heading', { name: '转正审批', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '转正申请', exact: true })).toBeVisible();
   await page.goForward();
-  await expect(page.getByRole('heading', { name: '调岗审批', exact: true })).toBeVisible();
-  await page.getByRole('menuitem', { name: '离职', exact: true }).click();
-  await expect(page).toHaveURL(/\/hr-approvals\/resignation$/);
+  await expect(page.getByRole('heading', { name: '岗位变动申请', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '离职申请', exact: true }).click();
+  await expect(page).toHaveURL(/\/hr-approvals\/types\/RESIGNATION$/);
   await page.reload();
-  await expect(page.getByRole('heading', { name: '离职审批', exact: true })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: '离职', exact: true })).toHaveClass(/ant-menu-item-selected/);
+  await expect(page.getByRole('heading', { name: '离职申请', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '离职申请', exact: true })).toHaveClass(/ant-menu-item-selected/);
   await expect(page.getByLabel('仅观察数量')).toContainText('3');
   await expect(page.getByLabel('待审批数量')).toContainText('2');
   await expect(page.getByRole('cell', { name: 'HR-SAME-DEPT-APPROVAL', exact: true })).toBeVisible();
@@ -98,11 +102,12 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
   await page.screenshot({ path: '../../scratch/hr-display/approval-mobile.png', fullPage: true });
   await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole('button', { name: '返回审批列表', exact: true }).click();
-  await expect(page).toHaveURL(/\/hr-approvals\/resignation$/);
-  await expect(page.getByRole('heading', { name: '离职审批', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/hr-approvals\/types\/RESIGNATION$/);
+  await expect(page.getByRole('heading', { name: '离职申请', exact: true })).toBeVisible();
   await page.goto('/personnel-changes');
-  await expect(page.getByRole('heading', { name: '人事异动', exact: true })).toBeVisible();
-  await expect(page.getByText('同部门关联隔离人员', { exact: true })).toBeVisible();
+  await expect(page.getByText('对象不存在或当前账号无权访问', { exact: true })).toBeVisible();
+  await page.goto(`/people/${fixture.personId}`);
+  await page.getByRole('tab', { name: '人事变动', exact: true }).click();
   await page.locator('tr.mmos-clickable-row').filter({ hasText: '合成人事验收人员' }).click();
   await expect(page.getByRole('heading', { name: '人事异动详情', exact: true })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '变更前', exact: true })).toBeVisible();
@@ -113,6 +118,7 @@ test('HR pages read real scoped HTTP, preserve observed facts and reject direct 
   await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: '../../scratch/hr-display/change-mobile.png', fullPage: true });
   await page.goto(`/people/${fixture.personId}`);
+  await page.getByRole('tab', { name: '关联审批', exact: true }).click();
   await expect(page.getByText('HR-SYNTH-001', { exact: true })).toBeVisible();
   await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: '../../scratch/hr-display/person-mobile.png', fullPage: true });

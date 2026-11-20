@@ -12,7 +12,9 @@ from ..models import (
     OnboardingMaterialReceipt,
     PendingOnboarding,
 )
+from .candidate_numbers import FORMAL_SOURCE_KEY
 from .candidate_sample_supplement import lock_local_candidate_updates
+from .candidate_training import recruitment_number_verified
 
 
 @transaction.atomic
@@ -42,7 +44,7 @@ def receive_verified_onboarding_material(*, source_submission_key, recruitment_n
     return receipt
 
 
-def reconcile_onboarding_material(number):
+def reconcile_onboarding_material(number, *, preserve_existing=False, schedule_registration=True):
     """Re-evaluate when a submission, candidate or checklist changes under the candidate lock."""
     if not number:
         return
@@ -51,18 +53,48 @@ def reconcile_onboarding_material(number):
     if not first_receipts:
         return
     if len(first_receipts) > 1:
-        for receipt in receipts.iterator():
-            _save_match(receipt, issue="multiple_submissions")
+        for receipt in receipts.select_related("candidate").iterator():
+            keep = bool(
+                receipt.candidate_id
+                and FORMAL_SOURCE_KEY.fullmatch(receipt.candidate.source_key or "")
+            )
+            _save_match(
+                receipt,
+                candidate_id=receipt.candidate_id if keep else None,
+                onboarding_id=receipt.onboarding_id if keep else None,
+                issue="multiple_submissions",
+                schedule_registration=schedule_registration,
+            )
         return
 
     receipt = first_receipts[0]
+    if (
+        preserve_existing
+        and receipt.candidate_id
+        and FORMAL_SOURCE_KEY.fullmatch(receipt.candidate.source_key or "")
+    ):
+        # Partial reads and later conflicts mark the established association for review.
+        # They cannot reset it to a different candidate.
+        preserve_binding = True
+    else:
+        preserve_binding = False
+
+    def save(**match):
+        if preserve_binding and match.get("candidate_id") != receipt.candidate_id:
+            match = {
+                "candidate_id": receipt.candidate_id,
+                "onboarding_id": receipt.onboarding_id,
+                "issue": match.get("issue") or "candidate_conflict",
+            }
+        _save_match(receipt, schedule_registration=schedule_registration, **match)
+
     if (
         OnboardingMaterialIntake.objects.filter(receipt=receipt, offer_source__is_active=False)
         .filter(receipt__bound_person__isnull=True)
         .exclude(receipt__onboarding__person__isnull=False)
         .exists()
     ):
-        _save_match(receipt, issue="offer_source_unavailable")
+        save(issue="offer_source_unavailable")
         return
     if (
         OnboardingMaterialOfferSource.objects.filter(
@@ -70,27 +102,38 @@ def reconcile_onboarding_material(number):
         ).count()
         > 1
     ):
-        _save_match(receipt, issue="duplicate_offer_number")
+        save(issue="duplicate_offer_number")
         return
     candidates = list(
         Candidate.objects.filter(status="ACTIVE", details__recruitment_number=number)
-        .order_by("pk")
-        .values_list("pk", "details__recruitment_link")[:2]
+        .select_related("formal_source")
+        .order_by("pk")[:2]
     )
     if len(candidates) > 1:
-        _save_match(receipt, issue="duplicate_recruitment_number")
+        save(issue="duplicate_recruitment_number")
         return
-    if not candidates or candidates[0][1] != "ready":
-        _save_match(receipt)
-        return
+    if not candidates or not recruitment_number_verified(candidates[0]):
+        pending = "candidate_number_unverified" if candidates else "awaiting_candidate"
+        if preserve_binding:
+            issue = "prior_candidate_missing"
+            if candidates:
+                issue = (
+                    pending if candidates[0].pk == receipt.candidate_id else "candidate_conflict"
+                )
+            save(
+                candidate_id=receipt.candidate_id, onboarding_id=receipt.onboarding_id, issue=issue
+            )
+        else:
+            save()
+        return pending
 
-    candidate_id = candidates[0][0]
+    candidate_id = candidates[0].pk
     if (
         OnboardingMaterialIntake.objects.filter(receipt=receipt, candidate__isnull=False)
         .exclude(candidate_id=candidate_id)
         .exists()
     ):
-        _save_match(receipt, issue="candidate_conflict")
+        save(issue="candidate_conflict")
         return
     cases = list(
         PendingOnboarding.objects.filter(status="ACTIVE", details__recruitment_number=number)
@@ -99,9 +142,9 @@ def reconcile_onboarding_material(number):
         .values_list("pk", "training_candidate")[:2]
     )
     if cases and (len(cases) > 1 or cases[0][1] != str(candidate_id)):
-        _save_match(receipt, issue="onboarding_conflict")
+        save(issue="onboarding_conflict")
         return
-    _save_match(receipt, candidate_id=candidate_id, onboarding_id=cases[0][0] if cases else None)
+    save(candidate_id=candidate_id, onboarding_id=cases[0][0] if cases else None)
 
 
 def preserve_registered_material_binding(onboarding):
@@ -110,7 +153,9 @@ def preserve_registered_material_binding(onboarding):
     ).update(bound_person_id=onboarding.person_id)
 
 
-def _save_match(receipt, *, candidate_id=None, onboarding_id=None, issue=""):
+def _save_match(
+    receipt, *, candidate_id=None, onboarding_id=None, issue="", schedule_registration=True
+):
     if receipt.bound_person_id is None and receipt.onboarding_id:
         current = (
             PendingOnboarding.objects.filter(pk=receipt.onboarding_id)
@@ -142,6 +187,8 @@ def _save_match(receipt, *, candidate_id=None, onboarding_id=None, issue=""):
     before = {field: getattr(receipt, field) for field in after}
     if before == after:
         return
+    from ..services import schedule_formal_onboarding_registration
+
     for field, value in after.items():
         setattr(receipt, field, value)
     receipt.save(update_fields=[*after, "updated_at"])
@@ -153,3 +200,6 @@ def _save_match(receipt, *, candidate_id=None, onboarding_id=None, issue=""):
         before=before,
         after=after,
     )
+    if schedule_registration:
+        for case_id in {before["onboarding_id"], after["onboarding_id"]} - {None}:
+            schedule_formal_onboarding_registration(case_id)

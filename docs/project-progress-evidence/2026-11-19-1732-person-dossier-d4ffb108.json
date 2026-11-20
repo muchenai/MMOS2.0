@@ -1,0 +1,129 @@
+{
+  "title": "人员主库员工详情首批资料展示",
+  "code": "person-dossier",
+  "notes": [
+    "本批在默认 4185 人员详情增加人员档案页签和基本资料中的性别、联系电话，读取范围限定为该人员唯一且已核验的正式入职资料关联。",
+    "后端新增独立只读 dossier 服务，沿 PendingOnboarding→formal_registration→OnboardingMaterialReceipt→OnboardingMaterialIntake→person_id 链核验，来源冲突显示待核对，未接入显示待接入，不读取旧 JSON 猜测身份。",
+    "人员详情仍先按 hr.view_people 的组织范围过滤，再独立校验 hr.review_onboarding_materials；联系方式、紧急联系人、教育与英语字段按既有有效更正覆盖层读取，响应禁止缓存。",
+    "加入默认前端可见非空本地样本 MCE00002945，样本明确标记本地测试，不接入真实员工数据。数据库无新增迁移，接口契约和生成客户端已更新。"
+  ],
+  "verification": [
+    "backend-dossier-correct.log: 2 passed",
+    "frontend.log: HrPages and PersonLinks 81 passed",
+    "django-final.log: check and migration drift clean",
+    "static-final.log: Ruff and ESLint clean",
+    "build.log: TypeScript and Vite build passed",
+    "runtime.log: 4185 HTML 200, PersonDossierPanel 200, unauthenticated API 401; 8080 unauthenticated 401"
+  ],
+  "unverified": [
+    "未使用内置浏览器登录态实点，当前环境无用户授权会话。",
+    "未联调真实飞书来源，正式候选和真实员工资料仍需真实来源权限与数据。",
+    "银行多账户、证件附件、薪资、项目和出勤等详情分区尚未在本批实现。"
+  ],
+  "rollback": "本批无数据库迁移。停用 4185/8080 后按本批 JSON 中的前后哈希和回退补丁反向恢复，并移除本地标记测试样本。",
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/person_dossier.py",
+      "before_sha256": null,
+      "current_sha256": "f32a076073dd394ee29e86b18a109d1d9156b512f256a197e3837ac99cdcf220"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/personnel_queries.py",
+      "before_sha256": "8903081832b6427ff1a699bbb8e9f76cd3d800b1199b4d77c98701aac59e2e4b",
+      "current_sha256": "a570b692af087ce7f0276bf047bb7ac0429e628565249bf1a5e0f478cbaa059c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/schemas.py",
+      "before_sha256": "1e349474b508e6efc643ae97c3031d73e38f20b49a2987b2f1af523976528981",
+      "current_sha256": "3e2b6ea2191947bdea7df64f791102106a0d2eaa10afb51a56c3297adf3fc8d1"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/PersonDossierPanel.tsx",
+      "before_sha256": null,
+      "current_sha256": "579a9abf0e5ae9c1cc4294cbad91045fd130664f23c99137cf0c089115a9ae41"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/PersonDetailPage.tsx",
+      "before_sha256": "72387f118816e918cb9cd8547bb1b6ea5e56823521be2ccce5402f7c112d8bd6",
+      "current_sha256": "dca1304adf581379eacf2dfa00a4c1d56f46579828454ddb99445cba418f670c"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "7dc765851acc610a0048ecf62a95d63cb172e71269ac1f8c63d7cc24a32580d0",
+      "current_sha256": "59e4f051b8ff5d64c59c96fd9e4b1467ba143cb06b06d64f9fae0e55fe42abce"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "d0d058480eadb92fad471fdb5c4d4c1d20118a377edbec621ddc2e09f868eed1",
+      "current_sha256": "07cd008351ac89a384b0d0c02a5bdeba9c7c8c48bd4eac06527abcd4e0cedcda"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_registration_receipts.py",
+      "before_sha256": null,
+      "current_sha256": "faee9b49fe0734e5527c10f8eefbe90825329057f1a0a0ab6da92221518fc3f8"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py",
+      "before_sha256": "2681d241644b84fb984cbbdb8e302a7054fe22bbf963a16ba89076dc10db7ab3",
+      "current_sha256": "8ae6727929adaceb0991058e38507eb310d8470a0966b9fa5385b64aa76b210a"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_onboarding_signing.py",
+      "before_sha256": "4f12cea531393580d0d020eb2a427d3d11fc4278d37d8001ef15a1e93761d071",
+      "current_sha256": "555549b3594c1f7d932ce274ac51a8bac214137d87244a69671693e597bccaa8"
+    },
+    {
+      "path": "apps/erp-server/tests/test_person_dossier.py",
+      "before_sha256": null,
+      "current_sha256": "75e1f33224142d0be187798733b3f653c21aae403598438005d60957698bb5ea"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/HrPages.test.tsx",
+      "before_sha256": "3b7fc1789b72a6ddf57293fd988a49aae492ffbc496a390e145c9d86f6c9f651",
+      "current_sha256": "b2f76500971b6c38d12fc056bf71003603567152d9757e21d803a12b2ab92db6"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/api.py",
+      "before_sha256": "c96b9cd3ad65c43b790be42af2514c8f0579a4bbd387d800765838da7c0f2aab",
+      "current_sha256": "a4f85d211d7e93c9e9dab9c70d8893837a0062c37caefe08b8c0cb3fd1af0086"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\person-dossier\\django-final.log",
+      "sha256": "639fe8c86ac3ef486c147a24b3fd3d0d2dbf724161bf74d54c172ec7c8720c8a"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\person-dossier\\static-final.log",
+      "sha256": "a184ed39e0c04f774e385fc82224f5974924bbba3d444f2dad189e5711eb75bb"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\person-dossier\\frontend.log",
+      "sha256": "cdec3fc076a56c994da5f78a8fecbcf3c8b56824071732479e25fafcb6ebd140"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\person-dossier\\build.log",
+      "sha256": "0b3217e93129bb05ec9c4d5213c7218a4027f1e531bb64eafeb449a51d5be1a1"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\person-dossier\\backend-dossier-correct.log",
+      "sha256": "d9e216740d73a8f4488247716473c6c9cd3d87cc01dedba57c007e4c495c97ea"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\person-dossier\\runtime.log",
+      "sha256": "984bb4f426ce485d1bc44bc2204c1cb1f0d12534eab35c7ea8969f02969e4aa0"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\person-dossier\\local.log",
+      "sha256": "136b62d6b69a6b9350a8db157717873ddb28b9ba008bbb3578382ad8d9ebc0ef"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1732-person-dossier-d4ffb108.patch",
+    "sha256": "092bd5373e72afd47cd59b7ad8f1cd593c0d4e45ea71c500e311aebfa3688d64"
+  }
+}

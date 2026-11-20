@@ -37,7 +37,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "project-member-delegation.v21"
+    assert coverage["version"] == "onboarding-company-account-and-project-member-grants.v24"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
@@ -58,6 +58,47 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         )
     } | {code for code, *_ in REFINED_DEFINITIONS} | {
         "iam.view_system_status",
+        "hr.correct_onboarding_material_contacts",
+        "hr.correct_onboarding_material_education",
+        "hr.view_training_subsidy_amount",
+        "hr.provision_onboarding_accounts",
+        "annotation.cancel_bank_imports",
+        "annotation.import_bank_statements",
+        "annotation.manage_bank_accounts",
+        "annotation.manage_bank_transfers",
+        "annotation.manage_banks",
+        "annotation.match_bank_statements",
+        "annotation.post_bank_statements",
+        "annotation.reconcile_bank_accounts",
+        "annotation.view_bank_accounts",
+        "annotation.view_bank_sources",
+        "annotation.change_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+        "annotation.extract_personnel_schedule",
+        "annotation.leave_personnel_schedule",
+        "annotation.read_personnel_schedule",
+        "annotation.recheck_personnel_schedule",
+        "annotation.release_personnel_schedule",
+        "annotation.request_personnel_schedule",
+        "annotation.return_personnel_schedule",
+        "hr.assign_recruitment_request",
+        "hr.correct_onboarding_training",
+        "hr.retry_recruitment_request",
+        "hr.review_recruitment_request",
+        "hr.submit_recruitment_request",
+        "hr.view_person_material_attachments",
+        "hr.view_person_sensitive_profile",
+        "hr.view_recruitment_requests",
+        "integration.retry_candidate_sync",
+        "integration.submit_outing_approval",
+        "integration.supplement_candidates",
+        "integration.sync_candidates",
+        "integration.view_candidate_sync",
+        "annotation.confirm_bank_opening",
+        "annotation.view_part_time_settlements_all",
+        "annotation.reveal_part_time_identity",
+        "annotation.link_part_time_settlement_person",
+        "integration.delete_contract_sources",
         "annotation.view_project_incentive_plans",
         "annotation.view_project_incentive_sensitive_attachments",
         "annotation.link_project_incentive_plans",
@@ -127,6 +168,25 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
             "organization.manage_structure", "all", "allow"
         )
     )
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "hr.correct_onboarding_material_contacts",
+        "hr.correct_onboarding_material_education",
+        "hr.view_training_subsidy_amount",
+        "hr.provision_onboarding_accounts",
+    ],
+)
+def test_sensitive_onboarding_operations_require_an_explicit_new_grant(operation):
+    coverage = conversion.converter_coverage()
+    assert operation in coverage["manual_only_operations"]
+    assert operation not in coverage["missing_operations"]
+    for old_permission in conversion.DJANGO_ACTIONS:
+        assert operation not in {
+            code for code, _ in conversion.mapped_operations(old_permission, "all", "allow")
+        }
 
 
 def test_converting_old_structure_manager_does_not_grant_company_access(settings):

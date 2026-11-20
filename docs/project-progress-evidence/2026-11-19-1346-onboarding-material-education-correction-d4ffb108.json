@@ -1,0 +1,205 @@
+{
+  "title": "未建档入职资料的学历与能力更正（ONB-01c）",
+  "code": "onboarding-material-education-correction",
+  "notes": [
+    "依据 2.8.0 第 8.2–8.4 节、2.8.1 第 12 项及 ONB-01c。在人事管理 → 人事变动 → 入职资料表 → 已提交资料 → 查看资料新增「更正学历与能力资料」。学历、学校、专业、毕业年月、英语水平沿用本人表单的选项、长度和必填校验。显示未填或无效的字段，允许只更正本次确认的部分。详情与关联清单引用同一份有效资料及缺项结果。",
+    "测试身份需有「核对已提交的入职资料」及独立的「更正未建档入职学历与能力资料」权限，并覆盖这条记录的有效人员范围。技术权限分别为 hr.review_onboarding_materials 和 hr.correct_onboarding_material_education。仅授予原联系方式更正的身份维持原有操作，无法读取学历更正表单及历史接口。已建档资料转飞书人员信息变更审批，终止或放弃保留历史。授权范围、状态和版本在保存时重验，联系方式和学历更正共用提交版本与请求去重。",
+    "原提交和附件关联受保护，新的值分字段保存。受控历史保存原因、操作者和前后值，普通业务审计仅保存版本和变更字段名。隔离资料补齐学校后，资料详情和关联清单同时消除了学校缺项，学历证明附件缺项仍准确保留。验证范围外、仅联系权限、已建档、终止与放弃、审计故障后重试、重复请求及 PostgreSQL 并发。",
+    "隔离 PostgreSQL 18 上相关后端 181 项、正式建档 34 项通过。权限转换扩展测试 13 项中 6 项通过，含新增权限须显式授予。改动前的 IAM 源码及原用例在隔离环境复跑，重现同样的 7 项失败。人事前端 117 项通过，含原联系方式回归、学历缺项和撤权。Django、迁移漂移、统一静态检查、类型与打包通过，OpenAPI 与客户端已重新生成。",
+    "本机 4185 与 8080 已载入。验证页面资源、学历更正 GET/POST 契约、未登录请求返回 401、数据库及缓存健康。四份现有测试资料的原字段、提交时间、关联、版本及附件指纹一致，学历更正值为空。登录态浏览器验收由用户完成。全站前端及远端 CI 沿用各自记录，本批完成相关模块回归。",
+    "迁移 0047 已在隔离库验证应用、无学历历史时退回 0046 及重新应用。验证存在学历历史时迁移拒绝退回，并保留分类后的受控原记录。需要回退时，先停止使用本功能并核对受控历史；若已有学历历史，须先制定并验证能保留其授权及证据的迁移方案。若无学历历史，在保留新迁移文件时退回 0046，再按哈希反向应用本批补丁。直接切回旧服务会绕过历史分类，应按上述顺序办理。"
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/hr/models/recruitment.py",
+      "before_sha256": "1d211cd2481e9b1236a3db3f989a28084f48f3c0ae838a18730ab54daefff8bf",
+      "current_sha256": "14a8f4966648724c1a9d916f4ae1233a59e18cacb183db12431edc43ac1bee66"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/material_intake_form.py",
+      "before_sha256": "e6074a43c01bd4d65c919b387263115968abd52ed3502ed3fe33cc5862ab5efc",
+      "current_sha256": "3fa24d54680f1e3c19de5040d6509a160d9dccc7be58e6bb1f99b603c3a6ede9"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py",
+      "before_sha256": "7a577c378fd1e8e6fb43ca3eff0d450c9bbf95ce0a1e297d829bd422f76fd89b",
+      "current_sha256": "82a19aa71e062c22566b77da10ebacf9c57fac64cb82c86514f6feb3f0d53615"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py",
+      "before_sha256": "f92416b332661c91235f66e4734d87d58b32dbc5de60eab15378e9d3db1d0ccb",
+      "current_sha256": "650aad44001079dbcc2d3fb484cf33647a74facbc6d40fb24786b7c1e6341b1b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+      "before_sha256": "23607e47f499a0242a694d881ddf3c2b0a4f2bf4a88157dbb876fbbe182b0d2e",
+      "current_sha256": "935fd52fe8c7d62ab6df14e44585d050c6e68579fc760c8fb4a5ab5d11971246"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/services.py",
+      "before_sha256": "7ac6ceb3cd4c35d169e0b924b9933c1125e73b6b6baf5966aabde7dbc717bef1",
+      "current_sha256": "62538d0cc14513f5c19e163fb2a319a41741d6d3b612281267a21a477dcec9e8"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+      "before_sha256": "c8f62df446ef47a5a0d0d669588c746dbb597f0e6eb0a80d90e9680a6e7db6ba",
+      "current_sha256": "8da4366e74c8e3eac4550f91dfca61369a6c82531be6b076c9ef82c8ca20a898"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/api.py",
+      "before_sha256": "603d41562ccc31803f4f056ef6365fbf11ec6412446b3533a376739edfa0d60f",
+      "current_sha256": "0fc959333e1d2381e9e14bce03298755b04c6c56bc7a6a02160bc097d248f150"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/permission_catalog.py",
+      "before_sha256": "185300de63f67867da3f1f8ec904d348763f2308c7f662f5b30ead0133b3d630",
+      "current_sha256": "121d42c1cf0c80dd2d2905d385bc035a2e7caa6bfe70efad132f06b9a693fbf2"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/use_cases/organization_scope.py",
+      "before_sha256": "63a80c3d0b5d3afcfa115377ec8f56df10c2e569e76354e9e8cff2fd1bff6db0",
+      "current_sha256": "814ee36548d881075842cbc4b5a84b20c46300c8658ead89ad7fc59442d408ec"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/use_cases/permission_conversion.py",
+      "before_sha256": "1bcad64145f117596804ab739d6021e3e753af29c097c40a929dbf8b8f860cb3",
+      "current_sha256": "96660c8b02231b1c7d09436f22c3e9be18bf53e61d576230b55cab046f5099df"
+    },
+    {
+      "path": "apps/erp-server/tests/test_permission_converter_coverage.py",
+      "before_sha256": "527a1de9cebed9a0199ad9982a67463070207a236222d5769ca44d19c8ca0e98",
+      "current_sha256": "b33d21c0bce6c470450eb0f37534e79a966b56aa40268940763d7fea6e6be431"
+    },
+    {
+      "path": "apps/erp-server/src/modules/audit/services.py",
+      "before_sha256": "0d36e5f9db0d7a2dea505b1558b8f9331eebe9829f9153504f452b94b64ee4bb",
+      "current_sha256": "ac66c6f1bb524ff0e850629e2721aad4a877044e2ab3382448811d6a06ebb26b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0047_material_education_corrections.py",
+      "before_sha256": null,
+      "current_sha256": "16f322bba986a8fda0f3e621ebbe46fddb783e6b0184a0be40e27bdc630b6285"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "ec7e2c783f400598b8b03693ef1fc76c3e944d68ef2711886047ddb4434b6109",
+      "current_sha256": "93e497fe4444e67c598af32871458cfcc9b62484e0610ce4dcada5aee196fc74"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "81a2fa55a7d3c28c6ab8aa8548985ffcef8edc313fa1ec1549442b3e2ea78901",
+      "current_sha256": "99c2aec023c0d2433708638f191195a2ca27fb15d31117bb76917611e50a103b"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/api.ts",
+      "before_sha256": "d3eace410ebceec02fe8a564e94d617ea901473200c1fbb3d85bef782ee12d0f",
+      "current_sha256": "e45063e30b609c098d77e57ab340d4658005e18c341a3c7d03e9809fa30f5bbb"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/MaterialContactCorrection.tsx",
+      "before_sha256": "e0ffb2fd8ae527528a7f295975bc312d6139c6b2341eb61a37f676e107a837a0",
+      "current_sha256": "70d951aa64fa3e5f19feaee474d702df40a3ba97b9ebccc7e1783304f2464f31"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/SubmittedMaterialDialog.tsx",
+      "before_sha256": "172e2d88e345abbc3abf1498e913d16e97a599f1bb7e2614e94a44ca1aaca398",
+      "current_sha256": "904afd800b98a8b06d3643f5e9c17d8dc099f527567c2f41178d016ef973d7d3"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_material_contact_corrections.py",
+      "before_sha256": "11d33ac1708c4aa3d90722046132e86fdb99244dd276047f2816c33c1d0aa309",
+      "current_sha256": "028194b726c05c34ed8d5e386397ca4f8c5c269d3d763067b970b9403a8fea2d"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/SubmittedMaterialDialog.test.tsx",
+      "before_sha256": "359fcbc954eb3d0b1565fdec41e7ed17243e98ac2ec4c8aa47452e2e71524a59",
+      "current_sha256": "e6bd86f518ce9337bb79eeb0fae4f2d1ec35882f89d3e8f5db9b655f3e823551"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\contract.log",
+      "sha256": "0ec0bd7bc162fe2b301b1b8ddb8fc3e89f8d65a6ac61d9ee670bfd2767cbb6db"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\django-check.log",
+      "sha256": "f87ceb15410bde28ff826ce26228e0576558258fa64d145847921a593a61ee63"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\migration-drift.log",
+      "sha256": "93e6e2d5be3c054add80c0f19101608803f7ca8a7df1fa41f76bbb9a1f570f4a"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\migration-apply.log",
+      "sha256": "20430a570ef882b6606b12a5c2ad89c2dc066c68837fc99bcdd9542f1db04088"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\migration-rollback.log",
+      "sha256": "cea04e62e13ebbe684f24648c691353823e07bd81d67ccc380f28e24b8576771"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\migration-reapply.log",
+      "sha256": "5bc38ce4ed3942a24ade947ac8fe606735668a57dd139d77c44af2c76bc02a42"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\migration-history-guard.log",
+      "sha256": "5fa8d2fa6b407573ec7643f7ab75fff4b523aae5f582c2919929fddd656da669"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\related-backend.xml",
+      "sha256": "3c4c399f2ac133f45624e0f2c5a6b198206b7fc07ad6884ab66e93eae7493c8e"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\canonical-registration.xml",
+      "sha256": "a88292ba416d7fab63bf2ad0790b370b3d2052dc7272d80dbe83d845c315002b"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\baseline-converter.xml",
+      "sha256": "5a4ef26a6cc8ad0d9001d7f08fd53637cc1ae8336cd787b2578d296d293db2fa"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\baseline-comparison.json",
+      "sha256": "d2b283c336a7e17b4f3b42d16ec611d4190138eab5eb092ba6974f6fc2137912"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\owned-suite-results.json",
+      "sha256": "aabd30126e1a4f8acc608c382bf2795a54be2ff8bd3e73fa20eed48ff58ecfa2"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\hr-ui.xml",
+      "sha256": "7d37a966d1ea709bc79d64b139705718aadf34d3514aa2eee67bbb80c0a25802"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\verify-static.log",
+      "sha256": "b7358061330ccd2366155179facc078038c985faa20be52cc8d151f7006cfc91"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\typecheck.log",
+      "sha256": "f380cec0018ceda2096221bb839f3b0b40b111d44be78f80109cb034026838c6"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\build.log",
+      "sha256": "f7aa08e1a3fe7041cd6a82870da763da3e8e042427ce0aaa663f38e15aedc396"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\checks.json",
+      "sha256": "ca46000ca29c29efa4c98adf40760241b477f97ede642a8846d74903df816a5f"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\preview-state.json",
+      "sha256": "48b28af375c374dfbf9b1736f668a22734421d7593b18e729b6b538b2fb09487"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-education-20261119\\preview-checks.json",
+      "sha256": "3bbe6fb6c9cbc54b4b67c035af7333f6319a0f5b92c727c0073399fb2ef4304d"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1346-onboarding-material-education-correction-d4ffb108.patch",
+    "sha256": "998e21cd0de6769c051b7890f31e21b062b5bcf948dc33264614c9ee32a4033b"
+  }
+}

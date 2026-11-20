@@ -5,3 +5,6 @@ export const canReadApprovals = (caps: Capabilities) => caps.permissions_mode ==
 export const canReadChanges = (caps: Capabilities) => caps.permissions_mode === 'GRANULAR' && canOperate(caps, 'hr.view_people') && canOperate(caps, 'hr.view_assignment_history');
 
 export const canReadPersonDetail = (caps: Capabilities) => caps.permissions_mode === 'GRANULAR' && canOperate(caps, 'hr.view_people');
+
+export const canOpenRenewalManagement = (caps: Capabilities) =>
+  canOperate(caps, 'hr.view_employmentcontract') && canOperate(caps, 'hr.change_employmentcontract');

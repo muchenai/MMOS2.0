@@ -1,0 +1,204 @@
+"""Read the minimum fields allowed from the employee's verified admission receipt."""
+
+from typing import NamedTuple
+
+from django.core.exceptions import PermissionDenied
+from django.views.decorators.debug import sensitive_variables
+
+from modules.iam import services as iam
+
+from ..material_intake_form import CONTACT_FIELDS, EDUCATION_FIELDS, effective_material_fields
+from ..models import OnboardingMaterialIntake, OnboardingMaterialReceipt, PendingOnboarding, Person
+from .onboarding_registration_receipts import RECEIPT, original_registered_person
+
+
+class DossierResult(NamedTuple):
+    state: str
+    intake: OnboardingMaterialIntake | None = None
+
+
+def _verified_intake(person_id):
+    cases = list(
+        PendingOnboarding.objects.filter(person_id=person_id, details__has_key=RECEIPT)
+        .only("id", "person_id", "details")
+        .order_by("pk")[:2]
+    )
+    if not cases:
+        return DossierResult("NOT_CONNECTED")
+    if len(cases) != 1:
+        return DossierResult("NEEDS_REVIEW")
+    case = cases[0]
+    registration = case.details[RECEIPT]
+    if (
+        not isinstance(registration, dict)
+        or registration.get("state") != "registered"
+        or type(registration.get("receipt_id")) is not int
+        or not case.details.get("recruitment_number")
+        or not case.details.get("formal_candidate_source")
+        or original_registered_person(case) != person_id
+    ):
+        return DossierResult("NEEDS_REVIEW")
+
+    intake = (
+        OnboardingMaterialIntake.objects.filter(
+            receipt_id=registration["receipt_id"],
+            receipt__onboarding_id=case.pk,
+            receipt__bound_person_id=person_id,
+            receipt__candidate__source_key=case.details["formal_candidate_source"],
+            receipt__match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
+            receipt__match_issue="",
+            receipt__recruitment_number=case.details["recruitment_number"],
+            recruitment_number=case.details["recruitment_number"],
+            submitted_at__isnull=False,
+        )
+        .select_related("receipt")
+        .only(
+            "id",
+            "candidate_id",
+            "submitted_at",
+            "materials",
+            "contact_overrides",
+            "education_overrides",
+            "receipt__candidate_id",
+            "receipt__source_submission_key",
+        )
+        .first()
+    )
+    if (
+        intake is None
+        or intake.candidate_id not in (None, intake.receipt.candidate_id)
+        or intake.receipt.source_submission_key != f"public-form:{intake.pk}"
+        or not isinstance(intake.materials, dict)
+    ):
+        return DossierResult("NEEDS_REVIEW")
+    return DossierResult("AVAILABLE", intake)
+
+
+@sensitive_variables()
+def person_dossier(actor, person_id):
+    # The caller already checked the employee's scope. Directory access alone never grants PII.
+    if iam.business_permission_scope(actor, "hr.review_onboarding_materials") != "all":
+        return None
+    state, intake = _verified_intake(person_id)
+    if intake is None:
+        return {"state": state}
+    try:
+        sensitive_scope = iam.business_object_scope(actor, "hr.view_person_sensitive_profile")
+        can_sensitive = Person.objects.filter(
+            sensitive_scope.people_filter(), pk=person_id
+        ).exists()
+    except PermissionDenied:
+        can_sensitive = False
+    try:
+        attachment_scope = iam.business_object_scope(actor, "hr.view_person_material_attachments")
+        can_attachments = Person.objects.filter(
+            attachment_scope.people_filter(), pk=person_id
+        ).exists()
+    except PermissionDenied:
+        can_attachments = False
+    fields = effective_material_fields(intake)
+    values = {}
+    for key in (
+        "gender",
+        *CONTACT_FIELDS,
+        *EDUCATION_FIELDS,
+        "ethnicity",
+        "political_status",
+        "birthday",
+        "native_place",
+        "has_previous_name",
+        "previous_name",
+        "institution_tier",
+        "major_type",
+        "resume_supplement",
+        "ability_tags",
+        "identity_type",
+        "identity_number",
+        "entered_on",
+        "leaves_on",
+    ):
+        sensitive = {"identity_type", "identity_number", "entered_on", "leaves_on"}
+        value = fields.get(key) if key not in sensitive or can_sensitive else None
+        if isinstance(value, str):
+            values[key] = value.strip() or None
+        elif key == "has_previous_name" and isinstance(value, bool):
+            values[key] = value
+        else:
+            values[key] = None
+    attachments = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
+    return {
+        "state": state,
+        "submitted_at": intake.submitted_at,
+        "values": values,
+        "intake_id": intake.pk if can_attachments else None,
+        "attachment_fields": [
+            key
+            for key in ("identity_file", "education_file", "bank_file")
+            if can_attachments and key in attachments
+        ],
+    }
+
+
+@sensitive_variables()
+def person_benefits(actor, person_id):
+    """Return only authorized bank facts and explicit pending benefit sources."""
+    try:
+        people_scope = iam.business_read_scope(actor, "hr.view_people")
+        if not Person.objects.filter(people_scope.people_filter(), pk=person_id).exists():
+            return None
+    except PermissionDenied:
+        return None
+    try:
+        can_bank = iam.business_permission_scope(actor, "annotation.view_bank_accounts") == "all"
+    except PermissionDenied:
+        can_bank = False
+    try:
+        can_payroll = (
+            iam.business_permission_scope(actor, "payroll.view_current_position_costs") == "all"
+        )
+    except PermissionDenied:
+        can_payroll = False
+    result = {"bank": None, "benefits": None}
+    if can_bank:
+        state, intake = _verified_intake(person_id)
+        if intake is not None:
+            fields = effective_material_fields(intake)
+            account = fields.get("bank_account")
+            result["bank"] = {
+                "bank_name": fields.get("bank"),
+                "account_number": (
+                    f"{'*' * max(0, len(account) - 4)}{account[-4:]}"
+                    if isinstance(account, str) and len(account) > 4
+                    else None
+                ),
+                "branch_name": fields.get("bank_branch"),
+                "attachment": "已提交"
+                if isinstance(intake.attachment_paths, dict)
+                and "bank_file" in intake.attachment_paths
+                else "待接入",
+                "source": "入职资料",
+            }
+        else:
+            result["bank"] = {
+                "bank_name": "待核对",
+                "account_number": None,
+                "branch_name": "待核对",
+                "attachment": "待接入",
+                "source": "待接入",
+            }
+    if can_payroll:
+        result["benefits"] = {
+            key: "待接入或待核对"
+            for key in (
+                "salary",
+                "subsidy",
+                "standby",
+                "social_start",
+                "social_end",
+                "social_unit",
+                "housing",
+                "insurance",
+                "star_cost",
+            )
+        }
+    return result if result["bank"] is not None or result["benefits"] is not None else None

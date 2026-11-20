@@ -75,7 +75,7 @@ it('gates the historical contract entry and keeps original download separate fro
   expect(screen.queryByRole('button', { name: '补录合同' })).not.toBeInTheDocument();
 });
 
-it('supplements the same historical contract with its current revision', async () => {
+it('records a historical contract termination with its current revision and evidence', async () => {
   get.mockImplementation((path: string) => Promise.resolve({
     data: path === '/api/v1/hr/historical-contracts' ? {
       count: 1, can_add: false, items: [{
@@ -92,11 +92,15 @@ it('supplements the same historical contract with its current revision', async (
   const form = within((await screen.findByText('补齐或更正历史合同', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
   expect(form.getByLabelText('合同编号')).toHaveValue('H-15');
   fireEvent.change(form.getByLabelText('合同类型'), { target: { value: '劳动合同' } });
+  fireEvent.change(form.getByLabelText('终止生效日（北京时间）'), { target: { value: '2026-11-20' } });
   fireEvent.change(form.getByLabelText('更正依据'), { target: { value: '按原件复核' } });
   fireEvent.click(form.getByRole('button', { name: '保存更正' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/historical-contracts/{contract_id}/update', expect.objectContaining({
     params: { path: { contract_id: 15 } },
-    body: expect.objectContaining({ contract_number: 'H-15', expected_revision: 2, contract_type: '劳动合同', reason: '按原件复核' }),
+    body: expect.objectContaining({
+      contract_number: 'H-15', expected_revision: 2, contract_type: '劳动合同',
+      termination_effective_on: '2026-11-20', reason: '按原件复核',
+    }),
   })));
 });
 

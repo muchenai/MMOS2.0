@@ -1,3 +1,4 @@
+import type { MetricPersonScope } from "../output/api";
 import { useCallback, useEffect, useState } from "react";
 import { Table } from "antd";
 import { erpApi } from "../../shared/api/client";
@@ -6,9 +7,9 @@ import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 
 import { numericIssueLabels } from "./metricDataIssueLabels";
-export function ProjectMetricDataIssues({ projectId, month, confirmation, onDenied }: { projectId: number; month: string; confirmation: string; onDenied: (error: Error) => void }) {
+export function ProjectMetricDataIssues({ projectId, month, confirmation, scope, onDenied }: { projectId: number; month: string; confirmation: string; scope: MetricPersonScope; onDenied: (error: Error) => void }) {
   const [page, setPage] = useState(1);
-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/metrics/data-issues", { params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation, offset: (page - 1) * 20, limit: 20 } }, signal })), [projectId, month, confirmation, page]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/metrics/data-issues", { params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation, person_scope: scope, offset: (page - 1) * 20, limit: 20 } }, signal })), [projectId, month, confirmation, scope, page]), { refreshOnPermissionsChanged: true });
   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error); }, [state.error, onDenied]);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <Table<Schema["MetricDataIssue"]> rowKey="key" size="small" dataSource={state.data.items} scroll={{ x: 950 }}

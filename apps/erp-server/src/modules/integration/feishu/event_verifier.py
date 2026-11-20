@@ -9,9 +9,11 @@ from dataclasses import dataclass
 
 from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
 from .approval_field_mapping import MAPPINGS
+from .outing import OUTING_CODE
 
 MAX_BODY = 262144
 MAX_SKEW = 300
@@ -160,6 +162,19 @@ def verify_approval_request(
         nonce=nonce,
         timestamp=timestamp,
     )
+
+
+def approval_observation_codes():
+    from .apps import approval_app
+    from .outing_pilot import pilot_profile
+
+    codes = {mapping.approval_code for mapping in MAPPINGS.values()}
+    if settings.FEISHU_APPROVAL_APP_PROFILE == "hr" and approval_app().app_id:
+        codes.add(OUTING_CODE)
+        profile = pilot_profile()
+        if profile:
+            codes.add(profile.code)
+    return codes
 
 
 def parse_approval_notification(body: bytes, *, app_id, allowed_tenants, now, approval_codes=None):

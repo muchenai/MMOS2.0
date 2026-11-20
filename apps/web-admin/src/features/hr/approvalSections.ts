@@ -1,17 +1,24 @@
-import type { ApprovalQuery } from './api';
+import type { Schema } from '../projects/api';
 
-type ApprovalType = NonNullable<ApprovalQuery['approval_type']>;
-export type ApprovalSection = { path: string; label: string; approvalType?: ApprovalType };
+export type ApprovalDefinition = Schema['HRApprovalDefinition'];
+export type ApprovalDirectory = {
+  data?: Schema['HRApprovalDefinitions'];
+  error?: Error;
+  reload: () => void;
+};
 
-export const approvalSections: readonly ApprovalSection[] = [
-  { path: '/hr-approvals/onboarding', label: '入职' },
-  { path: '/hr-approvals/probation', label: '转正', approvalType: 'PROBATION_CONVERSION' },
-  { path: '/hr-approvals/transfer', label: '调岗', approvalType: 'POSITION_TRANSFER' },
-  { path: '/hr-approvals/resignation', label: '离职', approvalType: 'RESIGNATION' },
-];
+export const HR_APPROVAL_ROOT = '/hr-approvals';
+export const HR_APPROVAL_TYPES = '/hr-approvals/types';
+export const LEGACY_ONBOARDING_APPROVAL = '/hr-approvals/onboarding';
 
-export const approvalSection = (path: string) =>
-  path === '/hr-approvals' ? approvalSections[0] : approvalSections.find(section => section.path === path);
+export const approvalCategoryPath = (category: ApprovalDefinition['category']) => `${HR_APPROVAL_TYPES}/${category}`;
 
-export const approvalSectionForType = (type: ApprovalType) =>
-  approvalSections.find(section => section.approvalType === type);
+const legacyApprovalPaths = new Map([
+  ['/hr-approvals/probation', approvalCategoryPath('PROBATION_CONVERSION')],
+  ['/hr-approvals/transfer', approvalCategoryPath('POSITION_TRANSFER')],
+  ['/hr-approvals/resignation', approvalCategoryPath('RESIGNATION')],
+]);
+
+export const canonicalApprovalPath = (path: string) => legacyApprovalPaths.get(path) ?? path;
+
+export const isApprovalCategoryPath = (path: string) => path.startsWith(`${HR_APPROVAL_TYPES}/`);

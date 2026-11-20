@@ -171,10 +171,13 @@ describe("buildNavigation", () => {
     expect(items.find((item) => item.key === "hr-management")?.label).toBe("人事管理");
     expect(items.find((item) => item.key === "hr-management")?.children?.map((item) => item.key)).toEqual([
       "/hr/candidates",
-      "/hr/onboarding",
+      "hr-personnel-changes",
       "/hr/contracts",
       "/people",
     ]);
+    const changes = items.find(item => item.key === "hr-management")?.children?.find(item => item.key === "hr-personnel-changes");
+    expect(changes?.children?.map(item => item.key)).toEqual(["/hr/onboarding"]);
+    expect(findNavigationLabel(items, "/hr/onboarding/7")).toBe("入职清单");
     expect(items.find((item) => item.key === "organization-management")?.label).toBe("组织管理");
     expect(items.find((item) => item.key === "organization-management")?.children?.map((item) => item.key)).toEqual(["/organization"]);
     expect(items.some((item) => item.key === "base-data")).toBe(false);

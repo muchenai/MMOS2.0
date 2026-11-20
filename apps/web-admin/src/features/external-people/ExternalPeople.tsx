@@ -23,9 +23,13 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
     pickerOpened ? (await api.projects({ search: projectSearch, offset: 0, limit: 30 }, signal)).items : [],
   [pickerOpened, projectSearch]), { refreshOnPermissionsChanged: true });
   const [query, setQuery] = useState({ search: "", current_only: true, offset: 0, limit: 20 });
-  const state = useResource(useCallback((signal: AbortSignal) => externalPeopleApi.list(
-    { ...query, ...(projectId ? { project_id: projectId } : {}) }, signal,
-  ), [query, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
+  const state = useResource(useCallback(async (signal: AbortSignal) => ({
+    ...await externalPeopleApi.list({ ...query, ...(projectId ? { project_id: projectId } : {}) }, signal),
+    query,
+    projectId,
+  }), [query, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
+  const currentProjectsAvailable = query.current_only && state.data?.query === query &&
+    state.data.projectId === projectId && !state.loading && !state.error;
   return <EntityListPage title="外部人员库" description="查看当前在项的外部人员，或切换到参与历史。" filters={<FilterPanel>
     <Input.Search aria-label="搜索外部人员" placeholder="人员编号或来源姓名" maxLength={128} value={searchInput} allowClear onChange={event => setSearchInput(event.target.value)} onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
     <Segmented aria-label="人员范围" options={["当前在项", "参与历史"]} value={query.current_only ? "当前在项" : "参与历史"}
@@ -55,7 +59,17 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
         { title: "人员编号", dataIndex: "subject_code", render: (value, row) => <Button type="link" onClick={() => navigate(`/external-people/${row.id}`)}>{value}</Button> },
         { title: "来源姓名", dataIndex: "display_name" },
         { title: "身份状态", dataIndex: "identity_status", render: identityLabel },
-        { title: "参与项目", dataIndex: "projects", render: (projects: ExternalPersonRow["projects"]) => projects.map(project => `${project.project_code} ${project.project_name}`).join("、") || "—" },
+        { title: "参与项目", dataIndex: "projects", render: (projects: ExternalPersonRow["projects"]) => {
+          if (currentProjectsAvailable) {
+            const project = projects[0];
+            if (!project || projects.length !== 1 || !Number.isSafeInteger(project.project_id) || project.project_id < 1)
+              return "暂无明确的当前项目";
+            return <Button type="link" onClick={() => navigate(`/projects/${project.project_id}/external-metrics`)}>
+              {project.project_code} {project.project_name} · 产量与出勤
+            </Button>;
+          }
+          return projects.map(project => `${project.project_code} ${project.project_name}`).join("、") || "—";
+        } },
         ...dates,
       ]} />}
   </EntityListPage>;

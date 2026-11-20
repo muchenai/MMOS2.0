@@ -1,0 +1,331 @@
+{
+  "time": "2026-11-19T11:55:57+08:00",
+  "scope": "ONB-03a 正式入职建档、原清单重试",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "delivery": "uncommitted_delta",
+  "previous_delivery": {
+    "manifest": "2026-11-18-1921-onboarding-company-account-d4ffb108.json",
+    "matching_at_start": 29,
+    "total": 29
+  },
+  "requirement_documents": [
+    {
+      "name": "MMOS 2.8.0 人事基础管理相关模块开发交付文档.md",
+      "sha256": "754b83410c2a25f8c6f61a7e1d65d224bcf02ece5c42d1dbe005ba639903d733"
+    },
+    {
+      "name": "MMOS 2.8.1 人事基础管理开发变更说明.md",
+      "sha256": "0192ed3ab35ff1d89a8e6c87980d47a917382da2e3dd559612dc36eaf9819054"
+    }
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/hr/models/recruitment.py",
+      "before_sha256": "20d9999234d0ce9875e752f15c877e642b18752083c2496bd23341d64cbb00fb",
+      "current_sha256": "68ab98ca8f304d1e3d2fb583e94699f282c8a2b9235c6b4969285c8cd828e1a9"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0045_formal_registration_due.py",
+      "before_sha256": null,
+      "current_sha256": "7d2505705a4e71e77d4a058d77f76fa4e73e0ebd6834ea0c172e2b214b85bce5"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py",
+      "before_sha256": null,
+      "current_sha256": "aa6f7e6ba428d9001da9acd77cb21cc02def276a8c3f97e8a87a0cd6c383a8c7"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/candidate_numbers.py",
+      "before_sha256": "407cfa499066e4d1f851e5e69dd1fbfbd3d7e54cd3a386ddc62de6008b7d6019",
+      "current_sha256": "522b98110a7b18ab7fcbb44f27d8487e67baa86a9bdc843340d6b14a46de0793"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+      "before_sha256": "771b5dfb3ee8f04328676f2e191e5b1b6efff9a07cfa577c9e9e0eb811f9bca4",
+      "current_sha256": "bb00d7a8787c6c20b19e476f41cb31a89ec051f5ba2ddc472fa616e2c4621d5f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py",
+      "before_sha256": "8e8c194dfa70079ec65be0f89ad7aace801569f76c561645cd223c59b327b887",
+      "current_sha256": "c8b2ae3687a5f8394c90dd729f2626efb302bf80ce1d0b207b93cb67a28c6cac"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/candidate_training.py",
+      "before_sha256": "6ca2df23abbc96cd837188ad6576e96cbcd84316b1e02ff8fda5dc13d30eb338",
+      "current_sha256": "d0348f796eb62f963097655b1d220a1f6b8de17d0ee0e1713d04e27470568d1f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_candidate_intake.py",
+      "before_sha256": "efacb84ae08cd07db2e32994efa6c5dbfda0bddabab9a823b569a461c641ef38",
+      "current_sha256": "84f10a3c293df088d7b2d2ed225d86178502d26b1922b3b91ed04dbf86021f96"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py",
+      "before_sha256": "2053b6a2c92f1096c401e525313a25720303a17f479e28e83d53b1ea4bc54826",
+      "current_sha256": "e2abdf38711b8adc0ba2cfc38697b4c38e493af46895282a6183a271d318c6b1"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py",
+      "before_sha256": "a7e8431f546d0ddc5d5861e1eea7eb5e2c67abc0b5422296ec94726a2a739578",
+      "current_sha256": "7a577c378fd1e8e6fb43ca3eff0d450c9bbf95ce0a1e297d829bd422f76fd89b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py",
+      "before_sha256": "1a27808465b150fc45d8014fda9e432bdaa495f0938c72c5a78bf4b53db324ea",
+      "current_sha256": "3a42df3a8142990748a33f9ae37be6d47f9ccc0d4919c7e69abd0e3fbda0cb69"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/services.py",
+      "before_sha256": "f9c19df6f03838453c48739a0073b5874d43ec0c76f8b44d0e5510e8f9435910",
+      "current_sha256": "5dccbcc8bbc6daf48d0c41efca024ff254bad7314c273244f49021e0a6f637b3"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tasks.py",
+      "before_sha256": "e33782760b1fa9cf7284e306ecc5467eb6e3d4358407f29f5c41342d144b886d",
+      "current_sha256": "e7dc28e53140061d4417ec57ae0499476b264dfda6cf8d7b3fc7f241208726e5"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/api.py",
+      "before_sha256": "1f24cfe173443c63751cb26fb0f5b0bb9ecf6ab21a83d33356215fb3dd89e048",
+      "current_sha256": "06d18c84856269e7de13223694979719801d422823d24a96ab54dbb4d7a80ba4"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+      "before_sha256": "749884022f456450ff4d876e32ed549ae6649216157dec53090e5626dd3c9e26",
+      "current_sha256": "e03249da08d68fee230b80ce6a86fa6c79e14b15fdd0153523e86eb0694169b5"
+    },
+    {
+      "path": "apps/erp-server/src/erp_server/settings/base.py",
+      "before_sha256": "8717e1a92a485b2793e14a53897f49936fabe6df45afa7dd7bb013535ee95532",
+      "current_sha256": "61e494e635e620d6660e56184db2b36470a76de1d7c0b41f023773146232f4e9"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.tsx",
+      "before_sha256": "e3d5151e2833a318ddff4faf1a94fb70f5ddc7588a78d208598674b5323aff1a",
+      "current_sha256": "86bc0638b9149431499bcff1e4bebec7c356e681c9a649144d8995ba8b0a55bd"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/api.ts",
+      "before_sha256": "931c4eba254107424bc89792bdd58e08f28238edf63a078fce9e9111df3ccc4d",
+      "current_sha256": "58e9ce5f959b1c369d103a1a4f98192b02d6f45799187869093ab8bc3318815f"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx",
+      "before_sha256": "9cff16e2014f5179e4871b83d7b6d0e51a9374fc9d496c47356cdaa2a8389a29",
+      "current_sha256": "22c5b242ec405b64f2e6d0f3cfe007c10a49a15e4b49c9560fe7dba0f2ff4ec2"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_formal_onboarding_registration.py",
+      "before_sha256": null,
+      "current_sha256": "8ad0339c594f99f9395daf624a2a305708232b1b4a1c6a9a5979f95749e00bf6"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "0c0bbf4c7122767044e7afaecc3ffb6edcbf74023a544d3ed5fb0e02fff85a6f",
+      "current_sha256": "f92fa36b2438ad6f2c4ca488b99ed0edaa40ed7346885962cb0302cc2957e3a2"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "4c0e8750a49fed2aa3b9ca66bb2b8db7c3d7d935a3cf4bc7c7569208bb91fef8",
+      "current_sha256": "3157c1c717dc1eb9418544b4038af66a2bdff499d6703163bc097fde3456b91f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/audit/services.py",
+      "before_sha256": "fa0d761630de07bfa089049f3051adaba6d809f6b5c93dca8c7d3f0a3f0664b1",
+      "current_sha256": "07284df86f654f1cc9ab66b3ef13f3c83fab5ceeb127efb42665e142369205cc"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/work_locations.py",
+      "before_sha256": "62cd4d43c51f6e01eab4ad83b73156659af810da638b5fb16bae5dbc4e71e9c9",
+      "current_sha256": "750ddbeeae3394700126b970b60943541eebdf419436d56e9e470ff38fb7908d"
+    }
+  ],
+  "delta_patch": {
+    "name": "2026-11-19-1155-formal-onboarding-registration-d4ffb108.patch",
+    "sha256": "f68ce7b2f02e7ef7b8e8d9e66f7f1873c48d154a8ba7eadc68dce60460bd1e9c"
+  },
+  "validation": {
+    "admission_postgresql": {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-onb03a-20261119-1107\\final-feature.xml",
+      "sha256": "0ff113ad8b356c47b330b1e92fb5fbc77d4c530636ae8bda710d1a6f824d0700",
+      "total": 22,
+      "passed": 22,
+      "suites": {
+        "src.modules.hr.tests.test_formal_onboarding_registration": 22
+      }
+    },
+    "related_backend": {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-onb03a-20261119-1107\\related-backend.xml",
+      "sha256": "99c3e5b580da5550c957576550625c6d9066bdb4386c8a093efea17eb813c9f2",
+      "total": 172,
+      "passed": 172,
+      "suites": {
+        "src.modules.hr.tests.test_assignment_maintenance": 5,
+        "src.modules.hr.tests.test_candidate_training": 22,
+        "src.modules.hr.tests.test_direct_onboarding_contract": 19,
+        "src.modules.hr.tests.test_formal_candidates": 11,
+        "src.modules.hr.tests.test_material_contact_corrections": 10,
+        "src.modules.hr.tests.test_onboarding_company_account": 17,
+        "src.modules.hr.tests.test_onboarding_feishu_activation": 5,
+        "src.modules.hr.tests.test_onboarding_material_intake": 4,
+        "src.modules.hr.tests.test_onboarding_policy": 35,
+        "src.modules.hr.tests.test_onboarding_review_permissions": 1,
+        "src.modules.hr.tests.test_work_location_preparation": 20,
+        "src.modules.integration.tests.test_candidate_sync": 7,
+        "src.modules.integration.tests.test_onboarding_account_create": 8,
+        "src.modules.integration.tests.test_onboarding_candidate_preflight": 1,
+        "src.modules.integration.tests.test_onboarding_contact_event": 6,
+        "src.modules.integration.tests.test_onboarding_offer_sync": 1
+      }
+    },
+    "hr_ui": {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-onb03a-20261119-1107\\hr-ui.xml",
+      "sha256": "a348d1261e2467c5ef4a0fa90ec6bdb86b98bb3c24845b2035e8cc99cf566174",
+      "total": 105,
+      "passed": 105,
+      "suites": {
+        "src/features/hr/ApprovalExecutionJobs.test.tsx": 6,
+        "src/features/hr/ApprovalExecutionSettings.test.tsx": 10,
+        "src/features/hr/CandidateListPage.test.tsx": 7,
+        "src/features/hr/FormalCandidatesPage.test.tsx": 12,
+        "src/features/hr/HrPages.test.tsx": 56,
+        "src/features/hr/LocalOnboardingPage.test.tsx": 10,
+        "src/features/hr/PersonContractsPanel.test.tsx": 1,
+        "src/features/hr/SubmittedMaterialDialog.test.tsx": 3
+      }
+    },
+    "admission_case_ids": [
+      "test_last_normal_fact_registers_once_and_uses_current_reserved_identity[preparation]",
+      "test_last_normal_fact_registers_once_and_uses_current_reserved_identity[materials]",
+      "test_last_normal_fact_registers_once_and_uses_current_reserved_identity[activation]",
+      "test_save_failure_rolls_back_every_profile_write_and_retry_recovers",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[abandoned-abandoned]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[exited-exited]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[eliminated-training_terminated]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[declined-hiring_declined]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[number-number_owner]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[account-in-use-account_identity]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[account-format-account_identity]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[observation-missing-activation_unverified]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[name-historical_name]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[account-account_identity]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[receipt-material_binding]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[signature-name-material_identity]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[expired-position-position]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[missing-file-personal_data]",
+      "test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration[source-identity]",
+      "test_existing_unrelated_person_is_reviewed_without_claiming_or_showing_their_profile",
+      "test_granular_hr_can_open_original_person_and_unprivileged_requests_are_rejected",
+      "test_postgres_concurrent_manual_and_recovery_create_one_person"
+    ],
+    "checks": {
+      "django-check": 0,
+      "migration-drift": 0,
+      "canonical-registration": 0,
+      "migration-apply": 0,
+      "migration-rollback": 0,
+      "migration-reapply": 0,
+      "related-backend": 0,
+      "owned_services_cleaned": true
+    },
+    "static_and_types": {
+      "static": 0,
+      "types": 0
+    },
+    "default_frontend_build": "passed",
+    "raw_artifacts": {
+      "django-check.log": "f87ceb15410bde28ff826ce26228e0576558258fa64d145847921a593a61ee63",
+      "migration-drift.log": "93e6e2d5be3c054add80c0f19101608803f7ca8a7df1fa41f76bbb9a1f570f4a",
+      "migration-apply.log": "be5e4b4e142634c3b3cd7d93fa4be3cc7bbc797abf8e9c6080180b3648c26ec0",
+      "migration-rollback.log": "5488bb6e3c6bb74d6e878143cb5129221c6a84669f39723874193276b8a5c6bb",
+      "migration-reapply.log": "f957497da3ab8ea4114ccda89f235de7345674ba84dfc38214f2a799ab017d5e",
+      "contract.log": "2e91ddb317b62dc9fe75d27f4ed818ec79d367e6e2a55f6d009cf507816b4f60",
+      "static-final.log": "686d933814f681998fa5f086cf20092d6133e3c9ef5c5d2c66471ddfca63c83e",
+      "typecheck-final.log": "fa6d52102b9c17682200ea75a4a92a1f9556ecdeb4277b457dd2e24b1d4ed94a",
+      "build-verified.log": "ea51399db1134a4aff6ddfd3c3bb65354bc98d55faf641bde3f4d3d772a929a2"
+    },
+    "frontend_global": {
+      "completed": true,
+      "summary": [
+        "Test Files 15 failed | 237 passed (252)",
+        "Tests 58 failed | 2431 passed (2489)",
+        "Errors 1 error"
+      ],
+      "log_sha256": "8aba7fd08517aec4899b772cbc51c7b6f8b004742bf9f6fe82dc4c56ace2c53c",
+      "unhandled_errors": 1,
+      "global_counts": {
+        "tests": 2489,
+        "passed": 2431,
+        "failed": 58,
+        "files": 252,
+        "failed_files": 15
+      },
+      "baseline_reproduced": [
+        {
+          "file": "src/features/operations/CashAllocationTable.test.tsx",
+          "test": "shows the invoice, project and acceptance as readable facts with a safe new-page link",
+          "reason": "Unable to find an element with the text: 【演示】来源项目A （DEMO-A）. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make yo"
+        },
+        {
+          "file": "src/features/position-costs/PositionCostSummary.test.tsx",
+          "test": "loads only the four-field current summary for a summary-only reader",
+          "reason": "Unable to find an element with the text: 同名岗位. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher mor"
+        },
+        {
+          "file": "src/features/quotations/QuotationAmendment.test.tsx",
+          "test": "preserves original billing amount alongside current target and pending difference",
+          "reason": "Unable to find an element with the text: 100.00. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher m"
+        },
+        {
+          "file": "src/features/projects/GrowthCustomerAccess.test.tsx",
+          "test": "opens the canonical read-only customer route with only annotation.view_customer_contacts",
+          "reason": "Unable to find an element with the text: 客户甲有限公司. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher "
+        },
+        {
+          "file": "src/features/projects/MountedPermissionInvalidation.test.tsx",
+          "test": "discards a late old detail on all-to-self narrowing with unchanged view boolean at /trials/12",
+          "reason": "Unable to find an element with the text: 其他 PM 的试标. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matche"
+        },
+        {
+          "file": "src/features/projects/ProjectDetail.layout.test.tsx",
+          "test": "keeps every category and distinguishes unfilled current data from unconnected metrics",
+          "reason": "Unable to find an element with the text: 李明. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more "
+        },
+        {
+          "file": "src/features/projects/ProjectDetail.personnel.test.tsx",
+          "test": "configures PA and QA from the personnel tab and refreshes the roster without losing that tab",
+          "reason": "Unable to find role=\"cell\" and name `/^人员甲$/`  Ignored nodes: comments, script, style [36m<body>[39m   [36m<div>[39m     [36m<div[39m       [33mclass[39m=[32m\"css-dev-only-do-not-override-wgezi7 ant-a"
+        },
+        {
+          "file": "src/features/settlement/AcceptanceGroups.test.tsx",
+          "test": "counts and clips merged review reasons by Unicode code points",
+          "reason": "Unable to find role=\"button\" and name \"合并审核\"  Ignored nodes: comments, script, style [36m<body>[39m   [36m<div>[39m     [36m<div[39m       [33mclass[39m=[32m\"css-dev-only-do-not-override-wgezi7 ant-ap"
+        },
+        {
+          "file": "src/features/settlement/GranularSettlement.test.tsx",
+          "test": "keeps lifecycle details read-only despite an UPDATE_PLAN capability and stale object action",
+          "reason": "expected [ …(2) ] to deeply equal [ Array(1) ]"
+        }
+      ],
+      "baseline_sha256": "11acfcc3a6cb1e234dd91fbf2dd03efe9e72d1572589be785d6a280349e3b9fc"
+    },
+    "cleanup": "隔离回归使用项目专属的临时 PostgreSQL 18、Redis 容器，已按本次标签清理。"
+  },
+  "operating_rules": [
+    "正式同步及第二天培训、账号激活核验、人事意愿及任职、提交和更正本人资料等入口标记本次清单待办理。提交后的本地处理和周期补办都重新核对当前事实。",
+    "人工补建通过 POST /api/v1/hr/onboarding-cases/{id}/registration/retry 提交 expected_version。需要查看本清单的范围及独立 hr.create_person 权限，受保护的原 MCE、身份和材料不由前端填写。",
+    "创建人员、任职期间、原号归属、资料绑定、清单回执和审计同事务。未签署时为待入职，清单显示待签合同。待检查、失败或退出均按原清单处理。"
+  ],
+  "not_verified": [
+    "已授权真实新人、飞书通讯录、真实合同和私有对象存储未在本次操作。",
+    "当前登录页面交给用户自行登录，未使用用户会话进行浏览器验收。",
+    "人员用工类型、实际入职日期以可信业务来源为准。ONB-03a不填入未经核实的值。",
+    "独立质量复审、远端 CI 和发版分别待办理。"
+  ],
+  "rollback": [
+    "停止本批自动办理和补办任务，对照当前文件哈希逆向应用本批补丁；保留基线已有未提交工作。",
+    "停止使用新代码后，hr.0045 可回退至 0044；数据库中已建立的人员、任职、预留号归属及资料绑定是业务事实，按既有人事流程核对。"
+  ]
+}

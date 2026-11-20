@@ -1,0 +1,46 @@
+{
+  "title": "外出试提交详情显示审批人状态",
+  "code": "outing-local-approver",
+  "notes": [
+    "按使用反馈在标记「测试 · 本地」的外出申请详情中显示「审批人」和「本地试提交未分配审批人」。现有本地记录即时显示该提示，页面没有新增人员选择或派单操作。",
+    "本机 4185 已提供更新，外出页 5 项回归、TypeScript 和本批 ESLint 检查通过。无数据变更。"
+  ],
+  "files": [
+    {
+      "path": "apps/web-admin/src/features/hr/OutingApprovalPage.tsx",
+      "before_sha256": "34debf9cc3b6ad57053adc801ac907de2daa459cf26ac6f03e442643e7f38286",
+      "current_sha256": "7878852df62dfd9c691408542a50a5fe578829ea6daffe8fcc4d3fe8b42f2635"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OutingApprovalPage.test.tsx",
+      "before_sha256": "74f5a7c014f337bf785ac97c08a088c15abc0da750284cbdf9483ff59367d011",
+      "current_sha256": "c960ab3894968bfecec96f01369daf5ae9d22dd9ca3b2b40d678b8497857d79a"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\outing-local-approver\\frontend.log",
+      "sha256": "a43ac968b6c940d8d0a25c08d969db536b62bb5f36c95bf72b60631ef0e54be9"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\outing-local-approver\\types.log",
+      "sha256": "b4e3efca8cdab58bfb796bb3f020518a64a3f17cd876a1651d1b3682d8b78ed8"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\outing-local-approver\\lint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\outing-local-approver\\preview.log",
+      "sha256": "08fd6ece2b7574c56ebb391c98810133b260bdab2c64ff5be604457ac50e6367"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1618-outing-local-approver-d4ffb108.patch",
+    "sha256": "9f6b380c59ffe64c31ec6d4d01a8022edbd702f0ad5aeeb218179aeb7516665c"
+  }
+}

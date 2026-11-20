@@ -7,6 +7,7 @@ from django.urls import reverse
 from pypdf import PdfWriter
 
 from modules.hr import services
+from modules.hr.material_intake_form import saved_material_check
 from modules.hr.models import Candidate, OnboardingMaterialIntake, PendingOnboarding, Person
 from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
 from modules.iam.models import FeishuIdentity, LoginGrant
@@ -95,12 +96,9 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     assert intake.receipt.recruitment_number == "MATERIAL-INTAKE"
     assert intake.receipt.onboarding_id is None
     assert intake.materials["bank_account"] == "0012"
+    assert saved_material_check(intake) == {"state": "COMPLETE", "missing_fields": []}
     assert browser.post(path, {}, HTTP_X_CSRFTOKEN=csrf).status_code == 200
     assert not PendingOnboarding.objects.exists()
-    services.record_local_training_pass(hr, candidate.pk, day=1)
-    services.record_local_training_pass(hr, candidate.pk, day=2)
-    intake.receipt.refresh_from_db()
-    assert intake.receipt.match_status == "MATCHED"
     staff_path = f"/api/v1/hr/onboarding-materials/{intake.pk}/"
     assert browser.get(staff_path).status_code == 401
     settings.FEISHU_SSO_ENABLED = True
@@ -124,12 +122,35 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     session["iam_identity_id"] = identity.pk
     session["iam_auth_version"] = hr.auth_version
     session.save()
-    assert b"Synthetic applicant" in browser.get(staff_path).content
+    rows = browser.get("/api/v1/hr/onboarding-materials/submissions", {"status": "all"}).json()
+    assert rows["items"][0]["match_status"] == "PENDING"
+    assert rows["items"][0]["material_check"] == {"state": "COMPLETE", "missing_fields": []}
+
+    services.record_local_training_pass(hr, candidate.pk, day=1)
+    services.record_local_training_pass(hr, candidate.pk, day=2)
+    intake.receipt.refresh_from_db()
+    assert intake.receipt.match_status == "MATCHED"
+    staff_detail = browser.get(staff_path).json()
+    assert {"label": "姓名", "value": "Synthetic applicant"} in staff_detail["fields"]
+    assert staff_detail["material_check"] == {"state": "COMPLETE", "missing_fields": []}
     attachment = browser.get(
         reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
     )
     assert attachment.status_code == 200
     assert b"".join(attachment.streaming_content) == buffer.getvalue()
+
+    # Legacy or repaired rows can contain an incomplete set of fields or upload receipts.
+    intake.materials.update(has_previous_name=True, identity_type="外籍人士")
+    intake.attachment_paths["bank_file"] = "hr/onboarding-materials/999/foreign.pdf"
+    intake.save(update_fields=["materials", "attachment_paths"])
+    checked = browser.get(staff_path).json()["material_check"]
+    assert checked["state"] == "INCOMPLETE"
+    assert set(checked["missing_fields"]) == {
+        "曾用名",
+        "首次入境日期",
+        "预计离境日期",
+        "银行卡附件（PDF）",
+    }
 
 
 @pytest.mark.django_db
@@ -204,13 +225,27 @@ def test_verified_offer_accepts_material_before_candidate_and_retries_match(sett
     retry = f"/api/v1/hr/onboarding-materials/{intake.pk}/retry-match"
     assert client.get(submissions).status_code == 403
     assert client.get(details).status_code == 403
+    result_url = retry + "-result"
     assert client.post(retry).status_code == 403
+    assert client.post(result_url).status_code == 403
     grant_operation(other_person, "hr.review_onboarding_materials")
     rows = client.get(submissions, {"status": "REVIEW", "search": "offer-123"}).json()
     assert rows["count"] == 1
     assert rows["items"][0]["match_issue"] == "missing_number"
+    assert rows["items"][0]["material_check"]["state"] == "INCOMPLETE"
     assert client.get(details).json()["match_issue"] == "missing_number"
     assert client.post(retry).json() is True
+    missing = client.post(result_url)
+    assert missing.status_code == 200
+    assert missing.headers["Cache-Control"] == "private, no-store"
+    assert missing.json() == {
+        "intake_id": intake.pk,
+        "match_status": "REVIEW",
+        "match_issue": "missing_number",
+        "reason": "missing_number",
+        "changed": False,
+    }
+    assert client.post(result_url.replace(f"/{intake.pk}/", "/999999/")).status_code == 404
 
     number = "OFFER-NUM-123"
     assert (
@@ -226,10 +261,32 @@ def test_verified_offer_accepts_material_before_candidate_and_retries_match(sett
     assert intake.receipt.recruitment_number == number
     assert client.get(submissions, {"status": "REVIEW"}).json()["count"] == 0
     assert client.get(submissions, {"status": "PENDING"}).json()["count"] == 1
+    assert client.post(result_url).json() == {
+        "intake_id": intake.pk,
+        "match_status": "PENDING",
+        "match_issue": "",
+        "reason": "awaiting_candidate",
+        "changed": False,
+    }
+    assert not Candidate.objects.exists() and not PendingOnboarding.objects.exists()
     candidate = Candidate.objects.create(
         source_key=f"{COPY_SOURCE_PREFIX}offer-applicant",
         details={"recruitment_number": number, "recruitment_link": "ready"},
     )
+    candidate.details["recruitment_link"] = "review"
+    candidate.save(update_fields=["details"])
+    assert client.post(result_url).json()["reason"] == "candidate_number_unverified"
+    candidate.details["recruitment_link"] = "ready"
+    candidate.save(update_fields=["details"])
+    assert client.post(result_url).json() == {
+        "intake_id": intake.pk,
+        "match_status": "PENDING",
+        "match_issue": "",
+        "reason": "awaiting_onboarding",
+        "changed": True,
+    }
+    assert client.post(result_url).json()["changed"] is False
+    assert not PendingOnboarding.objects.exists()
     for permission in (
         "hr.assess_onboarding_candidates",
         "hr.manage_onboarding_candidate_scope",
@@ -241,6 +298,61 @@ def test_verified_offer_accepts_material_before_candidate_and_retries_match(sett
     intake.receipt.refresh_from_db()
     assert intake.receipt.match_status == "MATCHED"
     assert intake.receipt.onboarding_id == result["onboarding_id"]
+    # Recover an interrupted match after the verified candidate and case have both arrived.
+    intake.receipt.onboarding_id = None
+    intake.receipt.match_status = "PENDING"
+    intake.receipt.save(update_fields=["onboarding", "match_status"])
+    people = Person.objects.count()
+    assert client.post(result_url).json() == {
+        "intake_id": intake.pk,
+        "match_status": "MATCHED",
+        "match_issue": "",
+        "reason": "matched",
+        "changed": True,
+    }
+    assert client.post(result_url).json()["changed"] is False
+    assert client.get(submissions, {"status": "PENDING"}).json()["count"] == 0
+    assert PendingOnboarding.objects.count() == 1 and Person.objects.count() == people
+
+
+@pytest.mark.django_db
+def test_missing_or_unverified_formal_candidate_retains_its_association_and_precise_reason(
+    settings, django_user_model, monkeypatch
+):
+    from modules.hr.tests.test_formal_candidates import initialize, submit
+    from modules.integration import services as integration
+
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    monkeypatch.setattr(integration, "active_candidate_number_scope_digest", lambda: "b" * 64)
+    initialize()
+    submit("qaRematch", number="QA-REMATCH", number_status="ready")
+    candidate = Candidate.objects.get()
+    hr = django_user_model.objects.create_superuser(username="qa-retained-match")
+    offer = services.record_verified_material_offer_source(
+        source_key="qa:precise-match", recruitment_number="QA-REMATCH", issuer=hr
+    )
+    link = services.issue_offer_material_link(hr, offer)
+    intake_id = services.exchange_material_link(link["path"].split("#")[1])
+    services.submit_material_intake(intake_id, {"name": "合成资料"}, {})
+    intake = OnboardingMaterialIntake.objects.get(pk=intake_id)
+    assert intake.receipt.candidate_id == candidate.pk
+
+    candidate.details["recruitment_link"] = "review"
+    candidate.save(update_fields=["details"])
+    result = services.retry_material_match_result(hr, intake_id)
+    assert result["reason"] == "candidate_number_unverified" and result["match_status"] == "REVIEW"
+    candidate.details["recruitment_number"] = "ANOTHER"
+    candidate.save(update_fields=["details"])
+    assert (
+        services.retry_material_match_result(hr, intake_id)["reason"] == "prior_candidate_missing"
+    )
+    services.receive_verified_onboarding_material(
+        source_submission_key="qa:duplicate", recruitment_number="QA-REMATCH"
+    )
+    assert services.retry_material_match_result(hr, intake_id)["reason"] == "multiple_submissions"
+    intake.receipt.refresh_from_db()
+    assert intake.receipt.candidate_id == candidate.pk and intake.receipt.onboarding_id is None
 
 
 @pytest.mark.django_db
@@ -270,6 +382,13 @@ def test_registered_material_cannot_be_rebound_after_duplicate_receipt(settings,
     )
     intake = OnboardingMaterialIntake.objects.get(pk=intake_id)
     assert intake.receipt.match_issue == "multiple_submissions"
+    assert services.retry_material_match_result(hr, intake_id) == {
+        "intake_id": intake_id,
+        "match_status": "REVIEW",
+        "match_issue": "multiple_submissions",
+        "reason": "multiple_submissions",
+        "changed": False,
+    }
     assert intake.receipt.bound_person_id == person.pk
     assert intake.receipt.candidate_id == candidate.pk
     assert intake.receipt.onboarding_id == case_id

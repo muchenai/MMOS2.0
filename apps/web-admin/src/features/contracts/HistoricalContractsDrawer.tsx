@@ -34,9 +34,10 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
           { title: "员工编号", dataIndex: "employee_no", render: value => value || "—" },
           { title: "合同编号", dataIndex: "contract_number", render: value => value || "待核对" },
           { title: "类型", dataIndex: "contract_type", render: value => value || "待核对" },
-          { title: "执行状态", render: (_, row) => <Tag color={row.execution.state === "in_effect" ? "green" : undefined}>
-            {executionLabels[row.execution.state]}
-          </Tag> },
+          { title: "执行状态", render: (_, row) => <Space orientation="vertical" size={0}>
+            <Tag color={row.execution.state === "in_effect" ? "green" : undefined}>{executionLabels[row.execution.state]}</Tag>
+            {row.execution.termination_effective_on && <span>终止生效日 {row.execution.termination_effective_on}</span>}
+          </Space> },
           { title: "原件", render: (_, row) => row.can_view_original
             ? <Space>
               <Button type="link" target="_blank" rel="noopener noreferrer" href={"/api/v1/hr/historical-contracts/" + row.id + "/pdf?download=false"}>查看原件</Button>
@@ -65,7 +66,7 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
 const changeLabels: Record<string, string> = {
   contract_number: "合同编号", contract_type: "合同类型", contract_form: "合同形式",
   affiliation: "归属", signed_at: "实际签署时间", term_type: "期限类型", starts_on: "开始日期",
-  ends_on: "截止日期", original_digest: "原件版本摘要",
+  ends_on: "截止日期", termination_effective_on: "终止生效日", original_digest: "原件版本摘要",
 };
 
 function changeValue(field: string, value: string | null) {
@@ -100,7 +101,7 @@ function HistoricalChangesDialog({ contractId, close }: { contractId: number; cl
   </Modal>;
 }
 
-type Values = Omit<HistoricalContractDraft, "request_key">;
+type Values = Omit<HistoricalContractDraft, "request_key"> & { termination_effective_on?: string };
 
 function HistoricalContractForm({ close, saved, editing }: {
   close: () => void; saved: () => void; editing?: HistoricalContractRow;
@@ -131,7 +132,9 @@ function HistoricalContractForm({ close, saved, editing }: {
       reason: values.reason,
     };
     void saving.run(() => editing
-      ? hrApi.updateHistoricalContract(editing.id, { ...fields, expected_revision: editing.revision ?? 0 }, file)
+      ? hrApi.updateHistoricalContract(editing.id, {
+        ...fields, expected_revision: editing.revision ?? 0, termination_effective_on: values.termination_effective_on || undefined,
+      }, file)
       : hrApi.addHistoricalContract({ ...fields, person_id: values.person_id, request_key: requestKey }, file), saved);
   }
 
@@ -145,6 +148,7 @@ function HistoricalContractForm({ close, saved, editing }: {
         contract_form: editing.contract_form, affiliation: editing.affiliation,
         term_type: editing.execution.term_type, starts_on: editing.execution.starts_on ?? "",
         ends_on: editing.execution.ends_on ?? "", signed_at: initialSignedTime,
+        termination_effective_on: editing.execution.termination_effective_on ?? "",
       }}>
       {editing ? <Form.Item label="关联人员">{editing.person_name}</Form.Item> : <Form.Item label="关联人员" name="person_id" rules={[{ required: true, message: "请选择人员" }]}>
         <Select aria-label="关联人员" showSearch={{ filterOption: false, onSearch: setSearch }}
@@ -167,6 +171,11 @@ function HistoricalContractForm({ close, saved, editing }: {
         {termType !== "open_ended" && <Form.Item label="截止日期" name="ends_on"><Input type="date" /></Form.Item>}
       </Space>
       <Form.Item label="实际签署时间（北京时间）" name="signed_at"><Input type="datetime-local" /></Form.Item>
+      {editing && <Form.Item label="终止生效日（北京时间）" name="termination_effective_on"
+        extra="依据已确认材料填写，此日开始结束执行。"
+        rules={editing.execution.termination_effective_on ? [{ required: true, message: "请填写已登记的终止生效日" }] : undefined}>
+        <Input type="date" />
+      </Form.Item>}
       {(!editing || editing.can_replace_original) && <Form.Item label="合同原件（PDF）" extra={editing?.has_original ? "选择新文件后，原件的历史版本会保留。" : undefined}>
         <Input aria-label="合同原件" type="file" accept=".pdf,application/pdf"
           onChange={event => setFile(event.target.files?.[0])} />

@@ -132,6 +132,9 @@ def save_onboarding_work_location(actor, onboarding_id, payload):
         before=before,
         after=after,
     )
+    from ..services import schedule_formal_onboarding_registration
+
+    schedule_formal_onboarding_registration(row.pk)
     return after
 
 
