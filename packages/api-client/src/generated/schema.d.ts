@@ -25715,6 +25715,7 @@ export interface components {
             missing_week_count: number;
             /** Offset */
             offset: number;
+            output_readiness: components["schemas"]["ProjectOutputReadinessOut"];
             /** Project Id */
             project_id: number;
             /** Row Count */
@@ -26565,6 +26566,21 @@ export interface components {
             unknown_type_rows: number;
             /** Warnings */
             warnings: string[];
+        };
+        /** ProjectOutputReadinessOut */
+        ProjectOutputReadinessOut: {
+            /** Can Manage */
+            can_manage: boolean;
+            /** Can Sync */
+            can_sync: boolean;
+            /** Latest Job Id */
+            latest_job_id: number | null;
+            /** Latest Sync At */
+            latest_sync_at: string | null;
+            /** Source Status */
+            source_status: string;
+            /** Sync Status */
+            sync_status: string;
         };
         /** ProjectOverviewEntry */
         ProjectOverviewEntry: {

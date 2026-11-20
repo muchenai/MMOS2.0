@@ -17,6 +17,8 @@ from ...models import (
     ProjectOutputSyncJob,
 )
 from ..access import project_for_actor
+from ..output_access import output_authorization, output_sync_allowed
+from ..output_sources import output_allowed
 from ..output_trial_scope import trial_output_filter
 from .access import authorization, require_project
 from .amount_access import standing_amount_permissions
@@ -128,6 +130,32 @@ def _range(project, date_from, date_to):
     ]
     end = min(today, max(ends)) if project.ended_on and ends else today
     return DateRange(min(starts), max(min(starts), end))
+
+
+def _output_readiness(actor, project):
+    config = ProjectOutputConfiguration.objects.filter(project=project).first()
+    authorization = output_authorization(actor)
+    latest_job = None
+    if config:
+        latest_job = (
+            ProjectOutputSyncJob.objects.filter(
+                project=project,
+                logical_source_id=config.logical_source_id,
+                source_version=config.version,
+            )
+            .order_by("-requested_at", "-pk")
+            .first()
+        )
+    return {
+        "source_status": config.source_status if config else "UNCONFIGURED",
+        "sync_status": latest_job.status if latest_job else "NOT_SYNCED",
+        "latest_job_id": latest_job.pk if latest_job else None,
+        "latest_sync_at": (
+            latest_job.finished_at or latest_job.requested_at if latest_job else None
+        ),
+        "can_manage": output_allowed(actor, project, write=True, authorization=authorization),
+        "can_sync": output_sync_allowed(actor, project, authorization=authorization),
+    }
 
 
 def _enrich(report, *, source_reads=None):
@@ -264,6 +292,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "scope": "all" if date_from is None else "custom",
         "date_from": period.start if period else None,
         "date_to": period.end if period else None,
+        "output_readiness": _output_readiness(actor, project),
         "totals": aggregate_entries(entries)
         if period
         else {

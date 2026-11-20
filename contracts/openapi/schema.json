@@ -49013,6 +49013,9 @@
             "title": "Offset",
             "type": "integer"
           },
+          "output_readiness": {
+            "$ref": "#/components/schemas/ProjectOutputReadinessOut"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "integer"
@@ -49046,6 +49049,7 @@
         },
         "required": [
           "approved_settlement",
+          "output_readiness",
           "project_id",
           "scope",
           "date_from",
@@ -51278,6 +51282,59 @@
           "active_job"
         ],
         "title": "ProjectOutputMetrics",
+        "type": "object"
+      },
+      "ProjectOutputReadinessOut": {
+        "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_sync": {
+            "title": "Can Sync",
+            "type": "boolean"
+          },
+          "latest_job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Job Id"
+          },
+          "latest_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Sync At"
+          },
+          "source_status": {
+            "title": "Source Status",
+            "type": "string"
+          },
+          "sync_status": {
+            "title": "Sync Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_status",
+          "sync_status",
+          "latest_job_id",
+          "latest_sync_at",
+          "can_manage",
+          "can_sync"
+        ],
+        "title": "ProjectOutputReadinessOut",
         "type": "object"
       },
       "ProjectOverviewEntry": {
