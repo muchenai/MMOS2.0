@@ -12,6 +12,7 @@ import {
   PERMISSIONS_CHANGED_EVENT,
 } from "../projects/permissions";
 import { LegacyAttendancePage as AttendancePage } from "./AttendancePage";
+import { AttendanceBatchListPage } from "./AttendanceBatchHistory";
 import { ApiError } from "../projects/api";
 import { TODO_CHANGED } from "../todos/api";
 const api = vi.hoisted(() => ({
@@ -215,7 +216,7 @@ it("does not display raw denial details when a batch mutation closes the dialog"
   );
   expect(screen.queryByText("private wage payload")).not.toBeInTheDocument();
 });
-it("lists a newly created unconfirmed batch after closing without emitting a confirmation todo refresh", async () => {
+it("keeps batch navigation separate from attendance history", async () => {
   const created = {
     id: 9,
     month: "2026-10",
@@ -251,12 +252,12 @@ it("lists a newly created unconfirmed batch after closing without emitting a con
   const todoChanged = vi.fn();
   window.addEventListener(TODO_CHANGED, todoChanged);
   try {
+    const navigate = vi.fn();
     render(
       <AppProviders>
-        <AttendancePage capabilities={caps} />
+        <AttendancePage capabilities={caps} navigate={navigate} />
       </AppProviders>,
     );
-    await screen.findByText("暂无整表批次，可从提交出勤开始解析");
     fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
     fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), {
       target: { value: created.source.url },
@@ -267,13 +268,61 @@ it("lists a newly created unconfirmed batch after closing without emitting a con
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(
-      await screen.findByRole("button", { name: "查看批次" }),
-    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "整表批次" }));
+    expect(navigate).toHaveBeenCalledWith("/attendance/batches");
     expect(api.confirmBatch).not.toHaveBeenCalled();
     expect(todoChanged).not.toHaveBeenCalled();
     expect(api.workspace).toHaveBeenCalledTimes(1);
   } finally {
     window.removeEventListener(TODO_CHANGED, todoChanged);
   }
+});
+
+it("lists batches on the independent batch page", async () => {
+  const navigate = vi.fn();
+  api.batches.mockResolvedValue({
+    count: 1,
+    items: [
+      {
+        id: 9,
+        month: "2026-10",
+        created_at: "2026-10-22T01:00:00Z",
+        person_count: 2,
+        row_count: 5,
+        error_count: 0,
+        status: "SUCCEEDED",
+      },
+    ],
+  });
+  render(
+    <AppProviders>
+      <AttendanceBatchListPage navigate={navigate} />
+    </AppProviders>,
+  );
+  await screen.findByText("2026-10");
+  fireEvent.click(screen.getByRole("button", { name: "查看批次" }));
+  expect(navigate).toHaveBeenCalledWith("/attendance/batches/9");
+});
+
+it("routes the legacy attendance batch path to the independent page", async () => {
+  api.batches.mockResolvedValue({
+    count: 1,
+    items: [
+      {
+        id: 9,
+        month: "2026-10",
+        created_at: "2026-10-22T01:00:00Z",
+        person_count: 2,
+        row_count: 5,
+        error_count: 0,
+        status: "SUCCEEDED",
+      },
+    ],
+  });
+  render(
+    <AppProviders>
+      <AttendancePage path="/attendance/batches" capabilities={caps} />
+    </AppProviders>,
+  );
+  expect(await screen.findByText("2026-10")).toBeVisible();
 });

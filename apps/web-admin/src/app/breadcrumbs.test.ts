@@ -40,6 +40,8 @@ it.each([
   ["/outputs/projects/12/people/hash", ["MMOS", "产出出勤", "项目产出", "人员历史"], "/outputs"],
   ["/outputs/jobs/3", ["MMOS", "产出出勤", "同步任务"], "/outputs"],
   ["/attendance", ["MMOS", "产出出勤"], undefined],
+  ["/attendance/batches", ["MMOS", "产出出勤", "整表批次"], "/attendance"],
+  ["/attendance/batches/3", ["MMOS", "产出出勤", "整表批次", "整表批次详情"], "/attendance"],
   ["/attendance/month-changes/3", ["MMOS", "产出出勤", "月度变更详情"], "/attendance"],
   ["/attendance/submissions/3", ["MMOS", "产出出勤", "提报详情"], "/attendance"],
   ["/attendance/projects/12", ["MMOS", "产出出勤", "项目工作台"], "/attendance"],
@@ -49,6 +51,7 @@ it.each([
   expect(crumbs[1].href).toBe(parentHref);
   expect(crumbs.at(-1)?.href).toBeUndefined();
   if ((path as string).includes("/people/")) expect(crumbs[2].href).toBe("/outputs/projects/12");
+  if (path === "/attendance/batches/3") expect(crumbs[2].href).toBe("/attendance/batches");
 });
 
 it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/12", "/applications/pmo/subprojects/new"])("labels child creation %s under existing applications", path => {

@@ -25,6 +25,8 @@ import { AttendanceStatus } from "./AttendanceStatus";
 import { AttendanceSubmit } from "./AttendanceSubmit";
 import { AttendanceRowEditor } from "./AttendanceRowEditor";
 import { AttendanceDetail, AttendanceSummary } from "./AttendanceDetail";
+import { AttendanceBatchListPage } from "./AttendanceBatchHistory";
+import { AttendanceBatchDetailPage } from "./AttendanceBatchDetail";
 import "./attendance.css";
 import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 function Effective({
@@ -540,6 +542,23 @@ export function LegacyAttendancePage({
     ) : (
       <PageState state="forbidden" />
     );
+  const batchDetail = /^\/attendance\/batches\/(\d+)$/.exec(path);
+  if (batchDetail)
+    return canRead || canSubmit ? (
+      <AttendanceBatchDetailPage
+        key={path}
+        id={Number(batchDetail[1])}
+        navigate={navigate}
+      />
+    ) : (
+      <PageState state="forbidden" />
+    );
+  if (path === "/attendance/batches")
+    return canRead || canSubmit ? (
+      <AttendanceBatchListPage navigate={navigate} />
+    ) : (
+      <PageState state="forbidden" />
+    );
   if (path === "/attendance")
     return (
       <AttendanceWorkspace capabilities={capabilities} navigate={navigate} />
@@ -625,6 +644,23 @@ export default function AttendancePage({
           readOnly
         />
       </>
+    ) : (
+      <PageState state="forbidden" />
+    );
+  const batchDetail = /^\/attendance\/batches\/(\d+)$/.exec(path);
+  if (batchDetail)
+    return caps.can_read || caps.can_submit ? (
+      <AttendanceBatchDetailPage
+        key={path}
+        id={Number(batchDetail[1])}
+        navigate={navigate}
+      />
+    ) : (
+      <PageState state="forbidden" />
+    );
+  if (path === "/attendance/batches")
+    return caps.can_read || caps.can_submit ? (
+      <AttendanceBatchListPage navigate={navigate} />
     ) : (
       <PageState state="forbidden" />
     );

@@ -261,20 +261,28 @@ test("whole-sheet two-project frozen confirmation, duplicate preservation, indep
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page
+      .getByRole("button", { name: "整表批次", exact: true })
+      .click();
+    await page
       .getByRole("button", { name: "查看批次", exact: true })
       .first()
       .click();
-    const drawer = page.getByRole("dialog", {
+    await expect(page.getByRole("heading", {
       name: "整表批次详情",
       exact: true,
-    });
+    })).toBeVisible();
     await expect(
-      drawer.getByText("已提交子单处理完成", { exact: true }),
+      page.getByText("已提交子单处理完成", { exact: true }),
     ).toBeVisible();
     await expect(
-      drawer.getByRole("button", { name: "确认提交有效行", exact: true }),
+      page.getByRole("button", { name: "确认提交有效行", exact: true }),
     ).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: "返回整表批次", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "返回出勤提报", exact: true })
+      .click();
     const payload = JSON.parse(original);
     payload.sheet.values.push([...payload.sheet.values[3]]);
     payload.sheet.values[5][8] = "合成整表项目乙旧名";
