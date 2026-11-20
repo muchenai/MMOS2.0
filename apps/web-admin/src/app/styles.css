@@ -77,9 +77,6 @@
 }
 
 /* High-density work surfaces keep their query context available while rows scroll. */
-.operating-filters,
-.weekly-list-controls,
-.weekly-report-toolbar,
 .cash-journal-toolbar,
 .cash-journal-records > .cash-filters,
 .hr-approval-filters > .erp-filter-panel,
@@ -98,7 +95,6 @@
   box-shadow: 0 1px 0 var(--mmos-divider);
 }
 
-.weekly-report-toolbar,
 .commercial-work-card .commercial-toolbar {
   top: calc(var(--mmos-header-height, 64px) + 48px);
 }
@@ -110,7 +106,7 @@
 }
 .commercial-work-card .ant-table-thead > tr > th {
   position: sticky;
-  top: calc(var(--mmos-header-height, 64px) + 152px);
+  top: 0;
   z-index: 3;
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
 }
@@ -120,7 +116,7 @@
 .oa-work-card .ant-table-thead > tr > th,
 .attendance-month .ant-table-thead > tr > th {
   position: sticky;
-  top: calc(var(--mmos-header-height, 64px) + 64px);
+  top: 0;
   z-index: 3;
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
 }
@@ -132,10 +128,8 @@
     margin: -4px -12px 8px;
   }
 
-  .weekly-report-toolbar,
   .commercial-work-card .commercial-toolbar { top: calc(var(--mmos-header-height, 64px) + 44px); }
   .commercial-work-card > .commercial-tabs > .ant-tabs-nav { top: calc(var(--mmos-header-height, 64px) + 92px); }
-  .commercial-work-card .ant-table-thead > tr > th { top: calc(var(--mmos-header-height, 64px) + 140px); }
 }
 .project-list-count { display: block; margin: 0 0 12px; }
 .project-list-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }

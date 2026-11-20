@@ -202,12 +202,6 @@ body {
   z-index: 7;
   background: var(--mmos-surface);
 }
-.erp-workspace > .erp-table-region .ant-table-thead > tr > th {
-  top: calc(var(--mmos-header-height, 64px) + 56px);
-}
-.erp-workspace:has(> .erp-filter-panel) > .erp-table-region .ant-table-thead > tr > th {
-  top: calc(var(--mmos-header-height, 64px) + 116px);
-}
 .erp-table-region {
   overflow-x: auto;
   box-shadow: var(--mmos-atmosphere-surfaceShadow);
@@ -224,7 +218,7 @@ body {
 .erp-table-region .ant-table-cell { vertical-align: top; }
 .erp-table-region .ant-table-thead > tr > th {
   position: sticky;
-  top: calc(var(--mmos-header-height, 64px) + 64px);
+  top: 0;
   z-index: 3;
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
 }
