@@ -59,6 +59,9 @@
 .oa-workspace > .ant-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
   background: var(--mmos-accent);
 }
+.oa-workspace > .ant-tabs > .ant-tabs-nav {
+  background: transparent;
+}
 .oa-detail-toolbar {
   display: flex;
   flex-wrap: wrap;
