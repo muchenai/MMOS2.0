@@ -8,19 +8,33 @@ import { ApiError } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 
 vi.mock('./api', () => ({ schedulingApi: { workspace: vi.fn(), rows: vi.fn(), action: vi.fn() } }));
+const readOnlyWorkspace = {
+  projects: [],
+  can_handle_assigned: false,
+  fulltime: 0,
+  interns: 0,
+  confirm: 0,
+  reviews: 0,
+};
 beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState(null, '', '/project-people');
-  vi.mocked(schedulingApi.workspace).mockResolvedValue({
-    projects: [],
-    can_handle_assigned: false,
-    fulltime: 0,
-    interns: 0,
-    confirm: 0,
-    reviews: 0,
-  });
+  vi.mocked(schedulingApi.workspace).mockResolvedValue(readOnlyWorkspace);
   vi.mocked(schedulingApi.rows).mockResolvedValue({ total: 0, items: [] });
 });
+it('工作区尚未就绪时已发起首屏列表查询，列表只在授权后展示', async () => {
+  let finishWorkspace = () => {};
+  vi.mocked(schedulingApi.workspace).mockReturnValueOnce(new Promise((resolve) => {
+    finishWorkspace = () => resolve(readOnlyWorkspace);
+  }));
+  render(<PersonnelSchedulingPage pool={false} navigate={vi.fn()} />);
+  await waitFor(() => expect(schedulingApi.rows).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText('暂无符合条件的记录')).toBeNull();
+  finishWorkspace();
+  expect(await screen.findByText('暂无符合条件的记录')).toBeVisible();
+  expect(schedulingApi.rows).toHaveBeenCalledTimes(1);
+});
+
 it('只读空结果保留页签、只读提示，隐藏办理动作', async () => {
   render(<PersonnelSchedulingPage pool={false} navigate={vi.fn()} />);
   expect(await screen.findByText(/当前身份只读/)).toBeVisible();

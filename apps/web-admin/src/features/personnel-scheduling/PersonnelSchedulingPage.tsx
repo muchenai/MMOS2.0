@@ -39,6 +39,7 @@ function Workspace({ pool, navigate, canReadPerson = false, search }: Props & { 
   const [operation, setOperation] = useState<Operation | null>(null),
     [outcomes, setOutcomes] = useState<{ name: string; result: Outcome }[]>([]);
   const [revision, setRevision] = useState(0);
+  const [permissionsRevision, setPermissionsRevision] = useState(0);
   const state = useResource(
     useCallback((signal) => schedulingApi.workspace(signal), []),
     { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
@@ -47,6 +48,7 @@ function Workspace({ pool, navigate, canReadPerson = false, search }: Props & { 
     const clear = () => {
       setOperation(null);
       setOutcomes([]);
+      setPermissionsRevision((n) => n + 1);
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -71,8 +73,8 @@ function Workspace({ pool, navigate, canReadPerson = false, search }: Props & { 
     state.reload();
     refreshTodos();
   };
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  const { projects, fulltime, interns, confirm, reviews } = state.data;
+  if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
+  const { projects = [], fulltime, interns, confirm, reviews } = state.data ?? {};
   const go = (path: string) => {
     navigate(path);
     if (window.location.pathname === path.split('?')[0]) window.dispatchEvent(new PopStateEvent('popstate'));
@@ -84,13 +86,15 @@ function Workspace({ pool, navigate, canReadPerson = false, search }: Props & { 
       go(window.location.pathname + (v === 'cases' || v === 'requests' ? `?view=${v}` : ''));
   };
   return (
-    <section className="ps-workspace">
+    <>
+    {!state.data && <ResourceState reload={state.reload} />}
+    <section className="ps-workspace" hidden={!state.data}>
       <header>
         <div className="ps-context">项目 · 人员安排</div>
         <h1>{pool ? '待分配人员' : '在项人员'}</h1>
         <p>预释放、正式换项、临时借调与实习生调休</p>
       </header>
-      {!state.data.can_handle_assigned && !projects.some((p) => p.actions.length) && (
+      {state.data && !state.data.can_handle_assigned && !projects.some((p) => p.actions.length) && (
         <Alert type="info" title="当前身份只读，可查看授权范围内的人员与安排。" />
       )}
       <div className="ps-stats">
@@ -136,7 +140,8 @@ function Workspace({ pool, navigate, canReadPerson = false, search }: Props & { 
         ]}
       />
       <PersonnelLists
-        key={view}
+        key={`${view}:${permissionsRevision}`}
+        workspaceReady={!!state.data}
         revision={revision}
         view={view}
         setView={changeView}
@@ -160,5 +165,6 @@ function Workspace({ pool, navigate, canReadPerson = false, search }: Props & { 
         />
       )}
     </section>
+    </>
   );
 }
