@@ -1,10 +1,13 @@
 """Persisted source, duplicate details, independent cost and shared cash lifecycle."""
 
+import hashlib
 import json
 from dataclasses import replace
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 import pytest
+from django.core.files.base import ContentFile
 from django.core.files.storage import InMemoryStorage
 from django.db.models import Sum
 
@@ -129,6 +132,21 @@ def test_pt28_records_22_and_24_retry_to_one_idempotent_settlement_line(
     source_by_instance.update(
         {"pt28-22": live_source("pt28-22", url_b), "pt28-24": live_source("pt28-24", url_b)}
     )
+    legacy_reference = (
+        "urlsha256-"
+        + hashlib.sha256(
+            ("https://lf3-approval-sign.feishucdn.com" + urlsplit(url_b).path).encode()
+        ).hexdigest()
+    )
+    finance_approval_archive.default_storage.save("legacy.xlsx", ContentFile(content))
+    archive = PartTimeAttachmentArchive.objects.get(record=row24, occurrence_key="24:attachment:1")
+    archive.source_reference = legacy_reference
+    archive.generation = row24.approved_generation
+    archive.state = "ARCHIVED"
+    archive.storage_name = "legacy.xlsx"
+    archive.content_digest = hashlib.sha256(content).hexdigest()
+    archive.byte_count = len(content)
+    archive.save()
 
     for row in (row22, row24):
         generation = row.approved_generation
@@ -149,6 +167,33 @@ def test_pt28_records_22_and_24_retry_to_one_idempotent_settlement_line(
         PartTimeAttachmentArchive.objects.filter(record_id__in=(22, 24), state="ARCHIVED").count()
         == 2
     )
+
+
+def test_legacy_reference_mismatch_rejects_changed_attachment_content(
+    config, settings, monkeypatch
+):
+    original_content = b"original-content"
+    changed_content = b"changed-content"
+    row = imports.prepare(config, monkeypatch, copies=1)
+    archive = row.part_time_archives.get()
+    legacy_reference = "urlsha256-legacy-reference"
+    storage = InMemoryStorage()
+    storage.save("replaced.xlsx", ContentFile(original_content))
+    monkeypatch.setattr(finance_approval_archive, "default_storage", storage)
+    archive.source_reference = legacy_reference
+    archive.state = "ARCHIVED"
+    archive.storage_name = "replaced.xlsx"
+    archive.content_digest = hashlib.sha256(original_content).hexdigest()
+    archive.byte_count = len(original_content)
+    archive.save()
+    monkeypatch.setattr(finance_approval_archive, "_download", lambda *_args: changed_content)
+
+    integration.archive_part_time_attachment(
+        row.pk, archive.occurrence_key, generation=row.approved_generation
+    )
+    archive.refresh_from_db()
+    assert archive.state == "FAILED"
+    assert archive.error_code == "part_time_attachment_changed"
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])
