@@ -1,8 +1,11 @@
 """Persisted source, duplicate details, independent cost and shared cash lifecycle."""
 
+import json
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
+from django.core.files.storage import InMemoryStorage
 from django.db.models import Sum
 
 import test_finance_approval_records as fixtures
@@ -17,15 +20,135 @@ from modules.annotation.models import (
     Project,
 )
 from modules.integration import services as integration
+from modules.integration.feishu.finance_approval_attachments import attachment_reference
+from modules.integration.feishu.finance_approval_client import FeishuFinanceApprovalClient
+from modules.integration.models import FinanceApprovalRecord
+from modules.integration.use_cases import finance_approval_archive
 from test_cash_allocation_changes import change
 from test_finance_1030_cash import default_cash_account
 from test_finance_1030_cash import finance as finance
+from test_finance_approval_normalization import project_payment_source
 from test_part_time_settlement_identity import identity_keys as identity_keys
 from test_part_time_settlement_parser import workbook
 
 config = fixtures.config
 configure = fixtures.configure
 pytestmark = pytest.mark.django_db
+
+
+@pytest.mark.django_db(transaction=True, reset_sequences=True)
+def test_pt28_records_22_and_24_retry_to_one_idempotent_settlement_line(
+    config, monkeypatch, identity_keys, finance
+):
+    from modules.integration.models import PartTimeAttachmentArchive
+
+    field_id = "widget16487161419060001"
+    url_a = "https://lf3-approval-sign.feishucdn.com/lark-approval-attachment/attachment/pt28/file.xlsx?sig=old"
+    url_b = "https://lf6-approval-sign.feishucdn.com/lark-approval-attachment/attachment/pt28/file.xlsx?sig=new"
+    attachment = {
+        "name": "",
+        "source_reference": attachment_reference(url_a),
+        "source_field_id": field_id,
+        "status": "CONTROLLED",
+    }
+    content = workbook([["测试人员", "000000000000000000", "1.23", ""]])
+    source_by_instance = {}
+
+    def live_source(instance_code, url):
+        controls = json.loads(project_payment_source().form_json)
+        control = next(item for item in controls if item.get("type") == "attachmentV2")
+        control["id"], control["value"] = field_id, [url]
+        return replace(
+            project_payment_source(),
+            app_id=fixtures.APP,
+            approval_code=fixtures.DEFINITIONS["PROJECT_PAYMENT"],
+            instance_code=instance_code,
+            form_json=json.dumps(controls),
+        )
+
+    monkeypatch.setattr(
+        FeishuFinanceApprovalClient,
+        "fetch_instance",
+        lambda _client, _kind, instance: source_by_instance[instance],
+    )
+    monkeypatch.setattr(finance_approval_archive, "default_storage", InMemoryStorage())
+    monkeypatch.setattr(finance_approval_archive, "download_attachment_bytes", lambda _url: content)
+    monkeypatch.setattr(finance_approval_archive, "_enqueue", lambda *_args: None)
+    monkeypatch.setattr(finance_approval_archive, "_import", lambda *_args: None)
+
+    for index in range(21):
+        FinanceApprovalRecord.objects.create(
+            config=config,
+            app_id=fixtures.APP,
+            tenant_key=fixtures.TENANT,
+            approval_type="PROJECT_PAYMENT",
+            source_approval_code=fixtures.DEFINITIONS["PROJECT_PAYMENT"],
+            source_instance_code=f"pt28-dummy-{index}",
+        )
+
+    fixtures.source(
+        monkeypatch,
+        fixtures.facts(
+            attachments=[],
+            source_completeness={"amount": True, "application": True, "attachments": False},
+            application={"reason": "测试费用", "source_end_time": 1000},
+        ),
+    )
+    job22 = fixtures.observe(kind="PROJECT_PAYMENT", instance="pt28-22", event_id="pt28-event-22")
+    assert job22.record.pk == 22
+    integration.process_finance_approval_read_job(job22.pk)
+    row22 = FinanceApprovalRecord.objects.get(pk=22)
+
+    fixtures.source(
+        monkeypatch,
+        fixtures.facts(
+            attachments=[attachment],
+            application={"reason": "测试费用", "source_end_time": 2000},
+        ),
+    )
+    retry22 = integration.retry_finance_approval_read(
+        finance, row22.pk, {"version": row22.version, "idempotency_key": "pt28-22-retry"}
+    )
+    integration.process_finance_approval_read_job(retry22["id"])
+    row22.refresh_from_db()
+    assert row22.read_status == "READ" and row22.approved_snapshot["attachments"]
+
+    FinanceApprovalRecord.objects.create(
+        config=config,
+        app_id=fixtures.APP,
+        tenant_key=fixtures.TENANT,
+        approval_type="PROJECT_PAYMENT",
+        source_approval_code=fixtures.DEFINITIONS["PROJECT_PAYMENT"],
+        source_instance_code="pt28-dummy-23",
+    )
+    fixtures.source(monkeypatch, fixtures.facts(attachments=[attachment]))
+    job24 = fixtures.observe(kind="PROJECT_PAYMENT", instance="pt28-24", event_id="pt28-event-24")
+    assert job24.record.pk == 24
+    integration.process_finance_approval_read_job(job24.pk)
+    row24 = FinanceApprovalRecord.objects.get(pk=24)
+    source_by_instance.update(
+        {"pt28-22": live_source("pt28-22", url_b), "pt28-24": live_source("pt28-24", url_b)}
+    )
+
+    for row in (row22, row24):
+        generation = row.approved_generation
+        integration.queue_part_time_attachments(row.pk, generation=generation)
+        key = f"{row.pk}:attachment:1"
+        integration.archive_part_time_attachment(row.pk, key, generation=generation)
+        services.import_part_time_attachment(row.pk, key, generation=generation)
+        integration.archive_part_time_attachment(row.pk, key, generation=generation)
+        services.import_part_time_attachment(row.pk, key, generation=generation)
+
+    lines = list(
+        PartTimeSettlementLine.objects.filter(
+            import_batch__attachment__record_id__in=(22, 24)
+        ).values_list("import_batch__attachment__record_id", "row_number", "amount")
+    )
+    assert sorted(lines) == [(22, 2, Decimal("1.23")), (24, 2, Decimal("1.23"))]
+    assert (
+        PartTimeAttachmentArchive.objects.filter(record_id__in=(22, 24), state="ARCHIVED").count()
+        == 2
+    )
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])

@@ -2,7 +2,7 @@
 
 import hashlib
 import re
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import httpx
 from django.views.decorators.debug import sensitive_variables
@@ -41,7 +41,9 @@ def attachment_reference(value):
         return value
     url = validated_url(value)
     # Signed query parameters expire. Stable path identifies the file across token refreshes.
-    stable = urlunsplit((url.scheme, url.netloc.lower(), url.path, "", ""))
+    # Feishu rotates the CDN host used for the same attachment. The path is the
+    # stable file locator, while the host and query are delivery details.
+    stable = url.path
     return "urlsha256-" + hashlib.sha256(stable.encode()).hexdigest()
 
 

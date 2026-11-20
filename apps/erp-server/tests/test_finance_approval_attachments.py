@@ -34,6 +34,13 @@ def test_signed_url_is_redacted_and_token_refresh_keeps_locator():
     assert first != attachment_reference("https://files.feishu.cn/document/b?signature=new")
 
 
+def test_cdn_host_refresh_keeps_attachment_locator():
+    path = "/lark-approval-attachment/attachment/20261118/file.xlsx"
+    assert attachment_reference(f"https://lf3-approval-sign.feishucdn.com{path}?sig=old") == (
+        attachment_reference(f"https://lf6-approval-sign.feishucdn.com{path}?sig=new")
+    )
+
+
 def test_bounded_download_does_not_send_bot_credentials():
     def respond(request):
         assert "authorization" not in request.headers

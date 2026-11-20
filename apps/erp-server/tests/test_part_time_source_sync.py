@@ -400,6 +400,37 @@ def test_changed_approved_source_reports_discrepancy(config, actor, monkeypatch)
     assert row.failure_reason
 
 
+def test_source_end_time_refresh_does_not_discard_approved_attachment_manifest(
+    config, actor, monkeypatch
+):
+    source(
+        monkeypatch,
+        facts(
+            attachments=[],
+            source_completeness={"amount": True, "application": True, "attachments": False},
+            application={"reason": "测试费用", "source_end_time": 1000},
+        ),
+    )
+    job = observe(kind="PROJECT_PAYMENT")
+    services.process_finance_approval_read_job(job.pk)
+    row = FinanceApprovalRecord.objects.get(pk=job.record_id)
+    source(
+        monkeypatch,
+        facts(application={"reason": "测试费用", "source_end_time": 2000}),
+    )
+    retry = services.retry_finance_approval_read(
+        actor, row.pk, {"version": row.version, "idempotency_key": "time-refresh"}
+    )
+    services.process_finance_approval_read_job(retry["id"])
+    row.refresh_from_db()
+    from modules.integration.models import FinanceApprovalReadJob
+
+    retry_job = FinanceApprovalReadJob.objects.get(pk=retry["id"])
+    assert retry_job.state == "SUCCEEDED"
+    assert row.approved_snapshot["attachments"][0]["source_reference"] == "opaque-file-token"
+    assert row.approved_snapshot["application"]["source_end_time"] == 1000
+
+
 def test_missing_local_project_binds_only_frozen_project(config, actor, monkeypatch):
     from modules.annotation.models import Customer, Project
 
