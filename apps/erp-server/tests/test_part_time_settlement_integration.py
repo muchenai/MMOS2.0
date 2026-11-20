@@ -239,6 +239,33 @@ def test_legacy_reference_mismatch_rejects_changed_attachment_content(
     assert archive.error_code == "part_time_attachment_changed"
 
 
+def test_verified_reread_rejects_changed_content_when_reference_is_reused(
+    config, monkeypatch
+):
+    original_content = b"original-content"
+    changed_content = b"changed-content"
+    row = imports.prepare(config, monkeypatch, copies=1)
+    archive = row.part_time_archives.get()
+    storage = InMemoryStorage()
+    storage.save("original.xlsx", ContentFile(original_content))
+    monkeypatch.setattr(finance_approval_archive, "default_storage", storage)
+    archive.storage_name = "original.xlsx"
+    archive.content_digest = hashlib.sha256(original_content).hexdigest()
+    archive.byte_count = len(original_content)
+    archive.save()
+    monkeypatch.setattr(finance_approval_archive, "_download", lambda *_args: changed_content)
+
+    integration.archive_part_time_attachment(
+        row.pk,
+        archive.occurrence_key,
+        generation=row.approved_generation,
+        verify_source=True,
+    )
+    archive.refresh_from_db()
+    assert archive.state == "FAILED"
+    assert archive.error_code == "part_time_attachment_changed"
+
+
 def test_signed_payment_attachment_is_archived_and_imported_once_through_retries(
     config, settings, monkeypatch, identity_keys, finance, caplog
 ):
@@ -530,8 +557,8 @@ def test_failed_attachment_and_missing_identity_keys_allow_cost_cash_and_source_
     detail = services.part_time_settlement_detail(finance, row.pk)
     assert detail["paid_amount"] == "6000.00" and detail["unpaid_amount"] == "4000.00"
     assert detail["approved_amount"] == "10000.00"
-    assert "固定依据不一致" in detail["failure_reason"]
-    assert row.read_jobs.get(pk=retry["id"]).error_code == "part_time_source_discrepancy"
+    assert "来源附件已变更" in detail["failure_reason"]
+    assert row.read_jobs.get(pk=retry["id"]).error_code == "part_time_attachment_changed"
     assert services.part_time_cost_projection([row.pk])[row.pk]["amount"] == "10000.00"
     assert CashJournalEntry.objects.get(pk=entry["id"]).expense == 6000
     assert PartTimeSettlementLine.objects.count() == 0

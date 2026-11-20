@@ -40,6 +40,7 @@ export function sourceDiagnostic(reason: string | null | undefined) {
     finance_approval_fields_invalid: "来源字段内容不符合已确认的映射。",
     finance_approval_currency_unconfirmed: "来源币种尚未确认。",
     finance_approval_attachment_unconfirmed: "来源附件结构尚未确认。",
+    part_time_attachment_changed: "来源附件已变更，已保留原归档和金额，请核对后处理。",
   };
   return labels[reason ?? ""] || reason || "未提供";
 }
