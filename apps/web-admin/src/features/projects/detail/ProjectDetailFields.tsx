@@ -24,7 +24,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     const keys = project.member_actions ?? [];
     if (group.title === "文档与附件") return keys.includes("output_config");
     if (group.title === "产量与出勤") return project.can_view_full_output || keys.includes("output_read");
-    if (group.title === "招聘") return keys.includes("recruitment_read") || keys.includes("recruitment");
+    if (group.title === "招聘提报") return keys.includes("recruitment_read") || keys.includes("recruitment");
     return group.title !== "客户标识与签单" && group.title !== "规则与经营";
   });
   const showRelated = !project.member_only_read;

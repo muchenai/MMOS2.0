@@ -188,6 +188,12 @@ it.each(["/recruitment-requests/1", "/recruitment-requests/125/"])("labels autho
   ]);
 });
 
+it("places project recruitment detail under its project", () => {
+  expect(buildBreadcrumbs("/projects/12/recruitment/4", "MMOS", [{ key: "/projects", label: "项目主库" }])).toEqual([
+    { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: "/projects/12" }, { label: "招聘提报详情" },
+  ]);
+});
+
 it('links personnel change details to the personnel register', () => {
   const navigation = [{ key: '/people', label: '人员主库' }];
   expect(buildBreadcrumbs('/personnel-changes/9', 'MMOS', navigation)).toEqual([

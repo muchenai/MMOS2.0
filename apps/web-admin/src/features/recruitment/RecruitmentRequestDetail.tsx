@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Card, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography } from "antd";
+import { Alert, Button, Card, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Steps, Table, Tabs, Tag, Timeline, Typography } from "antd";
 import { recruitmentApi, type RecruitmentBatch, type RecruitmentRequest } from "./api";
 import { RecruitmentEditor } from "./RecruitmentEntry";
 import { formFields } from "./fields";
@@ -10,7 +10,7 @@ import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 
 import { statuses, deliveries, actions } from "./recruitmentLabels";
-export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: { id: number; projectId?: number; onChanged?: () => void; onBack?: () => void }) {
+export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, onBackLabel = "返回列表" }: { id: number; projectId?: number; onChanged?: () => void; onBack?: () => void; onBackLabel?: string }) {
   const state = useResource(useCallback((signal: AbortSignal) => recruitmentApi.detail(id, signal, projectId), [id, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
   const mutation = useMutation(state.deny);
   const [reject, setReject] = useState(false);
@@ -27,7 +27,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
     if (!command.current || command.current.content !== content) command.current = { content, key: createIdempotencyKey() };
     void mutation.run(() => recruitmentApi.review(id, { version: request.version, decision, reason, idempotency_key: command.current!.key }), () => { setReject(false); changed(); });
   };
-  return <Card title={`招聘提报 #${id}`} extra={onBack && <Button onClick={onBack}>返回列表</Button>}>
+  return <Card title={`招聘提报 #${id}`} extra={onBack && <Button onClick={onBack}>{onBackLabel}</Button>}>
     <Space wrap style={{ marginBottom: 20 }}>
       <Tag color="blue">{statuses[request.status] ?? request.status}</Tag><Typography.Text type="secondary">第 {request.version} 版</Typography.Text>
       {request.capabilities.can_review && <><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVED")}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
@@ -46,7 +46,18 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
       { key: "headcount", label: "需求人数", children: request.headcount }, { key: "deadline", label: "截止日期", children: request.deadline },
     ]} />
     <Tabs items={[
-      { key: "history", label: "招聘进度", children: request.events.length ? <Timeline items={request.events.map(event => ({ key: event.id, content: <><strong>{actions[event.action] ?? event.action}</strong> · 第 {event.version} 版 · {event.actor_name || "系统"} · {formatDateTime(event.created_at)}<div>{displayValue(event.details)}</div></> }))} /> : <Empty description="暂无进度" /> },
+      { key: "history", label: "招聘进度", children: <>
+        <Card size="small" style={{ marginBottom: 20 }}>
+          <Descriptions column={{ xs: 1, sm: 2, md: 4 }} items={[
+            { key: "status", label: "当前阶段", children: statuses[request.status] ?? request.status },
+            { key: "headcount", label: "需求人数", children: request.headcount },
+            { key: "hr", label: "对接招聘HR", children: request.hr_name || "待分配" },
+            { key: "updated", label: "最近更新", children: formatDateTime(request.events.at(-1)?.created_at ?? request.latest_submitted_at) },
+          ]} />
+          <Steps size="small" current={progressStep(request.status)} items={progressStages.map(title => ({ title }))} style={{ marginTop: 20 }} />
+        </Card>
+        {request.events.length ? <Timeline items={request.events.map(event => ({ key: event.id, content: <><strong>{actions[event.action] ?? event.action}</strong> · 第 {event.version} 版 · {event.actor_name || "系统"} · {formatDateTime(event.created_at)}<div>{displayValue(event.details)}</div></> }))} /> : <Empty description="暂无进度" />}
+      </> },
       { key: "form", label: "提报内容", children: <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
         { key: "locations", label: "工作地点", children: displaySnapshot(request.snapshot, "work_locations", request.form.work_location_ids) },
         ...formFields.map(([name, label]) => ({ key: name, label, children: name === "test_reviewer_ids" ? displaySnapshot(request.snapshot, "test_reviewers", request.form[name]) : displayValue(request.form[name]) })),
@@ -79,6 +90,11 @@ function recordValue(value: unknown, key: string): unknown {
 
 const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "回写任务", previous_status: "结束前状态", name: "名称", id: "编号" };
 const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "已确认结束" };
+const progressStages = ["提报审核", "待分配", "招聘中", "已结束"];
+
+function progressStep(status: string): number {
+  return status === "PENDING_REVIEW" || status === "REJECTED" ? 0 : status === "PENDING_ASSIGNMENT" ? 1 : status === "ACTIVE" ? 2 : 3;
+}
 
 function displayValue(value: unknown): string {
   if (value === undefined || value === null || value === "") return "—";

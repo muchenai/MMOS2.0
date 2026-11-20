@@ -51,6 +51,7 @@ const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then((mo
 const ReceiptLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.ReceiptLedger })));
 const OrganizationPage = lazy(() => import("./OrganizationPage").then((module) => ({ default: module.OrganizationPage })));
 const SyncCenterPage = lazy(() => import("../organization-sync/SyncCenterPage").then((module) => ({ default: module.SyncCenterPage })));
+const RecruitmentRequestDetail = lazy(() => import("../recruitment/RecruitmentRequestDetail").then((module) => ({ default: module.RecruitmentRequestDetail })));
 
 type BusinessPagesProps = {
   path: string;
@@ -245,6 +246,17 @@ function BusinessRoute({
   const startupMatch = /^\/projects\/(\d+)\/startup\/(MANAGEMENT|OUTPUT)$/.exec(path);
   if (startupMatch && can("annotation.view_project"))
     return <ProjectDetail key={path} id={Number(startupMatch[1])} section="startup" startupKind={startupMatch[2] as "MANAGEMENT" | "OUTPUT"} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;
+  const recruitmentMatch = /^\/projects\/(\d+)\/recruitment\/(\d+)$/.exec(path);
+  if (recruitmentMatch && can("annotation.view_project")) {
+    const projectId = Number(recruitmentMatch[1]);
+    return <RecruitmentRequestDetail
+      key={path}
+      id={Number(recruitmentMatch[2])}
+      projectId={projectId}
+      onBack={() => navigate(`/projects/${projectId}`)}
+      onBackLabel="返回项目招聘"
+    />;
+  }
   const stageMatch = /^\/projects\/(\d+)\/stages\/([a-z]+)$/.exec(path);
   const stage = projectStages.find((item) => item.key === stageMatch?.[2]);
   if (stageMatch && stage && can("annotation.view_project"))

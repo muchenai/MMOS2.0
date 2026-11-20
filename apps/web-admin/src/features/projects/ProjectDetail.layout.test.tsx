@@ -328,7 +328,7 @@ it("retains existing invoice and receipt status for a financially authorized vie
 it("opens recruitment as a peer category and removes the old nested entry", async () => {
   render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
   await screen.findByRole("heading", { name: "真实语音项目" });
-  expect(screen.getByRole("tab", { name: "招聘" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "招聘提报" })).toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path === "/api/v1/hr/recruitment-requests")).toBe(false);
   fireEvent.click(screen.getByRole("tab", { name: "关联记录与配置" }));
   expect(screen.queryByRole("button", { name: "执行招聘" })).not.toBeInTheDocument();
