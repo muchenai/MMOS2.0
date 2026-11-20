@@ -99,7 +99,9 @@ function BusinessRoute({
     }
   }
   if (canReadChanges(capabilities)) {
-    if (path === '/personnel-changes') return <PersonnelChangesPage navigate={navigate} capabilities={capabilities} />;
+    if (path === '/personnel-changes') return capabilities.person_id
+      ? <PersonnelChangesPage navigate={navigate} capabilities={capabilities} personId={capabilities.person_id} />
+      : <PageState state="forbidden" />;
     const change = /^\/personnel-changes\/(\d+)$/.exec(path);
     if (change) return <PersonnelChangeDetailPage key={path} id={Number(change[1])} capabilities={capabilities} navigate={navigate} />;
   }
@@ -133,7 +135,6 @@ function BusinessRoute({
         canCreate={can("annotation.create_requirement")}
         canClaim={can("annotation.claim_requirement")}
         canPmoInitiate={capabilities.can_pmo_ordinary_initiate}
-        title="需求列表"
         fixedStatus={section.status}
         canViewApplications={can("annotation.view_application")}
       />
