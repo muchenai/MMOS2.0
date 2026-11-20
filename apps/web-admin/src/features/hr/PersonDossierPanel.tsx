@@ -1,0 +1,52 @@
+import { Alert, Button, Descriptions, Space, Typography } from 'antd';
+import type { Schema } from '../projects/api';
+import { formatDateTime } from '../../shared/presentation/dateTime';
+
+const personal = [
+  ['gender', '性别'], ['ethnicity', '民族'], ['political_status', '政治面貌'], ['birthday', '生日'],
+  ['native_place', '籍贯'], ['has_previous_name', '是否有曾用名'], ['previous_name', '曾用名'],
+  ['phone', '联系电话'], ['address', '联系地址'],
+  ['identity_type', '证照类别'], ['identity_number', '证件号码'], ['entered_on', '首次入境时间'], ['leaves_on', '预计离境时间'],
+] as const;
+const emergency = [
+  ['emergency_name', '紧急联系人'], ['emergency_relationship', '紧急联系人关系'], ['emergency_phone', '紧急联系人电话'],
+] as const;
+const education = [
+  ['education', '学历'], ['school', '学校'], ['institution_tier', '院校等级'], ['major', '专业'],
+  ['major_type', '专业类型'], ['graduation', '毕业年月'], ['english', '英语水平'], ['ability_tags', '能力标签'],
+  ['resume_supplement', '简历补充'],
+] as const;
+
+export function PersonDossierPanel({ dossier }: { dossier: Schema['PersonDossier'] }) {
+  if (dossier.state === 'NOT_CONNECTED') {
+    return <Alert type="info" showIcon title="人员档案来源待接入"
+      description="该人员暂无核验通过的入职资料关联。" />;
+  }
+  const values = dossier.values;
+  if (dossier.state === 'NEEDS_REVIEW' || !values) {
+    return <Alert type="warning" showIcon title="入职资料关联待核对"
+      description="建档回执与入职资料关联未能核对，请联系人事查验原入职清单。" />;
+  }
+  const display = (key: string, value: unknown): string => {
+    if (value === null || value === undefined || value === '') return '暂无资料';
+    if (key === 'identity_number' && typeof value === 'string' && value.length > 4) return `${'*'.repeat(value.length - 4)}${value.slice(-4)}`;
+    return typeof value === 'boolean' ? (value ? '是' : '否') : String(value);
+  };
+  const attachmentLabels: Record<string, string> = { identity_file: '证件附件', education_file: '学历证明附件' };
+  const attachmentFields = dossier.attachment_fields ?? [];
+  return <div className="person-dossier">
+    <Typography.Paragraph className="person-dossier__source" type="secondary">
+      来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}
+    </Typography.Paragraph>
+    <div className="person-dossier__grid">{[
+      { title: '个人资料', fields: personal },
+      { title: '紧急联系', fields: emergency },
+      { title: '教育与能力', fields: education },
+    ].map(({ title, fields }) => <section className="person-dossier__section" key={title}><Descriptions title={title}
+      column={{ xs: 1, sm: 2, lg: 3 }} layout="horizontal"
+      items={fields.map(([key, label]) => ({ key, label, children: display(key, (values as Record<string, unknown>)[key]) }))} /></section>)}</div>
+    {dossier.intake_id && attachmentFields.length > 0 && <Space wrap>
+      {attachmentFields.map(field => <Button key={field} type="link" href={`/api/v1/hr/onboarding-materials/${dossier.intake_id}/attachments/${field}/`} target="_blank" rel="noopener noreferrer">查看{attachmentLabels[field] || '资料附件'}</Button>)}
+    </Space>}
+  </div>;
+}

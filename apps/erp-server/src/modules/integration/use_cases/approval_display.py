@@ -16,7 +16,13 @@ from modules.hr.models import Person
 
 from ..feishu.approval_field_mapping import MAPPINGS
 from ..models import ApprovalDisplayMetadata, ApprovalEvidence, ApprovalExecutionJob
-from .approval_display_access import bound_metadata, display_events, display_metadata, full_scope
+from .approval_display_access import (
+    approval_read_scopes,
+    bound_metadata,
+    display_events,
+    display_metadata,
+    full_scope,
+)
 from .approval_display_latest import latest_display_ids
 from .approval_display_metadata import SAFE_ERRORS
 
@@ -60,11 +66,7 @@ def _execution_error(code):
 
 
 def _scope(actor):
-    from modules.iam.services import business_read_scope, require_sync_operation
-
-    require_sync_operation(actor, "integration.view_approval_events")
-    approvals = business_read_scope(actor, "integration.view_approval_events")
-    people = business_read_scope(actor, "hr.view_people")
+    approvals, people = approval_read_scopes(actor)
     ids = Person.objects.filter(approvals.people_filter(), people.people_filter()).values("pk")
     return ids, full_scope(approvals) and full_scope(people)
 

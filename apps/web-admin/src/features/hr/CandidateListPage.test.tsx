@@ -31,7 +31,7 @@ beforeEach(() => {
 it("paginates local candidates and previews same-name supplement results", async () => {
   render(<CandidateListPage />);
   expect(screen.getByRole("heading", { name: "候选人库" })).toBeInTheDocument();
-  expect(screen.getByTitle("4")).toBeInTheDocument();
+  expect(await screen.findByTitle("4")).toBeInTheDocument();
   const header = screen.getByRole("columnheader", { name: "培训进度" });
   expect(header.closest(".ant-table-sticky-holder")).toBeInTheDocument();
   const firstRow = screen.getAllByRole("row").find(row => row.hasAttribute("data-row-key"));

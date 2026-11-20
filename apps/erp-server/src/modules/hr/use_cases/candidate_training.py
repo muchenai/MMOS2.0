@@ -1,11 +1,11 @@
 """记录本地候选人培训评定，并按结果衔接入职办理。"""
 
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db import DatabaseError, transaction
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -16,17 +16,32 @@ from modules.audit.services import record_business_operation
 from modules.iam import services as iam_services
 from modules.organization import services as organization_services
 from modules.organization.models import Organization
+from modules.payroll import services as payroll
 
-from ..models import Candidate, OnboardingMaterialIntake, PendingOnboarding
+from ..models import Candidate, CandidateSourceRecord, OnboardingMaterialIntake, PendingOnboarding
 from .candidate_copy_supplement import COPY_SOURCE_PREFIX
 from .candidate_intake import candidate_batch_date
+from .candidate_numbers import FORMAL_SOURCE_KEY
 from .candidate_sample_supplement import (
     ELIGIBLE_IDS,
     SOURCE_PREFIX,
     lock_local_candidate_updates,
 )
+from .formal_candidate_intake import (
+    SOURCE_VERSION_CONFLICT,
+    TRAINING_SCOPE_CONFIRMATION,
+    TRAINING_SCOPE_UNVERIFIED,
+    formal_training_scope_confirmed,
+    training_scope_confirmation,
+    training_scope_review_version,
+)
 from .onboarding_access import authorize_onboarding_action as _authorize
-from .onboarding_access import permits_material_review, permits_onboarding_action
+from .onboarding_access import (
+    onboarding_simulation_enabled,
+    permits_material_review,
+    permits_onboarding_action,
+)
+from .training_subsidy import publish_subsidy, subsidy_fact, subsidy_projections
 
 CORRECT_TRAINING = "hr.correct_candidate_training"
 MANAGE_TRAINING_SCOPE = "hr.manage_candidate_training_scope"
@@ -51,6 +66,8 @@ def _training_scope(actor):
 def _within_training_scope(actor, candidate, scope, *, write=False, lock=False):
     if scope is None:
         return True
+    if write and _is_formal(candidate) and not formal_training_scope_confirmed(candidate):
+        return False
     person_id, departments = scope
     if candidate.training_project_id:
         project = (
@@ -116,12 +133,34 @@ def _number_claimed_by_another_candidate(candidate, number):
     )
 
 
+def recruitment_number_verified(candidate, *, scope_digest=None):
+    if candidate.details.get("recruitment_link") != "ready":
+        return False
+    if not _is_formal(candidate):
+        return True
+    source = getattr(candidate, "formal_source", None)
+    if (
+        source is None
+        or source.read_issue == SOURCE_VERSION_CONFLICT
+        or not source.number_verified_at
+        or not source.number_scope_digest
+    ):
+        return False
+    if scope_digest is None:
+        from modules.integration.services import active_candidate_number_scope_digest
+
+        scope_digest = active_candidate_number_scope_digest()
+    return scope_digest == source.number_scope_digest
+
+
 def _link_passed_training(candidate, result):
     details = candidate.details
     number = details.get("recruitment_number")
     if not number:
         return {**result, "onboarding_link_issue": "number_missing"}
-    if details.get("recruitment_link") != "ready":
+    if details.get("recruitment_link") == "duplicate":
+        return {**result, "onboarding_link_issue": "number_duplicate"}
+    if not recruitment_number_verified(candidate):
         return {**result, "onboarding_link_issue": "number_unverified"}
     if _number_claimed_by_another_candidate(candidate, number):
         return {**result, "onboarding_link_issue": "number_duplicate"}
@@ -156,13 +195,57 @@ def _link_passed_training(candidate, result):
                 "recruitment_number": number,
                 "training_passed_date": result["passed_date"],
                 "local_account": {"status": "pending"},
+                **(
+                    {
+                        "formal_candidate_source": candidate.source_key,
+                        "employee_no": details.get("employee_no"),
+                        "feishu_account_creation_required": True,
+                    }
+                    if _is_formal(candidate)
+                    else {}
+                ),
             }
         )
+    if _is_formal(candidate):
+        from ..services import schedule_formal_onboarding_registration
+
+        schedule_formal_onboarding_registration(onboarding.pk)
+    if _is_formal(candidate) and settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:
+        from .onboarding_company_account import ensure_account_request
+
+        ensure_account_request(onboarding)
     return {**result, "onboarding_id": onboarding.pk, "onboarding_link_issue": None}
 
 
+def _link_with_recovery(candidate, result):
+    if not _is_formal(candidate):
+        return _link_passed_training(candidate, result)
+    try:
+        with transaction.atomic():
+            return _link_passed_training(candidate, result)
+    except DatabaseError:
+        return {**result, "onboarding_link_issue": "onboarding_conflict"}
+
+
+def _reconcile_after_training(candidate):
+    from .onboarding_material_matching import reconcile_onboarding_material
+
+    number = candidate.details.get("recruitment_number")
+    if _is_formal(candidate):
+        try:
+            with transaction.atomic():
+                reconcile_onboarding_material(number, preserve_existing=True)
+        except DatabaseError:
+            return False
+        return True
+    reconcile_onboarding_material(number)
+    return True
+
+
 def _retry_training_link(actor, candidate, previous):
-    result = _link_passed_training(candidate, previous)
+    result = _link_with_recovery(candidate, previous)
+    if result.get("onboarding_id") and not _reconcile_after_training(candidate):
+        result = {**result, "onboarding_link_issue": "onboarding_conflict"}
     if result != previous:
         details = candidate.details
         candidate.details = {
@@ -170,10 +253,7 @@ def _retry_training_link(actor, candidate, previous):
             "local_training": {**details["local_training"], "day_2": result},
         }
         candidate.save(update_fields=["details", "updated_at"])
-    if result["onboarding_id"] is not None:
-        from .onboarding_material_matching import reconcile_onboarding_material
-
-        reconcile_onboarding_material(candidate.details["recruitment_number"])
+    if result != previous and result["onboarding_id"] is not None:
         record_business_operation(
             actor=actor,
             action="candidate.training_onboarding_linked",
@@ -182,6 +262,31 @@ def _retry_training_link(actor, candidate, previous):
             after={"onboarding_id": result["onboarding_id"]},
         )
     return result
+
+
+def recover_formal_training_link(candidate, *, actor=None):
+    second = candidate.details.get("local_training", {}).get("day_2", {})
+    if second.get("passed_date") and (
+        not second.get("onboarding_id") or second.get("onboarding_link_issue")
+    ):
+        _retry_training_link(actor, candidate, second)
+
+
+@transaction.atomic
+def retry_formal_training_link(actor, candidate_id):
+    _authorize(actor, "hr.add_pendingonboarding")
+    scope = _training_scope(actor)
+    lock_local_candidate_updates()
+    candidate = (
+        _local_candidates()
+        .select_for_update(of=("self",))
+        .filter(pk=candidate_id, formal_source__isnull=False)
+        .first()
+    )
+    if not candidate or not _within_training_scope(actor, candidate, scope, write=True, lock=True):
+        raise PermissionDenied
+    recover_formal_training_link(candidate, actor=actor)
+    return True
 
 
 @transaction.atomic
@@ -207,32 +312,26 @@ def record_local_training_pass(
     if outcome not in {"passed", "eliminated", "reserve"} or (day == 1 and outcome == "reserve"):
         raise HttpError(400, "培训结果不适用于当前培训日")
     if outcome == "eliminated":
-        try:
-            days = Decimal(str(subsidy_days))
-        except InvalidOperation as exc:
-            raise HttpError(400, "请填写实际补贴天数") from exc
-        if not days.is_finite() or not 0 <= days <= 2 or days.as_tuple().exponent < -1:
+        days = payroll.parse_training_subsidy_days(subsidy_days)
+        if days is None:
             raise HttpError(400, "实际补贴天数须为0至2天，最多一位小数")
     if outcome == "reserve" and not (reserve_requirement or "").strip():
         raise HttpError(400, "请填写培训储备的分流要求")
-    if day == 2 and outcome == "passed":
-        _authorize(actor, "hr.add_pendingonboarding")
     scope = _training_scope(actor)
     lock_local_candidate_updates()
     candidate = _local_candidates().select_for_update().filter(pk=candidate_id).first()
     if candidate is None:
         if scope is not None:
             raise PermissionDenied
-        raise HttpError(404, "未找到已补采的本地候选人")
+        raise HttpError(404, "未找到候选人")
     if (correction_reason is not None and scope is not None) or not _within_training_scope(
         actor, candidate, scope, write=True, lock=True
     ):
         raise PermissionDenied
-    if (
-        candidate.source_key.startswith(SOURCE_PREFIX)
-        and candidate.source_key.removeprefix(SOURCE_PREFIX) not in ELIGIBLE_IDS
-    ):
+    if not _eligible_for_training(candidate):
         raise HttpError(409, "候选人须完成岗位核对或分流后才能参加内部培训评定")
+    if day == 2 and outcome == "passed" and not _is_formal(candidate):
+        _authorize(actor, "hr.add_pendingonboarding")
 
     # 本地评定单独保存，来源表的首日状态保留供核对。
     details = candidate.details
@@ -247,14 +346,30 @@ def record_local_training_pass(
     if previous:
         if (
             previous.get("outcome", "passed") == outcome
-            and (outcome != "eliminated" or Decimal(previous["subsidy_days"]) == days)
+            and (
+                outcome != "eliminated"
+                or payroll.parse_training_subsidy_days(previous.get("subsidy_days")) == days
+            )
             and (
                 outcome != "reserve"
                 or previous["reserve_requirement"] == reserve_requirement.strip()
             )
         ):
-            if day == 2 and outcome == "passed" and not previous.get("onboarding_id"):
+            if (
+                day == 2
+                and outcome == "passed"
+                and not _is_formal(candidate)
+                and not previous.get("onboarding_id")
+            ):
                 return _retry_training_link(actor, candidate, previous)
+            if outcome == "eliminated" and (
+                correction_reason or not previous.get("subsidy_correction_reason")
+            ):
+                if correction_reason and day == 2 and previous.get("onboarding_id"):
+                    _terminate_corrected_onboarding(
+                        actor, candidate, previous["onboarding_id"], timezone.now()
+                    )
+                _publish_current_subsidy(actor, candidate)
             return previous
         if correction_reason is None:
             raise HttpError(409, "本日已有评定结果，须走人事更正流程")
@@ -273,21 +388,25 @@ def record_local_training_pass(
         else:
             result["reserve_requirement"] = reserve_requirement.strip()
     if day == 2 and outcome == "passed":
-        result = _link_passed_training(candidate, result)
+        result = _link_with_recovery(candidate, result)
+        if result.get("onboarding_id") and not _reconcile_after_training(candidate):
+            result["onboarding_link_issue"] = "onboarding_conflict"
 
     if correction_reason is not None:
         result["onboarding_id"] = previous.get("onboarding_id")
         if result["onboarding_id"] is not None:
-            _terminate_corrected_onboarding(candidate, result["onboarding_id"], now)
+            _terminate_corrected_onboarding(actor, candidate, result["onboarding_id"], now)
+    if correction_reason is not None:
+        result["subsidy_correction_reason"] = correction_reason
     candidate.details = {
         **details,
         "local_training": {**training, day_key: result, "schedule": schedule},
     }
+    if outcome == "eliminated":
+        publish_subsidy(actor, candidate.pk, subsidy_fact(candidate.details))
     candidate.save(update_fields=["details", "updated_at"])
-    if result["onboarding_id"] is not None:
-        from .onboarding_material_matching import reconcile_onboarding_material
-
-        reconcile_onboarding_material(details.get("recruitment_number"))
+    if correction_reason is not None and result["onboarding_id"] is not None:
+        _reconcile_after_training(candidate)
     after = {
         "training_day": day,
         "training_outcome": outcome,
@@ -296,13 +415,10 @@ def record_local_training_pass(
     before = None
     if correction_reason is not None:
         action = "candidate.training_corrected"
-        after.update(subsidy_days=result["subsidy_days"], subsidy_amount=result["subsidy_amount"])
         before = {
             "training_day": day,
             "training_outcome": previous.get("outcome", "passed"),
             "onboarding_id": previous.get("onboarding_id"),
-            "subsidy_days": previous.get("subsidy_days"),
-            "subsidy_amount": previous.get("subsidy_amount"),
         }
     else:
         action = (
@@ -320,45 +436,111 @@ def record_local_training_pass(
     return result
 
 
-def _terminate_corrected_onboarding(candidate, onboarding_id, now):
+def _publish_current_subsidy(actor, candidate):
+    fact = subsidy_fact(candidate.details)
+    if not fact:
+        raise HttpError(409, "暂无有效培训补贴依据")
+    if fact[0] == "corrected":
+        _authorize(actor, CORRECT_TRAINING)
+    before = fact[1].get("subsidy_generation")
+    publish_subsidy(actor, candidate.pk, fact)
+    if before != fact[1].get("subsidy_generation"):
+        candidate.save(update_fields=["details", "updated_at"])
+    return fact[1].get("subsidy_generation") is None
+
+
+@transaction.atomic
+def retry_training_subsidy(actor, candidate_id):
+    scope = _training_scope(actor)
+    lock_local_candidate_updates()
+    candidate = _local_candidates().select_for_update().filter(pk=candidate_id).first()
+    if not candidate or not _within_training_scope(actor, candidate, scope, write=True, lock=True):
+        raise PermissionDenied
+    if subsidy_fact(candidate.details):
+        _authorize(actor, "hr.change_candidate")
+        if not any(
+            permits_onboarding_action(actor, code)
+            for code in ("hr.view_candidate", "hr.view_pendingonboarding")
+        ):
+            raise PermissionDenied
+        return _publish_current_subsidy(actor, candidate)
+    if scope is not None:
+        raise PermissionDenied
+    from .local_onboarding_account import request_local_onboarding_exit
+    from .training_subsidy import confirmed_exit_subsidy
+
+    case_id = candidate.details.get("local_training", {}).get("day_2", {}).get("onboarding_id")
+    row = (
+        PendingOnboarding.objects.filter(
+            pk=case_id, details__local_training_candidate_id=candidate.pk
+        )
+        .select_for_update()
+        .first()
+    )
+    if not row or not confirmed_exit_subsidy(row, candidate.details):
+        raise HttpError(409, "暂无有效培训补贴依据")
+    request_local_onboarding_exit(actor, row.pk, reason="重试已确认的培训应发")
+    row.refresh_from_db(fields=["details"])
+    return row.details["local_exit"].get("subsidy_generation") is None
+
+
+def _terminate_corrected_onboarding(actor, candidate, onboarding_id, now):
+    from .training_account_exit import stop_training_account_work
+
     row = (
         PendingOnboarding.objects.select_for_update()
         .filter(pk=onboarding_id, details__local_training_candidate_id=candidate.pk)
         .first()
     )
-    if row is None or row.person_id is not None:
+    if row is None or row.person_id is not None or row.details.get("local_registered_at"):
         raise HttpError(409, "入职清单关联异常或已建档，请先核对下游记录")
     if row.status == "TERMINATED" and row.details.get("training_terminated_at"):
+        if stop_training_account_work(row, actor) and not row.details.get(
+            "training_account_followup_required"
+        ):
+            row.details["training_account_followup_required"] = True
+            row.save(update_fields=["details", "updated_at"])
         return
-    if (
-        row.status != "ACTIVE"
-        or row.details.get("direct_contract_id")
-        or row.details.get("local_contract_launch", {}).get("status")
-        in {"launched", "needs_review"}
-    ):
+    if row.status != "ACTIVE":
         raise HttpError(409, "入职办理已有其他结果，请先核对下游记录")
-    local_account = row.details.get("local_account", {})
-    account_followup = bool(
-        row.details.get("feishu_account") or local_account.get("status") in {"created", "activated"}
-    )
+    account_followup = stop_training_account_work(row, actor)
     row.status = "TERMINATED"
     row.details = {
         **row.details,
         "training_terminated_at": now.isoformat(),
         "training_account_followup_required": account_followup,
     }
-    row.save(update_fields=["status", "details", "updated_at"])
+    row.registration_due_at = None
+    row.save(update_fields=["status", "details", "registration_due_at", "updated_at"])
 
 
-def _local_candidates():
-    return Candidate.objects.filter(
-        Q(source_key__startswith=COPY_SOURCE_PREFIX) | Q(source_key__startswith=SOURCE_PREFIX)
+def _is_formal(candidate):
+    return bool(candidate.source_key and FORMAL_SOURCE_KEY.fullmatch(candidate.source_key))
+
+
+def _eligible_for_training(candidate):
+    if _is_formal(candidate):
+        return candidate.status == "ACTIVE" and candidate.formal_source.disposition == "internal"
+    return (
+        not candidate.source_key.startswith(SOURCE_PREFIX)
+        or candidate.source_key.removeprefix(SOURCE_PREFIX) in ELIGIBLE_IDS
     )
+
+
+def _local_candidates(*, legacy_only=False, include_samples=True):
+    source = Q(source_key__startswith=COPY_SOURCE_PREFIX)
+    if include_samples and onboarding_simulation_enabled():
+        source |= Q(source_key__startswith=SOURCE_PREFIX)
+    if not legacy_only and settings.HR_ONBOARDING_ENABLED:
+        source |= Q(Exists(CandidateSourceRecord.objects.filter(candidate_id=OuterRef("pk"))))
+    return Candidate.objects.filter(source)
 
 
 def training_candidates_in_scope(actor, *, write=False):
     scope = _training_scope(actor)
-    candidates = _local_candidates().select_related("training_project", "training_department")
+    candidates = _local_candidates().select_related(
+        "training_project", "training_department", "formal_source"
+    )
     return [
         candidate
         for candidate in candidates
@@ -373,7 +555,7 @@ def local_training_candidates(actor):
     can_create = permits_onboarding_action(actor, "hr.add_pendingonboarding")
     can_correct = scope is None and permits_onboarding_action(actor, CORRECT_TRAINING)
     candidates = (
-        _local_candidates()
+        _local_candidates(legacy_only=True)
         .select_related("training_project", "training_department")
         .order_by("-pk")
     )
@@ -383,10 +565,14 @@ def local_training_candidates(actor):
             submitted_at__isnull=False,
         ).order_by("-pk")
         candidates = candidates.annotate(material_intake_id=Subquery(submitted.values("pk")[:1]))
+    visible = [
+        candidate for candidate in candidates if _within_training_scope(actor, candidate, scope)
+    ]
+    subsidies = subsidy_projections(actor, {row.pk: row.details for row in visible})
     rows = []
-    for candidate in candidates:
-        if not _within_training_scope(actor, candidate, scope):
-            continue
+    for candidate in visible:
+        subsidy = subsidies.get(candidate.pk)
+        money = subsidy["money"] if subsidy else None
         can_assess = (
             can_edit
             and _within_training_scope(actor, candidate, scope, write=True)
@@ -423,8 +609,11 @@ def local_training_candidates(actor):
                 "day_one_passed": bool(first) and first.get("outcome", "passed") == "passed",
                 "day_one_outcome": first.get("outcome", "passed") if first else None,
                 "day_two_outcome": second.get("outcome", "passed") if second else None,
-                "subsidy_days": latest.get("subsidy_days"),
-                "subsidy_amount": latest.get("subsidy_amount"),
+                "subsidy_days": money["days"] if money else None,
+                "subsidy_amount": money["amount"] if money else None,
+                "training_subsidy": {**subsidy, "can_retry": subsidy["can_retry"] and can_assess}
+                if subsidy
+                else None,
                 "reserve_requirement": latest.get("reserve_requirement"),
                 "onboarding_id": second.get("onboarding_id"),
                 "onboarding_link_issue": second.get("onboarding_link_issue"),
@@ -448,7 +637,9 @@ def verify_local_recruitment_number(actor, candidate_id, *, recruitment_number=N
     if _training_scope(actor) is not None:
         raise PermissionDenied
     lock_local_candidate_updates()
-    candidate = _local_candidates().select_for_update().filter(pk=candidate_id).first()
+    candidate = (
+        _local_candidates(legacy_only=True).select_for_update().filter(pk=candidate_id).first()
+    )
     if candidate is None:
         raise HttpError(404, "未找到已补采的本地候选人")
     number = candidate.details.get("recruitment_number")
@@ -496,7 +687,7 @@ def verify_local_recruitment_number(actor, candidate_id, *, recruitment_number=N
 
 
 def training_scope_options(actor, *, kind, search):
-    _authorize(actor, "hr.change_candidate")
+    _authorize(actor, MANAGE_TRAINING_SCOPE)
     if _training_scope(actor) is not None:
         raise PermissionDenied
     if kind == "project":
@@ -523,8 +714,8 @@ def training_scope_options(actor, *, kind, search):
 
 
 @transaction.atomic
-def assign_training_scope(actor, candidate_id, *, kind, target_id, reason):
-    _authorize(actor, "hr.change_candidate")
+def assign_training_scope(actor, candidate_id, *, kind, target_id, reason, expected_version=None):
+    _authorize(actor, MANAGE_TRAINING_SCOPE)
     if _training_scope(actor) is not None:
         raise PermissionDenied
     reason = reason.strip()
@@ -534,6 +725,11 @@ def assign_training_scope(actor, candidate_id, *, kind, target_id, reason):
     candidate = _local_candidates().select_for_update().filter(pk=candidate_id).first()
     if candidate is None:
         raise HttpError(404, "未找到候选人")
+    if _is_formal(candidate):
+        if expected_version != training_scope_review_version(candidate):
+            raise HttpError(409, "培训归属已变化，请刷新候选详情后重新核对")
+    else:
+        _authorize(actor, "hr.change_candidate")
     project_id = department_id = None
     if kind == "project":
         if (
@@ -561,9 +757,31 @@ def assign_training_scope(actor, candidate_id, *, kind, target_id, reason):
         "training_department_id": candidate.training_department_id,
     }
     after = {"training_project_id": project_id, "training_department_id": department_id}
-    if before != after:
+    reviewed = False
+    update_fields = ["training_project", "training_department", "updated_at"]
+    if _is_formal(candidate):
+        source = candidate.formal_source
+        confirmation = training_scope_confirmation(
+            source.snapshot, (project_id, department_id), manual=True
+        )
+        reviewed = (
+            candidate.details.get(TRAINING_SCOPE_CONFIRMATION) != confirmation
+            or TRAINING_SCOPE_UNVERIFIED in source.issues
+        )
+        candidate.details = {**candidate.details, TRAINING_SCOPE_CONFIRMATION: confirmation}
+        update_fields.append("details")
+        if TRAINING_SCOPE_UNVERIFIED in source.issues:
+            source.issues = [issue for issue in source.issues if issue != TRAINING_SCOPE_UNVERIFIED]
+            source.save(update_fields=["issues"])
+    if before != after or reviewed:
         candidate.training_project_id, candidate.training_department_id = project_id, department_id
-        candidate.save(update_fields=["training_project", "training_department", "updated_at"])
+        candidate.save(update_fields=update_fields)
+        if _is_formal(candidate):
+            from ..services import schedule_formal_onboarding_registration
+
+            schedule_formal_onboarding_registration(
+                candidate.details.get("local_training", {}).get("day_2", {}).get("onboarding_id")
+            )
         record_business_operation(
             actor=actor,
             action="candidate.training_scope_assigned",

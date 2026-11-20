@@ -102,6 +102,7 @@ function FilterField({ title, wide, children }: { title: string; wide?: boolean;
 
 type Props = {
   revision: number;
+  workspaceReady: boolean;
   pool: boolean;
   view: View;
   setView: (view: View) => void;
@@ -161,7 +162,7 @@ export function PersonnelLists(props: Props) {
           ]}
         />
       )}
-      <div className={list ? 'ps-columns' : ''}>
+      <div className={list ? 'ps-columns' : 'ps-panel'}>
         {list && (
           <aside className="ps-projects" aria-label={pool ? '目标项目' : '当前身份项目'}>
             <div className="ps-project-heading">
@@ -376,6 +377,7 @@ function Rows(props: RowsProps) {
 
 function ListResults({
   query, setDrag, open, navigate, canReadPerson, onDenied, projects, setManagers, page, setPage, detail, setDetail,
+  workspaceReady,
 }: RowsProps & {
   page: number;
   setPage: (page: number) => void;
@@ -402,6 +404,7 @@ function ListResults({
   useEffect(() => {
     if (state.data) setManagers(state.data.managers ?? []);
   }, [state.data, setManagers]);
+  if (!workspaceReady) return null;
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const { items, total } = state.data,
     view = query.view;

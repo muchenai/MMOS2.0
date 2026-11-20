@@ -53,12 +53,14 @@ def historical_contract_people(actor, *, search):
     ]
 
 
-def list_historical_contracts(actor, *, search, offset):
+def list_historical_contracts(actor, *, search, offset, person_id=None):
     if not permits_historical_contract_read(actor):
         raise PermissionDenied
     can_add = _can_add(actor)
     can_edit = permits_contract_action(actor, "hr.change_employmentcontract")
     people = _people_matching(actor, search)
+    if person_id is not None:
+        people = people.filter(pk=person_id)
     refs = people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
     records = (
         EmploymentContract.objects.filter(details__source=HISTORICAL_SOURCE, status="ACTIVE")
@@ -142,7 +144,7 @@ def _historical_fields(payload):
     }
 
 
-HISTORICAL_TERM_FIELDS = ("term_type", "starts_on", "ends_on")
+HISTORICAL_TERM_FIELDS = ("term_type", "starts_on", "ends_on", "termination_effective_on")
 HISTORICAL_METADATA_FIELDS = (
     "contract_number",
     "contract_type",
@@ -285,6 +287,20 @@ def update_historical_contract(actor, contract_id, payload, upload):
             previous_terms = facts.get("terms")
             if isinstance(previous_terms, dict):
                 next_fields["terms"] = {**previous_terms, **next_fields["terms"]}
+            terms = next_fields["terms"]
+            if payload.termination_effective_on is not None:
+                terms["termination_effective_on"] = payload.termination_effective_on.isoformat()
+            if terms.get("termination_effective_on"):
+                execution = contract_execution(
+                    "signed" if payload.signed_at else "unknown",
+                    terms,
+                    today=timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
+                )
+                termination = execution["termination_effective_on"]
+                if execution["issue"] or (
+                    execution["ends_on"] and termination > execution["ends_on"]
+                ):
+                    raise HttpError(422, "终止日期必须在已核验的合同有效期内")
             changed = [key for key in next_fields if next_fields[key] != facts.get(key)]
             if "contract_number" in changed and _number_is_in_use(
                 person_id, next_fields["contract_number"], excluding=contract_id

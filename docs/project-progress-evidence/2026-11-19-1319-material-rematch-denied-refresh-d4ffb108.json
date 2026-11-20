@@ -1,0 +1,68 @@
+{
+  "title": "入职资料核对 · 撤回查看权限后清除旧反馈",
+  "code": "material-rematch-denied-refresh",
+  "notes": [
+    "已提交资料列表在服务端拒绝访问或资料不可见时清除之前的行内反馈、正在核对的请求及所选资料。随后刷新列表遇到网络错误时，旧的业务结果不会重新出现。有权限且仅刷新失败时继续保留最近的核对回执。",
+    "在隔离页面复现了旧版本 403 和 404 两条失败用例。按相同请求顺序，在最终开发目录跑过全部 9 项核对交互及 115 项人事前端用例。拒绝访问后关闭该列表的行和详情，保留父级筛选与页码；查看权限恢复后会重新请求数据。",
+    "最终版本的统一静态检查、类型检查和默认前端打包通过。本机 4185 已读取更新的资料页，从该入口未经登录调用已提交资料接口返回 401，数据库与缓存健康。全站基线对比在本次权限补充前完成，见上方 13:15 合同交付记录。本次补充后另行复验 115 项人事用例，浏览器登录与实际操作仍由用户完成。",
+    "本次只改动默认前端页面与回归用例。如需回退，核对当前文件哈希后反向应用本批补丁。后端、数据库和现有登录会话均沿用。"
+  ],
+  "files": [
+    {
+      "path": "apps/web-admin/src/features/hr/OfferMaterialsPage.tsx",
+      "before_sha256": "42e7a2f59ab5e7aecebc8a27c66e8ff5e97d9a1e771b7e7b344d5cc02af5db2f",
+      "current_sha256": "49bdfec8b5d50d3a577b6ab4471fefb662ec627f8b91e1426a26c68cd48a5936"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OfferMaterialsRematch.test.tsx",
+      "before_sha256": "4637c8120a01def673fae9e1f10d4554807ca8f17df1292b7709221003d9287d",
+      "current_sha256": "116927a725fc301609d2748d0021425b7307f84566634cbdea59a88b4b85ee69"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\before-cases.xml",
+      "sha256": "5c4f79fe451fa9c84b3a76cb070aa20be15c061a9eac5c6e99df8de6b732c1fa"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\after-cases.xml",
+      "sha256": "c7970538b41c8508f1cce8180934158e77bdc75f6df5c6884c93692511e92bbc"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\hr-ui.xml",
+      "sha256": "98facc98202efac8bd0e60e662a3d046c2d5a65b7060019a0f6ed897ff48392e"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\checks.json",
+      "sha256": "ca46000ca29c29efa4c98adf40760241b477f97ede642a8846d74903df816a5f"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\static-final.log",
+      "sha256": "df16a7561485d05a858f6804182adf6f18b55326d41eba0b2a10673df19f9b26"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\typecheck.log",
+      "sha256": "f380cec0018ceda2096221bb839f3b0b40b111d44be78f80109cb034026838c6"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\build.log",
+      "sha256": "c6c75af706ad58743d1d31b585cad2450681a724cc638e6f4bbb15fad80b7cd2"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\preview-checks.json",
+      "sha256": "04f080b2d1f89ee395907846b8052685649c5bb4a2d599b1369d5ba7f511d434"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-permission\\initial-static-with-effect.log",
+      "sha256": "18bfab0a16fc41afea9165967cef966642eb11570875411a0a2a8def3f28208f"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1319-material-rematch-denied-refresh-d4ffb108.patch",
+    "sha256": "354184e3cbc497efc153d7542b3a12946481a9e92dad9664ac3166fe656cb997"
+  }
+}

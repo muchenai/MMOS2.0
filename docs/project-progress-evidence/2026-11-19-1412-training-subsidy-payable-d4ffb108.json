@@ -1,0 +1,217 @@
+{
+  "title": "培训补贴应发与双入口核对（检查点 21，ONB-04a／04b）",
+  "code": "training-subsidy-payable",
+  "notes": [
+    "依据 2.8.1 第 8–10 项。在候选与培训详情、关联入职清单引用同一笔薪资模块应发。培训淘汰按实际天数 0–2 天、最多一位小数，每人天 80 元，已明确的未激活确认退出分支保留固定 160 元依据。薪资模块通过公开服务持久化，不触发付款或工资计算。",
+    "按候选本次两天培训唯一建单。普通项目 PM 与对应部门经理按归属填写，授权 HR 更正须留原因，薪资受控更正历史保留前后值和操作者。普通展示只含状态和依据，天数、单价、金额及历史另需「查看培训补贴金额及更正历史」（hr.view_training_subsidy_amount）。分页读取和刷新只查询已有应发。缺天数、尚未生成、生成失败、真实零金额分别处理。",
+    "重复与并发恢复走同一事实和唯一键，错误时保留培训结果，服务端重查权限再续办。若原应发已有下游锁定标记，更正的新培训事实待核对，原有效金额及历史保留。当前系统尚无实际支付消费方，本批用隔离数据验证该保护。",
+    "首轮相关后端 186 项通过。最终再跑培训 27 项和建档/独立授权 38 项全部通过。覆盖普通身份录入 0、0.8、1.8，0/64/144 元，重复、失败重试、并发、跨入口、金额无权与下游冻结。最终人事前端 119 项、Django、迁移漂移、统一静态、类型与打包通过。契约和客户端已更新。",
+    "本机 4185 前端与 8080 后端加载此批、应用 hr.0048 和 payroll.0011。页面和接口契约可读，未经登录读取清单返回 401。四份既有测试资料及附件关联指纹核对一致。已登录页面、真实财务消费及远端 CI 待核验。",
+    "隔离数据库验证 payroll.0011 可应用、无应发时退回并重新应用。迁移拒绝直接删除已有应发历史。只有确认账本为空、且后续批次已按依赖回退时，才按阶段补丁和依赖还原旧版本。已有数据需先制定保留记录与授权的方案。"
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/payroll/models.py",
+      "before_sha256": "c3d2739dc21c010ce521beab8698a371379190c0205500268c9b3afd858b2223",
+      "current_sha256": "d0f1b1b4fb9699a1679092671cc5a578f2cbd0e648c033db73603ecfed7a05f0"
+    },
+    {
+      "path": "apps/erp-server/src/modules/payroll/migrations/0011_training_subsidy_payable.py",
+      "before_sha256": null,
+      "current_sha256": "8d903ba272a620c82b1964b7a3e50e84bca9d3fe9ba9d294cc7dcef5f0244a80"
+    },
+    {
+      "path": "apps/erp-server/src/modules/payroll/use_cases/training_subsidy.py",
+      "before_sha256": null,
+      "current_sha256": "c21f9a0fb57f3dd87c7def9887bc3f0b78f839b4774b93331f15b1f7946efeaf"
+    },
+    {
+      "path": "apps/erp-server/src/modules/payroll/services.py",
+      "before_sha256": "66f7e44a2b6605eac47346b85037cdc502d36d556fc8018eec5ba5b6396e8245",
+      "current_sha256": "7252bec1e4693ec6486255b8b898cda1bccb4e81ac94ffd407179e41bfbacec0"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/models/recruitment.py",
+      "before_sha256": "14a8f4966648724c1a9d916f4ae1233a59e18cacb183db12431edc43ac1bee66",
+      "current_sha256": "3ec3a32f7b5d6f08588071c4a344563ba8809f50df7d4e26aa7b488a40b3b28a"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0048_training_subsidy_permission.py",
+      "before_sha256": null,
+      "current_sha256": "0469b7bf42359e6ccfde357c3e2073163b0f85d026dfb4607242a1b5832864cc"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/permission_catalog.py",
+      "before_sha256": "121d42c1cf0c80dd2d2905d385bc035a2e7caa6bfe70efad132f06b9a693fbf2",
+      "current_sha256": "db18a7dc90222efa4941ec52e166033396caf4e0123cd8062fc19764293bddfd"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/use_cases/permission_conversion.py",
+      "before_sha256": "96660c8b02231b1c7d09436f22c3e9be18bf53e61d576230b55cab046f5099df",
+      "current_sha256": "1646d2f0555d857416d74859b3f8517b1f7b5ba95f9bcd35662a8ae7375a4d92"
+    },
+    {
+      "path": "apps/erp-server/tests/test_permission_converter_coverage.py",
+      "before_sha256": "b33d21c0bce6c470450eb0f37534e79a966b56aa40268940763d7fea6e6be431",
+      "current_sha256": "eeb9f0df9ef44ea5b94d20ff2076ecb52d63d8ce7fd7df0ffa255a853be747e0"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_access.py",
+      "before_sha256": "2c4e9b49b27d215620865552e15a1b62dfc6e55e1f9e022c37d14d2a9422ec20",
+      "current_sha256": "5a88e0368ce6b01aaebe4b7040b83a400d775028de50f33681f23e4502f559d9"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "93e497fe4444e67c598af32871458cfcc9b62484e0610ce4dcada5aee196fc74",
+      "current_sha256": "64b9092a363dd017af24ffb1ef92bcc98bbf09dfe5bbba8c018927474a575ce2"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "99c2aec023c0d2433708638f191195a2ca27fb15d31117bb76917611e50a103b",
+      "current_sha256": "367092af2fca99b3f6a41512469e8548be0df4daeab803e70edd73a939021e4f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/training_subsidy.py",
+      "before_sha256": null,
+      "current_sha256": "c1a9479c958c0bb1308c51f0301ac690aee1a370462cedfec6737b19d5ac71da"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/candidate_training.py",
+      "before_sha256": "d0348f796eb62f963097655b1d220a1f6b8de17d0ee0e1713d04e27470568d1f",
+      "current_sha256": "19f52e7cdfd29bd6362bd38593862bac1a11935a8349e727bb2fa340e8eec7e1"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_candidate_queries.py",
+      "before_sha256": "12d0e2fac9152b8ab32b3a36a3faecf337b278750ad58ba42da2d7dcd4b24e19",
+      "current_sha256": "9a3b37cda589f0d56c724be8873c319c0465c8d0cace0728838ff755995157aa"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+      "before_sha256": "8da4366e74c8e3eac4550f91dfca61369a6c82531be6b076c9ef82c8ca20a898",
+      "current_sha256": "8f1caf21652e716aff55603b828077e72779ef63e8107df2315512b45886f4ef"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/services.py",
+      "before_sha256": "62538d0cc14513f5c19e163fb2a319a41741d6d3b612281267a21a477dcec9e8",
+      "current_sha256": "d6878f67c2af84c030bb2045103ca0ec4a3e066399246c21e82048e287d12bbd"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/api.py",
+      "before_sha256": "0fc959333e1d2381e9e14bce03298755b04c6c56bc7a6a02160bc097d248f150",
+      "current_sha256": "c96b9cd3ad65c43b790be42af2514c8f0579a4bbd387d800765838da7c0f2aab"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+      "before_sha256": "935fd52fe8c7d62ab6df14e44585d050c6e68579fc760c8fb4a5ab5d11971246",
+      "current_sha256": "26b02beb9851a1a46cd3cdb3f94d1619d7047e01979c13e0848cd61681a7028b"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/TrainingSubsidySummary.tsx",
+      "before_sha256": null,
+      "current_sha256": "239cccb94f7912eef70172507091b62c2bb38512b6afaa566c8a56759ea38966"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalCandidateTraining.tsx",
+      "before_sha256": "c5bda5a65d493323a717c796b6094d49585edc7417e4ccb8f619b36524cb36d5",
+      "current_sha256": "554389d4bd4af594f5ae8b90bd1a9ee2387abc852a547e5ba2fb441889290f42"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateListPage.tsx",
+      "before_sha256": "86da925810a0e2b3b77afff5f58f2edf7538b3a3ae3486739d5f2dcee265326c",
+      "current_sha256": "89348841ae8a9132316be8f078f1217c77c8f247998f39793a9279440f780826"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.tsx",
+      "before_sha256": "dbe1571c82fd15d261e37cba4315cdb97e1cb4415fd2cca5827a1da1e4167a8c",
+      "current_sha256": "e815dc1bacd933e66e6701027c10495c5e9a7f4e7e0064004f354a296b062d71"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_candidate_training.py",
+      "before_sha256": "514a7325d70bbc04b30ef0a475b0206c891b04dbf3e9c9960b4b7a0e799ff3e0",
+      "current_sha256": "be5d89d6d9fff90e4fb48d92205d975b41629ccc340ce9d602c77a70df9027d0"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/TrainingSubsidySummary.test.tsx",
+      "before_sha256": null,
+      "current_sha256": "fdec28c203511e4a395743a6729142a7577ed41385b584027b042053789556e3"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\contract.log",
+      "sha256": "cce56c641d3bfe02c25ae4a4442af6c3b8ffeec972a33f25f9736a3f8a25cdfb"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\checks.json",
+      "sha256": "4c543d6e1955165a95cad5ed8bbf7160e41bced68c4f6a5208614ef14237df38"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\hr-ui.xml",
+      "sha256": "05a43b97df83fafa9d15a941f373c4877995b2b78eb3dbdbe6250c77e9baf23d"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\related-backend.xml",
+      "sha256": "3257851a166eeb6c37fa90bde1259638e31a4de3397f41033979d48f549016c6"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\subsidy-final-training.xml",
+      "sha256": "2ca96bf9064aec4eb2297a0b5a7f29194a6127b6d51919f6cfe0204b2e8a2612"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\subsidy-final-core.xml",
+      "sha256": "afabfafe6eb794868210f6d9f6bc5cb27e182452b7921d37abfa95db1aba84dc"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\final-owned-suite-results.json",
+      "sha256": "09cfd973914006b42ece75654db2afda11690771edbfae6ac5faae479553ced2"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\django-check.log",
+      "sha256": "f87ceb15410bde28ff826ce26228e0576558258fa64d145847921a593a61ee63"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\migration-drift.log",
+      "sha256": "93e6e2d5be3c054add80c0f19101608803f7ca8a7df1fa41f76bbb9a1f570f4a"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\migration-apply.log",
+      "sha256": "90f08dfd66654047a58b884d93009c3d50d81784fb5255bd87d4228f81fca725"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\migration-rollback.log",
+      "sha256": "59127a774b3bcfc256cd770bdf03be594bf749d8cce268a7907818c888db5afa"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\migration-reapply.log",
+      "sha256": "44ca59d40bcb92d075173ae4fa8cc200cf5428fc472f5741d0d4341e73459f31"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\static-final.log",
+      "sha256": "33e1ce6d3545f022b696204eb25f26b0432f83f27e85838aedc17767a99a4b7a"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\typecheck.log",
+      "sha256": "fa6d52102b9c17682200ea75a4a92a1f9556ecdeb4277b457dd2e24b1d4ed94a"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\build.log",
+      "sha256": "98e3e3349b71124c6981ad53e932b57ccecaf8ffb2eac96b9ce49a5e9a022833"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\preview-state.json",
+      "sha256": "e69937f0f70c9e895fe5d05d4f9565d6281038d3f8a60b2f4c441f3775fd5075"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\subsidy\\preview-checks.json",
+      "sha256": "be52d91a41100a817d310040a2eab7141f9858470443d4ae5bd15941e3cd467c"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1412-training-subsidy-payable-d4ffb108.patch",
+    "sha256": "e5298e517123e4eac9e36acfefa5ce117175f7a25baaa860bffa261fa9d35723"
+  }
+}

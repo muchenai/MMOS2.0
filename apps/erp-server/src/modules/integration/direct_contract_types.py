@@ -23,6 +23,8 @@ class DirectContractResult:
     raw_status: str
     completed_at: datetime | None = None
     contract_number: str | None = None
+    # A provider may explicitly normalize its verified task-level completion flag.
+    task_completed: bool | None = None
 
 
 @dataclass(frozen=True)

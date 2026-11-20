@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { Component, useCallback, useState, type ReactNode } from 'react';
 import { DetailPageHeader } from '@mmos/ui';
 import { Alert, Descriptions, Table, Tabs, Typography } from 'antd';
 import { api, type Capabilities } from '../projects/api';
@@ -17,23 +17,47 @@ import { canReadApprovals, canReadChanges } from './permissions';
 import { canReadLinks } from '../person-links/permissions';
 import './person-detail.css';
 import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
+import { PersonContractsPanel } from './PersonContractsPanel';
+import { PersonDossierPanel } from './PersonDossierPanel';
+import { PersonBenefitsPanel } from './PersonBenefitsPanel';
+import { PersonProjectsPanel } from './PersonProjectsPanel';
+import { PersonAttendancePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 
-function AssignmentHistory({ personId }: { personId: number }) {
+class PersonDetailTabBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed
+      ? <Alert type="error" showIcon title="当前页签加载失败" description="部分历史资料缺少字段或来源暂不可用，请刷新后重试。" />
+      : this.props.children;
+  }
+}
+
+function AssignmentHistory({ personId, navigate }: { personId: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.assignmentHistory(personId, signal), [personId]), { refreshOnPermissionsChanged: true });
   return !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="assignment_id" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} dataSource={state.data.items} scroll={{ x: 760 }} columns={[
     { title: '生效日期', dataIndex: 'effective_from' }, { title: '结束日期', dataIndex: 'effective_to', render: formatAssignmentEndDate },
     ...[{ title: '公司', dataIndex: 'company_name_snapshot' }, { title: '部门', dataIndex: 'department_name_snapshot' }, { title: '职位', dataIndex: 'position_name_snapshot' }, { title: '工作地点', dataIndex: 'work_location_name_snapshot' }, { title: '主管', dataIndex: 'manager_name_snapshot' }].map(column => ({ ...column, render: (value: string | null) => value ?? '—' })),
+    { title: '来源', render: (_: unknown, row: { source_change_id?: number | null }) => row.source_change_id ? <Typography.Link onClick={() => navigate(`/personnel-changes/${row.source_change_id}`)}>查看人事变动</Typography.Link> : '历史来源未采集' },
   ]} />;
 }
 export function PersonDetailPage({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const [identityRevision, setIdentityRevision] = useState(0);
   const row = state.data;
+  const dossier = state.loading ? null : row?.dossier;
   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
+  const readHistoricalContracts = hasBusinessAccess(capabilities, 'hr.view_employmentcontract');
+  const readOnboardingContracts = hasBusinessAccess(capabilities, 'hr.view_onboarding_cases');
+  const readApprovalRecords = canReadApprovals(capabilities);
   const [selectedTab, setSelectedTab] = useState('basic');
   const tabs = [
     { key: 'basic', label: '基本资料', children: <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} layout="vertical" items={row ? [
+      ...(dossier?.values ? [
+        { key: 'gender', label: '性别', children: dossier.values.gender ?? '暂无资料' },
+        { key: 'phone', label: '联系电话', children: dossier.values.phone ?? '暂无资料' },
+      ] : []),
       { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
       { key: 'type', label: '用工类型', children: row.employment_type || '—' },
       { key: 'level', label: '职级', children: row.job_level || '—' },
@@ -43,10 +67,24 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> },
       { key: 'created', label: '建档时间', children: <Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text> },
     ] : []} /> },
-    ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} /> }] : []),
-    ...(history ? [{ key: 'assignments', label: '任职记录', children: <AssignmentHistory key={row?.assignment_version} personId={id} /> }] : []),
-    ...(canReadApprovals(capabilities) ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
-    ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事异动', children: <PersonnelChangesPage embedded personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
+    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier} /> }] : []),
+    ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
+    ...((hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') || hasBusinessAccess(capabilities, 'payroll.view_current_position_costs')) ? [{ key: 'benefits', label: '银行与薪资保障', children: <PersonBenefitsPanel capabilities={capabilities} data={row?.benefits} /> }] : []),
+    ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
+    ...(history ? [{ key: 'assignments', label: '任职记录', children: <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} /> }] : []),
+    ...(readApprovalRecords ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
+    ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事变动', children: <PersonnelChangesPage personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
+    ...(readOnboardingContracts || readHistoricalContracts ? [{
+      key: 'contracts', label: '合同管理', children: <PersonContractsPanel key={id} personId={id}
+        readOnboarding={readOnboardingContracts} readHistorical={readHistoricalContracts} />,
+    }] : []),
+    {
+      key: 'attendance', label: '出勤记录',
+      children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} />,
+    },
+    ...(readOnboardingContracts ? [{
+      key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} navigate={navigate} />,
+    }] : []),
     ...(canReadLinks(capabilities) ? [{ key: 'identity', label: '身份与登录', children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} /> }] : []),
   ];
   return <div className="person-detail">
@@ -68,7 +106,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
           { key: 'manager', label: '直属经理', children: row.current_manager?.name ?? '未分配' },
         ]} />
         {row.assignment_issue && <Alert className="person-detail__issue" type="warning" showIcon title="当前任职需核实" description={row.assignment_issue} />}
-        <Tabs activeKey={tabs.some(tab => tab.key === selectedTab) ? selectedTab : 'basic'} onChange={setSelectedTab} items={tabs} />
+        <PersonDetailTabBoundary><Tabs activeKey={tabs.some(tab => tab.key === selectedTab) ? selectedTab : 'basic'} onChange={setSelectedTab} items={tabs} /></PersonDetailTabBoundary>
       </section>
     </>}
   </div>;

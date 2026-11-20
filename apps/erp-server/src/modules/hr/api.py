@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.views.decorators.debug import sensitive_variables
-from ninja import File, Form, Query, Router
+from ninja import File, Form, Query, Router, Status
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
 from pydantic import Field
@@ -18,6 +18,13 @@ from .candidate_sample_schemas import (
     CandidateCopySupplementResult,
     CandidateSampleConfirmationInput,
     CandidateSampleConfirmations,
+    CompanyAccountRequestOut,
+    ContactCorrectionHistory,
+    ContactCorrectionInput,
+    ContactCorrectionReceipt,
+    EducationCorrectionInput,
+    FormalRegistrationResult,
+    FormalRegistrationRetry,
     LocalContractExportInput,
     LocalContractLaunch,
     LocalContractLaunchInput,
@@ -40,10 +47,15 @@ from .candidate_sample_schemas import (
     LocalTrainingRow,
     LocalTrainingScopeInput,
     MaterialIntakeLink,
+    MaterialMatchResult,
     MaterialOfferSource,
     MaterialReviewPage,
+    OnboardingPreparation,
+    OnboardingPreparationInput,
+    RegistrationOptionKind,
     SubmittedMaterial,
 )
+from .candidate_schemas import CandidateDetail, CandidatePage, CandidatePageQuery
 from .historical_contract_schemas import (
     HistoricalContractChangePage,
     HistoricalContractCreated,
@@ -52,7 +64,6 @@ from .historical_contract_schemas import (
     HistoricalContractPersonOption,
     HistoricalContractUpdateInput,
 )
-from .material_intake_form import MaterialIntakeForm
 from .schemas import (
     AssignmentSubmissionOut,
     CompanyAssignmentHistoryPage,
@@ -66,6 +77,7 @@ from .schemas import (
     HistoricalPersonResult,
     HistoricalPersonSubmit,
     PeoplePage,
+    PersonAttendance,
     PersonDetail,
     PersonInput,
     PersonnelChangeDetail,
@@ -86,6 +98,20 @@ router = Router(tags=["hr"])
 from .recruitment_api import router as recruitment_router  # noqa: E402
 
 router.add_router("/recruitment-requests", recruitment_router)
+
+
+@router.get("candidates", response={200: CandidatePage, **ERRORS}, operation_id="candidatePage")
+def candidate_page(request, query: Query[CandidatePageQuery]):
+    return services.candidate_page(request.auth, query=query)
+
+
+@router.get(
+    "candidates/{candidate_id}",
+    response={200: CandidateDetail, **ERRORS},
+    operation_id="candidateDetail",
+)
+def candidate_detail(request, candidate_id: int):
+    return services.candidate_detail(request.auth, candidate_id)
 
 
 @router.get(
@@ -125,8 +151,25 @@ def person_onboarding_work_locations(request, person_id: int):
 
 
 @router.get("people/{person_id}", response={200: PersonDetail, **ERRORS})
-def person_detail(request, person_id: int):
+@sensitive_variables()
+def person_detail(request, person_id: int, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
     return services.person_detail(request.auth, person_id)
+
+
+@router.get("people/{person_id}/attendance", response={200: PersonAttendance, **ERRORS})
+def person_attendance(request, person_id: int, month: str = ""):
+    from datetime import datetime
+
+    try:
+        selected = (
+            datetime.strptime(month, "%Y-%m").date() if month else date.today().replace(day=1)
+        )
+    except ValueError as exc:
+        raise HttpError(422, "月份格式应为 YYYY-MM") from exc
+    from modules.annotation import services as annotation_services
+
+    return annotation_services.person_attendance(request.auth, person_id, selected)
 
 
 @router.get("personnel-changes", response={200: PersonnelChangesPage, **ERRORS})
@@ -285,8 +328,8 @@ def candidate_copy_supplement(request, payload: CandidateCopySupplementInput):
     response={200: list[LocalOnboardingRow], **ERRORS},
     operation_id="localOnboardingAccounts",
 )
-def list_local_onboarding_accounts(request):
-    return services.list_local_onboarding_accounts(request.auth)
+def list_local_onboarding_accounts(request, person_id: Annotated[int, Field(ge=1)] | None = None):
+    return services.list_local_onboarding_accounts(request.auth, person_id=person_id)
 
 
 @router.get(
@@ -294,8 +337,8 @@ def list_local_onboarding_accounts(request):
     response={200: list[LocalOnboardingContractRow], **ERRORS},
     operation_id="localOnboardingContracts",
 )
-def list_local_onboarding_contracts(request):
-    return services.list_local_onboarding_contracts(request.auth)
+def list_local_onboarding_contracts(request, person_id: Annotated[int, Field(ge=1)] | None = None):
+    return services.list_local_onboarding_contracts(request.auth, person_id=person_id)
 
 
 @router.get(
@@ -306,11 +349,68 @@ def list_local_onboarding_contracts(request):
 def local_registration_options(
     request,
     onboarding_id: int,
-    kind: Literal["departments", "positions", "work_locations", "managers"],
+    kind: RegistrationOptionKind,
     department_id: int | None = None,
     search: Annotated[str, Field(max_length=128)] = "",
 ):
     return services.local_registration_options(
+        request.auth, onboarding_id, kind=kind, department_id=department_id, search=search
+    )
+
+
+@router.post(
+    "onboarding-cases/{onboarding_id}/company-account",
+    response={202: CompanyAccountRequestOut, **ERRORS},
+    operation_id="requestOnboardingCompanyAccount",
+)
+def request_onboarding_company_account(request, onboarding_id: int):
+    return Status(202, services.request_onboarding_company_account(request.auth, onboarding_id))
+
+
+@router.post(
+    "onboarding-cases/{onboarding_id}/registration/retry",
+    response={200: FormalRegistrationResult, **ERRORS},
+    operation_id="retryFormalOnboardingRegistration",
+)
+def retry_formal_onboarding_registration(
+    request, onboarding_id: int, payload: FormalRegistrationRetry
+):
+    return services.process_formal_onboarding_registration(
+        onboarding_id, actor=request.auth, expected_version=payload.expected_version
+    )
+
+
+@router.get(
+    "onboarding-cases/{onboarding_id}/preparation",
+    response={200: OnboardingPreparation, **ERRORS},
+    operation_id="onboardingPreparation",
+)
+def onboarding_preparation(request, onboarding_id: int):
+    return services.onboarding_preparation(request.auth, onboarding_id)
+
+
+@router.put(
+    "onboarding-cases/{onboarding_id}/preparation",
+    response={200: OnboardingPreparation, **ERRORS},
+    operation_id="saveOnboardingPreparation",
+)
+def save_onboarding_preparation(request, onboarding_id: int, payload: OnboardingPreparationInput):
+    return services.save_onboarding_preparation(request.auth, onboarding_id, payload)
+
+
+@router.get(
+    "onboarding-cases/{onboarding_id}/preparation/options",
+    response={200: list[LocalRegistrationOption], **ERRORS},
+    operation_id="onboardingPreparationOptions",
+)
+def onboarding_preparation_options(
+    request,
+    onboarding_id: int,
+    kind: RegistrationOptionKind,
+    department_id: Annotated[int, Field(ge=1)] | None = None,
+    search: Annotated[str, Field(max_length=128)] = "",
+):
+    return services.onboarding_preparation_options(
         request.auth, onboarding_id, kind=kind, department_id=department_id, search=search
     )
 
@@ -320,9 +420,14 @@ def local_registration_options(
     response={200: HistoricalContractPage, **ERRORS},
     operation_id="listHistoricalEmploymentContracts",
 )
-def historical_contracts(request, search: str = "", offset: Annotated[int, Field(ge=0)] = 0):
+def historical_contracts(
+    request,
+    search: str = "",
+    offset: Annotated[int, Field(ge=0)] = 0,
+    person_id: Annotated[int, Field(ge=1)] | None = None,
+):
     return services.list_historical_contracts(
-        request.auth, search=search.strip()[:200], offset=offset
+        request.auth, search=search.strip()[:200], offset=offset, person_id=person_id
     )
 
 
@@ -592,6 +697,68 @@ def retry_material_match(request, intake_id: int):
     return services.retry_material_match(request.auth, intake_id)
 
 
+@router.post(
+    "onboarding-materials/{intake_id}/retry-match-result",
+    response={200: MaterialMatchResult, **ERRORS},
+    operation_id="retryOnboardingMaterialMatchResult",
+)
+def retry_material_match_result(request, intake_id: int, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
+    return services.retry_material_match_result(request.auth, intake_id)
+
+
+@router.get(
+    "onboarding-materials/{intake_id}/corrections",
+    response={200: ContactCorrectionHistory, **ERRORS},
+    operation_id="listOnboardingMaterialContactCorrections",
+)
+@sensitive_variables()
+def material_contact_history(
+    request, intake_id: int, response: HttpResponse, offset: Annotated[int, Field(ge=0)] = 0
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.contact_correction_history(request.auth, intake_id, offset=offset)
+
+
+@router.post(
+    "onboarding-materials/{intake_id}/corrections",
+    response={200: ContactCorrectionReceipt, **ERRORS},
+    operation_id="correctOnboardingMaterialContacts",
+)
+@sensitive_variables()
+def material_contact_correction(
+    request, intake_id: int, payload: ContactCorrectionInput, response: HttpResponse
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.correct_material_contacts(request.auth, intake_id, payload)
+
+
+@router.get(
+    "onboarding-materials/{intake_id}/education-corrections",
+    response={200: ContactCorrectionHistory, **ERRORS},
+    operation_id="listOnboardingMaterialEducationCorrections",
+)
+@sensitive_variables()
+def material_education_history(
+    request, intake_id: int, response: HttpResponse, offset: Annotated[int, Field(ge=0)] = 0
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.education_correction_history(request.auth, intake_id, offset=offset)
+
+
+@router.post(
+    "onboarding-materials/{intake_id}/education-corrections",
+    response={200: ContactCorrectionReceipt, **ERRORS},
+    operation_id="correctOnboardingMaterialEducation",
+)
+@sensitive_variables()
+def material_education_correction(
+    request, intake_id: int, payload: EducationCorrectionInput, response: HttpResponse
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.correct_material_education(request.auth, intake_id, payload)
+
+
 @router.get(
     "onboarding-materials/{intake_id}/",
     response={200: SubmittedMaterial, **ERRORS},
@@ -599,23 +766,8 @@ def retry_material_match(request, intake_id: int):
 )
 @sensitive_variables()
 def onboarding_materials(request, intake_id: int, response: HttpResponse):
-    intake = services.read_submitted_material(request.auth, intake_id)
-    if intake is None:
-        raise HttpError(404, "未找到已提交的入职资料")
     response["Cache-Control"] = "private, no-store"
-    return {
-        "recruitment_number": intake.recruitment_number,
-        "match_status": intake.receipt.get_match_status_display(),
-        "match_issue": intake.receipt.match_issue,
-        "has_registered_binding": intake.receipt.bound_person_id is not None,
-        "submitted_at": intake.submitted_at,
-        "fields": [
-            {"label": item.label, "value": intake.materials.get(key)}
-            for key, item in MaterialIntakeForm.base_fields.items()
-            if key in intake.materials
-        ],
-        "attachments": list(intake.attachment_paths),
-    }
+    return services.submitted_material_detail(request.auth, intake_id)
 
 
 @router.post(
@@ -646,6 +798,10 @@ def record_local_training_action(request, candidate_id: int, payload: LocalTrain
         services.verify_local_recruitment_number(
             request.auth, candidate_id, recruitment_number=payload.recruitment_number
         )
+    elif payload.action == "retry_link":
+        return services.retry_formal_training_link(request.auth, candidate_id)
+    elif payload.action == "retry_subsidy":
+        return services.retry_training_subsidy(request.auth, candidate_id)
     else:
         day, outcome = {
             "day_one": (1, "passed"),

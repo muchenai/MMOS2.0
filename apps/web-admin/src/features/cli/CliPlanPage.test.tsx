@@ -56,4 +56,3 @@ it('keeps a failed initial read closed', async () => {
   await screen.findByText(/FORBIDDEN/);
   expect(screen.queryByRole('button', { name: '确认此计划' })).toBeNull();
 });
-

@@ -4,6 +4,13 @@ from celery import shared_task
 
 
 @shared_task(ignore_result=True)
+def recover_formal_onboarding_registrations_task():
+    from .services import recover_formal_onboarding_registrations
+
+    return recover_formal_onboarding_registrations()
+
+
+@shared_task(ignore_result=True)
 def dispatch_recruitment_delivery_task(job_id):
     from .services import dispatch_recruitment_delivery
 
@@ -30,6 +37,20 @@ def queue_direct_contract_followups_task():
     from .services import queue_direct_contract_followups
 
     return queue_direct_contract_followups()
+
+
+@shared_task(ignore_result=True)
+def process_onboarding_account_task(pk):
+    from .services import process_onboarding_account
+
+    return process_onboarding_account(pk)
+
+
+@shared_task(ignore_result=True)
+def recover_onboarding_account_requests_task():
+    from .services import recover_onboarding_account_requests
+
+    return recover_onboarding_account_requests()
 
 
 @shared_task(ignore_result=True)

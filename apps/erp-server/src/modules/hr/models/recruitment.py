@@ -1,6 +1,9 @@
 """所属模块数据；历史 JSON 骨架仅保留存量结构，不代表业务实现完成。"""
 
+import uuid
+
 from django.db import models
+from django.utils import timezone
 
 
 class RecruitmentDemand(models.Model):
@@ -194,6 +197,7 @@ class Candidate(models.Model):
         db_table = "candidate"
         permissions = [
             ("correct_candidate_training", "更正候选人培训结果及补贴"),
+            ("view_training_subsidy_amount", "查看培训补贴金额及更正历史"),
             ("manage_candidate_training_scope", "管理候选人培训及归属"),
             ("view_onboarding_candidates", "查看候选人培训记录"),
             ("assess_onboarding_candidates", "评定候选人培训"),
@@ -222,6 +226,7 @@ class PendingOnboarding(models.Model):
     )
     work_location_version = models.PositiveIntegerField(default=0)
     next_contract_launch_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    registration_due_at = models.DateTimeField(null=True, blank=True, db_index=True)
     work_location_applied_at = models.DateTimeField(null=True, blank=True, editable=False)
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -236,6 +241,97 @@ class PendingOnboarding(models.Model):
 
     def __str__(self):
         return f"PendingOnboarding:{self.pk}"
+
+
+class OnboardingSigningReceipt(models.Model):
+    """The verified signing-table task for one admission, including before person creation."""
+
+    onboarding = models.OneToOneField(
+        PendingOnboarding, on_delete=models.PROTECT, related_name="signing_receipt"
+    )
+    source_record_key = models.CharField(max_length=192, unique=True)
+    task_id = models.CharField(max_length=128, unique=True)
+    candidate_source_key = models.CharField(max_length=255)
+    employee_no = models.CharField(max_length=64)
+    recruitment_number = models.CharField(max_length=128)
+    state = models.CharField(max_length=12, choices=[("unsigned", "签署中"), ("signed", "已签署")])
+    lookup_missing = models.BooleanField(default=False)
+    observed_at = models.DateTimeField()
+    applied_at = models.DateTimeField(null=True)
+
+    class Meta:
+        default_permissions = ()
+
+    def __str__(self):
+        return f"OnboardingSigningReceipt:{self.pk}"
+
+
+class OnboardingAccountRequest(models.Model):
+    """One recoverable enterprise-account operation for the lifetime of this case."""
+
+    class State(models.TextChoices):
+        QUEUED = "queued", "等待核对"
+        CHECKING = "checking", "正在办理"
+        REVIEW = "review", "待核对"
+        UNKNOWN = "unknown", "原创建结果待核对"
+        BOUND = "bound", "已关联账号"
+
+    onboarding = models.OneToOneField(
+        PendingOnboarding, on_delete=models.PROTECT, related_name="account_request"
+    )
+    reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    requested_by = models.ForeignKey("iam.User", null=True, on_delete=models.PROTECT)
+    state = models.CharField(max_length=12, choices=State, default=State.QUEUED)
+    issue = models.CharField(max_length=64, blank=True)
+    tenant_key = models.CharField(max_length=128, blank=True)
+    app_id = models.CharField(max_length=64, blank=True)
+    employee_no = models.CharField(max_length=64, blank=True)
+    open_id = models.CharField(max_length=128, blank=True)
+    sent_at = models.DateTimeField(null=True)
+    receipt_open_id = models.CharField(max_length=128, blank=True)
+    receipt_created_at = models.DateTimeField(null=True)
+    lease = models.UUIDField(null=True)
+    next_check_at = models.DateTimeField(null=True, default=timezone.now, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        permissions = [("provision_onboarding_accounts", "办理企业飞书账号")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["app_id", "tenant_key", "open_id"],
+                condition=~models.Q(open_id=""),
+                name="hr_onb_company_account_uq",
+            )
+        ]
+
+    def __str__(self):
+        return f"OnboardingAccountRequest:{self.reference}"
+
+
+class TrainingAccountExit(models.Model):
+    """Durable follow-up for the enterprise account of a terminated training case."""
+
+    class State(models.TextChoices):
+        VERIFY_ACCOUNT = "verify_account", "核对原开通结果"
+        VERIFY_ACTIVATION = "verify_activation", "核对账号激活状态"
+        PENDING_CLEANUP = "pending_cleanup", "待清理未激活账号"
+        AWAITING_APPROVAL = "awaiting_approval", "待飞书离职审批"
+
+    onboarding = models.OneToOneField(
+        PendingOnboarding, on_delete=models.PROTECT, related_name="training_account_exit"
+    )
+    account_request = models.ForeignKey(
+        OnboardingAccountRequest, null=True, blank=True, on_delete=models.PROTECT
+    )
+    requested_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    state = models.CharField(max_length=24, choices=State)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"TrainingAccountExit:{self.pk}"
 
 
 class OnboardingMaterialReceipt(models.Model):
@@ -286,12 +382,21 @@ class OnboardingMaterialIntake(models.Model):
         "hr.OnboardingMaterialReceipt", null=True, blank=True, on_delete=models.PROTECT
     )
     materials = models.JSONField(default=dict, blank=True)
+    # Applicant evidence stays in materials. Only the five permitted contact overrides live here.
+    contact_overrides = models.JSONField(default=dict, blank=True)
+    education_overrides = models.JSONField(default=dict, blank=True)
+    # Shared revision for all authorized corrections to this submission.
+    contact_version = models.PositiveIntegerField(default=0)
     attachment_paths = models.JSONField(default=dict, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        permissions = [("review_onboarding_materials", "核对已提交的入职资料")]
+        permissions = [
+            ("review_onboarding_materials", "核对已提交的入职资料"),
+            ("correct_onboarding_material_contacts", "更正未建档入职联系资料"),
+            ("correct_onboarding_material_education", "更正未建档入职学历与能力资料"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=(
@@ -304,6 +409,36 @@ class OnboardingMaterialIntake(models.Model):
 
     def __str__(self):
         return f"OnboardingMaterialIntake:{self.pk}"
+
+
+class OnboardingMaterialCorrection(models.Model):
+    intake = models.ForeignKey(
+        OnboardingMaterialIntake, related_name="contact_corrections", on_delete=models.PROTECT
+    )
+    category = models.CharField(max_length=16, default="contact")
+    version = models.PositiveIntegerField()
+    request_id = models.UUIDField()
+    request_hash = models.CharField(max_length=64)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    reason = models.CharField(max_length=300)
+    before = models.JSONField()
+    after = models.JSONField()
+    material_check = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["intake", "version"], name="hr_material_contact_version"
+            ),
+            models.UniqueConstraint(
+                fields=["intake", "request_id"], name="hr_material_contact_request"
+            ),
+        ]
+
+    def __str__(self):
+        return f"OnboardingMaterialCorrection:{self.pk}"
 
 
 class CandidateApplication(models.Model):

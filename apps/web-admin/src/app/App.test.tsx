@@ -53,6 +53,86 @@ it.each([true, false])("requires the explicit PMO billing operation for applicat
   }
 });
 
+it("opens personnel change pages from the group and switches the renewal tabs", async () => {
+  window.history.replaceState(null, "", "/hr/onboarding");
+  get.mockImplementation((endpoint: string) => Promise.resolve({
+    data: endpoint === "/api/v1/iam/session" ? authorized
+      : endpoint.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: {
+        "hr.view_onboarding_cases": true, "hr.review_onboarding_materials": true,
+        "hr.view_employmentcontract": true, "hr.change_employmentcontract": true,
+      } }
+      : endpoint.endsWith("/onboarding-materials/submissions") ? { count: 0, items: [] } : [],
+    response: new Response(),
+  }));
+  renderApp();
+  expect(await screen.findByRole("heading", { name: "入职清单" })).toBeInTheDocument();
+  const sidebar = within(screen.getByRole("navigation", { name: "主要导航" }));
+  expect(sidebar.getByText("人事变动").closest("li")).toHaveClass("ant-menu-submenu-open");
+
+  fireEvent.click(sidebar.getByRole("menuitem", { name: "入职资料表" }));
+  expect(await screen.findByRole("heading", { name: "入职资料表" })).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/hr/onboarding-materials");
+
+  fireEvent.click(sidebar.getByRole("menuitem", { name: "续签管理" }));
+  expect(await screen.findByRole("heading", { name: "续签管理" })).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/hr/renewals");
+  expect(screen.getByRole("tab", { name: "实习生续签" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
+    "人员", "原合同到期", "续签期限", "当前进度", "待处理人", "操作",
+  ]);
+  fireEvent.click(screen.getByRole("tab", { name: "全职员工续签" }));
+  expect(screen.getByRole("tab", { name: "全职员工续签" })).toHaveAttribute("aria-selected", "true");
+  expect(within(screen.getByRole("tabpanel")).getByText("续签数据待接入")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "姓名或员工编号" })).toBeDisabled();
+});
+
+it("denies direct access to renewal management for a contract viewer", async () => {
+  window.history.replaceState(null, "", "/hr/renewals");
+  get.mockImplementation((endpoint: string) => Promise.resolve({
+    data: endpoint === "/api/v1/iam/session" ? authorized
+      : endpoint.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: {
+        "hr.view_employmentcontract": true, "hr.change_employmentcontract": false,
+      } } : [],
+    response: new Response(),
+  }));
+  renderApp();
+  expect(await screen.findByText("对象不存在或当前账号无权访问")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "续签管理" })).not.toBeInTheDocument();
+  expect(screen.queryByText("人事变动")).not.toBeInTheDocument();
+});
+
+it.each([true, false])("loads the approval directory through the authenticated shell only with both grants (%s)", async allowed => {
+  const route = "/hr-approvals/types/OUTING_REQUEST";
+  const directoryEndpoint = "/api/v1/integrations/feishu/hr-approval-definitions";
+  window.history.replaceState(null, "", route);
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path === "/api/v1/iam/session" ? authorized
+      : path.endsWith("/capabilities") ? { ...pmCapabilities, permissions_mode: "GRANULAR", operations: {
+        "hr.view_people": true, "integration.view_approval_events": allowed,
+      } }
+      : path === directoryEndpoint ? { items: [{
+        category: "OUTING_REQUEST", name: "外出申请", route,
+        definition_status: "VERIFIED", records_status: "PENDING", records_query_type: null,
+        can_read_records: false, can_create: false, can_handle: false,
+        reason_code: "records_not_connected", reason_text: "飞书表单定义及字段已核实。", verified_at: "2026-11-18T03:45:51Z",
+      }] } : { count: 0, items: [], feishu_configured: false, feishu_readiness: "PROFILE_NOT_HR",
+        official_submission_enabled: false, observation_enabled: false, feishu_pending_reads: false, local_status: "DISABLED" },
+    response: new Response(),
+  }));
+
+  renderApp();
+  if (allowed) {
+    expect(await screen.findByRole("heading", { name: "外出申请" })).toBeInTheDocument();
+    expect(await screen.findByText("飞书外出审批读取未配置")).toBeInTheDocument();
+    const navigation = within(screen.getByRole("navigation", { name: "主要导航" }));
+    expect(navigation.getByRole("menuitem", { name: "外出申请" })).toHaveClass("ant-menu-item-selected");
+  } else {
+    await screen.findByText("对象不存在或当前账号无权访问");
+  }
+  expect(get.mock.calls.filter(([path]) => path === directoryEndpoint)).toHaveLength(allowed ? 1 : 0);
+  expect(get.mock.calls.some(([path]) => /\/feishu\/approvals(?:\/|$)/.test(path))).toBe(false);
+});
+
 function renderApp() {
   return render(
     <AppProviders>

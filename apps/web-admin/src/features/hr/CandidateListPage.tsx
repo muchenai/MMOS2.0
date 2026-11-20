@@ -1,3 +1,4 @@
+import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
 import { RecruitmentNumberReview } from "./RecruitmentNumberReview";
 import { useState } from "react";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
@@ -27,6 +28,9 @@ const candidateFilters = [
   ["trainingStatus", "培训进度"],
 ] as const;
 type CandidateFilter = typeof candidateFilters[number][0];
+const loadSampleConfirmations = import.meta.env.DEV
+  ? hrApi.candidateSampleConfirmations
+  : async () => ({ confirmed_ids: [] as string[] });
 
 type SupplementFilters = { name?: string; arrival?: [Dayjs, Dayjs] };
 
@@ -160,7 +164,8 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
   const training = useResource(hrApi.localTrainingCandidates, { preserveDataOnReload: true, refreshOnPermissionsChanged: true });
   const [copyOpen, setCopyOpen] = useState(false);
   const [directTraining, setDirectTraining] = useState<{ id: number; name: string }>();
-  const state = useResource(hrApi.candidateSampleConfirmations);
+  const state = useResource(loadSampleConfirmations);
+  const showSamples = import.meta.env.DEV && Boolean(state.data);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const confirmedIds = new Set([...(state.data?.confirmed_ids ?? []), ...savedIds]);
 
@@ -184,7 +189,7 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
       : `imported-${record.id}`,
     record,
   ]));
-  const candidates = [...imported, ...candidateSamples].map(row => {
+  const candidates = [...imported, ...(showSamples ? candidateSamples : [])].map(row => {
     const record = trainingByCandidate.get(row.id);
     return {
       ...row,
@@ -285,10 +290,12 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
         <Button href={`/hr/onboarding/${onboardingId}`}>返回入职办理</Button>}
       {canImportCandidates && <>
         <Button onClick={() => setCopyOpen(true)}>从文件导入</Button>
-        <Button type="primary" disabled={!state.data} onClick={() => setSupplementOpen(true)}>补录候选人</Button>
+        {showSamples && <Button type="primary" onClick={() => setSupplementOpen(true)}>补录候选人</Button>}
       </>}
     </Space>}>
-    {state.error && <Alert type="error" title="无法读取补录记录"
+    {training.error && <Alert type="error" title="无法读取候选人记录"
+      action={<Button onClick={training.reload}>重试</Button>} />}
+    {import.meta.env.DEV && state.error && <Alert type="error" title="无法读取补录记录"
       action={<Button onClick={state.reload}>重试</Button>} />}
     <Table<typeof candidates[number]> sticky rowKey="id" bordered dataSource={rows} columns={[...candidateColumns, {
       title: "培训进度", dataIndex: "trainingStatus", width: 135,
@@ -298,6 +305,7 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
       width: 104,
       render: (_, row) => confirmedIds.has(row.id) || row.id.startsWith("imported-") ? <Tag color="green">已补录</Tag> : "待补录",
     }, operationColumn]}
+      loading={training.loading} locale={{ emptyText: "暂无候选人记录" }}
       scroll={{ x: 1050 }} pagination={{ current: currentPage, pageSize: 10, showSizeChanger: false, onChange: setPage }} />
     {selected && <Modal open title={`${isViewOnly({ ...selected, recruitmentNumber: selectedNumber ?? "" }) ? "查看" : "办理"} · ${selected.name}`} onCancel={() => { if (!busy) setSelected(undefined); }} footer={null}>
       <Descriptions column={1} items={[
@@ -311,10 +319,10 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
         { key: "project", label: "需求项目", children: selected.project },
         { key: "training", label: "培训进度",
           children: candidates.find(row => row.id === selected.id)?.trainingStatus ?? trainingStatus(active) },
-        ...(active?.subsidy_days != null ? [{ key: "subsidy", label: "培训补贴",
-          children: `${active.subsidy_days} 天 · 应发 ${active.subsidy_amount} 元` }] : []),
         ...(active?.reserve_requirement ? [{ key: "reserve", label: "分流要求", children: active.reserve_requirement }] : []),
       ]} />
+      {active?.training_subsidy && <TrainingSubsidySummary subsidy={active.training_subsidy}
+        candidateId={active.id} reload={training.reload} busy={busy || training.loading} />}
       {(operationError || training.error) && <Alert type="error" title={operationError || "无法读取培训进度"} />}
       {candidateNotice && <Alert showIcon {...candidateNotice}
         action={selected.partTime === true && canViewExternalPeople &&

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Input, Select, Table } from 'antd';
+import { Input, Select, Table, Tag } from 'antd';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
@@ -27,11 +27,12 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
       rowKey="instance_code"
       tableLayout="fixed"
       dataSource={data.items}
+      locale={{ emptyText: '暂无符合条件的审批记录' }}
       scroll={{ x: 1440 }}
       pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }}
       onRow={row => clickableRow(() => navigate(approvalPath(row.instance_code)))}
       columns={[
-        { title: '审批编号', dataIndex: 'serial_number', width: 200, ellipsis: true, render: value => value ?? '待读取' },
+        { title: '审批编号', dataIndex: 'serial_number', width: 220, ellipsis: true, render: (value, row) => <>{row.instance_code.startsWith('LOCAL-TEST-') && <Tag color="blue">本地测试</Tag>} {value ?? '待读取'}</> },
         { title: '审批类型', dataIndex: 'approval_type', width: 110, render: value => <EnumTag domain="hrApprovalType" value={value} /> },
         { title: '工号', dataIndex: 'employee_no', width: 120, ellipsis: true, render: value => value ?? '未匹配' },
         { title: '姓名', dataIndex: 'person_name', width: 140, ellipsis: true, render: value => value ?? '未匹配' },
@@ -44,7 +45,7 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
     />
   );
 }
-export function ApprovalListPage({ navigate, personId, embedded = false, approvalType, title = '人事审批' }: { navigate: (path: string) => void; personId?: number; embedded?: boolean; approvalType?: ApprovalQuery['approval_type']; title?: string }) {
+export function ApprovalListPage({ navigate, personId, embedded = false, approvalType, title = '人事审批', description }: { navigate: (path: string) => void; personId?: number; embedded?: boolean; approvalType?: ApprovalQuery['approval_type']; title?: string; description?: string }) {
   const [localQuery, setLocalQuery] = useState<ApprovalQuery>({ q: '', offset: 0, limit: 20 });
   const [savedQuery, setSavedQuery] = usePilotFilters(approvalType ? filterSlots[approvalType] : 'hrTransfer');
   // Only three top-level categories participate. Embedded/person/generic lists
@@ -63,10 +64,10 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
     <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
   </FilterPanel></div>;
-  const content = !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <ApprovalTable sticky={!embedded} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
+  const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <ApprovalTable sticky={!embedded} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
   if (embedded) return <>{filters}{content}</>;
   const stats = state.data?.statistics;
-  const summary = <SummaryCards items={[
+  const summary = stats && <SummaryCards items={[
     { label: '待审批', value: stats?.pending },
     { label: '已通过', value: stats?.approved },
     { label: '待生效', value: stats?.waiting },
@@ -76,6 +77,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   return (
     <EntityListPage
       title={title}
+      description={description}
       filters={filters}
       summary={summary}
     >

@@ -97,6 +97,32 @@ def preview_candidate_supplement(
     return _preview_candidates(rows, criteria=criteria, recruitment_sources=recruitment_sources)
 
 
+def summarize_candidate_source(rows, *, started_at):
+    """Report proposed intake; a single view cannot prove global number uniqueness."""
+    business_date = candidate_batch_date(started_at)
+    candidates = [CandidateSourceRow(**row) for row in rows]
+    preview = preview_candidate_intake(
+        candidates, business_date=business_date, recruitment_sources=None
+    )
+    eligible = [
+        row
+        for row in candidates
+        if row.arrival_date == business_date and row.first_day_status == "培训中"
+    ]
+    roles = Counter(row.outcome.value for row in preview)
+    numbers = Counter(row.recruitment_number for row in eligible if row.recruitment_number)
+    return {
+        "business_date": business_date.isoformat(),
+        "records": len(candidates),
+        "eligible": len(eligible),
+        "internal": roles[CandidateIntakeOutcome.INTERNAL],
+        "external": roles[CandidateIntakeOutcome.EXTERNAL],
+        "needs_review": roles[CandidateIntakeOutcome.REVIEW],
+        "missing_numbers": sum(not row.recruitment_number for row in eligible),
+        "duplicate_numbers_in_view": sum(count > 1 for count in numbers.values()),
+    }
+
+
 def _preview_candidates(
     rows: Iterable[CandidateSourceRow],
     *,

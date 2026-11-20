@@ -1,0 +1,167 @@
+{
+  "title": "误评通过更正淘汰与账号退出待办（检查点 22，ONB-05b）",
+  "code": "training-correction-account-exit",
+  "notes": [
+    "依据 2.8.1 第 9–10 项。人事按原培训更正入口填写原因和实际天数，未建档的人在同一事务中改为次日淘汰、终止原清单、清除建档队列并保留原合同和办理历史。已建档仍由既有流程处理。既有激活轮询及建档恢复排除终止清单，本批覆盖现有入口。",
+    "清单中的账号退出待办独立于应发和清单状态。未发出的企业账号请求撤下执行资格，原请求仍留证据；已发出且结果未知时待核对原请求，迟到回执保存后改为待核验激活。已确认未激活的账号等待人事清理，已激活的账号等待飞书离职审批及实际移除。收到迟到回执不会绑定到已终止清单，也不会恢复建档或开通。",
+    "仍按同一次培训和最终实际天数复用一笔有效应发。隔离样例 1.8 天为 144 元，候选/培训与清单引用同一结果。重复提交保持唯一应发及账号退出待办；已使用的应发维持原账本并保留异常供核对。查看候选/入职清单沿用原权限，金额仍需独立授权。",
+    "隔离 PostgreSQL 18 上相关回归 190 项、建档及独立授权 38 项全部通过，覆盖已建档拦截、未发开通取消、待清理、待审批、原请求未知、迟到凭证及应发去重。默认前端人事 120 项通过。Django、迁移漂移、统一静态、类型、打包和客户端生成通过。首轮待办审计登记遗漏已修正并复验。",
+    "本机 4185／8080 已载入并应用 hr.0049，页面和当前契约可读，未登录时清单拒绝访问。四份原测试资料及附件关联核对一致。登录态浏览器验收、真实飞书批准/驳回/撤回、实际移除及远端 CI 待验证。检查点 22 本地链路已交接，真实退出闭环仍待其后续批次。",
+    "隔离验证迁移应用、无退出待办时退回 0048 并重新应用。已有待办时迁移阻止回退，先保留待办、请求和审计证据，再评估回退。若确认待办为空，按阶段逆序先退数据库再反向应用本批补丁。"
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/hr/models/recruitment.py",
+      "before_sha256": "3ec3a32f7b5d6f08588071c4a344563ba8809f50df7d4e26aa7b488a40b3b28a",
+      "current_sha256": "cd9d76a7e4370f79500f9967bb96b735533022942d3bef85a6096dc1467ac76d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/models/__init__.py",
+      "before_sha256": "55c09844f2a0f3129f28e69934c562159baa9b771ed15264eb86010cdf94f902",
+      "current_sha256": "64877735d7b3769a6fc3d4f6b9fb4f17b8db444fde05745d2737af2b7baaeec8"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0049_training_account_exit.py",
+      "before_sha256": null,
+      "current_sha256": "ce2945a3577d28eacec2af95b6bd4ec227f511f4aa99ea166ad0582630ab4b60"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/training_account_exit.py",
+      "before_sha256": null,
+      "current_sha256": "7b1d468cba39a313917503a74b06860c3fe7c07bc818f14b835a9e4bf37d600c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/candidate_training.py",
+      "before_sha256": "19f52e7cdfd29bd6362bd38593862bac1a11935a8349e727bb2fa340e8eec7e1",
+      "current_sha256": "13d7889f972894a872043a770a4f7fdb30abe3f5bf95bf471254b7dc5b9f8d52"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py",
+      "before_sha256": "e0e7f8b33f4795f5b715462e87f6ff17e3c379a623da51236041b29493cf3493",
+      "current_sha256": "2681d241644b84fb984cbbdb8e302a7054fe22bbf963a16ba89076dc10db7ab3"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_company_account.py",
+      "before_sha256": "52664380553bcaacb5fddf12743fab4c426948591b621bb91d0732ea78757204",
+      "current_sha256": "4b6ee534c40db0bb53c4e8b4fe7a025430b328e226e325b17dce5e6bf6e4f9ff"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+      "before_sha256": "26b02beb9851a1a46cd3cdb3f94d1619d7047e01979c13e0848cd61681a7028b",
+      "current_sha256": "816fe764d3831f3fc2bd6eb38857cec8c470e099c75e3076ff2c1a1d89daec25"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+      "before_sha256": "8f1caf21652e716aff55603b828077e72779ef63e8107df2315512b45886f4ef",
+      "current_sha256": "1f02c63243a2d2d985486a8fad49fa169728ff380f8c19742e2a6b36c0e2189c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/audit/services.py",
+      "before_sha256": "ac66c6f1bb524ff0e850629e2721aad4a877044e2ab3382448811d6a06ebb26b",
+      "current_sha256": "de14272d3565b16a67eb9a7f2becbd08cdd353d823a4d8dabe9daf6baaac8678"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.tsx",
+      "before_sha256": "e815dc1bacd933e66e6701027c10495c5e9a7f4e7e0064004f354a296b062d71",
+      "current_sha256": "9536d35eda0e5c7b2efbc5e2777c466c47c3e1212bb3bd43bb8629f3df14c3c0"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "64b9092a363dd017af24ffb1ef92bcc98bbf09dfe5bbba8c018927474a575ce2",
+      "current_sha256": "c4f745a0ed088dbee2e1bf041d9222b71bb3a43bbc14ffb5187ae069ce84889c"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "367092af2fca99b3f6a41512469e8548be0df4daeab803e70edd73a939021e4f",
+      "current_sha256": "8c39da7f42694947ddc1363b08c2db48a795201c08ac97086110b37499f4ed16"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_candidate_training.py",
+      "before_sha256": "be5d89d6d9fff90e4fb48d92205d975b41629ccc340ce9d602c77a70df9027d0",
+      "current_sha256": "196d26e62d25c9ea83702498c0e382899329a962b8ecef339d55f3030e4bc6a1"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx",
+      "before_sha256": "1ff7d00e66f405c8f7c4ff2a7de55a910e3475d1e47abb6b776cf03f4a4b6128",
+      "current_sha256": "ff17863f38130cde6f6d00a6e13503386d60eeff9cd18196f4a739e7d0208cb7"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\contract.log",
+      "sha256": "cce56c641d3bfe02c25ae4a4442af6c3b8ffeec972a33f25f9736a3f8a25cdfb"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\checks.json",
+      "sha256": "4c543d6e1955165a95cad5ed8bbf7160e41bced68c4f6a5208614ef14237df38"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\hr-ui.xml",
+      "sha256": "0ea179afe4fbb6988365953ffa856ddc1a8e745fc498f45eb2f71f623e0db6f4"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\related-backend.xml",
+      "sha256": "6711ea0712e76dcf4b1509ba7d64e01b495b5c175103007015991bb521e72e2e"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\registration-and-permissions.xml",
+      "sha256": "858bba1d2fc57fe1f4010766fe03a825f683183977f992f006e0b16c09ff7ebd"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\initial-audit-regression.log",
+      "sha256": "5af2c4aa8ccacf2e44da1b3c3f2c6f924e8d59af1cf12804607357927bcfd131"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\owned-suite-results.json",
+      "sha256": "98e67968b95231a5b3c1423c0a6a8c7815e3c64990ea021ddc38a02b5c41a7f8"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\django-check.log",
+      "sha256": "f87ceb15410bde28ff826ce26228e0576558258fa64d145847921a593a61ee63"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\migration-drift.log",
+      "sha256": "93e6e2d5be3c054add80c0f19101608803f7ca8a7df1fa41f76bbb9a1f570f4a"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\migration-apply.log",
+      "sha256": "ba5ebf8e50a31894b39283cad1adfe62ebba9d0c3308b06872a892b636e6d25e"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\migration-rollback.log",
+      "sha256": "c54f8fe6ffb420488197359aeeedc1e2071ae6e4ecf131bfbb6f9af027a422c8"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\migration-reapply.log",
+      "sha256": "dca87160d9007e272921c357fb7a64e7e70bc6642ccd2dc2865c8674a04b6e74"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\static-final.log",
+      "sha256": "74cac18555cbb07843da0f18c6444f9f44fb4a455a91793beb843834d98ab2aa"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\typecheck.log",
+      "sha256": "f380cec0018ceda2096221bb839f3b0b40b111d44be78f80109cb034026838c6"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\build.log",
+      "sha256": "963d018c128dbc4754d2daba925b621d64fddc63a126eb0054528a566693e7b5"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\preview-state.json",
+      "sha256": "b9433530d4c4e1d669afe4bda1bbe6e43def6432818a61185a8b3c9312920b01"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\exit\\preview-checks.json",
+      "sha256": "be52d91a41100a817d310040a2eab7141f9858470443d4ae5bd15941e3cd467c"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1424-training-correction-account-exit-d4ffb108.patch",
+    "sha256": "11014e362f6ce57dec850deda95a2a304bd64e35dba1a5d3dd8d44eb72b1de5e"
+  }
+}

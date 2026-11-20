@@ -5,9 +5,11 @@ import { ApiError } from "./api";
 export function ResourceState({
   error,
   reload,
+  errorTitle,
 }: {
   error?: Error;
   reload: () => void;
+  errorTitle?: string;
 }) {
   if (!error) return <PageState state="loading" />;
   if (error instanceof ApiError && error.status === 401)
@@ -21,7 +23,7 @@ export function ResourceState({
       title={
         error instanceof ApiError && [403, 404].includes(error.status)
           ? "当前无权访问或记录不存在，已清除页面资料。"
-          : error.message
+          : errorTitle ?? error.message
       }
       action={<Button onClick={reload}>重试</Button>}
     />

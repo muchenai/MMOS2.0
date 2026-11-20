@@ -1,0 +1,21 @@
+import { Alert, Descriptions, Typography } from 'antd';
+import type { Capabilities, Schema } from '../projects/api';
+import { hasBusinessAccess } from '../projects/permissions';
+
+const bankFields = [
+  ['bank_name', '银行名称'], ['account_number', '银行卡号'], ['branch_name', '开户行信息'], ['attachment', '银行卡附件'],
+] as const;
+const benefitFields = [
+  ['salary', '当前薪资'], ['subsidy', '能力补贴'], ['standby', '待岗补贴资格'], ['social_start', '社保购买开始日期'],
+  ['social_end', '社保停止日期'], ['social_unit', '社保单位'], ['housing', '是否购买公积金'], ['insurance', '雇主责任险'], ['star_cost', '晨星计划结算岗位成本'],
+] as const;
+
+export function PersonBenefitsPanel({ capabilities, data }: { capabilities: Capabilities; data?: Schema['PersonBenefits'] | null }) {
+  const canBank = hasBusinessAccess(capabilities, 'annotation.view_bank_accounts');
+  const canBenefits = hasBusinessAccess(capabilities, 'payroll.view_current_position_costs');
+  if (!canBank && !canBenefits) return <Alert type="warning" showIcon title="当前账号没有银行或薪资保障查看权限" />;
+  return <div className="person-benefits">
+    {canBank && <section className="person-benefits__section" aria-label="银行资料"><Typography.Title level={5}>银行资料</Typography.Title><Descriptions bordered column={{ xs: 1, sm: 2 }} items={bankFields.map(([key, label]) => ({ key, label, children: data?.bank?.[key] ?? '待接入' }))} /></section>}
+    {canBenefits && <section className="person-benefits__section" aria-label="薪资与保障"><Typography.Title level={5}>薪资与保障</Typography.Title><Descriptions bordered column={{ xs: 1, sm: 2 }} items={benefitFields.map(([key, label]) => ({ key, label, children: data?.benefits?.[key] ?? '待接入或待核对' }))} /></section>}
+  </div>;
+}

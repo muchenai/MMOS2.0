@@ -204,7 +204,7 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "project-member-delegation.v21"
+CONVERTER_COVERAGE_VERSION = "onboarding-company-account-and-project-member-grants.v24"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(code for code, *_ in REFINED_DEFINITIONS)
@@ -213,6 +213,44 @@ MANUAL_ONLY_OPERATIONS = (
     | frozenset(
         {
             "iam.view_system_status",
+            "hr.correct_onboarding_material_contacts",
+            "hr.correct_onboarding_material_education",
+            "hr.view_training_subsidy_amount",
+            "hr.provision_onboarding_accounts",
+            # These newer bank, personnel scheduling, recruitment, candidate sync,
+            # and outing operations have no legacy permission source.
+            "annotation.cancel_bank_imports",
+            "annotation.import_bank_statements",
+            "annotation.manage_bank_accounts",
+            "annotation.manage_bank_transfers",
+            "annotation.manage_banks",
+            "annotation.match_bank_statements",
+            "annotation.post_bank_statements",
+            "annotation.reconcile_bank_accounts",
+            "annotation.view_bank_accounts",
+            "annotation.view_bank_sources",
+            "annotation.change_personnel_schedule",
+            "annotation.confirm_personnel_schedule",
+            "annotation.extract_personnel_schedule",
+            "annotation.leave_personnel_schedule",
+            "annotation.read_personnel_schedule",
+            "annotation.recheck_personnel_schedule",
+            "annotation.release_personnel_schedule",
+            "annotation.request_personnel_schedule",
+            "annotation.return_personnel_schedule",
+            "hr.assign_recruitment_request",
+            "hr.correct_onboarding_training",
+            "hr.retry_recruitment_request",
+            "hr.review_recruitment_request",
+            "hr.submit_recruitment_request",
+            "hr.view_person_material_attachments",
+            "hr.view_person_sensitive_profile",
+            "hr.view_recruitment_requests",
+            "integration.retry_candidate_sync",
+            "integration.submit_outing_approval",
+            "integration.supplement_candidates",
+            "integration.sync_candidates",
+            "integration.view_candidate_sync",
             "annotation.confirm_bank_opening",
             "annotation.view_project_incentive_plans",
             "annotation.view_project_incentive_sensitive_attachments",

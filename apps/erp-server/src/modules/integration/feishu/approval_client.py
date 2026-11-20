@@ -11,8 +11,9 @@ from django.views.decorators.debug import sensitive_variables
 
 from .approval_controls import project_approval_controls
 from .approval_field_mapping import MAPPINGS
-from .apps import approval_app, approval_app_for_id
+from .apps import approval_app, approval_app_for_id, business_app
 from .oauth_client import TENANT_TOKEN_URL
+from .outing import OUTING_CODE, read_outing_form
 
 INSTANCE_URL = "https://open.feishu.cn/open-apis/approval/v4/instances/"
 
@@ -43,6 +44,7 @@ class ApprovalInstanceDetail:
 class ApprovalDisplayDetail:
     instance: ApprovalInstanceDetail = field(repr=False)
     serial_number: str | None
+    outing_fields: dict | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -95,8 +97,8 @@ class FeishuApprovalClient:
 
     @sensitive_variables()
     def fetch_display_metadata(self, instance_code, approval_code) -> ApprovalDisplayDetail:
-        detail, serial = self._fetch_instance(instance_code, approval_code, display=True)
-        return ApprovalDisplayDetail(detail, serial)
+        detail, serial, outing = self._fetch_instance(instance_code, approval_code, display=True)
+        return ApprovalDisplayDetail(detail, serial, outing)
 
     @sensitive_variables()
     def list_instances(
@@ -163,7 +165,8 @@ class FeishuApprovalClient:
     def _fetch_instance(self, instance_code, approval_code, *, display=False):
         instance_code, approval_code = _identifier(instance_code), _identifier(approval_code)
         mapping = next((m for m in MAPPINGS.values() if m.approval_code == approval_code), None)
-        if mapping is None or not self.app.app_id or not self.app.app_secret:
+        outing = display and approval_code == OUTING_CODE and self.app == business_app("hr")
+        if (mapping is None and not outing) or not self.app.app_id or not self.app.app_secret:
             raise ApprovalReadError("approval_read_not_configured")
         with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
             token = self._json(
@@ -223,7 +226,7 @@ class FeishuApprovalClient:
             raise ApprovalReadError()
         try:
             projection = mapping
-            if display:
+            if display and not outing:
                 # Only identifiers, dates and explicit target option values survive;
                 # resignation reason and narrative probation fields never leave the adapter.
                 keys = {
@@ -237,7 +240,8 @@ class FeishuApprovalClient:
                 projection = replace(
                     mapping, fields={k: v for k, v in mapping.fields.items() if k in keys}
                 )
-            safe = project_approval_controls(controls, projection)
+            safe = () if outing else project_approval_controls(controls, projection)
+            outing_fields = read_outing_form(controls) if outing else None
         except ValueError:
             raise ApprovalReadError() from None
         serial = data.get("serial_number") if display else None
@@ -264,4 +268,5 @@ class FeishuApprovalClient:
                 start_time,
             ),
             serial,
+            outing_fields,
         )

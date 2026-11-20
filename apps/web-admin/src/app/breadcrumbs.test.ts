@@ -65,9 +65,20 @@ it("preserves the requirement parent for direct section links", () => {
   ]);
 });
 
-it.each([['onboarding', '入职'], ['probation', '转正'], ['transfer', '调岗'], ['resignation', '离职']])('places the %s approval section below the approval workspace', (path, label) => {
-  expect(buildBreadcrumbs(`/hr-approvals/${path}`, 'MMOS', [{ key: '/hr-approvals', label: '人事审批', children: [{ key: `/hr-approvals/${path}`, label }] }])).toEqual([
+it.each([
+  ['probation', 'PROBATION_CONVERSION', '转正申请'],
+  ['transfer', 'POSITION_TRANSFER', '岗位变动申请'],
+  ['resignation', 'RESIGNATION', '离职申请'],
+])('places the historic %s link beneath the current approval directory', (path, category, label) => {
+  const navigation = [{ key: '/hr-approvals', label: '人事审批', children: [{ key: `/hr-approvals/types/${category}`, label }] }];
+  expect(buildBreadcrumbs(`/hr-approvals/${path}`, 'MMOS', navigation)).toEqual([
     { label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label },
+  ]);
+});
+
+it('labels the historic onboarding link as onboarding rather than an approval type', () => {
+  expect(buildBreadcrumbs('/hr-approvals/onboarding', 'MMOS', [{ key: '/hr-approvals', label: '人事审批' }])).toEqual([
+    { label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label: '入职办理' },
   ]);
 });
 
@@ -175,6 +186,22 @@ it.each(["/recruitment-requests/1", "/recruitment-requests/125/"])("labels autho
   expect(buildBreadcrumbs(path, "MMOS", [])).toEqual([
     { label: "MMOS", href: "/" }, { label: "页面不存在或无权访问" },
   ]);
+});
+
+it('links personnel change details to the personnel register', () => {
+  const navigation = [{ key: '/people', label: '人员主库' }];
+  expect(buildBreadcrumbs('/personnel-changes/9', 'MMOS', navigation)).toEqual([
+    { label: 'MMOS', href: '/' }, { label: '人员主库', href: '/people' }, { label: '人事异动详情' },
+  ]);
+});
+
+it('uses directory-provided approval names for canonical and legacy routes', () => {
+  const path = '/hr-approvals/types/POSITION_TRANSFER';
+  const navigation = [{ key: '/hr-approvals', label: '人事审批', children: [{ key: path, label: '岗位变动申请' }] }];
+  const expected = [{ label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label: '岗位变动申请' }];
+  expect(buildBreadcrumbs(path, 'MMOS', navigation)).toEqual(expected);
+  expect(buildBreadcrumbs('/hr-approvals/transfer', 'MMOS', navigation)).toEqual(expected);
+  expect(buildBreadcrumbs('/hr-approvals/types', 'MMOS', navigation).at(-1)?.label).toBe('页面不存在或无权访问');
 });
 
 it("shows the creation title without exposing an unauthorized requirement list", () => {

@@ -8,15 +8,15 @@ import { useMutation, useResource } from '../projects/useResource';
 type RecordLocation = Schema['OnboardingWorkLocationOut'];
 type Location = Schema['WorkLocationOut'];
 
-function OnboardingLocationRow({ row, locations, onSaved, onDenied }: {
-  row: RecordLocation; locations: Location[]; onSaved: () => void; onDenied: (error: Error) => void;
+function OnboardingLocationRow({ row, locations, onSaved, onDenied, navigate }: {
+  row: RecordLocation; locations: Location[]; onSaved: () => void; onDenied: (error: Error) => void; navigate: (path: string) => void;
 }) {
   const [selected, setSelected] = useState<number | undefined>(row.work_location_id ?? undefined);
   const mutation = useMutation(onDenied);
   const options = locations.filter(item => item.selectable || item.id === row.work_location_id)
     .map(item => ({ value: item.id, label: item.name, disabled: !item.selectable }));
   return <Space orientation="vertical">
-    <Typography.Text>入职记录 #{row.onboarding_id}</Typography.Text>
+    <Space wrap><Typography.Text>入职记录 #{row.onboarding_id}</Typography.Text><Button type="link" onClick={() => navigate(`/hr/onboarding/${row.onboarding_id}`)}>查看入职清单</Button></Space>
     <Space wrap>
       <Select aria-label={`入职记录 ${row.onboarding_id} 的工作地点`} placeholder="选择工作地点"
         style={{ minWidth: 220 }} options={options} value={selected} onChange={setSelected} disabled={mutation.pending || !!row.applied_at} />
@@ -43,7 +43,7 @@ function OnboardingLocationRow({ row, locations, onSaved, onDenied }: {
   </Space>;
 }
 
-export function OnboardingLocationPanel({ personId, onApplied }: { personId: number; onApplied: () => void }) {
+export function OnboardingLocationPanel({ personId, onApplied, navigate }: { personId: number; onApplied: () => void; navigate: (path: string) => void }) {
   const records = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(
     '/api/v1/hr/people/{person_id}/onboarding-work-locations', { params: { path: { person_id: personId } }, signal },
   )), [personId]), { refreshOnPermissionsChanged: true });
@@ -55,7 +55,7 @@ export function OnboardingLocationPanel({ personId, onApplied }: { personId: num
   if (!locations.data) return <ResourceState error={locations.error} reload={locations.reload} />;
   const options = locations.data.items;
   return <Space orientation="vertical" size="middle">
-    {records.data.map(row => <OnboardingLocationRow key={`${row.onboarding_id}:${row.version}`} row={row}
+    {records.data.map(row => <OnboardingLocationRow navigate={navigate} key={`${row.onboarding_id}:${row.version}`} row={row}
       locations={options} onSaved={() => { records.reload(); onApplied(); }} onDenied={records.deny} />)}
   </Space>;
 }

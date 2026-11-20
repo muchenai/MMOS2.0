@@ -1,0 +1,188 @@
+{
+  "title": "外出申请只读记录、核对及本地试提交",
+  "code": "hr-outing-local",
+  "notes": [
+    "依据 2026-11-18 外出定义目录及审批 batch-01。4185 人事管理 → 人事审批 → 外出申请。与同样使用 outGroup 的居家按定义编号区别。真实来源仅接受当前配置中的 HR 应用、允许租户及经 SDK 观察的实例，复用后台详情读取、版本和人员范围投影。审批字段只展示外出事由、时间、时长和图片数量，飞书状态取后台官方实例核验。查看、重试均校验操作与人员范围，外出事件不进入 HR 自动生效。",
+    "本地填写时由飞书登录与人事绑定选定本人；模板仅支持因公外出，按北京时间与半小时粒度核对。模拟接受回执复用同一提交编号，结果独立标注本地测试。可选图片已显示读取数量，试提交流程当前只收文字及时间。",
+    "本机 4185 已提供外出页面，8080 应用 integration.0045 并加入仅本地的标记测试记录 #2「【测试】外出申请本地验证 · 上午拜访客户（合成）」。服务核对列表、详情和 1.5 小时；重复请求保留原记录。匿名 API 401。正式 HR 读取未配置，无真实飞书单号、事件或审批通过证据。",
+    "隔离 PostgreSQL 99 项后端回归通过，覆盖普通人事、拒绝、范围外、定义边界、重复与迟到事件、读取失败和重试、当前身份与本地幂等。94 项前端测试、Django、Ruff/ESLint、类型及打包通过。迁移漂移无变化，隔离测试库名称的基础数据库未建提示单独留证。OpenAPI 与客户端已生成。",
+    "未做带登录态的浏览器实点或真实飞书联调。回退先保留或导出已保存投影与本地回执，停用本地开关，再核对是否可回退 integration.0045，最后逆向应用阶段补丁。"
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/outing.py",
+      "before_sha256": null,
+      "current_sha256": "3c97b372ac3fa90e5ffd99a9ce048748d0578b6652f2c4ff635cf6cff2fc479a"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/models/approval_display.py",
+      "before_sha256": "98c8b6deb4b7ad8457baeed6ca13d6b2c211c023183edfc115e5970332ecaea6",
+      "current_sha256": "d377982e4a1b6bb243b0e041edf3a567d898694b3fc00010fc5cab571b915e5b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/approval_client.py",
+      "before_sha256": "41614c17f7cf91521028fe61330fa6823cdd018f8d3ccf92ae5cabc8cfb8df22",
+      "current_sha256": "b50909d58545610e464e4b4f7f903ec7ed586ffe87162521c53f0d11c995b7ba"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/event_verifier.py",
+      "before_sha256": "229dc98120979e0d9c282c8abe5888f879e3fd49e89e8530d366ca16575d7017",
+      "current_sha256": "835d2103cc2836510a25112c29c994c5d851bb5af1f3a36dacd2d0d49cc8f993"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/approval_observation.py",
+      "before_sha256": "534ab2425b2f2c75a9ba9444b997efcf630e97c9322aff6c0066ef1b0bc137f1",
+      "current_sha256": "512795fe38ad6b3111ae1a216a0da4251e8fc20635b6f5e79360ebf250f41efe"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/approval_websocket.py",
+      "before_sha256": "3192d5a86b0cd982f227642c776df1674ecd947131c6846333d4289e716f905c",
+      "current_sha256": "82867f02f334dd3d79389c1cf4790c11ab0bc93e564afcff41b374a166ed5a5d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/approval_display_access.py",
+      "before_sha256": "85b2e1b44db39fe6de23e67eaa70fb9d179d939454f8464df6257c5b257f0e02",
+      "current_sha256": "8b2e00cb5ade9e44a6a222c298013a9af47e27081849a474c335dbfaab159401"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/approval_display_metadata.py",
+      "before_sha256": "3eb3b59bd08a44236f36dc37e9524a302503085d96c8831c75cf87c2aa2f3832",
+      "current_sha256": "6d59aa8b06992acd4fe1537287361a9d1005339ea2d92fe05899370a48a2c10e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/dto/outing_approval.py",
+      "before_sha256": null,
+      "current_sha256": "6fe272bf19533bf89507737c0b04b86bcb4db48e4ea840048eb701f74db9d586"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/outing_approval.py",
+      "before_sha256": null,
+      "current_sha256": "97798e5adaab61fc2c152973255ffc79796a725d2ed741c822cd11e2bfeff040"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/outing_approval_api.py",
+      "before_sha256": null,
+      "current_sha256": "dfb26f4f69e2589ff609f61e5c3a88d83fbd27b41853761c3744950e5bad5285"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/services.py",
+      "before_sha256": "935c22a89e5dafc812d6245763c5fd40e22fe01082daddc917c119ec551a158d",
+      "current_sha256": "bb83f3d74e0366871cdbde2a5ad08b43e5bfd4f41ffb61a41250aa5f7200b45e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/api.py",
+      "before_sha256": "81dc191cf6f6975dc584722e701374bca448d6aaa3dbb13cff8ec91b32bd341e",
+      "current_sha256": "052942cf7d0bb83366dd8c8a9bb7ec76026e9a73a2402700dc19cb8bb5f44ebe"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/hr_approval_definitions.py",
+      "before_sha256": "70c888514528864276c7b05dc45a3f2d7e6b15b27749353884b1d42fed237e82",
+      "current_sha256": "5fbe1fb08eb5c014ba2e4588ab1d9a3e9b99fe333af087858943b8778df580b1"
+    },
+    {
+      "path": "apps/erp-server/src/erp_server/settings/local.py",
+      "before_sha256": "8b3f87cc301c468fc9b83a1a993ae4113e5bd44d0b6e64c8189fa4b19512d034",
+      "current_sha256": "8b6410d560888727dec7497124cec8d56110702328497a4100edb3aa11e48259"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OutingApprovalPage.tsx",
+      "before_sha256": null,
+      "current_sha256": "995dcff5da3fe4ad5733811a9c392d034a7a74d25a75cbd0edfcc402ab3e6eee"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/ApprovalSectionPage.tsx",
+      "before_sha256": "d0a1aee31a1d0acf15ac09c5afaa2f1067b867c45500f31bdccfb3951108c750",
+      "current_sha256": "9c129d67599ad64cfe6ac7daa615c0d8e44890bbe88c682d9925beedd7bef39b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/migrations/0045_approvaldisplaymetadata_outing_fields.py",
+      "before_sha256": null,
+      "current_sha256": "11cf93b4021120c307792f60696271d16dca3573aaeec451f9ac1f1950968b11"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "before_sha256": "9b02516c8ba08cf157bdce4ec001742452ae6323e41a6e524303a396d0dcf71c",
+      "current_sha256": "4641850c9bbe61be2f2647386680ffe823e991e744b578683dde3639c442dc04"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "before_sha256": "53f4112959b14a1e833264cb01a3bdbb60e8687a5ab84ff0a9dd07a6454cf6c2",
+      "current_sha256": "da79956b03787d9009ac7d425a3e45d81782ebacfdbb6e2409d07b4bb33021a3"
+    },
+    {
+      "path": "apps/erp-server/tests/test_outing_approval.py",
+      "before_sha256": null,
+      "current_sha256": "a7f390f4ca8a9d836598bacd83c83ffcb891418e17c8481918ca322432cc413b"
+    },
+    {
+      "path": "apps/erp-server/tests/test_hr_approval_definitions.py",
+      "before_sha256": "580014d961abbaf0ca945ca60663a7c1541942d25f343cae85f21efe05363f69",
+      "current_sha256": "07ad1fda05aa0250c96ec1b027e116535dc9d5ede747022bda1bc353823da0c6"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/HrPages.test.tsx",
+      "before_sha256": "fc089d87d2b79ff3cf79d27e989ccd9d13eac37f9f70af8be3d17cb48c707eb4",
+      "current_sha256": "3b7fc1789b72a6ddf57293fd988a49aae492ffbc496a390e145c9d86f6c9f651"
+    },
+    {
+      "path": "apps/web-admin/src/app/App.test.tsx",
+      "before_sha256": "3ae5f9de547db8601fb1c6a5975f053c0fba17e4d9a0a5ba7c6e56864e21182a",
+      "current_sha256": "d71fa725779b6b5d3f4515e3416ce3d50c429c6070deaefb2ad27226effe07e1"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OutingApprovalPage.test.tsx",
+      "before_sha256": null,
+      "current_sha256": "d7038c413e5fe0095d6dc5b438f5192d2e2fc78752239b1200ff9a2045607889"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\pytest.log",
+      "sha256": "412886b01997517fb2e15bd1d439c28fc28ff9b0988fa061a5e44fbd3b2c8111"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\frontend.xml",
+      "sha256": "f805bdcc0193bdfcdeb0f24075ec8dc323d9912eb0820eda5214b1271e96abfd"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\frontend.log",
+      "sha256": "f7b937681d6965fe94322b33d35abb898139fbb0b7e92ffc043c6f2916f36964"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\django.log",
+      "sha256": "f87ceb15410bde28ff826ce26228e0576558258fa64d145847921a593a61ee63"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\migrations.log",
+      "sha256": "a64a63aa038b1b71ddd031bcca83b3bc5244093c90c514ccbc0755e2edf2f7d9"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\seed.log",
+      "sha256": "f56e8b2386e8d8596aa60dbb2981ee2dad31bfd353135fb6befcef1697053384"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\preview.log",
+      "sha256": "a23feb94b3227a7ee73d435f0edb1a35ca1fc2188e33d67b0f9e2bf57dd852a7"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\generate.log",
+      "sha256": "0ec0bd7bc162fe2b301b1b8ddb8fc3e89f8d65a6ac61d9ee670bfd2767cbb6db"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\static.log",
+      "sha256": "97a13b9859ff49bb0ad841002179960d393d39071df4570fd9999bc19345bf39"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\hr-outing\\build.log",
+      "sha256": "e067c1d483413c40a048d8bab7df57bb454393f6a191af266b0860d07559d6ac"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1542-hr-outing-local-d4ffb108.patch",
+    "sha256": "e7916f632e0a48d69a8b8946e6b2b890cfa0de7940e6ed1d65a7de95f91dc301"
+  }
+}

@@ -8,35 +8,122 @@ import type { Capabilities, Schema } from '../projects/api';
 import { buildNavigation } from '../../app/navigation';
 import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 import { ApprovalListPage } from './ApprovalListPage';
+import { OfferMaterialsPage } from './OfferMaterialsPage';
+import { PersonnelChangesPage } from './PersonnelChangesPage';
+import { approvalCategoryPath, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
 
 const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const approval: Schema['ApprovalDisplayEntry'] = { instance_code: 'instance-A', latest_event_id: 1, serial_number: null, approval_type: 'POSITION_TRANSFER', person_id: null, employee_no: null, person_name: null, feishu_status: 'PENDING', erp_status: 'OBSERVED', metadata_status: 'NOT_READ', metadata_error_code: '', occurred_at: null, received_at: '2026-10-13T00:00:00Z', effective_at: null, personnel_change_ids: [], read_only: true, can_retry_execution: false };
-const person: Schema['PersonDetail'] = { person_id: 7, name: '合成员工', employee_no: 'E007', status: 'ACTIVE', employment_status: 'EMPLOYED', probation_status: 'UNKNOWN', employment_type: '', job_level: '', hire_date: null, conversion_date: null, created_at: '2026-10-13T00:00:00Z', person_type: 'EMPLOYEE', organization_id: null, position_id: null, position_name: null, manager_id: null, current_company: null, current_department: null, current_position: null, assignment_version: 0, assignment_status: 'NO_CURRENT_ASSIGNMENT', assignment_issue: null };
+const person: Schema['PersonDetail'] = { person_id: 7, name: '合成员工', employee_no: 'E007', status: 'ACTIVE', employment_status: 'EMPLOYED', probation_status: 'UNKNOWN', employment_type: '', job_level: '', hire_date: null, conversion_date: null, created_at: '2026-10-13T00:00:00Z', person_type: 'EMPLOYEE', organization_id: null, position_id: null, position_name: null, current_company: null, current_department: null, current_position: null, manager_id: null, assignment_version: 0, assignment_status: 'NO_CURRENT_ASSIGNMENT', assignment_issue: null, dossier: null, benefits: null, projects: [] };
 const linkState: Schema['PersonLinkStateOut'] = { state: 'UNLINKED', verified_at: null, reason: '尚未关联', technical: null };
 const identity: Schema['PersonLinkPersonOut'] = { person, person_id: 7, name: person.name, employee_no: person.employee_no, company_id: null, links: { login: linkState, hr: linkState }, login_access: 'NOT_PROVISIONED', can_preview: false, can_confirm: false };
 const change: Schema['PersonnelChangeEntry'] = { id: 9, person_id: 7, employee_no: 'E007', person_name: '合成员工', change_type: 'ASSIGNMENT', status: 'APPLIED', source_instance_code: null, effective_at: null, applied_at: '2026-10-13T00:00:00Z', created_at: '2026-10-13T00:00:00Z', result_version: 1 };
 const summary: Schema['PersonnelChangeSummary'] = { company_id: null, company_name: null, department_id: null, department_name: null, position_id: null, position_name: null, manager_id: null, manager_name: null, employment_status: null, probation_status: null, conversion_date: null };
 const capabilities: Capabilities = { ...EMPTY_CAPABILITIES, operations: { 'hr.view_people': true, 'hr.view_assignment_history': true, 'integration.view_approval_events': true, 'integration.view_sync': true } };
 const navigate = vi.fn();
-function rememberedPage(path: string, account = 'a') {
-  return <AppProviders><PilotNavigationProvider key={account} path={path}><BusinessPages path={path} capabilities={capabilities} navigate={navigate} userId={1} /></PilotNavigationProvider></AppProviders>;
+const directoryItems: ApprovalDefinition[] = [
+  directoryItem('OUTING_REQUEST', '外出申请', 'PENDING'),
+  directoryItem('PERSONAL_INFO_CHANGE', '主库个人信息变更申请/提交', 'PAUSED'),
+  directoryItem('BUSINESS_TRIP', '出差申请', 'PENDING'),
+  directoryItem('SALARY_ADJUSTMENT', '薪资变动审批', 'PENDING'),
+  directoryItem('POSITION_TRANSFER', '岗位变动申请', 'SUPPORTED', 'POSITION_TRANSFER'),
+  directoryItem('PROBATION_CONVERSION', '转正申请', 'SUPPORTED', 'PROBATION_CONVERSION'),
+  directoryItem('REMOTE_WORK', '居家办公申请', 'PENDING'),
+  directoryItem('RESIGNATION', '离职申请', 'SUPPORTED', 'RESIGNATION'),
+];
+function directoryItem(
+  category: ApprovalDefinition['category'],
+  name: string,
+  status: ApprovalDefinition['records_status'],
+  queryType: ApprovalDefinition['records_query_type'] = null,
+): ApprovalDefinition {
+  return {
+    category, name, route: approvalCategoryPath(category),
+    definition_status: status === 'PAUSED' ? 'PENDING' : 'VERIFIED',
+    records_status: status, records_query_type: queryType, can_read_records: status === 'SUPPORTED',
+    can_create: false, can_handle: false, verified_at: status === 'PAUSED' ? null : '2026-11-18T11:45:51+08:00',
+    reason_code: status.toLowerCase(), reason_text: '目录配置提示',
+  };
 }
-function page(path: string, caps: Capabilities = capabilities) { return render(<AppProviders><BusinessPages path={path} capabilities={caps} navigate={navigate} userId={1} /></AppProviders>); }
-beforeEach(() => { vi.clearAllMocks(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/approvals') ? { items: [approval], count: 41, summary: { OBSERVED: 41 }, statistics: { pending: 40, approved: 1, waiting: 0, needs_attention: 0, observed: 41 } } : path.endsWith('/assignments') ? { items: [], count: 0 } : path.endsWith('/personnel-changes') ? { items: [change], count: 1 } : path.endsWith('/personnel-changes/{change_id}') ? { ...change, before: { ...summary, department_name: '原部门', work_location_name: '历史办公点' }, after: { ...summary, department_name: '新部门', work_location_name: '新办公点' }, result_available: true, unprocessed_reason: null } : path.includes('/approvals/') ? { ...approval, target: {}, timeline: [{ id: 1, event_version: 1, feishu_status: 'PENDING', erp_status: 'OBSERVED', transport: 'SDK', occurred_at: null, received_at: approval.received_at }], unprocessed_reason: 'observed_only' } : path.includes('/person-links/') ? identity : person))); });
+const directory: ApprovalDirectory = { data: { items: directoryItems }, reload: vi.fn() };
+function rememberedPage(path: string, account = 'a') {
+  return <AppProviders><PilotNavigationProvider key={account} path={path}><BusinessPages path={path} capabilities={capabilities} navigate={navigate} userId={1} approvalDirectory={directory} /></PilotNavigationProvider></AppProviders>;
+}
+function page(path: string, caps: Capabilities = capabilities, approvalDirectory = directory) { return render(<AppProviders><BusinessPages path={path} capabilities={caps} navigate={navigate} userId={1} approvalDirectory={approvalDirectory} /></AppProviders>); }
+beforeEach(() => { vi.clearAllMocks(); get.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/approvals') ? { items: [approval], count: 41, summary: { OBSERVED: 41 }, statistics: { pending: 40, approved: 1, waiting: 0, needs_attention: 0, observed: 41 } } : path.endsWith('/assignments') ? { items: [], count: 0 } : path.endsWith('/personnel-changes') ? { items: [change], count: 1 } : path.endsWith('/personnel-changes/{change_id}') ? { ...change, before: { ...summary, department_name: '原部门', work_location_name: '历史办公点' }, after: { ...summary, department_name: '新部门', work_location_name: '新办公点' }, result_available: true, unprocessed_reason: null } : path.includes('/approvals/') ? { ...approval, target: {}, timeline: [{ id: 1, event_version: 1, feishu_status: 'PENDING', erp_status: 'OBSERVED', transport: 'SDK', occurred_at: null, received_at: approval.received_at }], unprocessed_reason: 'observed_only' } : path.includes('/person-links/') ? identity : person))); });
+
+it('displays verified personnel file values and distinguishes empty and unconnected sources', async () => {
+  const dossier: Schema['PersonDossier'] = {
+    state: 'AVAILABLE', submitted_at: '2026-11-19T01:00:00Z',
+    attachment_fields: [],
+    values: { gender: '女', phone: '000-2001', address: null, emergency_name: '测试联系人',
+      emergency_relationship: '朋友', emergency_phone: '000-1002', education: '本科',
+      school: '核对后测试大学', major: null, graduation: null, english: null },
+  };
+  get.mockResolvedValue(ok({ ...person, dossier }));
+  const view = page('/people/7');
+  expect(await screen.findByText('000-2001')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));
+  expect(await screen.findByText('测试联系人')).toBeInTheDocument();
+  expect(screen.getByText('核对后测试大学')).toBeInTheDocument();
+  expect(screen.getAllByText('暂无资料').length).toBeGreaterThan(0);
+  view.unmount();
+  get.mockResolvedValue(ok({ ...person, dossier: { state: 'NOT_CONNECTED' } }));
+  page('/people/7');
+  fireEvent.click(await screen.findByRole('tab', { name: '人员档案' }));
+  expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
+  expect(screen.queryByText('测试联系人')).not.toBeInTheDocument();
+});
+
+it('keeps an old person detail DTO with missing optional arrays usable', async () => {
+  const legacy = {
+    ...person,
+    projects: undefined,
+    dossier: { state: 'AVAILABLE', submitted_at: null, values: { gender: '女', phone: null } },
+  } as unknown as Schema['PersonDetail'];
+  get.mockResolvedValue(ok(legacy));
+  page('/people/4');
+  expect(await screen.findByRole('heading', { name: '合成员工' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));
+  expect(screen.getByRole('tab', { name: '人员档案' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('shows already matched onboarding submissions on first open', async () => {
+  get.mockImplementation((_path, options) => Promise.resolve(ok({
+    count: options.params.query.status === 'all' ? 1 : 0,
+    items: options.params.query.status === 'all' ? [{
+      id: 13, source_key: 'OFFER-13', recruitment_number: 'REC-13',
+      submitted_at: '2026-11-17T06:00:00Z', match_status: 'MATCHED', match_issue: '',
+    }] : [],
+  })));
+  render(<AppProviders><OfferMaterialsPage canReview canIssue={false} /></AppProviders>);
+  expect(await screen.findByRole('cell', { name: 'REC-13' })).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: '已关联' })).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith('/api/v1/hr/onboarding-materials/submissions',
+    expect.objectContaining({ params: { query: expect.objectContaining({ status: 'all', offset: 0 }) } }));
+});
 
 it('provides scoped HR destinations and removes identity linking even when its old flag is true', () => {
   const items = buildNavigation({ capabilities: {
     ...capabilities, manage_person_links: true,
-    operations: { ...capabilities.operations, 'hr.view_onboarding_candidates': true, 'hr.view_onboarding_cases': true },
-  }, canReadAudit: false });
-  expect(items.find(item => item.key === 'hr-management')?.children?.map(item => item.key)).toEqual([
-    '/hr/candidates', '/hr/onboarding', '/hr/contracts',
-    '/people', '/hr-approvals', '/personnel-changes', '/directory-sync',
+    operations: {
+      ...capabilities.operations, 'hr.view_onboarding_candidates': true, 'hr.view_onboarding_cases': true,
+      'hr.review_onboarding_materials': true, 'annotation.view_project': true, 'annotation.view_external_people': true,
+      'hr.view_employmentcontract': true, 'hr.change_employmentcontract': true,
+    },
+  }, canReadAudit: false, approvalDefinitions: directoryItems });
+  const hrItems = items.find(item => item.key === 'hr-management')?.children;
+  expect(hrItems?.map(item => item.key)).toEqual([
+    '/hr/candidates', 'hr-personnel-changes', '/hr/contracts',
+    '/people', '/external-people', '/hr-approvals', '/directory-sync',
+  ]);
+  expect(hrItems?.find(item => item.key === 'hr-personnel-changes')?.children?.map(item => item.key)).toEqual([
+    '/hr/onboarding', '/hr/onboarding-materials', '/hr/renewals',
   ]);
   expect(items.find(item => item.key === 'hr-management')?.children?.find(item => item.key === '/hr-approvals')?.children?.map(item => [item.key, item.label])).toEqual([
-    ['/hr-approvals/onboarding', '入职'], ['/hr-approvals/probation', '转正'], ['/hr-approvals/transfer', '调岗'], ['/hr-approvals/resignation', '离职'],
+    ...directoryItems.map(item => [item.route, item.name]),
   ]);
 });
 it('shows separate statuses, unknown metadata, server-wide counts and keyboard row navigation', async () => {
@@ -82,9 +169,9 @@ it('loads person tabs on demand with person-specific queries', async () => {
   page('/people/7');
   await screen.findByRole('heading', { name: '合成员工' });
   expect(screen.getByText('E007')).toBeInTheDocument();
-  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '任职记录', '关联审批', '人事异动', '身份与登录']);
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '任职记录', '关联审批', '人事变动', '出勤记录', '身份与登录']);
   expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people/{person_id}')).toBe(true);
-  fireEvent.click(screen.getByRole('tab', { name: '人事异动' }));
+  fireEvent.click(screen.getByRole('tab', { name: '人事变动' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/hr/personnel-changes', expect.objectContaining({ params: { query: expect.objectContaining({ person_id: 7 }) } })));
   fireEvent.click(screen.getByRole('tab', { name: '关联审批' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ person_id: 7 }) } })));
@@ -94,9 +181,36 @@ it('loads person tabs on demand with person-specific queries', async () => {
 it('does not expose tabs or load sections for denied permissions', async () => {
   page('/people/7', { ...EMPTY_CAPABILITIES, operations: { 'hr.view_people': true } });
   await screen.findByRole('heading', { name: '合成员工' });
-  expect(screen.getAllByRole('tab')).toHaveLength(1);
-  expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people/{person_id}')).toBe(true);
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '出勤记录']);
+  fireEvent.click(screen.getByRole('tab', { name: '出勤记录' }));
+  fireEvent.click(screen.getByRole('tab', { name: '请假记录' }));
+  expect(screen.getByText('当前账号没有人事审批读取权限')).toBeInTheDocument();
+  expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people/{person_id}' || path === '/api/v1/hr/people/{person_id}/attendance')).toBe(true);
 });
+it('shows the attendance framework and loads only the selected person’s recruitment records', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path === '/api/v1/hr/onboarding-samples'
+    ? [{ id: 77, recruitment_number: 'RC-007', project: '授权项目', training_passed_date: '2026-11-12' }]
+    : person)));
+  page('/people/7', { ...capabilities, operations: { ...capabilities.operations, 'hr.view_onboarding_cases': true } });
+  fireEvent.click(await screen.findByRole('tab', { name: '出勤记录' }));
+  expect(screen.getByLabelText('统计月份')).toHaveAttribute('id', 'person-7-attendance-month');
+  expect(screen.getByText('未取得数据')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '异常记录' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '请假记录' }));
+  expect(screen.getByText('请假记录待接入')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '加班记录' }));
+  expect(screen.getByText('加班记录待接入')).toBeInTheDocument();
+  expect(screen.getByLabelText('统计月份')).toHaveAttribute('id', 'person-7-attendance-month');
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(get).toHaveBeenCalledWith('/api/v1/hr/people/{person_id}/attendance', expect.objectContaining({ params: { path: { person_id: 7 }, query: { month: expect.any(String) } } }));
+  fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
+  expect(await screen.findByText('RC-007')).toBeInTheDocument();
+  expect(get).toHaveBeenLastCalledWith('/api/v1/hr/onboarding-samples',
+    expect.objectContaining({ params: { query: { person_id: 7 } } }));
+  fireEvent.click(screen.getByRole('button', { name: '查看入职办理' }));
+  expect(navigate).toHaveBeenCalledWith('/hr/onboarding/77');
+});
+
 it('shows real before/after change evidence without inventing a source approval', async () => {
   page('/personnel-changes/9');
   expect(await screen.findByText('原部门')).toBeInTheDocument();
@@ -104,24 +218,45 @@ it('shows real before/after change evidence without inventing a source approval'
   expect(screen.getByText('新办公点')).toBeInTheDocument();
   expect(screen.getByText('新部门')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /来源审批/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '返回人员详情' }));
+  expect(navigate).toHaveBeenCalledWith('/people/7');
 });
-it.each(['/people/7', '/person-links', '/hr-approvals', '/hr-approvals/onboarding', '/hr-approvals/probation', '/hr-approvals/transfer', '/hr-approvals/resignation', '/personnel-changes'])('denies removed or granular-only route %s in legacy mode', async path => {
+
+it('opens a linked change from approval and can return to its source', async () => {
+  get.mockResolvedValueOnce(ok({ ...approval, target: {}, timeline: [], personnel_change_ids: [9] }));
+  const view = page('/hr-approvals/instance-A');
+  fireEvent.click(await screen.findByRole('button', { name: '异动 #9' }));
+  expect(navigate).toHaveBeenCalledWith('/personnel-changes/9');
+
+  get.mockResolvedValueOnce(ok({ ...change, before: summary, after: summary, source_instance_code: 'instance-A' }));
+  view.rerender(<AppProviders><BusinessPages path="/personnel-changes/9" capabilities={capabilities} navigate={navigate} userId={1} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '返回来源审批' }));
+  expect(navigate).toHaveBeenLastCalledWith('/hr-approvals/instance-A');
+});
+
+it('retires the standalone personnel changes list for authorized HR users', async () => {
+  page('/personnel-changes');
+  expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
+  expect(get).not.toHaveBeenCalled();
+});
+
+it.each(['/people/7', '/person-links', '/hr-approvals', '/hr-approvals/onboarding', '/hr-approvals/probation', '/hr-approvals/transfer', '/hr-approvals/resignation', '/hr-approvals/types/OUTING_REQUEST', '/personnel-changes/9'])('denies removed or granular-only route %s in legacy mode', async path => {
   page(path, { ...capabilities, permissions_mode: 'LEGACY', manage_people: true, manage_person_links: true });
   expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
 });
 
-it('keeps approval source links independently gated on the real change list', async () => {
+it('keeps approval source links independently gated in person history', async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ ...change, source_instance_code: 'instance/source' }] }));
-  const view = page('/personnel-changes');
+  const view = render(<AppProviders><PersonnelChangesPage personId={7} capabilities={capabilities} navigate={navigate} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '来源审批' }));
   expect(navigate).toHaveBeenCalledWith('/hr-approvals/instance%2Fsource');
   expect(navigate).toHaveBeenCalledTimes(1);
-  view.rerender(<AppProviders><BusinessPages path="/personnel-changes" capabilities={{ ...capabilities, operations: { 'hr.view_people': true, 'hr.view_assignment_history': true } }} navigate={navigate} userId={1} /></AppProviders>);
+  view.rerender(<AppProviders><PersonnelChangesPage personId={7} capabilities={{ ...capabilities, operations: { 'hr.view_people': true, 'hr.view_assignment_history': true } }} navigate={navigate} /></AppProviders>);
   expect(screen.queryByRole('button', { name: '来源审批' })).not.toBeInTheDocument();
 });
 it.each(['integration.view_approval_events', 'hr.view_assignment_history'])('requires the HR read intersection alongside %s', async operation => {
-  page(operation.startsWith('integration') ? '/hr-approvals' : '/personnel-changes', { ...EMPTY_CAPABILITIES, operations: { [operation]: true } });
+  page(operation.startsWith('integration') ? '/hr-approvals' : '/personnel-changes/9', { ...EMPTY_CAPABILITIES, operations: { [operation]: true } });
   expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
 });
@@ -136,21 +271,76 @@ it('sends server search, inclusive end date and page offset rather than filterin
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ offset: 20, q: 'E007' }) } })));
 });
 
-it.each(['/hr-approvals', '/hr-approvals/onboarding'])('shows the standalone empty onboarding page at %s without querying other approvals', async path => {
-  page(path);
-  expect(await screen.findByRole('heading', { name: '入职审批' })).toBeInTheDocument();
-  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-  expect(screen.getByText('暂无入职审批')).toBeInTheDocument();
+it('opens the approval directory without treating pending types as approval instances', async () => {
+  page('/hr-approvals');
+  await screen.findByRole('heading', { name: '人事审批' });
+  for (const item of directoryItems) expect(screen.getByRole('button', { name: item.name })).toBeInTheDocument();
+  expect(screen.getAllByText('审批记录待接入')).toHaveLength(4);
+  expect(screen.getAllByText('接入暂缓')).toHaveLength(1);
   expect(get).not.toHaveBeenCalled();
 });
 
+it('guides the old onboarding approval link only to a permitted onboarding checklist', async () => {
+  const view = page('/hr-approvals/onboarding');
+  expect(await screen.findByText('入职办理请使用入职清单')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '前往入职清单' })).not.toBeInTheDocument();
+  view.rerender(<AppProviders><BusinessPages path="/hr-approvals/onboarding" capabilities={{ ...capabilities,
+    operations: { ...capabilities.operations, 'hr.view_onboarding_cases': true },
+  }} navigate={navigate} userId={1} approvalDirectory={directory} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '前往入职清单' }));
+  expect(navigate).toHaveBeenCalledWith('/hr/onboarding');
+  expect(get).not.toHaveBeenCalled();
+});
+
+it.each(directoryItems.filter(item => !item.can_read_records && item.category !== 'OUTING_REQUEST'))('shows the declared state of $category without fetching a list', async item => {
+  page(item.route);
+  expect(await screen.findByRole('heading', { name: item.name })).toBeInTheDocument();
+  expect(screen.getByText(item.records_status === 'PAUSED' ? '接入暂缓' : '审批记录待接入')).toBeInTheDocument();
+  expect(get).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('shows directory errors with a retry and no legacy list', async () => {
+  const reload = vi.fn();
+  page('/hr-approvals', capabilities, { error: new Error('directory failed'), reload });
+  await screen.findByText('审批目录读取失败');
+  fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+  expect(reload).toHaveBeenCalledOnce();
+  expect(get).not.toHaveBeenCalled();
+});
+
+it('shows unavailable source configuration without querying approval records', async () => {
+  const item = directoryItem('POSITION_TRANSFER', '岗位变动申请', 'UNAVAILABLE');
+  page(item.route, capabilities, { ...directory, data: { items: [item] } });
+  await screen.findByText('当前环境配置不可用');
+  expect(screen.queryByText('暂无符合条件的审批记录')).not.toBeInTheDocument();
+  expect(get).not.toHaveBeenCalled();
+});
+
+it.each(['/hr-approvals/types', '/hr-approvals/%74ypes', '/hr-approvals/types/UNKNOWN'])('denies reserved or invalid route %s without an instance read', async path => {
+  page(path);
+  await screen.findByText('对象不存在或当前账号无权访问');
+  expect(get).not.toHaveBeenCalled();
+});
+
+it('distinguishes a failed records query from an authorized empty result', async () => {
+  get.mockResolvedValueOnce({ error: { detail: 'unavailable' }, response: new Response('', { status: 502 }) });
+  page(approvalCategoryPath('RESIGNATION'));
+  await screen.findByText('审批记录读取失败');
+  expect(screen.queryByText('暂无符合条件的审批记录')).not.toBeInTheDocument();
+  get.mockResolvedValueOnce(ok({ items: [], count: 0, summary: {}, statistics: { pending: 0, approved: 0, waiting: 0, needs_attention: 0, observed: 0 } }));
+  fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
+  await screen.findByText('暂无符合条件的审批记录');
+  expect(screen.getByLabelText('待审批数量')).toHaveTextContent('0');
+});
+
 it.each([
-  ['probation', '转正', 'PROBATION_CONVERSION'],
-  ['transfer', '调岗', 'POSITION_TRANSFER'],
-  ['resignation', '离职', 'RESIGNATION'],
+  ['probation', '转正申请', 'PROBATION_CONVERSION'],
+  ['transfer', '岗位变动申请', 'POSITION_TRANSFER'],
+  ['resignation', '离职申请', 'RESIGNATION'],
 ])('opens the %s section with its server-side type filter and counts', async (path, label, approvalType) => {
   page(`/hr-approvals/${path}`);
-  expect(await screen.findByRole('heading', { name: `${label}审批` })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: label })).toBeInTheDocument();
   expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   await screen.findByRole('cell', { name: '仅观察' });
   expect(get).toHaveBeenCalledExactlyOnceWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: approvalType, offset: 0, limit: 20 }) } }));
@@ -165,7 +355,7 @@ it('clears the previous category rows and filters while another standalone page 
   fireEvent.keyDown(screen.getByLabelText('搜索审批'), { key: 'Enter' });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ params: { query: expect.objectContaining({ q: 'E007' }) } })));
   get.mockImplementation(() => new Promise(() => {}));
-  view.rerender(<AppProviders><BusinessPages path="/hr-approvals/resignation" capabilities={capabilities} navigate={navigate} userId={1} /></AppProviders>);
+  view.rerender(<AppProviders><BusinessPages path={approvalCategoryPath("RESIGNATION")} capabilities={capabilities} navigate={navigate} userId={1} approvalDirectory={directory} /></AppProviders>);
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: 'RESIGNATION', q: '', offset: 0 }) } })));
   expect(screen.queryByRole('cell', { name: '仅观察' })).not.toBeInTheDocument();
 });
@@ -174,7 +364,7 @@ it('returns an approval detail to the category identified by its real type', asy
   page('/hr-approvals/instance-A');
   await screen.findByRole('heading', { name: '事件时间线' });
   fireEvent.click(screen.getByRole('button', { name: '返回审批列表' }));
-  expect(navigate).toHaveBeenCalledWith('/hr-approvals/transfer');
+  expect(navigate).toHaveBeenCalledWith(approvalCategoryPath('POSITION_TRANSFER'));
 });
 
 it('distinguishes future execution and cutoff states from receipt handling', async () => {

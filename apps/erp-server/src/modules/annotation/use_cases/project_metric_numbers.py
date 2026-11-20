@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from django.db.models import Q
 
 from ..models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJob
+from .metric_output_people import quantity_unit
 from .output_normalization import NUMBERS, RowError, text, work_date, work_type_text
 from .output_person_types import source_field_value
 from .output_queries import summarize_output_rows
@@ -60,6 +61,10 @@ def sum_metric(rows, field, *, empty_zero=False):
             "reason": "" if empty_zero else "NO_DATA",
             "partial": False,
         }
+    if field != "attendance_hours":
+        units = {quantity_unit(row) for row in rows}
+        if None in units or len(units) > 1:
+            return {"value": None, "reason": "MIXED_UNITS", "partial": False}
     values = [number(row, field) for row in rows]
     known = [value for value, reason in values if not reason]
     issues = [reason for _, reason in values if reason]

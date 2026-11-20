@@ -40,7 +40,7 @@ def _pairs(pairs):
 
 
 class BitableViewReader:
-    def __init__(self, source, *, app_profile, transport=None):
+    def __init__(self, source, *, app_profile, transport=None, table_only=False):
         self.app = business_app(app_profile)
         if not self.app.app_id or not self.app.app_secret or self.app.app_id != source.app_id:
             raise ContractClientError("contract_app_invalid")
@@ -49,7 +49,7 @@ class BitableViewReader:
             raise ContractClientError("contract_tenant_invalid")
         self.base = _identifier(source.base_id)
         self.table = _identifier(source.table_id)
-        self.view = _identifier(source.view_id)
+        self.view = None if table_only else _identifier(source.view_id)
         self.transport = transport
         self._token = None
 
@@ -121,11 +121,13 @@ class BitableViewReader:
             params = {"page_size": 100 if is_metadata else 500}
             if token:
                 params["page_token"] = token
-            if is_metadata:
+            if is_metadata and self.view:
                 params["view_id"] = self.view
             kwargs = {"params": params, "headers": {"Authorization": f"Bearer {self._token}"}}
             if not is_metadata:
-                kwargs["json"] = {"view_id": self.view, "field_names": names}
+                kwargs["json"] = {"field_names": names}
+                if self.view:
+                    kwargs["json"]["view_id"] = self.view
             data = self._request("GET" if is_metadata else "POST", url, **kwargs).get("data")
             if (
                 type(data) is not dict

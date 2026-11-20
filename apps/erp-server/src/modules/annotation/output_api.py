@@ -6,6 +6,7 @@ from ninja.errors import HttpError
 from erp_server.business import ERRORS
 
 from . import services
+from .metric_people import PersonScope
 from .output_schemas import (
     MetricDataIssuePage,
     OutputConfigurationInput,
@@ -53,6 +54,7 @@ def project_metric_data_issues(
     confirmation_status: str = "",
     offset: int = 0,
     limit: int = 20,
+    person_scope: PersonScope = "all",
 ):
     return services.project_metric_data_issues(
         request.auth,
@@ -61,6 +63,7 @@ def project_metric_data_issues(
         confirmation_status=confirmation_status,
         offset=offset,
         limit=limit,
+        person_scope=person_scope,
     )
 
 
@@ -144,6 +147,7 @@ def output_records(
     work_type: str = "",
     person_key: str = "",
     logical_source_id: str = "",
+    person_scope: PersonScope | None = None,
 ):
     return services.output_records(
         request.auth,
@@ -157,6 +161,7 @@ def output_records(
             work_type=work_type,
             person_key=person_key,
             logical_source_id=logical_source_id,
+            person_scope=person_scope,
         ),
     )
 
@@ -254,9 +259,19 @@ def preview_output_config(request, project_id: int, payload: OutputConfiguration
 
 
 @router.get("/projects/{project_id}/metrics", response={200: ProjectMetricsOut, **ERRORS})
-def project_metrics(request, project_id: int, month: str = "", confirmation_status: str = ""):
+def project_metrics(
+    request,
+    project_id: int,
+    month: str = "",
+    confirmation_status: str = "",
+    person_scope: PersonScope = "all",
+):
     return services.project_metrics(
-        request.auth, project_id, month=month, confirmation_status=confirmation_status
+        request.auth,
+        project_id,
+        month=month,
+        confirmation_status=confirmation_status,
+        person_scope=person_scope,
     )
 
 

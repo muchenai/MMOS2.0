@@ -13,6 +13,7 @@ from modules.audit.services import record_output_person_read
 from modules.iam.services import user_display_names
 
 from ..models import Project, ProjectOutputConfiguration, ProjectOutputFact, ProjectOutputSyncJob
+from .metric_output_people import filter_metric_people, metric_person, quantity_unit
 from .output_access import (
     BYPASS,
     dedicated_output_allowed,
@@ -44,6 +45,9 @@ def fact_result(row, capabilities, *, acceptance_scope=None):
         employee_no=row.employee_no,
         person_name=row.person_name,
         person_type=row.person_type,
+        person_category=metric_person(row).kind if row.record_kind == "DETAIL" else None,
+        person_category_reason=metric_person(row).reason if row.record_kind == "DETAIL" else "",
+        quantity_unit=quantity_unit(row) or "",
         can_view_person=allowed,
         person_view_reason=reason,
         work_date=row.work_date,
@@ -109,7 +113,7 @@ def output_person_records(actor, project_id, person_key, query, *, request=None)
     return result
 
 
-def records(rows, query, *, capabilities=None):
+def records(rows, query, *, capabilities=None, project=None):
     offset, limit = pagination(query)
     for key, lookup in (
         ("date_from", "work_date__gte"),
@@ -121,14 +125,32 @@ def records(rows, query, *, capabilities=None):
     ):
         if query.get(key):
             rows = rows.filter(**{lookup: query[key]})
-    selected = list(rows.order_by("-work_date", "-updated_at", "-pk")[offset : offset + limit])
+    rows = rows.order_by("-work_date", "-updated_at", "-pk")
+    if (scope := query.get("person_scope")) is not None:
+        from .project_metric_numbers import rejected_number_issues
+        from .project_metrics import exclude_rejected_facts
+
+        start, end = query.get("date_from"), query.get("date_to")
+        source = query.get("logical_source_id", "")
+        rejected = (
+            rejected_number_issues(
+                project, source, start, end, query.get("confirmation_status", "")
+            )
+            if project and start and end
+            else ()
+        )
+        matched = filter_metric_people(exclude_rejected_facts(rows, rejected), scope)
+        count, page = len(matched), matched[offset : offset + limit]
+    else:
+        count, page = rows.count(), list(rows[offset : offset + limit])
+    selected = apply_effective_quantities(page)
     from .output_effective_quantity import OutputAcceptanceScope
 
     acceptance_scope = OutputAcceptanceScope({row.project_id for row in selected})
     if capabilities is None:
         capabilities = person_access_for_rows(selected)
     return dict(
-        count=rows.count(),
+        count=count,
         items=[
             fact_result(row, capabilities, acceptance_scope=acceptance_scope) for row in selected
         ],
@@ -136,9 +158,15 @@ def records(rows, query, *, capabilities=None):
 
 
 def output_records(actor, project_id, query):
-    output_fact_project(actor, project_id)
+    project = output_fact_project(actor, project_id)
+    if query.get("person_scope") is not None:
+        from .access import project_for_actor
+
+        project_for_actor(actor, project_id)
     return records(
-        ProjectOutputFact.objects.filter(trial_output_filter(), project_id=project_id), query
+        ProjectOutputFact.objects.filter(trial_output_filter(), project_id=project_id),
+        query,
+        project=project,
     )
 
 

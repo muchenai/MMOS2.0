@@ -1,0 +1,111 @@
+{
+  "captured_at": "2026-11-17T17:15:38.4172138+08:00",
+  "purpose": "下一阶段设计静态核对；不代表完整代码审查或测试通过",
+  "code_root": "C:/MMOS-HR-PR",
+  "branch": "codex/hr-changes",
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "working_tree_has_changes": true,
+  "scoped_files": [
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\onboarding_policy.py",
+      "sha256": "a2539ae7b75ffd489a7d59fefd586aea26a2a387ff6db97789ca8475bf820822"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\models\\recruitment.py",
+      "sha256": "35a6f3ab44e445772c4d8b36394790b3c8571b777fba80570487429dcb777be9"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\candidate_training.py",
+      "sha256": "06da97ff878daf055faaca169bd619caaa3f8a262a17c2ac830bd29ab0e0bc3b"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\local_onboarding_account.py",
+      "sha256": "edaf86fbb0b6312424111158f42eef46228c7b815c53b22069005d5f600fdff7"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\onboarding_feishu_activation.py",
+      "sha256": "7a011da8f2ba7f2f73d4bf37c68d7cb2cdb6b17f9051663b6c39b04da6821743"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\onboarding_material_intake.py",
+      "sha256": "ae8618d2a9f204224d00072b27596a25142c1771e459a13f7d311c0017cdc703"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\onboarding_material_matching.py",
+      "sha256": "61b3045f3aea2f41503541535894c92130aa7153784c29770b8fd3bfbc56ad97"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\approval_validation.py",
+      "sha256": "3139f61b4a042edee59cc8c8f9f89e85db0168186d80198bc272ea5ff88a3481"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\approval_changes.py",
+      "sha256": "9a7ce618e6cc47455277d2c6f004981a44cb56be9cb1461916aa8200a365f0cb"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\direct_onboarding_contract.py",
+      "sha256": "1e9a8fd528fed57044f384f24542aec185839c90477a475c29981100d080c02e"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\integration\\use_cases\\onboarding_activation.py",
+      "sha256": "d1acf1bbeec97b86853b16f3cdf99d85bcbcfefe7ac8fb0509d5cd5d6c25ed6d"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\iam\\use_cases\\directory_account_provisioning.py",
+      "sha256": "5dec1dc8485197445dad6c3a7adc3dab011394798f89481a3a150aedaa92805b"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\payroll\\services.py",
+      "sha256": "66f7e44a2b6605eac47346b85037cdc502d36d556fc8018eec5ba5b6396e8245"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\AGENTS.md",
+      "sha256": "30568d9bf544c667a171bc0a66012b7ef56c8619df79ca1236078a8b502604f8"
+    }
+  ],
+  "requirement_documents": [
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.0 产品说明：定位、现状与规划.md",
+      "sha256": "337cfe483ebf2e3904d8ab3939d0159d5e23e55bb629eeac89abffd39ecbb509"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.10.0 人员合同与飞书出勤记录及人事调整开发交付文档.md",
+      "sha256": "da73df094c38e45490f3088e4101d3a6e1f89a227cfe7a3728781ad41a6efc66"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.11.0 人员续签管理开发交付文档.md",
+      "sha256": "902ca7b2684c1df1f416f2f61f7fb53a13bcbc76e8f88223424dd02669e366e3"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.8.0 人事基础管理相关模块开发交付文档.md",
+      "sha256": "754b83410c2a25f8c6f61a7e1d65d224bcf02ece5c42d1dbe005ba639903d733"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.8.1 人事基础管理开发变更说明.md",
+      "sha256": "0192ed3ab35ff1d89a8e6c87980d47a917382da2e3dd559612dc36eaf9819054"
+    }
+  ],
+  "rechecked_at": "2026-11-17T17:20:23.8822094+08:00",
+  "rechecked_changed_files": [
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\candidate_training.py",
+      "sha256": "cadf128adef743ccb725a4fa2c2f8dacb9c34e7f023c0dfc0eaeff5ef34e4131",
+      "scope": "定向读取培训、匹配、账号编号绑定及本地建档入口；未完成全文件审查或测试"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\local_onboarding_account.py",
+      "sha256": "4dbf48f51b498a3c22e5cac5b11f00fda83ef9f2bc8561e586c1c16d2cf408f9",
+      "scope": "定向读取培训、匹配、账号编号绑定及本地建档入口；未完成全文件审查或测试"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\onboarding_feishu_activation.py",
+      "sha256": "9b16882aedc343ac72761014762b2e950a7b397828ec93e658a76051880a6384",
+      "scope": "定向读取培训、匹配、账号编号绑定及本地建档入口；未完成全文件审查或测试"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\hr\\use_cases\\onboarding_material_matching.py",
+      "sha256": "86bcd07451d449d1f44db696a91a8be01be0475c9fecc026f6c83a60018111fd",
+      "scope": "定向读取培训、匹配、账号编号绑定及本地建档入口；未完成全文件审查或测试"
+    }
+  ]
+}

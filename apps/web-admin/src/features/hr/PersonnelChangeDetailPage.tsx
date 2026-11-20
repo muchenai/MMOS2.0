@@ -22,12 +22,18 @@ const fields: { key: keyof Schema['PersonnelChangeSummary']; label: string }[] =
 export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.change(id, signal), [id]), { refreshOnPermissionsChanged: true });
   const row = state.data;
+  const sourceApproval = row?.source_instance_code && canReadApprovals(capabilities)
+    ? approvalPath(row.source_instance_code)
+    : null;
+  const back = sourceApproval
+    ? { label: '返回来源审批', onClick: () => navigate(sourceApproval) }
+    : { label: row ? '返回人员详情' : '返回人员主库', onClick: () => navigate(row ? `/people/${row.person_id}` : '/people') };
   const display = (key: keyof Schema['PersonnelChangeSummary'], value: string | number | null) => value === null ? '历史未采集' : key === 'employment_status' ? enumLabel('employment', String(value)) : value;
   return (
     <div className="hr-detail-page">
       <ObjectDetailPage
         title="人事异动详情"
-        back={{ label: '返回异动列表', onClick: () => navigate('/personnel-changes') }}
+        back={back}
         status={row && <EnumTag domain="hrExecution" value={row.status} />}
       >
         {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
@@ -56,9 +62,6 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
               { key: 'created', label: '创建时间', children: formatDateTime(row.created_at) },
             ]}
           />
-          {row.source_instance_code && canReadApprovals(capabilities) && (
-            <Button type="link" onClick={() => navigate(approvalPath(row.source_instance_code!))}>来源审批</Button>
-          )}
           {!row.result_available && (
             <Alert type="info" showIcon title="尚无完整执行结果；未采集的历史信息不作推断。" />
           )}

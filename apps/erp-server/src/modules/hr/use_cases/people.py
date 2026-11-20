@@ -13,6 +13,7 @@ from modules.organization.services import lock_structure_mutation
 
 from ..models import EmploymentAssignment, Person
 from ..schemas import PersonInput, PersonUpdateInput
+from .candidate_numbers import claim_person_number, lock_number_counter, mce_sequence
 
 
 def require_people_admin(actor, operation="view_people", *, scopes=None):
@@ -104,6 +105,10 @@ def save_person(actor, data, *, person_id=None):
                 person.save(update_fields=[*data, "updated_at"])
             else:
                 person = Person.objects.create(**data, person_type="INTERNAL")
+            if "employee_no" in data:
+                claim_person_number(person.employee_no, person.pk)
+    except ValueError:
+        raise HttpError(409, "员工编号已占用，请核对编号登记") from None
     except IntegrityError:
         raise HttpError(409, "员工编号已存在") from None
     record_business_operation(
@@ -161,15 +166,19 @@ def import_directory_people(records):
         )
         try:
             with transaction.atomic():
+                counter = (
+                    lock_number_counter() if any(mce_sequence(number) for number in seen) else None
+                )
                 for employee_no, name, status in normalized:
                     person = existing.get(employee_no)
                     if person is None:
-                        Person.objects.create(
+                        person = Person.objects.create(
                             employee_no=employee_no,
                             name=name,
                             status=status,
                             person_type="INTERNAL",
                         )
+                        claim_person_number(employee_no, person.pk, counter=counter)
                         created += 1
                     elif person.name != name or person.status != status:
                         person.name = name

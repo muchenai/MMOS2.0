@@ -3,13 +3,24 @@
 .person-detail__number { color: var(--mmos-muted); font-variant-numeric: tabular-nums; }
 .person-detail__number > span:first-child { margin-right: 8px; }
 .person-detail__card { min-width: 0; padding: 24px; border: 1px solid var(--mmos-atmosphere-line); border-radius: 12px; background: rgba(255, 255, 255, .92); }
-.person-detail__assignment { padding-bottom: 4px; }
+.person-detail__assignment { padding-bottom: 0; margin-bottom: 10px; }
 .person-detail .ant-descriptions-item-content { overflow-wrap: anywhere; }
 .person-detail__issue { margin-bottom: 16px; }
 .person-detail .ant-tabs-content-holder { min-height: 260px; }
 .person-detail .ant-tabs-tabpane { padding-top: 8px; }
 .person-detail .person-identity > .ant-space { display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .person-detail .person-identity details { margin-top: 16px; color: var(--mmos-muted); overflow-wrap: anywhere; }
+.person-dossier__source { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: #f5f8fc; }
+.person-dossier__grid { display: grid; gap: 10px; }
+.person-dossier__section, .person-benefits__section { min-width: 0; padding: 10px 14px 2px; border: 1px solid var(--mmos-atmosphere-line); border-radius: 10px; background: rgba(255, 255, 255, .78); }
+.person-dossier__section .ant-descriptions-title, .person-benefits__section .ant-typography { margin: 0 0 12px; font-size: 16px; }
+.person-dossier__section .ant-descriptions-item-label, .person-benefits__section .ant-descriptions-item-label { width: 108px; min-width: 108px; padding-right: 14px; color: var(--mmos-muted); white-space: normal; word-break: keep-all; overflow-wrap: anywhere; vertical-align: top; }
+.person-dossier__section .ant-descriptions-item-content, .person-benefits__section .ant-descriptions-item-content { color: var(--mmos-text); }
+.person-dossier__section .ant-descriptions-item-content, .person-benefits__section .ant-descriptions-item-content { min-height: 22px; overflow-wrap: anywhere; }
+.person-benefits { display: grid; gap: 10px; }
+.person-benefits__section .ant-descriptions-view { border-radius: 8px; }
 @media (max-width: 640px) {
   .person-detail__card { padding: 16px; }
+  .person-dossier__section, .person-benefits__section { padding-inline: 10px; }
+  .person-dossier__section .ant-descriptions-item-label, .person-benefits__section .ant-descriptions-item-label { width: 96px; min-width: 96px; padding-right: 10px; }
 }

@@ -11,7 +11,13 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from ..feishu.apps import approval_app
-from ..feishu.event_verifier import VerificationError, parse_approval_notification
+from ..feishu.event_verifier import (
+    VerificationError,
+    approval_observation_codes,
+    parse_approval_notification,
+)
+from ..feishu.outing import OUTING_CODE
+from ..feishu.outing_pilot import pilot_profile
 from ..models import FeishuSyncConfig, IntegrationInboxEvent
 from .approval_inbox import PROVIDER, scoped_digest
 
@@ -73,6 +79,7 @@ def observe_approval_event(body: bytes):
         app_id=approval_app().app_id,
         allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
         now=time.time(),
+        approval_codes=approval_observation_codes(),
     )
     with transaction.atomic():
         # 在 SDK 三秒响应预算内快速失败；不能让数据库锁占满接收线程。
@@ -106,6 +113,18 @@ def observe_approval_event(body: bytes):
         )
         if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
             raise VerificationError("approval_observation_conflict")
-        if created and getattr(settings, "FEISHU_APPROVAL_EXECUTION_ENABLED", False):
+        profile = pilot_profile()
+        if created and (
+            event.approval_code == OUTING_CODE or profile and event.approval_code == profile.code
+        ):
+            from .outing_pilot import record_outing_test_event
+
+            transaction.on_commit(lambda: record_outing_test_event(row), robust=True)
+        if (
+            created
+            and event.approval_code != OUTING_CODE
+            and (profile is None or event.approval_code != profile.code)
+            and settings.FEISHU_APPROVAL_EXECUTION_ENABLED
+        ):
             transaction.on_commit(lambda: _dispatch_execution_observation(row.pk), robust=True)
         return row

@@ -31,6 +31,7 @@ def assignment_history(actor, person_id):
         "manager_name_snapshot",
         "work_location_id",
         "work_location_name_snapshot",
+        "source_change_id",
     ]
     return {
         "items": [

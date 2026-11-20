@@ -1,4 +1,17 @@
+.erp-main:has(.ps-workspace) {
+  height: 100dvh;
+  overflow: hidden;
+}
+.erp-main:has(.ps-workspace) .erp-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
 .ps-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   min-width: 0;
   container-type: inline-size;
   background: #f3f7fc;
@@ -6,46 +19,43 @@
   padding: clamp(12px, 2vw, 24px);
   color: #142b49;
 }
-.ps-workspace header h1 {
-  font-size: 28px;
-  line-height: 1.2;
-  margin: 6px 0 9px;
-  color: #102844;
+.ps-workspace[hidden] {
+  display: none;
 }
-.ps-context,
-.ps-workspace header p,
+.ps-workspace > .ant-tabs,
+.ps-workspace > .ant-alert {
+  flex: none;
+}
+.ps-outcomes .ant-alert-description {
+  max-height: min(25dvh, 240px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ps-columns,
+.ps-panel {
+  flex: 1;
+  min-height: 0;
+}
+.ps-columns {
+  grid-template-rows: minmax(0, 1fr);
+}
+.ps-panel,
+.ps-list-card {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .ps-note,
 .ps-batch,
 .ps-workspace small {
   color: #576d89;
   font-size: 13px;
 }
-.ps-workspace header p {
-  margin: 0 0 18px;
-}
-.ps-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 16px 0 9px;
-}
-.ps-stats .ant-card,
 .ps-list-card,
 .ps-projects {
   border: 1px solid #dfe9f6;
   border-radius: 14px;
   background: white;
-}
-.ps-stats span {
-  color: #566d8b;
-  font-size: 13px;
-}
-.ps-stats strong {
-  display: block;
-  font-size: 27px;
-  line-height: 1.4;
-  margin-top: 8px;
-  font-variant-numeric: tabular-nums;
 }
 .ps-workspace .ant-tabs-nav {
   margin-bottom: 12px;
@@ -60,8 +70,14 @@
 }
 .ps-projects {
   padding: 12px;
-  align-self: start;
+  align-self: stretch;
+  align-content: start;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   display: grid;
+  /* Keep long project lists scrollable without shrinking each button's text. */
+  grid-auto-rows: max-content;
   gap: 4px;
 }
 .ps-project-heading h3 {
@@ -196,9 +212,6 @@
   color: #415c7c;
 }
 @container (max-width:760px) {
-  .ps-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .ps-columns {
     grid-template-columns: minmax(112px, 24%) minmax(0, 1fr);
   }
@@ -212,6 +225,11 @@
     display: flex;
     flex-wrap: wrap;
     width: 100%;
+    max-height: min(30%, 160px);
+    flex: none;
+  }
+  .ps-list-card {
+    flex: 1;
   }
   .ps-project-heading {
     width: 100%;

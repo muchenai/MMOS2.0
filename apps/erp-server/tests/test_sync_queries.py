@@ -35,17 +35,16 @@ def sync_roster(settings):
     from django.contrib.contenttypes.models import ContentType
 
     from modules.iam.permission_catalog import BUSINESS_CATALOG
+    from modules.integration.models import ApprovalExecutionPolicy, FeishuOutingTestRequest
 
     content_type = ContentType.objects.get_for_model(IntegrationSyncBatch)
     for code, definition in BUSINESS_CATALOG.items():
         if code.startswith("integration."):
-            from modules.integration.models import ApprovalExecutionPolicy
-
-            permission_type = (
-                ContentType.objects.get_for_model(ApprovalExecutionPolicy)
-                if code == "integration.configure_hr_approvals"
-                else content_type
-            )
+            model = {
+                "integration.configure_hr_approvals": ApprovalExecutionPolicy,
+                "integration.submit_outing_approval": FeishuOutingTestRequest,
+            }.get(code)
+            permission_type = ContentType.objects.get_for_model(model) if model else content_type
             Permission.objects.get_or_create(
                 content_type=permission_type,
                 codename=code.split(".", 1)[1],

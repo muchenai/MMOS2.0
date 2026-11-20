@@ -160,7 +160,10 @@ export const sourceStatus: Record<string, string> = {
 
 export type OutputFact = Schema["OutputFactOut"];
 export type OutputJob = Schema["OutputJobOut"];
+export type MetricPersonScope = "all" | "internal" | "external";
+
 export type FactQuery = {
+  person_scope?: MetricPersonScope;
   offset: number;
   limit: number;
   date_from?: string;

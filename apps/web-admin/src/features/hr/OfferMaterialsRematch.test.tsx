@@ -1,0 +1,111 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { AppProviders } from "../../app/AppProviders";
+import { ApiError, type Schema } from "../projects/api";
+import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { OfferMaterialsPage } from "./OfferMaterialsPage";
+import { hrApi } from "./api";
+
+const load = vi.spyOn(hrApi, "materialSubmissions");
+const retry = vi.spyOn(hrApi, "retryMaterialMatchResult");
+const row = (id: number, missing = false): Schema["MaterialReviewRow"] => ({
+  id, source_key: "测试资料-" + id, recruitment_number: missing ? "" : "R-" + id,
+  submitted_at: "2026-11-19T01:00:00Z", match_status: missing ? "REVIEW" : "PENDING",
+  match_issue: missing ? "missing_number" : "", has_registered_binding: false,
+});
+const result = (id: number, reason: string, changed = false): Schema["MaterialMatchResult"] => ({
+  intake_id: id, reason, changed, match_status: reason === "matched" ? "MATCHED" :
+    reason === "missing_number" ? "REVIEW" : "PENDING", match_issue: reason === "missing_number" ? reason : "",
+});
+const rows = [row(2), row(3, true)];
+function open() { return render(<AppProviders><OfferMaterialsPage canReview canIssue={false} /></AppProviders>); }
+function button(id: number) {
+  return within(screen.getByText("测试资料-" + id).closest("tr")!).getByRole("button", { name: /重新核对关联/ });
+}
+function deferred() {
+  let resolve!: (value: Schema["MaterialMatchResult"]) => void;
+  const promise = new Promise<Schema["MaterialMatchResult"]>(yes => { resolve = yes; });
+  return { promise, resolve };
+}
+beforeEach(() => {
+  load.mockReset().mockResolvedValue({ count: 2, items: rows });
+  retry.mockReset();
+});
+it.each([
+  [2, "awaiting_candidate", "暂未找到同招聘编号的候选人"],
+  [2, "awaiting_onboarding", "入职清单尚未生成"],
+  [3, "missing_number", "请联系招聘核对并补齐来源编号"],
+] as const)("shows the reason for submission %s (%s) in place", async (id, reason, expected) => {
+  retry.mockResolvedValue(result(id, reason));
+  open(); await screen.findByText("测试资料-2");
+  fireEvent.click(button(id));
+  const feedback = await screen.findByRole("status");
+  await waitFor(() => expect(feedback).toHaveTextContent(expected));
+  expect(feedback).toHaveTextContent("关联结果无变化");
+  expect(feedback.closest("tr")?.previousElementSibling).toHaveTextContent("测试资料-" + id);
+  expect(load).toHaveBeenCalledTimes(1);
+});
+it("deduplicates clicks and a later row keeps its own reply", async () => {
+  const slow = deferred();
+  retry.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(result(3, "missing_number"));
+  open(); await screen.findByText("测试资料-2");
+  const second = button(2);
+  fireEvent.click(second); fireEvent.click(second);
+  expect(screen.getByRole("button", { name: /核对中/ })).toBeInTheDocument();
+  expect(retry).toHaveBeenCalledTimes(1);
+  fireEvent.click(button(3));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("来源缺少招聘编号"));
+  await act(async () => slow.resolve(result(2, "awaiting_candidate")));
+  expect(screen.getByRole("status")).toHaveTextContent("资料 #3");
+});
+it("keeps the receipt visible after the record leaves a searched, paged pending view", async () => {
+  let matched = false;
+  load.mockImplementation(async (status, search, offset) => ({
+    count: matched ? 25 : 26, items: offset === 25 && status === "PENDING" && search === "R" ?
+      (matched ? [] : [row(2)]) : [row(1)],
+  }));
+  retry.mockImplementation(async () => { matched = true; return result(2, "matched", true); });
+  open(); await screen.findByText("测试资料-1");
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "关联状态" }));
+  fireEvent.click((await screen.findAllByText("待关联")).find(el => el.classList.contains("ant-select-item-option-content"))!);
+  const search = screen.getByPlaceholderText("招聘编号或 Offer 来源");
+  fireEvent.change(search, { target: { value: "R" } });
+  fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
+  fireEvent.click(await screen.findByTitle("2"));
+  await screen.findByText("测试资料-2"); fireEvent.click(button(2));
+  await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
+  expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新。资料已按招聘编号关联到入职清单");
+  expect(load).toHaveBeenLastCalledWith("PENDING", "R", 25, expect.any(AbortSignal));
+});
+it("keeps the confirmed row result if refreshing its list is temporarily unavailable", async () => {
+  load.mockResolvedValueOnce({ count: 2, items: rows }).mockRejectedValueOnce(new Error("列表暂不可用"));
+  retry.mockResolvedValue(result(2, "matched", true));
+  open(); await screen.findByText("测试资料-2"); fireEvent.click(button(2));
+  await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
+  expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新");
+});
+it.each([403, 404])("forgets previous feedback after list access is denied (%i)", async status => {
+  load.mockResolvedValueOnce({ count: 2, items: rows })
+    .mockRejectedValueOnce(new ApiError(status, "资料不可访问"))
+    .mockRejectedValueOnce(new Error("列表暂不可用"));
+  retry.mockResolvedValue(result(2, "matched", true));
+  open(); await screen.findByText("测试资料-2"); fireEvent.click(button(2));
+  await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
+  await screen.findByText("列表暂不可用");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(retry).toHaveBeenCalledTimes(1);
+});
+it("lets a failed request be retried and clears in-flight results on a permission change", async () => {
+  const slow = deferred();
+  retry.mockRejectedValueOnce(new Error("network")).mockReturnValueOnce(slow.promise);
+  open(); await screen.findByText("测试资料-2"); fireEvent.click(button(2));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("未能确认结果"));
+  fireEvent.click(button(2));
+  load.mockRejectedValueOnce(new ApiError(403, "权限已变更"));
+  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  await act(async () => { slow.resolve(result(2, "awaiting_candidate")); });
+  await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
+  expect(screen.queryByText(/未能确认结果|暂未找到同招聘编号/)).not.toBeInTheDocument();
+});

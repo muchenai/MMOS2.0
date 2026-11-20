@@ -14,11 +14,15 @@ BUSINESS_ACTIONS = {
     "hr.change_candidate": "hr.assess_onboarding_candidates",
     "hr.manage_candidate_training_scope": "hr.manage_onboarding_candidate_scope",
     "hr.correct_candidate_training": "hr.correct_onboarding_training",
+    "hr.view_training_subsidy_amount": "hr.view_training_subsidy_amount",
     "hr.view_pendingonboarding": "hr.view_onboarding_cases",
     "hr.add_pendingonboarding": "hr.manage_onboarding_cases",
     "hr.change_pendingonboarding": "hr.manage_onboarding_cases",
 }
-LEGACY_HR_FALLBACK = frozenset(BUSINESS_ACTIONS) - {"hr.correct_candidate_training"}
+LEGACY_HR_FALLBACK = frozenset(BUSINESS_ACTIONS) - {
+    "hr.correct_candidate_training",
+    "hr.view_training_subsidy_amount",
+}
 
 
 def permits_onboarding_action(actor, permission):
@@ -33,19 +37,39 @@ def permits_onboarding_action(actor, permission):
     )
 
 
+def onboarding_enabled():
+    return settings.HR_ONBOARDING_ENABLED or getattr(
+        settings, "CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED", False
+    )
+
+
+def onboarding_simulation_enabled():
+    return settings.HR_ONBOARDING_SIMULATION_ENABLED and getattr(
+        settings, "CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED", False
+    )
+
+
+def require_onboarding_simulation():
+    if not onboarding_simulation_enabled():
+        raise HttpError(404, "模拟办理尚未启用")
+
+
 def authorize_onboarding_action(actor, permission):
-    if not getattr(settings, "CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED", False):
+    if not onboarding_enabled():
         raise HttpError(404, "候选人和入职办理尚未启用")
     if not permits_onboarding_action(actor, permission):
         raise PermissionDenied
 
 
 def onboarding_page_capabilities(actor):
-    enabled = getattr(settings, "CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED", False)
+    enabled = onboarding_enabled()
     capabilities = {
         BUSINESS_ACTIONS[code]: enabled and permits_onboarding_action(actor, code)
         for code in ("hr.view_candidate", "hr.add_candidate", "hr.view_pendingonboarding")
     }
+    capabilities["hr.view_formal_candidate_register"] = (
+        settings.HR_ONBOARDING_ENABLED and permits_onboarding_action(actor, "hr.view_candidate")
+    )
     capabilities["hr.view_employmentcontract"] = permits_historical_contract_read(actor)
     capabilities["hr.issue_onboarding_material_links"] = permits_offer_material_issuance(actor)
     capabilities["hr.review_onboarding_materials"] = permits_material_review(actor)
@@ -56,7 +80,7 @@ def _can_access_materials(actor):
     return (
         (
             getattr(settings, "ONBOARDING_MATERIALS_ENABLED", False)
-            or getattr(settings, "CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED", False)
+            or onboarding_simulation_enabled()
         )
         and actor.is_active
         and not iam.interactive_login_forbidden(actor.pk)
@@ -92,7 +116,7 @@ def permits_contract_action(actor, permission):
 
 def permits_historical_contract_read(actor):
     return (
-        getattr(settings, "CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED", False)
+        onboarding_enabled()
         and permits_contract_action(actor, "hr.view_employmentcontract")
         and (
             iam.business_permission_scope(actor, "hr.view_people") != "none"

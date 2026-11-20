@@ -10,7 +10,7 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
 import { canReadChanges } from './permissions';
-import { approvalSectionForType } from './approvalSections';
+import { approvalCategoryPath, HR_APPROVAL_ROOT } from './approvalSections';
 
 function RetryExecution({ instanceCode, reload, deny }: { instanceCode: string; reload: () => void; deny: (error: Error) => void }) {
   const mutation = useMutation(deny);
@@ -35,10 +35,11 @@ function ExecutionDifference({ row }: { row: Schema['ApprovalDisplayDetail'] }) 
 export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { instanceCode: string; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true });
   const row = state.data;
-  return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title="人事审批详情" back={{ label: '返回审批列表', onClick: () => navigate(row ? approvalSectionForType(row.approval_type)?.path ?? '/hr-approvals' : '/hr-approvals') }}
+  return <div className="hr-detail-page" style={{ overflowWrap: 'anywhere' }}><ObjectDetailPage title="人事审批详情" back={{ label: '返回审批列表', onClick: () => navigate(row ? approvalCategoryPath(row.approval_type) : HR_APPROVAL_ROOT) }}
     actions={row?.can_retry_execution && canOperate(capabilities, 'integration.configure_hr_approvals') ? <RetryExecution key={row.instance_code} instanceCode={row.instance_code} reload={state.reload} deny={state.deny} /> : undefined}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">仅观察，未变更人事资料。</p>}
+      {row.instance_code.startsWith('LOCAL-TEST-') && <Alert type="info" showIcon title="本地测试数据" description="该记录仅用于本地只读验收，不代表真实飞书审批。" />}
       {row.erp_status === 'PROCESSED' && <p className="ant-typography-secondary">事件已处理；是否生效请查看人事异动结果。</p>}
       {row.metadata_status !== 'READ' && <Alert type={row.metadata_status === 'FAILED' ? 'warning' : 'info'} showIcon title={row.metadata_status === 'FAILED' ? '审批展示资料读取失败' : '审批展示资料待读取'} description={row.metadata_error_code || '审批编号、人员和生效信息尚未完整读取。'} />}
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[

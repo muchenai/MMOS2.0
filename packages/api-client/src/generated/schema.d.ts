@@ -6487,6 +6487,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidate Page */
+        get: operations["candidatePage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/candidates/{candidate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidate Detail */
+        get: operations["candidateDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/historical-contracts": {
         parameters: {
             query?: never;
@@ -6618,6 +6652,75 @@ export interface paths {
         get: operations["modules_hr_api_historical_person_check"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-cases/{onboarding_id}/company-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Onboarding Company Account */
+        post: operations["requestOnboardingCompanyAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-cases/{onboarding_id}/preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Onboarding Preparation */
+        get: operations["onboardingPreparation"];
+        /** Save Onboarding Preparation */
+        put: operations["saveOnboardingPreparation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-cases/{onboarding_id}/preparation/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Onboarding Preparation Options */
+        get: operations["onboardingPreparationOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-cases/{onboarding_id}/registration/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Formal Onboarding Registration */
+        post: operations["retryFormalOnboardingRegistration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6811,6 +6914,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-materials/{intake_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Material Contact History */
+        get: operations["listOnboardingMaterialContactCorrections"];
+        put?: never;
+        /** Material Contact Correction */
+        post: operations["correctOnboardingMaterialContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-materials/{intake_id}/education-corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Material Education History */
+        get: operations["listOnboardingMaterialEducationCorrections"];
+        put?: never;
+        /** Material Education Correction */
+        post: operations["correctOnboardingMaterialEducation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-materials/{intake_id}/retry-match": {
         parameters: {
             query?: never;
@@ -6822,6 +6961,23 @@ export interface paths {
         put?: never;
         /** Retry Material Match */
         post: operations["retryOnboardingMaterialMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-materials/{intake_id}/retry-match-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Material Match Result */
+        post: operations["retryOnboardingMaterialMatchResult"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7047,6 +7203,23 @@ export interface paths {
         put?: never;
         /** Preview Assignment */
         post: operations["modules_hr_api_preview_assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/{person_id}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Attendance */
+        get: operations["modules_hr_api_person_attendance"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7735,6 +7908,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/candidate-sync-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidate Sync Jobs */
+        get: operations["candidateSyncJobs"];
+        put?: never;
+        /** Request Candidate Sync */
+        post: operations["requestCandidateSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/candidate-sync-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidate Sync Job */
+        get: operations["candidateSyncJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/candidate-sync-jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Candidate Sync */
+        post: operations["retryCandidateSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/cli-files": {
         parameters: {
             query?: never;
@@ -8119,7 +8344,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Feishu Approval Event */
+        /**
+         * Feishu Approval Event
+         * @description Receive Feishu's signed approval callback without applying HR changes inline.
+         */
         post: operations["modules_integration_api_feishu_approval_event"];
         delete?: never;
         options?: never;
@@ -8455,6 +8683,212 @@ export interface paths {
         put?: never;
         /** Preflight Directory Import */
         post: operations["modules_integration_api_preflight_directory_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/hr-approval-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hr Approval Definitions */
+        get: operations["hrApprovalDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Outing Approvals */
+        get: operations["outingApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/local-submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Local Outing Approval */
+        post: operations["submitLocalOutingApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Outing Approval */
+        post: operations["previewOutingApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Official Outing Requests */
+        get: operations["officialOutingRequests"];
+        put?: never;
+        /** Submit Official Outing */
+        post: operations["submitOfficialOuting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/requests/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Official Outing */
+        post: operations["previewOfficialOuting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/requests/{request_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Official Outing */
+        post: operations["refreshOfficialOuting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/test-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Outing Test Requests */
+        get: operations["outingTestRequests"];
+        put?: never;
+        /** Start Outing Test */
+        post: operations["startOutingTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/test-requests/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Outing Test */
+        post: operations["previewOutingTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/test-requests/{request_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Outing Test */
+        post: operations["refreshOutingTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Outing Approval Detail */
+        get: operations["outingApprovalDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/{record_id}/retry-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Outing Approval Read */
+        post: operations["retryOutingApprovalRead"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11246,6 +11680,10 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Person Category */
+            person_category?: string | null;
+            /** Person Category Reason */
+            person_category_reason?: string | null;
             /** Person Key */
             person_key: string;
             /** Role */
@@ -14369,12 +14807,14 @@ export interface components {
             /** Status */
             status: string;
         };
-        /** CallbackUnavailable */
-        CallbackUnavailable: {
+        /** CallbackResponse */
+        CallbackResponse: {
+            /** Challenge */
+            challenge?: string | null;
             /** Code */
-            code: string;
+            code?: string | null;
             /** Message */
-            message: string;
+            message?: string | null;
         };
         /** Cancelled */
         Cancelled: {
@@ -14421,6 +14861,391 @@ export interface components {
             source_record_id: string;
             /** Source Row */
             source_row: number;
+        };
+        /** CandidateDetail */
+        CandidateDetail: {
+            /** Arrival Date */
+            arrival_date?: string | null;
+            /** Can Assign Scope */
+            can_assign_scope?: boolean | null;
+            /**
+             * Can Correct
+             * @default false
+             */
+            can_correct: boolean;
+            /** Can Create Onboarding */
+            can_create_onboarding: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Issue Material Link */
+            can_issue_material_link: boolean;
+            /** Can Retry Training Link */
+            can_retry_training_link: boolean;
+            /** Can Verify Number */
+            can_verify_number?: boolean | null;
+            /** Day One Outcome */
+            day_one_outcome: ("passed" | "eliminated") | null;
+            /** Day One Passed */
+            day_one_passed: boolean;
+            /** Day Two Outcome */
+            day_two_outcome: ("passed" | "eliminated" | "reserve") | null;
+            /** Department */
+            department?: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** First Day Status */
+            first_day_status?: string | null;
+            /** Formal */
+            formal: boolean;
+            /** Has Onboarding */
+            has_onboarding: boolean;
+            /** Id */
+            id: number;
+            /** Last Assessed At */
+            last_assessed_at?: string | null;
+            /** Last Source Read At */
+            last_source_read_at: string | null;
+            /** Mapping Version */
+            mapping_version: number | null;
+            /** Material Intake Id */
+            material_intake_id?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Number Verified */
+            number_verified: boolean;
+            /** Number Verified At */
+            number_verified_at: string | null;
+            /** Onboarding Id */
+            onboarding_id: number | null;
+            /** Onboarding Link Issue */
+            onboarding_link_issue?: ("number_missing" | "number_unverified" | "number_duplicate" | "onboarding_conflict") | null;
+            /** Project */
+            project?: string | null;
+            /** Recruiter */
+            recruiter: string | null;
+            /** Recruitment Number */
+            recruitment_number: string | null;
+            /** Reserve Requirement */
+            reserve_requirement: string | null;
+            /** Role */
+            role?: string | null;
+            /** Source */
+            source: {
+                [key: string]: string | null;
+            } | null;
+            /** Source Issues */
+            source_issues: string[];
+            /** Source Record Id */
+            source_record_id: string;
+            /** Subsidy Amount */
+            subsidy_amount: number | null;
+            /** Subsidy Days */
+            subsidy_days: string | null;
+            /** Training Department Id */
+            training_department_id?: number | null;
+            /** Training Passed Date */
+            training_passed_date?: string | null;
+            /** Training Project Id */
+            training_project_id?: number | null;
+            training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
+            /** Training Scope Version */
+            training_scope_version: string | null;
+            training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
+            /** Work Location */
+            work_location: string | null;
+        };
+        /** CandidateJobDetail */
+        CandidateJobDetail: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Completed At */
+            completed_at: string | null;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "regular" | "refresh" | "supplement";
+            /** Mapping Version */
+            mapping_version: number;
+            /** Page Count */
+            page_count: number;
+            /** Read Complete */
+            read_complete: boolean;
+            /** Results */
+            results: components["schemas"]["CandidateJobItem"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING" | "RUNNING" | "PARTIAL" | "FAILED" | "SUCCEEDED";
+            /** Total */
+            total: number;
+        };
+        /** CandidateJobInput */
+        CandidateJobInput: {
+            /** Arrival From */
+            arrival_from?: string | null;
+            /** Arrival Through */
+            arrival_through?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "regular" | "refresh" | "supplement";
+            /** Name */
+            name?: string | null;
+            /** Request Key */
+            request_key: string;
+        };
+        /** CandidateJobItem */
+        CandidateJobItem: {
+            /** Issue */
+            issue: string;
+            /** Outcome */
+            outcome: string;
+            /** Record Id */
+            record_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING" | "APPLIED" | "COMPLETE" | "FAILED";
+        };
+        /** CandidateJobPage */
+        CandidateJobPage: {
+            /** Items */
+            items: components["schemas"]["CandidateJobSummary"][];
+            /** Last Complete Read At */
+            last_complete_read_at: string | null;
+            /** Sync Enabled */
+            sync_enabled: boolean;
+            /** Total */
+            total: number;
+        };
+        /** CandidateJobReceipt */
+        CandidateJobReceipt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING" | "RUNNING" | "PARTIAL" | "FAILED" | "SUCCEEDED";
+        };
+        /** CandidateJobRequestKey */
+        CandidateJobRequestKey: {
+            /** Request Key */
+            request_key: string;
+        };
+        /** CandidateJobSummary */
+        CandidateJobSummary: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "regular" | "refresh" | "supplement";
+            /** Mapping Version */
+            mapping_version: number;
+            /** Page Count */
+            page_count: number;
+            /** Read Complete */
+            read_complete: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING" | "RUNNING" | "PARTIAL" | "FAILED" | "SUCCEEDED";
+        };
+        /** CandidateJobsQuery */
+        CandidateJobsQuery: {
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 20
+             */
+            page_size: number;
+        };
+        /** CandidatePage */
+        CandidatePage: {
+            /** Items */
+            items: components["schemas"]["CandidateRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** CandidatePageQuery */
+        CandidatePageQuery: {
+            /** First Day */
+            first_day?: ("pending" | "training" | "passed" | "eliminated") | null;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 20
+             */
+            page_size: number;
+            /**
+             * Project
+             * @default
+             */
+            project: string;
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /**
+             * Recruiter
+             * @default
+             */
+            recruiter: string;
+            /** Result */
+            result?: ("pending" | "passed" | "eliminated" | "reserve") | null;
+            /**
+             * Role
+             * @default
+             */
+            role: string;
+            /**
+             * Work Location
+             * @default
+             */
+            work_location: string;
+        };
+        /** CandidateRow */
+        CandidateRow: {
+            /** Arrival Date */
+            arrival_date?: string | null;
+            /** Can Assign Scope */
+            can_assign_scope?: boolean | null;
+            /**
+             * Can Correct
+             * @default false
+             */
+            can_correct: boolean;
+            /** Can Create Onboarding */
+            can_create_onboarding: boolean;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Issue Material Link */
+            can_issue_material_link: boolean;
+            /** Can Retry Training Link */
+            can_retry_training_link: boolean;
+            /** Can Verify Number */
+            can_verify_number?: boolean | null;
+            /** Day One Outcome */
+            day_one_outcome: ("passed" | "eliminated") | null;
+            /** Day One Passed */
+            day_one_passed: boolean;
+            /** Day Two Outcome */
+            day_two_outcome: ("passed" | "eliminated" | "reserve") | null;
+            /** Department */
+            department?: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** First Day Status */
+            first_day_status?: string | null;
+            /** Formal */
+            formal: boolean;
+            /** Has Onboarding */
+            has_onboarding: boolean;
+            /** Id */
+            id: number;
+            /** Last Assessed At */
+            last_assessed_at?: string | null;
+            /** Last Source Read At */
+            last_source_read_at: string | null;
+            /** Material Intake Id */
+            material_intake_id?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Number Verified */
+            number_verified: boolean;
+            /** Onboarding Id */
+            onboarding_id: number | null;
+            /** Onboarding Link Issue */
+            onboarding_link_issue?: ("number_missing" | "number_unverified" | "number_duplicate" | "onboarding_conflict") | null;
+            /** Project */
+            project?: string | null;
+            /** Recruiter */
+            recruiter: string | null;
+            /** Recruitment Number */
+            recruitment_number: string | null;
+            /** Reserve Requirement */
+            reserve_requirement: string | null;
+            /** Role */
+            role?: string | null;
+            /** Source Issues */
+            source_issues: string[];
+            /** Source Record Id */
+            source_record_id: string;
+            /** Subsidy Amount */
+            subsidy_amount: number | null;
+            /** Subsidy Days */
+            subsidy_days: string | null;
+            /** Training Department Id */
+            training_department_id?: number | null;
+            /** Training Passed Date */
+            training_passed_date?: string | null;
+            /** Training Project Id */
+            training_project_id?: number | null;
+            training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
+            training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
+            /** Work Location */
+            work_location: string | null;
         };
         /** CandidateSampleConfirmationInput */
         CandidateSampleConfirmationInput: {
@@ -15511,6 +16336,18 @@ export interface components {
             /** Instance Id */
             instance_id: string;
         };
+        /** CompanyAccountRequestOut */
+        CompanyAccountRequestOut: {
+            /** Reason */
+            reason?: string | null;
+            /** Reference */
+            reference: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "checking" | "review" | "unknown" | "bound";
+        };
         /** CompanyAssignmentHistoryEntry */
         CompanyAssignmentHistoryEntry: {
             /** Assignment Id */
@@ -15547,6 +16384,8 @@ export interface components {
             position_id: number | null;
             /** Position Name Snapshot */
             position_name_snapshot: string | null;
+            /** Source Change Id */
+            source_change_id?: number | null;
             /** Status */
             status: string;
             /** Work Location Id */
@@ -15697,6 +16536,87 @@ export interface components {
             approved: boolean;
             /** Scopes */
             scopes: string[];
+        };
+        /** ContactCorrectionAccess */
+        ContactCorrectionAccess: {
+            /** Blocked Reason */
+            blocked_reason: string;
+            /** Fields */
+            fields: components["schemas"]["ContactCorrectionField"][];
+            /** Has History */
+            has_history?: boolean | null;
+            /** Version */
+            version: number;
+        };
+        /** ContactCorrectionChange */
+        ContactCorrectionChange: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string | null;
+            /** Label */
+            label: string;
+        };
+        /** ContactCorrectionField */
+        ContactCorrectionField: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "phone" | "address" | "emergency_name" | "emergency_relationship" | "emergency_phone";
+            /** Label */
+            label: string;
+            /** Max Length */
+            max_length: number;
+            /** Value */
+            value: string | null;
+        };
+        /** ContactCorrectionHistory */
+        ContactCorrectionHistory: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ContactCorrectionHistoryItem"][];
+        };
+        /** ContactCorrectionHistoryItem */
+        ContactCorrectionHistoryItem: {
+            /** Actor Id */
+            actor_id: number;
+            /** Actor Name */
+            actor_name: string;
+            /** Changes */
+            changes: components["schemas"]["ContactCorrectionChange"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** ContactCorrectionInput */
+        ContactCorrectionInput: {
+            /** Changes */
+            changes: {
+                [key: string]: string;
+            };
+            /** Expected Version */
+            expected_version: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
+        /** ContactCorrectionReceipt */
+        ContactCorrectionReceipt: {
+            material_check: components["schemas"]["OnboardingMaterialCheck"];
+            /** Version */
+            version: number;
         };
         /** ContractArchivedAttachment */
         ContractArchivedAttachment: {
@@ -17449,6 +18369,51 @@ export interface components {
             /** Idempotency Key */
             idempotency_key: string;
         };
+        /** EducationCorrectionAccess */
+        EducationCorrectionAccess: {
+            /** Blocked Reason */
+            blocked_reason: string;
+            /** Fields */
+            fields: components["schemas"]["EducationCorrectionField"][];
+            /** Has History */
+            has_history: boolean;
+            /** Version */
+            version: number;
+        };
+        /** EducationCorrectionField */
+        EducationCorrectionField: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "education" | "school" | "major" | "graduation" | "english";
+            /** Label */
+            label: string;
+            /** Max Length */
+            max_length: number | null;
+            /** Needs Review */
+            needs_review: boolean;
+            /** Options */
+            options: string[];
+            /** Value */
+            value: string | null;
+        };
+        /** EducationCorrectionInput */
+        EducationCorrectionInput: {
+            /** Changes */
+            changes: {
+                [key: string]: string;
+            };
+            /** Expected Version */
+            expected_version: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
         /** Error */
         Error: {
             /** Detail */
@@ -18313,6 +19278,40 @@ export interface components {
             /** Target Receipt Id */
             target_receipt_id: number | null;
         };
+        /** FormalRegistrationInfo */
+        FormalRegistrationInfo: {
+            /** Can Retry */
+            can_retry: boolean;
+            /** Person Id */
+            person_id?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "registered" | "waiting" | "ready" | "failed";
+            /** Version */
+            version: string;
+        };
+        /** FormalRegistrationResult */
+        FormalRegistrationResult: {
+            /** Blockers */
+            blockers: string[];
+            /** Person Id */
+            person_id?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "registered" | "waiting" | "failed";
+        };
+        /** FormalRegistrationRetry */
+        FormalRegistrationRetry: {
+            /**
+             * Expected Version
+             * Format: date-time
+             */
+            expected_version: string;
+        };
         /** GrantInfo */
         GrantInfo: {
             /** Device Name */
@@ -18384,6 +19383,55 @@ export interface components {
             id: number;
             /** Label */
             label: string;
+        };
+        /** HRApprovalDefinition */
+        HRApprovalDefinition: {
+            /**
+             * Can Create
+             * @default false
+             * @constant
+             */
+            can_create: false;
+            /**
+             * Can Handle
+             * @default false
+             * @constant
+             */
+            can_handle: false;
+            /** Can Read Records */
+            can_read_records: boolean;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "OUTING_REQUEST" | "PERSONAL_INFO_CHANGE" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "POSITION_TRANSFER" | "PROBATION_CONVERSION" | "REMOTE_WORK" | "RESIGNATION";
+            /**
+             * Definition Status
+             * @enum {string}
+             */
+            definition_status: "VERIFIED" | "PENDING";
+            /** Name */
+            name: string;
+            /** Reason Code */
+            reason_code: string;
+            /** Reason Text */
+            reason_text: string;
+            /** Records Query Type */
+            records_query_type: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER") | null;
+            /**
+             * Records Status
+             * @enum {string}
+             */
+            records_status: "SUPPORTED" | "PENDING" | "PAUSED" | "UNAVAILABLE";
+            /** Route */
+            route: string;
+            /** Verified At */
+            verified_at: string | null;
+        };
+        /** HRApprovalDefinitions */
+        HRApprovalDefinitions: {
+            /** Items */
+            items: components["schemas"]["HRApprovalDefinition"][];
         };
         /** HealthSchema */
         HealthSchema: {
@@ -18541,6 +19589,8 @@ export interface components {
             starts_on?: string | null;
             /** Term Type */
             term_type?: ("fixed" | "open_ended") | null;
+            /** Termination Effective On */
+            termination_effective_on?: string | null;
         };
         /** HistoricalFieldChange */
         HistoricalFieldChange: {
@@ -19381,10 +20431,18 @@ export interface components {
             activated_at?: string | null;
             /** Activation Check */
             activation_check?: ("continue" | "review" | "abandoned") | null;
+            /** Activation State */
+            activation_state?: ("waiting" | "activated" | "review") | null;
             /** Activation Verified At */
             activation_verified_at?: string | null;
             /** Created At */
             created_at?: string | null;
+            /** Evidence Source */
+            evidence_source?: ("existing_binding" | "directory_match" | "original_request" | "create_receipt") | null;
+            /** Last Confirmed Activation At */
+            last_confirmed_activation_at?: string | null;
+            /** Last Confirmed Activation State */
+            last_confirmed_activation_state?: ("waiting" | "activated") | null;
             /**
              * Status
              * @enum {string}
@@ -19490,8 +20548,18 @@ export interface components {
         /** LocalOnboardingRow */
         LocalOnboardingRow: {
             account: components["schemas"]["LocalOnboardingAccount"];
+            account_request?: components["schemas"]["CompanyAccountRequestOut"] | null;
             /** Can Confirm Signature */
             can_confirm_signature?: boolean | null;
+            /**
+             * Can Manage
+             * @default false
+             */
+            can_manage: boolean;
+            /** Can Prepare */
+            can_prepare?: boolean | null;
+            /** Can Request Account */
+            can_request_account?: boolean | null;
             /** Can Request Exit */
             can_request_exit?: boolean | null;
             /** Can Simulate */
@@ -19507,10 +20575,14 @@ export interface components {
             /** Employee No */
             employee_no: string | null;
             exit?: components["schemas"]["LocalOnboardingExit"] | null;
+            formal_registration?: components["schemas"]["FormalRegistrationInfo"] | null;
             /** Hiring Confirmed */
             hiring_confirmed: boolean;
+            /** Hiring Intent */
+            hiring_intent?: ("PENDING" | "CONFIRMED" | "DECLINED") | null;
             /** Id */
             id: number;
+            material_check?: components["schemas"]["OnboardingMaterialCheck"] | null;
             /** Material Intake Id */
             material_intake_id?: number | null;
             /** Material Submitted */
@@ -19527,6 +20599,9 @@ export interface components {
             registration_blockers: string[];
             /** Registration Completed */
             registration_completed: boolean;
+            /** Signing Table Lookup Missing */
+            signing_table_lookup_missing?: boolean | null;
+            training_account_exit?: components["schemas"]["TrainingAccountExitView"] | null;
             /**
              * Training Account Followup Required
              * @default false
@@ -19534,6 +20609,7 @@ export interface components {
             training_account_followup_required: boolean;
             /** Training Passed Date */
             training_passed_date: string | null;
+            training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
             /** Training Terminated At */
             training_terminated_at?: string | null;
         };
@@ -19558,7 +20634,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "verify" | "day_one" | "day_two" | "day_one_eliminated" | "day_two_eliminated" | "day_two_reserve";
+            action: "verify" | "retry_link" | "retry_subsidy" | "day_one" | "day_two" | "day_one_eliminated" | "day_two_eliminated" | "day_two_reserve";
             /** Correction Reason */
             correction_reason?: string | null;
             /** Recruitment Number */
@@ -19630,6 +20706,7 @@ export interface components {
             /** Training Project Id */
             training_project_id?: number | null;
             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
+            training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
         };
         /** LocalTrainingSchedule */
         LocalTrainingSchedule: {
@@ -19642,6 +20719,8 @@ export interface components {
         };
         /** LocalTrainingScopeInput */
         LocalTrainingScopeInput: {
+            /** Expected Version */
+            expected_version?: string | null;
             /**
              * Kind
              * @enum {string}
@@ -19715,6 +20794,22 @@ export interface components {
             /** Path */
             path: string;
         };
+        /** MaterialMatchResult */
+        MaterialMatchResult: {
+            /** Changed */
+            changed: boolean;
+            /** Intake Id */
+            intake_id: number;
+            /** Match Issue */
+            match_issue: string;
+            /**
+             * Match Status
+             * @enum {string}
+             */
+            match_status: "PENDING" | "REVIEW" | "MATCHED";
+            /** Reason */
+            reason: string;
+        };
         /** MaterialOfferSource */
         MaterialOfferSource: {
             /** Id */
@@ -19747,6 +20842,7 @@ export interface components {
              * @enum {string}
              */
             match_status: "PENDING" | "REVIEW" | "MATCHED";
+            material_check?: components["schemas"]["OnboardingMaterialCheck"] | null;
             /** Recruitment Number */
             recruitment_number: string;
             /** Source Key */
@@ -19937,6 +21033,145 @@ export interface components {
         NotificationUnreadCount: {
             /** Unread Count */
             unread_count: number;
+        };
+        /** OfficialOutingDraft */
+        OfficialOutingDraft: {
+            /** Approver Numbers */
+            approver_numbers?: {
+                [key: string]: string;
+            };
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Outing Type
+             * @constant
+             */
+            outing_type: "BUSINESS_OUTING";
+            /** Reason */
+            reason: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * Unit
+             * @constant
+             */
+            unit: "HOUR";
+        };
+        /** OfficialOutingPreview */
+        OfficialOutingPreview: {
+            /** Applicant */
+            applicant: string;
+            /** Duration Hours */
+            duration_hours: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Image Count */
+            image_count: number;
+            /** Nodes */
+            nodes: components["schemas"]["OutingApprovalNode"][];
+            /** Preview Token */
+            preview_token: string | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+        };
+        /** OfficialOutingSubmit */
+        OfficialOutingSubmit: {
+            /** Approver Numbers */
+            approver_numbers?: {
+                [key: string]: string;
+            };
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Outing Type
+             * @constant
+             */
+            outing_type: "BUSINESS_OUTING";
+            /** Preview Token */
+            preview_token: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * Unit
+             * @constant
+             */
+            unit: "HOUR";
+        };
+        /** OnboardingMaterialCheck */
+        OnboardingMaterialCheck: {
+            /** Missing Fields */
+            missing_fields?: string[] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "UNLINKED" | "REVIEW" | "SUBMITTED" | "INCOMPLETE" | "COMPLETE";
+        };
+        /** OnboardingPreparation */
+        OnboardingPreparation: {
+            department: components["schemas"]["LocalRegistrationOption"] | null;
+            /** Fields To Review */
+            fields_to_review: string[];
+            /**
+             * Hiring Intent
+             * @enum {string}
+             */
+            hiring_intent: "PENDING" | "CONFIRMED" | "DECLINED";
+            manager: components["schemas"]["LocalRegistrationOption"] | null;
+            position: components["schemas"]["LocalRegistrationOption"] | null;
+            /** Version */
+            version: string;
+            work_location: components["schemas"]["LocalRegistrationOption"] | null;
+        };
+        /** OnboardingPreparationInput */
+        OnboardingPreparationInput: {
+            /** Department Id */
+            department_id?: number | null;
+            /**
+             * Expected Version
+             * Format: date-time
+             */
+            expected_version: string;
+            /**
+             * Hiring Intent
+             * @enum {string}
+             */
+            hiring_intent: "PENDING" | "CONFIRMED" | "DECLINED";
+            /** Manager Id */
+            manager_id?: number | null;
+            /** Position Id */
+            position_id?: number | null;
+            /** Reason */
+            reason: string;
+            /** Work Location Id */
+            work_location_id?: number | null;
         };
         /** OnboardingWorkLocationApplyInput */
         OnboardingWorkLocationApplyInput: {
@@ -21201,6 +22436,272 @@ export interface components {
              */
             status?: "ACTIVE" | "INACTIVE";
         };
+        /** OutingApprovalNode */
+        OutingApprovalNode: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Selected Name */
+            selected_name: string | null;
+        };
+        /** OutingDetail */
+        OutingDetail: {
+            /** Applicant */
+            applicant: string | null;
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            /** Duration Hours */
+            duration_hours: string | null;
+            /** End At */
+            end_at: string | null;
+            /** Feishu Status */
+            feishu_status: string | null;
+            form: components["schemas"]["OutingForm"] | null;
+            /** Id */
+            id: number;
+            /** Serial Number */
+            serial_number: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "FEISHU" | "LOCAL_TEST";
+            /** Start At */
+            start_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** OutingDraft */
+        OutingDraft: {
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Outing Type
+             * @constant
+             */
+            outing_type: "BUSINESS_OUTING";
+            /** Reason */
+            reason: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * Unit
+             * @constant
+             */
+            unit: "HOUR";
+        };
+        /** OutingForm */
+        OutingForm: {
+            /** Duration Hours */
+            duration_hours: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Image Count */
+            image_count: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+        };
+        /** OutingPage */
+        OutingPage: {
+            /** Count */
+            count: number;
+            /** Feishu Configured */
+            feishu_configured: boolean;
+            /**
+             * Feishu Pending Reads
+             * @default false
+             */
+            feishu_pending_reads: boolean;
+            /**
+             * Feishu Readiness
+             * @enum {string}
+             */
+            feishu_readiness: "READY" | "PROFILE_NOT_HR" | "APP_NOT_CONFIGURED" | "TENANT_NOT_CONFIGURED" | "SYNC_CONFIG_NOT_READY";
+            /** Items */
+            items: components["schemas"]["OutingRecord"][];
+            /**
+             * Local Status
+             * @enum {string}
+             */
+            local_status: "READY" | "DISABLED" | "IDENTITY_REQUIRED" | "NOT_CONFIGURED";
+            /** Observation Enabled */
+            observation_enabled: boolean;
+            /** Official Submission Enabled */
+            official_submission_enabled: boolean;
+        };
+        /** OutingPreview */
+        OutingPreview: {
+            /** Applicant */
+            applicant: string;
+            /** Duration Hours */
+            duration_hours: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /** Image Count */
+            image_count: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+        };
+        /** OutingQuery */
+        OutingQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** OutingReceipt */
+        OutingReceipt: {
+            /** Id */
+            id: number;
+            /** Retryable */
+            retryable: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "LOCAL_RECORDED" | "LOCAL_FAILED";
+        };
+        /** OutingRecord */
+        OutingRecord: {
+            /** Applicant */
+            applicant: string | null;
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            /** Duration Hours */
+            duration_hours: string | null;
+            /** End At */
+            end_at: string | null;
+            /** Feishu Status */
+            feishu_status: string | null;
+            /** Id */
+            id: number;
+            /** Serial Number */
+            serial_number: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "FEISHU" | "LOCAL_TEST";
+            /** Start At */
+            start_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** OutingSubmit */
+        OutingSubmit: {
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Outing Type
+             * @constant
+             */
+            outing_type: "BUSINESS_OUTING";
+            /** Reason */
+            reason: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * Unit
+             * @constant
+             */
+            unit: "HOUR";
+        };
+        /** OutingTestRequest */
+        OutingTestRequest: {
+            /** Approver Seen */
+            approver_seen: boolean;
+            /** Can Refresh */
+            can_refresh: boolean;
+            /** Feishu Status */
+            feishu_status: string | null;
+            /** Id */
+            id: number;
+            /** Instance Code */
+            instance_code: string | null;
+            /** Last Error Code */
+            last_error_code: string;
+            /** Serial Number */
+            serial_number: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "QUEUED" | "UNKNOWN" | "ACCEPTED" | "BLOCKED" | "FAILED";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** OutingTestRequests */
+        OutingTestRequests: {
+            /** Enabled */
+            enabled: boolean;
+            /** Items */
+            items: components["schemas"]["OutingTestRequest"][];
+        };
         /** OutputBackfillTodoDetail */
         OutputBackfillTodoDetail: {
             /** Acceptance Id */
@@ -21485,6 +22986,10 @@ export interface components {
             };
             /** Parent Record Key */
             parent_record_key: string;
+            /** Person Category */
+            person_category?: string | null;
+            /** Person Category Reason */
+            person_category_reason?: string | null;
             /** Person Key */
             person_key: string;
             /** Person Name */
@@ -21495,6 +23000,8 @@ export interface components {
             person_view_reason: string;
             /** Project Id */
             project_id: number;
+            /** Quantity Unit */
+            quantity_unit?: string | null;
             /**
              * Record Kind
              * @enum {string}
@@ -22586,6 +24093,50 @@ export interface components {
             /** Versions */
             versions: components["schemas"]["DiagnosisVersion"][];
         };
+        /** PersonAttendance */
+        PersonAttendance: {
+            /**
+             * Daily
+             * @default []
+             */
+            daily: components["schemas"]["PersonAttendanceDay"][];
+            /** Month */
+            month: string;
+            /** Source */
+            source: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "AVAILABLE" | "NOT_CONNECTED";
+            /** Total Days */
+            total_days?: number | null;
+        };
+        /** PersonAttendanceDay */
+        PersonAttendanceDay: {
+            /** Date */
+            date: string;
+            /** Status */
+            status?: string | null;
+            /**
+             * Values
+             * @default {}
+             */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** PersonBenefits */
+        PersonBenefits: {
+            /** Bank */
+            bank?: {
+                [key: string]: string | null;
+            } | null;
+            /** Benefits */
+            benefits?: {
+                [key: string]: string;
+            } | null;
+        };
         /** PersonDetail */
         PersonDetail: {
             /** Assignment Issue */
@@ -22597,6 +24148,7 @@ export interface components {
             assignment_status: "VALID" | "PERSON_INELIGIBLE" | "COMPANY_UNCONFIRMED" | "NO_CURRENT_ASSIGNMENT" | "ASSIGNMENT_CONFLICT" | "PROJECTION_CONFLICT" | "STRUCTURE_INVALID" | "READ_CHANGED";
             /** Assignment Version */
             assignment_version: number;
+            benefits?: components["schemas"]["PersonBenefits"] | null;
             /** Conversion Date */
             conversion_date: string | null;
             /**
@@ -22609,6 +24161,7 @@ export interface components {
             current_manager?: components["schemas"]["MinimalOption"] | null;
             current_position: components["schemas"]["CurrentAssignmentResource"] | null;
             current_work_location?: components["schemas"]["CurrentAssignmentResource"] | null;
+            dossier?: components["schemas"]["PersonDossier"] | null;
             /** Employee No */
             employee_no: string | null;
             /** Employment Status */
@@ -22643,8 +24196,84 @@ export interface components {
              * @enum {string}
              */
             probation_status: "UNKNOWN" | "PROBATION" | "REGULAR";
+            /**
+             * Projects
+             * @default []
+             */
+            projects: components["schemas"]["PersonProjectAssociation"][];
             /** Status */
             status: string;
+        };
+        /** PersonDossier */
+        PersonDossier: {
+            /**
+             * Attachment Fields
+             * @default []
+             */
+            attachment_fields: ("identity_file" | "education_file" | "bank_file")[];
+            /** Intake Id */
+            intake_id?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "AVAILABLE" | "NOT_CONNECTED" | "NEEDS_REVIEW";
+            /** Submitted At */
+            submitted_at?: string | null;
+            values?: components["schemas"]["PersonDossierFields"] | null;
+        };
+        /** PersonDossierFields */
+        PersonDossierFields: {
+            /** Ability Tags */
+            ability_tags?: string | null;
+            /** Address */
+            address: string | null;
+            /** Birthday */
+            birthday?: string | null;
+            /** Education */
+            education: string | null;
+            /** Emergency Name */
+            emergency_name: string | null;
+            /** Emergency Phone */
+            emergency_phone: string | null;
+            /** Emergency Relationship */
+            emergency_relationship: string | null;
+            /** English */
+            english: string | null;
+            /** Entered On */
+            entered_on?: string | null;
+            /** Ethnicity */
+            ethnicity?: string | null;
+            /** Gender */
+            gender: string | null;
+            /** Graduation */
+            graduation: string | null;
+            /** Has Previous Name */
+            has_previous_name?: boolean | null;
+            /** Identity Number */
+            identity_number?: string | null;
+            /** Identity Type */
+            identity_type?: string | null;
+            /** Institution Tier */
+            institution_tier?: string | null;
+            /** Leaves On */
+            leaves_on?: string | null;
+            /** Major */
+            major: string | null;
+            /** Major Type */
+            major_type?: string | null;
+            /** Native Place */
+            native_place?: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Political Status */
+            political_status?: string | null;
+            /** Previous Name */
+            previous_name?: string | null;
+            /** Resume Supplement */
+            resume_supplement?: string | null;
+            /** School */
+            school: string | null;
         };
         /** PersonInput */
         PersonInput: {
@@ -22993,6 +24622,25 @@ export interface components {
             probation_status: "UNKNOWN" | "PROBATION" | "REGULAR";
             /** Status */
             status: string;
+        };
+        /** PersonProjectAssociation */
+        PersonProjectAssociation: {
+            /** Delivery Line */
+            delivery_line?: string | null;
+            /** Project Code */
+            project_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Manager */
+            project_manager?: string | null;
+            /** Project Name */
+            project_name: string;
+            /** Project Status */
+            project_status: string;
+            /** Roles */
+            roles: string[];
+            /** Source */
+            source: string;
         };
         /** PersonUpdateInput */
         PersonUpdateInput: {
@@ -23927,6 +25575,8 @@ export interface components {
             /** Row Count */
             row_count: number;
             total_days: components["schemas"]["ProjectMetricValue"];
+            /** Unknown Type Rows */
+            unknown_type_rows?: number | null;
         };
         /** ProjectChildOut */
         ProjectChildOut: {
@@ -24891,6 +26541,8 @@ export interface components {
             metrics: {
                 [key: string]: components["schemas"]["ProjectMetricValue"];
             };
+            /** People Count */
+            people_count?: number | null;
             /**
              * Quantity Basis
              * @default OUTPUT
@@ -26617,6 +28269,14 @@ export interface components {
             unit_price?: number | string | null;
             /** Version */
             version: number;
+        };
+        /** ReadRequestAccepted */
+        ReadRequestAccepted: {
+            /**
+             * Accepted
+             * @constant
+             */
+            accepted: true;
         };
         /** ReassignInput */
         ReassignInput: {
@@ -29167,6 +30827,8 @@ export interface components {
         SubmittedMaterial: {
             /** Attachments */
             attachments: ("identity_file" | "education_file" | "bank_file")[];
+            contact_correction?: components["schemas"]["ContactCorrectionAccess"] | null;
+            education_correction?: components["schemas"]["EducationCorrectionAccess"] | null;
             /** Fields */
             fields: components["schemas"]["SubmittedMaterialField"][];
             /**
@@ -29181,6 +30843,7 @@ export interface components {
             match_issue: string;
             /** Match Status */
             match_status: string;
+            material_check?: components["schemas"]["OnboardingMaterialCheck"] | null;
             /** Recruitment Number */
             recruitment_number: string;
             /**
@@ -29754,6 +31417,84 @@ export interface components {
             refresh_expires_at: string;
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** TrainingAccountExitView */
+        TrainingAccountExitView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "verify_account" | "verify_activation" | "pending_cleanup" | "awaiting_approval";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** TrainingSubsidyBasis */
+        TrainingSubsidyBasis: {
+            /** Amount */
+            amount: number;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "day_one" | "day_two" | "corrected" | "confirmed_exit";
+            /** Days */
+            days: string;
+        };
+        /** TrainingSubsidyMoney */
+        TrainingSubsidyMoney: {
+            /** Amount */
+            amount: number;
+            /** Days */
+            days: string;
+            /** History */
+            history: components["schemas"]["TrainingSubsidyRevision"][];
+            /** Unit Rate */
+            unit_rate: number;
+        };
+        /** TrainingSubsidyRevision */
+        TrainingSubsidyRevision: {
+            /** Actor Id */
+            actor_id: number;
+            after: components["schemas"]["TrainingSubsidyBasis"];
+            before: components["schemas"]["TrainingSubsidyBasis"] | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
+        /** TrainingSubsidyView */
+        TrainingSubsidyView: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "day_one" | "day_two" | "corrected" | "confirmed_exit";
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            money?: components["schemas"]["TrainingSubsidyMoney"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "missing_days" | "not_generated" | "failed" | "generated" | "downstream_locked";
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** TrialCorrection */
         TrialCorrection: {
@@ -34524,6 +36265,7 @@ export interface operations {
                 limit?: number;
                 person_key?: string;
                 role?: string;
+                person_scope?: ("all" | "internal" | "external") | null;
             };
             header?: never;
             path: {
@@ -49852,6 +51594,7 @@ export interface operations {
             query?: {
                 month?: string;
                 confirmation_status?: string;
+                person_scope?: "all" | "internal" | "external";
             };
             header?: never;
             path: {
@@ -49924,6 +51667,7 @@ export interface operations {
                 confirmation_status?: string;
                 offset?: number;
                 limit?: number;
+                person_scope?: "all" | "internal" | "external";
             };
             header?: never;
             path: {
@@ -50570,6 +52314,7 @@ export interface operations {
                 work_type?: string;
                 person_key?: string;
                 logical_source_id?: string;
+                person_scope?: ("all" | "internal" | "external") | null;
             };
             header?: never;
             path: {
@@ -60235,11 +61980,154 @@ export interface operations {
             };
         };
     };
+    candidatePage: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                q?: string;
+                role?: string;
+                work_location?: string;
+                project?: string;
+                recruiter?: string;
+                first_day?: ("pending" | "training" | "passed" | "eliminated") | null;
+                result?: ("pending" | "passed" | "eliminated" | "reserve") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    candidateDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listHistoricalEmploymentContracts: {
         parameters: {
             query?: {
                 search?: string;
                 offset?: number;
+                person_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -60651,6 +62539,8 @@ export interface operations {
                     starts_on?: string | null;
                     /** Term Type */
                     term_type?: ("fixed" | "open_ended") | null;
+                    /** Termination Effective On */
+                    termination_effective_on?: string | null;
                 };
             };
         };
@@ -60916,9 +62806,358 @@ export interface operations {
             };
         };
     };
-    localOnboardingContracts: {
+    requestOnboardingCompanyAccount: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyAccountRequestOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    onboardingPreparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingPreparation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saveOnboardingPreparation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingPreparationInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingPreparation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    onboardingPreparationOptions: {
+        parameters: {
+            query: {
+                kind: "departments" | "positions" | "work_locations" | "managers";
+                department_id?: number | null;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalRegistrationOption"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retryFormalOnboardingRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormalRegistrationRetry"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormalRegistrationResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    localOnboardingContracts: {
+        parameters: {
+            query?: {
+                person_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -61671,6 +63910,286 @@ export interface operations {
             };
         };
     };
+    listOnboardingMaterialContactCorrections: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCorrectionHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    correctOnboardingMaterialContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCorrectionReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listOnboardingMaterialEducationCorrections: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCorrectionHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    correctOnboardingMaterialEducation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EducationCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCorrectionReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     retryOnboardingMaterialMatch: {
         parameters: {
             query?: never;
@@ -61738,9 +64257,78 @@ export interface operations {
             };
         };
     };
-    localOnboardingAccounts: {
+    retryOnboardingMaterialMatchResult: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialMatchResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    localOnboardingAccounts: {
+        parameters: {
+            query?: {
+                person_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -62883,6 +65471,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyAssignmentPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_person_attendance: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAttendance"];
                 };
             };
             /** @description Unauthorized */
@@ -66024,6 +68681,302 @@ export interface operations {
             };
         };
     };
+    candidateSyncJobs: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateJobPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestCandidateSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateJobInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateJobReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    candidateSyncJob: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateJobDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retryCandidateSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateJobRequestKey"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateJobReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_integration_cli_file_api_candidates: {
         parameters: {
             query?: never;
@@ -67612,13 +70565,40 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallbackResponse"];
+                };
+            };
             /** @description Service Unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CallbackUnavailable"];
+                    "application/json": components["schemas"]["CallbackResponse"];
                 };
             };
         };
@@ -69116,6 +72096,960 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectoryPreflightOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    hrApprovalDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HRApprovalDefinitions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    outingApprovals: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitLocalOutingApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutingSubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewOutingApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutingDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    officialOutingRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingTestRequests"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitOfficialOuting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficialOutingSubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingTestRequest"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewOfficialOuting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfficialOutingDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfficialOutingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    refreshOfficialOuting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingTestRequest"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    outingTestRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingTestRequests"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    startOutingTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutingSubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingTestRequest"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewOutingTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutingDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    refreshOutingTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingTestRequest"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    outingApprovalDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retryOutingApprovalRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadRequestAccepted"];
                 };
             };
             /** @description Unauthorized */

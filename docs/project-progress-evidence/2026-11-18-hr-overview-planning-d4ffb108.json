@@ -1,0 +1,28 @@
+{
+  "captured_at": "2026-11-18T14:42:34.0400075+08:00",
+  "repository": "C:/MMOS-HR-PR",
+  "branch": "codex/hr-changes",
+  "commit": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "dirty_paths_count": 106,
+  "scope": "overview_source_and_plan_gap",
+  "inputs": [
+    {
+      "path": "C:\\Users\\Administrator\\Documents\\Codex\\2026-11-06\\https-github-com-muchenai-mmos2-0\\MMOS2.0\\scratch\\mmos-2-frontend-local-hr\\src\\components\\HrDirectory.jsx",
+      "sha256": "7A72A45FD97E6310D7FE9811FAB6DA5D40EA1662884B9EBF2A2E5FB609D60876"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Documents\\Codex\\2026-11-06\\https-github-com-muchenai-mmos2-0\\MMOS2.0\\scratch\\mmos-2-frontend-local-hr\\src\\data\\hrWorkspace.js",
+      "sha256": "D5C7695F1BBB393890EC8D7355694DB1050F0DEF024EDA02789431C3081186EB"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Documents\\Codex\\2026-11-06\\https-github-com-muchenai-mmos2-0\\MMOS2.0\\scratch\\mmos-2-frontend-local-hr\\src\\components\\LocalHrPreview.jsx",
+      "sha256": "4A3037375847AC248587F9E54044951FC72D932BA3DBB9CCCF4AC62E42F086A0"
+    },
+    {
+      "path": "C:\\MMOS-HR-PR\\apps\\web-admin\\src\\app\\navigation.tsx",
+      "sha256": "A156C1789E22D9FB4DB25398BB3A1CE5A8D067B737E2FF1D08304B41F28B26A7"
+    }
+  ],
+  "business_code_changed": false,
+  "tests_run": []
+}

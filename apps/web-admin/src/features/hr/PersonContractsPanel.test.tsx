@@ -1,0 +1,32 @@
+import { render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { PersonContractsPanel } from "./PersonContractsPanel";
+import { hrApi } from "./api";
+
+vi.mock("./api", () => ({
+  hrApi: {
+    historicalContracts: vi.fn(),
+    localOnboardingContracts: vi.fn(),
+  },
+  onboardingContractPdfPath: (id: number) => `/api/v1/hr/onboarding-contract-samples/${id}/pdf`,
+}));
+
+it("requests only the selected person's permitted contract history", async () => {
+  vi.mocked(hrApi.historicalContracts).mockResolvedValue({
+    can_add: false,
+    count: 1,
+    items: [{
+      id: 101, person_name: "合同所属人员", employee_no: "MCE001",
+      contract_type: "劳动合同", contract_number: "HR-101", contract_form: "", affiliation: "",
+      signed_at: null, has_original: true, can_view_original: false, can_download_original: false,
+      can_edit: false, can_replace_original: false, revision: 0,
+      execution: { state: "in_effect", term_type: "fixed", starts_on: "2026-11-01", ends_on: "2027-11-01", revision: 0, issue: null },
+    }],
+  });
+  render(<PersonContractsPanel personId={8} readOnboarding={false} readHistorical />);
+  expect(await screen.findByText("HR-101")).toBeInTheDocument();
+  expect(screen.getByText("已归档")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "查看原件" })).not.toBeInTheDocument();
+  expect(hrApi.historicalContracts).toHaveBeenCalledWith("", 0, expect.any(AbortSignal), 8);
+  expect(hrApi.localOnboardingContracts).not.toHaveBeenCalled();
+});

@@ -28,6 +28,21 @@ it("loads a scoped registry and sends search and paging to the server", async ()
   await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/external-people", expect.objectContaining({ params: { query: { search: "张三", current_only: true, offset: 20, limit: 20 } } })));
 });
 
+it("only links a confirmed current project and shows history without a shortcut", async () => {
+  const navigate = vi.fn();
+  get.mockImplementation(async (_path: string, options: { params: { query: { current_only: boolean } } }) => ok({
+    count: 2, items: [person, { ...person, id: 4, subject_code: "EXT0004", projects: options.params.query.current_only ? [] : person.projects }],
+  }));
+  mount(<ExternalPeoplePage navigate={navigate} />);
+  const shortcut = await screen.findByRole("button", { name: "P001 项目一 · 产量与出勤" });
+  expect(screen.getByText("暂无明确的当前项目")).toBeVisible();
+  fireEvent.click(shortcut);
+  expect(navigate).toHaveBeenCalledWith("/projects/1/external-metrics");
+  fireEvent.click(screen.getByText("参与历史", { exact: true }));
+  expect(await screen.findByText("参与历史 · 共 2 人")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /产量与出勤/ })).not.toBeInTheDocument();
+});
+
 it("shows source and fact history without management controls for a scoped reader", async () => {
   mount(<ExternalPersonDetail id={3} navigate={vi.fn()} />);
   expect(await screen.findByText("十月产出")).toBeVisible();

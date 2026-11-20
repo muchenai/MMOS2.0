@@ -8,6 +8,7 @@ from .approval_execution import (
     ApprovalExecutionPolicy,
 )
 from .approval_mapping import ApprovalTargetMapping
+from .candidate_sync import CandidateSyncItem, CandidateSyncJob, CandidateSyncRetryRequest
 from .cli_files import CliFileUpload
 from .contract_attachments import ContractAttachment
 from .contract_sync import (
@@ -36,6 +37,7 @@ from .finance_approval import (
     FinanceApprovalReadJob,
     FinanceApprovalRecord,
 )
+from .outing_pilot import FeishuOutingTestRequest
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
 from .project_incentives import (
     ProjectIncentiveAttachment,
@@ -52,6 +54,9 @@ from .sync import (
 )
 
 __all__ = [
+    "CandidateSyncItem",
+    "CandidateSyncJob",
+    "CandidateSyncRetryRequest",
     "FileMigrationBatch",
     "FileMigrationItem",
     "ContractSource",
@@ -63,6 +68,7 @@ __all__ = [
     "PersonIdentityLinkBatch",
     "PersonIdentityLinkItem",
     "ApprovalDisplayMetadata",
+    "FeishuOutingTestRequest",
     "ApprovalEvidence",
     "ApprovalTargetMapping",
     "DirectoryAccountConfirmation",

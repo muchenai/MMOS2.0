@@ -101,6 +101,10 @@ class OutputProjectOptions(Schema):
 
 
 class OutputFactOut(Schema):
+    person_category: str | None = None
+    person_category_reason: str | None = None
+    quantity_unit: str | None = None
+    effective_quantity: str | None = None
     id: int
     project_id: int
     person_key: str
@@ -420,6 +424,7 @@ class ProjectOutputMetrics(Schema):
     warnings: list[str]
     basis: str
     detail_count: int
+    people_count: int | None = None
     summary_count: int
     unknown_type_rows: int = 0
     unknown_type_people: int = 0
@@ -438,6 +443,7 @@ class ProjectOutputMetrics(Schema):
 
 class ProjectAttendanceMetrics(Schema):
     row_count: int
+    unknown_type_rows: int | None = None
     people_count: int
     total_days: ProjectMetricValue
     latest_effective_at: datetime | None

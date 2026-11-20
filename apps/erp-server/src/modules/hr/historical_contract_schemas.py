@@ -32,6 +32,7 @@ class HistoricalContractUpdateInput(Schema):
     starts_on: date | None = None
     ends_on: date | None = None
     signed_at: datetime | None = None
+    termination_effective_on: date | None = None
     reason: str = Field(min_length=1, max_length=200)
 
 

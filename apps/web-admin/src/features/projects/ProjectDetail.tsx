@@ -30,7 +30,7 @@ import { ProjectCompactStages } from "./detail/ProjectCompactStages";
 import { projectRisk } from "./detail/projectDetailGroups";
 import "./detail/project-detail.css";
 
-export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history" | "signing" | "startup" | "pricing";
+export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history" | "signing" | "startup" | "pricing" | "external-metrics";
 import { canUseObjectAction, hasBusinessAccess } from "./permissions";
 
 export function ProjectDetail({ id, manageAll, navigate, section = "overview", stageKey, startupKind, capabilities }: {
@@ -81,19 +81,21 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const canViewFinance = Object.values(financePermissions).some(Boolean);
   const lifecycleCodes: Record<Schema["DeliveryAction"]["action"], string> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project", PAUSE: "annotation.pause_project_execution", RESUME: "annotation.resume_project_execution", UPDATE_PLAN: "annotation.update_project_execution_plan", STAGE_DELIVER: "annotation.edit_project_basics", FINAL_DELIVER: "annotation.edit_project_basics", CONFIRM_OPERATING: "annotation.edit_project_basics" };
   const lifecycleActions = (project.lifecycle_actions ?? []).filter((action): action is Schema["DeliveryAction"]["action"] => (!capabilities || capabilities.permissions_mode === "LEGACY" || Boolean(lifecycleCodes[action as Schema["DeliveryAction"]["action"]] && can(lifecycleCodes[action as Schema["DeliveryAction"]["action"]]!))));
-  const activeSection = section === "signing" || section === "startup" || section === "pricing" ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
+  const fromExternalPeople = section === "external-metrics";
+  const activeSection = section === "signing" || section === "startup" || section === "pricing" || fromExternalPeople ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
+  const activeCategory = category?.projectId === id ? category.title : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : fromExternalPeople ? "产量与出勤" : undefined;
   const categoryContent = {
     ...(memberRead ? { "验收与回款": <MemberFinancialSummary key={id} projectId={id} actions={memberActions} /> } : {}),
     "成本与利润": <ProjectCostProfit projectId={id} navigate={navigate} />,
-    "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} />,
+    "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={!capabilities || capabilities.operations?.["annotation.manage_operating_sources"] === true || capabilities.operations?.["annotation.manage_operating_external_rates"] === true} />,
     "产量与出勤": memberRead && !project.can_view_full_output
       ? (memberActions.includes("output_read") && <ProjectMemberProgress projectId={id} section="output" />)
-      : <ProjectMetrics projectId={id} navigate={navigate} active={category?.projectId === id && category.title === "产量与出勤"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
+      : <ProjectMetrics projectId={id} navigate={navigate} active={activeCategory === "产量与出勤"} initialScope={fromExternalPeople ? "external" : "all"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
     "文档与附件": project.member_only_read ? (memberActions.includes("output_config") &&
       <ProjectOutputConfig key={id} projectId={id} projectCode={project.project_code} projectName={project.project_name} onSaved={refresh} onDenied={state.deny} />)
       : <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
   };
-  const content = activeSection === "overview" ? <ProjectDetailOverview key={id} categoryContent={categoryContent} project={project} initialCategory={category?.projectId === id ? category.title : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : undefined} onCategoryChange={title => setCategory({ projectId: id, title })} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
+  const content = activeSection === "overview" ? <ProjectDetailOverview key={id} categoryContent={categoryContent} project={project} initialCategory={activeCategory} onCategoryChange={title => setCategory({ projectId: id, title })} capabilities={capabilities} navigate={navigate} onDenied={state.deny} onChanged={refresh} manageAll={manageAll} />
     : activeSection === "acceptances" ? canViewAcceptance || canCreateAcceptance || memberActions.includes("acceptance_read") ? <ProjectAcceptances capabilities={capabilities} canView={canViewAcceptance} canCreate={canCreateAcceptance} projectId={id} workflowVersion={project.commercial_workflow_version} projectSource={project} navigate={navigate} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
     : activeSection === "finance" && memberRead && !canViewFinance ? <MemberFinancialSummary key={id} projectId={id} actions={memberActions} />
     : activeSection === "finance" ? canViewFinance ? <ProjectFinance navigate={navigate} projectId={id} projectType={project.project_type} capabilities={capabilities} permissions={financePermissions} canViewQuotation={Boolean(project.quotation_summary) && (!capabilities || legacy || can("annotation.view_quotation"))} canManage={can("annotation.create_settlement_invoice")} canRecord={can("annotation.create_settlement_receipt")} canAllocate={can("annotation.allocate_settlement_receipt")} initialTab={financeTab?.projectId === id ? financeTab.key : undefined} onTabChange={key => setFinanceTab({ projectId: id, key })} onChanged={refresh} onDenied={state.deny} /> : <PageState state="forbidden" />
@@ -101,7 +103,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   return <div className="project-detail-page pd-screen">
     <section className="pd-hero" aria-label="项目摘要">
       <DetailPageHeader title={project.project_name} status={<EnumTag domain="project" value={project.status} />}
-        back={{ label: activeSection === "overview" ? listReturn === "/quotations" ? "返回报价列表" : listReturn === "/acceptances" ? "返回验收列表" : "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? listReturn : base) }}
+        back={fromExternalPeople ? { label: "返回外部人员库", onClick: () => navigate("/external-people") } : { label: activeSection === "overview" ? listReturn === "/quotations" ? "返回报价列表" : listReturn === "/acceptances" ? "返回验收列表" : "返回项目列表" : "返回项目详情", onClick: () => navigate(activeSection === "overview" ? listReturn : base) }}
         actions={
         <Space wrap className="pd-screen-actions">
           {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{legacy ? "编辑资料" : "编辑基础信息"}</Button>}

@@ -30,6 +30,7 @@ from .attendance_schemas import (
     AttendanceSubmissionOut,
     AttendanceWorkspacePage,
 )
+from .metric_people import PersonScope
 
 router = Router(tags=["monthly-attendance"])
 
@@ -135,12 +136,15 @@ def effective_attendance(
     limit: int = 20,
     person_key: str = "",
     role: str = "",
+    person_scope: PersonScope | None = None,
 ):
     return services.effective_project_attendance(
         request.auth,
         project_id,
         month,
-        dict(offset=offset, limit=limit, person_key=person_key, role=role),
+        dict(
+            offset=offset, limit=limit, person_key=person_key, role=role, person_scope=person_scope
+        ),
     )
 
 

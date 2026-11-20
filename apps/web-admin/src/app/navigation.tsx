@@ -6,22 +6,24 @@ import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, Check
 import type { Capabilities } from "../features/projects/api";
 import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
-import { canReadApprovals, canReadChanges } from '../features/hr/permissions';
+import { canOpenRenewalManagement, canReadApprovals } from '../features/hr/permissions';
 import { outputAttendanceAccess } from "../features/output-attendance/access";
 import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { financeApprovalSections, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
-import { approvalSections } from '../features/hr/approvalSections';
+import { HR_APPROVAL_ROOT, type ApprovalDefinition } from '../features/hr/approvalSections';
 import { canViewOutputPersonTypes } from '../features/output-person-types/access';
 import { canOpenIncentiveSettings } from '../features/project-incentives/access';
 
 export interface NavigationContext {
   capabilities: Capabilities;
   canReadAudit: boolean;
+  approvalDefinitions?: readonly ApprovalDefinition[] | null;
 }
 
 export function buildNavigation({
   capabilities,
   canReadAudit,
+  approvalDefinitions,
 }: NavigationContext): NavigationItem[] {
   const projectItems: NavigationItem[] = [];
   const financeItems: NavigationItem[] = [];
@@ -79,13 +81,19 @@ export function buildNavigation({
     financeItems.push({ key: '/finance/approvals', label: '财务审批' });
   }
   if (can("hr.view_onboarding_candidates")) hrItems.push({ key: "/hr/candidates", label: "候选人库" });
-  if (can("hr.view_onboarding_cases")) hrItems.push({ key: "/hr/onboarding", label: "入职清单" });
-  if (can("hr.issue_onboarding_material_links") || can("hr.review_onboarding_materials")) hrItems.push({ key: "/hr/onboarding-materials", label: "入职资料表" });
+  const personnelChanges: NavigationItem[] = [];
+  if (can("hr.view_onboarding_cases")) personnelChanges.push({ key: "/hr/onboarding", label: "入职清单" });
+  if (can("hr.issue_onboarding_material_links") || can("hr.review_onboarding_materials")) personnelChanges.push({ key: "/hr/onboarding-materials", label: "入职资料表" });
+  if (canOpenRenewalManagement(capabilities)) personnelChanges.push({ key: "/hr/renewals", label: "续签管理" });
+  if (personnelChanges.length) hrItems.push({ key: "hr-personnel-changes", label: "人事变动", children: personnelChanges });
   if (can("hr.view_onboarding_cases") || can("hr.view_employmentcontract")) hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
   if (can("hr.view_people")) hrItems.push({ key: "/people", label: "人员主库" });
   if (can("annotation.view_external_people") && can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
-  if (canReadApprovals(capabilities)) hrItems.push({ key: '/hr-approvals', label: '人事审批', children: approvalSections.map(section => ({ key: section.path, label: section.label })) });
-  if (canReadChanges(capabilities)) hrItems.push({ key: '/personnel-changes', label: '人事异动' });
+  if (canReadApprovals(capabilities) && approvalDefinitions !== null) hrItems.push({
+    key: HR_APPROVAL_ROOT,
+    label: '人事审批',
+    children: approvalDefinitions?.length ? approvalDefinitions.map(item => ({ key: item.route, label: item.name })) : undefined,
+  });
   if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
   if (finance && (capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true)) financeItems.push({ key: '/position-costs', label: '岗位成本' });

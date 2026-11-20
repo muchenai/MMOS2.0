@@ -1,0 +1,71 @@
+{
+  "title": "项目指标刷新恢复与项目人员回归",
+  "code": "project-metrics-refresh",
+  "notes": [
+    "继续核对负责人指派的项目产量与出勤与外部人员双入口。依据 2.8.0 第 11.3 节，汇总、产出明细和出勤明细在同一项目及筛选条件下刷新失败时，标明失败并保留上次成功结果。换人员范围、换月份或改变产出筛选时根据新查询读取，权限变更后清空上次结果，401／403／404 保持原拒绝行为。保留既有只读范围，刷新明细沿用当前页。",
+    "项目人员旧有测试的模拟数据缺少真实返回的 sources，且断言仍使用旧区块名。补齐配置、在项、历史三种样例，验证外部历史不混入当前名单；PA／QA 配置测试按职责配置数据复验。两个旧失败在本批相关回归均通过。",
+    "Vitest 五个相关文件 80 项全部通过，其中三项新测试覆盖同筛选 503、成功重试、切换筛选失败和 403 清除旧数据。统一静态检查、TypeScript 与前端打包通过。4185 返回更新后的前端模块与现有测试项目路径，健康检查 200。",
+    "本批仅前端，无迁移或接口契约变化。全站回归未重跑，登录后浏览器验收由用户操作。可按本批反向补丁回退，然后重载前端。"
+  ],
+  "files": [
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectDetail.layout.test.tsx",
+      "before_sha256": "9bbccd1600f9a3dc60aa925dc9a89c0f5a611234adc1ee3d62f068afae264cd4",
+      "current_sha256": "963717f002f7e947bed7376e7cd0f1c1436fa35594c7bea4b1f0e8a1afe2d0bb"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectDetail.personnel.test.tsx",
+      "before_sha256": "957e549cdbb5f8954105c5473dc7127c72e8c99905a25c13ee55a6c93a972cd8",
+      "current_sha256": "6afa9f936c92c095adf2ed29333b2970716885d1f391cdbb280866dca36f705f"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectMetrics.tsx",
+      "before_sha256": "c38ad498fd57ee783f9023f635ba2a3dd93c9feb5ac5cd99fd7a648e69acf72e",
+      "current_sha256": "2b661166d7bf3df0d1a3fd913b5c1bc9af9091eab9f1f68275c5afb1acf63e23"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectMetricTables.tsx",
+      "before_sha256": "e375ef0feeaddac066918a70ca29f41847fa3a79f75601deace7a621c8fcea87",
+      "current_sha256": "4a9528e94b231eebe10de15871c5997f52ae3bb0a58e2caa379012a0e7aaf3ec"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/ProjectMetrics.test.tsx",
+      "before_sha256": "074a1e39c47a686c84e9a3f2dd3769fc8eb61afcbc95c1a9bb85387736e96ca0",
+      "current_sha256": "ba74a0ae03727ba191542a1f4af3563aa775d4a90914d60775d37529e9a913f3"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\project-personnel-regression\\frontend.xml",
+      "sha256": "2e7db26109d36185dd4da9c6da627fd3d73cc77e2251fe45002fd59934849b81"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\project-personnel-regression\\frontend.log",
+      "sha256": "6889a42591e4215acb08240507237dac92c4148ff5c80a9f2f8fab3c33eed741"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\project-personnel-regression\\static.log",
+      "sha256": "1e30ddd55a747820f865c514892969c82ebfb99091832fda96aba1f4ca0718e9"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\project-personnel-regression\\build.log",
+      "sha256": "13558afa21f4ad4d780a8dde1102c381f353148cc7371ccfad3075158303505f"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\project-personnel-regression\\preview.log",
+      "sha256": "96d9a3fe6dfb107184cfe552a266fdb7c7d470a9428523fac08f27502ec09575"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-training-20261119\\project-personnel-regression\\baseline-failures.log",
+      "sha256": "b96bd98300e264c5b7afa1c885b7f5cb0af4dd98e1f92fb72e4a9f75e548df21"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1512-project-metrics-refresh-d4ffb108.patch",
+    "sha256": "30dd9c761ba9638c1327fe76a650a1b454c956ca6b7cbb6f8c091a3ad17391d2"
+  }
+}

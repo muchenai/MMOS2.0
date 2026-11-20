@@ -8,10 +8,12 @@ import type { Capabilities, Schema } from "../features/projects/api";
 import { AccountPage } from "./AccountPage";
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 import BusinessPages from "../features/projects/BusinessPages";
+import type { ApprovalDirectory } from "../features/hr/approvalSections";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
 import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
 import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
+import { canOpenRenewalManagement } from "../features/hr/permissions";
 
 const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module => ({ default: module.CliPlanPage })));
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
@@ -33,6 +35,7 @@ const OutputAttendancePage = lazy(() => import("../features/output-attendance/Ou
 const ContractsPage = lazy(() => import('../features/contracts/ContractsPage'));
 const OnboardingContracts = lazy(() => import('../features/contracts/ContractsPage').then(module => ({ default: module.OnboardingContracts })));
 const HistoricalContractsDrawer = lazy(() => import('../features/contracts/HistoricalContractsDrawer').then(module => ({ default: module.HistoricalContractsDrawer })));
+const ContractRenewalsPage = lazy(() => import('../features/hr/ContractRenewalsPage'));
 const PositionCostsPage = lazy(() => import('../features/position-costs/PositionCostsPage'));
 const ProjectGroupSettings = lazy(() => import('../features/project-groups/ProjectGroupSettings'));
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
@@ -49,6 +52,7 @@ interface AppRoutesProps {
   capabilities: Capabilities | null;
   capabilitiesFailed: boolean;
   canReadAudit: boolean;
+  approvalDirectory?: ApprovalDirectory;
   navigate: (path: string, options?: { replace?: boolean }) => void;
 }
 
@@ -71,6 +75,7 @@ export function AppRoutes({
   capabilities,
   capabilitiesFailed,
   canReadAudit,
+  approvalDirectory,
   navigate,
 }: AppRoutesProps): ReactNode {
   if (path === '/project-people' || path === '/project-intern-pool') {
@@ -120,6 +125,10 @@ export function AppRoutes({
       return <OnboardingContracts key={`hr-contracts:${user.id}`} navigate={navigate} canReadHistory={canReadHistory} />;
     }
     return canReadHistory ? <HistoricalContractsDrawer key={user.id} close={() => navigate("/")} /> : <PageState state="forbidden" />;
+  }
+  if (path === '/hr/renewals') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canOpenRenewalManagement(capabilities) ? <ContractRenewalsPage key={user.id} /> : <PageState state="forbidden" />;
   }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
@@ -176,6 +185,7 @@ export function AppRoutes({
         capabilities={capabilities}
         navigate={navigate}
         userId={user.id}
+        approvalDirectory={approvalDirectory}
       />
     );
   }

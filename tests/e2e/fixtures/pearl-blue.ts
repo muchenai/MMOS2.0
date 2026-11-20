@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { legacyCapabilities, projectFixture } from "../../../apps/web-admin/src/test/fixtures";
+import { previewApprovalDefinitions } from "./preview/hr";
 
 export const syntheticName = "合成测试 · 多语种数据质量与跨团队协作长名称";
 const collection = <T>(item: T) => ({ count: 1, items: [item] });
@@ -21,6 +22,7 @@ export async function pearlBlueApi(page: Page) {
     "/api/v1/annotation-projects/customers": collection({ customer_id: 1, customer_code: "SYNTH-C001", customer_name: syntheticName, project_prefix: "SYNTH", requires_quotation_signing: true, status: "ACTIVE" }),
     "/api/v1/integrations/feishu/configs": [],
     "/api/v1/integrations/feishu/directory/batches": [],
+    "/api/v1/integrations/feishu/hr-approval-definitions": previewApprovalDefinitions,
     "/api/v1/integrations/feishu/approvals": { ...collection({ instance_code: "SYNTH-APPROVAL", latest_event_id: 1, serial_number: null, approval_type: "POSITION_TRANSFER", person_id: 7, employee_no: "SYNTH-007", person_name: syntheticName, feishu_status: "PENDING", erp_status: "OBSERVED", metadata_status: "NOT_READ", metadata_error_code: "", occurred_at: null, received_at: "2026-10-20T00:00:00Z", effective_at: null, personnel_change_ids: [], read_only: true, can_retry_execution: false }), summary: { OBSERVED: 1 }, statistics: { pending: 1, approved: 0, waiting: 0, needs_attention: 0, observed: 1 } },
     "/api/v1/audit/security-events": { total: 1, items: [{ id: 1, actor_id: 1, actor_name: syntheticName, target_user_id: null, target_user_name: "—", action: "login_succeeded", outcome: "SUCCESS", request_id: "SYNTH-TRACE", created_at: "2026-10-20T00:00:00Z" }] },
     "/api/v1/iam/authorization/state": { revision: 1, notice: "合成测试权限配置", catalog: [{ code: "annotation.view_project", name: "查看本人项目", module: "annotation", supported_scopes: ["self", "all"], integration_status: "integrated" }], roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] },

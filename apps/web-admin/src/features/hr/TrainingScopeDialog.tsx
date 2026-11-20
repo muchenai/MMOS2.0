@@ -3,11 +3,13 @@ import { Alert, Form, Input, Modal, Select } from "antd";
 import { useMutation, useResource } from "../projects/useResource";
 import { hrApi, type LocalTrainingRow, type TrainingScopeInput } from "./api";
 
-export function TrainingScopeDialog({ candidate, close, saved }: {
+export function TrainingScopeDialog({ candidate, expectedVersion, close, saved }: {
   candidate: LocalTrainingRow;
+  expectedVersion?: string | null;
   close: () => void;
   saved: () => void;
 }) {
+  const [version] = useState(expectedVersion);
   const [kind, setKind] = useState<TrainingScopeInput["kind"]>(candidate.training_department_id ? "department" : "project");
   const [search, setSearch] = useState("");
   const [target, setTarget] = useState<number>();
@@ -26,6 +28,7 @@ export function TrainingScopeDialog({ candidate, close, saved }: {
       if (target !== undefined && reason.trim()) {
         void save.run(() => hrApi.assignTrainingScope(candidate.id, {
           kind, target_id: target, reason: reason.trim(),
+          ...(version ? { expected_version: version } : {}),
         }), saved);
       }
     }}>

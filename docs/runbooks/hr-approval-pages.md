@@ -1,21 +1,21 @@
-# 人事审批四个独立子页面
+# 人事审批目录与查询
 
-左侧“人事管理 → 人事审批”为可展开菜单，采用与“项目中心 → 项目管理”一致的层级。
-其下依次为入职、转正、调岗、离职；每项进入独立页面，不使用页内页签。
+`/hr-approvals` 展示目录总览。“人事管理 → 人事审批”的子菜单从后端读取各类名称和查询状态。每类地址使用 `/hr-approvals/types/{category}`。
 
-| 子菜单 | 页面 | 地址 | 已接入审批类型 |
-| --- | --- | --- | --- |
-| 入职 | 入职审批 | `/hr-approvals/onboarding` | 暂空，不请求其他类型审批 |
-| 转正 | 转正审批 | `/hr-approvals/probation` | `PROBATION_CONVERSION` |
-| 调岗 | 调岗审批 | `/hr-approvals/transfer` | `POSITION_TRANSFER` |
-| 离职 | 离职审批 | `/hr-approvals/resignation` | `RESIGNATION` |
+| 审批名称 | 类别 | 记录查询 |
+| --- | --- | --- |
+| 外出申请 | `OUTING_REQUEST` | 待接入 |
+| 主库个人信息变更申请/提交 | `PERSONAL_INFO_CHANGE` | 暂缓 |
+| 出差申请 | `BUSINESS_TRIP` | 待接入 |
+| 薪资变动审批 | `SALARY_ADJUSTMENT` | 待接入 |
+| 岗位变动申请 | `POSITION_TRANSFER` | 复用原查询 |
+| 转正申请 | `PROBATION_CONVERSION` | 复用原查询 |
+| 居家办公申请 | `REMOTE_WORK` | 待接入 |
+| 离职申请 | `RESIGNATION` | 复用原查询 |
 
-旧地址 `/hr-approvals` 保留为入职页入口。直接访问分类地址时展开对应父菜单并选中子菜单。
-面包屑保留“人事审批”父级；审批详情按真实审批类型返回对应子页面。
-切换子页面时重置搜索与分页，清除原列表，统计与分页均复用后端类型筛选结果。
+旧地址 `/hr-approvals/probation`、`/hr-approvals/transfer` 和 `/hr-approvals/resignation` 仍可打开对应分类。`/hr-approvals/onboarding` 显示入职办理说明，并向有权限的用户提供入职清单入口。旧审批详情链接仍可使用，返回时进入审批所属分类。
 
-分类沿用现有 HR 与集成读取权限的交集，人员详情中的关联审批仍支持跨类型查询。
-本次未新增后端接口、审批定义或审批执行动作，入职页不虚构审批记录或统计。
+目录和记录查询均要求人事与集成读取权限。现有分类查询继续按授权范围筛选、统计和分页。目录显示当前配置是否支持查询，分类页区分记录为空和读取失败。人员详情中的关联审批仍可跨类型查询。
 
 ## 审批读取性能（2026-10-22）
 

@@ -22,7 +22,7 @@ function conflictingRates(rates: ExternalRate[], personTypeLabel: (value: string
   }
   return [...groups].filter(([, methods]) => methods.size > 1).map(([key]) => key);
 }
-type Props = { projectId: number; navigate: (path: string) => void; canViewQuote?: boolean; standalone?: boolean };
+type Props = { projectId: number; navigate: (path: string) => void; canViewQuote?: boolean; allowManage?: boolean; standalone?: boolean };
 export function ProjectPricingSettings(props: Props) {
   return <PricingLoader key={props.projectId} {...props} />;
 }
@@ -35,11 +35,11 @@ function PricingLoader(props: Props) {
     <PricingContents {...props} data={state.data} saved={saved} onSaved={() => { setSaved(true); state.reload(); }} onDenied={state.deny} />
   </>;
 }
-function PricingContents({ projectId, navigate, canViewQuote, data, saved, onSaved, onDenied }: Props & { data: OperatingSources; saved: boolean; onSaved: () => void; onDenied: (error: Error) => void }) {
+function PricingContents({ projectId, navigate, canViewQuote, allowManage = true, data, saved, onSaved, onDenied }: Props & { data: OperatingSources; saved: boolean; onSaved: () => void; onDenied: (error: Error) => void }) {
   const [rate, setRate] = useState<ExternalRate | "new">();
   const [month, setMonth] = useState<MonthDays | "new">();
-  const canManageRates = data.can_manage_external_rates === true;
-  const canManageDays = data.can_manage_month_days === true;
+  const canManageRates = allowManage && data.can_manage_external_rates === true;
+  const canManageDays = allowManage && data.can_manage_month_days === true;
   const monthly = (data.pricing_method ?? data.approved_quote?.pricing_method) === "包月";
   const typeOptions = data.person_type_options ?? data.person_types.map(value => ({ value, label: value, enabled: true }));
   const personTypeLabel = (value: string) => { const option = typeOptions.find(item => item.value === value); return option ? `${option.label}${option.enabled ? '' : '（已停用）'}` : value; };

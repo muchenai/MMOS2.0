@@ -1,0 +1,139 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "../projects/api";
+import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { hrApi, type SubmittedOnboardingMaterial } from "./api";
+import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
+
+vi.mock("./api", () => ({ hrApi: {
+  submittedOnboardingMaterial: vi.fn(), correctMaterialContacts: vi.fn(), materialContactHistory: vi.fn(),
+  correctMaterialEducation: vi.fn(), materialEducationHistory: vi.fn(),
+} }));
+const check = { state: "INCOMPLETE", missing_fields: ["学历证明附件"] } as const;
+const access = {
+  version: 0, blocked_reason: "",
+  fields: [
+    { key: "phone", label: "当前联系电话", value: null, max_length: 40 },
+    { key: "address", label: "当前联系地址", value: "原地址", max_length: 300 },
+  ],
+} satisfies NonNullable<SubmittedOnboardingMaterial["contact_correction"]>;
+const detail: SubmittedOnboardingMaterial = {
+  recruitment_number: "QA-CONTACT", match_status: "已关联", match_issue: "", has_registered_binding: false,
+  material_check: { state: "INCOMPLETE", missing_fields: ["当前联系电话", "学历证明附件"] },
+  submitted_at: "2026-11-18T02:00:00Z", fields: [], attachments: [], contact_correction: access,
+};
+beforeEach(() => { vi.resetAllMocks(); });
+
+it("saves only changed contact fields, rereads missing items and opens restricted history", async () => {
+  const load = vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValueOnce(detail).mockResolvedValue({
+    ...detail, contact_correction: { ...access, version: 1 }, material_check: { ...check, missing_fields: [...check.missing_fields] },
+  });
+  const save = vi.mocked(hrApi.correctMaterialContacts).mockResolvedValue({
+    version: 1, material_check: { state: "INCOMPLETE", missing_fields: ["学历证明附件"] },
+  });
+  vi.mocked(hrApi.materialContactHistory).mockResolvedValue({ count: 1, items: [{
+    actor_name: "测试人事", actor_id: 29, created_at: "2026-11-18T10:00:00Z", version: 1,
+    reason: "本人核实", changes: [{ label: "当前联系电话", before: null, after: "0101" }],
+  }] });
+  const onSaved = vi.fn();
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} onSaved={onSaved} />);
+  fireEvent.click(await screen.findByRole("button", { name: "更正联系资料" }));
+  fireEvent.change(screen.getByLabelText("当前联系电话"), { target: { value: "0101" } });
+  fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "本人核实" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存更正" }));
+  expect(await screen.findByText("联系资料已更正")).toBeInTheDocument();
+  expect(save).toHaveBeenCalledWith(9, {
+    expected_version: 0, changes: { phone: "0101" }, reason: "本人核实",
+    request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+  });
+  expect(onSaved).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(await screen.findByText("学历证明附件")).toBeInTheDocument();
+  expect(hrApi.materialContactHistory).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "查看更正记录" }));
+  const history = await screen.findByRole("region", { name: "更正记录" });
+  expect(await within(history).findByText(/未填写 → 0101/)).toBeInTheDocument();
+  expect(within(history).getByText(/测试人事/)).toBeInTheDocument();
+});
+
+it("uses the same request on an uncertain retry and requires reloading after a conflict", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValueOnce(detail).mockResolvedValue({
+    ...detail, contact_correction: { ...access, blocked_reason: "资料已建档，请通过飞书人员信息变更审批办理。", fields: [] },
+  });
+  const save = vi.mocked(hrApi.correctMaterialContacts).mockRejectedValueOnce(new Error("连接中断"))
+    .mockRejectedValueOnce(new ApiError(409, "请重新读取最新资料"));
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "更正联系资料" }));
+  fireEvent.change(screen.getByLabelText("当前联系电话"), { target: { value: "021" } });
+  fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "核对" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存更正" }));
+  expect(await screen.findByText("连接中断")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "保存更正" }));
+  const reload = await screen.findByRole("button", { name: "重新读取资料" });
+  expect(save.mock.calls[0]).toEqual(save.mock.calls[1]);
+  expect(screen.getByRole("button", { name: "保存更正" })).toBeDisabled();
+  fireEvent.click(reload);
+  expect(await screen.findByText(/资料已建档，请通过飞书/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "更正联系资料" })).toBeNull();
+});
+
+it("shows a read-only user's details without loading correction history or offering a write", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({ ...detail, contact_correction: null });
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  await waitFor(() => expect(screen.getByText("QA-CONTACT")).toBeInTheDocument());
+  expect(screen.queryByRole("button", { name: "更正联系资料" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "查看更正记录" })).toBeNull();
+  expect(hrApi.materialContactHistory).not.toHaveBeenCalled();
+});
+
+const educationAccess = {
+  version: 0, has_history: false, blocked_reason: "",
+  fields: [
+    { key: "school", label: "学校", value: null, max_length: 180, options: [], needs_review: true },
+    { key: "education", label: "学历", value: "本科", max_length: null, options: ["本科", "研究生", "硕士研究生"], needs_review: false },
+  ],
+} satisfies NonNullable<SubmittedOnboardingMaterial["education_correction"]>;
+
+it("shows missing education fields, saves through the education route and reloads the checklist", async () => {
+  const original = { ...detail, education_correction: educationAccess };
+  const updated = { ...original, education_correction: { ...educationAccess, version: 1, has_history: true } };
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValueOnce(original).mockResolvedValue(updated);
+  const save = vi.mocked(hrApi.correctMaterialEducation).mockResolvedValue({
+    version: 1, material_check: { state: "INCOMPLETE", missing_fields: ["学历证明附件"] },
+  });
+  vi.mocked(hrApi.materialEducationHistory).mockResolvedValue({ count: 1, items: [{
+    actor_name: "测试人事", actor_id: 29, created_at: "2026-11-18T10:00:00Z", version: 1,
+    reason: "核对毕业信息", changes: [{ label: "学校", before: null, after: "测试毕业学校" }],
+  }] });
+  const refreshed = vi.fn();
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} onSaved={refreshed} />);
+  fireEvent.click(await screen.findByRole("button", { name: "更正学历与能力资料" }));
+  const editor = screen.getByRole("region", { name: "入职学历与能力资料更正" });
+  expect(within(editor).getByText("缺少有效值，请补齐")).toBeInTheDocument();
+  expect(within(editor).getByRole("combobox", { name: "学历" })).toBeInTheDocument();
+  fireEvent.change(within(editor).getByLabelText("学校"), { target: { value: "测试毕业学校" } });
+  fireEvent.change(within(editor).getByLabelText("更正原因"), { target: { value: "核对毕业信息" } });
+  fireEvent.click(within(editor).getByRole("button", { name: "保存更正" }));
+  expect(await screen.findByText("学历与能力资料已更正")).toBeInTheDocument();
+  expect(save).toHaveBeenCalledWith(9, expect.objectContaining({
+    expected_version: 0, changes: { school: "测试毕业学校" }, reason: "核对毕业信息",
+  }));
+  expect(hrApi.correctMaterialContacts).not.toHaveBeenCalled();
+  expect(refreshed).toHaveBeenCalledOnce();
+  fireEvent.click(await screen.findByRole("button", { name: "查看学历与能力更正记录" }));
+  expect(await screen.findByText(/未填写 → 测试毕业学校/)).toBeInTheDocument();
+  expect(hrApi.materialContactHistory).not.toHaveBeenCalled();
+});
+
+it("closes education editing when only contact permission remains", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial)
+    .mockResolvedValueOnce({ ...detail, education_correction: educationAccess })
+    .mockResolvedValue({ ...detail, education_correction: null });
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "更正学历与能力资料" }));
+  fireEvent.change(screen.getByLabelText("学校"), { target: { value: "编辑中的学校" } });
+  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  expect(await screen.findByRole("button", { name: "更正联系资料" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("学校")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "更正学历与能力资料" })).not.toBeInTheDocument();
+});
