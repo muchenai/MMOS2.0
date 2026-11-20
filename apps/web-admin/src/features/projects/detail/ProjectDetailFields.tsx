@@ -27,6 +27,8 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     if (group.title === "招聘") return keys.includes("recruitment_read") || keys.includes("recruitment");
     return group.title !== "客户标识与签单" && group.title !== "规则与经营";
   });
+  const signingTitle = project.signing_summary?.required === false ? "客户标识" : "客户标识与签单";
+  const displayTitle = (title: string) => title === "客户标识与签单" ? signingTitle : title;
   const showRelated = !project.member_only_read;
   // If permissions change, do not leave an inaccessible category selected.
   const active = (showRelated && selected === "关联记录与配置") || groups.some(group => group.title === selected) ? selected : "基本信息";
@@ -35,7 +37,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     <div className="pd-category-navigation">
       <Tabs className="pd-category-tabs" type="card" activeKey={active} onChange={title => { setSelected(title); setVisited(current => current.includes(title) ? current : [...current, title]); onCategoryChange(title); }} size="small"
         items={[
-        ...groups.map(group => ({ key: group.title, label: group.title })),
+        ...groups.map(group => ({ key: group.title, label: displayTitle(group.title) })),
         ...(showRelated ? [{ key: "关联记录与配置", label: "关联记录与配置" }] : []),
       ]} />
       {showRelated && <Button className="pd-source-link" type="link" icon={<LinkOutlined aria-hidden />} onClick={() => navigate(sourcePath)}>{project.project_type === "SUBPROJECT" ? "查看子项目立项记录" : manageAll ? "查看来源需求" : "查看需求快照"}</Button>}
@@ -45,7 +47,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
       ? <div className="pd-business-panels" key={title} hidden={active !== title}>{content}</div> : null)}
     <div className="pd-field-groups pd-field-groups--single">
       {active === "关联记录与配置" && relatedContent}
-      {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={group.title}>
+      {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={displayTitle(group.title)}>
         {group.kind === "signing" && <ProjectCustomerInformation projectId={project.project_id} customerId={project.customer_id} onChanged={onChanged} />}
         {group.kind === "signing" && <ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} onChanged={onChanged} canManage={canManageSigning} />}
         {group.kind === "people" ? <>

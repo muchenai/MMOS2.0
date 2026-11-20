@@ -250,6 +250,10 @@ def update_project_signing(actor, project_id, data):
     with transaction.atomic():
         project = signing_project(actor, project_id, write=True, lock=True)
         existing = ProjectSigning.objects.select_for_update().filter(project=project).first()
+        if (existing and not existing.required) or (
+            existing is None and not project.customer.requires_quotation_signing
+        ):
+            raise HttpError(422, "本项目无需签单")
         receipt = (
             existing.revisions.filter(
                 actor=actor, idempotency_key=payload["idempotency_key"]
@@ -272,6 +276,8 @@ def update_project_signing(actor, project_id, data):
         project = signing_project(actor, project_id, write=True, lock=True)
         row = ensure_project_signing(project)
         row = ProjectSigning.objects.select_for_update().get(pk=row.pk)
+        if not row.required:
+            raise HttpError(422, "本项目无需签单")
         receipt = row.revisions.filter(
             actor=actor, idempotency_key=payload["idempotency_key"]
         ).first()
