@@ -41,7 +41,7 @@ export function CashRecords({ query, canManage, onChanged, approvalContext }: { 
   const changed = () => { state.reload(); onChanged?.(); window.dispatchEvent(new Event("cash-journal:changed")); };
   return <div ref={fallback} tabIndex={-1} aria-label="日记账列表">
     {state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
-    {!state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <><Table<CashEntry> onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
+    {!state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <><Table<CashEntry> className="cash-records-table" onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
       { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", ellipsis: true }, { title: "收付款人", dataIndex: "payer", render: (value: string) => value || "未填写" },
       { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => value ?? "未归属" },
       { title: "账户余额（元）", dataIndex: "account_balance", render: (value: string | null) => value ?? "待核对" },

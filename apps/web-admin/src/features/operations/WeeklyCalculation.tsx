@@ -59,8 +59,8 @@ function ExternalLineCost({ row }: { row: CalculationRow }) {
 }
 export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail | null | undefined }) {
   const common: TableColumnsType<CalculationRow> = [
-    { title: '日期', dataIndex: 'date', width: 112, fixed: 'left' },
-    { title: '人员', key: 'person', width: 150, render: (_, row) => <>{row.person_name || '未识别人员'}<div className="weekly-note">{isExternalRow(row) ? `外部人员 · ${row.external_person_type || '类别待核对'}` : row.employee_no || '无员工编号'}</div></> },
+    { title: '日期', dataIndex: 'date', width: 104, fixed: 'left' },
+    { title: '人员', key: 'person', width: 136, fixed: 'left', render: (_, row) => <>{row.person_name || '未识别人员'}<div className="weekly-note">{isExternalRow(row) ? `外部人员 · ${row.external_person_type || '类别待核对'}` : row.employee_no || '无员工编号'}</div></> },
   ];
   const issueColumn: TableColumnsType<CalculationRow>[number] = { title: '核对项', key: 'issues', width: 200, render: (_, row) => row.issues.map(issue => issue.message).join('；') || '—' };
   const numberColumn = (title: string, field: 'quantity' | 'settlement_hours' | 'attendance_hours' | 'unit_price' | 'hourly_cost' | 'value' | 'cost' | 'additional_trial_cost', kind: 'money' | 'quantity' = 'money'): TableColumnsType<CalculationRow>[number] => ({

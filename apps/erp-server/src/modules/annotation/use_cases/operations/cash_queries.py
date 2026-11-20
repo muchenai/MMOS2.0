@@ -422,9 +422,6 @@ def cash_entries(
     from .cash_link_facts import enrich_cash_links
 
     actor = _authorize(actor)
-    from ...models.cash_balance import CashBook
-
-    CashBook.objects.select_for_update().filter(pk=1).first()
     if offset < 0 or not 1 <= limit <= 200:
         raise HttpError(422, "分页范围不合法")
     fields = []
@@ -505,8 +502,16 @@ def cash_overview(actor, *, date_from=None, date_to=None, payer=None, grain="day
     )
     if overview_fields:
         require_search(actor, "cash_overview", overview_fields)
+    start, end = _filter_dates(date_from, date_to)
+    rows = _rows()
+    if start:
+        rows = rows.filter(business_date__gte=start)
+    if end:
+        rows = rows.filter(business_date__lte=end)
+    if payer is not None:
+        rows = rows.filter(payer=payer)
     value = calculate_cash_overview(
-        [entry_snapshot(entry) for entry in _rows()],
+        [entry_snapshot(entry) for entry in rows],
         date_from=date_from,
         date_to=date_to,
         payer=payer,

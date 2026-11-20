@@ -1,4 +1,6 @@
-.cash-overview { display: grid; gap: 20px; min-width: 0; container-type: inline-size; container-name: cash-overview; }
+.cash-overview { display: grid; gap: 20px; min-width: 0; container-type: inline-size; container-name: cash-overview; overflow-x: clip; }
+.cash-records-table { max-width: 100%; }
+.cash-records-table .ant-table-cell { white-space: nowrap; }
 .cash-journal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .cash-journal-records > .cash-filters { margin-bottom: 16px; }
 .cash-journal-toolbar h5.ant-typography { margin: 0; }
