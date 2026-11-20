@@ -9,6 +9,7 @@ import {
   Table,
   Tag,
 } from "antd";
+import { DetailPageHeader } from "@mmos/ui";
 import { ApiError, type Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -29,6 +30,29 @@ import "./attendance.css";
 
 export function AttendanceBatchDetail(props: Parameters<typeof BatchDetailContent>[0]) {
   return <BatchDetailContent key={props.id} {...props} />;
+}
+
+export function AttendanceBatchDetailPage({
+  id,
+  navigate,
+}: {
+  id: number;
+  navigate: (path: string) => void;
+}) {
+  return (
+    <section className="erp-workspace attendance-batch-detail-page">
+      <DetailPageHeader
+        title="整表批次详情"
+        back={{ label: "返回整表批次", onClick: () => navigate("/attendance/batches") }}
+      />
+      <AttendanceBatchDetail
+        id={id}
+        navigate={navigate}
+        onConfirmed={() => undefined}
+        onDenied={() => navigate("/attendance/batches")}
+      />
+    </section>
+  );
 }
 
 function BatchDetailContent({
