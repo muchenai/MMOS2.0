@@ -181,10 +181,22 @@ def freeze_approved_source(record, values, snapshot, *, config):
         if completeness.get("attachments", True):
             if prior["attachments"]:
                 old = [
-                    {key: value for key, value in item.items() if key != "occurrence_key"}
+                    {
+                        key: value
+                        for key, value in item.items()
+                        if key not in {"occurrence_key", "source_reference"}
+                    }
                     for item in frozen["attachments"]
                 ]
-                if old != snapshot["attachments"]:
+                current = [
+                    {
+                        key: value
+                        for key, value in item.items()
+                        if key not in {"occurrence_key", "source_reference"}
+                    }
+                    for item in snapshot["attachments"]
+                ]
+                if old != current:
                     diagnostic = "part_time_source_discrepancy"
             else:
                 frozen["attachments"] = copy.deepcopy(snapshot["attachments"])
