@@ -3,6 +3,7 @@
 from datetime import date
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -13,7 +14,7 @@ from modules.iam.services import user_display_names
 
 from .attendance_access import REVIEW, SUBMIT, VIEW, allowed, attendance_project, authorization
 from .attendance_clock import attendance_now
-from .models import EffectiveMonthlyAttendance, MonthlyAttendanceSubmission, Project
+from .models import MonthlyAttendanceSubmission, Project
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -159,15 +160,28 @@ def monthly_attendance_rows(actor, submission_id, query):
 
 
 def effective_project_attendance(actor, project_id, month, query):
+    from .metric_people import attendance_category_fields
+    from .use_cases.project_metric_attendance import legacy_metric_attendance
+
+    selected_month = month_date(month)
+    person_scope = query.get("person_scope") or "all"
+    if getattr(settings, "ATTENDANCE_MONTH_ENABLED", False):
+        return _modern_effective_project_attendance(
+            actor, project_id, selected_month, query, person_scope
+        )
+    if query.get("person_scope") is not None:
+        from .use_cases.access import project_for_actor
+
+        project_for_actor(actor, project_id)
     auth = authorization(actor)
     project = get_object_or_404(Project, pk=project_id)
     if not allowed(project, auth[1], auth[2], VIEW):
         raise PermissionDenied
     offset, limit = pagination(query)
     rows = (
-        EffectiveMonthlyAttendance.objects.filter(project_id=project_id, month=month_date(month))
+        legacy_metric_attendance(project_id, selected_month, person_scope)
         .select_related("row__submission__project")
-        .order_by("person_key", "role")
+        .order_by("person_key", "role", "pk")
     )
     if query.get("person_key"):
         rows = rows.filter(person_key=query["person_key"])
@@ -196,10 +210,58 @@ def effective_project_attendance(actor, project_id, month, query):
                 actor_id=s.actor_id,
                 actor_name=names.get(s.actor_id, "姓名未维护"),
                 row_id=r.pk,
+                **attendance_category_fields(e),
                 **{k: row_flags[k] for k in ("version", "can_edit", "edit_reason")},
             )
         )
     return dict(count=rows.count(), items=items)
+
+
+def _modern_effective_project_attendance(actor, project_id, month, query, person_scope):
+    from .metric_people import attendance_category_fields
+    from .use_cases.access import project_for_actor
+    from .use_cases.project_metric_attendance import modern_metric_attendance
+
+    project_for_actor(actor, project_id)
+    rows = modern_metric_attendance(actor, project_id, month, person_scope)
+    if key := query.get("person_key"):
+        if not key.startswith("person:") or not key[7:].isdigit() or len(key[7:]) > 18:
+            rows = rows.none()
+        else:
+            rows = rows.filter(person_id=int(key[7:]))
+    if role := query.get("role"):
+        rows = rows.filter(row__role=role)
+    offset, limit = pagination(query)
+    selected = list(
+        rows.select_related("row__change").order_by("person_id", "pk")[offset : offset + limit]
+    )
+    names = user_display_names(item.row.change.actor_id for item in selected)
+    return {
+        "count": rows.count(),
+        "items": [
+            {
+                "id": item.pk,
+                "person_key": f"person:{item.person_id}",
+                "employee_no": item.row.employee_no,
+                "name": item.row.name,
+                "role": item.row.role,
+                "values": item.values,
+                "submission_id": item.row.change_id,
+                "submitted_at": item.submitted_at,
+                "effective_at": item.effective_at,
+                "source_kind": item.row.change.kind,
+                "source_snapshot": {},
+                "actor_id": item.row.change.actor_id,
+                "actor_name": names.get(item.row.change.actor_id, "姓名未维护"),
+                "row_id": item.row_id,
+                "version": item.version,
+                "can_edit": False,
+                "edit_reason": "",
+                **attendance_category_fields(item),
+            }
+            for item in selected
+        ],
+    }
 
 
 def _submission_page(rows):

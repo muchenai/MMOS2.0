@@ -17,10 +17,21 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 
+from ..material_intake_form import (
+    MaterialIntakeForm,
+    effective_material_fields,
+    saved_material_check,
+)
 from ..models import Candidate, OnboardingMaterialIntake, OnboardingMaterialOfferSource
 from .candidate_sample_supplement import _authorize, lock_local_candidate_updates
-from .candidate_training import _local_candidates, _training_scope
+from .candidate_training import (
+    _is_formal,
+    _local_candidates,
+    _training_scope,
+    recruitment_number_verified,
+)
 from .onboarding_access import permits_material_review, permits_offer_material_issuance
+from .onboarding_material_corrections import EDUCATION, correction_access
 from .onboarding_material_matching import (
     _save_match,
     receive_verified_onboarding_material,
@@ -40,10 +51,12 @@ def issue_material_link(actor, candidate_id):
     candidate = _local_candidates().filter(pk=candidate_id, status="ACTIVE").first()
     if candidate is None:
         raise HttpError(404, "未找到候选人")
+    if _is_formal(candidate) and not permits_offer_material_issuance(actor):
+        raise PermissionDenied
     number = candidate.details.get("recruitment_number")
     if (
         not number
-        or candidate.details.get("recruitment_link") != "ready"
+        or not recruitment_number_verified(candidate)
         or Candidate.objects.filter(status="ACTIVE", details__recruitment_number=number)
         .exclude(pk=candidate.pk)
         .exists()
@@ -250,6 +263,9 @@ def submit_material_intake(intake_id, fields, files):
             intake.attachment_paths = saved_files
             intake.submitted_at = timezone.now()
             intake.save(update_fields=["receipt", "materials", "attachment_paths", "submitted_at"])
+            from ..services import schedule_formal_onboarding_registration
+
+            schedule_formal_onboarding_registration(intake.receipt.onboarding_id)
             record_business_operation(
                 actor=None,
                 action="onboarding.material_submitted",
@@ -275,6 +291,7 @@ def _submitted_materials_for_review(actor):
     ).select_related("receipt", "offer_source")
 
 
+@sensitive_variables()
 def list_submitted_materials(actor, *, status, search, offset):
     rows = _submitted_materials_for_review(actor)
     if status != "all":
@@ -295,6 +312,7 @@ def list_submitted_materials(actor, *, status, search, offset):
                 "match_status": intake.receipt.match_status,
                 "match_issue": intake.receipt.match_issue,
                 "has_registered_binding": intake.receipt.bound_person_id is not None,
+                "material_check": saved_material_check(intake),
             }
             for intake in selected
         ],
@@ -305,14 +323,69 @@ def read_submitted_material(actor, intake_id):
     return _submitted_materials_for_review(actor).filter(pk=intake_id).first()
 
 
+@sensitive_variables()
+def submitted_material_detail(actor, intake_id):
+    intake = read_submitted_material(actor, intake_id)
+    if intake is None:
+        raise HttpError(404, "未找到已提交的入职资料")
+    fields = effective_material_fields(intake)
+    return {
+        "contact_correction": correction_access(actor, intake),
+        "education_correction": correction_access(actor, intake, category=EDUCATION),
+        "recruitment_number": intake.recruitment_number,
+        "match_status": intake.receipt.get_match_status_display(),
+        "match_issue": intake.receipt.match_issue,
+        "has_registered_binding": intake.receipt.bound_person_id is not None,
+        "material_check": saved_material_check(intake),
+        "submitted_at": intake.submitted_at,
+        "fields": [
+            {"label": item.label, "value": fields[key]}
+            for key, item in MaterialIntakeForm.base_fields.items()
+            if key in fields
+        ],
+        "attachments": list(intake.attachment_paths),
+    }
+
+
+def _match_facts(receipt):
+    return (
+        receipt.match_status,
+        receipt.match_issue,
+        receipt.candidate_id,
+        receipt.onboarding_id,
+        receipt.bound_person_id,
+    )
+
+
 @transaction.atomic
-def retry_material_match(actor, intake_id):
+def retry_material_match_result(actor, intake_id):
     if not permits_material_review(actor):
         raise PermissionDenied
     lock_local_candidate_updates()
     intake = read_submitted_material(actor, intake_id)
     if intake is None:
         raise HttpError(404, "未找到已提交的入职资料")
-    if intake.receipt.recruitment_number:
-        reconcile_onboarding_material(intake.receipt.recruitment_number)
-    return True
+    receipt = intake.receipt
+    previous = _match_facts(receipt)
+    if receipt.recruitment_number:
+        pending_reason = reconcile_onboarding_material(
+            receipt.recruitment_number, preserve_existing=True, schedule_registration=False
+        )
+    else:
+        _save_match(receipt, issue="missing_number", schedule_registration=False)
+        pending_reason = None
+    receipt.refresh_from_db()
+    return {
+        "intake_id": intake.pk,
+        "match_status": receipt.match_status,
+        "match_issue": receipt.match_issue,
+        "reason": receipt.match_issue
+        or (
+            "matched"
+            if receipt.onboarding_id
+            else "awaiting_onboarding"
+            if receipt.candidate_id
+            else pending_reason or "needs_review"
+        ),
+        "changed": previous != _match_facts(receipt),
+    }

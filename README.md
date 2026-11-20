@@ -258,7 +258,44 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 创建需求保留单步校验，页面已改用 Ant Design；历史改造见[交付说明](docs/superpowers/specs/2026-11-12-requirement-single-create-hiui.md)。部署前须应用 annotation.0127 迁移。
 
 
+### 飞书候选人来源预检
+
+将 `FEISHU_ONBOARDING_CANDIDATE_SOURCE` 配置为 JSON 对象，包含确认过的 `tenant_key`、`base_id`、`table_id`、`view_id` 及 `fields`。其中 `fields` 按 `recruitment_number`、`arrival_date`、`role`、`first_day_status` 映射到飞书字段 ID。使用已有 HR 飞书应用读取。
+
+在 ERP 环境执行 `python manage.py check_onboarding_candidate_source`，输出北京时间当天的读取、分流和编号异常数量。预检只读取配置视图，不创建或修改候选人；视图内重复计数仅用于核对本批。
+
 ### 飞书招聘 Offer 与入职资料表
+
+`HR_ONBOARDING_ENABLED=true` 开放候选人、入职及人员合同工作流，仍按 IAM 角色和范围授权。
+
+#### 正式候选同步与员工编号
+
+正式读取使用 HR 飞书应用和服务端配置 `FEISHU_CANDIDATE_SYNC_SOURCE`。这份 JSON 包含
+`tenant_key`、`base_id`、`table_id`、整数 `mapping_version`、已确认的非兼职岗位 `internal_roles`
+及字段 ID 映射 `fields`。字段键为 `name`、`recruitment_number`、`arrival_date`、`role`、
+`work_location`、`project`、`recruiter`、`department`、`first_day_status` 和 `second_day_status`。
+仅确认候选本人旧号字段时配置 `legacy_employee_no`。可选的 `scope_map.projects` 和
+`scope_map.departments` 使用经核验的源选项值与 MMOS 对象 ID。未确认的归属由人事核对。
+
+常规新增与已知记录刷新各按 30 分钟调度。补采支持姓名、完整报到日期区间或两者交集。候选人库中的
+「同步任务」展示已受理、分页进度、逐条结果、最近完整读取和受权重试。查看、同步、补采、重试分别
+使用 `integration.view_candidate_sync`、`integration.sync_candidates`、`integration.supplement_candidates`
+和 `integration.retry_candidate_sync`。这些权限需显式授权。
+
+完整招聘编号范围经来源负责人确认后，可配置 `number_scope`，其中 `reference` 记录已批准范围，
+`offers` 表项包含 `base_id`、`table_id`、`field_id`。在候选表和这些 Offer 表按编号定向查询，
+分页和范围核验齐备后才关联资料。来源或映射变化后重新读取。正式招聘编号由来源端纠正。
+
+核对人员主库、办理中、淘汰、放弃、离职和历史台账的编号占用及可靠的来源归属。使用
+`python manage.py initialize_candidate_numbers <inventory.json> --reference <核验记录>` 预检。
+文件为 `employee_no` 项数组，可信同人关系可附 `source_key` 和已有 `person_id`。重复的不同身份、
+异常格式或冲突先核对。确认完整且无冲突后在授权的切换窗口使用 `--apply`，保留快照哈希并续接最高号。
+初始化也纳入 MMOS 现有人员和已绑定企业账号的办理记录。
+
+`FEISHU_CANDIDATE_SYNC_ENABLED` 默认关闭。停同步时关闭此开关并按部署流程更新 API、worker 和 beat，
+检查在途批次。已保存候选、有效培训、资料绑定、任务回执及占号仍用于查询与续办。真实账号创建、
+正式建档、签署及出勤由对应流程另行衔接。
+本地样例补录、模拟账号和模拟签署额外受 `HR_ONBOARDING_SIMULATION_ENABLED` 限制，仅本地设置和测试设置启用。
 
 使用 HR 飞书应用对指定招聘视图执行只读同步。环境变量 `FEISHU_ONBOARDING_OFFER_SOURCE` 填写 JSON 对象，字段包括 `tenant_key`、`base_id`、`table_id`、`view_id`、`recruitment_number_field_id` 和 `issuer_employee_no_field_id`。使用已确认的招聘视图，视图仅纳入可发放资料链接的 Offer。两个字段均使用文本类型，保留编号前导零。发放人按允许租户内预开通的飞书员工编号识别。HR 应用须能读取该视图及核验所属租户。
 

@@ -12,6 +12,7 @@ class ApprovalDisplayMetadata(models.Model):
         "integration.IntegrationInboxEvent", null=True, blank=True, on_delete=models.PROTECT
     )
     source_event_version = models.PositiveBigIntegerField(default=0)
+    outing_fields = models.JSONField(default=dict, blank=True)
     serial_number = models.CharField(max_length=64, null=True, blank=True)
     person_mapping = models.ForeignKey(
         "integration.FeishuPersonMapping", null=True, blank=True, on_delete=models.SET_NULL

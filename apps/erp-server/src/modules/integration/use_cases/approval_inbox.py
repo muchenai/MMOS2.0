@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
@@ -60,32 +60,46 @@ def receive_approval_request(body: bytes, headers):
         except ValidationError:
             raise HttpError(503, "审批配置需要核查") from None
         event_key = scoped_digest(event.app_id, event.tenant_key, event.event_id)
-        row = IntegrationInboxEvent.objects.filter(event_id=f"feishu-approval:{event_key}").first()
+        event_id = f"feishu-approval:{event_key}"
+        row = IntegrationInboxEvent.objects.filter(event_id=event_id).first()
         if row:
             if row.provider != PROVIDER or row.payload_hash != event.payload_hash:
                 raise HttpError(409, "审批事件标识与已接收内容冲突")
             return row
-        row = IntegrationInboxEvent.objects.create(
-            config=config,
-            config_version=config.version,
-            app_id=event.app_id,
-            tenant=config.tenant,
-            external_event_id=event.event_id,
-            instance_code=event.instance_code,
-            approval_code=event.approval_code,
-            approval_status=event.status,
-            event_id=f"feishu-approval:{event_key}",
-            event_key=event_key,
-            provider=PROVIDER,
-            transport="HTTP_SIGNED",
-            event_type="approval_instance",
-            correlation_key=scoped_digest(event.app_id, event.tenant_key, event.instance_code),
-            event_version=event.operation_time,
-            payload_hash=event.payload_hash,
-            verified_at=timezone.now(),
-            occurred_at=datetime.fromtimestamp(event.operation_time / 1000, UTC),
-            status="RECEIVED",
-        )
+        try:
+            with transaction.atomic():
+                row = IntegrationInboxEvent.objects.create(
+                    config=config,
+                    config_version=config.version,
+                    app_id=event.app_id,
+                    tenant=config.tenant,
+                    external_event_id=event.event_id,
+                    instance_code=event.instance_code,
+                    approval_code=event.approval_code,
+                    approval_status=event.status,
+                    event_id=event_id,
+                    event_key=event_key,
+                    provider=PROVIDER,
+                    transport="HTTP_SIGNED",
+                    event_type="approval_instance",
+                    correlation_key=scoped_digest(
+                        event.app_id, event.tenant_key, event.instance_code
+                    ),
+                    event_version=event.operation_time,
+                    payload_hash=event.payload_hash,
+                    verified_at=timezone.now(),
+                    occurred_at=datetime.fromtimestamp(event.operation_time / 1000, UTC),
+                    status="RECEIVED",
+                )
+        except IntegrityError:
+            # Another verified request may have inserted the same event after the
+            # initial lookup. Treat an identical payload as an idempotent success.
+            row = IntegrationInboxEvent.objects.filter(event_id=event_id).first()
+            if row is None:
+                raise
+            if row.provider != PROVIDER or row.payload_hash != event.payload_hash:
+                raise HttpError(409, "审批事件标识与已接收内容冲突") from None
+            return row
         from .approval_recovery import enqueue_approval_event
 
         transaction.on_commit(lambda: enqueue_approval_event(row.pk))

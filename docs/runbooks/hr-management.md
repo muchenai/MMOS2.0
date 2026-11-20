@@ -2,7 +2,7 @@
 
 ## 操作边界
 
-人事管理按四个入口组织：人员主库、人事审批、人事异动、飞书同步中心。所有列表、详情、搜索及统计服从后端权限与数据范围。
+人事审批按审批类型组织，审批详情可查看关联异动。人员主库的人员详情通过「人事变动」页签查询该人员的历史记录。飞书同步中心继续提供目录和账号同步功能。所有列表、详情、搜索及统计服从后端权限与数据范围。
 
 飞书审批与 ERP 人事生效是两个独立状态。审批通过不代表 ERP 已完成异动；`OBSERVED` 表示仅观察留存。长连接观察记录不自动释放为可执行事件，HTTP 审批入口仍隔离，页面也不提供绕过开关的生效按钮。
 
@@ -104,6 +104,14 @@ GRANULAR 项目浏览器完整回归初跑 23 通过、1 失败（4.1m）。唯�
 合成截图保存在忽略目录 `scratch/hr-display/`：`person-desktop.png`、`person-mobile.png`、`approvals-desktop.png`、`approval-desktop.png`、`approval-mobile.png`、`change-mobile.png`。同步截图位于 `scratch/organization-sync/sync-center-desktop.png` 和 `sync-center-mobile.png`。截图不含正式人员、Session 或飞书密钥。
 
 上述隔离验收本身不能证明真实飞书审批资料 GET、真实 Worker/Beat/Redis 消费、生产权限分配、真实 HR 生效或提供方回写。真实飞书接收事实与 synthetic ERP 联通结果分开报告。2026-10-14 已另行完成用户授权的本地备份、恢复演练及部署，真实只读补读结果见[本地发布记录](hr-local-release-2026-10-14.md)；仍未释放 OBSERVED、启用业务处理或回写。
+
+### 正式入职清单的飞书企业账号
+
+第二天培训通过后，同一张入职清单保存一个账号请求。人事在「入职清单 → 办理 → 飞书账号」查看处理结果。有查看和办理权限、覆盖该候选人范围且获授 `hr.provision_onboarding_accounts` 的人员可发起或重试。页面会显示飞书回执、既有绑定或原请求核对的依据。正式受理只表示任务已登记。
+
+新建须启用正式入职、账号激活核验和 `FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED`，并在允许的租户中为人事应用配置通讯录写入及目标部门映射。新建所用姓名来自正式来源，联系电话来自已匹配的本人资料，工号来自该候选人的 MCE 占用记录。企业通讯录先按已核实的工号核对已有账号。请求超时后只按原请求的租户内用户 ID 查回同一账号。飞书明确报告已有账号时，可重新按已核实的工号复查。
+
+首次成功创建回执的服务端时间提供计时依据。查回或复用账号时如缺原创建时间，页面显示待核实。只有核实未激活、未建档且严格超过 72 小时才判放弃。超时后补激活保留原判定。需要暂停新建时关闭上述创建开关，仍可查回已发出的原请求、核对已绑定账号的激活状态。运行队列需要对应版本的 Worker 和 Beat。[飞书创建用户](https://open.feishu.cn/document/server-docs/contact-v3/user/create.md) · [飞书获取用户](https://open.feishu.cn/document/server-docs/contact-v3/user/get.md)
 
 ### 已授权的本地升级
 

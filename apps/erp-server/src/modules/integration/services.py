@@ -84,6 +84,22 @@ from .use_cases.holiday_calendar import (
     validate_holiday_year,
 )
 from .use_cases.hr_app_migration import prepare_hr_application
+from .use_cases.hr_approval_definitions import hr_approval_definitions
+from .use_cases.outing_approval import (
+    outing_detail,
+    outing_page,
+    preview_outing,
+    retry_outing_read,
+    submit_outing,
+)
+from .use_cases.outing_pilot import (
+    advance_outing_test,
+    outing_test_requests,
+    preview_outing_test,
+    queue_due_outing_tests,
+    refresh_outing_test,
+    start_outing_test,
+)
 from .use_cases.person_link_access import person_link_people, person_link_status
 from .use_cases.sync_configuration import directory_configs
 from .use_cases.sync_initialization import initialize_directory_config
@@ -116,6 +132,18 @@ __all__ = [
     "approval_display_detail",
     "approval_display_page",
     "approval_display_references",
+    "hr_approval_definitions",
+    "outing_detail",
+    "outing_page",
+    "preview_outing",
+    "retry_outing_read",
+    "submit_outing",
+    "advance_outing_test",
+    "outing_test_requests",
+    "preview_outing_test",
+    "queue_due_outing_tests",
+    "refresh_outing_test",
+    "start_outing_test",
     "enrich_approval_display",
     "queue_approval_display_reads",
     "approval_target_mappings",
@@ -1117,6 +1145,12 @@ __all__ += [
 ]
 
 
+def sync_onboarding_signatures(*, check_only=False, transport=None):
+    from .use_cases.onboarding_signing_sync import sync_onboarding_signatures as execute
+
+    return execute(check_only=check_only, transport=transport)
+
+
 def get_direct_contract_provider():
     from django.conf import settings
     from django.utils.module_loading import import_string
@@ -1148,6 +1182,95 @@ def read_onboarding_account_activation(**identity):
     from .use_cases.onboarding_activation import read_onboarding_account_activation as execute
 
     return execute(**identity)
+
+
+def onboarding_provisioning_directory(source):
+    from .use_cases.onboarding_provisioning import provisioning_directory
+
+    return provisioning_directory(source)
+
+
+def onboarding_provisioning_department(app_id, tenant_key, department_id):
+    from .use_cases.onboarding_provisioning import provisioning_department
+
+    return provisioning_department(app_id, tenant_key, department_id)
+
+
+def find_onboarding_company_account(**identity):
+    from .use_cases.onboarding_provisioning import find_onboarding_company_account as execute
+
+    return execute(**identity)
+
+
+def create_onboarding_company_account(**payload):
+    from .use_cases.onboarding_provisioning import create_onboarding_company_account as execute
+
+    return execute(**payload)
+
+
+def active_candidate_number_scope_digest():
+    from .use_cases.candidate_sync_config import current_candidate_sync_config
+
+    try:
+        return current_candidate_sync_config().number_scope_digest
+    except ValueError:
+        return ""
+
+
+def candidate_sync_capabilities(actor):
+    from .use_cases.candidate_sync import candidate_sync_capabilities as execute
+
+    return execute(actor)
+
+
+def request_candidate_sync(actor, **kwargs):
+    from .use_cases.candidate_sync import request_candidate_sync as execute
+
+    return execute(actor, **kwargs)
+
+
+def candidate_sync_jobs(actor, **kwargs):
+    from .use_cases.candidate_sync import candidate_sync_jobs as execute
+
+    return execute(actor, **kwargs)
+
+
+def candidate_sync_job(actor, job_id, **kwargs):
+    from .use_cases.candidate_sync import candidate_sync_job as execute
+
+    return execute(actor, job_id, **kwargs)
+
+
+def retry_candidate_sync(actor, job_id, request_key):
+    from .use_cases.candidate_sync import retry_candidate_sync as execute
+
+    return execute(actor, job_id, request_key)
+
+
+def schedule_candidate_syncs():
+    from .use_cases.candidate_sync import schedule_candidate_syncs as execute
+
+    return execute()
+
+
+def recover_candidate_syncs():
+    from .use_cases.candidate_sync import recover_candidate_syncs as execute
+
+    return execute()
+
+
+def run_candidate_sync(pk):
+    from .use_cases.candidate_sync import run_candidate_sync as execute
+
+    return execute(pk)
+
+
+def check_onboarding_candidate_source():
+    from .use_cases.onboarding_candidate_preflight import (
+        check_onboarding_candidate_source as execute,
+    )
+
+    return execute()
 
 
 def sync_onboarding_offer_sources(*, check_only=False):

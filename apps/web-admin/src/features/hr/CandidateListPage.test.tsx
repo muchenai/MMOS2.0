@@ -31,7 +31,7 @@ beforeEach(() => {
 it("paginates local candidates and previews same-name supplement results", async () => {
   render(<CandidateListPage />);
   expect(screen.getByRole("heading", { name: "候选人库" })).toBeInTheDocument();
-  expect(screen.getByTitle("4")).toBeInTheDocument();
+  expect(await screen.findByTitle("4")).toBeInTheDocument();
 
   await waitFor(() => expect(screen.getByRole("button", { name: "补录候选人" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "补录候选人" }));

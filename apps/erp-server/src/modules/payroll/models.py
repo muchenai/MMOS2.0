@@ -298,3 +298,30 @@ class PositionCostImportArchive(models.Model):
 
     def __str__(self):
         return f"PositionCostImportArchive:{self.pk}"
+
+
+class TrainingSubsidyPayable(models.Model):
+    """One effective payable per candidate's two-day training."""
+
+    candidate = models.OneToOneField("hr.Candidate", on_delete=models.PROTECT)
+    basis = models.CharField(max_length=24)
+    days = models.DecimalField(max_digits=2, decimal_places=1)
+    amount = models.PositiveIntegerField()
+    revisions = models.JSONField(default=list, blank=True)
+    downstream_locked_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(days__gte=0, days__lte=2),
+                name="payroll_training_subsidy_days_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount=models.F("days") * 80),
+                name="payroll_training_subsidy_amount",
+            ),
+        ]
+
+    def __str__(self):
+        return f"TrainingSubsidyPayable:{self.pk}"

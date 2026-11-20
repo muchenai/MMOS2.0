@@ -11,6 +11,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.outing import OUTING_CODE
 from ..models import ApprovalDisplayMetadata, ApprovalTargetMapping, FeishuPersonMapping
 from .approval_display_access import current_event, display_events, display_metadata
 
@@ -122,7 +123,7 @@ def _expected_subject(event, payload, receipt):
 @sensitive_variables()
 def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_receipt=None):
     with transaction.atomic():
-        event = current_event(event_id, lock=True)
+        event = current_event(event_id, lock=True, include_outing=_payload is None)
         if event is None:
             return None
         if _expected_receipt is not None and not _expected_subject(
@@ -145,6 +146,7 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             projection.person_mapping = projection.mapping_version = None
             projection.serial_number = projection.effective_at = projection.read_at = None
             projection.target_department = projection.target_position = None
+            projection.outing_fields = {}
         projection.source_event = event
         projection.source_event_version = event.event_version
         if projection.attempt_count >= 4 and _payload is None:
@@ -161,10 +163,19 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             client or FeishuApprovalClient(app_id=event.app_id)
         ).fetch_display_metadata(event.instance_code, event.approval_code)
         detail = payload.instance
-        mapping = next(m for m in MAPPINGS.values() if m.approval_code == event.approval_code)
-        effective_at = _effective(detail, mapping)
+        outing = event.approval_code == OUTING_CODE
+        mapping = next(
+            (m for m in MAPPINGS.values() if m.approval_code == event.approval_code), None
+        )
+        effective_at = None if outing else _effective(detail, mapping)
+        if outing and (
+            detail.instance_code != event.instance_code
+            or detail.approval_code != OUTING_CODE
+            or not payload.outing_fields
+        ):
+            raise ApprovalReadError("approval_display_invalid")
         with transaction.atomic():
-            current = current_event(event_id, lock=True)
+            current = current_event(event_id, lock=True, include_outing=_payload is None)
             projection = ApprovalDisplayMetadata.objects.select_for_update().get(pk=projection.pk)
             if current is None or current.config.version != config_version:
                 if projection.lease_until == lease:
@@ -183,7 +194,9 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
                 or projection.source_event_id != event.pk
             ):
                 return None
-            open_id, user_id = _subject(detail, mapping)
+            open_id, user_id = (
+                (detail.initiator_open_id, None) if outing else _subject(detail, mapping)
+            )
             person_mapping = (
                 FeishuPersonMapping.objects.select_related("person")
                 .filter(
@@ -207,10 +220,16 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             projection.mapping_version = person_mapping.version if person_mapping else None
             projection.serial_number = payload.serial_number
             projection.effective_at = effective_at
-            projection.target_department = _target(
-                event, detail, mapping, "department", "DEPARTMENT"
-            )
-            projection.target_position = _target(event, detail, mapping, "position", "POSITION")
+            if outing:
+                projection.outing_fields = {
+                    **payload.outing_fields,
+                    "feishu_status": "REVERTED" if detail.reverted else detail.status,
+                }
+            else:
+                projection.target_department = _target(
+                    event, detail, mapping, "department", "DEPARTMENT"
+                )
+                projection.target_position = _target(event, detail, mapping, "position", "POSITION")
             projection.status, projection.error_code = "READ", ""
             projection.read_at = timezone.now()
             projection.lease_until = None
@@ -242,11 +261,15 @@ def queue_approval_display_reads(*, limit=20):
     from ..tasks import enrich_approval_display_task
 
     latest = (
-        display_events()
+        display_events(include_outing=True)
         .order_by("config_id", "instance_code", "-event_version", "-pk")
         .distinct("config_id", "instance_code")
     )
-    ids = display_events().filter(pk__in=Subquery(latest.values("pk"))).order_by("created_at", "pk")
+    ids = (
+        display_events(include_outing=True)
+        .filter(pk__in=Subquery(latest.values("pk")))
+        .order_by("created_at", "pk")
+    )
     metadata = display_metadata().filter(
         config_id=OuterRef("config_id"),
         instance_code=OuterRef("instance_code"),

@@ -41,7 +41,7 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
-    "onboarding_material_intake": {"candidate_id", "offer_source_id"},
+    "onboarding_material_intake": {"candidate_id", "offer_source_id", "version", "changed_fields"},
     "onboarding_material_receipt": {"candidate_id", "onboarding_id", "match_status", "match_issue"},
     "employment_contract_export": {"onboarding_ids", "document_versions", "missing_count"},
     "employment_contract": {
@@ -66,6 +66,11 @@ BUSINESS_FIELDS = {
     },
     "candidate": {
         "source_record_id",
+        "batch_id",
+        "mapping_version",
+        "issues",
+        "changed_fields",
+        "employee_no",
         "training_day",
         "training_outcome",
         "training_project_id",
@@ -548,6 +553,8 @@ BUSINESS_ACTIONS = {
     "feishu_directory.import_confirmed",
     "directory_person.applied",
     "candidate.sample_supplemented",
+    "candidate.source_observation_applied",
+    "candidate.employee_number_assigned",
     "candidate.training_passed",
     "candidate.training_onboarding_linked",
     "candidate.training_assessed",
@@ -555,6 +562,16 @@ BUSINESS_ACTIONS = {
     "candidate.training_scope_assigned",
     "onboarding.material_match_changed",
     "onboarding.material_link_issued",
+    "onboarding.material_contacts_corrected",
+    "onboarding.material_education_corrected",
+    "onboarding.account_requested",
+    "onboarding.account_result",
+    "onboarding.training_account_exit_started",
+    "onboarding.training_account_exit_receipt_observed",
+    "onboarding.training_account_request_stopped",
+    "onboarding.formal_registration_waiting",
+    "onboarding.formal_registration_failed",
+    "onboarding.formal_registration_registered",
     "onboarding.material_submitted",
     "candidate.local_number_verified",
     "onboarding.local_account_result",
@@ -563,6 +580,8 @@ BUSINESS_ACTIONS = {
     "onboarding.local_materials_verified",
     "onboarding.local_contract_receipt",
     "onboarding.direct_signature_applied",
+    "onboarding.signing_table_observed",
+    "onboarding.signing_table_applied",
     "onboarding.local_exit_requested",
     "onboarding.local_contract_launch",
     "employment_contract.terms_recorded",
@@ -751,9 +770,20 @@ def record_business_operation(
         ("project_group.execution_resumed", "project_group_execution"),
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
+        ("candidate.source_observation_applied", "candidate"),
+        ("candidate.employee_number_assigned", "candidate"),
+        ("onboarding.account_requested", "onboarding_account_request"),
+        ("onboarding.account_result", "onboarding_account_request"),
+        ("onboarding.formal_registration_waiting", "pending_onboarding"),
+        ("onboarding.formal_registration_failed", "pending_onboarding"),
+        ("onboarding.formal_registration_registered", "pending_onboarding"),
+        ("candidate.training_onboarding_linked", "candidate"),
         ("onboarding.material_match_changed", "onboarding_material_receipt"),
         ("onboarding.material_submitted", "onboarding_material_intake"),
         ("onboarding.direct_signature_applied", "pending_onboarding"),
+        ("onboarding.signing_table_observed", "pending_onboarding"),
+        ("onboarding.signing_table_applied", "pending_onboarding"),
+        ("onboarding.training_account_exit_receipt_observed", "training_account_exit"),
         ("hr.recruitment_request.ended", "recruitment_request"),
         ("project.output_recovery", "project"),
         ("project.external_member_inactivity_ended", "project_member"),
@@ -1170,6 +1200,10 @@ BUSINESS_ACTIONS.update({"company.finance_sync", "company.finance_sync_retried"}
 BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})
 
 BUSINESS_FIELDS["pending_onboarding"] = {
+    "signing_receipt_id",
+    "signing_lookup_missing",
+    "trigger",
+    "blockers",
     "employment_status",
     "contract_id",
     "state",
@@ -1177,6 +1211,10 @@ BUSINESS_FIELDS["pending_onboarding"] = {
     "subsidy_amount",
     "activation_check",
     "hiring_confirmed",
+    "hiring_intent",
+    "department_id",
+    "position_id",
+    "manager_id",
     "materials_verified",
     "contract_launch_status",
     "contract_status",
@@ -1188,7 +1226,16 @@ BUSINESS_FIELDS["pending_onboarding"] = {
     "person_id",
     "person_location_id",
 }
-BUSINESS_ACTIONS.update({"onboarding.work_location_saved", "onboarding.work_location_applied"})
+BUSINESS_ACTIONS.update(
+    {
+        "onboarding.work_location_saved",
+        "onboarding.work_location_applied",
+        "onboarding.preparation_saved",
+    }
+)
+
+BUSINESS_FIELDS["onboarding_account_request"] = {"onboarding_id", "state", "issue"}
+BUSINESS_FIELDS["training_account_exit"] = {"onboarding_id", "state"}
 
 BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
 BUSINESS_ACTIONS.add("project.external_member_inactivity_ended")

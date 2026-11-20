@@ -1,0 +1,6586 @@
+{
+  "recorded_at": "2026-11-18T11:58:45.930516+08:00",
+  "scope_result": {
+    "checked_at": "2026-11-18T11:39:47.421480+08:00",
+    "profile": "hr",
+    "app_id": "cli_aa5af1d8857bdd17",
+    "endpoint": "https://accounts.feishu.cn/oauth/v3/token",
+    "requested_scope_filter": null,
+    "http_status": 200,
+    "code": 0,
+    "success": true,
+    "effective_application_scopes": [
+      "approval:approval.list:readonly",
+      "approval:approval:readonly",
+      "approval:definition",
+      "approval:instance",
+      "attendance:task:readonly",
+      "auth:user.id:read",
+      "base:field:read",
+      "bitable:app:readonly",
+      "contact:contact",
+      "contact:contact.base:readonly",
+      "contact:user.base:readonly",
+      "contact:user.employee:readonly",
+      "contact:user.employee_id:readonly",
+      "contact:user.employee_number:read",
+      "im:message:send_as_bot",
+      "tenant:tenant:readonly",
+      "wiki:node:read",
+      "wiki:wiki:readonly"
+    ],
+    "error_type": null,
+    "probe_error": null,
+    "business_write_performed": false
+  },
+  "definitions": [
+    {
+      "approval_name": "外出申请",
+      "approval_code": "F6171FB8-444A-48F9-9064-691D17B25975",
+      "category": "OUTING_REQUEST",
+      "is_external": false,
+      "success": true,
+      "status": "ACTIVE",
+      "schema_sha256": "2de1a1926dd08a71e4d64c51fb43130d0aa870b9ecd374e8533fd312a32fce5b",
+      "fields": [
+        {
+          "id": "widgetOutGroup",
+          "name": "外出控件组",
+          "type": "outGroup",
+          "required": false,
+          "path": "form/0",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "defaultUnit": "DAY",
+            "isSetType": 1,
+            "unitMap": {
+              "mj104t6k-bowbzbxfzrs-0": "HOUR"
+            }
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupType",
+          "name": "外出类型",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/0/value/0",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mj104t6k-bowbzbxfzrs-0",
+              "text": "因公外出"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupUnit",
+          "name": "外出单位",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/0/value/1",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "DAY",
+              "text": "天"
+            },
+            {
+              "value": "HOUR",
+              "text": "小时"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupStartTime",
+          "name": "开始时间",
+          "type": "date",
+          "required": true,
+          "path": "form/0/value/2",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupEndTime",
+          "name": "结束时间",
+          "type": "date",
+          "required": true,
+          "path": "form/0/value/3",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupInterval",
+          "name": "时长",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/0/value/4",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupReason",
+          "name": "外出事由",
+          "type": "textarea",
+          "required": true,
+          "path": "form/0/value/5",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupImage",
+          "name": "外出拍照",
+          "type": "image",
+          "required": false,
+          "path": "form/0/value/6",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "allowImage": true,
+            "allowVideo": false,
+            "onlyTakeByMobile": false
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "name": "审批",
+          "node_id": "1d7f49b574dd51d49f2c3dd269ee195d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "77317c4d9e4f55424dd55b16e592052a",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "4b9339e1bd9c6a159d8f55795ef30c97",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "7ff85c607c39fd28729e95c596f0edea",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "1a6c789d15ee397b55677163a2c66f3d",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "912c6711f91941254e67473020276251",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "403bd12e6dfd95cc199b6ef12761c97b",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "cfdb2a94876d6eb864751bd25c92cb47",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "321b30a51d0492b70c627244da9e100d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "09b25d190547a1d5df3b720b8250e9e6",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "2bb1e772a6b32a786ccf66cc19dfb2cb",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "c1dc72b23a4fc1d5358f14f204fe9a5d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "a60986c3fbf1310767884092e2c75fe0",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "f963841c20a97416dfef4f371a2be200",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "结束",
+          "node_id": "b1a326c06d88bf042f73d70f50197905",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "f6110aabc555525c949053eaa6b4a42d",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "发起",
+          "node_id": "b078ffd28db767c502ac367053f6e0ac",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        }
+      ],
+      "form_widget_relation": "{\"groups\":[]}",
+      "read_at": "2026-11-18T11:45:51.078206+08:00"
+    },
+    {
+      "approval_name": "出差申请",
+      "approval_code": "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119",
+      "category": "BUSINESS_TRIP",
+      "is_external": false,
+      "read_at": "2026-11-18T11:49:10.767100+08:00",
+      "success": true,
+      "status": "ACTIVE",
+      "schema_sha256": "35b85f28267c0bd1e505e4eaf6cf8363ffc2a803d2f04d82713bd6b74e9847a0",
+      "fields": [
+        {
+          "id": "widget17927620321",
+          "name": "出差事由",
+          "type": "textarea",
+          "required": true,
+          "path": "form/0",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17927620322",
+          "name": "出差行程",
+          "type": "fieldList",
+          "required": true,
+          "path": "form/1",
+          "config_keys": [
+            "children",
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "input_type": "LIST",
+            "mobile_detail_type": "CARD",
+            "print_type": "LIST"
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17927620323",
+          "name": "DateInterval",
+          "type": "dateInterval",
+          "required": true,
+          "path": "form/1/children/0",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0,
+            "end": "结束时间",
+            "interval": "时长",
+            "intervalAllowModify": true,
+            "start": "开始时间"
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17927620324",
+          "name": "需要预定的产线",
+          "type": "checkboxV2",
+          "required": true,
+          "path": "form/1/children/1",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "flight",
+              "text": "机票"
+            },
+            {
+              "value": "hotel",
+              "text": "酒店"
+            },
+            {
+              "value": "train",
+              "text": "火车票"
+            },
+            {
+              "value": "carquick",
+              "text": "马上用车"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17927620325",
+          "name": "出发国家",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/1/children/2",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "externalData",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17927620326",
+          "name": "出发省份",
+          "type": "checkboxV2",
+          "required": true,
+          "path": "form/1/children/3",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "externalData",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17927620327",
+          "name": "出发城市",
+          "type": "checkboxV2",
+          "required": true,
+          "path": "form/1/children/4",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "externalData",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17927620328",
+          "name": "目的国家",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/1/children/5",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "externalData",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17927620329",
+          "name": "目的省份",
+          "type": "checkboxV2",
+          "required": true,
+          "path": "form/1/children/6",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "externalData",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget179276203210",
+          "name": "目的城市",
+          "type": "checkboxV2",
+          "required": true,
+          "path": "form/1/children/7",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "externalData",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget179276203211",
+          "name": "单程/往返",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/1/children/8",
+          "config_keys": [
+            "custom_id",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "S",
+              "text": "单程"
+            },
+            {
+              "value": "D",
+              "text": "往返"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "name": "直属负责人审批",
+          "node_id": "eb6471c4e7df3fa236c2626a4e7f4715",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "a9023ee54fe4955148d3b8c6deff2927",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "c256ec2525ccd8d5ebd020b1f658a2fd",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "b1a326c06d88bf042f73d70f50197905",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "5dd1be3b718f1e08ca5381b1b7b062bc",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "2398c52a091bcc3356aedbabf40cab6e",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "b078ffd28db767c502ac367053f6e0ac",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        }
+      ],
+      "form_widget_relation": "{\"groups\":[]}"
+    },
+    {
+      "approval_name": "薪资变动审批",
+      "approval_code": "0E7CBCF2-DDE3-4E99-BF95-0349160D0920",
+      "category": "SALARY_ADJUSTMENT",
+      "is_external": false,
+      "success": true,
+      "status": "ACTIVE",
+      "schema_sha256": "81776f9e3664f4868a77f8155a1b55483b78a63e21b2f39e1e174008fcde0fa5",
+      "fields": [
+        {
+          "id": "widget17900748195310001",
+          "name": "工作号",
+          "type": "contact",
+          "required": true,
+          "path": "form/0",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "ignore": false,
+            "multi": true,
+            "range": [
+              1
+            ]
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fldnVYScZS",
+            "fieldName": "工作号",
+            "parentWidgetID": "widget17900746848750001",
+            "tableID": "tblgS8BD00FYBZrp"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17900748195320001",
+          "name": "职位",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/1",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fldyvAIqWA",
+            "fieldName": "职位（自动）",
+            "parentWidgetID": "widget17900746848750001",
+            "tableID": "tblgS8BD00FYBZrp"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17900748195320002",
+          "name": "工作地点",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/2",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "flda7GPTPz",
+            "fieldName": "工作地点",
+            "parentWidgetID": "widget17900746848750001",
+            "tableID": "tblgS8BD00FYBZrp"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17900750428980001",
+          "name": "变动薪资类型",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/3",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "muckgmz6-tgrwyjfu0v-0",
+              "text": "涨薪调整"
+            },
+            {
+              "value": "muckgmz6-fjj73432pys-0",
+              "text": "降薪调整"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901284618470001",
+          "name": "申请说明",
+          "type": "textarea",
+          "required": true,
+          "path": "form/4",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17930113460110001",
+          "name": "薪资变动依据",
+          "type": "attachmentV2",
+          "required": true,
+          "path": "form/5",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": null,
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901290579580001",
+          "name": "说明 1",
+          "type": "text",
+          "required": true,
+          "path": "form/6",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901284891220001",
+          "name": "变动前基础薪资（转正后）",
+          "type": "amount",
+          "required": true,
+          "path": "form/7",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "currencyRange": [
+              "CNY"
+            ],
+            "isCapital": false
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901284902180001",
+          "name": "变动前管理补贴（转正后）",
+          "type": "amount",
+          "required": true,
+          "path": "form/8",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "currencyRange": [
+              "CNY"
+            ],
+            "isCapital": false
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901284918020001",
+          "name": "变动前能力补贴（转正后）",
+          "type": "amount",
+          "required": true,
+          "path": "form/9",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "currencyRange": [
+              "CNY"
+            ],
+            "isCapital": false
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901290882940001",
+          "name": "说明 2",
+          "type": "text",
+          "required": true,
+          "path": "form/10",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901287302480001",
+          "name": "变动后基础薪资（转正后）",
+          "type": "amount",
+          "required": true,
+          "path": "form/11",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "currencyRange": [
+              "CNY"
+            ],
+            "isCapital": false
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901287309010001",
+          "name": "变动后管理补贴（转正后）",
+          "type": "amount",
+          "required": true,
+          "path": "form/12",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "currencyRange": [
+              "CNY"
+            ],
+            "isCapital": false
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901287315170001",
+          "name": "变动后能力补贴（转正后）",
+          "type": "amount",
+          "required": true,
+          "path": "form/13",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "currencyRange": [
+              "CNY"
+            ],
+            "isCapital": false
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17901289707270001",
+          "name": "薪资变更生效日期",
+          "type": "date",
+          "required": true,
+          "path": "form/14",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": true,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": false
+          }
+        },
+        {
+          "id": "widget17901289312300001",
+          "name": "人事调薪说明",
+          "type": "textarea",
+          "required": true,
+          "path": "form/15",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "name": "直属领导审批",
+          "node_id": "96c7ae6051ad85f62bd50f275fc4a78e",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "b4e210d24a5cd27d2a8ccdb8212b569a",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "ac34dccd5a251e7fba4821b527c0d29c",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "总经理审批",
+          "node_id": "ed319cc7978fbffe61bbecb52bd09fa4",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "899002c4781d38cc649cbdb80d740a5a",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "结束",
+          "node_id": "b1a326c06d88bf042f73d70f50197905",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "提交",
+          "node_id": "b078ffd28db767c502ac367053f6e0ac",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        }
+      ],
+      "form_widget_relation": "{\"groups\":[]}",
+      "read_at": "2026-11-18T11:45:51.078206+08:00"
+    },
+    {
+      "approval_name": "岗位变动申请",
+      "approval_code": "BAAD6E8C-6B51-4F1A-A32D-A91499D2AC4F",
+      "category": "POSITION_TRANSFER",
+      "is_external": false,
+      "success": true,
+      "status": "ACTIVE",
+      "schema_sha256": "c3340ce7d447fd6890ca58a0505af9a43f6d0cd9a8bc2372b3f77ed6690fde42",
+      "fields": [
+        {
+          "id": "widget17890225706680001",
+          "name": "-副本-副本",
+          "type": "text",
+          "required": true,
+          "path": "form/0",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890243254280001",
+          "name": "工作号",
+          "type": "contact",
+          "required": true,
+          "path": "form/1",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "ignore": false,
+            "multi": true,
+            "range": [
+              1
+            ]
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "SP7ub29fTaA1VWsq734cXx4Gn1d",
+            "fieldID": "fldqbiZvgW",
+            "fieldName": "工作号",
+            "parentWidgetID": "widget17890191910310001",
+            "tableID": "tblgbAX4pUE1Q4V8"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890243254270001",
+          "name": "所在部门",
+          "type": "checkboxV2",
+          "required": true,
+          "path": "form/2",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "SP7ub29fTaA1VWsq734cXx4Gn1d",
+            "fieldID": "fld7Db09GE",
+            "fieldName": "所在部门",
+            "parentWidgetID": "widget17890191910310001",
+            "tableID": "tblgbAX4pUE1Q4V8"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890243254310001",
+          "name": "职位",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/3",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "SP7ub29fTaA1VWsq734cXx4Gn1d",
+            "fieldID": "fldhC9Pf6B",
+            "fieldName": "职位（自动）",
+            "parentWidgetID": "widget17890191910310001",
+            "tableID": "tblgbAX4pUE1Q4V8"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17891401240660001",
+          "name": "工作地点",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/4",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "SP7ub29fTaA1VWsq734cXx4Gn1d",
+            "fieldID": "fld9j1kPO2",
+            "fieldName": "工作地点",
+            "parentWidgetID": "widget17890191910310001",
+            "tableID": "tblgbAX4pUE1Q4V8"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17891184048470001",
+          "name": "说明 2",
+          "type": "text",
+          "required": true,
+          "path": "form/5",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890161568090001",
+          "name": "申请类型",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/6",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mtv2118p-pf56rxd2jd-0",
+              "text": "实习生工作地点变更"
+            },
+            {
+              "value": "mtv2118p-f5czx9ec6c6-0",
+              "text": "调岗"
+            },
+            {
+              "value": "mtv5mciu-grom87i9z6u-1",
+              "text": "晋升"
+            },
+            {
+              "value": "mtv21199-vctazwi0vdk-1",
+              "text": "实习留任"
+            },
+            {
+              "value": "mvopallc-jm49qobihw-1",
+              "text": "更换职场地点"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890163421450001",
+          "name": "工作地点变更",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/7",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mtv2508x-deee89dfhvs-0",
+              "text": "线上转线下"
+            },
+            {
+              "value": "mtv2508x-a4t7ndylzor-0",
+              "text": "线下转线上"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv2118p-pf56rxd2jd-0"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17917966018810001",
+          "name": "变更后工作地点",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/8",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv2118p-pf56rxd2jd-0"
+                  }
+                ]
+              },
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mvopallc-jm49qobihw-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fldBeU071h",
+            "fieldName": "变更后工作地点",
+            "parentWidgetID": "widget17893119887460001",
+            "tableID": "tblDvKJOstv91rYr"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17929861552220001",
+          "name": "变更职场生效日期",
+          "type": "date",
+          "required": true,
+          "path": "form/9",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 3
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 3
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mvopallc-jm49qobihw-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": true,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": false
+          }
+        },
+        {
+          "id": "widget17929862694760001",
+          "name": "当前项目经理",
+          "type": "contact",
+          "required": true,
+          "path": "form/10",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "ignore": false,
+            "multi": false,
+            "range": [
+              1
+            ]
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mvopallc-jm49qobihw-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890226156690001",
+          "name": "说明 5",
+          "type": "text",
+          "required": true,
+          "path": "form/11",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv2118p-f5czx9ec6c6-0"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17919739620450001",
+          "name": "说明 1",
+          "type": "text",
+          "required": true,
+          "path": "form/12",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv21199-vctazwi0vdk-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890217505770002",
+          "name": "职位",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/13",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv2118p-f5czx9ec6c6-0"
+                  }
+                ]
+              },
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv5mciu-grom87i9z6u-1"
+                  }
+                ]
+              },
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv21199-vctazwi0vdk-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fldxap5cLC",
+            "fieldName": "职位",
+            "parentWidgetID": "widget17890217505760001",
+            "tableID": "tblqW1ViWlbDVTCv"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890217505770001",
+          "name": "部门",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/14",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv2118p-f5czx9ec6c6-0"
+                  }
+                ]
+              },
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv5mciu-grom87i9z6u-1"
+                  }
+                ]
+              },
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv21199-vctazwi0vdk-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fldcmKjwmG",
+            "fieldName": "部门",
+            "parentWidgetID": "widget17890217505760001",
+            "tableID": "tblqW1ViWlbDVTCv"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890241150610001",
+          "name": "申请说明",
+          "type": "textarea",
+          "required": true,
+          "path": "form/15",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890332190610001",
+          "name": "定级建议",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/16",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mtvc6qk6-9j5cy29ucc-0",
+              "text": "正常定级定薪"
+            },
+            {
+              "value": "mtvc6qk6-kbztnx12wy-0",
+              "text": "异常优秀跨级定岗定薪"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv21199-vctazwi0vdk-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890333898540001",
+          "name": "人事定级建议",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/17",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mtvcaece-g9kwv759js-0",
+              "text": "正常定级定薪"
+            },
+            {
+              "value": "mtvcaece-gke35syy61m-0",
+              "text": "异常优秀跨级定岗定薪"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv21199-vctazwi0vdk-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17916017630480001",
+          "name": "评定等级",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/18",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mv1tfjs9-6muuunygyv-0",
+              "text": "P0"
+            },
+            {
+              "value": "mv1tfjte-rm14x3eqtpb-0",
+              "text": "P1"
+            },
+            {
+              "value": "mv1tfjte-oqmp0xzh0z-1",
+              "text": "P2"
+            },
+            {
+              "value": "mv1tfjte-a71t19xf96d-2",
+              "text": "P3"
+            },
+            {
+              "value": "mv1tfjte-v0b7fq35kvp-3",
+              "text": "P4"
+            },
+            {
+              "value": "mv1tfjte-bfrorcyw1bm-4",
+              "text": "P5"
+            },
+            {
+              "value": "mv1tfjte-pwf4j3dos78-5",
+              "text": "P6"
+            },
+            {
+              "value": "mv1tfjte-b8ifiap19gb-6",
+              "text": "P7"
+            },
+            {
+              "value": "mv1tfjte-4u8u6ne7eic-7",
+              "text": "P8"
+            },
+            {
+              "value": "mv1tfjte-eedx5v09fer-8",
+              "text": "P9"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "is",
+                    "standard_value": "mtv21199-vctazwi0vdk-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890166947110001",
+          "name": "基础薪资（转正薪资）",
+          "type": "number",
+          "required": true,
+          "path": "form/19",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "",
+            "minValue": ""
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17916018312970001",
+          "name": "管理定级",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/20",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mv1u61ca-kun88h78tus-1",
+              "text": "无"
+            },
+            {
+              "value": "mv1tgmcm-gbv62l2zu-0",
+              "text": "M1"
+            },
+            {
+              "value": "mv1tgmcm-rnwcwjwjtme-1",
+              "text": "M2"
+            },
+            {
+              "value": "mv1tgmcm-75jvr7hwbar-2",
+              "text": "M3"
+            },
+            {
+              "value": "mv1tgmcm-gbi3yephhas-3",
+              "text": "M4"
+            },
+            {
+              "value": "mv1tgmcm-7gdot9nmfcp-4",
+              "text": "M5"
+            },
+            {
+              "value": "mv1tgmcm-d77s8bpzncd-5",
+              "text": "M6"
+            },
+            {
+              "value": "mv1tgmcm-umjtg7rfa6b-6",
+              "text": "M7"
+            },
+            {
+              "value": "mv1tgmcm-juuw2dbcydd-7",
+              "text": "M8"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "not",
+                    "standard_value": "mtv2118p-pf56rxd2jd-0"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890167053770001",
+          "name": "管理补贴（转正薪资）",
+          "type": "number",
+          "required": true,
+          "path": "form/21",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "",
+            "minValue": ""
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17916030629550001",
+          "name": "能力定级",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/22",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mv1u7ess-l8j5oa77r1-0",
+              "text": "无"
+            },
+            {
+              "value": "mv1u7eu2-z0jw8iivxt8-2",
+              "text": "A1"
+            },
+            {
+              "value": "mv1u7eu2-r25labhhjuj-3",
+              "text": "A2"
+            },
+            {
+              "value": "mv1u7eu2-2kj5depctsn-4",
+              "text": "A3"
+            },
+            {
+              "value": "mv1u7eu2-aqm0j1dnr1-5",
+              "text": "A4"
+            },
+            {
+              "value": "mv1u7eu2-lr6q5j5qcq-6",
+              "text": "A5"
+            },
+            {
+              "value": "mv1u7eu2-44p1m0ss1mj-7",
+              "text": "A6"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "not",
+                    "standard_value": "mtv2118p-pf56rxd2jd-0"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890167059340001",
+          "name": "能力补贴（转正薪资）",
+          "type": "number",
+          "required": true,
+          "path": "form/23",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "",
+            "minValue": ""
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17891113699580001",
+          "name": "变更生效日期",
+          "type": "date",
+          "required": true,
+          "path": "form/24",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": {
+            "conditional": "OR",
+            "conditions": [
+              {
+                "conditional": "AND",
+                "conditions": null,
+                "expressions": [
+                  {
+                    "source_widget": {
+                      "id": "widget17890161568090001",
+                      "custom_id": ""
+                    },
+                    "compare_type": "not",
+                    "standard_value": "mvopallc-jm49qobihw-1"
+                  }
+                ]
+              }
+            ],
+            "expressions": null
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17893123532520001",
+          "name": "薪资变更生效日期",
+          "type": "date",
+          "required": true,
+          "path": "form/25",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17890167905940001",
+          "name": "人事定薪说明",
+          "type": "textarea",
+          "required": true,
+          "path": "form/26",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "name": "人事审批",
+          "node_id": "02a22e7df23c2b169164019c75c04054",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "PMO审批",
+          "node_id": "8d74be52f6394cdf9cceaf284536db4b",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事薪资审批",
+          "node_id": "f64d836f68e7eb7c4b5ffb31d8174516",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事薪资审批",
+          "node_id": "bb9c0df8fbdf68abe13e0d518b6e963f",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "921724d9891890cb147bb8f71121bec3",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "总经理审批",
+          "node_id": "72cc6513d8939b1242d84fb5bd07a43b",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事薪资审批",
+          "node_id": "e7e1f0e3a0ae2f450a32ac13650b6d21",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "转入部门领导审批",
+          "node_id": "08b9e6a66aaac9a20086d8938e0afce4",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "原直属领导审批",
+          "node_id": "9977a05c80d18734e3217a700bd162b1",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "d11b085be9b1b29a8902071820e28a7e",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导审批",
+          "node_id": "b28a58c570b81d1b33f559976291cd8d",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人才发展部审批",
+          "node_id": "e5bd6f0c80d1599d1e901b92d20aa942",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "3b94111f17806fb8216c9ae49613aae1",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "0489de6ed43e21ada8eb76a266165a5b",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事经理审批",
+          "node_id": "0a9a4c4b4cde9d44401e8359fcedbf91",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "总经理审批",
+          "node_id": "0132115ad827b71a2690321e5b8152d8",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导审批",
+          "node_id": "f2375997873a243108f44e499be8bb2c",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人才发展部审批",
+          "node_id": "a4c94406f2d79f4bc6846f168de9453d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "总经理审批",
+          "node_id": "cd7a693d7907acff496b943e948bea14",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "d24ade4298120a67bb35911933dd2df0",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "4331e808f91905f5893ef5cf2223b3f7",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "转入部门领导审批",
+          "node_id": "0136a5fe8a33c9a7471667b06840a779",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "f497fb7162bea4945f7ef9bbd62f9236",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "原直属领导审批",
+          "node_id": "e6361de6330adb1f86bc9cd23f06fd34",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "转入部门领导审批",
+          "node_id": "1c18df066bb6c6937d22acfa5bfb5804",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "a20b8c691579396a1f3a592b62fc5db9",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导审批",
+          "node_id": "da2ab01287588afd6f64de70e90ae799",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "原直属领导审批",
+          "node_id": "428ee8e6d6c48b3e2f668aa454218889",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事经理审批",
+          "node_id": "35061aa8d5f0b8e1bc12bfb27d05a893",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "总经理审批",
+          "node_id": "0d56bc9bd7e9276c445b2f500e3a1dfc",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "转入部门领导审批",
+          "node_id": "09d876d00e573b36134349a03d977aae",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事薪资审批",
+          "node_id": "0fe68586f08f9547673b1fd7e2917cfb",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "711df953d805c9a47344bddbc50c97e5",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事薪资审批",
+          "node_id": "70941b6f5d6d2bfbe06a4b29e56b86d7",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导审批",
+          "node_id": "0ee817653db56a54df2b1e49c7ff1fbb",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "总经理审批",
+          "node_id": "d92410f1905c2d05c26c149d77b9cc1a",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "b73f2bf7d9a53ce394660545a0a3ca34",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事经理审批",
+          "node_id": "7067432632c73f900159e9f0dd9752f1",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导审批",
+          "node_id": "5744ce7f2c69ea734f583d8849724ded",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导审批",
+          "node_id": "0c67eb935d35aa1128910d5a10ca2809",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事经理审批",
+          "node_id": "3ef1d99473d27c09bc32bc1a1a4400ba",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "40f382d9e2f6474633e31ff7b446636a",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事薪资审批",
+          "node_id": "7c09823d5699e14d3f4f2ce6833e8067",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "4752c2d08fd95839422f79562c2d0b0e",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "37a142beb2f5af4e04fd99159b82e626",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "PMO审批",
+          "node_id": "0ad67f60ceaad55835936ec3aa3f8345",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "原直属领导审批",
+          "node_id": "09fd46a762374d86c4da7de91a760e8a",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "cc46ccfdc6753e7f09a47770f33d9e00",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "07b599efc2b0d50d4b0c0a798b37f698",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "939891be2dd8eda188329822de07ba14",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "fd74bc29a5964ae73eb26d1eb4fe5096",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "0e8c74abc415ce54161dc4100df9ede6",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "f98580954cbfd81e493fc501c1dc638e",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "2bb32b26e6821a2afce3bfe33485694b",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "3a7775e5e692013cd13d0ccb36e4469c",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "ce4d8879092610da1d524b1e857c1ce2",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "6fe336c32bc519eee2f0a5263e201dc1",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "结束",
+          "node_id": "b1a326c06d88bf042f73d70f50197905",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "办理",
+          "node_id": "4f6bc386cf152ec7604bd8eead6eaead",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "办理",
+          "node_id": "2332591ab6dea66092cf3249b279325f",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "e6a8a90df9ad0bef2787ebf35c1ab09a",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "58b58b1758c45fefef6ddfa9ad8db4cd",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "f532261011214eb0c31ffa9a91225287",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "提交",
+          "node_id": "b078ffd28db767c502ac367053f6e0ac",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        }
+      ],
+      "form_widget_relation": "{\"groups\":[]}",
+      "read_at": "2026-11-18T11:45:51.078206+08:00"
+    },
+    {
+      "approval_name": "转正申请",
+      "approval_code": "0A06E29E-2F0D-4BB0-9C5C-95308D9AAF32",
+      "category": "PROBATION_CONVERSION",
+      "is_external": false,
+      "success": true,
+      "status": "ACTIVE",
+      "schema_sha256": "0a5096fc53f17d9e1e301d469d7828fc24e9cc8c6521605db3314e159ef082b1",
+      "fields": [
+        {
+          "id": "widget17885105883830001",
+          "name": "申请人",
+          "type": "contact",
+          "required": true,
+          "path": "form/0",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "ignore": false,
+            "multi": true,
+            "range": [
+              1
+            ]
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fldOdnTeZR",
+            "fieldName": "申请人",
+            "parentWidgetID": "widget17885105649660001",
+            "tableID": "tblVsz0jioXLlOzP"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17885105883840001",
+          "name": "部门",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/1",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fldkvy2ezt",
+            "fieldName": "部门",
+            "parentWidgetID": "widget17885105649660001",
+            "tableID": "tblVsz0jioXLlOzP"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17885105883870001",
+          "name": "职位",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/2",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fld5qXsELK",
+            "fieldName": "职位",
+            "parentWidgetID": "widget17885105649660001",
+            "tableID": "tblVsz0jioXLlOzP"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17885105883910001",
+          "name": "入职时间",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/3",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fld0Wwxy0y",
+            "fieldName": "入职时间",
+            "parentWidgetID": "widget17885105649660001",
+            "tableID": "tblVsz0jioXLlOzP"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17885105883960001",
+          "name": "预计转正时间",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/4",
+          "config_keys": [
+            "bitableConfig",
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "bitableConfig": {
+            "appToken": "UvQjbxGtSaTvf9sNUppcunlEnyg",
+            "fieldID": "fldwDkmOhn",
+            "fieldName": "预计转正时间",
+            "parentWidgetID": "widget17885105649660001",
+            "tableID": "tblVsz0jioXLlOzP"
+          },
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget15995581416830001",
+          "name": "转正日期",
+          "type": "date",
+          "required": true,
+          "path": "form/5",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget15995581782610001",
+          "name": "试用期工作总结",
+          "type": "textarea",
+          "required": true,
+          "path": "form/6",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17889192610250001",
+          "name": "企业价值观践行表现",
+          "type": "textarea",
+          "required": true,
+          "path": "form/7",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17889195746900001",
+          "name": "职业规划及工作计划",
+          "type": "input",
+          "required": true,
+          "path": "form/8",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17870300414860001",
+          "name": "专业技能、知识",
+          "type": "number",
+          "required": true,
+          "path": "form/9",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "30",
+            "minValue": "0"
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17870301170620001",
+          "name": "工作态度及意愿",
+          "type": "number",
+          "required": true,
+          "path": "form/10",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "20",
+            "minValue": "0"
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17870301496300001",
+          "name": "沟通、执行、配合能力",
+          "type": "number",
+          "required": true,
+          "path": "form/11",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "20",
+            "minValue": "0"
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17870301494670001",
+          "name": "工作绩效：工作实际完成情况",
+          "type": "number",
+          "required": true,
+          "path": "form/12",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "20",
+            "minValue": "0"
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17870301492930001",
+          "name": "学习能力",
+          "type": "number",
+          "required": true,
+          "path": "form/13",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "10",
+            "minValue": "0"
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17870301491330001",
+          "name": "总分",
+          "type": "number",
+          "required": true,
+          "path": "form/14",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "100",
+            "minValue": "0"
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17870303331010001",
+          "name": "试用期考核结果",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/15",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "msy7pxv1-45l0gwzk0y4-0",
+              "text": "表现合格，如期转正"
+            },
+            {
+              "value": "msy7pxv1-cqfv9w7rhpq-0",
+              "text": "表现较差，转岗或终止合同"
+            },
+            {
+              "value": "msy7pxv1-5c4wq8c041-0",
+              "text": "表现异常优秀，提前转正"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17887470103640001",
+          "name": "转正类型",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/16",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "mtqlsaik-3uw9is4yayl-0",
+              "text": "如期转正"
+            },
+            {
+              "value": "mtqlsaik-dqj2kfp215l-0",
+              "text": "提前转正"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17889317952140001",
+          "name": "基本薪资",
+          "type": "number",
+          "required": true,
+          "path": "form/17",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "",
+            "minValue": ""
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17889318113230001",
+          "name": "能力补贴",
+          "type": "number",
+          "required": true,
+          "path": "form/18",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "",
+            "minValue": ""
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17889318208160001",
+          "name": "管理补贴",
+          "type": "number",
+          "required": true,
+          "path": "form/19",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "maxValue": "",
+            "minValue": ""
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "name": "直属领导评语",
+          "node_id": "37809582650617af367b092e0e98afeb",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "3f7938c34ee7935b3eb62f028354f974",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "d9df8c1167fcf855736c4875b5726e07",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "eaee616aa0abee0fe3a5b7ba6bd363d1",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "5fe9a5ab7708a2f95d41ccf9e28557f9",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "c552464eb4f9ac4f5b5fa1544e44422d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "b7046248d833271c01d6b9c234b79d66",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "a2a72b86055653c0eceb92eed78e1909",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "e98e00d6c385929fb3abd89b8daa2bca",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "bf5c950a4de9c9e40bdce20d3b904fd0",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "29cc23b79c2d7e76379ff9db6f265c3d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "总经理审批意见",
+          "node_id": "dd877c23186331b023f87ec4b2d7d9db",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事薪资审批",
+          "node_id": "9ce5db90bfdb13b02898a065454db40c",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "5751d3fcda6c22561c00c1d7ac9611d1",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "b64f8ec727fde2f249688d362ab6a238",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "e53eab55fd214109890ab54a114f109c",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "直属领导评语",
+          "node_id": "c57ae9f6f001006ece6d5976441e1175",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "抄送",
+          "node_id": "d9f99240a028a3c7dc899ec0a1e12003",
+          "node_type": "CC_NODE",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "结束",
+          "node_id": "b1a326c06d88bf042f73d70f50197905",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "65bbae23d35dccfbc5cf1ceb7d731be4",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "8482d82f522d8ac4138b0b12eaa28034",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "提交",
+          "node_id": "b078ffd28db767c502ac367053f6e0ac",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        }
+      ],
+      "form_widget_relation": "{\"groups\":[]}",
+      "read_at": "2026-11-18T11:45:51.078206+08:00"
+    },
+    {
+      "approval_name": "居家办公申请",
+      "approval_code": "DB1DF768-960A-4931-8AD7-9B33C330B5CC",
+      "category": "REMOTE_WORK",
+      "is_external": false,
+      "read_at": "2026-11-18T11:49:10.767100+08:00",
+      "success": true,
+      "status": "ACTIVE",
+      "schema_sha256": "4578539cc39d4017b566741c74e935ba2631845d70fa1b2f74ef7284524b12ed",
+      "fields": [
+        {
+          "id": "widget17936726692320001",
+          "name": "说明 1",
+          "type": "text",
+          "required": true,
+          "path": "form/0",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroup",
+          "name": "外出控件组",
+          "type": "outGroup",
+          "required": false,
+          "path": "form/1",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "defaultUnit": "DAY",
+            "isSetType": 1,
+            "unitMap": {
+              "l2hbxyp6-jklz1hswxfo-0": "HOUR",
+              "mj104t6k-bowbzbxfzrs-0": "HOUR"
+            }
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupType",
+          "name": "外出类型",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/1/value/0",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "l2hbxyp6-jklz1hswxfo-0",
+              "text": "居家办公申请"
+            },
+            {
+              "value": "mj104t6k-bowbzbxfzrs-0",
+              "text": "因公外出"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupUnit",
+          "name": "外出单位",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/1/value/1",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [
+            {
+              "value": "DAY",
+              "text": "天"
+            },
+            {
+              "value": "HOUR",
+              "text": "小时"
+            }
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupStartTime",
+          "name": "开始时间",
+          "type": "date",
+          "required": true,
+          "path": "form/1/value/2",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupEndTime",
+          "name": "结束时间",
+          "type": "date",
+          "required": true,
+          "path": "form/1/value/3",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupInterval",
+          "name": "时长",
+          "type": "radioV2",
+          "required": true,
+          "path": "form/1/value/4",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": [],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupReason",
+          "name": "外出事由",
+          "type": "textarea",
+          "required": true,
+          "path": "form/1/value/5",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widgetOutGroupImage",
+          "name": "外出拍照",
+          "type": "image",
+          "required": false,
+          "path": "form/1/value/6",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "allowImage": true,
+            "allowVideo": false,
+            "onlyTakeByMobile": false
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "name": "审批",
+          "node_id": "1d7f49b574dd51d49f2c3dd269ee195d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "77317c4d9e4f55424dd55b16e592052a",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "4b9339e1bd9c6a159d8f55795ef30c97",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "7ff85c607c39fd28729e95c596f0edea",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "1a6c789d15ee397b55677163a2c66f3d",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事审批",
+          "node_id": "912c6711f91941254e67473020276251",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "403bd12e6dfd95cc199b6ef12761c97b",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "cfdb2a94876d6eb864751bd25c92cb47",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "321b30a51d0492b70c627244da9e100d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "09b25d190547a1d5df3b720b8250e9e6",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "2bb1e772a6b32a786ccf66cc19dfb2cb",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "c1dc72b23a4fc1d5358f14f204fe9a5d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "a60986c3fbf1310767884092e2c75fe0",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "f963841c20a97416dfef4f371a2be200",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "结束",
+          "node_id": "b1a326c06d88bf042f73d70f50197905",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "f6110aabc555525c949053eaa6b4a42d",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "发起",
+          "node_id": "b078ffd28db767c502ac367053f6e0ac",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        }
+      ],
+      "form_widget_relation": "{\"groups\":[]}"
+    },
+    {
+      "approval_name": "离职申请",
+      "approval_code": "852C591F-D3AB-44A3-B5ED-411136B5E9C7",
+      "category": "RESIGNATION",
+      "is_external": false,
+      "success": true,
+      "status": "ACTIVE",
+      "schema_sha256": "fcab293964509825b2233768fa0b1df4ebbaab28fc86f7bfdbd637ccbca07029",
+      "fields": [
+        {
+          "id": "widget16510500485890001",
+          "name": "离职原因",
+          "type": "textarea",
+          "required": true,
+          "path": "form/0",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget16510500562920001",
+          "name": "预计最后工作日",
+          "type": "date",
+          "required": true,
+          "path": "form/1",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "options",
+            "printable",
+            "required",
+            "type",
+            "value",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "options": {
+            "dateCheckEnd": 0,
+            "dateCheckStart": 0,
+            "dateCheckType": 0
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        },
+        {
+          "id": "widget17889510181050001",
+          "name": "交接人",
+          "type": "contact",
+          "required": true,
+          "path": "form/2",
+          "config_keys": [
+            "default_value_type",
+            "display_condition",
+            "enable_default_value",
+            "id",
+            "name",
+            "option",
+            "printable",
+            "required",
+            "type",
+            "visible",
+            "widget_default_value"
+          ],
+          "option": {
+            "ignore": true,
+            "multi": true,
+            "range": [
+              1
+            ]
+          },
+          "visible": true,
+          "printable": true,
+          "display_condition": null,
+          "default_value_type": "",
+          "enable_default_value": false,
+          "default_value_shape": {
+            "type": "str",
+            "is_empty": true
+          }
+        }
+      ],
+      "nodes": [
+        {
+          "name": "PMO审批",
+          "node_id": "cd0803ce1bf8846621521b3c64ec590f",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "e852a528c7f603c5b4f7356355aca4dd",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "PMO审批（项目交接情况核验）",
+          "node_id": "d3f1bdc401a318dc06796691a1e3169c",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "04d88daf072d4acc62b70ad4e81facf7",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "1c9e25c34adbeb3a01b1836cbd0c6681",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "ae001ba5049a9ac7017b9fdd9c158721",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "18110e4e4758483d5754f801e3f81d4a",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "f8b977768679853053d306b3ab6f1c0a",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "c6f98d94b66d7a76ff2d28ec68e4e80a",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "f30eb24aadbad224d7d23c3e274b7a0f",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "e1857d14908b9a403300424225e6751b",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "8b0a8749b38344eddcc68ff33437efb7",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "fd28205b6a99b7e00e6a41e513ca4150",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "987763af05f476691397440cf20ce5a5",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "adca8b3cbda52626e926c7a2d720fc33",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "审批",
+          "node_id": "f5785257592e6d36bcb35e6dac9908c2",
+          "node_type": "AND",
+          "need_approver": true,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "approver_chosen_range",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "结束",
+          "node_id": "b1a326c06d88bf042f73d70f50197905",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "人事办理",
+          "node_id": "5a701569390822168876b6f59bfd898d",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "后勤交接审批/存档",
+          "node_id": "1cbb0e738c5cb9617b0fca16771f3063",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "行政审批",
+          "node_id": "9d41253064040319e224676ab5e29962",
+          "node_type": "OR",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "empty_auto_pass",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "",
+          "node_id": "f447464fb7aed8f56c0ee03d00cc3c96",
+          "node_type": "",
+          "need_approver": false,
+          "approver_chosen_multi": true,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        },
+        {
+          "name": "发起",
+          "node_id": "b078ffd28db767c502ac367053f6e0ac",
+          "node_type": "AND",
+          "need_approver": false,
+          "approver_chosen_multi": false,
+          "config_keys": [
+            "approver_chosen_multi",
+            "empty_assignee_list",
+            "name",
+            "need_approver",
+            "node_id",
+            "node_type",
+            "require_signature"
+          ]
+        }
+      ],
+      "form_widget_relation": "{\"groups\":[]}",
+      "read_at": "2026-11-18T11:45:51.078206+08:00"
+    }
+  ],
+  "unresolved": [
+    "PERSONAL_INFO_CHANGE_APPROVAL_CODE_AND_FORM_SCHEMA"
+  ],
+  "limitations": [
+    "Discovery by related approval history is bounded and not an exhaustive definition inventory.",
+    "No real creation, approval, rejection, cancellation or business-state writes performed.",
+    "Only definition metadata persisted; instance values and credentials not retained."
+  ],
+  "code_reference": {
+    "repository": "C:/MMOS-HR-PR",
+    "branch": "codex/hr-changes",
+    "commit": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+    "observed_worktree_status_count": 89,
+    "files": [
+      {
+        "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\integration\\feishu\\approval_client.py",
+        "sha256": "41614c17f7cf91521028fe61330fa6823cdd018f8d3ccf92ae5cabc8cfb8df22"
+      },
+      {
+        "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\integration\\feishu\\approval_field_mapping.py",
+        "sha256": "9e9b95fea5f12991e618209eac7f28813ae1bc94554ebda776b9d0d3cc74b12e"
+      },
+      {
+        "path": "C:\\MMOS-HR-PR\\apps\\erp-server\\src\\modules\\integration\\feishu\\approval_controls.py",
+        "sha256": "93e925df257af00f36328cb95690f1f8675fd48d0ea94c387349c9f8d328bec9"
+      }
+    ]
+  },
+  "personal_information_ui_probe": {
+    "checked_at": "2026-11-18T12:08:04.940171+08:00",
+    "category": "PERSONAL_INFO_CHANGE",
+    "observed_definition_id": "7703454132003802044",
+    "lookup_identifier_kind": "native_client_definitionId",
+    "approval_code": null,
+    "source": "Native Feishu approval page accessibility URL, user opened and authorized read-only access",
+    "ui_title": "主库个人信息变更申请/提交",
+    "ui_description": "提交经人事复核后，可变更项目：联系电话变更；联系地址变更；紧急联系人变更；银行卡变更；毕业院校变更",
+    "business_write_performed": false,
+    "http_status": 400,
+    "code": 1390002,
+    "probe_error": null,
+    "missing_approval_scopes": [],
+    "numeric_id_lookup_success": false
+  },
+  "catalog_location_count": 8,
+  "api_definition_read_count": 7
+}

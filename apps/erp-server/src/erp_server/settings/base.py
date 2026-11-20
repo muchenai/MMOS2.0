@@ -34,6 +34,8 @@ MMOS_RELEASE_REVISION = release_revision(BASE_DIR)
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-production")
 DEBUG = env_bool("DJANGO_DEBUG")
+HR_ONBOARDING_ENABLED = env_bool("HR_ONBOARDING_ENABLED")
+HR_ONBOARDING_SIMULATION_ENABLED = False
 MMOS_ENVIRONMENT = os.getenv("MMOS_ENVIRONMENT", "development")
 ATTENDANCE_TEST_CLOCK_ENABLED = env_bool("ATTENDANCE_TEST_CLOCK_ENABLED")
 ATTENDANCE_TEST_CLOCK_ISOLATED_RESOURCES = env_bool("ATTENDANCE_TEST_CLOCK_ISOLATED_RESOURCES")
@@ -249,6 +251,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "modules.annotation.tasks.recover_output_sync_jobs_task",
         "schedule": 60.0,
     },
+    "recover-outing-test-requests": {
+        "task": "modules.integration.tasks.queue_due_outing_tests_task",
+        "schedule": 60.0,
+    },
     "read-approval-display-metadata": {
         "task": "modules.integration.tasks.queue_approval_display_reads_task",
         "schedule": 60.0,
@@ -321,6 +327,8 @@ FEISHU_EVENT_VERIFICATION_TOKEN = os.getenv("FEISHU_EVENT_VERIFICATION_TOKEN", "
 FEISHU_APPROVAL_PROCESSING_ENABLED = env_bool("FEISHU_APPROVAL_PROCESSING_ENABLED")
 FEISHU_APPROVAL_EXECUTION_ENABLED = env_bool("FEISHU_APPROVAL_EXECUTION_ENABLED")
 FEISHU_APPROVAL_WEBSOCKET_ENABLED = env_bool("FEISHU_APPROVAL_WEBSOCKET_ENABLED")
+FEISHU_OUTING_TEST = env_object("FEISHU_OUTING_TEST")
+FEISHU_OUTING_SUBMIT_ENABLED = env_bool("FEISHU_OUTING_SUBMIT_ENABLED")
 FEISHU_ALLOWED_TENANT_KEYS = env_list("FEISHU_ALLOWED_TENANT_KEYS")
 FEISHU_OAUTH_SCOPES = env_list("FEISHU_OAUTH_SCOPES", "contact:user.employee_id:readonly")
 
@@ -512,13 +520,56 @@ if FADADA_ONBOARDING_PROVIDER_FACTORY:
     }
 
 
+if HR_ONBOARDING_ENABLED:
+    CELERY_BEAT_SCHEDULE["recover-formal-onboarding-registrations"] = {
+        "task": "modules.hr.tasks.recover_formal_onboarding_registrations_task",
+        "schedule": 60.0,
+    }
+
+
 FEISHU_ONBOARDING_ACTIVATION_ENABLED = env_bool("FEISHU_ONBOARDING_ACTIVATION_ENABLED")
+FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = env_bool("FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED")
+if FEISHU_ONBOARDING_ACTIVATION_ENABLED:
+    CELERY_BEAT_SCHEDULE["recover-onboarding-account-requests"] = {
+        "task": "modules.hr.tasks.recover_onboarding_account_requests_task",
+        "schedule": 60.0,
+    }
 if FEISHU_ONBOARDING_ACTIVATION_ENABLED:
     CELERY_BEAT_SCHEDULE["verify-onboarding-feishu-activation"] = {
         "task": "modules.hr.tasks.poll_onboarding_feishu_activation_task",
         "schedule": 300.0,
     }
 
+
+FEISHU_CANDIDATE_SYNC_ENABLED = env_bool("FEISHU_CANDIDATE_SYNC_ENABLED")
+FEISHU_CANDIDATE_SYNC_SOURCE = (
+    env_object("FEISHU_CANDIDATE_SYNC_SOURCE") if os.getenv("FEISHU_CANDIDATE_SYNC_SOURCE") else {}
+)
+if HR_ONBOARDING_ENABLED and FEISHU_CANDIDATE_SYNC_ENABLED:
+    CELERY_BEAT_SCHEDULE["schedule-candidate-syncs"] = {
+        "task": "modules.integration.tasks.schedule_candidate_syncs_task",
+        "schedule": crontab(minute="*/30"),
+    }
+    CELERY_BEAT_SCHEDULE["recover-candidate-syncs"] = {
+        "task": "modules.integration.tasks.recover_candidate_syncs_task",
+        "schedule": 60.0,
+    }
+
+FEISHU_ONBOARDING_CANDIDATE_SOURCE = (
+    env_object("FEISHU_ONBOARDING_CANDIDATE_SOURCE")
+    if os.getenv("FEISHU_ONBOARDING_CANDIDATE_SOURCE")
+    else {}
+)
+FEISHU_ONBOARDING_SIGNING_SOURCE = (
+    env_object("FEISHU_ONBOARDING_SIGNING_SOURCE")
+    if os.getenv("FEISHU_ONBOARDING_SIGNING_SOURCE")
+    else {}
+)
+if HR_ONBOARDING_ENABLED and FEISHU_ONBOARDING_SIGNING_SOURCE:
+    CELERY_BEAT_SCHEDULE["sync-onboarding-signatures"] = {
+        "task": "modules.integration.tasks.sync_onboarding_signatures_task",
+        "schedule": 300.0,
+    }
 
 FEISHU_ONBOARDING_OFFER_SOURCE = (
     env_object("FEISHU_ONBOARDING_OFFER_SOURCE")

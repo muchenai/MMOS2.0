@@ -1,10 +1,112 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { hrApi, type LocalOnboardingRow, type LocalTrainingRow } from "./api";
+import { ApiError } from "../projects/api";
+import { hrApi, type LocalOnboardingRow, type LocalTrainingRow, type OnboardingPreparation } from "./api";
 import { LocalOnboardingPage } from "./LocalOnboardingPage";
 
 vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), simulateLocalContractLaunch: vi.fn(),
-  localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn() } }));
+  localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn(),
+  retryFormalRegistration: vi.fn(), requestCompanyAccount: vi.fn(), onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn() } }));
+
+it.each([
+  ["review", "created", "激活待核对"],
+  ["waiting", "created", "已创建、待激活"],
+  ["activated", "activated", "已激活"],
+] as const)("shows the %s activation result consistently to a read-only user", async (state, status, label) => {
+  const row: LocalOnboardingRow = {
+    id: 23, recruitment_number: "REC-23", person_name: "核验样例", employee_no: "MCE00000023",
+    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
+    account: { status, activation_state: state, evidence_source: "existing_binding" },
+    contract_status: "unknown", contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false,
+    can_manage: false, can_simulate: false, can_request_account: false,
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.requestCompanyAccount).mockClear();
+  vi.mocked(hrApi.simulateLocalOnboardingAccount).mockClear();
+  render(<LocalOnboardingPage initialId={row.id} />);
+  const table = within(await screen.findByRole("table"));
+  expect(await table.findByRole("cell", { name: label })).toBeInTheDocument();
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("展开详情").closest("summary")).toHaveTextContent(label);
+  expect(dialog.queryByRole("button", { name: "办理企业账号" })).not.toBeInTheDocument();
+  expect(hrApi.requestCompanyAccount).not.toHaveBeenCalled();
+  expect(hrApi.simulateLocalOnboardingAccount).not.toHaveBeenCalled();
+});
+
+it("shows unknown creation separately, retries the original request and lets a reader see the evidence", async () => {
+  const row: LocalOnboardingRow = {
+    id: 82, recruitment_number: "QA-82", person_name: "验证人员", employee_no: "MCE00000082",
+    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
+    account: { status: "pending" }, contract_status: "unknown", contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false,
+    can_manage: true, can_simulate: false, can_request_account: true,
+    account_request: { state: "unknown", reference: "original-request", reason: "原请求结果尚未查明" },
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.requestCompanyAccount).mockResolvedValue({ state: "queued", reference: "original-request" });
+  render(<LocalOnboardingPage initialId={82} />);
+  const dialog = await screen.findByRole("dialog");
+  const details = within(dialog).getByText("展开详情").closest("details");
+  details?.setAttribute("open", "");
+  fireEvent.click(within(dialog).getByRole("button", { name: "核对原创建请求" }));
+  expect(await within(dialog).findByText("已受理，请刷新查看办理结果。")).toBeInTheDocument();
+  expect(hrApi.requestCompanyAccount).toHaveBeenCalledWith(82);
+  vi.mocked(hrApi.localOnboardingAccounts).mockResolvedValue([{ ...row, can_request_account: false,
+    account_request: { state: "bound", reference: "original-request" },
+    account: { status: "created", evidence_source: "original_request", activation_state: "review",
+      last_confirmed_activation_state: "waiting", last_confirmed_activation_at: "2026-11-10T05:00:00Z" },
+  }]);
+  const refreshAccount = within(dialog).getByRole("button", { name: "刷新账号结果" });
+  await waitFor(() => expect(refreshAccount).toBeEnabled());
+  fireEvent.click(refreshAccount);
+  expect(await within(dialog).findByText("查回原创建请求")).toBeInTheDocument();
+  expect(within(dialog).getByText("待核实原创建时间")).toBeInTheDocument();
+  expect(within(dialog).getByText("上次能确认的结果")).toBeInTheDocument();
+  expect(within(dialog).getByText(/^已核实未激活（/)).toBeInTheDocument();
+  expect(within(dialog).queryByText("已受理，请刷新查看办理结果。")).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "办理企业账号" })).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "重新核对激活" })).not.toBeInTheDocument();
+});
+
+it("retries the original formal case and opens the same waiting employee", async () => {
+  const row: LocalOnboardingRow = {
+    id: 62, recruitment_number: "QA-62", person_name: "验证人员", employee_no: "MCE00000062",
+    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
+    account: { status: "activated" }, contract_status: "unknown", contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: ["save_failed"], recruitment_link_verified: true, training_account_followup_required: false, can_manage: true, can_simulate: false,
+    formal_registration: { state: "failed", version: "case-version", can_retry: true },
+  };
+  vi.mocked(hrApi.retryFormalRegistration).mockResolvedValue({ state: "registered", person_id: 84, blockers: [] });
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValueOnce([row]).mockResolvedValue([{
+    ...row, registration_completed: true, registration_blockers: [],
+    formal_registration: {state: "registered", version: "new-version", can_retry: false, person_id: 84},
+  }]);
+  render(<LocalOnboardingPage initialId={row.id} />);
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(await dialog.findByRole("button", {name: "重新建档"}));
+  await waitFor(() => expect(hrApi.retryFormalRegistration).toHaveBeenCalledWith(62, "case-version"));
+  expect(await dialog.findByRole("link", {name: "查看人员档案"})).toHaveAttribute("href", "/people/84");
+  expect(dialog.getByText("待签合同")).toBeInTheDocument();
+  expect(dialog.queryByRole("button", {name: "重新建档"})).not.toBeInTheDocument();
+});
+
+it("shows a verified company task on the completed case and identifies missing signing-table lookup", async () => {
+  const row: LocalOnboardingRow = {
+    id: 27, recruitment_number: "QA-27", person_name: "签署验证人员", employee_no: "MCE00000027",
+    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: true,
+    account: { status: "activated" }, contract_status: "signed", signing_table_lookup_missing: true,
+    contract_launch: {status: "launched", task_id: "QA-company-task", missing: []},
+    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false, can_manage: false, can_simulate: false,
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  render(<LocalOnboardingPage initialId={27} />);
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByText("已完成")).toBeInTheDocument();
+  expect(dialog.getByText("QA-company-task")).toBeInTheDocument();
+  expect(dialog.getByText(/已按原员工编号和本次签署任务核对/)).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: /模拟.*签署/ })).not.toBeInTheDocument();
+});
 
 it("combines a specific missing item with search and signing status without treating unverified records as complete", async () => {
   const base: LocalOnboardingRow = {
@@ -13,7 +115,7 @@ it("combines a specific missing item with search and signing status without trea
     registration_completed: false, account: { status: "pending" }, contract_status: "signed",
     contract_launch: { status: "pending", task_id: null, missing: [] },
     registration_blockers: ["personal_data", "account_activation"],
-    recruitment_link_verified: true, training_account_followup_required: false, can_simulate: false,
+    recruitment_link_verified: true, training_account_followup_required: false, can_manage: false, can_simulate: false,
   };
   vi.mocked(hrApi.localOnboardingAccounts).mockResolvedValue([
     base,
@@ -51,7 +153,7 @@ it("keeps the dialog and list visible while reloading after a contract launch", 
     project: null, training_passed_date: null, hiring_confirmed: false,
     registration_completed: false, account: { status: "activated" }, contract_status: "unknown",
     contract_launch: { status: "pending", task_id: null, missing: [] },
-    registration_blockers: [], recruitment_link_verified: false, training_account_followup_required: false, can_simulate: true,
+    registration_blockers: [], recruitment_link_verified: false, training_account_followup_required: false, can_manage: true, can_simulate: true,
   };
   let resolveRefresh!: (rows: LocalOnboardingRow[]) => void;
   const refresh = new Promise<LocalOnboardingRow[]>(resolve => { resolveRefresh = resolve; });
@@ -87,7 +189,7 @@ it("shows both recruitment numbers before confirming the onboarding link", async
     project: null, training_passed_date: null, hiring_confirmed: true,
     registration_completed: false, account: { status: "activated" }, contract_status: "unknown",
     contract_launch: { status: "pending", task_id: null, missing: [] },
-    registration_blockers: [], recruitment_link_verified: false, training_account_followup_required: false, can_simulate: true,
+    registration_blockers: [], recruitment_link_verified: false, training_account_followup_required: false, can_manage: true, can_simulate: false,
   };
   const candidate: LocalTrainingRow = {
     id: 8, source_record_id: "test-candidate", recruitment_number: "DEMO-107", number_verified: true,
@@ -115,7 +217,7 @@ it("searches registration options and loads positions and managers for the selec
     project: null, training_passed_date: null, hiring_confirmed: true,
     registration_completed: false, account: { status: "activated" }, contract_status: "unknown",
     contract_launch: { status: "pending", task_id: null, missing: [] },
-    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false, can_simulate: true,
+    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false, can_manage: true, can_simulate: true,
   };
   vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
   const list = vi.mocked(hrApi.localRegistrationOptions).mockImplementation(async (_, kind) =>
@@ -133,4 +235,94 @@ it("searches registration options and loads positions and managers for the selec
     expect(list).toHaveBeenCalledWith(7, "positions", 12, "", expect.any(AbortSignal));
     expect(list).toHaveBeenCalledWith(7, "managers", 12, "", expect.any(AbortSignal));
   });
+});
+
+
+it("shows applicant and HR gaps and saves a formal intention using the latest case version", async () => {
+  const row: LocalOnboardingRow = {
+    id: 19, recruitment_number: "FORMAL-19", person_name: "测试候选", employee_no: "MCE00000190",
+    project: null, training_passed_date: "2026-11-18", hiring_confirmed: false, hiring_intent: "PENDING",
+    registration_completed: false, account: { status: "pending" }, contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: ["personal_data", "department", "account_activation"],
+    material_check: { state: "INCOMPLETE", missing_fields: ["银行卡附件（PDF）"] },
+    recruitment_link_verified: true, training_account_followup_required: false,
+    can_manage: true, can_prepare: true, can_simulate: false,
+  };
+  const current: OnboardingPreparation = {
+    hiring_intent: "PENDING", version: "2026-11-18T07:30:00Z",
+    department: null, position: null, manager: null, work_location: null, fields_to_review: [],
+  };
+  const updated = { ...current, version: "2026-11-18T07:30:01Z" };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.onboardingPreparation).mockReset().mockResolvedValueOnce(current).mockResolvedValue(updated);
+  vi.mocked(hrApi.onboardingPreparationOptions).mockResolvedValue([]);
+  const simulate = vi.mocked(hrApi.simulateLocalOnboardingAccount).mockClear();
+  const save = vi.mocked(hrApi.saveOnboardingPreparation).mockReset()
+    .mockRejectedValueOnce(new ApiError(409, "办理记录已变化，请重新读取核对"))
+    .mockResolvedValue({ ...updated, hiring_intent: "CONFIRMED" });
+  render(<LocalOnboardingPage initialId={19} />);
+
+  const materials = within(await screen.findByRole("region", { name: "本人资料" }));
+  expect(materials.getByText("待本人补齐")).toBeInTheDocument();
+  expect(materials.getByText("本人须补齐 银行卡附件（PDF）")).toBeInTheDocument();
+  expect(screen.getByText("部门待确认")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "确认入职意愿" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "维护入职意愿和任职信息" }));
+
+  const panel = within(await screen.findByRole("region", { name: "人事维护" }));
+  async function submit() {
+    fireEvent.mouseDown(await panel.findByRole("combobox", { name: "入职意愿" }));
+    const option = await waitFor(() => {
+      const match = document.querySelector('.ant-select-item-option[title="确认入职"]');
+      expect(match).not.toBeNull();
+      return match!;
+    });
+    fireEvent.click(option);
+    fireEvent.change(panel.getByRole("textbox", { name: "保存原因" }), { target: { value: "本人已确认" } });
+    fireEvent.click(panel.getByRole("button", { name: "保存人事办理信息" }));
+  }
+  await submit();
+  expect(await panel.findByText("办理记录已变化，请重新读取核对")).toBeInTheDocument();
+  expect(panel.getByRole("button", { name: "保存人事办理信息" })).toBeDisabled();
+  fireEvent.click(panel.getByRole("button", { name: "重新读取" }));
+  await submit();
+  expect(await panel.findByText("人事办理信息已保存")).toBeInTheDocument();
+  expect(save).toHaveBeenLastCalledWith(19, {
+    hiring_intent: "CONFIRMED", expected_version: updated.version, reason: "本人已确认",
+    department_id: null, position_id: null, manager_id: null, work_location_id: null,
+  });
+  expect(simulate).not.toHaveBeenCalled();
+});
+
+
+
+it("shows a terminated checklist, pending account exit and the separate payroll result", async () => {
+  const row: LocalOnboardingRow = {
+    id: 89, candidate_id: 44, recruitment_number: "QA-89", person_name: "隔离培训样例", employee_no: null,
+    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
+    account: { status: "activated" }, contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: ["training_terminated"], recruitment_link_verified: true,
+    training_terminated_at: "2026-11-19T06:00:00Z", training_account_followup_required: true,
+    exit: { state: "requires_approval", account_cleanup: "awaiting_approval", subsidy_amount: null },
+    can_manage: false, can_simulate: false, can_request_account: false,
+    training_account_exit: {
+      id: 73, state: "awaiting_approval", created_at: "2026-11-19T06:00:00Z",
+      updated_at: "2026-11-19T06:00:00Z",
+    },
+    training_subsidy: {
+      state: "generated", basis: "corrected", can_retry: false,
+      money: { days: "1.8", unit_rate: 80, amount: 144, history: [] },
+    },
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  render(<LocalOnboardingPage initialId={row.id} />);
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByText("已终止")).toBeInTheDocument();
+  expect(dialog.getByText("账号退出待办 #73")).toBeInTheDocument();
+  expect(dialog.getByText("账号已激活，待飞书离职审批及实际移除。")).toBeInTheDocument();
+  expect(dialog.queryByText(/补贴待核对状态/)).not.toBeInTheDocument();
+  expect(dialog.getByText("144 元")).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "办理企业账号" })).not.toBeInTheDocument();
 });

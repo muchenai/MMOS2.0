@@ -281,6 +281,12 @@ def confirm_candidate_samples(actor, source_ids, *, recruitment_number=None):
     return execute(actor, source_ids, recruitment_number=recruitment_number)
 
 
+def preview_candidate_source(rows, *, started_at):
+    from .use_cases.candidate_intake import summarize_candidate_source
+
+    return summarize_candidate_source(rows, started_at=started_at)
+
+
 def supplement_candidate_copy(actor, records, *, criteria, apply=False):
     from .use_cases.candidate_copy_supplement import supplement_candidate_copy as execute
 
@@ -343,7 +349,12 @@ def list_submitted_materials(actor, **filters):
 
 
 def retry_material_match(actor, intake_id):
-    from .use_cases.onboarding_material_intake import retry_material_match as execute
+    retry_material_match_result(actor, intake_id)
+    return True
+
+
+def retry_material_match_result(actor, intake_id):
+    from .use_cases.onboarding_material_intake import retry_material_match_result as execute
 
     return execute(actor, intake_id)
 
@@ -352,6 +363,36 @@ def read_submitted_material(actor, intake_id):
     from .use_cases.onboarding_material_intake import read_submitted_material as execute
 
     return execute(actor, intake_id)
+
+
+def correct_material_contacts(actor, intake_id, payload):
+    from .use_cases.onboarding_material_corrections import correct_material as run
+
+    return run(actor, intake_id, payload)
+
+
+def contact_correction_history(actor, intake_id, *, offset):
+    from .use_cases.onboarding_material_corrections import correction_history as run
+
+    return run(actor, intake_id, offset=offset)
+
+
+def correct_material_education(actor, intake_id, payload):
+    from .use_cases.onboarding_material_corrections import EDUCATION, correct_material
+
+    return correct_material(actor, intake_id, payload, category=EDUCATION)
+
+
+def education_correction_history(actor, intake_id, *, offset):
+    from .use_cases.onboarding_material_corrections import EDUCATION, correction_history
+
+    return correction_history(actor, intake_id, offset=offset, category=EDUCATION)
+
+
+def submitted_material_detail(actor, intake_id):
+    from .use_cases.onboarding_material_intake import submitted_material_detail as run
+
+    return run(actor, intake_id)
 
 
 def material_intake_for_session(intake_id):
@@ -376,6 +417,54 @@ def receive_verified_onboarding_material(*, source_submission_key, recruitment_n
     )
 
 
+def candidate_page(actor, *, query):
+    from .use_cases.formal_candidate_queries import candidate_page as execute
+
+    return execute(actor, query=query)
+
+
+def candidate_detail(actor, candidate_id):
+    from .use_cases.formal_candidate_queries import candidate_detail as execute
+
+    return execute(actor, candidate_id)
+
+
+def retry_formal_training_link(actor, candidate_id):
+    from .use_cases.candidate_training import retry_formal_training_link as execute
+
+    return execute(actor, candidate_id)
+
+
+def formal_candidate_refresh_limit(source):
+    from .use_cases.formal_candidate_intake import formal_candidate_refresh_limit as execute
+
+    return execute(source)
+
+
+def formal_candidate_refresh_page(source, **kwargs):
+    from .use_cases.formal_candidate_intake import formal_candidate_refresh_page as execute
+
+    return execute(source, **kwargs)
+
+
+def note_formal_candidate_read_issue(**kwargs):
+    from .use_cases.formal_candidate_intake import note_formal_candidate_read_issue as execute
+
+    return execute(**kwargs)
+
+
+def apply_formal_candidate_observation(**kwargs):
+    from .use_cases.formal_candidate_intake import apply_formal_candidate_observation as execute
+
+    return execute(**kwargs)
+
+
+def initialize_candidate_numbers(**kwargs):
+    from .use_cases.candidate_numbers import initialize_candidate_numbers as execute
+
+    return execute(**kwargs)
+
+
 def onboarding_page_capabilities(actor):
     from .use_cases.onboarding_access import onboarding_page_capabilities as execute
 
@@ -394,6 +483,12 @@ def assign_training_scope(actor, candidate_id, **scope):
     return execute(actor, candidate_id, **scope)
 
 
+def retry_training_subsidy(actor, candidate_id):
+    from .use_cases.candidate_training import retry_training_subsidy as execute
+
+    return execute(actor, candidate_id)
+
+
 def record_local_training_pass(actor, candidate_id, *, day, **assessment):
     from .use_cases.candidate_training import record_local_training_pass as execute
 
@@ -406,10 +501,10 @@ def record_local_account_result(actor, onboarding_id, *, account_id, activated=F
     return execute(actor, onboarding_id, account_id=account_id, activated=activated)
 
 
-def list_local_onboarding_accounts(actor):
+def list_local_onboarding_accounts(actor, *, person_id=None):
     from .use_cases.local_onboarding_account import list_local_onboarding_accounts as execute
 
-    return execute(actor)
+    return execute(actor, person_id=person_id)
 
 
 def historical_contract_people(actor, *, search):
@@ -418,10 +513,10 @@ def historical_contract_people(actor, *, search):
     return execute(actor, search=search)
 
 
-def list_historical_contracts(actor, *, search, offset):
+def list_historical_contracts(actor, *, search, offset, person_id=None):
     from .use_cases.historical_contracts import list_historical_contracts as execute
 
-    return execute(actor, search=search, offset=offset)
+    return execute(actor, search=search, offset=offset, person_id=person_id)
 
 
 def add_historical_contract(actor, payload, upload):
@@ -448,16 +543,34 @@ def view_historical_contract_pdf(actor, contract_id, *, download=True):
     return execute(actor, contract_id, download=download)
 
 
-def list_local_onboarding_contracts(actor):
+def list_local_onboarding_contracts(actor, *, person_id=None):
     from .use_cases.local_onboarding_account import list_local_onboarding_contracts as execute
 
-    return execute(actor)
+    return execute(actor, person_id=person_id)
 
 
 def local_registration_options(actor, onboarding_id, **filters):
     from .use_cases.local_onboarding_account import local_registration_options as execute
 
     return execute(actor, onboarding_id, **filters)
+
+
+def onboarding_preparation(actor, onboarding_id):
+    from .use_cases.local_onboarding_account import onboarding_preparation as run
+
+    return run(actor, onboarding_id)
+
+
+def save_onboarding_preparation(actor, onboarding_id, payload):
+    from .use_cases.local_onboarding_account import save_onboarding_preparation as run
+
+    return run(actor, onboarding_id, payload)
+
+
+def onboarding_preparation_options(actor, onboarding_id, **filters):
+    from .use_cases.local_onboarding_account import onboarding_preparation_options as run
+
+    return run(actor, onboarding_id, **filters)
 
 
 def record_local_onboarding_contract_termination(actor, onboarding_id, payload):
@@ -486,6 +599,31 @@ def view_local_onboarding_contract_pdf(actor, onboarding_id):
     from .use_cases.local_onboarding_account import view_local_onboarding_contract_pdf as execute
 
     return execute(actor, onboarding_id)
+
+
+def schedule_formal_onboarding_registration(onboarding_id):
+    from .use_cases.formal_onboarding_registration import schedule_registration
+
+    return schedule_registration(onboarding_id)
+
+
+def process_formal_onboarding_registration(onboarding_id, *, actor=None, expected_version=None):
+    from .use_cases.formal_onboarding_registration import process_registration
+
+    return process_registration(onboarding_id, actor=actor, expected_version=expected_version)
+
+
+def apply_formal_onboarding_signing_result(**observation):
+    """Consume a normalized result from the trusted integration reader."""
+    from .use_cases.formal_onboarding_signing import apply_signing_result
+
+    return apply_signing_result(**observation)
+
+
+def recover_formal_onboarding_registrations():
+    from .use_cases.formal_onboarding_registration import recover_registrations
+
+    return recover_registrations()
 
 
 def register_local_onboarding_person(actor, onboarding_id, payload):
@@ -573,6 +711,24 @@ def process_direct_onboarding_contract(onboarding_id, *, followup_only=False):
 
 def queue_direct_contract_followups():
     from .use_cases.direct_onboarding_contract import queue_direct_contract_followups as execute
+
+    return execute()
+
+
+def request_onboarding_company_account(actor, onboarding_id):
+    from .use_cases.onboarding_company_account import request_onboarding_company_account as execute
+
+    return execute(actor, onboarding_id)
+
+
+def process_onboarding_account(pk):
+    from .use_cases.onboarding_company_account import process_onboarding_account as execute
+
+    return execute(pk)
+
+
+def recover_onboarding_account_requests():
+    from .use_cases.onboarding_company_account import recover_onboarding_account_requests as execute
 
     return execute()
 

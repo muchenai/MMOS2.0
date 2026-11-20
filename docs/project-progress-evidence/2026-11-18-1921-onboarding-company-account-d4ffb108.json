@@ -1,0 +1,382 @@
+{
+  "recorded_at": "2026-11-18T19:26:48.857166+08:00",
+  "role": "全栈工程师开发自测，待独立复核",
+  "scope": "ONB-02 企业飞书账号，含18:22清单读端展示",
+  "branch": "codex/hr-changes",
+  "workspace": "C:\\MMOS2.0",
+  "git_head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "committed_or_deployed": false,
+  "requirements": [
+    "2.8.0 第8.4、8.7、13章及8.6激活核验展示",
+    "2.8.1 第1、13、14项",
+    "2026-11-18 17:54全栈指派及18:22显示要求",
+    "用户限定本地验证，本批真实企业账号写入0次"
+  ],
+  "baseline": {
+    "handoff": "C:\\Users\\Administrator\\AppData\\Local\\MMOS\\workspace-backups\\20261118-180122-907819-hr\\handoff-verification.json",
+    "sha256": "50ce210ddd1007769524ed2ad61898ef7ffe9642cde0964d084c6b0905f36f91",
+    "previous_dirty_paths": 155,
+    "previous_paths_with_identical_bytes": 132,
+    "other_changes_not_in_batch": [
+      "docs/project-progress.md"
+    ]
+  },
+  "files": [
+    {
+      "path": ".env.example",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "47e85facb9b2eafb85c733d4b91b4fe3802891ba6fbff311f6b3a2d97a453c1e",
+      "current_sha256": "f3c60be9a5cd979c5272c9e5f94145f4af747579c585e85b6bc03dbcfa0d1b43"
+    },
+    {
+      "path": "apps/erp-server/src/erp_server/settings/base.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "aab0527b3904f74399377f05dfba732be1eae0f5459bb2e0ac0aa178c912f1c3",
+      "current_sha256": "8717e1a92a485b2793e14a53897f49936fabe6df45afa7dd7bb013535ee95532"
+    },
+    {
+      "path": "apps/erp-server/src/modules/audit/services.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "19331dc13c3becae968b85dd3bc6287a5f946b4f9b3b554a271d98b6f317fb3a",
+      "current_sha256": "fa0d761630de07bfa089049f3051adaba6d809f6b5c93dca8c7d3f0a3f0664b1"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/api.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "92c4fc6627a624c207cdec7b277db9389756337ad7303dc5f7f675cb5decd56b",
+      "current_sha256": "1f24cfe173443c63751cb26fb0f5b0bb9ecf6ab21a83d33356215fb3dd89e048"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "7fcc6632ab09b7ae3399f3295b9450e61dcd2e0e030817551fac4261fe3fe787",
+      "current_sha256": "749884022f456450ff4d876e32ed549ae6649216157dec53090e5626dd3c9e26"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0043_onboarding_company_account.py",
+      "baseline": "new",
+      "previous_sha256": null,
+      "current_sha256": "d24545f1097ce4ba6df84d0236f42d2e155361651ca38e54372b0606f25bc3f2"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0044_onboarding_account_creation_receipt.py",
+      "baseline": "new",
+      "previous_sha256": null,
+      "current_sha256": "aecce2f52e3c85907df9ad6498db34a6f9cbcb28b469fc9488a5bf51240b1414"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/models/__init__.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "093195c815dfc5bf36a575139f4c41968bafd34a5acc78c581ac3e6f605242a2",
+      "current_sha256": "84ebecde77d0e1218316a619ac113b318b6bb406703b6747223c7500fad00a47"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/models/recruitment.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "ccac4b8067555560d68a083020692d42341e8222e379f22826a3beefe23becff",
+      "current_sha256": "20d9999234d0ce9875e752f15c877e642b18752083c2496bd23341d64cbb00fb"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/services.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "c0173cc8fd485ee71fbd6092f6bf7a31a25feefbf2fa4c874140d1cdc64beff1",
+      "current_sha256": "f9c19df6f03838453c48739a0073b5874d43ec0c76f8b44d0e5510e8f9435910"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tasks.py",
+      "baseline": "HEAD (tracked clean at handoff)",
+      "previous_sha256": "6db0e2346552476cb295f691598c4e20aacff89a83aac66d29a5a564b5921132",
+      "current_sha256": "e33782760b1fa9cf7284e306ecc5467eb6e3d4358407f29f5c41342d144b886d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_onboarding_company_account.py",
+      "baseline": "new",
+      "previous_sha256": null,
+      "current_sha256": "b3411b3f2411654b2671455fc07bec0d97c6c81365c0e15c8aef1335ded2cf62"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/candidate_training.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "2daa74deaff02d2504c1df876a320ff410cf6bfdb581dabe96125d1498f4612c",
+      "current_sha256": "6ca2df23abbc96cd837188ad6576e96cbcd84316b1e02ff8fda5dc13d30eb338"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "d372f21f414a44404074d8dae799c7bb4bc0e71ec35b0d8c9d4e49fea34e53a2",
+      "current_sha256": "771b5dfb3ee8f04328676f2e191e5b1b6efff9a07cfa577c9e9e0eb811f9bca4"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_company_account.py",
+      "baseline": "new",
+      "previous_sha256": null,
+      "current_sha256": "52664380553bcaacb5fddf12743fab4c426948591b621bb91d0732ea78757204"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "2b45db278a0aa829d8e5acc4f097cc5f5791231181d531f31c7e9705b114057b",
+      "current_sha256": "8e8c194dfa70079ec65be0f89ad7aace801569f76c561645cd223c59b327b887"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/permission_catalog.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "7f751d4f769b547b6d99c2fbf453d7961a585baa09f55f817dc256f8adffd98d",
+      "current_sha256": "185300de63f67867da3f1f8ec904d348763f2308c7f662f5b30ead0133b3d630"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/use_cases/permission_conversion.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "7d8ec301ac3f1427b9249411050fbfa8140e14af4f7579f056d7b03c8844b86f",
+      "current_sha256": "1bcad64145f117596804ab739d6021e3e753af29c097c40a929dbf8b8f860cb3"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/services.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "847a5667e312d3289eb9a29d976949185224fd7307746f9b4b4b18a218e991d9",
+      "current_sha256": "e60aef519fc0513a0908f94ae6d4777c44ebd4782d9cde861223cc80f82cf752"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tests/test_onboarding_account_create.py",
+      "baseline": "new",
+      "previous_sha256": null,
+      "current_sha256": "dbbad42f4b682b3fb7fa10c001b9afb802e305a11b7d79cf557aa95b201ee342"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/onboarding_provisioning.py",
+      "baseline": "new",
+      "previous_sha256": null,
+      "current_sha256": "15f367d76810b010afe24a4279a5af379681f84aee9d0c5dd0c51a1e1976b331"
+    },
+    {
+      "path": "apps/erp-server/tests/test_permission_converter_coverage.py",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "8d2ec96836d7ce63964632644bb85d164fd7934b720ffb2d83d7be7e3875a90a",
+      "current_sha256": "527a1de9cebed9a0199ad9982a67463070207a236222d5769ca44d19c8ca0e98"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "02f311326d624d9469451c6dd56b1b1477f7ebd7d22db45985f5fbb4f7e9e3f1",
+      "current_sha256": "9cff16e2014f5179e4871b83d7b6d0e51a9374fc9d496c47356cdaa2a8389a29"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalOnboardingPage.tsx",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "01cb05f661cd339919dd8598f5775fb74052e7ea72fd47cf257bb4e3f83c1eb4",
+      "current_sha256": "e3d5151e2833a318ddff4faf1a94fb70f5ddc7588a78d208598674b5323aff1a"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/api.ts",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "667cc4bda5105da0b7b7c8b4cfd9f8707c9d918c34cd837f7a879d63203cc0fb",
+      "current_sha256": "931c4eba254107424bc89792bdd58e08f28238edf63a078fce9e9111df3ccc4d"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "1bafba46fd0911dfa88dfc66fadbbb249ceb40b816dfdbc86604cfcfee669ddb",
+      "current_sha256": "0c0bbf4c7122767044e7afaecc3ffb6edcbf74023a544d3ed5fb0e02fff85a6f"
+    },
+    {
+      "path": "deploy/compose/compose.yaml",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "6a5c908e9d51778940fdbaa1bc4c3976013cf539a4afd8f6c0909c3b5d16bc55",
+      "current_sha256": "d8073419085df9681a6ac7f909d7e63459d7e722749f4e0fb14477e6eb4d8ab8"
+    },
+    {
+      "path": "docs/runbooks/hr-management.md",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "c24a1d12a55c0e655106d5d8e1a712d233b117e5a28a5b715855cb3a4a6f7380",
+      "current_sha256": "f5d12d6a278fda31bcfda3d02fcdd05dbff529409a6c7fb0c0296abdfda892bb"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "baseline": "18:09 verified workspace",
+      "previous_sha256": "eb630e9b05fcc20b2443c59dc325071387f7d94543ded40f92ce5ab9e0af741c",
+      "current_sha256": "4c0e8750a49fed2aa3b9ca66bb2b8db7c3d7d935a3cf4bc7c7569208bb91fef8"
+    }
+  ],
+  "patch": {
+    "file": "2026-11-18-1921-onboarding-company-account-d4ffb108.patch",
+    "sha256": "5cf0c457c0aabc05b02f45963aa36ad2219a336f96bad3081214147cfe8c16e0",
+    "reverse_check": "git apply --reverse --check --ignore-space-change passed; no files reverted"
+  },
+  "implementation": [
+    "次日通过在原正式清单保存唯一请求。事务提交后投递，数据库可恢复漏投或超时处理；申请和执行时分别校验办理授权、范围、正式来源、工号、企业与部门。",
+    "同一请求、工号和租户内部用户标识贯穿重试；成功回执先留存。首次创建、可信绑定、通讯录匹配和原请求恢复分别记录依据；未知结果禁止盲目再建，暂停创建后仍可查询已发出的原请求。",
+    "联系人取已匹配的本次资料及有效更正。只读用户仅查看；旧岗位授权不自动扩大。列表及详情区分待开通、待核对、已核验未激活及已激活，并保留最近可信结果。",
+    "仅收到首次成功回执且有可信时间才按回执起计；既有绑定可沿用可信原创建时间。无法核实时保留待核实。超过72小时且经核实未激活、尚未建档时保留放弃证据，补激活不推翻原结论。"
+  ],
+  "api": "POST /api/v1/hr/onboarding-cases/{onboarding_id}/company-account 通过权限与范围检查后返回202和同一请求的状态；已有清单列表提供账户状态及原因。",
+  "migrations": [
+    "hr.0043_onboarding_company_account",
+    "hr.0044_onboarding_account_creation_receipt"
+  ],
+  "checks": {
+    "backend_postgresql_regression": {
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos_onb02_handoff_backend_20261118.xml",
+      "sha256": "21623ab95fda5cd841571894810de0ece3a599baae801f292add9115946f5e11",
+      "total": 126,
+      "failed": [
+        "tests.test_permission_converter_coverage.test_actual_project_conversion_never_grants_independent_manual_operations[group]",
+        "tests.test_permission_converter_coverage.test_actual_project_conversion_never_grants_independent_manual_operations[role]",
+        "tests.test_permission_converter_coverage.test_all_runtime_operations_integrated_still_blocks_real_apply",
+        "tests.test_permission_converter_coverage.test_company_operations_require_manual_grants_not_legacy_expansion",
+        "tests.test_permission_converter_coverage.test_converting_old_structure_manager_does_not_grant_company_access",
+        "tests.test_permission_converter_coverage.test_external_people_is_retained_without_expanding_project_visibility",
+        "tests.test_permission_converter_coverage.test_preview_from_pre_attendance_converter_is_stale_after_registration"
+      ],
+      "passed": 119,
+      "by_suite": {
+        "src.modules.hr.tests.test_onboarding_company_account": {
+          "passed": 17,
+          "failed": 0,
+          "skipped": 0
+        },
+        "src.modules.hr.tests.test_onboarding_feishu_activation": {
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        "src.modules.hr.tests.test_formal_candidates": {
+          "passed": 11,
+          "failed": 0,
+          "skipped": 0
+        },
+        "src.modules.hr.tests.test_candidate_training": {
+          "passed": 22,
+          "failed": 0,
+          "skipped": 0
+        },
+        "src.modules.hr.tests.test_material_contact_corrections": {
+          "passed": 10,
+          "failed": 0,
+          "skipped": 0
+        },
+        "tests.test_permission_converter_coverage": {
+          "passed": 5,
+          "failed": 7,
+          "skipped": 0
+        },
+        "src.modules.integration.tests.test_onboarding_account_create": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        },
+        "src.modules.integration.tests.test_onboarding_contact_event": {
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        "src.modules.hr.tests.test_onboarding_policy": {
+          "passed": 35,
+          "failed": 0,
+          "skipped": 0
+        }
+      }
+    },
+    "before_this_batch_permission_converter": {
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos_onb02_baseline_permissions_20261118.xml",
+      "sha256": "c4ff1a979dbdbc00343076057178774dbabc8bba8e75e7816f44383ba3e7ec34",
+      "total": 11,
+      "failed": [
+        "tests.test_permission_converter_coverage.test_actual_project_conversion_never_grants_independent_manual_operations[group]",
+        "tests.test_permission_converter_coverage.test_actual_project_conversion_never_grants_independent_manual_operations[role]",
+        "tests.test_permission_converter_coverage.test_all_runtime_operations_integrated_still_blocks_real_apply",
+        "tests.test_permission_converter_coverage.test_company_operations_require_manual_grants_not_legacy_expansion",
+        "tests.test_permission_converter_coverage.test_converting_old_structure_manager_does_not_grant_company_access",
+        "tests.test_permission_converter_coverage.test_external_people_is_retained_without_expanding_project_visibility",
+        "tests.test_permission_converter_coverage.test_preview_from_pre_attendance_converter_is_stale_after_registration"
+      ],
+      "passed": 4,
+      "by_suite": {
+        "tests.test_permission_converter_coverage": {
+          "passed": 4,
+          "failed": 7,
+          "skipped": 0
+        }
+      }
+    },
+    "failed_test_ids_match_before_and_after": true,
+    "focused_company_account_and_manual_grants": {
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos_onb02_handoff_focused_20261118.xml",
+      "sha256": "1ac393923f74ee43e844ec0b5149cfb30a24928afb1555c3c0c657d058183f6d",
+      "total": 27,
+      "failed": [],
+      "passed": 27,
+      "by_suite": {
+        "src.modules.hr.tests.test_onboarding_company_account": {
+          "passed": 17,
+          "failed": 0,
+          "skipped": 0
+        },
+        "tests.test_permission_converter_coverage": {
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0
+        },
+        "src.modules.integration.tests.test_onboarding_account_create": {
+          "passed": 8,
+          "failed": 0,
+          "skipped": 0
+        }
+      }
+    },
+    "frontend_hr": {
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos_onb02_delivery_frontend_20261118.json",
+      "sha256": "f79030de313c72a47d9079ea88938ed664aae379a6ab7212a8436fef04b7eebb",
+      "passed": 104,
+      "failed": 0,
+      "files": 8
+    },
+    "browser_postgresql_assertions": {
+      "path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos_onb02_browser_layout_20261118.xml",
+      "sha256": "a99de365a4bf64d41322e2304111385dba067e1085a43bfbc80e675c3dc759cc",
+      "total": 1,
+      "failed": [],
+      "passed": 1,
+      "by_suite": {
+        "": {
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0
+        }
+      }
+    },
+    "unified_static": "pnpm verify:static; Ruff lint and formatting, ESLint",
+    "typescript": "pnpm typecheck passed",
+    "production_frontend_build": {
+      "apps/web-admin/dist/runtime-version.json": {
+        "revision": "d4ffb108f329cc2054c692a62cd300eed0c2c06a-dirty",
+        "builtAt": "2026-11-18T11:21:42.480Z"
+      }
+    },
+    "contracts": "pnpm api-client:generate; pnpm contracts:check passed",
+    "django": "manage.py check (0 issues), makemigrations --check --dry-run (no changes), showmigrations 0042–0044 [X], migrate --check exit 0; protected local test DB",
+    "git_diff_check": "passed"
+  },
+  "browser": {
+    "ordinary_hr": true,
+    "external_auth_and_contact": "本地模拟飞书，真实 Django Session、HTTP、权限、PostgreSQL 与管理端",
+    "observed": [
+      "原创建结果待核对",
+      "核对原创建请求",
+      "查回原创建请求",
+      "已核实未激活",
+      "待核实原创建时间",
+      "数据库确认只调用一次模拟创建"
+    ],
+    "screenshot": "C:\\Users\\Administrator\\.codex\\visualizations\\2026\\11\\09\\01a1bed1-9694-7a10-9cec-fa83d9976cd7\\onb02-account-desktop-20261118.jpg",
+    "sha256": "d9d0d18780ffe416aa84d0c71eb80f5d5daa3009c31aeec2095caf91f246d13b",
+    "small_screen": "C:\\Users\\Administrator\\.codex\\visualizations\\2026\\11\\09\\01a1bed1-9694-7a10-9cec-fa83d9976cd7\\onb02-account-mobile-20261118.jpg",
+    "small_screen_sha256": "573ad55250405e452af2ad631bb9d716be711ce85d794235a8b19efc29c3d905"
+  },
+  "not_verified": [
+    "真实飞书企业建号、真实可写部门及企业回执时间，暂按用户要求不执行",
+    "真实消息队列联运、真实飞书事件推送与人工企业激活",
+    "本轮只跑列出的人事及权限回归和静态，未运行全仓全部测试；7项旧的跨板块权限转换失败仍在",
+    "日常开发数据库、局域网部署、远端CI、独立质量复审及下一批正式人员主库建档"
+  ],
+  "rollback": "优先关闭FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED以暂停新建。保留请求、工号绑定、唯一引用及全部创建/放弃回执，仍可核对已发出的原请求。代码用本批独立补丁对比18:09版本；有业务数据时保留0043/0044数据并评估兼容，禁止直接删表或回滚覆盖历史。"
+}

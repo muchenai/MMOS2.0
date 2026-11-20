@@ -28,6 +28,7 @@ from modules.integration.direct_contract_types import (
 
 from ..models import EmploymentContract, PendingOnboarding, Person
 from ..onboarding_policy import ContractLaunchDecision, decide_contract_launch
+from .candidate_sample_supplement import lock_local_candidate_updates
 from .onboarding_access import permits_contract_action, permits_onboarding_action
 
 SOURCE = "fadada_direct"
@@ -196,24 +197,19 @@ def _lock_current_onboarding(onboarding_id):
 
 
 def _apply_verified_signature(row, contract):
-    if row.details.get("direct_contract_status") != "signed":
+    from .formal_onboarding_signing import apply_verified_person_signature, eligible_direct_result
+
+    if row.details.get("formal_candidate_source") and (
+        contract.details.get("formal_task_completed") is not True
+        or not eligible_direct_result(row, contract.details.get("task_id"))
+    ):
+        return
+    applied = apply_verified_person_signature(
+        row, action="onboarding.direct_signature_applied", proof={"contract_id": contract.pk}
+    )
+    if applied and row.details.get("direct_contract_status") != "signed":
         row.details = {**row.details, "direct_contract_status": "signed"}
         row.save(update_fields=["details", "updated_at"])
-    person = row.person
-    if person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING:
-        person.employment_status = Person.EmploymentStatus.EMPLOYED
-        person.save(update_fields=["employment_status", "updated_at"])
-        record_business_operation(
-            actor=None,
-            action="onboarding.direct_signature_applied",
-            object_type="pending_onboarding",
-            object_id=row.pk,
-            before={"employment_status": Person.EmploymentStatus.PENDING_ONBOARDING},
-            after={
-                "employment_status": Person.EmploymentStatus.EMPLOYED,
-                "contract_id": contract.pk,
-            },
-        )
 
 
 def _matches_onboarding_contract(contract, row):
@@ -228,6 +224,7 @@ def _matches_onboarding_contract(contract, row):
 
 @transaction.atomic
 def _claim(onboarding_id, preparation):
+    lock_local_candidate_updates()
     row = _lock_current_onboarding(onboarding_id)
     if row is None:
         return "stopped", None, None
@@ -250,6 +247,12 @@ def _claim(onboarding_id, preparation):
                 signed_at = None
             if signed_at is not None and timezone.is_aware(signed_at):
                 _apply_verified_signature(row, contract)
+        if (
+            row.details.get("formal_candidate_source")
+            and contract.details["state"] in {"signed", "archived"}
+            and contract.details.get("formal_task_completed") is not True
+        ):
+            return "launched", contract.pk, contract.details
         if contract.details["state"] != RETRY_READY:
             return contract.details["state"], contract.pk, contract.details
         if contract.details.get("task_id") or not any(
@@ -539,6 +542,7 @@ def _schedule_verified_retry(actor, onboarding_id, contract_id, reference, evide
 
 @transaction.atomic
 def _record_result(contract_id, onboarding_id, result: DirectContractResult):
+    lock_local_candidate_updates()
     row = _lock_current_onboarding(onboarding_id)
     if row is None or row.details.get("direct_contract_id") != contract_id:
         return "stopped"
@@ -556,17 +560,45 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
     if result.completed_at is not None and timezone.is_naive(result.completed_at):
         return "needs_review"
 
-    if details.get("signed_at"):
+    formal = bool(row.details.get("formal_candidate_source"))
+    if formal:
+        from .formal_onboarding_signing import eligible_direct_result
+
+        if not eligible_direct_result(row, result.task_id):
+            return "needs_review"
+    if details.get("signed_at") and (not formal or details.get("formal_task_completed") is True):
+        if formal:
+            _apply_verified_signature(row, contract)
         if result.completed_at and result.contract_number and not details.get("contract_number"):
             contract.details = {**details, "contract_number": result.contract_number}
             contract.save(update_fields=["details", "updated_at"])
         return details["state"]
 
+    if formal:
+        task_complete = result.task_completed is not False and (
+            result.raw_status == "已完成"
+            or result.task_completed is True
+            and result.raw_status
+            not in {"任务已创建", "填写中", "签署中", "待企业审批", "审批中", "部分签署"}
+        )
+        if result.completed_at and (not task_complete or result.completed_at > timezone.now()):
+            return "needs_review"
+        if not result.completed_at and (task_complete or details.get("signed_at")):
+            return "needs_review"
+
     state = "signed" if result.completed_at else "launched"
+    if (
+        formal
+        and result.completed_at
+        and details.get("state") == "archived"
+        and details.get("pdf_path")
+    ):
+        state = "archived"
     next_details = {
         **details,
         "state": state,
         "provider_status": result.raw_status,
+        **({"formal_task_completed": True} if formal and result.completed_at else {}),
         "signed_at": result.completed_at.isoformat() if result.completed_at else None,
         "contract_number": result.contract_number,
     }

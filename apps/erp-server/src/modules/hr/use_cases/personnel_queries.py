@@ -3,6 +3,7 @@
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.views.decorators.debug import sensitive_variables
 
 from ..models import (
     EmploymentAssignment,
@@ -12,8 +13,19 @@ from ..models import (
     ProbationConversion,
 )
 from .people_queries import directory_entries
+from .person_dossier import person_benefits, person_dossier
 
 
+def _person_projects(actor, person_id):
+    from modules.annotation import services as annotation_services
+
+    try:
+        return annotation_services.person_project_associations(actor, person_id)
+    except PermissionDenied:
+        return []
+
+
+@sensitive_variables()
 def person_detail(actor, person_id):
     from modules.iam.services import business_read_scope
 
@@ -28,6 +40,9 @@ def person_detail(actor, person_id):
         **directory_entries([person])[0],
         job_level=person.job_level,
         created_at=person.created_at,
+        dossier=person_dossier(actor, person.pk),
+        benefits=person_benefits(actor, person.pk),
+        projects=_person_projects(actor, person.pk),
     )
 
 

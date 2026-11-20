@@ -1,8 +1,11 @@
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from ninja import Schema
-from pydantic import Field
+from pydantic import AwareDatetime, Field
+
+from erp_server.business import StrictSchema
 
 
 class CandidateSampleConfirmationInput(Schema):
@@ -36,9 +39,21 @@ class LocalOnboardingAccount(Schema):
     status: Literal["pending", "created", "activated"]
     created_at: datetime | None = None
     activated_at: datetime | None = None
+    activation_state: Literal["waiting", "activated", "review"] | None = None
+    evidence_source: (
+        Literal["existing_binding", "directory_match", "original_request", "create_receipt"] | None
+    ) = None
     activation_verified_at: datetime | None = None
+    last_confirmed_activation_state: Literal["waiting", "activated"] | None = None
+    last_confirmed_activation_at: datetime | None = None
     activation_check: Literal["continue", "review", "abandoned"] | None = None
     abandoned_at: datetime | None = None
+
+
+class CompanyAccountRequestOut(Schema):
+    state: Literal["queued", "checking", "review", "unknown", "bound"]
+    reason: str | None = None
+    reference: str
 
 
 class LocalContractResult(Schema):
@@ -136,12 +151,79 @@ class LocalOnboardingExit(Schema):
     subsidy_amount: int | None
 
 
+class OnboardingMaterialCheck(Schema):
+    state: Literal["UNLINKED", "REVIEW", "SUBMITTED", "INCOMPLETE", "COMPLETE"]
+    missing_fields: list[str] | None = None
+
+
+HiringIntent = Literal["PENDING", "CONFIRMED", "DECLINED"]
+RegistrationOptionKind = Literal["departments", "positions", "work_locations", "managers"]
+
+
+class FormalRegistrationRetry(StrictSchema):
+    expected_version: AwareDatetime
+
+
+class FormalRegistrationResult(Schema):
+    state: Literal["registered", "waiting", "failed"]
+    blockers: list[str]
+    person_id: int | None = None
+
+
+class FormalRegistrationInfo(Schema):
+    state: Literal["registered", "waiting", "ready", "failed"]
+    version: str
+    can_retry: bool
+    person_id: int | None = None
+
+
+class TrainingSubsidyBasis(Schema):
+    days: str
+    amount: int
+    basis: Literal["day_one", "day_two", "corrected", "confirmed_exit"]
+
+
+class TrainingSubsidyRevision(Schema):
+    before: TrainingSubsidyBasis | None
+    after: TrainingSubsidyBasis
+    actor_id: int
+    reason: str
+    recorded_at: datetime
+
+
+class TrainingSubsidyMoney(Schema):
+    days: str
+    unit_rate: int
+    amount: int
+    history: list[TrainingSubsidyRevision]
+
+
+class TrainingSubsidyView(Schema):
+    state: Literal["missing_days", "not_generated", "failed", "generated", "downstream_locked"]
+    basis: Literal["day_one", "day_two", "corrected", "confirmed_exit"]
+    updated_at: datetime | None = None
+    can_retry: bool = False
+    money: TrainingSubsidyMoney | None = None
+
+
+class TrainingAccountExitView(Schema):
+    id: int
+    state: Literal["verify_account", "verify_activation", "pending_cleanup", "awaiting_approval"]
+    created_at: datetime
+    updated_at: datetime
+
+
 class LocalOnboardingRow(LocalContractResult):
+    training_account_exit: TrainingAccountExitView | None = None
+    training_subsidy: TrainingSubsidyView | None = None
+    signing_table_lookup_missing: bool | None = None
+    formal_registration: FormalRegistrationInfo | None = None
     exit: LocalOnboardingExit | None = None
     can_request_exit: bool | None = None
     can_confirm_signature: bool | None = None
     material_submitted: bool | None = None
     material_intake_id: int | None = None
+    material_check: OnboardingMaterialCheck | None = None
     candidate_id: int | None = None
     contract_launch: LocalContractLaunch
     registration_blockers: list[str]
@@ -152,9 +234,14 @@ class LocalOnboardingRow(LocalContractResult):
     employee_no: str | None
     project: str | None
     hiring_confirmed: bool
+    hiring_intent: HiringIntent | None = None
+    can_prepare: bool | None = None
     registration_completed: bool
     training_passed_date: date | None
     account: LocalOnboardingAccount
+    account_request: CompanyAccountRequestOut | None = None
+    can_request_account: bool | None = None
+    can_manage: bool = False
     can_simulate: bool
     training_terminated_at: datetime | None = None
     training_account_followup_required: bool = False
@@ -167,6 +254,26 @@ class LocalOnboardingSimulationInput(Schema):
 class LocalRegistrationOption(Schema):
     id: int
     label: str
+
+
+class OnboardingPreparationInput(Schema):
+    expected_version: AwareDatetime
+    hiring_intent: HiringIntent
+    department_id: int | None = Field(default=None, gt=0)
+    position_id: int | None = Field(default=None, gt=0)
+    work_location_id: int | None = Field(default=None, gt=0)
+    manager_id: int | None = Field(default=None, gt=0)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class OnboardingPreparation(Schema):
+    version: str
+    hiring_intent: HiringIntent
+    department: LocalRegistrationOption | None
+    position: LocalRegistrationOption | None
+    work_location: LocalRegistrationOption | None
+    manager: LocalRegistrationOption | None
+    fields_to_review: list[str]
 
 
 class LocalOnboardingRegistrationInput(Schema):
@@ -221,6 +328,7 @@ class LocalTrainingRow(Schema):
     ) = None
     subsidy_days: str | None
     subsidy_amount: int | None
+    training_subsidy: TrainingSubsidyView | None = None
     reserve_requirement: str | None
     onboarding_id: int | None
     can_edit: bool
@@ -233,16 +341,96 @@ class LocalTrainingRow(Schema):
     training_department_id: int | None = None
 
 
+ContactFieldKey = Literal[
+    "phone", "address", "emergency_name", "emergency_relationship", "emergency_phone"
+]
+
+
+class ContactCorrectionInput(StrictSchema):
+    request_id: UUID
+    expected_version: int = Field(ge=0)
+    reason: str = Field(min_length=1, max_length=300)
+    changes: dict[ContactFieldKey, str] = Field(min_length=1, max_length=5)
+
+
+class ContactCorrectionField(Schema):
+    key: ContactFieldKey
+    label: str
+    value: str | None
+    max_length: int
+
+
+class ContactCorrectionAccess(Schema):
+    version: int
+    blocked_reason: str
+    fields: list[ContactCorrectionField]
+    has_history: bool | None = None
+
+
+EducationFieldKey = Literal["education", "school", "major", "graduation", "english"]
+
+
+class EducationCorrectionInput(StrictSchema):
+    request_id: UUID
+    expected_version: int = Field(ge=0)
+    reason: str = Field(min_length=1, max_length=300)
+    changes: dict[EducationFieldKey, str] = Field(min_length=1, max_length=5)
+
+
+class EducationCorrectionField(Schema):
+    key: EducationFieldKey
+    label: str
+    value: str | None
+    max_length: int | None
+    options: list[str]
+    needs_review: bool
+
+
+class EducationCorrectionAccess(Schema):
+    version: int
+    has_history: bool
+    blocked_reason: str
+    fields: list[EducationCorrectionField]
+
+
+class ContactCorrectionReceipt(Schema):
+    version: int
+    material_check: OnboardingMaterialCheck
+
+
+class ContactCorrectionChange(Schema):
+    label: str
+    before: str | None
+    after: str
+
+
+class ContactCorrectionHistoryItem(Schema):
+    version: int
+    reason: str
+    created_at: datetime
+    actor_id: int
+    actor_name: str
+    changes: list[ContactCorrectionChange]
+
+
+class ContactCorrectionHistory(Schema):
+    count: int
+    items: list[ContactCorrectionHistoryItem]
+
+
 class SubmittedMaterialField(Schema):
     label: str
     value: str | bool | None
 
 
 class SubmittedMaterial(Schema):
+    contact_correction: ContactCorrectionAccess | None = None
+    education_correction: EducationCorrectionAccess | None = None
     recruitment_number: str
     match_status: str
     match_issue: str = ""
     has_registered_binding: bool = False
+    material_check: OnboardingMaterialCheck | None = None
     submitted_at: datetime
     fields: list[SubmittedMaterialField]
     attachments: list[Literal["identity_file", "education_file", "bank_file"]]
@@ -256,6 +444,15 @@ class MaterialReviewRow(Schema):
     match_status: Literal["PENDING", "REVIEW", "MATCHED"]
     match_issue: str
     has_registered_binding: bool = False
+    material_check: OnboardingMaterialCheck | None = None
+
+
+class MaterialMatchResult(Schema):
+    intake_id: int
+    match_status: Literal["PENDING", "REVIEW", "MATCHED"]
+    match_issue: str
+    reason: str
+    changed: bool
 
 
 class MaterialReviewPage(Schema):
@@ -278,11 +475,14 @@ class LocalTrainingScopeInput(Schema):
     kind: Literal["project", "department"]
     target_id: int = Field(gt=0)
     reason: str = Field(min_length=1, max_length=200)
+    expected_version: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 class LocalTrainingAction(Schema):
     action: Literal[
         "verify",
+        "retry_link",
+        "retry_subsidy",
         "day_one",
         "day_two",
         "day_one_eliminated",

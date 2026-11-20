@@ -43,7 +43,7 @@ test("compact project stages remain readable without document overflow", async (
 const widths = [1440, 1280, 1024, 390, 375];
 for (const [path, title, ready] of [
   ["/people", "人员主库", syntheticName],
-  ["/hr-approvals/transfer", "调岗审批", "仅观察"],
+  ["/hr-approvals/transfer", "岗位变动申请", "仅观察"],
   ["/directory-sync", "飞书同步中心", "尚无已核实的同步配置，请按升级说明完成公司及飞书配置初始化。"],
   ["/finance/customers", "客户管理", syntheticName],
   ["/permissions", "权限管理", "合成测试权限配置"],

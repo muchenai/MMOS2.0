@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { EntityListPage, FilterPanel, clickableRow } from '@mmos/ui';
+import { FilterPanel, clickableRow } from '@mmos/ui';
 import { Button, Input, Select, Table } from 'antd';
 import type { Capabilities } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
@@ -10,7 +10,7 @@ import { formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi, type ChangeQuery } from './api';
 import { canReadApprovals } from './permissions';
 
-export function PersonnelChangesPage({ navigate, capabilities, personId, embedded = false }: { navigate: (path: string) => void; capabilities: Capabilities; personId?: number; embedded?: boolean }) {
+export function PersonnelChangesPage({ navigate, capabilities, personId }: { navigate: (path: string) => void; capabilities: Capabilities; personId: number }) {
   const [query, setQuery] = useState<ChangeQuery>({ q: '', offset: 0, limit: 20 });
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.changes({ ...query, person_id: personId }, signal), [query, personId]), { refreshOnPermissionsChanged: true });
   const update = (patch: Partial<ChangeQuery>) => setQuery(value => ({ ...value, offset: 0, ...patch }));
@@ -24,5 +24,5 @@ export function PersonnelChangesPage({ navigate, capabilities, personId, embedde
     { title: '生效时间', dataIndex: 'effective_at', render: formatDateTime }, { title: '实际执行时间', dataIndex: 'applied_at', render: formatDateTime },
     ...(canReadApprovals(capabilities) ? [{ title: '来源审批', dataIndex: 'source_instance_code', render: (code: string | null) => code ? <Button type="link" onClick={() => navigate(approvalPath(code))}>来源审批</Button> : '—' }] : []),
   ]} />;
-  return embedded ? <>{filters}{content}</> : <EntityListPage title="人事异动" description="真实人员变更记录与执行结果。" filters={filters}>{content}</EntityListPage>;
+  return <>{filters}{content}</>;
 }

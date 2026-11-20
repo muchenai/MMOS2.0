@@ -1,0 +1,84 @@
+{
+  "title": "入职资料核对补充 · 原候选关联保护与刷新失败反馈",
+  "code": "material-rematch-retained-association",
+  "notes": [
+    "已有正式候选关联的资料在核对时保留原关联。原编号查不到候选、同一候选编号的唯一性待核、编号已指向其他候选分别给出原因。同号多份资料进入待核对，保留已经建立的正式关联。",
+    "列表更新遇到网络或服务器错误时，页面仍显示刚才取得的核对回执。权限丢失或对象不可访问时隐藏这份反馈。用户可在当前页重试刷新。",
+    "隔离 PostgreSQL 18 上 82 项资料、培训、候选和建档回归全部通过。默认前端人事用例 113 项全部通过。Django 检查、迁移漂移、统一静态检查、类型和前端构建均通过。本次补充没有变更接口或数据库结构。",
+    "本机默认前端 4185 和后端 8080 已载入更新。已核实新原因码对应的页面模块、从前端访问的接口契约、数据库及缓存健康，未登录访问已提交资料返回 401。四份现有测试资料及附件关联指纹与第一批更新前相同。登录与真实页面体验由用户本人操作。",
+    "如需单独回退本补充，核对本批文件哈希，反向应用所附补丁，再重新加载本机后端。资料及原有编号关联继续保存在本机数据库。"
+  ],
+  "files": [
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py",
+      "before_sha256": "dc5ab8d688821b9e9c8db8766bfd2e31acd3ed186cc95f5e342bdc3ea74319d9",
+      "current_sha256": "ed630920ecc7bb89119d4ed941832b66d1ec5471efb6b7f111d67803eb5b1e90"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_onboarding_material_intake.py",
+      "before_sha256": "5a8f6d804a6a6567dbe505b688ea7b3c70b122a7aba0f482651d3808fdf4138b",
+      "current_sha256": "ad6cc1618c15b1f53b0ee6a8950880b0b16a901cb0ef22161582fb1ce5d75fb7"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/materialMatchIssues.ts",
+      "before_sha256": "6f26794abb7d21311431f52dd1f2d7be1684042d02c285f051db8e8d07c1e170",
+      "current_sha256": "c041f286e8f48ec2856364170292bffacb7bee09f777c00c00bf0ce16f3887fa"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OfferMaterialsPage.tsx",
+      "before_sha256": "2109f8a1f189205c2edf20e66fbd0b495a3bc8f4b9ba4799d7f3419b5ea1bde2",
+      "current_sha256": "42e7a2f59ab5e7aecebc8a27c66e8ff5e97d9a1e771b7e7b344d5cc02af5db2f"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/OfferMaterialsRematch.test.tsx",
+      "before_sha256": "3a7251f58244a8d7a5d764ac17b4236b2bc55ba17aa1392b2ed11437b2671dfe",
+      "current_sha256": "4637c8120a01def673fae9e1f10d4554807ca8f17df1292b7709221003d9287d"
+    }
+  ],
+  "head": "d4ffb108f329cc2054c692a62cd300eed0c2c06a",
+  "repository": "C:\\MMOS2.0",
+  "branch": "codex/hr-changes",
+  "delivery": "uncommitted_delta",
+  "checks": [
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\materials-backend.xml",
+      "sha256": "12aed9d97985210361a6df61aa720cd0671c23b6582ea94d99b33dcc0dc4cf2c"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\hr-ui.xml",
+      "sha256": "2364ab26a7e209fa8ffd5cf7b1a908f6d6718ce43d442b1818395b7547231fb4"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\owned-suite-results.json",
+      "sha256": "b5d7e17dc85234de4e7c4a5b1ad763b30a746d14a5186a4039e027864769f6e7"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\checks.json",
+      "sha256": "ca46000ca29c29efa4c98adf40760241b477f97ede642a8846d74903df816a5f"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\static-final.log",
+      "sha256": "df16a7561485d05a858f6804182adf6f18b55326d41eba0b2a10673df19f9b26"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\typecheck.log",
+      "sha256": "f380cec0018ceda2096221bb839f3b0b40b111d44be78f80109cb034026838c6"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\build.log",
+      "sha256": "1834d5b3af35a2fa071edc789c9af651a1d930e75750cf9cd4dc6d0c49a2873e"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\preview-state.json",
+      "sha256": "b08010b46f4f9f56161da8ebb3edbc751ccc9d4281cf7cc3de1a584558094e8c"
+    },
+    {
+      "file": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mmos-match-sign-20261119\\materials-followup\\preview-checks.json",
+      "sha256": "ba0d23c8d79b73b5f62dd6e38b0babbe51ee5e3611f01adf650b42e60b39d249"
+    }
+  ],
+  "patch": {
+    "name": "2026-11-19-1249-material-rematch-retained-association-d4ffb108.patch",
+    "sha256": "2259a0c7fecb75e97cbcb991582f1e3bc14661cdd84cb3ff2119fb1344856f74"
+  }
+}

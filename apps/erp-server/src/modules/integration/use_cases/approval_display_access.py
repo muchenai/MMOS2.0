@@ -2,17 +2,37 @@
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db.models import F
+from django.db.models import F, Q
 
 from ..feishu.approval_field_mapping import MAPPINGS
-from ..feishu.apps import approval_app_ids
+from ..feishu.apps import approval_app, approval_app_ids, business_app
+from ..feishu.outing import OUTING_CODE
 from ..models import ApprovalDisplayMetadata, FeishuSyncConfig, IntegrationInboxEvent
 
 
+def approval_read_scopes(actor):
+    from modules.iam.services import business_read_scope, require_sync_operation
+
+    require_sync_operation(actor, "integration.view_approval_events")
+    return (
+        business_read_scope(actor, "integration.view_approval_events"),
+        business_read_scope(actor, "hr.view_people"),
+    )
+
+
 def display_configs():
+    local = FeishuSyncConfig.objects.none()
+    if getattr(settings, "DEBUG", False) and getattr(
+        settings, "LOCAL_APPROVAL_DISPLAY_ENABLED", False
+    ):
+        local = FeishuSyncConfig.objects.filter(
+            app_id="local-approval-test",
+            tenant__tenant_key="local-test",
+            read_enabled=True,
+        )
     if not approval_app_ids() or len(settings.FEISHU_ALLOWED_TENANT_KEYS) != 1:
-        return FeishuSyncConfig.objects.none()
-    return FeishuSyncConfig.objects.filter(
+        return local
+    real = FeishuSyncConfig.objects.filter(
         app_id__in=approval_app_ids(),
         tenant__tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0],
         tenant__status="ACTIVE",
@@ -22,10 +42,29 @@ def display_configs():
         company__company_id__isnull=True,
         company__parent_id__isnull=True,
     )
+    return real | local
 
 
-def display_events():
+def outing_configs():
+    app = business_app("hr")
+    if (
+        settings.FEISHU_APPROVAL_APP_PROFILE != "hr"
+        or not app.app_id
+        or not app.app_secret
+        or approval_app() != app
+    ):
+        return FeishuSyncConfig.objects.none()
+    return display_configs().filter(app_id=app.app_id)
+
+
+def display_events(*, include_outing=False):
+    types = Q(approval_code__in=[m.approval_code for m in MAPPINGS.values()])
+    if include_outing:
+        types |= Q(
+            approval_code=OUTING_CODE, config__in=outing_configs(), transport="SDK_WEBSOCKET"
+        )
     return IntegrationInboxEvent.objects.filter(
+        types,
         config__in=display_configs(),
         app_id=F("config__app_id"),
         tenant_id=F("config__tenant_id"),
@@ -33,7 +72,6 @@ def display_events():
         verified_at__isnull=False,
         event_version__isnull=False,
         instance_code__isnull=False,
-        approval_code__in=[m.approval_code for m in MAPPINGS.values()],
         transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED"],
     ).exclude(instance_code="")
 
@@ -57,8 +95,10 @@ def bound_metadata():
     )
 
 
-def current_event(event_id, *, lock=False):
-    query = display_events().select_related("config__tenant", "config__company")
+def current_event(event_id, *, lock=False, include_outing=False):
+    query = display_events(include_outing=include_outing).select_related(
+        "config__tenant", "config__company"
+    )
     if lock:
         query = query.filter(
             config__isnull=False, config__tenant__isnull=False, config__company__isnull=False
@@ -66,7 +106,7 @@ def current_event(event_id, *, lock=False):
     row = query.filter(pk=event_id).first()
     if row:
         latest = (
-            display_events()
+            display_events(include_outing=include_outing)
             .filter(config_id=row.config_id, instance_code=row.instance_code)
             .order_by("-event_version", "-pk")
             .values_list("pk", flat=True)

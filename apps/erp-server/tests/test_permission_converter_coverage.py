@@ -37,13 +37,17 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "organization-and-billing-grants.v20"
+    assert coverage["version"] == "onboarding-company-account-grants.v22"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
         code for code, *_ in REFINED_DEFINITIONS
     } | {
         "iam.view_system_status",
+        "hr.correct_onboarding_material_contacts",
+        "hr.correct_onboarding_material_education",
+        "hr.view_training_subsidy_amount",
+        "hr.provision_onboarding_accounts",
         "annotation.view_project_incentive_plans",
         "annotation.view_project_incentive_sensitive_attachments",
         "annotation.link_project_incentive_plans",
@@ -113,6 +117,25 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
             "organization.manage_structure", "all", "allow"
         )
     )
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "hr.correct_onboarding_material_contacts",
+        "hr.correct_onboarding_material_education",
+        "hr.view_training_subsidy_amount",
+        "hr.provision_onboarding_accounts",
+    ],
+)
+def test_sensitive_onboarding_operations_require_an_explicit_new_grant(operation):
+    coverage = conversion.converter_coverage()
+    assert operation in coverage["manual_only_operations"]
+    assert operation not in coverage["missing_operations"]
+    for old_permission in conversion.DJANGO_ACTIONS:
+        assert operation not in {
+            code for code, _ in conversion.mapped_operations(old_permission, "all", "allow")
+        }
 
 
 def test_converting_old_structure_manager_does_not_grant_company_access(settings):

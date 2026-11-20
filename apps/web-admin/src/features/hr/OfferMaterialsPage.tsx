@@ -2,11 +2,13 @@ import { useCallback, useState } from "react";
 import { Alert, Button, Input, Pagination, Select, Space, Table, Tabs, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { hrApi } from "./api";
-import { materialMatchIssues } from "./materialMatchIssues";
+import { materialCheckLabels, materialMatchIssues } from "./materialMatchIssues";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
+import { useMaterialRematch } from "./useMaterialRematch";
 
 export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean; canReview: boolean }) {
   return <EntityListPage title="入职资料表">
@@ -55,18 +57,17 @@ function OfferSources() {
 
 const statuses = { REVIEW: "关联异常", PENDING: "待关联", MATCHED: "已关联" } as const;
 const pageSize = 25;
+type ReviewStatus = keyof typeof statuses | "all";
+type MaterialSubmissions = Awaited<ReturnType<typeof hrApi.materialSubmissions>>;
 
 function MaterialReview() {
-  const [status, setStatus] = useState<keyof typeof statuses | "all">("REVIEW");
+  const [status, setStatus] = useState<ReviewStatus>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number>();
-  const [confirmed, setConfirmed] = useState(false);
   const load = useCallback((signal: AbortSignal) =>
     hrApi.materialSubmissions(status, search, (page - 1) * pageSize, signal), [status, search, page]);
-  const state = useResource(load, { refreshOnPermissionsChanged: true });
-  const retry = useMutation(state.deny);
-
+  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const accessDenied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
   return <>
     <FilterPanel>
       <Input.Search aria-label="搜索招聘编号或 Offer 来源" placeholder="招聘编号或 Offer 来源" allowClear
@@ -75,31 +76,51 @@ function MaterialReview() {
         options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
       <Button onClick={state.reload}>刷新</Button>
     </FilterPanel>
-    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      {retry.error && <Alert type="error" title={retry.error.message} />}
-      {confirmed && <Alert type="success" title="已重新核对，请查看最新关联状态" closable onClose={() => setConfirmed(false)} />}
-      <Table rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []} pagination={false}
-        locale={{ emptyText: "暂无此状态的已提交资料" }} columns={[
-          { title: "资料编号", dataIndex: "id" },
-          { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },
-          { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
-          { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
-          { title: "关联状态", render: (_, row) => statuses[row.match_status] },
-          { title: "关联异常", render: (_, row) => <Space orientation="vertical" size={0}>
-            <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
-            {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
-          </Space> },
-          { title: "操作", render: (_, row) => <Space wrap>
-            <Button type="link" onClick={() => setSelected(row.id)}>查看资料</Button>
-            {row.match_status !== "MATCHED" && <Button type="link" disabled={retry.pending}
-              onClick={() => {
-                setConfirmed(false);
-                void retry.run(() => hrApi.retryMaterialMatch(row.id), () => { setConfirmed(true); state.reload(); });
-              }}>重新核对关联</Button>}
-          </Space> },
-        ]} />
-      <Pagination current={page} pageSize={pageSize} showSizeChanger={false} total={state.data?.count ?? 0} onChange={setPage} />
-      {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} close={() => setSelected(undefined)} />}
-    </>}
+    {accessDenied ? <ResourceState error={state.error} reload={state.reload} /> :
+      <MaterialReviewRows state={state} status={status} page={page} onPageChange={setPage} />}
+  </>;
+}
+
+function MaterialReviewRows({ state, status, page, onPageChange }: {
+  state: ReturnType<typeof useResource<MaterialSubmissions>>;
+  status: ReviewStatus;
+  page: number;
+  onPageChange: (nextPage: number) => void;
+}) {
+  const [selected, setSelected] = useState<number>();
+  const retry = useMaterialRematch(state.reload, state.deny);
+  const items = state.data?.items ?? [];
+  const feedback = retry.feedback;
+  const notice = feedback && <Alert type={feedback.type} showIcon role="status"
+    title={`资料 #${feedback.id} · ${feedback.text}`} />;
+
+  if (state.error) return <>
+    {notice}
+    <ResourceState error={state.error} reload={state.reload} />
+  </>;
+  return <>
+    {feedback && !items.some(row => row.id === feedback.id) && notice}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false}
+      expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
+        expandedRowRender: row => row.id === feedback?.id ? notice : null }}
+      locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
+        { title: "资料编号", dataIndex: "id" },
+        { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },
+        { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
+        { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
+        { title: "本人资料", render: (_, row) => row.material_check ? materialCheckLabels[row.material_check.state] : "—" },
+        { title: "关联状态", render: (_, row) => statuses[row.match_status] },
+        { title: "关联异常", render: (_, row) => <Space orientation="vertical" size={0}>
+          <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
+          {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
+        </Space> },
+        { title: "操作", render: (_, row) => <Space wrap>
+          <Button type="link" onClick={() => setSelected(row.id)}>查看资料</Button>
+          {row.match_status !== "MATCHED" && <Button type="link" loading={retry.pending.has(row.id)}
+            onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
+        </Space> },
+      ]} />
+    <Pagination current={page} pageSize={pageSize} showSizeChanger={false} total={state.data?.count ?? 0} onChange={onPageChange} />
+    {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} onSaved={state.reload} close={() => setSelected(undefined)} />}
   </>;
 }

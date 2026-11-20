@@ -72,6 +72,9 @@ def test_historical_contract_multipart_replays_and_lists_original(
     assert EmploymentContract.objects.count() == 1
     listing = client.get(base, {"search": "MCE100"}).json()
     assert listing["count"] == 1
+    other = Person.objects.create(name="Other", employee_no="MCE101")
+    assert client.get(base, {"person_id": person.pk}).json()["count"] == 1
+    assert client.get(base, {"person_id": other.pk}).json()["count"] == 0
     item = listing["items"][0]
     assert item["execution"]["state"] == "expired"
     assert item["can_view_original"]
@@ -140,6 +143,31 @@ def test_historical_contract_multipart_replays_and_lists_original(
     assert "pdf_path" not in history_response.content.decode()
     original = client.get(f"{base}/{contract_id}/pdf")
     assert b"".join(original.streaming_content) == replacement.getvalue()
+
+    termination_update = {**unchanged, "expected_revision": 2, "reason": "Termination amendment"}
+    update_url = f"{base}/{contract_id}/update"
+    assert (
+        client.post(
+            update_url, {**termination_update, "termination_effective_on": "2026-02-01"}
+        ).status_code
+        == 422
+    )
+    response = client.post(
+        update_url, {**termination_update, "termination_effective_on": "2025-12-01"}
+    )
+    assert response.status_code == 200, response.content
+    assert client.post(update_url, termination_update).status_code == 409
+    replay = client.post(update_url, {**termination_update, "expected_revision": 3})
+    assert replay.status_code == 200, replay.content
+    ended = client.get(base, {"person_id": person.pk}).json()["items"][0]
+    assert ended["execution"]["state"] == "terminated"
+    assert ended["execution"]["termination_effective_on"] == "2025-12-01"
+    assert ended["revision"] == 3
+    entry = client.get(f"{base}/{contract_id}/changes").json()["items"][0]
+    assert entry["reason"] == "Termination amendment"
+    assert entry["changes"] == [
+        {"field": "termination_effective_on", "before": None, "after": "2025-12-01"}
+    ]
 
 
 @pytest.mark.django_db

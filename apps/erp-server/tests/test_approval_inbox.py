@@ -2,6 +2,7 @@ import time
 from unittest.mock import Mock
 
 import pytest
+from django.db import IntegrityError
 from ninja.errors import HttpError
 
 from modules.integration import services
@@ -76,6 +77,35 @@ def test_same_event_id_different_payload_is_conflict_without_overwrite(approval_
     assert error.value.status_code == 409
     first.refresh_from_db()
     assert first.approval_status == "APPROVED"
+    assert IntegrationInboxEvent.objects.count() == 1
+
+
+def test_concurrent_duplicate_insert_is_idempotent(approval_config, monkeypatch):
+    existing = ingest(*request(event_id="concurrent"))
+    body, h = request(event_id="concurrent")
+    manager = IntegrationInboxEvent.objects
+    real_filter = manager.filter
+    calls = 0
+
+    def filter_with_race(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        query = real_filter(*args, **kwargs)
+        # The first lookup observes no row. A concurrent transaction commits the
+        # unique row before the insert raises, so the recovery lookup sees it.
+        return query.none() if calls == 1 else query
+
+    monkeypatch.setattr(manager, "filter", filter_with_race)
+    monkeypatch.setattr(
+        manager,
+        "create",
+        Mock(side_effect=IntegrityError("duplicate event_id")),
+    )
+
+    result = ingest(body, h)
+
+    assert result.pk == existing.pk
+    assert calls == 2
     assert IntegrationInboxEvent.objects.count() == 1
 
 

@@ -1,3 +1,4 @@
+import type { MetricPersonScope } from "../output/api";
 import { erpApi } from "../../shared/api/client";
 import { result, type Schema } from "../projects/api";
 export type AttendanceWorkspaceQuery = {
@@ -99,12 +100,15 @@ export const attendanceApi = {
     month: string,
     offset: number,
     signal: AbortSignal,
+    personScope?: MetricPersonScope,
   ) =>
     result(
       erpApi.GET(
         "/api/v1/annotation-projects/attendance/projects/{project_id}/effective",
         {
-          params: { path: { project_id }, query: { month, offset, limit: 20 } },
+          params: { path: { project_id }, query: {
+            month, offset, limit: 20, ...(personScope ? { person_scope: personScope } : {}),
+          } },
           signal,
         },
       ),

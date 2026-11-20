@@ -6,6 +6,11 @@ from .attendance_benefits import (
     SocialInsuranceRecord,
     TimeOffRecord,
 )
+from .candidate_source import (
+    CandidateNumberCounter,
+    CandidateNumberReservation,
+    CandidateSourceRecord,
+)
 from .directory import DirectoryPersonImportReceipt
 from .lifecycle import (
     AvailableTalent,
@@ -28,14 +33,18 @@ from .recruitment import (
     CandidateApplication,
     CandidateSkillTag,
     InterviewRecord,
+    OnboardingAccountRequest,
+    OnboardingMaterialCorrection,
     OnboardingMaterialIntake,
     OnboardingMaterialOfferSource,
     OnboardingMaterialReceipt,
+    OnboardingSigningReceipt,
     PendingOnboarding,
     RecruitmentDemand,
     RecruitmentDemandPerson,
     RecruitmentDemandProfile,
     RecruitmentProfile,
+    TrainingAccountExit,
 )
 from .recruitment_requests import (
     RecruitmentAssignmentBatch,
@@ -46,6 +55,9 @@ from .recruitment_requests import (
 )
 
 __all__ = [
+    "CandidateNumberCounter",
+    "CandidateNumberReservation",
+    "CandidateSourceRecord",
     "RecruitmentRequest",
     "RecruitmentRequestRevision",
     "RecruitmentRequestEvent",
@@ -57,9 +69,13 @@ __all__ = [
     "RecruitmentProfile",
     "Candidate",
     "PendingOnboarding",
+    "OnboardingAccountRequest",
+    "OnboardingMaterialCorrection",
     "OnboardingMaterialIntake",
     "OnboardingMaterialOfferSource",
     "OnboardingMaterialReceipt",
+    "OnboardingSigningReceipt",
+    "TrainingAccountExit",
     "CandidateApplication",
     "InterviewRecord",
     "CandidateSkillTag",

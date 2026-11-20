@@ -265,6 +265,25 @@ BUSINESS_CATALOG = {
     "hr.correct_onboarding_training": PermissionDefinition(
         "更正培训结果及补贴", "onboarding_candidate", "correct", ("all",), "integrated"
     ),
+    "hr.view_training_subsidy_amount": PermissionDefinition(
+        "查看培训补贴金额及更正历史",
+        "onboarding_candidate",
+        "view_subsidy_amount",
+        ("all",),
+        "integrated",
+    ),
+    "integration.view_candidate_sync": PermissionDefinition(
+        "查看正式候选同步", "candidate_sync", "view", ("all",), "integrated"
+    ),
+    "integration.sync_candidates": PermissionDefinition(
+        "执行正式候选同步", "candidate_sync", "sync", ("all",), "integrated"
+    ),
+    "integration.supplement_candidates": PermissionDefinition(
+        "补采正式候选", "candidate_sync", "supplement", ("all",), "integrated"
+    ),
+    "integration.retry_candidate_sync": PermissionDefinition(
+        "重试正式候选同步", "candidate_sync", "retry", ("all",), "integrated"
+    ),
     "hr.view_onboarding_cases": PermissionDefinition(
         "查看入职办理", "onboarding_case", "view", ("all",), "integrated"
     ),
@@ -283,6 +302,20 @@ BUSINESS_CATALOG = {
     "hr.view_employmentcontract_original": PermissionDefinition(
         "查看人员合同原件", "employment_contract", "view_original", ("all",), "integrated"
     ),
+    "hr.view_person_sensitive_profile": PermissionDefinition(
+        "查看人员证件资料",
+        "person",
+        "view_sensitive",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
+    "hr.view_person_material_attachments": PermissionDefinition(
+        "查看人员资料附件",
+        "person",
+        "view_attachments",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
     "hr.export_employmentcontracts": PermissionDefinition(
         "下载或导出人员合同原件", "employment_contract", "export", ("all",), "integrated"
     ),
@@ -291,6 +324,23 @@ BUSINESS_CATALOG = {
     ),
     "hr.review_onboarding_materials": PermissionDefinition(
         "核对已提交的入职资料", "onboarding_material", "review", ("all",), "integrated"
+    ),
+    "hr.provision_onboarding_accounts": PermissionDefinition(
+        "办理企业飞书账号", "onboarding_case", "provision_account", ("all",), "integrated"
+    ),
+    "hr.correct_onboarding_material_contacts": PermissionDefinition(
+        "更正未建档入职联系资料",
+        "onboarding_material",
+        "correct_contacts",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
+    "hr.correct_onboarding_material_education": PermissionDefinition(
+        "更正未建档入职学历与能力资料",
+        "onboarding_material",
+        "correct_education",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
     ),
     "hr.edit_person": PermissionDefinition(
         "编辑人员资料",
@@ -752,6 +802,9 @@ for _code, _name, _action in (
 
 BUSINESS_CATALOG["integration.configure_project_groups"] = PermissionDefinition(
     "配置项目飞书群", "project_groups", "configure", ("all",), "integrated"
+)
+BUSINESS_CATALOG["integration.submit_outing_approval"] = PermissionDefinition(
+    "发起本人飞书外出申请", "hr_approval", "submit", ("self", "all"), "integrated"
 )
 BUSINESS_CATALOG["integration.configure_hr_approvals"] = PermissionDefinition(
     "配置人事审批自动生效", "hr_approval", "configure", ("all",), "integrated"

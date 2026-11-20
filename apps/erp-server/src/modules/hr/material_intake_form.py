@@ -1,13 +1,24 @@
 """Applicant-supplied onboarding material only."""
 
+from collections import Counter
+from pathlib import PurePosixPath
+
 from django import forms
 from django.conf import settings
+from django.views.decorators.debug import sensitive_variables
 
 from modules.integration.services import validate_direct_contract_pdf
 
 
 def choices(*values):
     return [(value, value) for value in values]
+
+
+MATERIAL_UPLOAD_FIELDS = {
+    "identity_file": frozenset({".pdf", ".png", ".jpg"}),
+    "education_file": frozenset({".pdf", ".png", ".jpg"}),
+    "bank_file": frozenset({".pdf"}),
+}
 
 
 class MaterialIntakeForm(forms.Form):
@@ -72,7 +83,7 @@ class MaterialIntakeForm(forms.Form):
             for field in ("entered_on", "leaves_on"):
                 if not data.get(field):
                     self.add_error(field, "当前证件类别需要填写此日期。")
-        for field in ("identity_file", "education_file", "bank_file"):
+        for field in MATERIAL_UPLOAD_FIELDS:
             file = data.get(field)
             if file is not None:
                 self._check_upload(field, file)
@@ -102,3 +113,63 @@ class MaterialIntakeForm(forms.Form):
                 field,
                 "请上传有效 PDF。" if field == "bank_file" else "请上传有效 PDF、PNG 或 JPG。",
             )
+
+
+CONTACT_FIELDS = ("phone", "address", "emergency_name", "emergency_relationship", "emergency_phone")
+EDUCATION_FIELDS = ("education", "school", "major", "graduation", "english")
+
+
+def contact_text(value):
+    if isinstance(value, str):
+        return value
+    # Old JSON submissions may hold a numeric telephone. Keep the original JSON as evidence.
+    if type(value) is int:
+        return str(value)
+    return None
+
+
+@sensitive_variables()
+def effective_material_fields(intake):
+    fields = dict(intake.materials) if isinstance(intake.materials, dict) else {}
+    overrides = intake.contact_overrides
+    if isinstance(overrides, dict):
+        fields.update({key: overrides[key] for key in CONTACT_FIELDS if key in overrides})
+    overrides = intake.education_overrides
+    if isinstance(overrides, dict):
+        fields.update({key: overrides[key] for key in EDUCATION_FIELDS if key in overrides})
+    for key in CONTACT_FIELDS:
+        if key in fields:
+            fields[key] = contact_text(fields[key])
+    return fields
+
+
+@sensitive_variables()
+def saved_material_check(intake):
+    """Recheck the confirmed applicant rules against the saved form and upload receipts."""
+    fields = effective_material_fields(intake)
+    previous_name = fields.get("has_previous_name")
+    if isinstance(previous_name, bool):
+        fields["has_previous_name"] = "1" if previous_name else "0"
+    form = MaterialIntakeForm(data=fields)
+    for field in MATERIAL_UPLOAD_FIELDS:
+        form.fields[field].required = False
+    missing = set(form.errors)
+    attachments = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
+    used_paths = Counter(path for path in attachments.values() if isinstance(path, str))
+    prefix = ("hr", "onboarding-materials", str(intake.pk))
+    for field, extensions in MATERIAL_UPLOAD_FIELDS.items():
+        path = attachments.get(field)
+        if (
+            not isinstance(path, str)
+            or not path
+            or used_paths[path] != 1
+            or PurePosixPath(path).parts[:-1] != prefix
+            or PurePosixPath(path).suffix.lower() not in extensions
+        ):
+            missing.add(field)
+    return {
+        "state": "INCOMPLETE" if missing else "COMPLETE",
+        "missing_fields": [
+            definition.label for field, definition in form.fields.items() if field in missing
+        ],
+    }

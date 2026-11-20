@@ -9,3 +9,25 @@
   flex-direction: column;
   gap: 4px;
 }
+
+.hr-approval-directory {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hr-approval-directory > li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 8px;
+}
+
+.hr-approval-directory > li + li {
+  border-top: 1px solid var(--ant-color-border-secondary, #d9e4f2);
+}
+
+.hr-approval-directory .ant-btn-link {
+  padding-inline: 0;
+}

@@ -83,6 +83,8 @@ class AttendanceDetail(AttendanceSubmissionOut):
 
 
 class AttendanceEffectiveRow(Schema):
+    person_category: str | None = None
+    person_category_reason: str | None = None
     id: int
     person_key: str
     employee_no: str

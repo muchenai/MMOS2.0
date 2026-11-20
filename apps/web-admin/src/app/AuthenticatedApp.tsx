@@ -1,5 +1,5 @@
 import { PilotNavigationProvider } from "../shared/navigation/PilotNavigationProvider";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Space } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { AppShell, PageState } from "@mmos/ui";
@@ -7,7 +7,9 @@ import { PRODUCT_NAME } from "../shared/brand";
 import type { useAuthSession } from "../features/auth/useAuthSession";
 import { todoApi, TODO_CHANGED } from "../features/todos/api";
 import { ReminderCenter } from "../features/reminders/ReminderCenter";
-import { api } from "../features/projects/api";
+import { ApiError, api } from "../features/projects/api";
+import { hrApi } from "../features/hr/api";
+import { canReadApprovals } from "../features/hr/permissions";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../features/projects/permissions";
 import { useResource } from "../features/projects/useResource";
 import { buildNavigation } from "./navigation";
@@ -44,6 +46,10 @@ export function AuthenticatedApp({
   const historyIndex = useRef<number>(window.history.state?.mmosNavigationIndex ?? 0);
   const restoringHistory = useRef(false);
   const user = auth.session?.user;
+  const canReadHrApprovals = canReadApprovals(capabilities.data ?? EMPTY_CAPABILITIES);
+  const loadApprovalDirectory = useCallback((signal: AbortSignal) =>
+    canReadHrApprovals ? hrApi.approvalDefinitions(signal) : Promise.resolve(undefined), [canReadHrApprovals]);
+  const approvalDirectory = useResource(loadApprovalDirectory, { refreshOnPermissionsChanged: true });
 
   useEffect(() => {
     window.history.replaceState({ ...window.history.state, mmosNavigationIndex: historyIndex.current }, "", window.location.href);
@@ -90,6 +96,8 @@ export function AuthenticatedApp({
   const items = buildNavigation({
     capabilities: capabilities.data ?? EMPTY_CAPABILITIES,
     canReadAudit,
+    approvalDefinitions: approvalDirectory.error instanceof ApiError && [401, 403].includes(approvalDirectory.error.status)
+      ? null : approvalDirectory.data?.items,
   });
   const navigateToReminder = (destination: string) => {
     const previousPath = window.location.pathname;
@@ -137,6 +145,7 @@ export function AuthenticatedApp({
           capabilities={capabilities.data ?? null}
           capabilitiesFailed={Boolean(capabilities.error)}
           canReadAudit={canReadAudit}
+          approvalDirectory={approvalDirectory}
           navigate={navigate}
         />
       </Suspense>

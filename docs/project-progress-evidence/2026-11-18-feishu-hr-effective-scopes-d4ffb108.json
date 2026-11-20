@@ -1,0 +1,31 @@
+{
+  "checked_at": "2026-11-18T11:33:21.973501+08:00",
+  "profile": "hr",
+  "app_id": "cli_aa5af1d8857bdd17",
+  "endpoint": "https://accounts.feishu.cn/oauth/v3/token",
+  "requested_scope_filter": null,
+  "http_status": 200,
+  "code": 0,
+  "success": true,
+  "effective_application_scopes": [
+    "approval:approval:readonly",
+    "approval:definition",
+    "attendance:task:readonly",
+    "auth:user.id:read",
+    "base:field:read",
+    "bitable:app:readonly",
+    "contact:contact",
+    "contact:contact.base:readonly",
+    "contact:user.base:readonly",
+    "contact:user.employee:readonly",
+    "contact:user.employee_id:readonly",
+    "contact:user.employee_number:read",
+    "im:message:send_as_bot",
+    "tenant:tenant:readonly",
+    "wiki:node:read",
+    "wiki:wiki:readonly"
+  ],
+  "error_type": null,
+  "probe_error": null,
+  "business_write_performed": false
+}

@@ -18,7 +18,7 @@ beforeEach(() => {
   current = { ...initial };
   get.mockImplementation(async (path: string) => ok(path.endsWith("/quotation-amendment-context") ? { capabilities: { can_apply: true } } : path.endsWith("/people-options")
     ? { count: 2, items: [{ id: 77, label: "人员甲 · E077" }, { id: 78, label: "人员乙 · E078" }] }
-    : path.endsWith("/personnel") ? [{ key: "pm", employee_no: "E001", name: current.pm_name, position: "经理", roles: ["PM"] }, ...(current.pa_people ?? []).map(person => ({ key: String(person.id), employee_no: person.employee_no, name: person.name, position: "助理", roles: ["PA", ...((current.qa_lead_ids ?? []).includes(person.id) ? ["QA"] : [])] }))] : current));
+    : path.endsWith("/personnel") ? [{ key: "pm", employee_no: "E001", name: current.pm_name, position: "经理", roles: ["PM"], sources: ["职责配置"] }, ...(current.pa_people ?? []).map(person => ({ key: String(person.id), employee_no: person.employee_no, name: person.name, position: "助理", sources: ["职责配置"], roles: ["PA", ...((current.qa_lead_ids ?? []).includes(person.id) ? ["QA"] : [])] }))] : current));
   patch.mockImplementation(async (_path: string, options: { body: Record<string, unknown> }) => {
     const people = (ids: unknown) => (Array.isArray(ids) ? ids : []).map(id => ({ id: Number(id), name: id === 77 ? "人员甲" : "人员乙", employee_no: `E0${id}`, status: "ACTIVE", employment_status: "EMPLOYED" }));
     current = { ...current, ...options.body, ...(options.body.pa_ids ? { pa_people: people(options.body.pa_ids) } : {}), ...(options.body.qa_lead_ids ? { qa_lead_people: people(options.body.qa_lead_ids) } : {}), version: current.version + 1 };

@@ -13,12 +13,26 @@ export type LocalContractAction = paths['/api/v1/hr/onboarding-samples/{onboardi
 export type LocalOnboardingRow = paths['/api/v1/hr/onboarding-samples']['get']['responses'][200]['content']['application/json'][number];
 type LocalRegistrationOptionsQuery = paths['/api/v1/hr/onboarding-samples/{onboarding_id}/registration-options']['get']['parameters']['query'];
 export type LocalRegistrationOptionKind = NonNullable<LocalRegistrationOptionsQuery>['kind'];
+type CorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/corrections"];
+export type MaterialContactInput = CorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
+type EducationCorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/education-corrections"];
+type MaterialEducationInput = EducationCorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
+export type SubmittedOnboardingMaterial = paths["/api/v1/hr/onboarding-materials/{intake_id}/"]["get"]["responses"][200]["content"]["application/json"];
+type PreparationEndpoint = paths['/api/v1/hr/onboarding-cases/{onboarding_id}/preparation'];
+export type OnboardingPreparation = PreparationEndpoint['get']['responses'][200]['content']['application/json'];
+export type OnboardingPreparationInput = PreparationEndpoint['put']['requestBody']['content']['application/json'];
 export const onboardingContractPdfPath = (onboardingId: number) =>
   `/api/v1/hr/onboarding-contract-samples/${onboardingId}/pdf`;
 export type LocalRegistrationInput = paths['/api/v1/hr/onboarding-samples/{onboarding_id}/register']['post']['requestBody']['content']['application/json'];
 export type LocalOnboardingContractRow = paths['/api/v1/hr/onboarding-contract-samples']['get']['responses'][200]['content']['application/json'][number];
 
 export type LocalTrainingRow = paths['/api/v1/hr/candidate-samples/training']['get']['responses'][200]['content']['application/json'][number];
+export type CandidateQuery = NonNullable<paths['/api/v1/hr/candidates']['get']['parameters']['query']>;
+export type CandidateDetail = paths['/api/v1/hr/candidates/{candidate_id}']['get']['responses'][200]['content']['application/json'];
+export type CandidateSyncInput = paths['/api/v1/integrations/candidate-sync-jobs']['post']['requestBody']['content']['application/json'];
+export type CandidateSyncJob = paths['/api/v1/integrations/candidate-sync-jobs/{job_id}']['get']['responses'][200]['content']['application/json'];
+export type PersonAttendance = paths['/api/v1/hr/people/{person_id}/attendance']['get']['responses'][200]['content']['application/json'];
+
 export type LocalTrainingAction = paths['/api/v1/hr/candidate-samples/training/{candidate_id}']['post']['requestBody']['content']['application/json'];
 
 export type TrainingScopeInput = paths['/api/v1/hr/candidate-samples/training/{candidate_id}/scope']['post']['requestBody']['content']['application/json'];
@@ -44,8 +58,30 @@ function historicalFileBody(draft: object, file?: File) {
 }
 
 export const hrApi = {
-  historicalContracts: (search: string, offset: number, signal: AbortSignal) => result(
-    erpApi.GET('/api/v1/hr/historical-contracts', { params: { query: { search, offset } }, signal }),
+  candidatePage: (query: CandidateQuery, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/candidates', { params: { query }, signal }),
+  ),
+  candidateDetail: (candidate_id: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/candidates/{candidate_id}', { params: { path: { candidate_id } }, signal }),
+  ),
+  candidateSyncJobs: (page: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/integrations/candidate-sync-jobs', { params: { query: { page, page_size: 10 } }, signal }),
+  ),
+  candidateSyncJob: (job_id: string, page: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/integrations/candidate-sync-jobs/{job_id}', {
+      params: { path: { job_id }, query: { page, page_size: 10 } }, signal,
+    }),
+  ),
+  requestCandidateSync: (body: CandidateSyncInput) => result(
+    erpApi.POST('/api/v1/integrations/candidate-sync-jobs', { body }),
+  ),
+  retryCandidateSync: (job_id: string, request_key: string) => result(
+    erpApi.POST('/api/v1/integrations/candidate-sync-jobs/{job_id}/retry', {
+      params: { path: { job_id } }, body: { request_key },
+    }),
+  ),
+  historicalContracts: (search: string, offset: number, signal: AbortSignal, person_id?: number) => result(
+    erpApi.GET('/api/v1/hr/historical-contracts', { params: { query: { search, offset, person_id } }, signal }),
   ),
   historicalContractChanges: (contract_id: number, offset: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/historical-contracts/{contract_id}/changes', {
@@ -97,6 +133,26 @@ export const hrApi = {
       params: { path: { intake_id } }, signal,
     }),
   ),
+  correctMaterialContacts: (intake_id: number, body: MaterialContactInput) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/corrections', {
+      params: { path: { intake_id } }, body,
+    }),
+  ),
+  materialContactHistory: (intake_id: number, offset: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/corrections', {
+      params: { path: { intake_id }, query: { offset } }, signal,
+    }),
+  ),
+  correctMaterialEducation: (intake_id: number, body: MaterialEducationInput) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/education-corrections', {
+      params: { path: { intake_id } }, body,
+    }),
+  ),
+  materialEducationHistory: (intake_id: number, offset: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/education-corrections', {
+      params: { path: { intake_id }, query: { offset } }, signal,
+    }),
+  ),
   materialSubmissions: (status: "REVIEW" | "PENDING" | "MATCHED" | "all", search: string, offset: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/onboarding-materials/submissions', {
       params: { query: { status, search, offset } }, signal,
@@ -105,6 +161,11 @@ export const hrApi = {
   retryMaterialMatch: (intake_id: number) => result(
     erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/retry-match', {
       params: { path: { intake_id } },
+    }),
+  ),
+  retryMaterialMatchResult: (intake_id: number, signal: AbortSignal) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/retry-match-result', {
+      params: { path: { intake_id } }, signal,
     }),
   ),
   materialOfferSources: (search: string, signal: AbortSignal) => result(
@@ -152,16 +213,45 @@ export const hrApi = {
     result(erpApi.POST('/api/v1/hr/onboarding-samples/{onboarding_id}/contract-receipt', {
       params: { path: { onboarding_id } }, body: { signed },
     })),
-  localOnboardingAccounts: (signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/onboarding-samples', { signal })),
+  localOnboardingAccounts: (signal: AbortSignal, person_id?: number) => result(
+    erpApi.GET('/api/v1/hr/onboarding-samples', { params: { query: { person_id } }, signal }),
+  ),
   localRegistrationOptions: (onboarding_id: number, kind: LocalRegistrationOptionKind, department_id: number | undefined, search: string, signal: AbortSignal) =>
     result(erpApi.GET('/api/v1/hr/onboarding-samples/{onboarding_id}/registration-options', {
       params: { path: { onboarding_id }, query: { kind, department_id, search } }, signal,
+    })),
+  onboardingPreparation: (onboarding_id: number, signal: AbortSignal) =>
+    result(erpApi.GET('/api/v1/hr/onboarding-cases/{onboarding_id}/preparation', {
+      params: { path: { onboarding_id } }, signal,
+    })),
+  saveOnboardingPreparation: (onboarding_id: number, body: OnboardingPreparationInput) =>
+    result(erpApi.PUT('/api/v1/hr/onboarding-cases/{onboarding_id}/preparation', {
+      params: { path: { onboarding_id } }, body,
+    })),
+  requestCompanyAccount: (onboarding_id: number) => result(
+    erpApi.POST('/api/v1/hr/onboarding-cases/{onboarding_id}/company-account', {
+      params: { path: { onboarding_id } },
+    }),
+  ),
+  onboardingPreparationOptions: (
+    onboarding_id: number, kind: LocalRegistrationOptionKind, department_id: number | undefined, search: string, signal: AbortSignal,
+  ) => result(erpApi.GET('/api/v1/hr/onboarding-cases/{onboarding_id}/preparation/options', {
+    params: { path: { onboarding_id }, query: { kind, department_id, search } }, signal,
+  })),
+  retryFormalRegistration: (onboarding_id: number, expected_version: string) =>
+    result(erpApi.POST('/api/v1/hr/onboarding-cases/{onboarding_id}/registration/retry', {
+      params: { path: { onboarding_id } }, body: { expected_version },
     })),
   registerLocalOnboardingPerson: (onboarding_id: number, body: LocalRegistrationInput) =>
     result(erpApi.POST('/api/v1/hr/onboarding-samples/{onboarding_id}/register', {
       params: { path: { onboarding_id } }, body,
     })),
-  localOnboardingContracts: (signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/onboarding-contract-samples', { signal })),
+  localOnboardingContracts: (signal: AbortSignal, person_id?: number) => result(
+    erpApi.GET('/api/v1/hr/onboarding-contract-samples', { params: { query: { person_id } }, signal }),
+  ),
+  personAttendance: (person_id: number, month: string, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/people/{person_id}/attendance', { params: { path: { person_id }, query: { month } }, signal }),
+  ),
   supplementCandidateCopy: (body: CandidateCopyInput) => result(erpApi.POST('/api/v1/hr/candidate-samples/copy-supplement', { body })),
   candidateSampleConfirmations: (signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/candidate-samples/confirmations', { signal })),
   confirmCandidateSamples: (source_ids: string[], recruitment_number?: string) => result(erpApi.POST('/api/v1/hr/candidate-samples/confirmations', { body: { source_ids, ...(recruitment_number ? { recruitment_number } : {}) } })),
@@ -171,6 +261,7 @@ export const hrApi = {
   saveExecutionConfiguration: (config_id: number, body: ExecutionPolicyInput) => result(erpApi.PUT('/api/v1/integrations/feishu/approval-execution/configurations/{config_id}', { params: { path: { config_id } }, body })),
   retryExecution: (instance_code: string, idempotency_key: string) => result(erpApi.POST('/api/v1/integrations/feishu/approval-execution/instances/{instance_code}/retry', { params: { path: { instance_code } }, body: { idempotency_key } })),
   executionTargets: (config_id: number, kind: 'departments' | 'positions', q: string, offset: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approval-execution/configurations/{config_id}/targets/{kind}', { params: { path: { config_id, kind }, query: { q, offset, limit: 20 } }, signal })),
+  approvalDefinitions: (signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/hr-approval-definitions', { signal })),
   approvals: (query: ApprovalQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals', { params: { query }, signal })),
   approval: (instance_code: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}', { params: { path: { instance_code } }, signal })),
   person: (person_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}', { params: { path: { person_id } }, signal })),

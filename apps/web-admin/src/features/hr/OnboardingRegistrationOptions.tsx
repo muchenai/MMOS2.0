@@ -5,7 +5,10 @@ import { hrApi, type LocalRegistrationInput, type LocalRegistrationOptionKind } 
 
 type Option = { value: number; label: string };
 
-function RegistrationSelect({ onboardingId, kind, departmentId, label, value, onChange, busy }: {
+export function RegistrationSelect({
+  onboardingId, kind, departmentId, label, value, onChange, busy,
+  loadOptions = hrApi.localRegistrationOptions, initialOption,
+}: {
   onboardingId: number;
   kind: LocalRegistrationOptionKind;
   departmentId?: number;
@@ -13,6 +16,8 @@ function RegistrationSelect({ onboardingId, kind, departmentId, label, value, on
   value?: number;
   busy: boolean;
   onChange?: (value?: number) => void;
+  loadOptions?: typeof hrApi.localRegistrationOptions;
+  initialOption?: { id: number; label: string } | null;
 }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Option>();
@@ -20,13 +25,14 @@ function RegistrationSelect({ onboardingId, kind, departmentId, label, value, on
   const disabled = (kind === "positions" || kind === "managers") && !departmentId;
   const load = useCallback((signal: AbortSignal) =>
     disabled ? Promise.resolve([]) :
-      hrApi.localRegistrationOptions(onboardingId, kind, departmentId, deferredSearch.trim(), signal),
-    [onboardingId, kind, departmentId, deferredSearch, disabled]);
+      loadOptions(onboardingId, kind, departmentId, deferredSearch.trim(), signal),
+    [loadOptions, onboardingId, kind, departmentId, deferredSearch, disabled]);
   const result = useResource(load, { refreshOnPermissionsChanged: true });
   const options = result.data?.map(row => ({ value: row.id, label: row.label })) ?? [];
-  if (selected && selected.value === value && !options.some(option => option.value === value)) {
-    options.unshift(selected);
-  }
+  const current = selected?.value === value && selected
+    ? selected : initialOption?.id === value && initialOption
+      ? { value: initialOption.id, label: initialOption.label } : undefined;
+  if (current && !options.some(option => option.value === value)) options.unshift(current);
   return <Select<number, Option> aria-label={label} allowClear disabled={disabled || busy}
     placeholder={disabled ? "请先选择部门" : `输入名称搜索${label}`}
     value={value} options={options} loading={result.loading}

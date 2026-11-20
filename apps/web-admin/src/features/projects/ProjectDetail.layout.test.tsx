@@ -2,6 +2,8 @@ import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigation
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
+import { useState } from "react";
+import { projectMetricsFixture } from "../../test/projectMetricsFixture";
 import { ProjectDetail } from "./ProjectDetail";
 import type { Project } from "./api";
 import { projectFixture, legacyCapabilities } from "../../test/fixtures";
@@ -22,6 +24,70 @@ const project: Project = {
   can_edit: false, can_reassign: false, can_void: false, can_view_finance: false, commercial_workflow_version: 2,
   acceptance_summary: "尚无验收批次", invoice_status: "HIDDEN", receipt_status: "HIDDEN", overdue_amount: null,
 };
+
+const metricRequest = (path: string) => /\/(metrics|output-records|effective)$/.test(path);
+const metricsCapabilities = { ...legacyCapabilities, can_view_projects: true, operations: { "annotation.view_project": true, "annotation.view_external_people": true } };
+const externalProject = { project_id: 42, project_code: project.project_code, project_name: project.project_name };
+
+function ExternalPeopleToProject() {
+  const [path, navigate] = useState("/external-people");
+  return <ConfigProvider theme={{ token: { motion: false } }}>
+    <BusinessPages path={path} capabilities={metricsCapabilities} userId={1} navigate={navigate} />
+  </ConfigProvider>;
+}
+
+it("opens project metrics from the current external roster with external summary and detail by default", async () => {
+  get.mockImplementation(async (path: string, options: { params?: { query?: { person_scope?: string } } }) => {
+    const external = options.params?.query?.person_scope === "external";
+    const data = path.endsWith("/external-people")
+      ? { count: 1, items: [{ id: 8, subject_code: "EXT0008", projects: [externalProject], display_name: "外部人员样例" }] }
+      : path.endsWith("/metrics") ? {
+        ...projectMetricsFixture,
+        output: { ...projectMetricsFixture.output, metrics: external ? { external_output: { value: "31", reason: "" } } : { internal_output: { value: "17", reason: "" } } },
+      }
+      : path.endsWith("/output-records") ? { count: 1, items: [{ id: 8, person_name: "外部产量样例", person_category: "external", normalized_fields: { "产出量": "31" }, quantity_unit: "条" }] }
+      : path.endsWith("/effective") ? { count: 1, items: [{ id: 9, name: external ? "外部出勤样例" : "内部出勤样例", person_category: external ? "external" : "internal", values: { attendance_days: "2" } }] }
+      : path.endsWith("/history") ? { statuses: [], operations: [], application: null }
+      : project;
+    return { data, response: new Response() };
+  });
+  render(<ExternalPeopleToProject />);
+  fireEvent.click(await screen.findByRole("button", { name: /真实语音项目.*产量与出勤/ }));
+  expect(await screen.findByText("外部产量样例")).toBeVisible();
+  expect(screen.getByRole("tab", { name: "产量与出勤" })).toHaveAttribute("aria-selected", "true");
+  expect(within(screen.getByText("外部产量").closest(".ant-card") as HTMLElement).getByText("31")).toBeVisible();
+  const scopes = () => get.mock.calls.filter(([path]) => metricRequest(path)).map(([, options]) => [
+    options.params.path.project_id, options.params.query.person_scope,
+  ]);
+  expect(scopes()).toEqual([[42, "external"], [42, "external"]]);
+  fireEvent.click(screen.getByRole("tab", { name: "月度出勤" }));
+  expect(await screen.findByText("外部出勤样例")).toBeVisible();
+  expect(scopes().at(-1)).toEqual([42, "external"]);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "人员范围" }));
+  const choices = await screen.findAllByText("内部人员");
+  fireEvent.click(choices.find(element => element.classList.contains("ant-select-item-option-content"))!);
+  expect(await screen.findByText("内部出勤样例")).toBeVisible();
+  expect(scopes().slice(-2)).toEqual([[42, "internal"], [42, "internal"]]);
+});
+
+it("keeps all personnel as the default from the ordinary project route", async () => {
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/metrics") ? projectMetricsFixture : path.endsWith("/output-records") ? { count: 0, items: [] } : project,
+    response: new Response(),
+  }));
+  render(<BusinessPages path="/projects/42" capabilities={metricsCapabilities} userId={1} navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "产量与出勤" }));
+  await screen.findByText("内部产量");
+  expect(get.mock.calls.find(([path]) => path.endsWith("/metrics"))?.[1].params.query.person_scope).toBe("all");
+});
+
+it.each([403, 404])("does not request metrics when the external roster project returns %s", async status => {
+  get.mockResolvedValue({ error: { detail: "不可读取项目" }, response: new Response(null, { status }) });
+  render(<BusinessPages path="/projects/42/external-metrics" capabilities={metricsCapabilities} userId={1} navigate={vi.fn()} />);
+  expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
+  expect(get.mock.calls).not.toEqual([]);
+  expect(get.mock.calls.some(([path]) => metricRequest(path))).toBe(false);
+});
 
 it("opens project pricing deep links inside rules and operating without basic-edit permission", async () => {
   get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/") ? { can_manage: false, approved_quote: { id: 3, pricing_method: "包月", unit_price: "2300" }, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/history") ? { statuses: [], operations: [], application: null } : project, response: new Response() }));
@@ -270,7 +336,7 @@ it("opens recruitment as a peer category and removes the old nested entry", asyn
 });
 
 it("keeps every category and distinguishes unfilled current data from unconnected metrics", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"], sources: ["职责配置"] }, { key: "external:9", employee_no: "EXT0000000009", name: "外部在项样例", position: "", roles: ["作业人员"], sources: ["项目成员", "产出同步"], member_type: "EXTERNAL", current_member: true }, { key: "external:10", employee_no: "EXT0000000010", name: "外部历史样例", position: "", roles: [], sources: ["产出同步"], member_type: "EXTERNAL", current_member: false }] : path.endsWith("/metrics") ? projectMetricsFixture : path.endsWith("/output-records") ? { count: 0, items: [] } : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
   const navigate = vi.fn();
   render(<ProjectDetail id={42} manageAll navigate={navigate} />);
   const fields = await screen.findByRole("region", { name: "按分类查看" });
@@ -290,9 +356,13 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   fireEvent.click(within(fields).getByRole("tab", { name: "项目人员" }));
   const people = within(fields).getByRole("region", { name: "项目人员" });
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
-  expect(await within(people).findByText("李明")).toBeInTheDocument();
-  const configuredPeople = within(people).getByRole("group", { name: "配置人员" });
-  const outputPeople = within(people).getByRole("group", { name: "项目成员" });
+  const configuredPeople = await within(people).findByRole("group", { name: "配置人员" });
+  const outputPeople = within(people).getByRole("group", { name: "在项人员" });
+  const historicalPeople = within(people).getByRole("group", { name: "历史参与人员" });
+  expect(within(configuredPeople).getByText("李明")).toBeVisible();
+  expect(within(outputPeople).getByText("外部在项样例")).toBeVisible();
+  expect(within(outputPeople).queryByText("外部历史样例")).not.toBeInTheDocument();
+  expect(within(historicalPeople).getByText("外部历史样例")).toBeVisible();
   for (const title of ["人员编号", "姓名", "公司职位", "项目角色", "来源"])
     expect(within(configuredPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
   for (const title of ["首次参与日期", "最近参与日期"])
