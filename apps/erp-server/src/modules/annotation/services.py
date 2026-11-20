@@ -2351,6 +2351,30 @@ def expense_loan_offset_conflict(actor, record_id):
 from .use_cases.external_output_identity import (  # noqa: E402
     create_external_subject as create_external_subject,
 )
+from .use_cases.intern_rests import (  # noqa: E402
+    available_intern_rests as available_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    cancel_intern_rest_claims as cancel_intern_rest_claims,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    cancel_intern_rests as cancel_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    claim_intern_rests as claim_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    personnel_rest_intervals as personnel_rest_intervals,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    plan_intern_rests as plan_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    resume_intern_rest as resume_intern_rest,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    start_intern_rest as start_intern_rest,
+)
 from .use_cases.part_time_settlement_access import (  # noqa: E402
     link_part_time_settlement_person as link_part_time_settlement_person,
 )
@@ -2404,4 +2428,104 @@ from .use_cases.part_time_settlement_queries import (  # noqa: E402
 )
 from .use_cases.part_time_settlement_queries import (  # noqa: E402
     part_time_settlements as part_time_settlements,
+)
+from .use_cases.personnel_backfills import (  # noqa: E402
+    decide_personnel_backfills as decide_personnel_backfills,
+)
+from .use_cases.personnel_backfills import (  # noqa: E402
+    request_personnel_backfills as request_personnel_backfills,
+)
+from .use_cases.personnel_jobs import (  # noqa: E402
+    discover_personnel_jobs as discover_personnel_jobs,
+)
+from .use_cases.personnel_jobs import (  # noqa: E402
+    recover_personnel_schedules as recover_personnel_schedules,
+)
+from .use_cases.personnel_jobs import (  # noqa: E402
+    run_personnel_job as run_personnel_job,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    cancel_personnel_loans as cancel_personnel_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    decide_personnel_loans as decide_personnel_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    expire_personnel_loan as expire_personnel_loan,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    personnel_project_loans as personnel_project_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    request_personnel_loans as request_personnel_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    return_personnel_loans as return_personnel_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    start_personnel_loan as start_personnel_loan,
+)
+from .use_cases.personnel_notices import (  # noqa: E402
+    deliver_personnel_notice as deliver_personnel_notice,  # noqa: E402
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    personnel_output_case as personnel_output_case,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    personnel_output_reviews as personnel_output_reviews,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    process_personnel_observations as process_personnel_observations,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    project_manager_on as project_manager_on,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    reconcile_personnel_output_fact as reconcile_personnel_output_fact,
+)
+from .use_cases.personnel_releases import (  # noqa: E402
+    available_personnel_releases as available_personnel_releases,
+)
+from .use_cases.personnel_releases import (  # noqa: E402
+    change_personnel_releases as change_personnel_releases,
+)
+from .use_cases.personnel_releases import (  # noqa: E402
+    publish_personnel_releases as publish_personnel_releases,
+)
+from .use_cases.personnel_releases import (  # noqa: E402
+    withdraw_personnel_releases as withdraw_personnel_releases,
+)
+from .use_cases.personnel_roster import (  # noqa: E402
+    confirm_personnel_roster as confirm_personnel_roster,
+)
+from .use_cases.personnel_scheduling_access import (  # noqa: E402
+    personnel_schedule_project as personnel_schedule_project,
+)
+from .use_cases.personnel_todos import (  # noqa: E402
+    personnel_schedule_todo_counts as personnel_schedule_todo_counts,
+)
+from .use_cases.personnel_todos import (  # noqa: E402
+    personnel_schedule_todos as personnel_schedule_todos,  # noqa: E402
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    activate_personnel_transfer as activate_personnel_transfer,
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    cancel_personnel_transfers as cancel_personnel_transfers,
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    change_personnel_transfers as change_personnel_transfers,
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    decide_personnel_transfers as decide_personnel_transfers,
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    request_personnel_transfers as request_personnel_transfers,
+)
+from .use_cases.scheduling_commands import scheduling_command as scheduling_command  # noqa: E402
+from .use_cases.scheduling_workspace import (  # noqa: E402
+    scheduling_rows as scheduling_rows,
+)
+from .use_cases.scheduling_workspace import (  # noqa: E402
+    scheduling_workspace as scheduling_workspace,
 )

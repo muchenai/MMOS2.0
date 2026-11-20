@@ -1,4 +1,5 @@
 import { canViewSettlements } from "../features/part-time-settlements/access";
+import { canReadScheduling } from "../features/personnel-scheduling/access";
 import { legacyProjectPaymentPath, projectPaymentPath } from "../features/part-time-settlements/paths";
 import { financeAllowed } from "../shared/finance/fieldAccess";
 import { lazy, useEffect, type ReactNode } from "react";
@@ -19,6 +20,7 @@ const CliFilesPage = lazy(() => import('../features/cli/CliFilesPage').then(modu
 
 const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
+const PersonnelSchedulingPage = lazy(() => import('../features/personnel-scheduling/PersonnelSchedulingPage'));
 
 const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
@@ -71,6 +73,10 @@ export function AppRoutes({
   canReadAudit,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (path === '/project-people' || path === '/project-intern-pool') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canReadScheduling(capabilities) ? <PersonnelSchedulingPage key={user.id} pool={path === '/project-intern-pool'} navigate={navigate} canReadPerson={hasBusinessAccess(capabilities,'hr.view_people')} /> : <PageState state="forbidden"/>;
+  }
   const legacyPayment = legacyProjectPaymentPath(path);
   if (legacyPayment || path === projectPaymentPath || path.startsWith(projectPaymentPath + '/') || path === '/finance/approvals') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
@@ -92,6 +98,7 @@ export function AppRoutes({
   }
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage
     path={path} navigate={navigate}
+    canReadScheduling={Boolean(capabilities && canReadScheduling(capabilities))}
     canManageSigning={capabilities?.can_manage_project_signing === true}
     canViewInvoiceTasks={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
     canProcessInvoices={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}

@@ -49,6 +49,7 @@ export function buildNavigation({
     if (finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) financeItems.push({ key: "/receipts", label: "收款台账" });
   }
   const outputAttendance = outputAttendanceAccess(capabilities);
+  if (can('annotation.read_personnel_schedule')) projectItems.push({key:'/project-people',label:'在项人员'},{key:'/project-intern-pool',label:'待分配人员'});
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
     ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),

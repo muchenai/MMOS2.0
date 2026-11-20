@@ -129,7 +129,17 @@ def project_work_items(
         return _work_page(
             pending_startup_rows(actor), actor=actor, offset=offset, limit=limit, pending=True
         )
-    projects = visible_projects(actor)
+    from .personnel_todos import schedule_work_items
+
+    scheduling = (
+        list(schedule_work_items(actor, search.strip())) if category in {"ALL", "PROJECT"} else []
+    )
+    try:
+        projects = visible_projects(actor)
+    except PermissionDenied:
+        if not scheduling:
+            raise
+        return {"count": len(scheduling), "items": scheduling[offset : offset + limit]}
     person_id = active_person_id(actor)
     allowed = Q(pk__in=[])
     if person_id:
@@ -223,7 +233,11 @@ def project_work_items(
                 actor, "invoice", ("project_code", "project_name", "customer_name", "acceptance_no")
             )
         rows = _search_work(rows, search.strip())
-    return _work_page(rows, actor=actor, offset=offset, limit=limit)
+    scheduled = scheduling[offset : offset + limit]
+    page = _work_page(
+        rows, actor=actor, offset=max(0, offset - len(scheduling)), limit=limit - len(scheduled)
+    )
+    return {"count": page["count"] + len(scheduling), "items": scheduled + page["items"]}
 
 
 def _search_work(rows, term):

@@ -13,6 +13,7 @@ from ..models import ProjectNotification, ProjectNotificationRead, ProjectOutput
 from .output_access import output_project_allowed
 from .output_diagnostics import job_error_message
 from .output_notifications import output_notice_rows
+from .personnel_notices import visible_personnel_schedule_notices
 from .project_notifications import _notifications
 from .reminders import _visible
 
@@ -26,6 +27,9 @@ def _sources(actor):
         projects = _notifications(actor)
     except PermissionDenied:
         projects = ProjectNotification.objects.none().annotate(is_read=Value(False))
+    schedules = visible_personnel_schedule_notices(actor).annotate(
+        is_read=Case(When(read_at__isnull=False, then=Value(True)), default=Value(False))
+    )
     # A read of the current job after the occurrence preserves legacy state. A
     # read of an earlier job (or earlier generation) cannot acknowledge a recurrence.
     legacy_read = outputs.filter(
@@ -56,7 +60,12 @@ def _sources(actor):
     )
     return (
         actor,
-        {"project": projects, "output": outputs.filter(covered=False), "reminder": incidents},
+        {
+            "project": projects,
+            "output": outputs.filter(covered=False),
+            "reminder": incidents,
+            "schedule": schedules,
+        },
         outputs,
         costs,
         output_auth,
@@ -81,7 +90,7 @@ def notification_center_unread_count(actor):
 def _filter(source, rows, status, category):
     if category != "all":
         if source != "reminder":
-            if source != category:
+            if ("project" if source == "schedule" else source) != category:
                 return rows.none()
         elif category == "output":
             rows = rows.filter(kind="output_sync")
@@ -135,6 +144,12 @@ def _item(source, row, actor, costs, output_auth):
             reason = f"任务#{row.source_job_id} · {job_error_message(row.source_job)}"
         first, last, resolved = row.first_occurred_at, row.last_occurred_at, row.resolved_at
         severity = row.severity
+    elif source == "schedule":
+        category, project = "project", None
+        title, kind, reason = row.title, row.event.action, ""
+        target = row.target_url
+        first = last = row.created_at
+        resolved, severity = None, "info"
     elif source == "project":
         category, project = "project", row.project
         title = {
@@ -211,6 +226,8 @@ def notification_center_list(actor, *, status="all", category="all", offset=0, l
         ids = [key["entry_id"] for key in page if key["source"] == source]
         if source == "reminder":
             rows = rows.select_related("project", "source_job__project")
+        if source == "schedule":
+            rows = rows.select_related("event")
         hydrated[source] = {row.pk: row for row in rows.filter(pk__in=ids)}
     items = [
         _item(key["source"], hydrated[key["source"]][key["entry_id"]], actor, costs, output_auth)
@@ -245,6 +262,8 @@ def notification_center_read(actor, notification_id):
         raise HttpError(404, "通知不存在")
     if source == "project":
         ProjectNotificationRead.objects.get_or_create(notification=row, user=actor)
+    elif source == "schedule":
+        sources["schedule"].filter(pk=pk, read_at__isnull=True).update(read_at=timezone.now())
     elif source == "output":
         ProjectOutputNotice.objects.filter(pk=row.pk, read_at__isnull=True).update(
             read_at=timezone.now()
@@ -276,5 +295,6 @@ def notification_center_read_all(actor):
         update_fields=["generation", "read_at"],
         unique_fields=["incident", "user"],
     )
+    sources["schedule"].filter(read_at__isnull=True).update(read_at=timezone.now())
     outputs.filter(read_at__isnull=True).update(read_at=timezone.now())
     return {"ok": True}

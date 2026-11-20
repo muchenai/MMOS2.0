@@ -540,3 +540,8 @@ if FEISHU_ONBOARDING_OFFER_SOURCE:
         "task": "modules.integration.tasks.sync_onboarding_offer_sources_task",
         "schedule": 1800.0,
     }
+
+CELERY_BEAT_SCHEDULE["recover-personnel-schedules"] = {
+    "task": "modules.annotation.tasks.recover_personnel_schedules_task",
+    "schedule": 60.0,
+}

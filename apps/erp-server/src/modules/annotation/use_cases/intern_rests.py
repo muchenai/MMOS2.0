@@ -1,0 +1,760 @@
+"""Intern rest plans, exclusive pool claims, and date-effective restoration."""
+
+from calendar import monthrange
+from datetime import date
+
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
+from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
+from django.db.models.functions import TruncDate
+from django.utils import timezone
+
+from modules.annotation.attendance_access import attendance_project
+from modules.annotation.models import (
+    EffectiveMonthlyAttendance,
+    MonthlyAttendanceRow,
+    PersonnelArrangement,
+    PersonnelScheduleEvidence,
+    PersonnelScheduleItem,
+    ProjectMember,
+)
+from modules.hr.models import Person
+from modules.iam.services import business_permission_scope
+
+from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
+from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
+from .personnel_scheduling_state import (
+    BUSINESS_ZONE,
+    REST_EVIDENCE_SOURCE,
+    active_memberships,
+    arrangement_for,
+    arrangement_snapshot,
+    authorize_project_row,
+    check_version,
+    day_start,
+    effective_management_periods,
+    effective_secondments,
+    has_work_project,
+    lock_schedule_projects,
+    record_arrangement_change,
+    require_arrangement_scope,
+    require_scheduling_employment,
+    require_scheduling_person,
+    require_work_project,
+    schedule_date,
+    schedule_today,
+    scheduling_operation,
+)
+from .personnel_transfers import _verified_work, _work_from_prior_transfer
+
+LEAVE = "LEAVE"
+EXTRACT = "EXTRACT"
+CURRENT_REST = ("ACTIVE", "CLAIMED")
+
+
+def _classification_source(evidence):
+    if evidence.source_system == REST_EVIDENCE_SOURCE:
+        evidence = PersonnelScheduleEvidence.objects.filter(
+            pk=evidence.snapshot.get("classification_evidence_id"), verified=True
+        ).first()
+    if evidence and evidence.verified:
+        value = evidence.snapshot.get("employment_source_value")
+        if isinstance(value, str) and value.strip():
+            return evidence
+    raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
+
+
+def _leave_scope(actor, row):
+    _, project = personnel_schedule_project(
+        actor, row.get("project_id"), row.get("represented_pm_id"), "leave"
+    )
+    if not has_work_project(row["person_id"], project.pk, schedule_today()):
+        raise PermissionDenied
+
+
+def _successful_request(actor, request_key, action, person_id):
+    return PersonnelScheduleItem.objects.filter(
+        person_id=person_id,
+        request__actor=actor,
+        request__request_key=request_key,
+        request__action=action,
+        status="SUCCEEDED",
+    ).exists()
+
+
+def _rest_origin(person, project_id, pm_id, starts_on, *, version=0):
+    period = require_scheduling_person(person, "INTERN", day=starts_on)
+    if period.manager_id != pm_id or not has_work_project(person.pk, project_id, starts_on):
+        raise SchedulingConflict("OWNERSHIP_CHANGED", current_version=version)
+    if effective_management_periods(person.pk).filter(starts_on__gt=starts_on).exists():
+        raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
+    if (
+        effective_secondments(person.pk)
+        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on))
+        .exists()
+    ):
+        raise SchedulingConflict("SECONDMENT_OVERLAP", current_version=version)
+    if PersonnelArrangement.objects.filter(
+        person=person, kind="TRANSFER", status="CONFIRMED"
+    ).exists():
+        raise SchedulingConflict("TRANSFER_OCCUPIED", current_version=version)
+    return period, _classification_source(period.evidence)
+
+
+def _save(item, arrangement, action, *, before=None, **details):
+    item.version = arrangement.version
+    item.represented_pm_id = details.pop("represented_pm_id", arrangement.manager_id)
+    return record_arrangement_change(
+        item,
+        arrangement,
+        action,
+        represented_pm_id=item.represented_pm_id,
+        before=before,
+        **details,
+    )
+
+
+def _plan_source(item):
+    return {"request_item_id": item.pk, "confirmed_at": timezone.now().isoformat()}
+
+
+def plan_intern_rests(actor, *, request_key, rows):
+    def authorize(item, row):
+        lock_schedule_projects(row["project_id"])
+        # An applied plan itself proves the original request's person scope on replay.
+        if item.status == "SUCCEEDED":
+            authorize_project_row(actor, row, "leave")
+        else:
+            _leave_scope(actor, row)
+
+    def apply(item, row):
+        starts_on = schedule_date(row.get("starts_on"))
+        today = schedule_today()
+        if starts_on < today:
+            raise ValueError("rest start in the past")
+        current = require_scheduling_person(item.person, "INTERN", day=today)
+        pm = row["represented_pm_id"]
+        if current.manager_id != pm:
+            raise PermissionDenied
+        _rest_origin(item.person, row["project_id"], pm, starts_on)
+        occupied = PersonnelArrangement.objects.filter(
+            person_id=item.person_id, kind=LEAVE, status__in=("CONFIRMED", *CURRENT_REST)
+        ).first()
+        if occupied is not None:
+            raise SchedulingConflict("REST_OCCUPIED", current_version=occupied.version)
+        leave = PersonnelArrangement.objects.create(
+            person_id=item.person_id,
+            project_id=row["project_id"],
+            manager_id=pm,
+            actor=item.request.actor,
+            kind=LEAVE,
+            status="CONFIRMED",
+            starts_on=starts_on,
+            version=1,
+            source=_plan_source(item),
+        )
+        return _save(item, leave, "rest_planned", original_pm_id=pm)
+
+    def preauthorize(row):
+        authorize_project_row(actor, row, "leave")
+        if not _successful_request(actor, request_key, "rest_plan", row["person_id"]):
+            _leave_scope(actor, row)
+
+    return scheduling_operation(
+        actor, request_key, "rest_plan", rows, authorize, apply, authorize_row=preauthorize
+    )
+
+
+def _locked_transition(arrangement_id, version, kind):
+    person_id = (
+        PersonnelArrangement.objects.filter(pk=arrangement_id, kind=kind)
+        .values_list("person_id", flat=True)
+        .first()
+    )
+    if person_id is None:
+        return None, None, {"status": "STALE"}
+    person = Person.objects.select_for_update(no_key=True).get(pk=person_id)
+    plan = PersonnelArrangement.objects.select_for_update().get(pk=arrangement_id)
+    result = {"version": plan.version}
+    if type(version) is not int or plan.version != version or plan.status != "CONFIRMED":
+        return None, None, {"status": "STALE", **result}
+    if plan.starts_on > schedule_today():
+        return None, None, {"status": "NOT_DUE", **result}
+    return person, plan, None
+
+
+def _plan_item(plan):
+    item = (
+        PersonnelScheduleItem.objects.select_related("request")
+        .filter(
+            pk=plan.source.get("request_item_id"),
+            person_id=plan.person_id,
+            request__actor_id=plan.actor_id,
+            status="SUCCEEDED",
+        )
+        .first()
+    )
+    if item is None or item.result.get("arrangement_id") != plan.pk:
+        raise SchedulingVerificationRequired("REST_PLAN_UNVERIFIED")
+    return item
+
+
+def _prepare_rest_projects(leave):
+    """Check later project facts before closing any existing relationships."""
+    day = leave.starts_on
+    if (
+        ProjectMember.objects.filter(
+            person_id=leave.person_id,
+            member_type=ProjectMember.MemberType.INTERNAL,
+            status__in=["ACTIVE", "EXITED"],
+        )
+        .alias(joined_on=TruncDate("joined_at", tzinfo=BUSINESS_ZONE))
+        .filter(joined_on__gt=day)
+        .exists()
+    ):
+        raise SchedulingConflict("FUTURE_PROJECT_MEMBERSHIP", current_version=leave.version)
+
+    work = (
+        PersonnelArrangement.objects.select_for_update()
+        .filter(person_id=leave.person_id, kind="WORK", status__in=["ACTIVE", "ENDED"])
+        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=day))
+        .order_by("pk")
+    )
+    work_to_close = []
+    for row in work:
+        generated = _work_from_prior_transfer(row) or _work_from_prior_resume(row)
+        if not generated and row.starts_on > day:
+            raise SchedulingConflict("FUTURE_PROJECT_WORK", current_version=leave.version)
+        verified = not generated and _verified_work(row)
+        if row.ends_on is None or not verified:
+            work_to_close.append((row, verified))
+    return work_to_close
+
+
+def _close_members_and_work(leave, work_to_close):
+    day = leave.starts_on
+    members = active_memberships(leave.person_id).select_for_update().order_by("pk")
+    closed_members = []
+    for member in members:
+        member.exited_at = max(day_start(day), member.joined_at)
+        member.status = "EXITED"
+        member.save(update_fields=["status", "exited_at", "updated_at"])
+        closed_members.append({"id": member.pk, "project_id": member.project_id})
+
+    closed_work = []
+    for row, verified in work_to_close:
+        closed_work.append(arrangement_snapshot(row))
+        # A separately confirmed same-day fact keeps that day, even though the ongoing
+        # relationship has ended. Generated plans have no independent day to preserve.
+        row.status = (
+            "ENDED" if row.starts_on < day or (row.starts_on == day and verified) else "CANCELLED"
+        )
+        row.ends_on = day - date.resolution if row.starts_on < day else row.starts_on
+        row.version += 1
+        row.source = {**row.source, "ended_by_rest_id": leave.pk}
+        row.save(update_fields=["status", "ends_on", "version", "source"])
+    return closed_members, closed_work
+
+
+def _work_from_prior_resume(work):
+    resume_id = work.source.get("resume_id")
+    evidence_id = work.source.get("evidence_id")
+    return (
+        type(resume_id) is int
+        and type(evidence_id) is int
+        and (
+            PersonnelArrangement.objects.filter(
+                pk=resume_id,
+                person_id=work.person_id,
+                project_id=work.project_id,
+                manager_id=work.manager_id,
+                kind=EXTRACT,
+                status="ACTIVE",
+                starts_on__lte=work.starts_on,
+                restoration_evidence_id=evidence_id,
+            ).exists()
+        )
+    )
+
+
+def _entry_snapshot(leave, period, classification, members, work):
+    return {
+        "arrangement_before": arrangement_snapshot(leave),
+        "person_id": leave.person_id,
+        "starts_on": leave.starts_on.isoformat(),
+        "original_pm_id": period.manager_id,
+        "classification": "INTERN",
+        "classification_evidence_id": classification.pk,
+        "management_period_id": period.pk,
+        "management_period_version": period.version,
+        "management_confirmed_by_id": period.confirmed_by_id,
+        "management_confirmed_at": period.confirmed_at.isoformat(),
+        "management_evidence_id": period.evidence_id,
+        "management_starts_on": period.starts_on.isoformat(),
+        "management_ends_on": period.ends_on.isoformat() if period.ends_on else None,
+        "closed_members": members,
+        "closed_work": work,
+        "authorized_actor_id": leave.actor_id,
+        "confirmed_at": leave.source["confirmed_at"],
+        "activated_at": timezone.now().isoformat(),
+    }
+
+
+def _evidence(plan, snapshot):
+    return PersonnelScheduleEvidence.objects.create(
+        source_system=REST_EVIDENCE_SOURCE,
+        source_key=str(plan.pk),
+        source_version=str(plan.version + 1),
+        snapshot=snapshot,
+        verified=True,
+    )
+
+
+def _blocked(plan, exc):
+    code = (
+        exc.code
+        if isinstance(exc, (SchedulingConflict, SchedulingVerificationRequired))
+        else ("FORBIDDEN")
+    )
+    return {"status": "BLOCKED", "version": plan.version, "error_code": code}
+
+
+@transaction.atomic
+def start_intern_rest(arrangement_id, *, version):
+    person, leave, result = _locked_transition(arrangement_id, version, LEAVE)
+    if result is not None:
+        return result
+    try:
+        item = _plan_item(leave)
+        lock_schedule_projects(leave.project_id)
+        personnel_schedule_project(leave.actor, leave.project_id, leave.manager_id, "leave")
+        period, classification = _rest_origin(
+            person, leave.project_id, leave.manager_id, leave.starts_on, version=leave.version
+        )
+        work_to_close = _prepare_rest_projects(leave)
+    except (
+        SchedulingConflict,
+        SchedulingVerificationRequired,
+        PermissionDenied,
+        ObjectDoesNotExist,
+    ) as exc:
+        return _blocked(leave, exc)
+
+    members, work = _close_members_and_work(leave, work_to_close)
+    snapshot = _entry_snapshot(leave, period, classification, members, work)
+    evidence = _evidence(leave, snapshot)
+    period.version += 1
+    if period.starts_on == leave.starts_on:
+        period.superseded_at = timezone.now()
+        period.save(update_fields=["version", "superseded_at"])
+    else:
+        period.ends_on = leave.starts_on - date.resolution
+        period.save(update_fields=["version", "ends_on"])
+    leave.status = "ACTIVE"
+    leave.version += 1
+    leave.source = {**leave.source, "evidence_id": evidence.pk}
+    leave.save(update_fields=["status", "version", "source"])
+    result = record_arrangement_change(
+        item,
+        leave,
+        "rest_started",
+        actor=leave.actor,
+        before={
+            **snapshot["arrangement_before"],
+            "management_period_id": period.pk,
+            "management_period_version": snapshot["management_period_version"],
+            "management_confirmed_by_id": period.confirmed_by_id,
+            "management_confirmed_at": period.confirmed_at.isoformat(),
+            "evidence_id": period.evidence_id,
+        },
+        system=True,
+        original_pm_id=leave.manager_id,
+        management_period_id=period.pk,
+        evidence_id=evidence.pk,
+        closed_member_ids=[member["id"] for member in members],
+        closed_work_ids=[row["arrangement_id"] for row in work],
+    )
+    leave.refresh_from_db(fields=["status", "version"])
+    return {**result, "status": leave.status, "version": leave.version}
+
+
+def _entry_evidence(leave):
+    evidence = PersonnelScheduleEvidence.objects.filter(
+        pk=leave.source.get("evidence_id"),
+        source_system=REST_EVIDENCE_SOURCE,
+        source_key=str(leave.pk),
+        verified=True,
+        snapshot__person_id=leave.person_id,
+        snapshot__original_pm_id=leave.manager_id,
+        snapshot__classification="INTERN",
+        snapshot__starts_on=leave.starts_on.isoformat(),
+    ).first()
+    if evidence is None:
+        raise SchedulingVerificationRequired(
+            "REST_SOURCE_UNVERIFIED", current_version=leave.version
+        )
+    return evidence
+
+
+def _claim_context(leave, person):
+    require_scheduling_employment(person)
+    entry = _entry_evidence(leave)
+    classification = _classification_source(entry)
+    if (
+        effective_management_periods(person.pk)
+        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=leave.starts_on))
+        .exists()
+    ):
+        raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=leave.version)
+    if active_memberships(person.pk).exists():
+        raise SchedulingConflict("PROJECT_MEMBERSHIP_CHANGED", current_version=leave.version)
+    return entry, classification
+
+
+def claim_intern_rests(actor, *, request_key, rows):
+    def preauthorize(row):
+        authorize_project_row(actor, row, "extract")
+        leave = require_arrangement_scope(row, LEAVE)
+        if _successful_request(actor, request_key, "rest_claim", row["person_id"]):
+            return
+        if leave.status not in CURRENT_REST or leave.starts_on > schedule_today():
+            raise PermissionDenied
+        _entry_evidence(leave)
+
+    def authorize(item, row):
+        lock_schedule_projects(row["project_id"])
+        preauthorize(row)
+
+    def apply(item, row):
+        leave = arrangement_for(item, row, LEAVE)
+        check_version(leave, row.get("version"))
+        if (
+            leave.status != "ACTIVE"
+            or leave.restored_on is not None
+            or PersonnelArrangement.objects.filter(leave_record=leave, occupies_leave=True).exists()
+        ):
+            raise SchedulingConflict("REST_UNAVAILABLE", current_version=leave.version)
+        starts_on = schedule_date(row.get("starts_on"))
+        if starts_on < max(leave.starts_on, schedule_today()):
+            raise ValueError("resume starts in the past")
+        _claim_context(leave, item.person)
+        pm = row["represented_pm_id"]
+        _, target = personnel_schedule_project(actor, row["project_id"], pm, "extract")
+        require_work_project(target, starts_on, current_version=leave.version)
+        claim = PersonnelArrangement.objects.create(
+            person_id=item.person_id,
+            project=target,
+            manager_id=pm,
+            actor=item.request.actor,
+            kind=EXTRACT,
+            status="CONFIRMED",
+            starts_on=starts_on,
+            version=1,
+            leave_record=leave,
+            occupies_leave=True,
+            source=_plan_source(item),
+        )
+        leave.status = "CLAIMED"
+        leave.version += 1
+        leave.save(update_fields=["status", "version"])
+        return _save(
+            item,
+            claim,
+            "rest_claimed",
+            leave_record_id=leave.pk,
+            leave_version=leave.version,
+            original_pm_id=leave.manager_id,
+        )
+
+    return scheduling_operation(
+        actor, request_key, "rest_claim", rows, authorize, apply, authorize_row=preauthorize
+    )
+
+
+def _cancel(actor, request_key, rows, kind):
+    def preauthorize(row):
+        authorize_project_row(actor, row, "change")
+        require_arrangement_scope(row, kind, project_id=row["project_id"])
+
+    def authorize(item, row):
+        lock_schedule_projects(row["project_id"])
+        preauthorize(row)
+
+    def apply(item, row):
+        arrangement = arrangement_for(item, row, kind)
+        check_version(arrangement, row.get("version"))
+        if arrangement.status != "CONFIRMED":
+            raise SchedulingConflict("REST_NOT_CANCELLABLE", current_version=arrangement.version)
+        before = arrangement_snapshot(arrangement)
+        details = {}
+        if kind == EXTRACT:
+            leave = PersonnelArrangement.objects.select_for_update().get(
+                pk=arrangement.leave_record_id, person_id=item.person_id, kind=LEAVE
+            )
+            if leave.status != "CLAIMED" or not arrangement.occupies_leave:
+                raise SchedulingConflict("REST_UNAVAILABLE", current_version=arrangement.version)
+            leave.status = "ACTIVE"
+            leave.version += 1
+            leave.save(update_fields=["status", "version"])
+            arrangement.occupies_leave = False
+            details = {"leave_record_id": leave.pk, "leave_version": leave.version}
+        arrangement.status = "CANCELLED"
+        arrangement.version += 1
+        arrangement.save(update_fields=["status", "version", "occupies_leave"])
+        action = "rest_cancelled" if kind == LEAVE else "rest_claim_cancelled"
+        return _save(
+            item,
+            arrangement,
+            action,
+            before=before,
+            represented_pm_id=row["represented_pm_id"],
+            **details,
+        )
+
+    return scheduling_operation(
+        actor,
+        request_key,
+        f"rest_cancel_{kind.lower()}",
+        rows,
+        authorize,
+        apply,
+        authorize_row=preauthorize,
+    )
+
+
+def cancel_intern_rests(actor, *, request_key, rows):
+    return _cancel(actor, request_key, rows, LEAVE)
+
+
+def cancel_intern_rest_claims(actor, *, request_key, rows):
+    return _cancel(actor, request_key, rows, EXTRACT)
+
+
+def _resume_target_work(claim):
+    related_work = list(
+        PersonnelArrangement.objects.filter(
+            person_id=claim.person_id,
+            project_id=claim.project_id,
+            kind="WORK",
+            status__in=["ACTIVE", "ENDED"],
+        )
+        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=claim.starts_on))
+        .order_by("starts_on", "pk")[:2]
+    )
+    if len(related_work) > 1 or (related_work and related_work[0].starts_on > claim.starts_on):
+        raise SchedulingVerificationRequired("FUTURE_PROJECT_WORK", current_version=claim.version)
+    return related_work[0] if related_work else None
+
+
+@transaction.atomic
+def resume_intern_rest(arrangement_id, *, version):
+    person, claim, result = _locked_transition(arrangement_id, version, EXTRACT)
+    if result is not None:
+        return result
+    try:
+        item = _plan_item(claim)
+        leave = PersonnelArrangement.objects.select_for_update().get(
+            pk=claim.leave_record_id, person=person, kind=LEAVE
+        )
+        if leave.status != "CLAIMED" or leave.restored_on is not None or not claim.occupies_leave:
+            raise SchedulingConflict("REST_UNAVAILABLE")
+        if claim.starts_on < leave.starts_on:
+            raise SchedulingVerificationRequired("REST_PLAN_UNVERIFIED")
+        lock_schedule_projects(claim.project_id)
+        _, target = personnel_schedule_project(
+            claim.actor, claim.project_id, claim.manager_id, "extract"
+        )
+        require_work_project(target, claim.starts_on, current_version=claim.version)
+        entry, classification = _claim_context(leave, person)
+        work = _resume_target_work(claim)
+    except (
+        SchedulingConflict,
+        SchedulingVerificationRequired,
+        PermissionDenied,
+        ObjectDoesNotExist,
+    ) as exc:
+        return _blocked(claim, exc)
+
+    before = arrangement_snapshot(claim)
+    evidence = _evidence(
+        claim,
+        {
+            **before,
+            "leave_record_id": leave.pk,
+            "entry_evidence_id": entry.pk,
+            "classification": "INTERN",
+            "classification_evidence_id": classification.pk,
+            "original_pm_id": leave.manager_id,
+            "authorized_actor_id": claim.actor_id,
+            "confirmed_at": claim.source["confirmed_at"],
+            "activated_at": timezone.now().isoformat(),
+        },
+    )
+    period = effective_management_periods(person.pk).create(
+        person=person,
+        manager_id=claim.manager_id,
+        starts_on=claim.starts_on,
+        classification="INTERN",
+        evidence=evidence,
+        confirmed_by=claim.actor,
+        version=1,
+    )
+    member = ProjectMember.objects.create(
+        person=person,
+        project=target,
+        member_type=ProjectMember.MemberType.INTERNAL,
+        status="ACTIVE",
+        joined_at=day_start(claim.starts_on),
+        name_snapshot=person.name,
+        employee_no_snapshot=person.employee_no,
+        project_role="",
+        work_type="",
+    )
+    if work is None or (work.ends_on is not None and work.ends_on < date.max):
+        continuation = claim.starts_on if work is None else work.ends_on + date.resolution
+        work = PersonnelArrangement.objects.create(
+            person=person,
+            project=target,
+            manager_id=claim.manager_id,
+            actor=claim.actor,
+            kind="WORK",
+            status="ACTIVE",
+            starts_on=continuation,
+            version=1,
+            source={"resume_id": claim.pk, "evidence_id": evidence.pk},
+        )
+    claim.status = "ACTIVE"
+    claim.version += 1
+    claim.restored_on = claim.starts_on
+    claim.restoration_evidence = evidence
+    claim.save(update_fields=["status", "version", "restored_on", "restoration_evidence"])
+    leave.status = "RESTORED"
+    leave.version += 1
+    leave.restored_on = claim.starts_on
+    leave.restoration_evidence = evidence
+    leave.save(update_fields=["status", "version", "restored_on", "restoration_evidence"])
+    return record_arrangement_change(
+        item,
+        claim,
+        "rest_resumed",
+        actor=claim.actor,
+        before=before,
+        system=True,
+        leave_record_id=leave.pk,
+        leave_version=leave.version,
+        original_pm_id=leave.manager_id,
+        restored_on=leave.restored_on.isoformat(),
+        evidence_id=evidence.pk,
+        management_period_id=period.pk,
+        target_member_id=member.pk,
+        target_work_id=work.pk,
+    )
+
+
+def available_intern_rests(actor, *, project_id=None, represented_pm_id=None):
+    if project_id is None:
+        fresh = active_schedule_actor(actor)
+        if business_permission_scope(fresh, "annotation.read_personnel_schedule") != "all":
+            raise PermissionDenied
+    else:
+        personnel_schedule_project(actor, project_id, represented_pm_id, "read")
+    claims = PersonnelArrangement.objects.filter(
+        leave_record_id=OuterRef("pk"), occupies_leave=True
+    )
+    rests = (
+        PersonnelArrangement.objects.filter(
+            kind=LEAVE, status="ACTIVE", starts_on__lte=schedule_today(), restored_on__isnull=True
+        )
+        .filter(~Exists(claims))
+        .select_related("person")
+    )
+    available = []
+    for leave in rests.order_by("starts_on", "pk"):
+        try:
+            _claim_context(leave, leave.person)
+        except (SchedulingConflict, SchedulingVerificationRequired):
+            continue
+        available.append(arrangement_snapshot(leave))
+    return available
+
+
+def personnel_rest_intervals(actor, *, project_id, person_id, month):
+    """Read date and attendance evidence within the caller's scheduling project scope."""
+    personnel_schedule_project(actor, project_id, None, "read")
+    attendance_project(actor, project_id)
+    month_start = schedule_date(month).replace(day=1)
+    month_end = month_start.replace(day=monthrange(month_start.year, month_start.month)[1])
+    through = min(month_end, schedule_today())
+    if through < month_start:
+        return []
+    rests = PersonnelArrangement.objects.filter(
+        person_id=person_id,
+        kind=LEAVE,
+        status__in=(*CURRENT_REST, "RESTORED"),
+        starts_on__lte=through,
+    ).filter(Q(restored_on__isnull=True) | Q(restored_on__gt=month_start))
+    person_key = f"person:{person_id}"
+    submitted = None
+    effective = None
+    intervals = []
+    for leave in rests.order_by("starts_on", "pk"):
+        if leave.restored_on is not None and leave.restored_on <= leave.starts_on:
+            continue
+        try:
+            entry = _entry_evidence(leave)
+        except SchedulingVerificationRequired:
+            continue
+        claim = PersonnelArrangement.objects.filter(
+            leave_record=leave, person_id=person_id, kind=EXTRACT, occupies_leave=True
+        ).first()
+        projects = {
+            leave.project_id,
+            *(row["project_id"] for row in entry.snapshot["closed_members"]),
+        }
+        if claim and claim.status in {"CONFIRMED", "ACTIVE"}:
+            projects.add(claim.project_id)
+        if project_id not in projects:
+            continue
+        if submitted is None:
+            submitted = list(
+                MonthlyAttendanceRow.objects.filter(
+                    person_key=person_key,
+                    submission__project_id=project_id,
+                    submission__month=month_start,
+                    submission__read_status__in=["SUCCEEDED", "PARTIAL"],
+                )
+                .order_by("pk")
+                .values_list("pk", flat=True)
+            )
+            effective = list(
+                EffectiveMonthlyAttendance.objects.filter(
+                    person_key=person_key, project_id=project_id, month=month_start
+                )
+                .order_by("row_id")
+                .values_list("row_id", flat=True)
+            )
+        affected_end = (
+            min(through, leave.restored_on - date.resolution) if leave.restored_on else through
+        )
+        intervals.append(
+            {
+                "arrangement_id": leave.pk,
+                "person_id": person_id,
+                "project_id": project_id,
+                "month": month_start.isoformat(),
+                "starts_on": leave.starts_on.isoformat(),
+                "ends_before": leave.restored_on.isoformat() if leave.restored_on else None,
+                "planned_resume_on": claim.starts_on.isoformat()
+                if claim and claim.status == "CONFIRMED"
+                else None,
+                "affected_starts_on": max(month_start, leave.starts_on).isoformat(),
+                "affected_ends_on": affected_end.isoformat(),
+                "entry_evidence_id": entry.pk,
+                "restoration_evidence_id": leave.restoration_evidence_id,
+                "settlement_status": "UNVERIFIED",
+                "submitted_row_ids": submitted,
+                "effective_row_ids": effective,
+                "review_required": bool(submitted or effective),
+            }
+        )
+    return intervals

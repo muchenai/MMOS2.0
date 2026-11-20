@@ -90,7 +90,7 @@ def claim_legacy_source_identity_keys(project, *, logical_source_id):
     Only mapping metadata changes here: never create profiles, facts or participation.
     The publication transaction must cover this call and all following fact writes.
     """
-    Project.objects.select_for_update().get(pk=project.pk)
+    Project.objects.select_for_update(no_key=True).get(pk=project.pk)
     identities = list(
         ExternalSourceIdentity.objects.filter(project=project, logical_source_id=logical_source_id)
     )
@@ -113,7 +113,7 @@ def claim_legacy_source_identity_keys(project, *, logical_source_id):
 def merge_external_output_participation(project, *, job=None, apply=False, fact_ids=None):
     """Preview without writes; application serializes source resolution by project."""
     if apply:
-        Project.objects.select_for_update().get(pk=project.pk)
+        Project.objects.select_for_update(no_key=True).get(pk=project.pk)
         accepted = ProjectOutputFact.objects.filter(
             project=project, last_job__status__in=["SUCCEEDED", "PARTIAL"]
         )
