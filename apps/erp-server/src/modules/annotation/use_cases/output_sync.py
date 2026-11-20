@@ -371,7 +371,7 @@ def execute_output_sync(job_id):
         evidence["trial_only"] = is_trial_project(job.project)
         evidence["project_name"] = project_name_identity(job.project.project_name)
         with transaction.atomic():
-            Project.objects.select_for_update().get(pk=job.project_id)
+            Project.objects.select_for_update(no_key=True).get(pk=job.project_id)
             current = (
                 ProjectOutputSyncJob.objects.select_for_update(of=("self",))
                 .select_related("actor", "project")
@@ -498,6 +498,10 @@ def execute_output_sync(job_id):
                         logical_source_id=current.logical_source_id,
                         source_record_key=key,
                     )
+                elif changed:
+                    from .personnel_reconciliation import capture_output
+
+                    capture_output(fact)
                 for field, value in fields.items():
                     setattr(fact, field, value)
                 fact.source_version = current.source_version
@@ -546,6 +550,9 @@ def execute_output_sync(job_id):
             from .project_output_activity import enqueue_project_output_check
 
             if current.status in {"SUCCEEDED", "PARTIAL"}:
+                from .personnel_reconciliation import capture_project_output
+
+                capture_project_output(current.project_id, job_id=current.pk)
                 merge_output_participation(current.project, job=current, apply=True)
                 from .external_output_identity import merge_external_output_participation
 

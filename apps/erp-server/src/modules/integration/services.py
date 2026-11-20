@@ -1240,3 +1240,31 @@ def part_time_settlement_is_finance(actor):
     from .use_cases.finance_approval_access import part_time_settlement_is_finance as execute
 
     return execute(actor)
+
+
+def send_personnel_schedule_notice(person_id, text, *, message_key):
+    """Use only a unique, current employee mapping belonging to the project bot."""
+    from django.conf import settings
+    from django.db.models import F
+
+    from .feishu.apps import business_app
+    from .feishu.bot_client import FeishuBotClient
+    from .feishu.oauth_client import FeishuError
+    from .models import FeishuPersonMapping
+
+    app = business_app("project").require_credentials()
+    ids = list(
+        FeishuPersonMapping.objects.filter(
+            app_id=app.app_id,
+            tenant__tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
+            person_id=person_id,
+            person__person_type="INTERNAL",
+            person__status="ACTIVE",
+            employee_no_snapshot=F("person__employee_no"),
+        )
+        .exclude(employee_no_snapshot="")
+        .values_list("user_id", flat=True)[:2]
+    )
+    if len(ids) != 1 or not ids[0]:
+        raise FeishuError("bot_recipient_unverified")
+    return FeishuBotClient("project").send_text(ids[0], text, message_key=message_key)

@@ -1,0 +1,146 @@
+from datetime import date
+from typing import Literal
+
+from ninja import Schema
+from pydantic import Field
+
+from erp_server.business import PositiveId, StrictSchema
+
+
+class ScheduleProject(Schema):
+    id: int
+    name: str
+    project_code: str | None = None
+    pm_id: int | None
+    pm_name: str
+    actions: list[str]
+    eligible_target: bool
+
+
+class ScheduleWorkspace(Schema):
+    projects: list[ScheduleProject]
+    can_handle_assigned: bool
+    fulltime: int
+    interns: int
+    confirm: int
+    reviews: int
+
+
+class ScheduleEvidenceDetail(Schema):
+    evidence_id: int
+    source_version: str
+    source_revision_id: int | None
+    previous_evidence_id: int | None
+    previous_hours: str | None
+    work_date: date
+    attendance_hours: str | None
+    resolved: bool
+    current_reason: str
+    pending: bool
+
+
+class ScheduleOption(Schema):
+    id: int
+    name: str
+
+
+class ScheduleOutputCheck(Schema):
+    work_date: date
+    status: Literal[
+        "NEEDS_VERIFICATION", "TARGET_ATTENDANCE", "PROJECT_DIFFERENCE", "ACTUAL_ATTENDANCE"
+    ]
+    projects: list[ScheduleOption]
+
+
+class ScheduleAuditStep(Schema):
+    action: str
+    actor_name: str
+    recorded_at: str
+    before: dict[str, str]
+    after: dict[str, str]
+
+
+class ScheduleRestSummary(Schema):
+    starts_on: date
+    restored_on: date | None
+    planned_resume_on: date | None
+    rest_days: int | None
+    original_pm_name: str | None
+    receiver_project_name: str | None
+    receiver_pm_name: str | None
+
+
+class ScheduleRow(Schema):
+    key: str
+    person_id: int | None
+    name: str
+    employee_no: str
+    project_id: int
+    project_name: str
+    manager_id: int | None
+    manager_name: str
+    kind: str
+    status: str
+    actions: list[str]
+    classification: str = ""
+    relation: str = ""
+    starts_on: date | None = None
+    ends_on: date | None = None
+    version: int = 0
+    arrangement_id: int | None = None
+    case_id: int | None = None
+    action_project_id: int | None = None
+    action_pm_id: int | None = None
+    historical: bool = False
+    original_pm_name: str | None = None
+    details: list[ScheduleEvidenceDetail] = Field(default_factory=list)
+    actor_name: str = ""
+    authorizer_name: str = ""
+    delivery_attempts: int | None = None
+    reason: str = ""
+    recorded_at: str = ""
+    output_check: ScheduleOutputCheck | None = None
+    rest_summary: ScheduleRestSummary | None = None
+    timeline: list[ScheduleAuditStep] = Field(default_factory=list)
+    origin_choices: list[ScheduleOption] = Field(default_factory=list)
+
+
+class ScheduleRows(Schema):
+    total: int
+    items: list[ScheduleRow]
+    managers: list[ScheduleOption] = Field(default_factory=list)
+
+
+class ScheduleCommandRow(StrictSchema):
+    person_id: PositiveId
+    project_id: PositiveId
+    represented_pm_id: PositiveId
+    original_project_id: PositiveId | None = None
+    new_project_id: PositiveId | None = None
+    release_id: PositiveId | None = None
+    arrangement_id: PositiveId | None = None
+    version: int | None = Field(None, ge=0)
+    starts_on: date | None = None
+    ends_on: date | None = None
+    verified_through: date | None = None
+    approved: bool | None = None
+    reason: str = Field("", max_length=1000)
+    evidence_ids: list[PositiveId] | None = None
+
+
+class ScheduleCommand(StrictSchema):
+    request_key: str = Field(min_length=1, max_length=128)
+    rows: list[ScheduleCommandRow] = Field(min_length=1)
+
+
+class ScheduleOutcome(Schema):
+    person_id: int
+    status: str
+    version: int
+    error_code: str
+
+
+class ScheduleCounts(Schema):
+    confirm: int
+    backfill: int
+    coordination: int

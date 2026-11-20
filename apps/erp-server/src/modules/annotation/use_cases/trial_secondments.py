@@ -5,7 +5,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
-from modules.hr.models import RecruitmentDemandPerson
+from modules.hr.models import Person, RecruitmentDemandPerson
 from modules.integration.services import (
     schedule_trial_resource_dispatch,
     trial_resource_capabilities,
@@ -23,6 +23,7 @@ from ..models import (
     TrialStatus,
 )
 from ..project_status import ProjectStatus
+from .personnel_scheduling_state import actual_intern_rests
 from .trial_resource_access import (
     acquire_idempotency_lock,
     lock_active_trial,
@@ -174,7 +175,7 @@ def apply_secondment_result(request_id, data):
     fingerprint = payload_fingerprint(payload)
     row = get_object_or_404(
         TrialSecondmentRequest.objects.select_for_update(of=("self",)).select_related(
-            "trial__project", "person"
+            "trial__project"
         ),
         pk=request_id,
     )
@@ -192,9 +193,12 @@ def apply_secondment_result(request_id, data):
 
     member = None
     if payload["status"] == SecondmentStatus.APPROVED:
-        person = row.person
+        # Share the personnel scheduling lock before checking occupation and adding membership.
+        person = Person.objects.select_for_update(no_key=True).get(pk=row.person_id)
         if person.status != "ACTIVE" or person.person_type != "INTERNAL" or not person.employee_no:
             raise HttpError(409, "借调人员必须是人员主库中的有效内部人员")
+        if actual_intern_rests(person.pk).filter(restored_on__isnull=True).exists():
+            raise HttpError(409, "该人员正在调休，恢复后方可加入试标项目")
         if ProjectMember.objects.filter(
             project=row.trial.project,
             member_type=ProjectMember.MemberType.INTERNAL,

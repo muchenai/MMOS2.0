@@ -1,0 +1,147 @@
+"""Authorized scheduling event timeline and the requesting person's delivery state."""
+
+import re
+
+from django.core.exceptions import PermissionDenied
+from django.db.models import BigIntegerField, Case, CharField, OuterRef, Q, Subquery, Value, When
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Cast, Coalesce
+from ninja.errors import HttpError
+
+from modules.hr.models import Person
+
+from ..models import PersonnelScheduleEvent, Project
+from .personnel_notices import LABELS, is_system_event, visible_personnel_schedule_notices
+from .personnel_scheduling_state import BUSINESS_ZONE
+
+PROJECT_KEYS = ("project_id", "original_project_id", "handling_project_id", "target_project_id")
+
+
+def related_projects(ids):
+    scope = Q(pk__in=[])
+    for key in PROJECT_KEYS:
+        scope |= Q(**{f"payload__{key}__in": ids})
+    return scope
+
+
+def actor_name(actor):
+    if actor is None:
+        return "系统"
+    link = getattr(actor, "userpersonlink", None)
+    return link.person.name if link else actor.get_username()
+
+
+def history_rows(
+    actor,
+    projects,
+    *,
+    project_id,
+    arrangement_id,
+    row_key,
+    search,
+    manager_id,
+    status,
+    offset,
+    limit,
+    select_all,
+):
+    ids = list(projects) if project_id is None else [project_id] if project_id in projects else []
+    notices = visible_personnel_schedule_notices(actor)
+    private = Q(pk__in=notices.values("event_id"))
+    if project_id:
+        private &= related_projects([project_id])
+        if (
+            project_id not in projects
+            and not PersonnelScheduleEvent.objects.filter(private).exists()
+        ):
+            raise PermissionDenied
+    events = PersonnelScheduleEvent.objects.filter(related_projects(ids) | private)
+    managers = (
+        events.filter(represented_pm_id__isnull=False)
+        .order_by("represented_pm__name")
+        .values_list("represented_pm_id", "represented_pm__name")
+        .distinct()
+    )
+    # An event without a batch item can carry a known person id in its business payload.
+    payload_person = Case(
+        When(
+            payload__person_id__regex=r"^[1-9][0-9]{0,17}$",
+            then=Cast(KeyTextTransform("person_id", "payload"), BigIntegerField()),
+        ),
+        default=None,
+    )
+    events = events.annotate(
+        subject=Coalesce("item__person_id", payload_person, output_field=BigIntegerField())
+    )
+    terms = list(filter(None, re.split(r"[\s,，;；、]+", search)))
+    if terms:
+        term_filter = Q()
+        for term in terms:
+            term_filter |= Q(name__icontains=term) | Q(employee_no__icontains=term)
+        events = events.filter(subject__in=Person.objects.filter(term_filter).values("pk"))
+    if manager_id:
+        events = events.filter(represented_pm_id=manager_id)
+    own_notice = notices.filter(event_id=OuterRef("pk"))
+    events = events.annotate(
+        visible_status=Coalesce(
+            Subquery(own_notice.values("status")[:1]),
+            Value("NO_DELIVERY"),
+            output_field=CharField(),
+        ),
+        delivery_attempts=Subquery(own_notice.values("attempts")[:1]),
+    )
+    if arrangement_id:
+        events = events.filter(payload__arrangement_id=arrangement_id)
+    if row_key:
+        match = re.fullmatch(r"e:([1-9][0-9]{0,17})", row_key)
+        events = events.filter(pk=match[1]) if match else events.none()
+    if status:
+        events = events.filter(visible_status=status)
+    total = 0 if select_all else events.count()
+    if (row_key or arrangement_id) and not total:
+        raise HttpError(404, "记录已失效")
+    page = (
+        list(
+            events.select_related("actor__userpersonlink__person", "represented_pm").order_by(
+                "-pk"
+            )[offset : offset + limit]
+        )
+        if total
+        else []
+    )
+    people = Person.objects.in_bulk({e.subject for e in page if e.subject})
+    project_ids = {e.payload.get("project_id") for e in page} - {None}
+    names = dict(Project.objects.filter(pk__in=project_ids).values_list("pk", "project_name"))
+    rows = []
+    for e in page:
+        data = e.payload
+        pid = project_id or next(
+            (data[key] for key in PROJECT_KEYS if data.get(key) in projects),
+            data.get("project_id"),
+        )
+        if not pid:
+            continue
+        person = people.get(e.subject)
+        system = is_system_event(e)
+        rows.append(
+            dict(
+                key=f"e:{e.pk}",
+                person_id=person.pk if person else None,
+                name=person.name if person else "—",
+                employee_no=person.employee_no or "" if person else "",
+                project_id=pid,
+                project_name=projects[pid]["name"] if pid in projects else names.get(pid, ""),
+                manager_id=e.represented_pm_id,
+                manager_name=e.represented_pm.name if e.represented_pm else "",
+                actions=[],
+                kind=LABELS.get(e.action, e.action),
+                status=e.visible_status,
+                delivery_attempts=e.delivery_attempts,
+                actor_name="系统" if system else actor_name(e.actor),
+                authorizer_name=actor_name(e.actor) if e.actor_id and system else "",
+                arrangement_id=data.get("arrangement_id"),
+                reason=data.get("decision_reason") or "",
+                recorded_at=e.created_at.astimezone(BUSINESS_ZONE).isoformat(),
+            )
+        )
+    return dict(total=total, items=rows, managers=[dict(id=pk, name=name) for pk, name in managers])
