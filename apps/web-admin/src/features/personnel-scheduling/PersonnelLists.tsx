@@ -162,7 +162,7 @@ export function PersonnelLists(props: Props) {
           ]}
         />
       )}
-      <div className={list ? 'ps-columns' : ''}>
+      <div className={list ? 'ps-columns' : 'ps-panel'}>
         {list && (
           <aside className="ps-projects" aria-label={pool ? '目标项目' : '当前身份项目'}>
             <div className="ps-project-heading">

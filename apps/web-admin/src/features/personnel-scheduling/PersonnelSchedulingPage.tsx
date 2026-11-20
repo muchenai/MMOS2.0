@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Alert, Card, Tabs } from 'antd';
+import { Alert, Tabs } from 'antd';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
@@ -74,7 +74,7 @@ function Workspace({ pool, navigate, canReadPerson = false, search }: Props & { 
     refreshTodos();
   };
   if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
-  const { projects = [], fulltime, interns, confirm, reviews } = state.data ?? {};
+  const { projects = [], reviews } = state.data ?? {};
   const go = (path: string) => {
     navigate(path);
     if (window.location.pathname === path.split('?')[0]) window.dispatchEvent(new PopStateEvent('popstate'));
@@ -89,29 +89,9 @@ function Workspace({ pool, navigate, canReadPerson = false, search }: Props & { 
     <>
     {!state.data && <ResourceState reload={state.reload} />}
     <section className="ps-workspace" hidden={!state.data}>
-      <header>
-        <div className="ps-context">项目 · 人员安排</div>
-        <h1>{pool ? '待分配人员' : '在项人员'}</h1>
-        <p>预释放、正式换项、临时借调与实习生调休</p>
-      </header>
-      {state.data && !state.data.can_handle_assigned && !projects.some((p) => p.actions.length) && (
-        <Alert type="info" title="当前身份只读，可查看授权范围内的人员与安排。" />
-      )}
-      <div className="ps-stats">
-        {[
-          ['公开可用全职', fulltime],
-          ['调休中实习生', interns],
-          ['待确认申请', confirm],
-          ['待补办 / 待核实', reviews],
-        ].map(([title, n]) => (
-          <Card size="small" key={title}>
-            <span>{title}</span>
-            <strong>{n}</strong>
-          </Card>
-        ))}
-      </div>
       {!!outcomes.length && (
         <Alert
+          className="ps-outcomes"
           type={outcomes.some((r) => r.result.status !== 'SUCCEEDED') ? 'warning' : 'success'}
           title="逐人办理结果"
           closable

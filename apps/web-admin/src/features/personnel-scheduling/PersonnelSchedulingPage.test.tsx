@@ -35,9 +35,10 @@ it('工作区尚未就绪时已发起首屏列表查询，列表只在授权后�
   expect(schedulingApi.rows).toHaveBeenCalledTimes(1);
 });
 
-it('只读空结果保留页签、只读提示，隐藏办理动作', async () => {
+it('只读空结果保留页签，隐藏办理动作和顶部提示', async () => {
   render(<PersonnelSchedulingPage pool={false} navigate={vi.fn()} />);
-  expect(await screen.findByText(/当前身份只读/)).toBeVisible();
+  expect(await screen.findByRole('tab', { name: '在项人员' })).toBeVisible();
+  expect(screen.queryByText(/当前身份只读/)).not.toBeInTheDocument();
   expect(await screen.findByText('暂无符合条件的记录')).toBeVisible();
   expect(screen.queryByRole('button', { name: /预释放|批量安排调休|批量撤回发布|全选搜索结果/ })).toBeNull();
   expect(screen.queryByRole('checkbox')).toBeNull();
