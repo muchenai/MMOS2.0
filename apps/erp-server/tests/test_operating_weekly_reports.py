@@ -289,6 +289,7 @@ def test_pending_detail_keeps_cached_value_price_and_calculation_snapshot(setup,
     assert detail["computed_at"] == computed_at
     visible_detail = {
         **cached_detail,
+        "can_view_quote": True,
         "amount_permissions": {"value": True, "cost": True, "profit": True},
         "metrics": [{**row, "permitted": True} for row in cached_detail["metrics"]],
     }

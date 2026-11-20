@@ -1,0 +1,636 @@
+from datetime import timedelta
+
+import pytest
+from django.test import Client
+from tests.granular_helpers import grant_operation
+
+from modules.annotation import services
+from modules.annotation.models import (
+    PersonnelArrangement,
+    ProjectOutputFact,
+    SchedulingProjectManagerPeriod,
+)
+from modules.iam.models import FeishuIdentity
+
+from .test_intern_rests import claim, plan, resume, start
+from .test_intern_rests import intern as intern
+from .test_personnel_loans import create_hours
+from .test_personnel_loans import historical as historical
+from .test_personnel_loans import loan_roster as loan_roster
+from .test_personnel_reconciliation import configure, publish
+from .test_personnel_transfers import TODAY, TOMORROW, release, request, set_date
+from .test_personnel_transfers import roster as roster
+
+pytestmark = pytest.mark.django_db
+ROOT = "/api/v1/annotation-projects/scheduling/"
+
+
+def authenticated_client(actor):
+    client = Client()
+    client.force_login(actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
+    session["iam_auth_version"] = actor.auth_version
+    session.save()
+    return client
+
+
+def test_session_and_project_boundaries(client, roster):
+    assert client.get(ROOT + "workspace").status_code == 401
+    client = authenticated_client(roster.receiver)
+    data = client.get(ROOT + "workspace").json()
+    ids = {p["id"] for p in data["projects"]}
+    assert roster.target.pk in ids
+    assert roster.source.pk not in ids
+    assert next(p for p in data["projects"] if p["id"] == roster.target.pk)["project_code"] == (
+        roster.target.project_code
+    )
+    response = client.get(ROOT + "rows", {"view": "roster", "project_id": roster.source.pk})
+    assert response.status_code == 403
+
+
+def test_pool_is_independent_of_target_and_matches_search(client, roster):
+    release(roster)
+    client = authenticated_client(roster.receiver)
+    query = {
+        "view": "fulltime",
+        "project_id": roster.target.pk,
+        "search": "nobody," + roster.worker.employee_no,
+    }
+    data = client.get(ROOT + "rows", query).json()
+    assert data["total"] == 1
+    assert data["items"][0]["person_id"] == roster.worker.pk
+    assert "transfer" in data["items"][0]["actions"]
+    assert "withdraw" not in data["items"][0]["actions"]
+    client = authenticated_client(roster.original)
+    row = client.get(ROOT + "rows", {**query, "project_id": roster.source.pk}).json()["items"][0]
+    assert row["actions"] == ["withdraw"]
+
+
+def test_pending_requester_cancellation_is_idempotent_and_ends_confirmation(roster):
+    plan = request(roster, release(roster))["result"]
+    client = authenticated_client(roster.receiver)
+    assert client.get(ROOT + "workspace").json()["confirm"] == 1
+    assert client.get(ROOT + "todo-counts").json()["confirm"] == 0
+    body = {
+        "request_key": "cancel-from-web",
+        "rows": [
+            {
+                "arrangement_id": plan["arrangement_id"],
+                "version": plan["version"],
+                "person_id": roster.worker.pk,
+                "project_id": roster.target.pk,
+                "represented_pm_id": roster.receiver_person.pk,
+            }
+        ],
+    }
+    url = ROOT + "actions/cancel_transfer"
+    first = client.post(url, body, content_type="application/json")
+    assert first.json()[0]["status"] == "SUCCEEDED"
+    assert client.post(url, body, content_type="application/json").json() == first.json()
+    assert authenticated_client(roster.original).get(ROOT + "todo-counts").json()["confirm"] == 0
+
+
+@pytest.mark.parametrize("has_snapshot", [True, False])
+def test_request_rows_use_only_saved_original_pm(roster, has_snapshot):
+    from tests.granular_helpers import grant_operation
+
+    plan = request(roster, release(roster))["result"]
+    if not has_snapshot:
+        arrangement = PersonnelArrangement.objects.get(pk=plan["arrangement_id"])
+        arrangement.source.pop("original_pm_id")
+        arrangement.save(update_fields=["source"])
+    roster.source.pm = roster.receiver_person
+    roster.source.save(update_fields=["pm"])
+    query = {"view": "requests", "project_id": roster.target.pk}
+    response = authenticated_client(roster.receiver).get(ROOT + "rows", query)
+    assert response.status_code == 200
+    (row,) = response.json()["items"]
+    assert row["manager_name"] == roster.receiver_person.name
+    assert row["original_pm_name"] == (roster.original_person.name if has_snapshot else None)
+
+    grant_operation(roster.pa_role.person, "annotation.read_personnel_schedule", scope="self")
+    roster.pa_role.delete()
+    outsider = authenticated_client(roster.pa)
+    assert outsider.get(ROOT + "rows", {"view": "requests"}).json()["items"] == []
+    response = outsider.get(ROOT + "rows", {**query, "arrangement_id": plan["arrangement_id"]})
+    assert response.status_code == 403
+
+
+def test_ineligible_target_and_partial_publish_use_real_state(roster):
+    from modules.annotation.models import Project
+
+    Project.objects.filter(pk=roster.extra.pk).update(status="CANCELLED")
+    client = authenticated_client(roster.original)
+    projects = client.get(ROOT + "workspace").json()["projects"]
+    assert not next(p for p in projects if p["id"] == roster.extra.pk)["eligible_target"]
+    row = {
+        "person_id": roster.worker.pk,
+        "project_id": roster.source.pk,
+        "represented_pm_id": roster.original_person.pk,
+        "starts_on": "2026-11-19",
+    }
+    body = {
+        "request_key": "mixed-web",
+        "rows": [row, {**row, "person_id": roster.receiver_person.pk}],
+    }
+    result = client.post(ROOT + "actions/publish", body, content_type="application/json").json()
+    assert [(r["status"], r["error_code"]) for r in result] == [
+        ("SUCCEEDED", ""),
+        ("FAILED", "FORBIDDEN"),
+    ]
+
+
+def test_release_notice_detail_has_scoped_audit_and_foreign_project_refuses(roster):
+    plan = release(roster)["result"]
+    query = {
+        "view": "requests",
+        "project_id": roster.source.pk,
+        "arrangement_id": plan["arrangement_id"],
+    }
+    response = authenticated_client(roster.original).get(ROOT + "rows", query)
+    assert response.status_code == 200
+    row = response.json()["items"][0]
+    assert row["timeline"][0]["action"] == "release_published"
+    assert row["timeline"][0]["after"]["starts_on"] == "2026-11-19"
+    assert authenticated_client(roster.receiver).get(ROOT + "rows", query).status_code == 403
+
+
+def test_reserved_intern_visible_without_any_repeat_claim(intern):
+    leave = start(plan(intern))
+    assert claim(intern, leave, starts_on=TOMORROW)["status"] == "SUCCEEDED"
+    client = authenticated_client(intern.receiver)
+    data = client.get(
+        ROOT + "rows", {"view": "intern", "status": "CLAIMED", "project_id": intern.target.pk}
+    ).json()
+    assert data["total"] == 1
+    assert data["items"][0]["actions"] == []
+    assert client.get(ROOT + "workspace").json()["interns"] == 0
+
+
+def rest_row(actor, project, arrangement, *, view="rests"):
+    response = authenticated_client(actor).get(
+        ROOT + "rows", {"view": view, "project_id": project.pk}
+    )
+    assert response.status_code == 200
+    return next(r for r in response.json()["items"] if r["arrangement_id"] == arrangement)
+
+
+def test_rest_summary_separates_open_and_planned_dates_and_masks_private_receiver(intern):
+    f = intern
+    leave = start(plan(f))
+    leave_id = leave["arrangement_id"]
+    open_summary = dict(
+        starts_on=TODAY.isoformat(),
+        planned_resume_on=None,
+        restored_on=None,
+        rest_days=None,
+        original_pm_name=f.original_person.name,
+        receiver_pm_name=None,
+        receiver_project_name=None,
+    )
+    assert rest_row(f.original, f.source, leave_id)["rest_summary"] == open_summary
+    assert rest_row(f.receiver, f.target, leave_id, view="intern")["rest_summary"] == open_summary
+    planned = claim(f, leave, starts_on=TOMORROW)["result"]
+    private_summary = {**open_summary, "planned_resume_on": TOMORROW.isoformat(), "rest_days": 1}
+    assert rest_row(f.original, f.source, leave_id)["rest_summary"] == private_summary
+    hidden_claim = authenticated_client(f.original).get(
+        ROOT + "rows",
+        {"view": "rests", "project_id": f.target.pk, "arrangement_id": planned["arrangement_id"]},
+    )
+    assert hidden_claim.status_code == 403
+    visible_summary = {
+        **private_summary,
+        "receiver_pm_name": f.receiver_person.name,
+        "receiver_project_name": f.target.project_name,
+    }
+    assert (
+        rest_row(f.receiver, f.target, leave_id, view="intern")["rest_summary"] == visible_summary
+    )
+    assert (
+        rest_row(f.receiver, f.target, planned["arrangement_id"])["rest_summary"] == visible_summary
+    )
+
+
+@pytest.mark.parametrize("duration", [0, 2])
+def test_rest_summary_uses_verified_restoration_and_historical_pm(intern, monkeypatch, duration):
+    f = intern
+    if duration == 0:
+        f.period.delete()
+        f.period.pk = None
+        f.period.starts_on = TODAY
+        f.period.save()
+    leave = start(plan(f))
+    restored_day = TODAY + timedelta(days=duration)
+    claimed = claim(f, leave, starts_on=restored_day)
+    set_date(monkeypatch, restored_day)
+    assert resume(claimed)["status"] == "ACTIVE"
+
+    private = rest_row(f.original, f.source, leave["arrangement_id"])["rest_summary"]
+    assert private["restored_on"] == restored_day.isoformat()
+    assert private["receiver_pm_name"] is None
+    assert private["receiver_project_name"] is None
+
+    # A subsequent PM change must never rewrite who handled the original restoration.
+    grant_operation(f.original_person, "annotation.read_personnel_schedule", scope="all")
+    f.target.pm = f.original_person
+    f.target.save(update_fields=["pm"])
+    summary = dict(
+        starts_on=TODAY.isoformat(),
+        planned_resume_on=None,
+        restored_on=restored_day.isoformat(),
+        rest_days=duration,
+        original_pm_name=f.original_person.name,
+        receiver_pm_name=f.receiver_person.name,
+        receiver_project_name=f.target.project_name,
+    )
+    assert rest_row(f.original, f.source, leave["arrangement_id"])["rest_summary"] == summary
+    claim_id = claimed["result"]["arrangement_id"]
+    assert rest_row(f.original, f.target, claim_id)["rest_summary"] == summary
+
+    record = PersonnelArrangement.objects.get(pk=leave["arrangement_id"])
+    record.restoration_evidence.verified = False
+    record.restoration_evidence.save(update_fields=["verified"])
+    assert rest_row(f.original, f.source, record.pk)["rest_summary"] == {
+        **summary,
+        "restored_on": None,
+        "rest_days": None,
+        "receiver_pm_name": None,
+        "receiver_project_name": None,
+    }
+
+
+def test_cancelled_rest_claim_does_not_display_replacement_receiver(intern):
+    f = intern
+    leave = start(plan(f))
+    leave_id = leave["arrangement_id"]
+    claimed = claim(f, leave, starts_on=TOMORROW)["result"]
+    claim_id = claimed["arrangement_id"]
+    result = services.cancel_intern_rest_claims(
+        f.receiver,
+        request_key="cancel-rest",
+        rows=[
+            dict(
+                person_id=f.worker.pk,
+                project_id=f.target.pk,
+                represented_pm_id=f.receiver_person.pk,
+                arrangement_id=claim_id,
+                version=claimed["version"],
+            )
+        ],
+    )
+    assert result[0]["status"] == "SUCCEEDED"
+    leave["version"] = PersonnelArrangement.objects.get(pk=leave_id).version
+    assert claim(f, leave, local=True, key="replace-claim", starts_on=TOMORROW)["status"] == (
+        "SUCCEEDED"
+    )
+    assert rest_row(f.original, f.source, leave_id)["rest_summary"]["receiver_project_name"] == (
+        f.local.project_name
+    )
+    row = rest_row(f.receiver, f.target, claim_id)
+    assert row["status"] == "CANCELLED"
+    assert row["rest_summary"]["planned_resume_on"] is None
+    assert row["rest_summary"]["receiver_pm_name"] is None
+    assert row["rest_summary"]["receiver_project_name"] is None
+
+
+@pytest.mark.parametrize("verified_destination", [False, True])
+def test_corrected_rest_uses_current_evidence_and_only_proven_receiver(
+    intern, monkeypatch, verified_destination
+):
+    f = intern
+    configure(f)
+    if verified_destination:
+        SchedulingProjectManagerPeriod.objects.create(
+            project=f.target,
+            manager=f.receiver_person,
+            starts_on=TODAY,
+            confirmed_by=f.receiver,
+            evidence=f.evidence,
+        )
+    grant_operation(f.original_person, "annotation.read_personnel_schedule", scope="all")
+    leave = start(plan(f))
+    leave_id = leave["arrangement_id"]
+    proposed_day = TODAY + timedelta(days=3)
+    claimed = claim(f, leave, starts_on=proposed_day)["result"]
+    set_date(monkeypatch, TODAY + timedelta(days=2))
+    fact = create_hours(f, f.target, "3", day=TOMORROW)
+    publish(fact)
+
+    correction = rest_row(f.original, f.source, leave_id)["rest_summary"]
+    assert correction == dict(
+        starts_on=TODAY.isoformat(),
+        planned_resume_on=None,
+        restored_on=TOMORROW.isoformat(),
+        rest_days=1,
+        original_pm_name=f.original_person.name,
+        receiver_pm_name=f.receiver_person.name if verified_destination else None,
+        receiver_project_name=f.target.project_name if verified_destination else None,
+    )
+    superseded = rest_row(f.receiver, f.target, claimed["arrangement_id"])
+    assert superseded["status"] == "SUPERSEDED"
+    assert superseded["rest_summary"]["planned_resume_on"] is None
+    assert superseded["rest_summary"]["receiver_pm_name"] is None
+
+    fact.attendance_hours = 0
+    fact.save(update_fields=["attendance_hours"])
+    publish(fact)
+    assert rest_row(f.original, f.source, leave_id)["rest_summary"] == {
+        **correction,
+        "restored_on": None,
+        "planned_resume_on": proposed_day.isoformat(),
+        "rest_days": 3,
+        "receiver_pm_name": f.receiver_person.name,
+        "receiver_project_name": f.target.project_name,
+    }
+
+
+def test_all_projects_selects_each_person_once_with_real_release_origin(roster):
+    published = release(roster)["result"]
+    client = authenticated_client(roster.original)
+    rows = client.get(
+        ROOT + "rows", {"view": "roster", "select_all": True, "search": roster.worker.employee_no}
+    ).json()
+    assert rows["total"] == 1
+    assert rows["items"][0]["arrangement_id"] == published["arrangement_id"]
+    assert rows["items"][0]["project_id"] == roster.source.pk
+
+
+def test_backfill_only_offers_verified_projects_and_stops_after_request(historical):
+    f, row, _ = historical
+    configure(f)
+    publish(ProjectOutputFact.objects.get(project=f.target))
+    client = authenticated_client(f.receiver)
+    query = {"view": "cases", "project_id": f.target.pk}
+    case = client.get(ROOT + "rows", query).json()["items"][0]
+    assert case["origin_choices"] == [{"id": f.source.pk, "name": f.source.project_name}]
+    assert case["actions"] == ["backfill"]
+    row["evidence_ids"] = [case["details"][0]["evidence_id"]]
+    response = client.post(
+        ROOT + "actions/backfill_loan",
+        {"request_key": "historic-ui", "rows": [row]},
+        content_type="application/json",
+    )
+    assert response.json()[0]["status"] == "SUCCEEDED"
+    changed = client.get(ROOT + "rows", {**query, "case_id": case["case_id"]}).json()["items"][0]
+    assert changed["status"] == "PENDING_CONFIRMATION" and not changed["actions"]
+    assert changed["details"][0]["pending"]
+
+
+def test_former_pm_case_appears_in_workspace_without_project_roster_access(historical):
+    f, _, _ = historical
+    configure(f)
+    publish(ProjectOutputFact.objects.get(project=f.target))
+    f.target.pm = f.original_person
+    f.target.save(update_fields=["pm"])
+    client = authenticated_client(f.receiver)
+    workspace = client.get(ROOT + "workspace").json()
+    assert f.target.pk not in {p["id"] for p in workspace["projects"]}
+    assert workspace["reviews"] == 1
+    assert workspace["can_handle_assigned"]
+    result = client.get(ROOT + "rows", {"view": "cases"}).json()
+    assert result["items"][0]["actions"] == ["backfill"]
+    assert (
+        client.get(ROOT + "rows", {"view": "roster", "project_id": f.target.pk}).status_code == 403
+    )
+
+
+@pytest.mark.parametrize("kind,suffix", [("SECONDMENT", "loan"), ("TRANSFER", "transfer")])
+@pytest.mark.parametrize("proxy", [False, True])
+def test_historical_cancel_uses_verifiable_requesting_side(historical, kind, suffix, proxy):
+    from tests.granular_helpers import grant_operation
+
+    from modules.annotation import services
+    from modules.annotation.models import ProjectRoleAssignment, SchedulingProjectManagerPeriod
+
+    f, row, _ = historical
+    configure(f)
+    case = publish(ProjectOutputFact.objects.get(project=f.target))(
+        f.receiver, project_id=f.target.pk
+    )[0]
+    row["evidence_ids"] = [case["evidence_id"]]
+    plan = services.request_personnel_backfills(
+        f.receiver, kind=kind, request_key="hist", rows=[row]
+    )[0]["result"]
+    f.target.pm = f.original_person
+    f.target.save(update_fields=["pm"])
+    client = authenticated_client(f.original)
+    target = f.target.pk
+    query = dict(view="requests", project_id=target, arrangement_id=plan["arrangement_id"])
+    action = "cancel_" + suffix
+    assert action not in client.get(ROOT + "rows", query).json()["items"][0]["actions"]
+    body = dict(
+        request_key="cancel-history",
+        rows=[
+            dict(
+                person_id=f.worker.pk,
+                project_id=target,
+                represented_pm_id=f.original_person.pk,
+                arrangement_id=plan["arrangement_id"],
+                version=plan["version"],
+            )
+        ],
+    )
+    url = ROOT + "actions/" + action
+    assert (
+        client.post(url, body, content_type="application/json").json()[0]["error_code"]
+        == "FORBIDDEN"
+    )
+    if proxy:
+        grant_operation(f.pa_role.person, "annotation.recheck_personnel_schedule", scope="self")
+        grant_operation(f.pa_role.person, "annotation.change_personnel_schedule", scope="self")
+        grant_operation(f.pa_role.person, "annotation.read_personnel_schedule", scope="self")
+        ProjectRoleAssignment.objects.create(project=f.target, person=f.pa_role.person, role="PA")
+    client = authenticated_client(f.pa if proxy else f.receiver)
+    if proxy:
+        before = client.get(ROOT + "rows", {"view": "cases", "project_id": target}).json()
+        assert before["items"][0]["status"] == "PENDING_CONFIRMATION"
+        assert "backfill" not in before["items"][0]["actions"]
+    rows = client.get(ROOT + "rows", query)
+    assert rows.status_code == 200
+    (request_row,) = rows.json()["items"]
+    assert action in request_row["actions"]
+    assert request_row["original_pm_name"] == f.original_person.name
+    assert request_row["manager_name"] == f.receiver_person.name
+    body["rows"][0]["represented_pm_id"] = f.receiver_person.pk
+    assert (
+        client.post(url, body, content_type="application/json").json()[0]["status"] == "SUCCEEDED"
+    )
+    assert (
+        client.post(url, body, content_type="application/json").json()[0]["status"] == "SUCCEEDED"
+    )
+    if proxy:
+        assert client.get(ROOT + "todo-counts").json()["backfill"] == 1
+    SchedulingProjectManagerPeriod.objects.filter(project=f.target).update(
+        manager=f.original_person
+    )
+    assert (
+        client.post(url, body, content_type="application/json").json()[0]["error_code"]
+        == "FORBIDDEN"
+    )
+
+
+def test_cross_project_history_and_private_delivery_filters(loan_roster):
+    from modules.annotation.models import PersonnelScheduleEvent
+    from modules.annotation.use_cases.personnel_notices import system_event
+
+    from . import test_personnel_loans as loans
+    from .test_personnel_transfers import TODAY
+
+    f = loan_roster
+    pending = loans.request(f, release(f, starts_on=TODAY))
+    confirmed = loans.decide(f, pending, actor=f.pa)
+    active = loans.start(confirmed)
+    assert loans.return_loan(f, active)["status"] == "SUCCEEDED"
+    event = PersonnelScheduleEvent.objects.get(action="loan_requested")
+    event.notices.filter(person=f.original_person).update(status="SENT", attempts=2)
+    reminder = system_event(
+        "test-release-due",
+        "release_due",
+        dict(person_id=f.worker.pk, project_id=f.source.pk),
+        f.original_person.pk,
+    )
+    reminder.notices.update(status="FAILED", attempts=3)
+
+    def history(actor, project, **filters):
+        return (
+            authenticated_client(actor)
+            .get(
+                ROOT + "rows",
+                dict(view="history", project_id=project.pk, search=f.worker.employee_no, **filters),
+            )
+            .json()["items"]
+        )
+
+    original = history(f.original, f.source, status="SENT")
+    assert [(r["key"], r["actor_name"], r["delivery_attempts"]) for r in original] == [
+        (f"e:{event.pk}", f.receiver_person.name, 2)
+    ]
+    assert history(f.receiver, f.target, status="SENT") == []
+    assert history(f.original, f.extra) == []
+    failed = history(f.original, f.source, status="FAILED")
+    assert [(r["key"], r["actor_name"], r["delivery_attempts"]) for r in failed] == [
+        (f"e:{reminder.pk}", "系统", 3)
+    ]
+
+    def event_row(rows, action):
+        event = PersonnelScheduleEvent.objects.get(action=action)
+        return next(r for r in rows if r["key"] == f"e:{event.pk}")
+
+    origin = history(f.original, f.source)
+    target = history(f.receiver, f.target)
+    assert len({r["key"] for r in origin}) == len(origin)
+    page = (
+        authenticated_client(f.original)
+        .get(
+            ROOT + "rows",
+            dict(
+                view="history",
+                project_id=f.source.pk,
+                search=f.worker.employee_no,
+                limit=1,
+                offset=1,
+            ),
+        )
+        .json()
+    )
+    assert page["total"] == len(origin)
+    assert [r["key"] for r in page["items"]] == [origin[1]["key"]]
+    assert event_row(origin, "loan_returned")["key"] == event_row(target, "loan_returned")["key"]
+    decided = event_row(origin, "loan_confirmed")
+    assert (decided["actor_name"], decided["manager_name"]) == (
+        f.pa_role.person.name,
+        f.original_person.name,
+    )
+    system = event_row(origin, "loan_started")
+    assert system["actor_name"] == "系统" and system["authorizer_name"] == f.receiver_person.name
+
+
+def test_rejection_limit_matches_domain():
+    from pydantic import ValidationError
+
+    from modules.annotation.scheduling_schemas import ScheduleCommandRow
+
+    with pytest.raises(ValidationError, match="reason"):
+        ScheduleCommandRow(person_id=1, project_id=1, represented_pm_id=1, reason="甲" * 1001)
+
+
+def test_rest_correction_is_visible_to_the_verified_restoration_project(roster):
+    from modules.annotation.models import PersonnelScheduleEvent
+
+    f = roster
+    event = PersonnelScheduleEvent.objects.create(
+        event_key="rest-correction-scope",
+        action="rest_corrected",
+        payload={
+            "project_id": f.source.pk,
+            "target_project_id": f.target.pk,
+            "person_id": f.worker.pk,
+        },
+    )
+    client = authenticated_client(f.receiver)
+    query = {"view": "history", "project_id": f.target.pk, "row_key": f"e:{event.pk}"}
+    response = client.get(ROOT + "rows", query)
+    assert response.status_code == 200
+    row = response.json()["items"][0]
+    assert (row["project_id"], row["person_id"], row["status"]) == (
+        f.target.pk,
+        f.worker.pk,
+        "NO_DELIVERY",
+    )
+    query["project_id"] = f.extra.pk
+    assert authenticated_client(f.original).get(ROOT + "rows", query).status_code == 404
+    assert client.get(ROOT + "rows", query).status_code == 403
+
+
+@pytest.mark.parametrize("endpoint", ["workspace", "rows"])
+def test_read_queries_do_not_scale_with_empty_projects(roster, endpoint):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    client = authenticated_client(roster.receiver)
+
+    def read():
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(ROOT + endpoint, {"view": "roster"})
+        assert response.status_code == 200
+        return len(queries)
+
+    baseline = read()
+    for index in range(6):
+        type(roster.target).objects.create(
+            project_name=f"scale-{index}",
+            project_code=f"SCALE-{index}",
+            customer=roster.target.customer,
+            pm=roster.target.pm,
+            status="OPERATING",
+        )
+    assert read() <= baseline + 1
+
+
+@pytest.mark.parametrize("scope", ["self", "all_except_self"])
+def test_workspace_matches_project_read_authorization_for_pa(roster, scope):
+    from django.core.exceptions import PermissionDenied
+
+    from modules.annotation.models import Project
+    from modules.annotation.use_cases.personnel_scheduling_access import personnel_schedule_project
+
+    permission = "annotation.read_personnel_schedule"
+    person = roster.pa_role.person
+    grant_operation(person, permission, "self" if scope == "self" else "all")
+    if scope == "all_except_self":
+        grant_operation(person, permission, "self", effect="deny")
+    roster.extra.pm = None
+    roster.extra.save(update_fields=["pm"])
+    visible = set()
+    for pid in Project.objects.values_list("pk", flat=True):
+        try:
+            personnel_schedule_project(roster.pa, pid, None, "read")
+        except PermissionDenied:
+            continue
+        visible.add(pid)
+    result = authenticated_client(roster.pa).get(ROOT + "workspace")
+    assert result.status_code == 200
+    assert {row["id"] for row in result.json()["projects"]} == visible
+    assert (roster.source.pk in visible) == (scope == "self")
+    assert (roster.extra.pk in visible) == (scope == "all_except_self")

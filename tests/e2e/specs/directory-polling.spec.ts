@@ -33,13 +33,14 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const f = await fixture(page);
     await page.goto("/directory-sync");
-    await page.getByRole("button", { name: "查看批次" }).click();
-    const modal = page.getByRole("dialog");
-    await expect(modal.getByText("合成同步人员", { exact: true })).toBeVisible();
-    const search = modal.getByRole("searchbox", { name: "搜索目录明细" });
+    await page.getByRole("button", { name: "同步记录" }).click();
+    await page.getByRole("button", { name: "继续处理" }).click();
+    const flow = page.getByRole("region", { name: "同步流程" });
+    await expect(flow.getByText("合成同步人员", { exact: true })).toBeVisible();
+    const search = flow.getByRole("searchbox", { name: "搜索目录明细" });
     await search.fill("未提交的搜索");
     await expect.poll(() => f.counts().details).toBe(2);
-    await expect(modal.getByText("合成同步人员", { exact: true })).toBeVisible();
+    await expect(flow.getByText("合成同步人员", { exact: true })).toBeVisible();
     await expect(search).toHaveValue("未提交的搜索");
     await page.waitForTimeout(2600);
     expect(f.counts()).toEqual({ details: 2, items: 1 });
@@ -56,8 +57,9 @@ for (const width of [1440, 390]) {
 test("an already previewed batch does not poll repeatedly", async ({ page }) => {
   const f = await fixture(page, { initialStatus: "PREVIEW" });
   await page.goto("/directory-sync");
-  await page.getByRole("button", { name: "查看批次" }).click();
-  await expect(page.getByRole("dialog").getByText("合成同步人员", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "同步记录" }).click();
+  await page.getByRole("button", { name: "继续处理" }).click();
+  await expect(page.getByRole("region", { name: "同步流程" }).getByText("合成同步人员", { exact: true })).toBeVisible();
   await page.waitForTimeout(4500);
   expect(f.counts()).toEqual({ details: 1, items: 1 });
   expect(f.guard.unexpected).toEqual([]);
@@ -67,11 +69,12 @@ test("an already previewed batch does not poll repeatedly", async ({ page }) => 
 test("permission denial during polling clears details and stops requests", async ({ page }) => {
   const f = await fixture(page, { denied: true });
   await page.goto("/directory-sync");
-  await page.getByRole("button", { name: "查看批次" }).click();
-  await expect(page.getByRole("dialog").getByText("合成同步人员", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "同步记录" }).click();
+  await page.getByRole("button", { name: "继续处理" }).click();
+  await expect(page.getByRole("region", { name: "同步流程" }).getByText("合成同步人员", { exact: true })).toBeVisible();
   await expect.poll(() => f.counts().details).toBe(2);
   f.release();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "同步流程" })).toHaveCount(0);
   await expect(page.getByText("合成同步人员", { exact: true })).toHaveCount(0);
   await page.waitForTimeout(2600);
   expect(f.counts()).toEqual({ details: 2, items: 1 });

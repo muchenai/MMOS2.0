@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from modules.annotation import models, services
+from modules.integration.dto.project_tables import OUTPUT_COLUMNS
 
 
 def test_failed_or_partial_source_read_never_deletes_saved_facts(sync_fixture):
@@ -15,7 +16,7 @@ def test_failed_or_partial_source_read_never_deletes_saved_facts(sync_fixture):
 def test_confirmed_deletion_removes_fact_and_revisions(sync_fixture):
     f = sync_fixture
     f.sync([f.row()])
-    j = f.sync([], headers=tuple(f.row().values))
+    j = f.sync([], headers=tuple(OUTPUT_COLUMNS))
     assert j.deleted_count == 1
     assert not models.ProjectOutputFact.objects.exists()
     assert not models.ProjectOutputRevision.objects.exists()
@@ -48,7 +49,7 @@ def test_recent_job_cannot_delete_historical_fact(sync_fixture):
     f = sync_fixture
     f.sync([f.row()])
     models.ProjectOutputFact.objects.update(work_date=date(2026, 9, 1))
-    j = f.sync([], headers=tuple(f.row().values))
+    j = f.sync([], headers=tuple(OUTPUT_COLUMNS))
     assert j.deleted_count == 0
     assert models.ProjectOutputFact.objects.exists()
 
@@ -69,7 +70,7 @@ def test_base_forbidden_id_preserves_fact(sync_fixture, monkeypatch):
         lambda *a: integration.ProjectTableDeletionEvidence((), ("r1",)),
     )
     f.sync([integration.ProjectTableRow("r1", f.row().values)])
-    j = f.sync([], headers=tuple(f.row().values))
+    j = f.sync([], headers=tuple(OUTPUT_COLUMNS))
     assert models.ProjectOutputFact.objects.exists()
     assert j.deleted_count == 0 and j.deletion_status == "PENDING_VERIFICATION"
 
@@ -92,7 +93,7 @@ def test_base_absent_id_purges_associated_errors_and_revisions(sync_fixture, mon
         "verify_project_table_records",
         lambda *a: integration.ProjectTableDeletionEvidence(("r1",), ()),
     )
-    j = f.sync([], headers=tuple(f.row().values))
+    j = f.sync([], headers=tuple(OUTPUT_COLUMNS))
     assert j.deleted_count == 1
     assert not models.ProjectOutputFact.objects.exists()
     assert not models.ProjectOutputRevision.objects.exists()

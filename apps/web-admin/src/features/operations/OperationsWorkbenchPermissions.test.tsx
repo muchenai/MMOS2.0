@@ -45,6 +45,7 @@ beforeEach(() => {
     if (path === '/api/v1/approvals/todos/count') return ok({ count: 0 });
     if (path.endsWith('/operations/capabilities')) return pendingCaps?.promise ?? ok(caps);
     if (path.endsWith('/operations/projects')) return ok({ items: projects, total: 2 });
+    if (path.endsWith('/operations/comparison')) return ok(dashboard.comparison);
     if (path.endsWith('/operations/dashboard/read')) return pendingSummary?.promise ?? (denyScope ? { response: new Response(null, { status: 403 }), error: { detail: '所选项目范围已撤权' } } : ok(dashboard));
     throw new Error(`Unexpected HTTP read: ${path}`);
   });
@@ -66,12 +67,14 @@ it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during cap
   vi.useFakeTimers();
   const amountModes = () => within(screen.getByRole('radiogroup', { name: '项目金额对比模式' }));
   await act(async () => { fireEvent.click(amountModes().getByRole('radio', { name: '仅正值' })); });
-  expect(calls('dashboard/read').at(-1)![1].params.query.mode).toBe('positive');
+  expect(calls('comparison')).toHaveLength(1);
+  expect(calls('comparison')[0][1].params.query.mode).toBe('positive');
+  expect(calls('dashboard/read')).toHaveLength(1);
   denyScope = true;
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-  expect(calls('dashboard/read')).toHaveLength(3);
+  expect(calls('dashboard/read')).toHaveLength(2);
   expect(calls('capabilities')).toHaveLength(2);
   // Ant Design assigns the same test-only radio name across groups in jsdom;
   // assert its selected visual state and the outgoing filter contract instead.
@@ -79,14 +82,14 @@ it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during cap
   expect(calls('dashboard/read').at(-1)![1].params.query).toMatchObject({ mode: 'positive', margin_mode: 'default' });
   expect(screen.getByText('所选项目范围已撤权')).toBeVisible();
   await act(async () => { await vi.advanceTimersByTimeAsync(30000); window.dispatchEvent(new Event('focus')); });
-  expect(calls('dashboard/read')).toHaveLength(3);
+  expect(calls('dashboard/read')).toHaveLength(2);
 
   // A fresh capability payload may change actions without granting this denied query.
   caps = { ...caps, can_submit: true };
   denyScope = false;
   await act(async () => { window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { reason: 'access-denied' } })); });
   expect(screen.getByRole('button', { name: '填写本周周报' })).toBeVisible();
-  expect(calls('dashboard/read')).toHaveLength(3);
+  expect(calls('dashboard/read')).toHaveLength(2);
   expect(screen.queryByRole('table', { name: '当日当周当月经营概览' })).not.toBeInTheDocument();
   if (recovery === 'retry') {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /重\s*试/ })); });
@@ -95,7 +98,7 @@ it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during cap
     await act(async () => { fireEvent.click(screen.getByText('P2 · 授权项目乙', { selector: '.ant-select-item-option-content' })); });
     expect(calls('dashboard/read').at(-1)![1].params.query.project_ids).toBe('2');
   }
-  expect(calls('dashboard/read')).toHaveLength(4);
+  expect(calls('dashboard/read')).toHaveLength(3);
   expect(screen.getByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
   expect(screen.queryByText('所选项目范围已撤权')).not.toBeInTheDocument();
 });

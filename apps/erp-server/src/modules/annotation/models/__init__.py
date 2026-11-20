@@ -74,6 +74,7 @@ from .execution import (
     ProjectMember,
     ProjectWorkRecord,
 )
+from .expense_loan_offset import ExpenseLoanOffset
 from .historical_imports import HistoricalProjectImportBatch
 from .legacy_finance import (
     CollectionAllocation,
@@ -364,4 +365,55 @@ __all__ += [
     "BankReconciliation",
     "BankTransfer",
     "BankTransferIntent",
+]
+
+
+__all__ += ["ExpenseLoanOffset"]
+
+from .part_time_settlement import (  # noqa: E402
+    PartTimeApprovalCost,
+    PartTimeApprovalCostProcessing,
+    PartTimeIdentity,
+    PartTimeIdentityLink,
+    PartTimeSettlementImport,
+    PartTimeSettlementLine,
+)  # noqa: F401
+
+__all__ += [
+    "PartTimeApprovalCost",
+    "PartTimeApprovalCostProcessing",
+    "PartTimeIdentity",
+    "PartTimeIdentityLink",
+    "PartTimeSettlementImport",
+    "PartTimeSettlementLine",
+]
+
+from .personnel_scheduling import PersonnelScheduleItem, PersonnelScheduleRequest  # noqa: E402
+
+__all__ += ["PersonnelScheduleItem", "PersonnelScheduleRequest"]
+
+from .personnel_scheduling import PersonnelArrangement  # noqa: E402
+
+__all__ += ["PersonnelArrangement"]
+
+from .personnel_scheduling import (  # noqa: E402
+    PersonnelManagementPeriod,
+    PersonnelOutputCase,
+    PersonnelOutputObservation,
+    PersonnelScheduleEvent,
+    PersonnelScheduleEvidence,
+    PersonnelScheduleExecution,
+    PersonnelScheduleNotice,
+    SchedulingProjectManagerPeriod,
+)
+
+__all__ += [
+    "PersonnelManagementPeriod",
+    "PersonnelScheduleEvidence",
+    "PersonnelScheduleExecution",
+    "PersonnelScheduleNotice",
+    "PersonnelScheduleEvent",
+    "SchedulingProjectManagerPeriod",
+    "PersonnelOutputObservation",
+    "PersonnelOutputCase",
 ]

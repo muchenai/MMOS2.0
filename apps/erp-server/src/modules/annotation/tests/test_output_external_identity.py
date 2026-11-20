@@ -7,7 +7,11 @@ from modules.annotation.use_cases.output_normalization import RowError, digest, 
 from modules.annotation.use_cases.output_person_types import classify_output_person
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity, LoginGrant, User
-from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
+from modules.integration.dto.project_tables import (
+    OUTPUT_COLUMNS,
+    ProjectTableRow,
+    ProjectTableSnapshot,
+)
 
 
 def external_row(*, record_key="", **values):
@@ -296,7 +300,10 @@ def test_external_identity_survives_category_column_omission_and_restoration(
     expected_keys = (fact.person_key, fact.business_key, fact.source_record_key)
     revisions = models.ProjectOutputRevision.objects.count()
 
-    omitted = sync_fixture.sync([external_row(人员类型="EXTERNAL", 工号=employee)])
+    omitted = sync_fixture.sync(
+        [external_row(人员类型="EXTERNAL", 工号=employee)],
+        headers=tuple(key for key in OUTPUT_COLUMNS if key != "外部人员类型"),
+    )
 
     assert omitted.status == "SUCCEEDED" and omitted.updated_count == 0
     assert models.ProjectOutputFact.objects.count() == 1

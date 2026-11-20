@@ -5,6 +5,25 @@ const projects = Array.from({ length: 12 }, (_, index) => ({ id: index + 1, name
 const metric = (value: string | null) => ({ value, complete: true, issues: [], confirmed: true });
 const totals = { value: metric("1000.00"), cost: metric("600.00"), profit: metric("400.00"), margin: metric("0.4") };
 const range = { start: "2026-10-23", end: "2026-10-29" };
+function trendResult(selected: string | null) {
+  const ids = selected === null ? projects.map(project => project.id) : selected.split(",").filter(Boolean).map(Number);
+  return { project_ids: ids, points: ids.length ? [{ ...range, value: "1000.00", cost: "600.00", profit: "400.00", complete: true, metrics: totals }] : [] };
+}
+
+function comparisonResult(params: URLSearchParams, modeKey = "mode", selectedKey = "selected_project_ids") {
+  const mode = params.get(modeKey) ?? "default";
+  const scope = params.get("project_ids")?.split(",").map(Number);
+  const pm = params.get("pm_id");
+  const selected = params.get(selectedKey)?.split(",").map(Number) ?? [];
+  const items = projects.filter(project => (!scope || scope.includes(project.id)) && (!pm || Number(pm) === project.pm_id))
+    .filter(project => mode === "custom" ? selected.includes(project.id) : project.id <= 2)
+    .filter(project => mode === "positive" ? project.id === 1 : mode === "negative" ? project.id === 2 : true)
+    .map(project => {
+      const negative = project.id === 2;
+      return { project_id: project.id, project_name: project.name, value: "1000.00", cost: negative ? "1100.00" : "600.00", profit: negative ? "-100.00" : "400.00", margin: negative ? "-0.1" : "0.4", metrics: negative ? { ...totals, cost: metric("1100.00"), profit: metric("-100.00"), margin: metric("-0.1") } : totals };
+    });
+  return { mode, project_ids: items.map(row => row.project_id), items };
+}
 const report = { id: 11, project_id: 1, project_name: "合成项目1", project_code: "TEST-1", pm_id: 1, pm_name: "合成甲经理", week_start: range.start, week_end: range.end, first_submitted_at: "2026-10-26T08:00:00Z", updated_at: "2026-10-26T08:00:00Z", version: 1, comment_version: 0, checked_quantity: "10", subsidy: "0", extra_cost: "0", deviation: "无偏差", measures: "持续核对", plan_quantity: null, staffing_plan: "", remarks: "", pmo_comment: "", can_edit: true, can_comment: false, confirmation_status: "CONFIRMED", calculation_status: "SUCCEEDED", computed_at: "2026-10-26T08:00:00Z", input_version: 1, calculated_version: 1, baseline_version: "MMOS1.0-WEEKLY-20261023-V1", automatic_quantity: "10", output_value: "1000.00", total_cost: "600.00", profit: "400.00", profit_margin: "0.4", quantity_unit: "件", reference_unit: "件", issues: [], audit: [], metrics: [], lookups: { unit_price: "106" }, financial_summary: { available: true, reason: "", basis: "PROJECT_CUMULATIVE", accepted_amount: "1000.00", invoiced_amount: "800.00", received_amount: "600.00", outstanding_amount: "200.00", unallocated_amount: "0.00", invoice_status: "PARTIAL", receipt_status: "PARTIAL" } };
 const cashEntry = { id: 1, version: 1, source_kind: "MANUAL", business_date: "2026-10-01", payer: "合成付款人", summary: "合成现金支出", income: "0.00", expense: "200.00", is_opening: false, remarks: "仅用于浏览器测试", status: "ACTIVE", allocations: [{ id: "00000000-0000-4000-8000-000000000001", category: "合成服务", object_key: "test/service/1", amount: "100.00" }], created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", allocation_status: "partial", selected_category_amount: null, allocated_amount: "100.00", unallocated_amount: "100.00", balance: null, balance_status: "OPENING_UNCONFIRMED", history: [] };
 
@@ -29,13 +48,14 @@ async function fixture(page: Page, finance = false, dataHints = false) {
     if (path === `${base}operations/capabilities`) return respond({ can_view: true, can_submit: !finance, can_comment: !finance, is_finance: finance, can_manage_sources: !finance, can_view_cash: finance, can_manage_cash: finance, can_supervise: !finance, scope: "all", current_week_start: range.start, current_week_end: range.end });
     if (path === `${base}operations/projects`) return respond({ items: projects, total: projects.length });
     if (path === `${base}operations/issues`) return respond({ items: [], count: 0 });
+    if (path === `${base}operations/trend`) return respond(trendResult(url.searchParams.get("project_ids")));
+    if (path === `${base}operations/comparison`) return respond(comparisonResult(url.searchParams));
     if (path === `${base}operations/dashboard/read`) {
       const visibleTotals = dataHints ? { ...totals, cost: { ...metric(null), complete: false, missing_project_count: 1, subtotal: null }, profit: { ...metric(null), complete: false, missing_project_count: 1, subtotal: "400.00" } } : totals;
       const summary = { period: range, totals: visibleTotals, quick: { day: totals, week: visibleTotals, month: visibleTotals }, project_count: 12, issues: [], computed_at: "2026-10-26T08:00:00Z", source_issue_project_count: dataHints ? 23 : 0, unconfirmed_project_count: dataHints ? 1 : 0, unconfirmed_week_count: dataHints ? 2 : 0, incomplete_project_count: dataHints ? 1 : 0 };
       const periods = { periods: { query_range: range, current_range: range, previous_range: { start: "2026-10-16", end: "2026-10-22" }, comparison_status: "ready", is_fallback: false, through_yesterday: true }, current: totals, previous: totals, metrics: Object.fromEntries(["value", "cost", "profit"].map(key => [key, { status: "available", label: "持平", percent: "0", color: "neutral", reasons: [] }])) };
-      const trend = { project_ids: projects.map(item => item.id), points: [{ ...range, value: "1000.00", cost: "600.00", profit: "400.00", complete: true, metrics: totals }] };
-      const comparison = { mode: url.searchParams.get("mode") || "default", project_ids: [1, 2], items: projects.slice(0, 2).map((item, index) => ({ project_id: item.id, project_name: item.name, value: "1000.00", cost: index ? "1100.00" : "600.00", profit: index ? "-100.00" : "400.00", margin: index ? "-0.1" : "0.4", metrics: index ? { ...totals, cost: metric("1100.00"), profit: metric("-100.00"), margin: metric("-0.1") } : totals })) };
-      return respond({ summary, periods, trend, comparison, margin_comparison: { ...comparison, mode: url.searchParams.get("margin_mode") || "default" } });
+      const trend = url.searchParams.get("include_trend") === "false" ? null : trendResult(url.searchParams.get("trend_project_ids"));
+      return respond({ summary, periods, trend, comparison: comparisonResult(url.searchParams), margin_comparison: comparisonResult(url.searchParams, "margin_mode", "margin_selected_project_ids") });
     }
     if (path === `${base}operations/explanations`) return respond({ period: range, total: 0, items: [], matching_project_count: 0, checked_at: "2026-11-04T00:00:00Z" });
     if (path === `${base}operations/reports`) return respond({ items: [{ ...report, can_edit: !finance }], total: 1 });
@@ -111,12 +131,16 @@ test("comparison drilldown and browser back preserve the dashboard filter scope"
   expect(state.reads.filter(url => /\/(summary|trend|comparison|comparison-periods)$/.test(url.pathname))).toHaveLength(0);
   expect(state.reads.filter(url => url.pathname.endsWith("/dashboard/read"))).toHaveLength(1);
   await page.getByRole("radiogroup", { name: "趋势粒度" }).getByText("周", { exact: true }).click();
-  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams.get("granularity")).toBe("week");
+  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/trend")).map(url => url.searchParams.get("granularity"))).toEqual(["week"]);
   await page.getByRole("radiogroup", { name: "项目金额对比模式" }).getByText("仅负值", { exact: true }).click();
-  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams.get("mode")).toBe("negative");
-  expect(state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams.get("margin_mode")).toBe("default");
+  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/comparison")).map(url => url.searchParams.get("mode"))).toEqual(["negative"]);
+  expect(state.reads.filter(url => url.pathname.endsWith("/dashboard/read"))).toHaveLength(1);
   await page.getByRole("combobox", { name: "经营统计周期", exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("当月", { exact: true }).click();
+  await expect.poll(() => {
+    const params = state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams;
+    return [params?.get("kind"), params?.get("granularity"), params?.get("mode"), params?.get("margin_mode")];
+  }).toEqual(["month", "week", "negative", "default"]);
   await page.getByRole("combobox", { name: "经营项目经理", exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("合成甲经理", { exact: true }).click();
   await page.getByRole("combobox", { name: "经营项目", exact: true }).click();
@@ -203,6 +227,7 @@ test("operating roles retain independent chart selections and create a versioned
   await picker.getByRole("button", { name: /取\s*消/ }).click();
   await page.getByRole("combobox", { name: "经营项目经理", exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("合成乙经理", { exact: true }).click();
+  await expect.poll(() => state.reads.filter(url => url.pathname.endsWith("/dashboard/read")).at(-1)?.searchParams.get("include_trend")).toBe("false");
   await expect(page.getByText("独立项目范围：1 个项目；仅与顶部共用日期。")).toBeVisible();
   await page.getByRole("combobox", { name: "经营项目经理", exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("合成甲经理", { exact: true }).click();

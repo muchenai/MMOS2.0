@@ -143,24 +143,22 @@ def test_single_project_reader_uses_exact_template_without_coercing_values(
         (8, "所在项目"),
         (9, "其他额外发放金额（如有，请在I列备注）"),
         (9, "其他额外发放金额（如有，请在K列备注）"),
-        (9, "其他额外发放金额(如有，请在列备注)"),
     ],
 )
-def test_attendance_readers_reject_legacy_aliases_and_decorated_headers(
+def test_attendance_readers_accept_known_aliases_and_decorated_headers(
     monkeypatch, schema_only, reader, index, name
 ):
     values = template()
     values[2][index] = name
     install_sheet(monkeypatch, values, render_options=("ToString", "Formula", "UnformattedValue"))
-    with pytest.raises(ProjectTableSourceError, match="^invalid_attendance_headers$"):
-        if reader == "selected_sheet":
-            read()
-        else:
-            services.read_project_table_source(
-                ProjectTableLocator("SHEETS", "doc", "sheet"),
-                header_profile="ATTENDANCE",
-                schema_only=schema_only,
-            )
+    if reader == "selected_sheet":
+        read()
+    else:
+        services.read_project_table_source(
+            ProjectTableLocator("SHEETS", "doc", "sheet"),
+            header_profile="ATTENDANCE",
+            schema_only=schema_only,
+        )
 
 
 def test_old_snapshot_constructors_keep_evidence_defaults():
@@ -196,7 +194,7 @@ def test_unknown_headers_fail_without_fuzzy_mapping(monkeypatch, name):
     values = template()
     values[2][9] = name
     install_sheet(monkeypatch, values)
-    with pytest.raises(ProjectTableSourceError, match="^invalid_attendance_headers$"):
+    with pytest.raises(ProjectTableSourceError, match="^missing_attendance_columns$"):
         read()
 
 

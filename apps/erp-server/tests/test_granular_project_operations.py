@@ -734,6 +734,48 @@ def test_reassign_and_void_do_not_need_basics_edit(ctx):
     assert services.project_detail(ctx.actor, ctx.project.pk)["can_void"] is False
 
 
+def test_same_day_project_reassignments_keep_earlier_period_unknown(ctx, monkeypatch):
+    from datetime import timedelta
+
+    from tests.granular_helpers import grant_operation
+
+    from modules.annotation.models import PersonnelScheduleEvidence, SchedulingProjectManagerPeriod
+    from modules.annotation.tests.test_personnel_transfers import TODAY, set_date
+
+    set_date(monkeypatch, TODAY)
+    for name in ("view_project", "reassign_project", "read_personnel_schedule"):
+        grant_operation(ctx.person, "annotation." + name)
+    evidence = PersonnelScheduleEvidence.objects.create(
+        source_system="roster", source_key="real", source_version="1", verified=True
+    )
+    initial = SchedulingProjectManagerPeriod.objects.create(
+        project=ctx.project,
+        manager=ctx.person,
+        confirmed_by=ctx.actor,
+        evidence=evidence,
+        starts_on=TODAY,
+    )
+    for target in (ctx.other_person, ctx.person):
+        services.reassign_project(
+            ctx.actor,
+            ctx.project.pk,
+            {"version": ctx.project.version, "reason": "rotation", "pm_id": target.pk},
+        )
+        ctx.project.refresh_from_db()
+    assert (
+        services.project_manager_on(ctx.actor, project_id=ctx.project.pk, day=TODAY)["manager_id"]
+        == ctx.person.pk
+    )
+    assert (
+        services.project_manager_on(
+            ctx.actor, project_id=ctx.project.pk, day=TODAY - timedelta(days=1)
+        )["reason"]
+        == "PROJECT_PM_UNVERIFIED"
+    )
+    initial.refresh_from_db()
+    assert initial.superseded_at and initial.evidence_id == evidence.pk
+
+
 def test_application_action_scope_uses_responsible_pm_and_cannot_edit_others(ctx):
     grant(ctx, "view_application", "edit_application", scope="self")
     ctx.application.responsible_pm = ctx.other_person

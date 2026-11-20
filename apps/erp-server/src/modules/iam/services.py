@@ -51,6 +51,7 @@ from .use_cases.business_authorization import (  # noqa: F401
     business_permission_catalog,
     business_permission_scope,
     business_permissions_enabled,
+    project_member_iam_subjects,
     require_business_permission,
 )
 from .use_cases.cli_credentials import SCOPES as CLI_SCOPES  # noqa: F401
@@ -524,3 +525,11 @@ def active_users_by_feishu_employee_number(tenant_key, employee_numbers):
         user__is_active=True,
     ).select_related("user")
     return {grant.employee_no: grant.user for grant in grants}
+
+
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    part_time_settlement_actor as part_time_settlement_actor,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    part_time_settlement_all_allowed as part_time_settlement_all_allowed,
+)

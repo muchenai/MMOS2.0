@@ -304,16 +304,16 @@ def domain_preview(actor, command_id, params, *, lock=False):
         from . import trials
 
         pointer = get_object_or_404(ProjectTrial, pk=params["id"])
-        project = project_for_actor(actor, pointer.project_id, lock=lock)
-        trials._require_result_editor(actor)
-        if not trials.trial_operation(actor, project, "record_trial_result") or (
-            params["result"] == "FAILURE"
-            and not trials.trial_operation(actor, project, "complete_trial_retrospective")
-        ):
+        project = project_for_actor(actor, pointer.project_id, lock=lock, include_members=True)
+        operation = (
+            "record_trial_failure" if params["result"] == "FAILURE" else "record_trial_result"
+        )
+        if not trials.trial_operation(actor, project, operation):
             raise PermissionDenied
         rows = ProjectTrial.objects.select_for_update() if lock else ProjectTrial.objects
         trial = rows.get(pk=pointer.pk)
         data = validated(TrialResultInput, {k: v for k, v in params.items() if k != "id"})
+        trials.authorize_result_material(actor, project, data)
         trials.validate_trial_result(project, trial, data)
         bindings.update(
             project=_project_facts(project),

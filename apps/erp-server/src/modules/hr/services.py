@@ -217,6 +217,12 @@ def recruitment_request_detail(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def project_recruitment_progress(*args, **kwargs):
+    from .use_cases.recruitment_requests import project_recruitment_progress as execute
+
+    return execute(*args, **kwargs)
+
+
 def recruitment_request_options(*args, **kwargs):
     from .use_cases.recruitment_requests import recruitment_request_options as execute
 

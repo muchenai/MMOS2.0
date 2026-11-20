@@ -54,8 +54,8 @@ def _operable(batch):
     }
 
 
-def _snapshot(batch):
-    company_id, company_snapshot = historical_company_display(batch)
+def _snapshot(batch, *, company_facts=None):
+    company_id, company_snapshot = historical_company_display(batch, facts=company_facts)
     snapshot = {
         "company_id": company_id,
         "company_snapshot": basic_company_display(company_snapshot),
@@ -97,9 +97,30 @@ def _invoiced(batch):
 
 
 def _result(actor, batch, *, names=None, created=False, projection=None):
-    authorization = projection.authorization if projection else None
+    from .acceptance_read import acceptance_amount_vetoes, redact_acceptance_originals
+
+    authorization = projection.authorization if projection else ProjectReadAuthorization(actor)
+    result = _batch_result(
+        actor, batch, authorization, names=names, created=created, projection=projection
+    )
+    return redact_acceptance_originals(
+        result, acceptance_amount_vetoes(batch.project, authorization)
+    )
+
+
+def _batch_result(actor, batch, authorization, *, names=None, created=False, projection=None):
 
     def allowed(code):
+        from .acceptance_eligibility import delegated_acceptance_action
+
+        if delegated_acceptance_action(
+            actor,
+            batch.project,
+            code.removeprefix("annotation."),
+            batch=batch,
+            authorization=authorization,
+        ):
+            return True
         if batch.project.flow_revision >= 7 and code in {
             "annotation.edit_acceptance",
             "annotation.submit_acceptance",
@@ -184,7 +205,21 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             invoice_status = "HIDDEN"
         if not can_read_receipt:
             receipt_status = "HIDDEN"
-        return _snapshot(batch) | {
+        source = (
+            projection.source(batch.project) if projection else acceptance_source(batch.project)
+        )
+        from .acceptance_eligibility import allowed_acceptance_quote
+
+        if not allowed_acceptance_quote(
+            actor,
+            batch.project,
+            authorization,
+            standing=operation_allowed(
+                actor, batch.project, "annotation.view_acceptance", authorization=authorization
+            ),
+        ):
+            source = {**source, "unit_price": None, "pricing_method": None}
+        return _snapshot(batch, company_facts=projection.company_facts if projection else None) | {
             "flow_revision": batch.project.flow_revision,
             "review_todo_id": review_todo_id,
             "approval_group_id": getattr(
@@ -195,9 +230,7 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             "project_code": batch.project.project_code,
             "project_name": batch.project.project_name,
             "project_status": batch.project.status,
-            "source": projection.source(batch.project)
-            if projection
-            else acceptance_source(batch.project),
+            "source": source,
             "recorded_by_id": batch.recorded_by_id,
             "recorded_by_name": names.get(batch.recorded_by_id, "姓名未维护"),
             "created_at": batch.created_at,
@@ -253,14 +286,11 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
             "revisions": events if history else [],
         }
     operable = _operable(batch)
-    can_approve = (
-        operable and batch.status == S.SUBMITTED and allowed("annotation.approve_acceptance")
-    )
-    can_return = (
-        operable and batch.status == S.SUBMITTED and allowed("annotation.return_acceptance")
-    )
+    reviewable = operable and batch.status == S.SUBMITTED and batch.submitted_by_id != actor.pk
+    can_approve = reviewable and allowed("annotation.approve_acceptance")
+    can_return = reviewable and allowed("annotation.return_acceptance")
     can_view_history = not created and allowed("annotation.view_acceptance_history")
-    return _snapshot(batch) | {
+    return _snapshot(batch, company_facts=projection.company_facts if projection else None) | {
         "acceptance_id": batch.pk,
         "project_id": batch.project_id,
         "project_code": batch.project.project_code,
@@ -292,17 +322,32 @@ def _result(actor, batch, *, names=None, created=False, projection=None):
     }
 
 
+def _readable_batches(actor, authorization):
+    member_ids = [
+        pk for pk, keys in authorization.member_permissions(actor).items() if "acceptance" in keys
+    ]
+    try:
+        rows = AcceptanceBatch.objects.filter(
+            project__in=visible_projects(actor, authorization=authorization)
+        )
+        rows = operation_rows(
+            actor, rows, "annotation.view_acceptance", "project__pm_id", authorization=authorization
+        )
+    except PermissionDenied:
+        if not member_ids:
+            raise
+        rows = AcceptanceBatch.objects.none()
+    if member_ids:
+        rows |= AcceptanceBatch.objects.filter(recorded_by=actor, project_id__in=member_ids)
+    return rows
+
+
 def acceptance_list(
     actor, *, search="", project_id=None, status=None, stage="ALL", offset=0, limit=50
 ):
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
-    rows = AcceptanceBatch.objects.filter(
-        project__in=visible_projects(actor, authorization=authorization)
-    )
-    rows = operation_rows(
-        actor, rows, "annotation.view_acceptance", "project__pm_id", authorization=authorization
-    )
+    rows = _readable_batches(actor, authorization)
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
     if search.strip():
@@ -347,15 +392,10 @@ def acceptance_detail(actor, acceptance_id, *, authorization=None):
     actor = _actor(actor)
     if not isinstance(authorization, ProjectReadAuthorization):
         authorization = ProjectReadAuthorization(actor, snapshot=authorization)
-    rows = AcceptanceBatch.objects.filter(
-        project__in=visible_projects(actor, authorization=authorization)
-    )
     try:
-        rows = operation_rows(
-            actor, rows, "annotation.view_acceptance", "project__pm_id", authorization=authorization
-        )
+        rows = _readable_batches(actor, authorization)
     except PermissionDenied:
-        rows = rows.none()
+        rows = AcceptanceBatch.objects.none()
     batch = get_object_or_404(acceptance_read_rows(rows), pk=acceptance_id)
     return _result(actor, batch, projection=AcceptanceReadProjection([batch], authorization))
 
@@ -363,19 +403,30 @@ def acceptance_detail(actor, acceptance_id, *, authorization=None):
 def _locked(actor, acceptance_id, version, *, operation, lock=True):
     pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
     try:
-        project = project_for_actor(actor, pointer.project_id, lock=lock)
+        from .acceptance_eligibility import MEMBER_ACCEPTANCE_ACTIONS, delegated_acceptance_action
+
+        project = project_for_actor(
+            actor,
+            pointer.project_id,
+            lock=lock,
+            include_members=operation in MEMBER_ACCEPTANCE_ACTIONS,
+        )
     except (PermissionDenied, Http404):
         if not business_permissions_enabled():
             raise
         return get_object_or_404(AcceptanceBatch.objects.none(), pk=acceptance_id)
     rows = AcceptanceBatch.objects.filter(project=project)
+    delegated = delegated_acceptance_action(actor, project, operation)
     try:
         rows = operation_rows(actor, rows, "annotation.view_acceptance", "project__pm_id")
     except PermissionDenied:
         rows = rows.none()
+    if delegated:
+        rows |= AcceptanceBatch.objects.filter(project=project, recorded_by=actor)
     batch = get_object_or_404(rows.select_for_update() if lock else rows, pk=acceptance_id)
     batch.project = project
-    require_operation(actor, project, "annotation." + operation)
+    if not (delegated and batch.recorded_by_id == actor.pk):
+        require_operation(actor, project, "annotation." + operation)
     if batch.version != version:
         raise HttpError(409, "验收记录已更新，请刷新后重试")
     if not _operable(batch):
@@ -415,6 +466,9 @@ def _write_result(actor, batch, *, created=False):
 def _save(actor, batch, action, before, reason=""):
     batch.version += 1
     batch.save()
+    from .operations.recalculation import invalidate_acceptance_output
+
+    invalidate_acceptance_output(batch, before.get("status"))
     _event(actor, batch, action, before, reason)
     return _write_result(actor, batch)
 
@@ -423,8 +477,11 @@ def _save(actor, batch, action, before, reason=""):
 def acceptance_create(actor, data):
     actor = _actor(actor)
     data = validated(AcceptanceCreate, data)
-    project = project_for_actor(actor, data.pop("project_id"), lock=True)
-    require_operation(actor, project, "annotation.create_acceptance")
+    from .acceptance_eligibility import delegated_acceptance_action
+
+    project = project_for_actor(actor, data.pop("project_id"), lock=True, include_members=True)
+    if not delegated_acceptance_action(actor, project, "create_acceptance"):
+        require_operation(actor, project, "annotation.create_acceptance")
     # New UI always requests the complete V2 form. Keep unversioned historical
     # clients compatible without discarding the fields of an explicit V2 request.
     if data["workflow_version"] == 2 or project.commercial_workflow_version == 2:
@@ -464,6 +521,8 @@ def acceptance_create(actor, data):
 
 @transaction.atomic
 def acceptance_update(actor, acceptance_id, data):
+    from .acceptance_read import preserve_redacted_originals
+
     actor = _actor(actor)
     data = validated(AcceptanceUpdate, data)
     if AcceptanceBatch.objects.filter(pk=acceptance_id, workflow_version=2).exists():
@@ -492,6 +551,7 @@ def acceptance_update(actor, acceptance_id, data):
         raise HttpError(409, "最终验收期间不可变更最终批次标记，请先退回执行")
     check_url(data["material_url"])
     _validate_edit_amount(batch, data["amount"], _invoiced(batch))
+    preserve_redacted_originals(actor, batch, data)
     before = _snapshot(batch)
     for key, value in data.items():
         setattr(batch, key, value)
@@ -532,6 +592,7 @@ def acceptance_submit(actor, acceptance_id, data):
     before = _snapshot(batch)
     batch.status = S.SUBMITTED
     batch.submission_number += 1
+    batch.submitted_by = actor
     return _save(actor, batch, "SUBMIT", before)
 
 
@@ -551,6 +612,8 @@ def acceptance_review(actor, acceptance_id, data):
     )
     if batch.status != S.SUBMITTED:
         raise HttpError(409, "当前验收状态不可审核")
+    if batch.submitted_by_id == actor.pk:
+        raise PermissionDenied
     if not data["approve"] and not data["reason"]:
         raise HttpError(422, "退回必须填写原因")
     before = _snapshot(batch)

@@ -23,6 +23,36 @@ function costSection() {
   return within(screen.getByRole('heading', { name: '成本明细' }).closest('section')!);
 }
 
+it('shows internal training cost using person-days', () => {
+  render(<WeeklyCalculationTables detail={{ ...detail, rows: [{
+    ...external, source_kind: 'internal', work_type: '培训', attendance_hours: '4',
+    cost_quantity_field: 'training_days', cost_pricing_method: null, cost_quantity: '0.5',
+    cost_quantity_unit: '人天', cost_unit_price: '80', cost: '40',
+  }] }} />);
+  const row = within(costSection().getByText('外协甲').closest('tr')!);
+  for (const label of ['按培训人天', '出勤工时', '0.5 人天', '80.00 元/人天', '40.00']) {
+    expect(row.getByText(label)).toBeVisible();
+  }
+});
+
+it.each(['试标', '标注', '培训'])('shows project payment rows without individual cost operands for %s', workType => {
+  const paymentRow = { ...external, work_type: workType, cost_quantity_field: 'project_payment', external_rate: null, external_pricing_method: null, external_cost_quantity: null, external_trial_fee: null, cost: null };
+  render(<WeeklyCalculationTables detail={{ ...detail, rows: [paymentRow] }} />);
+  const cost = costSection();
+  expect(cost.getByText('按项目归集')).toBeVisible();
+  expect(cost.getByText('项目付款')).toBeVisible();
+  expect(cost.queryByText('待配置')).not.toBeInTheDocument();
+  expect(cost.queryByText(/来源表试标成本|单价 × 数量/)).not.toBeInTheDocument();
+});
+
+it('displays current rate-based costs without a source trial fee', async () => {
+  render(<WeeklyCalculationTables detail={{ ...detail, rows: [{ ...external, external_person_type: '外包', external_trial_fee: null }] }} />);
+  const cost = costSection();
+  expect(cost.getByText('单价 × 数量')).toBeVisible();
+  fireEvent.mouseOver(cost.getByText('200.00'));
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('8 × 25 = 200 元');
+});
+
 it('explains the internal staffing scope when external-only costs have no internal attendance', () => {
   render(<WeeklyStaffing report={{ automatic_quantity: '0', output_value: '0', total_cost: '200', profit: '-200', profit_margin: null, metrics: [], calculation_detail: { ...detail, position_attendance: [] } }} />);
   expect(screen.getByRole('heading', { name: '内部岗位与出勤' })).toBeVisible();

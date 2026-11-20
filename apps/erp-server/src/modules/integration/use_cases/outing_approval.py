@@ -193,11 +193,15 @@ def _feishu_readiness():
         return "APP_NOT_CONFIGURED"
     if len(settings.FEISHU_ALLOWED_TENANT_KEYS) != 1:
         return "TENANT_NOT_CONFIGURED"
-    if not outing_configs().filter(
-        approval_enabled=True,
-        authority_mode="ERP",
-        tenant__status="ACTIVE",
-    ).exists():
+    if (
+        not outing_configs()
+        .filter(
+            approval_enabled=True,
+            authority_mode="ERP",
+            tenant__status="ACTIVE",
+        )
+        .exists()
+    ):
         return "SYNC_CONFIG_NOT_READY"
     return "READY"
 

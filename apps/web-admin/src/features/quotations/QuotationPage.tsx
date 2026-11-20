@@ -1,7 +1,7 @@
 import { usePilotFilters, useQuotationReturn } from "../../shared/navigation/pilotNavigation";
 import { useCallback } from "react";
 import { Button, Input, Table } from "antd";
-import { CommercialWorkbench, PageState, ProjectNameCell } from "@mmos/ui";
+import { CommercialListPage, PageState, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -46,11 +46,10 @@ function QuotationList({ navigate, filters, onFilter }: { navigate: (path: strin
   const setSearch = (search: string) => onFilter({ search });
   const setPage = (page: number) => onFilter({ page });
   const state = useResource(useCallback((signal: AbortSignal) => quotationApi.list(search, stage, (page - 1) * 20, signal), [search, stage, page]), { refreshOnPermissionsChanged: true });
-  return <CommercialWorkbench title="报价管理" description=""
-    stats={[]}
+  return <CommercialListPage label="报价管理"
     tabs={{ activeKey: stage, onChange: key => { setStage(key as QuoteStage); setPage(1); }, items: [{ key: "ALL", label: "全部" }, { key: "ACTIONABLE", label: "待报价" }, { key: "SUBMITTED", label: "待审核" }, { key: "SUCCEEDED", label: "报价结果" }] }}
     toolbar={<><Input.Search aria-label="搜索报价项目" placeholder="搜索项目编号、名称、客户或 PM" defaultValue={search} allowClear onSearch={value => { setSearch(value.trim()); setPage(1); }} /></>}>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema["QuotationListItem"]> tableLayout="fixed" onRow={(row) => clickableRow(() => navigate(destination(row)))} rowKey="project_id" size="small" dataSource={state.data.items} locale={{ emptyText: "暂无报价项目" }} scroll={{ x: 1560 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema["QuotationListItem"]> sticky tableLayout="fixed" onRow={(row) => clickableRow(() => navigate(destination(row)))} rowKey="project_id" size="small" dataSource={state.data.items} locale={{ emptyText: "暂无报价项目" }} scroll={{ x: 1560 }} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
       { title: "项目编号", dataIndex: "project_code", width: 200, render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value}</span> },
       { title: "项目名称", width: 260, render: (_, row) => <ProjectNameCell name={row.project_name} subtitle={row.customer_name} icon={<FileTextOutlined />} onClick={() => navigate(destination(row))} /> },
       { title: "客户", dataIndex: "customer_name", width: 160 }, { title: "PM", dataIndex: "pm_name", width: 100 },
@@ -59,6 +58,6 @@ function QuotationList({ navigate, filters, onFilter }: { navigate: (path: strin
       { title: "报价状态", dataIndex: "stage", width: 100, render: (value: string) => <EnumTag domain="quotation" value={value} /> }, { title: "更新时间", dataIndex: "updated_at", width: 160, render: formatDateTime },
       { title: "操作", fixed: "right", width: 150, render: (_, row) => <Button type="link" onClick={() => navigate(destination(row))}>{row.stage === "SUCCEEDED" ? "查看详情" : row.capabilities.can_create || row.capabilities.can_edit || row.capabilities.can_requote ? "提交项目报价" : row.capabilities.can_review ? "审核报价" : "查看详情"}</Button> },
     ]} />}
-  </CommercialWorkbench>;
+  </CommercialListPage>;
 }
 import { clickableRow } from "@mmos/ui";

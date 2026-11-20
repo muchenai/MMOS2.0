@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { DetailPageHeader } from "@mmos/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DetailPageHeader, useStickyStack } from "@mmos/ui";
 import {
   Button,
   Checkbox,
@@ -23,6 +23,11 @@ import { AttendanceStatus } from "./AttendanceStatus";
 import { AttendanceRowEditor } from "./AttendanceRowEditor";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { refreshTodos } from "../todos/api";
+const submissionLayers = [
+  ":scope > .ant-space-item:has(> .erp-detail-header)",
+  ".attendance-row-filters",
+];
+
 export function AttendanceSummary({
   submission,
 }: {
@@ -142,16 +147,20 @@ export function AttendanceRows({
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <>
-      <Checkbox
-        checked={errorsOnly}
-        onChange={(event) => {
-          setErrorsOnly(event.target.checked);
-          setPage(1);
-        }}
-      >
-        仅看异常行
-      </Checkbox>
+      <div className="attendance-row-filters">
+        <Checkbox
+          checked={errorsOnly}
+          onChange={(event) => {
+            setErrorsOnly(event.target.checked);
+            setPage(1);
+          }}
+        >
+          仅看异常行
+        </Checkbox>
+      </div>
       <Table
+        sticky={!review}
+        className="oa-scroll-table"
         size="small"
         rowKey="id"
         scroll={{ x: 1650 }}
@@ -259,6 +268,7 @@ export function AttendanceDetail({
   readOnly?: boolean;
 }) {
   const [selected, setSelected] = useState<Schema["AttendanceRowOut"]>();
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const clear = () => setSelected(undefined);
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -271,10 +281,11 @@ export function AttendanceDetail({
     ),
     { refreshOnPermissionsChanged: true },
   );
+  useStickyStack(root, state.data ? submissionLayers : undefined);
   if (!state.data)
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
-    <Space orientation="vertical" style={{ width: "100%" }}>
+    <Space ref={root} className="attendance-submission-detail" orientation="vertical" style={{ width: "100%" }}>
       <DetailPageHeader
         title="出勤提报详情"
         back={{ label: "返回出勤提报", onClick: () => navigate("/attendance") }}

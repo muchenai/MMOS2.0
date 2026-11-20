@@ -92,6 +92,18 @@ it.each([
 });
 
 
+it('shows training cost in person-days calculated from attendance', async () => {
+  get.mockResolvedValue(ok({ ...data, rows: [{
+    ...data.rows[0], attendance_hours: '4', cost_pricing_method: null, cost_quantity_field: 'training_days',
+    cost_quantity: '0.5', cost_quantity_unit: '人天', cost_unit_price: '80', amount: '40',
+  }] }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const row = within((await screen.findByText('测试甲')).closest('tr')!);
+  for (const label of ['按培训人天', '出勤工时', '0.5 人天', '80.00 元/人天', '40.00']) {
+    expect(row.getByText(label)).toBeVisible();
+  }
+});
+
 it('shows actual piecework cost operands independently of attendance hours', async () => {
   get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '120', cost_quantity_unit: '件', cost_unit_price: '2', amount: '240' }] }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
@@ -123,4 +135,32 @@ it('renders restricted cost and profit as permissions, not unknown or zero monet
   expect(screen.queryByText('数据不完整')).not.toBeInTheDocument();
   expect(screen.queryByText('含未确认数据')).not.toBeInTheDocument();
   expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
+});
+
+it('separates pending financial settlement from operating cost and masks unauthorized settlement data', async () => {
+  get.mockResolvedValue(ok({ ...data, approved_settlement: { ...metric(null), permitted: true, subtotal: '1234.56', currency: 'CNY', record_count: 2, pending_count: 1, undated_count: 0, undated_amount: '0.00', period_complete: false } }));
+  const view = render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const settlement = await screen.findByRole('region', { name: '项目付款' });
+  expect(within(settlement).getByRole('heading', { name: '财务结算成本' })).toBeVisible();
+  expect(screen.getByText('理论成本（元）').parentElement).toHaveTextContent('600.00');
+  expect(within(settlement).getAllByText('1,234.56')[0]).toBeVisible();
+  expect(within(settlement).getByText('归集处理中')).toBeVisible();
+  expect(within(settlement).queryByText('日期缺失')).not.toBeInTheDocument();
+  expect(screen.getByText('400.00')).toBeVisible();
+  view.unmount();
+  get.mockResolvedValue(ok({ ...data, approved_settlement: { ...metric('1234.56'), permitted: false, record_count: 999 } }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await screen.findByText('1,000.00');
+  expect(screen.queryByText('1,234.56')).not.toBeInTheDocument();
+  expect(screen.queryByText('999')).not.toBeInTheDocument();
+});
+
+it('shows an empty settlement period without claiming a completed payment', async () => {
+  get.mockResolvedValue(ok({ ...data, approved_settlement: {
+    ...metric('0.00'), permitted: true, subtotal: '0.00', currency: null,
+    record_count: 0, pending_count: 0, undated_count: 0, undated_amount: '0.00', period_complete: true,
+  } }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const settlement = await screen.findByRole('region', { name: '项目付款' });
+  expect(within(settlement).getByText('暂无结算')).toBeVisible();
 });

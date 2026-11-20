@@ -1,3 +1,4 @@
+import { ApprovalReadHistory } from "./ApprovalReadHistory";
 import { canOpenOriginal } from "../../shared/finance/fieldAccess";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ObjectDetailPage } from "@mmos/ui";
@@ -5,14 +6,14 @@ import { Alert, Button, Collapse, Descriptions, Space, Table, Typography } from 
 import type { Capabilities } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
-import { formatDateTime } from "../../shared/presentation/dateTime";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { canGroupFinanceApprovals, canReadFinanceApprovals } from "./access";
 import { financeApprovalApi, type FinanceApprovalDetail } from "./api";
 import { financeApprovalBase, financeApprovalSectionPath, financeApprovalSections, sourceDiagnostic } from "./presentation";
+import { ExpenseLoanOffsets } from "./ExpenseLoanOffsets";
 import { ApprovalDetailSections } from "./ApprovalDetailSections";
-import { SourceApplication } from "./SourceApplication";
+import { ApprovalSourceContent } from "./ApprovalSourceContent";
 
 function RetryRead({ record, onQueued, deny }: { record: FinanceApprovalDetail; onQueued: () => void; deny: (error: Error) => void }) {
   const key = useRef(createIdempotencyKey());
@@ -38,7 +39,6 @@ function AttachmentDownload({ recordId, index, deny }: { recordId: number; index
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
   </Space>;
 }
-const jobStateLabels: Record<string, string> = { PENDING: "等待处理", PROCESSING: "读取中", SUCCEEDED: "读取成功", FAILED: "读取失败", STALE: "已被较新读取替代" };
 
 export function FinanceApprovalRecordPage({ path, recordId, capabilities, navigate }: { path: string; recordId: number; capabilities: Capabilities; navigate: (path: string, options?: { replace?: boolean }) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => financeApprovalApi.detail(recordId, signal), [recordId]), { refreshOnPermissionsChanged: true });
@@ -57,8 +57,9 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
       {row.read_status === "PENDING" && <Alert showIcon type="info" title={row.last_success_at ? "本次读取尚未完成；已有成功内容继续保留。" : "本次读取尚未完成，尚无成功读取内容。"} />}
       {queued && <Alert showIcon type="info" title="读取任务已提交，请刷新查看处理结果。" />}
       <ApprovalDetailSections row={row} />
+      {row.approval_type === "EXPENSE_CLAIM" && row.field_access?.approved_amount?.read === "full" && row.field_access?.paid_amount?.read === "full" && <ExpenseLoanOffsets key={`${row.id}:${row.version}`} expenseId={row.id} onChanged={state.reload} deny={state.deny} />}
       <Space wrap><Button onClick={() => { setQueued(false); state.reload(); }}>刷新</Button>{row.can_retry && canReadFinanceApprovals(capabilities) && <RetryRead key={`${row.id}:${row.version}`} record={row} onQueued={() => { setQueued(true); state.reload(); }} deny={state.deny} />}</Space>
-      <section aria-label="原申请内容"><Typography.Title level={4}>原申请内容</Typography.Title><SourceApplication application={{ ...row.application, serial_number: null, requested_amount: null, reason: !row.reason || row.reason === row.application.reason ? null : row.application.reason, payment_details: row.approval_type === "PROJECT_PAYMENT" ? [] : row.application.payment_details }} /></section>
+      <section aria-label="原申请内容"><Typography.Title level={4}>原申请内容</Typography.Title><ApprovalSourceContent row={row} /></section>
       <section aria-label="来源附件"><Typography.Title level={4}>来源附件</Typography.Title>
         <Table rowKey="key" dataSource={row.attachments.filter(attachment => canOpenOriginal(attachment.field_access, "attachments")).map((attachment, index) => ({ ...attachment, index, key: `${attachment.source_field_id}:${index}` }))} pagination={false} scroll={{ x: 600 }} locale={{ emptyText: "暂无来源附件引用" }} expandable={{ expandedRowRender: attachment => <Descriptions size="small" column={1} items={[
           { key: "reference", label: "来源引用", children: <span style={{ overflowWrap: "anywhere" }}>{attachment.source_reference || "未提供"}</span> },
@@ -72,14 +73,7 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
         ]} />
       </section>
       <Collapse items={[{ key: "sync", label: "同步记录与来源信息", children: <section aria-label="读取任务记录">
-        <ApprovalDetailSections row={row} technical />
-        <Descriptions items={[{ key: "source", label: "来源实例标识", children: row.source_instance_code }, { key: "definition", label: "来源流程编号", children: row.source_approval_code }]} />
-        <Table rowKey="id" dataSource={row.jobs} pagination={false} scroll={{ x: 900 }} locale={{ emptyText: "暂无读取任务记录" }} columns={[
-          { title: "任务编号", dataIndex: "id" }, { title: "来源", dataIndex: "trigger", render: value => value === "EVENT" ? "审批事件" : "财务重试" },
-          { title: "读取结果", dataIndex: "state", render: value => jobStateLabels[value] || value }, { title: "尝试次数", dataIndex: "attempt_count" },
-          { title: "最近尝试", dataIndex: "last_attempt_at", render: formatDateTime }, { title: "下次尝试", dataIndex: "next_attempt_at", render: formatDateTime }, { title: "完成时间", dataIndex: "completed_at", render: formatDateTime },
-          { title: "原因", dataIndex: "error_code", render: value => value ? sourceDiagnostic(value) : "—" },
-        ]} />
+        <ApprovalReadHistory row={row} />
       </section> }]} />
     </Space>}
   </ObjectDetailPage>;

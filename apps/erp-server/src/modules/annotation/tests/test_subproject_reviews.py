@@ -919,3 +919,33 @@ def test_assigned_only_configured_approve_replays_frozen_response(review_fixture
         services.review_subproject_application(
             reviewer, submitted["id"], payload, task_id=submitted["todo_id"]
         )
+
+
+def test_reviewer_reads_only_frozen_classification(review_fixture):
+    from modules.annotation.models import ProjectInitiationRequest
+
+    f = review_fixture
+    application = f.legacy_submit()
+    frozen = ProjectInitiationRequest.objects.get(pk=application["id"])
+    frozen.inheritance_snapshot["snapshot"]["security_level"] = "L2"
+    frozen.inheritance_snapshot["snapshot"]["private_secret"] = "hidden"
+    frozen.snapshot["security_level"] = "L3"
+    frozen.save()
+    result = services.application_detail(f.reviewer, frozen.pk)
+    assert result["inheritance_snapshot"]["snapshot"]["security_level"] == "L2"
+    assert result["snapshot"]["security_level"] == "L3"
+    assert "private_secret" not in result["inheritance_snapshot"]["snapshot"]
+
+
+def test_project_viewer_cannot_read_frozen_classification(review_fixture, settings):
+    from modules.annotation.models import ProjectInitiationRequest
+    from modules.annotation.use_cases.applications import _application_result
+
+    f = review_fixture
+    application = f.legacy_submit()
+    viewer, person = create_ready_actor(settings, suffix="classification-viewer")
+    grant_operation(person, "annotation.view_project", "all")
+    frozen = ProjectInitiationRequest.objects.get(pk=application["id"])
+    result = _application_result(frozen, viewer)
+    assert result["can_review"] is False
+    assert result["inheritance_snapshot"] == {}

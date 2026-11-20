@@ -8,7 +8,7 @@ import { OutputSourceModal } from "../output/OutputSourceModal";
 
 type TrialActionItem = Pick<Schema["TrialOut"],
   "trial_id" | "version" | "can_record_result" | "can_record_failure" | "can_complete_retrospective" |
-  "failure_reason" | "retrospective_content" | "material_url"> & Partial<Pick<Schema["TrialOut"], "status" | "project_status" | "project_id" | "flow_revision" | "responsibility" | "output_binding_required" | "output_binding_valid" | "can_configure_output">> | Schema["TrialOut"];
+  "failure_reason" | "retrospective_content" | "material_url"> & Partial<Pick<Schema["TrialOut"], "status" | "project_status" | "project_id" | "flow_revision" | "responsibility" | "output_binding_required" | "output_binding_valid" | "can_configure_output" | "can_record_failure_review">> | Schema["TrialOut"];
 type ReviewFields = { failure_reason: string; retrospective_content: string; material_url: string; responsibility: string };
 const materialUrlRule = {
   validator: (_: unknown, value?: string) => {
@@ -30,6 +30,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
   const [outputOpen, setOutputOpen] = useState(false);
   const [form] = Form.useForm<ReviewFields>();
   const revision7 = trial.flow_revision === 7;
+  const reasonOnly = revision7 && reviewMode === "record" && trial.can_record_failure_review === false;
   const missingOutput = trial.output_binding_required === true && !trial.output_binding_valid && (trial.status === "IN_PROGRESS" || trial.can_record_result || trial.can_record_failure);
   const command = useRef<{ content: string; key: string } | null>(null);
   const currentTrial = useRef(trial);
@@ -67,8 +68,8 @@ export function TrialActions({ trial, onChanged, mutation }: {
           version: latest.version,
           failure_reason: values.failure_reason.trim(),
           retrospective_content: values.retrospective_content?.trim() ?? "",
-          material_url: values.material_url?.trim() ?? "",
-          ...(revision7 ? { responsibility: values.responsibility?.trim() ?? "" } : {}),
+          material_url: reasonOnly ? "" : values.material_url?.trim() ?? "",
+          ...(revision7 && !reasonOnly ? { responsibility: values.responsibility?.trim() ?? "" } : {}),
         };
         const content = JSON.stringify(review);
         if (revision7 && (!command.current || command.current.content !== content)) command.current = { content, key: createIdempotencyKey() };
@@ -105,26 +106,26 @@ export function TrialActions({ trial, onChanged, mutation }: {
           <Button type="primary" disabled={mutation.pending} onClick={() => openReview("complete")}>提交失败复盘</Button>
         )}
       </Space>
-      <Modal title="提交失败复盘" open={reviewMode !== null} onOk={submitReview}
-        okText={revision7 ? "保存复盘信息" : "提交并结束项目"} cancelText="取消" okButtonProps={{ loading: mutation.pending, disabled: !canSubmitReview }}
+      <Modal title={reasonOnly ? "登记试标失败" : "提交失败复盘"} open={reviewMode !== null} onOk={submitReview}
+        okText={reasonOnly ? "登记失败" : revision7 ? "保存复盘信息" : "提交并结束项目"} cancelText="取消" okButtonProps={{ loading: mutation.pending, disabled: !canSubmitReview }}
         cancelButtonProps={{ disabled: mutation.pending }} closable={!mutation.pending}
         mask={{ closable: !mutation.pending }} keyboard={!mutation.pending}
         onCancel={() => { if (!mutation.pending) { setReviewMode(null); form.resetFields(); } }} destroyOnHidden>
-        <p>{revision7 ? "资料未齐时保持复盘中；补齐后试标失败，项目不结束。" : "提交成功后，试标记为失败，项目结束。"}</p>
+        {!reasonOnly && <p>{revision7 ? "资料未齐时保持复盘中；补齐后试标失败，项目不结束。" : "提交成功后，试标记为失败，项目结束。"}</p>}
         {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
         <Form<ReviewFields> form={form} layout="vertical" disabled={mutation.pending}>
           <Form.Item name="failure_reason" label="试标失败原因"
             rules={[{ required: true, whitespace: true, message: "请填写试标失败原因" }]}>
             <Input.TextArea rows={3} maxLength={1000} showCount />
           </Form.Item>
-          {revision7 ? <Form.Item name="responsibility" label="责任方" extra="可稍后补充"><Input maxLength={200} /></Form.Item> : <Form.Item name="retrospective_content" label="失败复盘内容"
+          {!reasonOnly && (revision7 ? <Form.Item name="responsibility" label="责任方" extra="可稍后补充"><Input maxLength={200} /></Form.Item> : <Form.Item name="retrospective_content" label="失败复盘内容"
             rules={[{ required: true, whitespace: true, message: "请填写失败复盘内容" }]}>
             <Input.TextArea rows={4} maxLength={9000} />
-          </Form.Item>}
-          <Form.Item name="material_url" label="复盘资料链接"
+          </Form.Item>)}
+          {!reasonOnly && <Form.Item name="material_url" label="复盘资料链接"
             rules={[materialUrlRule]}>
             <Input maxLength={2000} />
-          </Form.Item>
+          </Form.Item>}
         </Form>
       </Modal>
     </>

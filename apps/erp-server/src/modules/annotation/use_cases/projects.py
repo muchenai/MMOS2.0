@@ -54,8 +54,8 @@ def project_children(actor, parent_id, *, offset=0, limit=20):
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数不合法")
     authorization = ProjectReadAuthorization(actor)
-    project_for_actor(actor, parent_id, authorization=authorization)
-    rows = visible_projects(actor, authorization=authorization).filter(
+    project_for_actor(actor, parent_id, authorization=authorization, include_members=True)
+    rows = visible_projects(actor, authorization=authorization, include_members=True).filter(
         parent_id=parent_id, project_type="SUBPROJECT"
     )
     count = rows.count()
@@ -98,7 +98,9 @@ def projects(
     if date_from and date_to and date_from > date_to:
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
     authorization = ProjectReadAuthorization(actor)
-    rows = annotated_progress(visible_projects(actor, authorization=authorization))
+    rows = annotated_progress(
+        visible_projects(actor, authorization=authorization, include_members=True)
+    )
     if pending_acceptance:
         rows = rows.filter(
             read_project_filter(actor, "annotation.view_acceptance", authorization=authorization)
@@ -151,7 +153,7 @@ def projects(
         raise HttpError(422, "回款进度筛选不合法")
     if overdue_only:
         rows = rows.filter(settlement_overdue_due__gt=F("settlement_overdue_paid"))
-    rows = filter_project_list_search(rows, search)
+    rows = filter_project_list_search(rows, search, actor=actor, authorization=authorization)
     if status is not None:
         rows = rows.filter(status=status)
     if stage is not None:
@@ -240,7 +242,7 @@ def projects(
 
 
 def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
-    rows = visible_projects(actor)
+    rows = visible_projects(actor, include_members=True)
     if kind == "customer":
         field, label_field = "customer_id", "customer__customer_name"
     elif kind == "pm":
@@ -267,7 +269,9 @@ def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
 
 def project_detail(actor, project_id):
     authorization = ProjectReadAuthorization(actor)
-    project = project_for_actor(actor, project_id, authorization=authorization)
+    project = project_for_actor(
+        actor, project_id, authorization=authorization, include_members=True
+    )
     return project_result(actor, project, authorization=authorization)
 
 
@@ -449,7 +453,7 @@ def project_history(actor, project_id):
 @transaction.atomic
 def update_project(actor, project_id, data):
     lock_structure_mutation()
-    project = project_for_actor(actor, project_id, lock=True)
+    project = project_for_actor(actor, project_id, lock=True, no_key=True)
     if not business_permissions_enabled() and not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
@@ -509,8 +513,8 @@ def reassign_project(actor, project_id, data):
     if not business_permissions_enabled():
         require_pmo(actor)
     data = validated(ReassignInput, data)
-    pm = valid_pm(data["pm_id"])
-    project = project_for_actor(actor, project_id, lock=True)
+    pm = valid_pm(data["pm_id"], no_key=True)
+    project = project_for_actor(actor, project_id, lock=True, no_key=True)
     require_project_operation(actor, project, "reassign_project")
     check_version(project, data["version"])
     if project.pm_id == pm.pk:
@@ -519,6 +523,9 @@ def reassign_project(actor, project_id, data):
     project.pm = pm
     project.version += 1
     project.save()
+    from .personnel_reconciliation import record_project_pm_change
+
+    record_project_pm_change(project, before, actor)
     if project.flow_revision == 7 and project.status == "WAITING_START":
         from .project_work_items import ensure_startup_work_items
 

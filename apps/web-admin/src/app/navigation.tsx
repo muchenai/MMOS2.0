@@ -1,3 +1,5 @@
+import { canViewSettlements } from "../features/part-time-settlements/access";
+import { projectPaymentPath } from "../features/part-time-settlements/paths";
 import { financeAllowed } from "../shared/finance/fieldAccess";
 import type { NavigationItem } from "@mmos/ui";
 import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
@@ -49,6 +51,7 @@ export function buildNavigation({
     if (finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) financeItems.push({ key: "/receipts", label: "收款台账" });
   }
   const outputAttendance = outputAttendanceAccess(capabilities);
+  if (can('annotation.read_personnel_schedule')) projectItems.push({key:'/project-people',label:'在项人员'},{key:'/project-intern-pool',label:'待分配人员'});
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
     ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
@@ -66,7 +69,17 @@ export function buildNavigation({
   }
 
   if (finance && Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '合同管理' });
-  if (finance && canViewFinanceApprovals(capabilities)) financeItems.push({ key: "/finance/approvals", label: "财务审批", ...(canGroupFinanceApprovals(capabilities) ? { children: financeApprovalSections.map(section => ({ key: financeApprovalSectionPath(section.type), label: section.label })) } : {}) });
+  const generalApprovals = canViewFinanceApprovals(capabilities);
+  const paymentAccess = canViewSettlements(capabilities);
+  if (generalApprovals && canGroupFinanceApprovals(capabilities)) {
+    financeItems.push({ key: '/finance/approvals', label: '财务审批', children: financeApprovalSections.map(section => ({ key: financeApprovalSectionPath(section.type), label: section.label })) });
+  } else if (paymentAccess) {
+    const children = [{ key: projectPaymentPath, label: '项目付款' }];
+    if (generalApprovals) children.push({ key: '/finance/approvals', label: '审批记录' });
+    financeItems.push({ key: generalApprovals ? 'finance-approval-categories' : '/finance/approvals', label: '财务审批', children });
+  } else if (generalApprovals) {
+    financeItems.push({ key: '/finance/approvals', label: '财务审批' });
+  }
   if (can("hr.view_onboarding_candidates")) hrItems.push({ key: "/hr/candidates", label: "候选人库" });
   const personnelChanges: NavigationItem[] = [];
   if (can("hr.view_onboarding_cases")) personnelChanges.push({ key: "/hr/onboarding", label: "入职清单" });

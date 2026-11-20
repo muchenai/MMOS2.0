@@ -78,7 +78,7 @@ def authorize_plan(actor, command_id, params, impact):
         cash_queries._authorize(actor)
     if "cash_entry_id" in params:
         entry = get_object_or_404(CashJournalEntry, pk=params["cash_entry_id"])
-        for line in entry.allocations.all():
+        for line in entry.allocations.filter(is_active=True):
             if not line.receivable_id or line.finance_approval_id:
                 raise PermissionDenied
             debt_ids.add(line.receivable_id)
@@ -156,9 +156,9 @@ def income_entry(actor, pk, *, lock=False, write=False):
     ):
         raise HttpError(409, "仅支持已核对的有效实际收入")
     lines = list(
-        entry.allocations.select_related(
-            "receivable__project", "receivable__invoice_allocation__invoice"
-        ).order_by("pk")
+        entry.allocations.filter(is_active=True)
+        .select_related("receivable__project", "receivable__invoice_allocation__invoice")
+        .order_by("pk")
     )
     authorization = ProjectReadAuthorization(actor)
     readable = group_invoices.group_invoice_rows(actor, authorization=authorization).values("pk")
@@ -235,10 +235,11 @@ def _facts(project_ids, *, group_id=None, entry_id=None, invoice_ids=()):
             receivable__project_id__in=project_ids
         ),
         "cash_allocations": CashJournalAllocation.objects.filter(
-            Q(receivable__project_id__in=project_ids) | Q(entry_id=entry_id)
+            Q(receivable__project_id__in=project_ids) | Q(entry_id=entry_id), is_active=True
         ),
         "cash_entries": CashJournalEntry.objects.filter(
-            Q(allocations__receivable__project_id__in=project_ids) | Q(pk=entry_id)
+            Q(allocations__is_active=True, allocations__receivable__project_id__in=project_ids)
+            | Q(pk=entry_id)
         ).distinct(),
     }
     if group_ids:

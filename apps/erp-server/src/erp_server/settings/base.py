@@ -33,6 +33,11 @@ BASE_DIR = Path(__file__).resolve().parents[3]
 MMOS_RELEASE_REVISION = release_revision(BASE_DIR)
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-before-production")
+# Purpose-specific keys are supplied by the operator. Missing configuration keeps
+# source ingestion available and fails protected identity processing observably.
+PART_TIME_IDENTITY_ENCRYPTION_KEYS = env_object("PART_TIME_IDENTITY_ENCRYPTION_KEYS")
+PART_TIME_IDENTITY_ACTIVE_KEY = os.getenv("PART_TIME_IDENTITY_ACTIVE_KEY", "")
+PART_TIME_IDENTITY_LOOKUP_KEY = os.getenv("PART_TIME_IDENTITY_LOOKUP_KEY", "")
 DEBUG = env_bool("DJANGO_DEBUG")
 HR_ONBOARDING_ENABLED = env_bool("HR_ONBOARDING_ENABLED")
 HR_ONBOARDING_SIMULATION_ENABLED = False
@@ -312,6 +317,8 @@ FEISHU_FINANCE_APPROVAL_WEBSOCKET_ENABLED = env_bool("FEISHU_FINANCE_APPROVAL_WE
 FEISHU_FINANCE_APPROVAL_TENANT_KEY = os.getenv("FEISHU_FINANCE_APPROVAL_TENANT_KEY", "")
 FEISHU_FINANCE_APPROVAL_DEFINITIONS = env_object("FEISHU_FINANCE_APPROVAL_DEFINITIONS")
 FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS = env_object("FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS")
+# Optional missed-event reconciliation; no deployment cadence is assumed.
+FEISHU_PROJECT_PAYMENT_HISTORY_SCOPE = env_object("FEISHU_PROJECT_PAYMENT_HISTORY_SCOPE")
 FEISHU_HR_APP_ID = os.getenv("FEISHU_HR_APP_ID", "")
 FEISHU_HR_APP_SECRET = os.getenv("FEISHU_HR_APP_SECRET", "")
 FEISHU_APPROVAL_APP_PROFILE = os.getenv("FEISHU_APPROVAL_APP_PROFILE", "legacy")
@@ -584,3 +591,8 @@ if FEISHU_ONBOARDING_OFFER_SOURCE:
         "task": "modules.integration.tasks.sync_onboarding_offer_sources_task",
         "schedule": 1800.0,
     }
+
+CELERY_BEAT_SCHEDULE["recover-personnel-schedules"] = {
+    "task": "modules.annotation.tasks.recover_personnel_schedules_task",
+    "schedule": 60.0,
+}

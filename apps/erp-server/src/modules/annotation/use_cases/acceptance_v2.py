@@ -39,7 +39,12 @@ from .acceptance_company import (
     freeze_company,
     resolved_company_facts,
 )
-from .acceptance_eligibility import REV7_CREATION_STATES, creation_status_allowed
+from .acceptance_eligibility import (
+    MEMBER_ACCEPTANCE_ACTIONS,
+    REV7_CREATION_STATES,
+    creation_status_allowed,
+    delegated_acceptance_action,
+)
 from .acceptance_numbering import next_acceptance_number
 from .acceptances import _event, _snapshot, _validate_edit_amount, _write_result
 from .access import check_url, manages_projects, project_for_actor, visible_projects
@@ -141,19 +146,20 @@ def _actor(actor):
     return user
 
 
-def _authorize(actor, project, *, review=False, operation=None):
-    if (
+def _authorize(actor, project, *, review=False, operation=None, batch=None):
+    delegated = delegated_acceptance_action(actor, project, operation, batch=batch)
+    if not delegated and (
         project.flow_revision >= 7
         and operation
         in {"create_acceptance", "edit_acceptance", "submit_acceptance", "withdraw_acceptance"}
         and active_person_id(actor) != project.pm_id
     ):
         raise PermissionDenied
-    if business_permissions_enabled():
+    if not delegated and business_permissions_enabled():
         if operation is None:
             raise PermissionDenied
         require_operation(actor, project, "annotation." + operation)
-    elif not project_has_permission(
+    elif not delegated and not project_has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
     ):
         raise PermissionDenied
@@ -169,8 +175,8 @@ def _authorize(actor, project, *, review=False, operation=None):
         raise HttpError(409, "当前项目不支持新版验收")
 
 
-def _eligible(actor, project, *, review=False, operation=None):
-    _authorize(actor, project, review=review, operation=operation)
+def _eligible(actor, project, *, review=False, operation=None, batch=None):
+    _authorize(actor, project, review=review, operation=operation, batch=batch)
     if project.status not in (
         REV7_CREATION_STATES | {"CLOSED"} if project.flow_revision >= 7 else OPERABLE | {"CLOSED"}
     ):
@@ -179,8 +185,9 @@ def _eligible(actor, project, *, review=False, operation=None):
 
 def _locked(actor, acceptance_id, version, *, review=False, operation=None):
     pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
-    project = project_for_actor(actor, pointer.project_id, lock=True)
-    _eligible(actor, project, review=review, operation=operation)
+    project = project_for_actor(
+        actor, pointer.project_id, lock=True, include_members=operation in MEMBER_ACCEPTANCE_ACTIONS
+    )
     batch = get_object_or_404(
         AcceptanceBatch.objects.select_for_update(),
         pk=acceptance_id,
@@ -188,6 +195,7 @@ def _locked(actor, acceptance_id, version, *, review=False, operation=None):
         workflow_version=2,
     )
     batch.project = project
+    _eligible(actor, project, review=review, operation=operation, batch=batch)
     if project.status == "CLOSED" and batch.submission_number < 1:
         raise HttpError(409, "项目已结束，未提交的草稿不可继续发起验收")
     if batch.version != version:
@@ -238,6 +246,9 @@ def _save(actor, batch, action, before, reason="", after_extra=None):
     batch.updated_by = actor
     batch.version += 1
     batch.save()
+    from .operations.recalculation import invalidate_acceptance_output
+
+    invalidate_acceptance_output(batch, before.get("status"))
     _event(actor, batch, action, before, reason, after_extra=after_extra)
     return _write_result(actor, batch)
 
@@ -252,7 +263,7 @@ def acceptance_create_v2(actor, data):
     for field in ("title", "delivery_scope", "material_url"):
         data[field] = data[field] or ""
     intent_hash = fingerprint(data)
-    project = project_for_actor(actor, data.pop("project_id"), lock=True)
+    project = project_for_actor(actor, data.pop("project_id"), lock=True, include_members=True)
     _authorize(actor, project, operation="create_acceptance")
     lock_idempotency(actor, key, "acceptance-create")
     existing = AcceptanceBatch.objects.filter(recorded_by=actor, creation_key=key).first()
@@ -296,6 +307,8 @@ def acceptance_create_v2(actor, data):
 
 @transaction.atomic
 def acceptance_update_v2(actor, acceptance_id, data):
+    from .acceptance_read import preserve_redacted_originals
+
     actor = _actor(actor)
     data = validated(AcceptanceV2Update, data)
     batch = _locked(actor, acceptance_id, data.pop("version"), operation="edit_acceptance")
@@ -308,6 +321,7 @@ def acceptance_update_v2(actor, acceptance_id, data):
         raise HttpError(409, "当前验收状态不可修改")
     _validate(data)
     _files(actor, batch.project_id, data)
+    preserve_redacted_originals(actor, batch, data)
     _validate_edit_amount(batch, data["amount"], _allocated(batch))
     if (
         data["is_final"]

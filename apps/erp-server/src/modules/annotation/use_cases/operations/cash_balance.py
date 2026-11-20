@@ -260,7 +260,9 @@ def _validate(schema, data):
 def _sources(opening_date):
     rows = _ledger()
     links = list(
-        CashJournalAllocation.objects.order_by("id").values(
+        CashJournalAllocation.objects.filter(is_active=True)
+        .order_by("id")
+        .values(
             "id",
             "entry_id",
             "amount",

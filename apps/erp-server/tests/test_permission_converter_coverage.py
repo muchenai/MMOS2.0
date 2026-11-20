@@ -37,12 +37,26 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "onboarding-company-account-grants.v22"
+    assert coverage["version"] == "onboarding-company-account-and-project-member-grants.v23"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
-        code for code, *_ in REFINED_DEFINITIONS
-    } | {
+        "annotation.delegate_project_member_" + key
+        for key in (
+            "trial_pass",
+            "trial_fail",
+            "trial_review",
+            "output_config",
+            "acceptance",
+            "recruitment",
+            "quote",
+            "value",
+            "cost",
+            "profit",
+            "invoice",
+            "receipt",
+        )
+    } | {code for code, *_ in REFINED_DEFINITIONS} | {
         "iam.view_system_status",
         "hr.correct_onboarding_material_contacts",
         "hr.correct_onboarding_material_education",

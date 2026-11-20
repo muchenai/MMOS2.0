@@ -34,7 +34,7 @@ test('custom range sends both endpoints and presets remove the picker', async ({
   await page.getByPlaceholder('开始日期', { exact: true }).press('Enter');
   await page.getByPlaceholder('结束日期', { exact: true }).fill('2026-10-20');
   await page.getByPlaceholder('结束日期', { exact: true }).press('Enter');
-  await page.getByRole('heading', { name: '工作台', exact: true }).click();
+  await page.getByRole('navigation', { name: '当前位置' }).click();
   await expect.poll(() => queries.some(query => {
     const params = new URLSearchParams(query);
     return params.get('selected_date') === '2026-10-03' && params.get('custom_end') === '2026-10-20';

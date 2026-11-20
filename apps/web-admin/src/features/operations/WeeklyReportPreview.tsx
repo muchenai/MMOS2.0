@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Space, Tag } from 'antd';
-import { DetailPageHeader } from '@mmos/ui';
+import { DetailPageHeader, useStickyStack } from '@mmos/ui';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useWeeklyResource } from './useWeeklyResource';
@@ -12,8 +12,12 @@ import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetri
 import { calculationDetail } from './weeklyCalculationModel';
 import { WeeklyBillingBasis, WeeklySystemQuantity } from './WeeklyBillingQuantities';
 
+const previewLayers = [':scope > .erp-detail-header'];
+
 export default function WeeklyReportPreview({ projectId, weekStart, navigate }: { projectId: number; weekStart: string; navigate: (path: string) => void }) {
   const state = useWeeklyResource(useCallback((signal: AbortSignal) => previewApi.detail(projectId, weekStart, signal), [projectId, weekStart]));
+  const root = useRef<HTMLElement>(null);
+  useStickyStack(root, state.data ? previewLayers : undefined);
   const [creating, setCreating] = useState(false);
   useEffect(() => { const close = () => setCreating(false); window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
@@ -27,7 +31,7 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
     try { const raw: unknown = JSON.parse(sessionStorage.getItem('mmos:operating-report-return') ?? '{}'); if (raw && typeof raw === 'object' && 'query' in raw && typeof raw.query === 'string' && raw.query.startsWith('?')) query = raw.query; } catch { /* Direct preview links have no prior filters. */ }
     navigate('/' + query);
   }
-  return <article className="weekly-report-detail">
+  return <article ref={root} className="weekly-report-detail">
     <WeeklyRefreshWarning error={state.error} />
     <DetailPageHeader
       title={row.project_name}
@@ -42,7 +46,7 @@ export default function WeeklyReportPreview({ projectId, weekStart, navigate }: 
     {required && <><section className="weekly-report-section"><h3>经营数据预览</h3><Descriptions column={{ xs: 1, sm: 2, lg: 3 }} items={[
       { key: 'automatic', label: '系统产值计费量', children: <WeeklySystemQuantity report={row} /> },
       { key: 'value', label: '产值（元）', children: <WeeklyAmount report={row} metricKey="value" /> },
-      { key: 'cost', label: '成本（元）', children: <WeeklyAmount report={row} metricKey="cost" /> },
+      { key: 'cost', label: '理论成本（元）', children: <WeeklyAmount report={row} metricKey="cost" /> },
       { key: 'profit', label: '利润（元）', children: <WeeklyAmount report={row} metricKey="profit" /> },
       { key: 'margin', label: '利润率', children: <WeeklyAmount report={row} metricKey="margin" /> },
       { key: 'first', label: '首次提交时间', children: '尚未提交' },

@@ -92,6 +92,7 @@ def test_missing_cost_without_report_deduplicates_and_resolves(cost_facts):
     [
         {"attendance_hours": Decimal("0")},
         {"attendance_hours": None},
+        {"work_type": "培训"},
         {"person_type": "外部", "person_type_snapshot": {"source_kind": "external"}},
         {"source_version": 999},
         {"work_date": date(2026, 1, 1)},

@@ -36,12 +36,13 @@ def test_output_configuration_validates_source_and_version(ledger_project, monke
     from types import SimpleNamespace
 
     from modules.annotation.use_cases import output_sources
+    from modules.integration.dto.project_tables import OUTPUT_COLUMNS
 
     monkeypatch.setattr(
         output_sources.integration,
-        "resolve_project_table_source",
+        "resolve_project_output_source",
         lambda url: (
-            SimpleNamespace(kind="BASE", document_id="abc", table_id="tbl1", view_id="")
+            SimpleNamespace(kind="BASE", document_id="abc", table_id="tbl1", view_id="v1")
             if "feishu.cn" in url
             else (_ for _ in ()).throw(ValueError("invalid"))
         ),
@@ -50,7 +51,7 @@ def test_output_configuration_validates_source_and_version(ledger_project, monke
         output_sources.integration,
         "read_project_table_source",
         lambda *args, **kw: SimpleNamespace(
-            headers=("工号", "日期", "产出量"), missing_columns=(), complete=True, errors=()
+            headers=OUTPUT_COLUMNS, missing_columns=(), complete=True, errors=()
         ),
     )
     row = update_output_configuration(
@@ -67,7 +68,7 @@ def test_output_configuration_validates_source_and_version(ledger_project, monke
         update_output_configuration(
             actor, project.pk, {"version": 1, "table_url": "https://evil.test/base/a"}
         )
-    assert output_configuration(actor, project.pk)["table_url"].endswith("table=tbl1")
+    assert output_configuration(actor, project.pk)["table_url"].endswith("table=tbl1&view=v1")
     monkeypatch.setattr(
         output_sources.integration,
         "read_project_table_source",
@@ -84,4 +85,4 @@ def test_output_configuration_validates_source_and_version(ledger_project, monke
     assert error.value.status_code == 422
     preserved = output_configuration(actor, project.pk)
     assert preserved["version"] == 1
-    assert preserved["table_url"].endswith("table=tbl1")
+    assert preserved["table_url"].endswith("table=tbl1&view=v1")

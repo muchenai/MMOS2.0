@@ -30,8 +30,13 @@ from ..models.settlement import (
     SettlementReceivable,
 )
 from ..project_status import ProjectStatus as PS
-from .acceptance_eligibility import can_create_acceptance
-from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
+from .acceptance_eligibility import allowed_acceptance_quote, can_create_acceptance
+from .acceptance_read import (
+    AcceptanceReadProjection,
+    acceptance_amount_vetoes,
+    acceptance_read_rows,
+    redact_acceptance_originals,
+)
 from .acceptances import _result as acceptance_result
 from .access import (
     check_url,
@@ -297,6 +302,10 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
     )
     if granular and not can_read:
         raise PermissionDenied
+    blocked = acceptance_amount_vetoes(project, authorization)
+    show_value = can_read and "view_operating_value" not in blocked
+    show_invoice = can_read and "view_settlement_invoice" not in blocked
+    show_receipt = can_read and "view_settlement_receipt" not in blocked
     project = annotated_progress(
         type(project).objects.filter(pk=project.pk).select_related("customer", "pm")
     ).get()
@@ -327,13 +336,17 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
         invoiced = Decimal(str(amounts.get("invoiced_amount", 0)))
         received = Decimal(str(amounts.get("received_amount", 0)))
         row.update(
-            invoiced_amount=invoiced if can_read else None,
-            received_amount=received if can_read else None,
-            outstanding_amount=amounts.get("outstanding_amount", ZERO) if can_read else None,
+            invoiced_amount=invoiced if show_invoice else None,
+            received_amount=received if show_receipt else None,
+            outstanding_amount=amounts.get("outstanding_amount", ZERO)
+            if show_invoice and show_receipt
+            else None,
             overdue_amount=amounts.get("overdue_amount", ZERO)
-            if can_read and can_receipt and can_receivable
+            if show_invoice and show_receipt and can_receipt and can_receivable
             else None,
         )
+        if "view_operating_value" in blocked:
+            row["amount"] = None
         if b.workflow_version == 1:
             row.update(
                 invoice_status=_invoice_status(b.amount if b.status != "VOIDED" else ZERO, invoiced)
@@ -343,29 +356,32 @@ def project_settlement_summary(actor, project_id, *, authorization=None):
                 if can_receipt and can_read
                 else "HIDDEN",
             )
-        result_batches.append(row)
+        result_batches.append(redact_acceptance_originals(row, blocked))
+    source = projection.source(project) if project.commercial_workflow_version == 2 else {}
+    if source and not allowed_acceptance_quote(actor, project, authorization, standing=can_read):
+        source = {**source, "unit_price": None, "pricing_method": None}
+    if not (show_invoice and show_receipt):
+        progress["overdue_amount"] = None
     return dict(
         project_id=project.pk,
         project_status=project.status,
         project_version=project.version,
-        execution_plan=execution_plan(project),
+        execution_plan=execution_plan(project) if not blocked else "",
         quotation_adjustment_pending=project.quotation_adjustment_pending if can_read else False,
         currency="CNY",
         can_view_finance=can_read,
         batches=result_batches,
         can_create_acceptance=can_create_acceptance(actor, project, authorization=authorization),
         lifecycle_actions=lifecycle_actions(actor, project, authorization=authorization),
-        acceptance_source=projection.source(project)
-        if project.commercial_workflow_version == 2
-        else {},
-        accepted_amount=project.settlement_accepted if can_read else None,
-        invoiced_amount=project.settlement_invoiced if can_read else None,
-        received_amount=project.settlement_received if can_read else None,
+        acceptance_source=source,
+        accepted_amount=project.settlement_accepted if show_value else None,
+        invoiced_amount=project.settlement_invoiced if show_invoice else None,
+        received_amount=project.settlement_received if show_receipt else None,
         outstanding_amount=project.settlement_invoiced - project.settlement_received
-        if can_read
+        if show_invoice and show_receipt
         else None,
         unallocated_amount=project.settlement_cash - project.settlement_received
-        if can_read
+        if show_receipt
         else None,
         **progress,
     )

@@ -20,10 +20,28 @@ from .finance_approval_source import _attachment_controls, _unique
 
 
 @sensitive_variables()
-def finance_approval_attachment(actor, record_id, attachment_index):
-    actor = actor_for_finance(actor)
-    row = get_object_or_404(finance_record_rows(actor), pk=record_id)
-    require_original(actor, row)
+def finance_approval_attachment(actor, record_id, attachment_index, *, module=False):
+    from modules.iam.services import (
+        part_time_settlement_actor,
+        part_time_settlement_all_allowed,
+    )
+
+    from .finance_approval_access import (
+        part_time_settlement_records,
+    )
+
+    module_read = module and part_time_settlement_all_allowed(actor)
+
+    def authorize(actor):
+        if module_read:
+            actor = part_time_settlement_actor(actor, capability="view_part_time_settlements_all")
+            return actor, get_object_or_404(part_time_settlement_records(actor), pk=record_id)
+        actor = actor_for_finance(actor)
+        row = get_object_or_404(finance_record_rows(actor), pk=record_id)
+        require_original(actor, row)
+        return actor, row
+
+    actor, row = authorize(actor)
     if attachment_index < 0 or attachment_index >= len(row.attachments):
         raise HttpError(404, "附件不存在")
     saved = row.attachments[attachment_index]
@@ -31,6 +49,36 @@ def finance_approval_attachment(actor, record_id, attachment_index):
         raise HttpError(409, "来源附件尚无受控下载能力")
     if not valid_record_source(row, row.config):
         raise HttpError(409, "来源配置已停用或变化，暂不可下载")
+    if row.approval_type == "PROJECT_PAYMENT" and row.approved_generation:
+        from ..services import part_time_source_snapshot, read_part_time_attachment
+
+        frozen = part_time_source_snapshot(row.pk, generation=row.approved_generation)
+        manifest = frozen["attachments"]
+        if attachment_index < len(manifest):
+            try:
+                data = read_part_time_attachment(
+                    row.pk,
+                    manifest[attachment_index]["occurrence_key"],
+                    generation=row.approved_generation,
+                )
+            except Exception:
+                raise HttpError(409, "原文件尚未归档") from None
+            actor, current = authorize(actor)
+            if current.approved_generation != row.approved_generation or not valid_record_source(
+                current, current.config
+            ):
+                raise HttpError(409, "权限或审批内容已变化，请刷新后重试")
+            response = FileResponse(
+                io.BytesIO(data),
+                as_attachment=True,
+                filename=f"approval-{row.pk}-attachment-{attachment_index + 1}.bin",
+                content_type="application/octet-stream",
+            )
+            response["Cache-Control"] = "no-store, private"
+            response["X-Content-Type-Options"] = "nosniff"
+            return response
+    if module_read:
+        raise HttpError(409, "原文件尚未归档")
     version = row.version
     try:
         source = FeishuFinanceApprovalClient(

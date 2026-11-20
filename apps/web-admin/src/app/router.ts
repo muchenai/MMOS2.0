@@ -1,4 +1,5 @@
 import { canonicalApprovalPath, HR_APPROVAL_ROOT, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
+import { legacyProjectPaymentPath, projectPaymentPath } from '../features/part-time-settlements/paths';
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from '../features/finance-approvals/presentation';
 
 export function normalizePath(path: string): string {
@@ -8,6 +9,8 @@ export function normalizePath(path: string): string {
 }
 
 export function activeNavigationKey(path: string, groupFinanceApprovals = true): string {
+  if (/^\/project-(people|intern-pool)(?:\?|$)/.test(path)) return path.split('?')[0];
+  if (legacyProjectPaymentPath(path)) return projectPaymentPath;
   if (/^\/cli\/plans\//.test(path)) return '/account';
   const financeSection = financeApprovalNavigationSection(path);
   if (financeSection && groupFinanceApprovals) return financeApprovalSectionPath(financeSection.type);
@@ -15,6 +18,7 @@ export function activeNavigationKey(path: string, groupFinanceApprovals = true):
   if (/^\/workbench(?:\/|$)/.test(path)) return '/';
   const approvalPath = canonicalApprovalPath(path);
   if (isApprovalCategoryPath(approvalPath)) return approvalPath;
+  if (path === HR_APPROVAL_ROOT) return HR_APPROVAL_ROOT;
   if (path === LEGACY_ONBOARDING_APPROVAL) return HR_APPROVAL_ROOT;
   if (/^\/(outputs|attendance|output-attendance)(?:\/|$)/.test(path)) return "/output-attendance";
   if (/^\/personnel-changes\/\d+$/.test(path)) return '/people';

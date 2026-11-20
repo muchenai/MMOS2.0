@@ -156,3 +156,28 @@ def company_finance_sync_task(self, sync_id):
     if not services.process_company_finance_sync(sync_id):
         raise self.retry(countdown=min(60 * (2**self.request.retries), 300))
     return {"complete": True}
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def import_part_time_attachment_task(record_id, attachment_id, *, generation):
+    return services.import_part_time_attachment(record_id, attachment_id, generation=generation)
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def ensure_part_time_approval_cost_task(record_id, *, generation):
+    return services.ensure_part_time_approval_cost(record_id, generation=generation)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def recover_personnel_schedules_task():
+    return services.recover_personnel_schedules()
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def run_personnel_job_task(operation, subject_id, version):
+    return services.run_personnel_job(operation, subject_id, version)
+
+
+@shared_task(autoretry_for=(OperationalError, InterfaceError), retry_backoff=True, max_retries=3)
+def deliver_personnel_notice_task(notice_id):
+    return services.deliver_personnel_notice(notice_id)

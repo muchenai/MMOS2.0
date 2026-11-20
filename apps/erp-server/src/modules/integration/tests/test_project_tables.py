@@ -439,7 +439,7 @@ def test_attendance_schema_profile_locates_header_without_returning_wage_rows(mo
             [["成员"], ["员工编号", "成员", "工资天数"], ["E1", "Alice", "20"]],
             "missing_attendance_columns",
         ),
-        ([[" 员工编号 ", " 工资天数 "], ["E1", "20"]], "attendance_headers_not_found"),
+        ([[" 员工编号 ", " 工资天数 "], ["E1", "20"]], "missing_attendance_columns"),
     ],
 )
 def test_attendance_partial_or_decorated_headers_fail(values, code):
@@ -494,3 +494,31 @@ def test_attendance_headers_keep_empty_column_offsets_and_unnamed_evidence():
         "员工类型（线上/线下）",
         "工资天数",
     )
+
+
+def test_multiple_sheets_require_explicit_selection(monkeypatch):
+    from modules.integration.feishu.table_client import FeishuTableClient
+
+    monkeypatch.setattr(
+        FeishuTableClient,
+        "get",
+        lambda *a, **kw: {"sheets": [{"sheet_id": "s1"}, {"sheet_id": "s2"}]},
+    )
+    with pytest.raises(services.ProjectTableSourceError, match="source_selection_required"):
+        services.resolve_project_table_source("https://test.feishu.cn/sheets/doc1")
+
+
+def test_output_standard_headers_require_exactly_the_22_business_columns():
+    from modules.annotation.use_cases.output_source_validation import validate_output_headers
+    from modules.integration.dto.project_tables import OUTPUT_COLUMNS
+
+    headers = tuple(
+        name
+        for name in OUTPUT_COLUMNS
+        if name not in {"子任务名称", "备注", "质检通过量", "外部人员类型"}
+    )
+    assert len(headers) == 22
+    validate_output_headers(headers)
+    with pytest.raises(services.ProjectTableSourceError) as error:
+        validate_output_headers(tuple(name for name in headers if name != "准确率"))
+    assert error.value.missing_columns == ("准确率",)

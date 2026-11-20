@@ -36,7 +36,7 @@ export function ApplicationCandidatesTable({
         <Alert type="info" showIcon title="请先关联有效内部人员。" />
       )}
       {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : (
-        <Table<Candidate>
+        <Table<Candidate> sticky
           onRow={(row) => clickableRow(() => navigate(row.kind === "REQUIREMENT" ? `/requirements/${row.requirement_id}` : `/applications/${row.application_id}`))}
           size="small"
           rowKey="row_key"

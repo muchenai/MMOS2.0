@@ -288,7 +288,7 @@ def test_project_payment_keeps_each_project_and_sums_only_its_actual_lines():
     assert "paid_amount" not in result and "payment_status" not in result
 
 
-@pytest.mark.parametrize("value", ["-1", None, "1.001"])
+@pytest.mark.parametrize("value", ["-1", "1.001"])
 def test_project_payment_invalid_detail_fails_as_a_whole(value):
     rows = [
         [
@@ -421,3 +421,83 @@ def test_signed_attachment_urls_never_enter_application_or_attachment_facts():
     assert all(item["status"] == "CONTROLLED" for item in facts["attachments"])
     serialized = json.dumps(facts, default=str)
     assert "private-secret" not in serialized and "https://" not in serialized
+
+
+def test_project_payment_unknown_status_is_explicitly_ineligible():
+    from dataclasses import replace
+
+    row = replace(source(status="NEW_STATE"), approval_type="PROJECT_PAYMENT")
+    result = normalize_finance_approval_source(row, mapping())
+    assert result["conclusion"] == "UNKNOWN"
+    assert result["application"]["source_status"] == "NEW_STATE"
+    assert result["approved_amount"] is None
+
+
+def test_project_payment_attachment_error_keeps_amount():
+    from dataclasses import replace
+
+    row = replace(
+        source(
+            controls=[
+                {"id": "money", "type": "amount", "value": "12.30", "currency": "CNY"},
+                {"id": "reason", "type": "textarea", "value": "business"},
+                {"id": "files", "type": "attachmentV2", "value": 123},
+            ]
+        ),
+        approval_type="PROJECT_PAYMENT",
+    )
+    result = normalize_finance_approval_source(row, mapping())
+    assert result["approved_amount"] == Decimal("12.30")
+    assert result["source_completeness"]["attachments"] is False
+    assert result["attachments"] == []
+
+
+def test_configured_explicit_project_total_precedes_form_detail_sum():
+    from dataclasses import replace
+
+    original = project_payment_source()
+    controls = json.loads(original.form_json)
+    controls.append(
+        {"id": "explicit-total", "type": "amount", "value": "999.00", "currency": "CNY"}
+    )
+    result = normalize_finance_approval_source(
+        replace(original, form_json=json.dumps(controls)),
+        {**project_mapping(), "amount_widget_id": "explicit-total"},
+    )
+    assert result["approved_amount"] == Decimal("999.00")
+
+
+def test_unknown_project_status_does_not_require_approved_amount():
+    from dataclasses import replace
+
+    result = normalize_finance_approval_source(
+        replace(source(status="NEW_STATE", amount=None), approval_type="PROJECT_PAYMENT"), mapping()
+    )
+    assert result["conclusion"] == "UNKNOWN" and result["approved_amount"] is None
+
+
+def test_missing_project_approved_amount_preserves_source_status_and_metadata():
+    from dataclasses import replace
+
+    result = normalize_finance_approval_source(
+        replace(source(amount=None), approval_type="PROJECT_PAYMENT"), mapping()
+    )
+    assert result["conclusion"] == "APPROVED" and result["approved_amount"] is None
+    assert result["source_completeness"]["amount"] is False
+    assert result["application"]["serial_number"] == "202610280001"
+
+
+def test_missing_form_detail_amount_is_explicitly_incomplete():
+    from dataclasses import replace
+
+    src = project_payment_source()
+    controls = json.loads(src.form_json)
+    for row in controls:
+        if row["type"] == "fieldList":
+            row["value"][0][-1]["value"] = None
+    result = normalize_finance_approval_source(
+        replace(src, form_json=json.dumps(controls)), project_mapping()
+    )
+    assert result["conclusion"] == "APPROVED" and result["approved_amount"] is None
+    assert result["application"]["payment_details"][0]["amount"] is None
+    assert result["source_completeness"]["amount"] is False

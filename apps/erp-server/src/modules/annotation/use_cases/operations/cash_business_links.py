@@ -182,7 +182,7 @@ def resolve_links(actor, lines, *, income, lock=True):
         if bool(receivable_id) == bool(approval_id) or line.get("id"):
             raise HttpError(422, "每条关联必须选择一个有效业务对象，不能修改已保存关联")
         if (income and not receivable_id) or (not income and not approval_id):
-            raise HttpError(422, "收入只关联已开票应收，常规支出只关联三类财务审批")
+            raise HttpError(422, "收入只关联已开票应收，支出只关联有效财务审批")
         key = (bool(receivable_id), receivable_id or approval_id)
         if key in keys:
             raise HttpError(422, "同一次登记不能重复选择相同业务对象")
@@ -226,10 +226,12 @@ def validate_links(actor, targets):
         if amount <= ZERO:
             raise HttpError(422, "关联金额必须大于零")
         if isinstance(target, dict):
-            if target["approval_type"] == "PROJECT_PAYMENT" and amount > Decimal(
-                target["unpaid_amount"]
-            ):
-                raise HttpError(409, "项目实际付款不得超过审批剩余可付金额")
+            if target["approval_type"] in {"PROJECT_PAYMENT", "EXPENSE_CLAIM", "CORPORATE_PAYMENT"}:
+                remaining = target["unpaid_amount"]
+                if remaining is None:
+                    raise HttpError(409, "审批剩余可付金额未知，不能关联支出")
+                if amount > Decimal(remaining):
+                    raise HttpError(409, "实际付款不得超过审批剩余可付金额")
             continue
         if _received(target) + amount > target.amount:
             raise HttpError(409, "关联金额超过该验收应收未收金额")
@@ -292,6 +294,7 @@ def finance_approval_cash_totals(record_ids):
     return {
         row["finance_approval_id"]: row["total"]
         for row in CashJournalAllocation.objects.filter(
+            is_active=True,
             finance_approval_id__in=record_ids,
             entry__status="ACTIVE",
             entry__inclusion_state="POSTED",
@@ -299,5 +302,40 @@ def finance_approval_cash_totals(record_ids):
             entry__expense__gt=0,
         )
         .values("finance_approval_id")
+        .annotate(total=Sum("amount"))
+    }
+
+
+def finance_approval_net_cash_totals(record_ids):
+    totals = finance_approval_cash_totals(record_ids)
+    returns = (
+        CashJournalAllocation.objects.filter(
+            is_active=True,
+            finance_approval_id__in=record_ids,
+            return_of__isnull=False,
+            entry__status="ACTIVE",
+            entry__inclusion_state="POSTED",
+            entry__income__gt=0,
+        )
+        .values("finance_approval_id")
+        .annotate(total=Sum("amount"))
+    )
+    for row in returns:
+        key = row["finance_approval_id"]
+        totals[key] = totals.get(key, ZERO) - row["total"]
+    return totals
+
+
+def finance_approval_loan_offset_totals(record_ids):
+    from ...models.expense_loan_offset import ExpenseLoanOffset
+
+    return {
+        row["loan_allocation__finance_approval_id"]: row["total"]
+        for row in ExpenseLoanOffset.objects.filter(
+            loan_allocation__finance_approval_id__in=record_ids,
+            loan_allocation__is_active=True,
+            reversed_at__isnull=True,
+        )
+        .values("loan_allocation__finance_approval_id")
         .annotate(total=Sum("amount"))
     }

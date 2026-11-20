@@ -103,6 +103,14 @@ it("opens output details from row cells or Enter while keeping row actions indep
   expect(navigate).not.toHaveBeenCalled();
 });
 
+it("uses a synchronized header above the horizontally scrollable output rows", async () => {
+  render(<AppProviders><OutputPage capabilities={capabilities} /></AppProviders>);
+  const heading = await screen.findByRole("columnheader", { name: "项目名称" });
+  const table = heading.closest(".oa-scroll-table")!;
+  expect(heading.closest(".ant-table-sticky-holder")).toBeInTheDocument();
+  expect(table.querySelector(".ant-table-body")).toContainElement(screen.getByText(row.project_name));
+});
+
 it.each(["function", "object"])("does not enable row navigation without %s output access", async (missing) => {
   const navigate = vi.fn();
   mocks.workspace.mockResolvedValue({ count: 1, items: [{ ...row, can_view_output: missing !== "object" }] });
@@ -331,6 +339,7 @@ it.each(["draft", "pending", "denied"])(
     mocks.workspace
       .mockResolvedValue(page)
       .mockImplementationOnce(async () => page)
+      .mockImplementationOnce(async () => page)
       .mockImplementationOnce(
         () =>
           new Promise((done, reject) => {
@@ -365,7 +374,7 @@ it.each(["draft", "pending", "denied"])(
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5000);
       });
-      expect(mocks.workspace).toHaveBeenCalledTimes(2);
+      expect(mocks.workspace).toHaveBeenCalledTimes(3);
       expect(screen.getByText("运行项目A")).toBeInTheDocument();
       expect(screen.getByLabelText("同步说明")).toBe(reason);
       expect(reason).toHaveValue("B的同步说明");
@@ -459,9 +468,40 @@ it("restores workspace search and pagination when the list remounts after detail
   fireEvent.change(screen.getByPlaceholderText("搜索项目编号、名称或 PM"), { target: { value: "语音" } });
   fireEvent.keyDown(screen.getByPlaceholderText("搜索项目编号、名称或 PM"), { key: "Enter", code: "Enter", keyCode: 13 });
   fireEvent.click(await screen.findByTitle("2"));
-  await waitFor(() => expect(mocks.workspace).toHaveBeenLastCalledWith(expect.objectContaining({ search: "语音", offset: 20 }), expect.any(AbortSignal)));
+  await waitFor(() => expect(mocks.workspace).toHaveBeenCalledWith(expect.objectContaining({ search: "语音", offset: 20 }), expect.any(AbortSignal)));
   view.rerender(page("/outputs/projects/12"));
   view.rerender(page("/outputs"));
   expect(screen.getByPlaceholderText("搜索项目编号、名称或 PM")).toHaveValue("语音");
-  await waitFor(() => expect(mocks.workspace).toHaveBeenLastCalledWith(expect.objectContaining({ search: "语音", offset: 20 }), expect.any(AbortSignal)));
+  await waitFor(() => expect(mocks.workspace).toHaveBeenCalledWith(expect.objectContaining({ search: "语音", offset: 20 }), expect.any(AbortSignal)));
+});
+
+it("searches project options independently of the workspace filters", async () => {
+  render(<AppProviders><OutputPage capabilities={capabilities} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText(row.project_name);
+  const selector = screen.getByRole("combobox", { name: "产出项目筛选" });
+  fireEvent.change(selector, { target: { value: "P99" } });
+  await waitFor(() => expect(mocks.workspace).toHaveBeenCalledWith({ search: "P99", offset: 0, limit: 20 }, expect.any(AbortSignal)));
+});
+
+it("ignores older option searches and clears options on permission revocation", async () => {
+  const page = { count: 1, items: [row] };
+  let finishOld!: (value: unknown) => void;
+  let finishNew!: (value: unknown) => void;
+  mocks.workspace.mockImplementation((query) => query.search === "old" ? new Promise(done => { finishOld = done; }) : query.search === "new" ? new Promise(done => { finishNew = done; }) : Promise.resolve(page));
+  render(<AppProviders><OutputPage capabilities={capabilities} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText(row.project_name);
+  const selector = screen.getByRole("combobox", { name: "产出项目筛选" });
+  fireEvent.change(selector, { target: { value: "old" } });
+  await waitFor(() => expect(finishOld).toBeTypeOf("function"));
+  expect(screen.queryByText(`${row.project_code} · ${row.project_name}`)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+  fireEvent.change(selector, { target: { value: "new" } });
+  await waitFor(() => expect(finishNew).toBeTypeOf("function"));
+  await act(async () => finishNew({ count: 1, items: [{ ...row, project_id: 99, project_code: "P99", project_name: "new-result" }] }));
+  expect(await screen.findByText("P99 · new-result")).toBeInTheDocument();
+  await act(async () => finishOld({ count: 1, items: [{ ...row, project_id: 98, project_code: "P98", project_name: "old-result" }] }));
+  expect(screen.queryByText("P98 · old-result")).not.toBeInTheDocument();
+  mocks.workspace.mockRejectedValue(new ApiError(403, "denied"));
+  await act(async () => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  await waitFor(() => expect(screen.queryByText("P99 · new-result")).not.toBeInTheDocument());
 });

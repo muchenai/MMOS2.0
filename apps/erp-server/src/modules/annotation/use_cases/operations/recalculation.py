@@ -12,7 +12,12 @@ from django.db.models.functions import Cast, Least
 from django.utils import timezone
 
 from ...models import OperatingReportCalculationSnapshot, OperatingWeeklyReport, Project
-from .numeric_policy import BASELINE
+from .numeric_policy import (
+    BASELINE,
+    EMPTY_PROJECT_PAYMENT_DIGEST,
+    includes_legacy_payment_costs,
+    needs_piecework_review,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +168,12 @@ def recalculate_operating_report(report_id, target_version):
     return "SUCCEEDED"
 
 
+def legacy_payment_cost_filter():
+    return Q(result__source_snapshot__project_payment_costs__isnull=False) & ~Q(
+        result__source_snapshot__project_payment_costs=EMPTY_PROJECT_PAYMENT_DIGEST
+    )
+
+
 def invalidate_legacy_calculations(*, limit=100):
     """Version old result caches in bounded batches, retaining published evidence."""
     from .work_items import sync_operating_work_item
@@ -178,6 +189,7 @@ def invalidate_legacy_calculations(*, limit=100):
                 | Q(result__calculation_detail=None)
                 | Q(result__calculation_detail__position_attendance__isnull=True)
                 | Q(result__calculation_detail__position_attendance=None)
+                | legacy_payment_cost_filter()
             )
             .order_by("pk")
             .values_list("pk", flat=True)[:limit]
@@ -255,6 +267,12 @@ def recover_operating_calculations():
 
 def operating_report_computation(report):
     data = {**report.result}
+    payment_stale = includes_legacy_payment_costs(data)
+    effective_stale = (
+        needs_piecework_review(data)
+        or bool(report.result)
+        and "business_effective_quantities" not in (report.result.get("source_snapshot") or {})
+    )
     identity_stale = False
     if (
         report.calculation_status == "SUCCEEDED"
@@ -277,10 +295,28 @@ def operating_report_computation(report):
             scope_keys={(report.project_id, report.week_start)},
         )
         identity_stale = bool(keys) or blocked > 0
+    if payment_stale:
+        # Keep the original result in storage for audit. Until the correction is published,
+        # only the independent production figures can be presented from this snapshot.
+        data = {
+            key: data[key]
+            for key in ("automatic_quantity", "output_value", "quantity_unit", "reference_unit")
+            if key in data
+        }
+        data["details"] = {"lookups": report.result.get("details", {}).get("lookups", {})}
     issues = [
         item if isinstance(item, dict) else {"code": item, "message": issue_message(item)}
         for item in data.get("issues", [])
     ]
+    if payment_stale:
+        issues.append({"code": "THEORETICAL_COST_PENDING", "message": "理论成本待重算"})
+    if effective_stale:
+        issues.append(
+            {
+                "code": "OUTPUT_EFFECTIVE_QUANTITY_PENDING",
+                "message": "有效产出规则尚未重新计算，显示金额为旧结果",
+            }
+        )
     if identity_stale:
         issues.append(
             {
@@ -303,7 +339,11 @@ def operating_report_computation(report):
             }
         )
     data.update(
-        calculation_status="PENDING" if identity_stale else report.calculation_status,
+        calculation_status="PENDING"
+        if identity_stale
+        or (effective_stale or payment_stale)
+        and report.calculation_status == "SUCCEEDED"
+        else report.calculation_status,
         computed_at=report.computed_at,
         input_version=report.desired_version,
         baseline_version=report.result.get("baseline_version", "MMOS1.0-WEEKLY-20261023-V1"),
@@ -327,6 +367,9 @@ def issue_message(code):
         "hourly_cost": "岗位小时成本",
         "position_cost_mapping": "岗位成本与人事职位的明确关联，请先完成映射预检和处理异常",
         "position_cost_company": "人员与职位所属公司不一致，请核对人事任职",
+        "approval_cost_date": "项目付款审批通过日期",
+        "approval_cost_currency": "项目付款结算币种",
+        "approval_cost_processing": "项目付款审批成本归集状态",
         "external_rate": "外部人员单价",
         "cost_pricing_method": "人员成本结算方式",
         "external_pricing_method": "外部成本计费方式",
@@ -374,3 +417,9 @@ def issue_message(code):
         "zero": "当前为零，无法计算对应比例：",
         "unit_conflict": "单位不一致，请核对：",
     }.get(parts[0], "需核对：") + detail
+
+
+def invalidate_acceptance_output(batch, before_status):
+    """Acceptance scope changes affect every cached week of the project."""
+    if "ACCEPTED" in {before_status, batch.status}:
+        invalidate_operating_sources(project_id=batch.project_id)

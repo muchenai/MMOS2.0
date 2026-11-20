@@ -16,6 +16,7 @@ from .customer_companies_api import router as customer_companies_router
 from .customer_contacts_api import router as customer_contacts_router
 from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
+from .expense_loan_offset_api import router as expense_loan_offset_router
 from .external_people_api import router as external_people_router
 from .historical_import_schemas import (
     HistoricalProjectImportCapabilities,
@@ -35,13 +36,18 @@ from .output_person_type_reclassification_api import (
     router as output_person_type_reclassification_router,
 )
 from .output_person_types_api import router as output_person_types_router
-from .personnel_schemas import ProjectPersonnelOut
+from .personnel_schemas import (
+    ProjectMemberPermissionsInput,
+    ProjectMemberPermissionsOut,
+    ProjectPersonnelOut,
+)
 from .project_cost_api import router as project_cost_router
 from .project_incentive_api import router as project_incentive_router
 from .project_status import ProjectStatus
 from .quotation_amendment_api import router as quotation_amendment_router
 from .quotation_api import router as quotation_router
 from .reminder_api import router as reminder_router
+from .scheduling_api import router as scheduling_router
 from .schemas import (
     ApplicationAction,
     ApplicationCandidatePage,
@@ -59,6 +65,7 @@ from .schemas import (
     InitiationApplicationOut,
     InitiationApplicationPage,
     Limit,
+    MemberProgressPage,
     Offset,
     Options,
     PmoApplicationCreate,
@@ -99,6 +106,7 @@ router = Router(tags=["annotation-projects"])
 router.add_router("", customer_contacts_router)
 router.add_router("", cash_router)
 router.add_router("", bank_router)
+router.add_router("scheduling/", scheduling_router)
 router.add_router("", bank_import_router)
 router.add_router("", contract_router)
 router.add_router("/operations", operations_router)
@@ -356,6 +364,19 @@ def review_application(request, application_id: int, payload: ApplicationReview)
     return services.review_application(request.auth, application_id, payload.model_dump())
 
 
+@router.get(
+    "projects/{project_id}/member-progress/{section}", response={200: MemberProgressPage, **ERRORS}
+)
+def member_progress(
+    request,
+    project_id: int,
+    section: Literal["acceptance", "recruitment", "output"],
+    offset: Offset = 0,
+    limit: Limit = 20,
+):
+    return services.member_progress(request.auth, project_id, section, offset=offset, limit=limit)
+
+
 @router.get("projects/{project_id}/trial", response={200: TrialOut, **ERRORS})
 def trial_detail(request, project_id: int):
     return services.trial_detail(request.auth, project_id)
@@ -556,6 +577,26 @@ def project_personnel(request, project_id: int):
     return services.project_personnel(request.auth, project_id)
 
 
+@router.get(
+    "projects/{project_id}/member-permissions",
+    response={200: ProjectMemberPermissionsOut, **ERRORS},
+)
+def project_member_permissions(request, project_id: int):
+    return services.project_member_permissions(request.auth, project_id)
+
+
+@router.put(
+    "projects/{project_id}/member-permissions",
+    response={200: ProjectMemberPermissionsOut, **ERRORS},
+)
+def update_project_member_permissions(
+    request, project_id: int, payload: ProjectMemberPermissionsInput
+):
+    return services.update_project_member_permissions(
+        request.auth, project_id, payload.model_dump()
+    )
+
+
 @router.post("projects/{project_id}/reassign", response={200: ProjectOut, **ERRORS})
 def reassign_project(request, project_id: int, payload: ReassignInput):
     return services.reassign_project(request.auth, project_id, payload.model_dump())
@@ -615,3 +656,10 @@ from .billing_application_api import router as billing_application_router  # noq
 
 router.add_router("", billing_application_router)
 router.add_router("", customer_companies_router)
+
+
+router.add_router("", expense_loan_offset_router)
+
+from .part_time_settlement_api import router as part_time_settlement_router  # noqa: E402
+
+router.add_router("", part_time_settlement_router)

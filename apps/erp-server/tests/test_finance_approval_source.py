@@ -225,7 +225,7 @@ def test_service_exposes_only_a_read_only_source_boundary(monkeypatch):
     assert len(requests) == 2
 
 
-@pytest.mark.parametrize("token", ["private-token\nunsafe", "private-token 非ASCII", "", None])
+@pytest.mark.parametrize("token", ["private-token\nunsafe", "private-token 闈濧SCII", "", None])
 def test_malformed_token_is_rejected_without_leaking_value(token):
     def handle(request):
         return httpx.Response(200, json={"code": 0, "tenant_access_token": token})
@@ -251,3 +251,84 @@ def test_external_redirect_is_never_followed():
         client.fetch_instance("EXPENSE_CLAIM", INSTANCE)
     assert len(requests) == 1
     assert requests[0].url.host == "open.feishu.cn"
+
+
+def test_applicant_uses_top_level_open_id_and_never_name_or_user_id():
+    client, _ = client_for(source_body(open_id="ou_trusted", user_id="employee-code"))
+    assert client.fetch_instance("EXPENSE_CLAIM", INSTANCE).applicant_open_id == "ou_trusted"
+    client, _ = client_for(source_body(user_id="employee-code", user_name="寮犱笁"))
+    assert client.fetch_instance("EXPENSE_CLAIM", INSTANCE).applicant_open_id == ""
+
+
+def test_project_payment_preserves_unknown_source_status():
+    client, _ = client_for(
+        source_body(status="SOURCE_NEW_STATE"), definitions={"PROJECT_PAYMENT": DEFINITION}
+    )
+    assert client.fetch_instance("PROJECT_PAYMENT", INSTANCE).status == "SOURCE_NEW_STATE"
+
+
+def test_query_history_omits_time_filters_and_includes_revoked_instances():
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        assert request.method == "POST" and request.url.path.endswith("/instances/query")
+        assert json.loads(request.content) == {
+            "approval_code": DEFINITION,
+            "with_revoked_instance": True,
+        }
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "instance_list": [
+                        {"approval": {"code": DEFINITION}, "instance": {"code": INSTANCE}}
+                    ],
+                    "has_more": False,
+                },
+            },
+        )
+
+    client = FeishuFinanceApprovalClient(
+        definitions={"PROJECT_PAYMENT": DEFINITION}, transport=httpx.MockTransport(handle)
+    )
+    page = client.query_instances("PROJECT_PAYMENT")
+    assert page.instance_codes == (INSTANCE,) and not page.has_more
+
+
+def test_source_preserves_actual_source_approval_time():
+    client, _ = client_for(
+        source_body(start_time="1609459200000", end_time="1609545600000"),
+        definitions={"PROJECT_PAYMENT": DEFINITION},
+    )
+    source = client.fetch_instance("PROJECT_PAYMENT", INSTANCE)
+    assert source.start_time == 1609459200000 and source.end_time == 1609545600000
+
+
+def test_query_status_preserves_verified_lowercase_as_canonical():
+    def handle(request):
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "instance_list": [
+                        {
+                            "approval": {"code": DEFINITION},
+                            "instance": {"code": INSTANCE, "status": "approved"},
+                        }
+                    ],
+                    "has_more": False,
+                },
+            },
+        )
+
+    client = FeishuFinanceApprovalClient(
+        definitions={"PROJECT_PAYMENT": DEFINITION}, transport=httpx.MockTransport(handle)
+    )
+    assert client.query_instances("PROJECT_PAYMENT").instance_statuses == ("APPROVED",)

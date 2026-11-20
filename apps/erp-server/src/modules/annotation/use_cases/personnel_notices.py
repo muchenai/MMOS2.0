@@ -1,0 +1,377 @@
+"""Per-person durable inbox and independently replayable Feishu deliveries."""
+
+from collections import defaultdict
+from functools import cache
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
+from django.db import transaction
+from django.db.models import Q
+
+from modules.hr.models import Person
+from modules.iam.models import User
+from modules.iam.services import active_person_id, business_has_permission
+from modules.integration import services as integration
+
+from ..models import (
+    PersonnelOutputCase,
+    PersonnelScheduleEvent,
+    PersonnelScheduleNotice,
+    Project,
+    ProjectRoleAssignment,
+    SchedulingProjectManagerPeriod,
+)
+from .personnel_loans import verified_project_pm_period
+from .personnel_reconciliation import (
+    CROSS_PROJECT_HOURS,
+    can_read_personnel_output_case,
+    hours_case_has_current_manager,
+)
+from .personnel_scheduling import SchedulingVerificationRequired
+from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
+from .personnel_todos import coordination_allowed, schedule_target
+
+CROSS_PROJECT_HOURS_ACTION = "cross_project_hours"
+
+SYSTEM_ACTIONS = {
+    "transfer_activated",
+    "loan_started",
+    "loan_ended",
+    "rest_started",
+    "rest_resumed",
+    "rest_corrected",
+}
+
+
+def is_system_event(event):
+    return event.actor_id is None or event.action in SYSTEM_ACTIONS
+
+
+LABELS = {
+    "transfer_requested": "换项待确认",
+    "loan_requested": "借调待确认",
+    "transfer_confirmed": "换项已确认",
+    "loan_confirmed": "借调已确认",
+    "transfer_rejected": "换项已拒绝",
+    "loan_rejected": "借调已拒绝",
+    "transfer_changed": "换项计划已修改",
+    "transfer_cancelled": "换项已取消",
+    "loan_cancelled": "借调已取消",
+    "loan_returned": "借调已提前归还",
+    "loan_started": "借调已生效",
+    "loan_ended": "借调已到期",
+    "transfer_activated": "换项已生效",
+    "rest_started": "调休已开始",
+    "rest_planned": "调休计划已确认",
+    "rest_claimed": "调休恢复计划已确认",
+    "rest_cancelled": "调休已取消",
+    "rest_claim_cancelled": "调休恢复计划已取消",
+    "rest_resumed": "调休已恢复",
+    "rest_corrected": "出勤复检已更正调休记录",
+    "release_due": "预释放到期未承接",
+    "route_changed": "待确认申请已转交当前管理PM",
+    "coordination": "人员归属待协调",
+    "backfill_due": "实际用人待补办",
+    CROSS_PROJECT_HOURS_ACTION: "跨项目当日出勤合计超过8小时，请复核本项目工时",
+    "release_published": "人员已预释放",
+    "release_changed": "预释放日期已变更",
+    "release_withdrawn": "预释放已撤回",
+}
+
+
+def _notice_users():
+    return User.objects.filter(
+        is_active=True,
+        is_integration_principal=False,
+        integration_authorities__isnull=True,
+        userpersonlink__isnull=False,
+    )
+
+
+def coordinator_ids():
+    users = _notice_users()
+    return {active_person_id(user) for user in users if coordination_allowed(user)} - {None}
+
+
+def _hours_notice_case(event):
+    data = event.payload
+    case = PersonnelOutputCase.objects.filter(
+        pk=data.get("case_id"),
+        project_id=data.get("project_id"),
+        person_id=data.get("person_id"),
+        reason=CROSS_PROJECT_HOURS,
+    ).first()
+    return case if case and hours_case_has_current_manager(case) else None
+
+
+def _hours_recipient_allowed(user, person_id, case):
+    if user is None or active_person_id(user) != person_id:
+        return False
+    if person_id == case.using_pm_id:
+        eligible = business_has_permission(
+            user, "annotation.read_personnel_schedule", owner_person_id=person_id
+        )
+    else:
+        eligible = coordination_allowed(user)
+    return eligible and can_read_personnel_output_case(user, case)
+
+
+def visible_personnel_schedule_notices(actor):
+    person_id = active_person_id(actor)
+    rows = PersonnelScheduleNotice.objects.filter(person_id=person_id)
+    warnings = list(
+        rows.filter(event__action=CROSS_PROJECT_HOURS_ACTION)
+        .exclude(status="CANCELLED")
+        .values_list("pk", "event__payload")
+    )
+    if not warnings:
+        return rows.exclude(event__action=CROSS_PROJECT_HOURS_ACTION)
+    try:
+        fresh = active_schedule_actor(actor)
+    except PermissionDenied:
+        return rows.exclude(event__action=CROSS_PROJECT_HOURS_ACTION)
+    cases = (
+        PersonnelOutputCase.objects.filter(
+            reason=CROSS_PROJECT_HOURS,
+            pk__in={
+                data["case_id"] for _, data in warnings if isinstance(data.get("case_id"), int)
+            },
+        )
+        .select_related("project")
+        .prefetch_related("observations")
+        .in_bulk()
+    )
+    periods = defaultdict(list)
+    for period in SchedulingProjectManagerPeriod.objects.filter(
+        project_id__in={case.project_id for case in cases.values()}, superseded_at__isnull=True
+    ).select_related("evidence"):
+        periods[period.project_id].append(period)
+
+    @cache
+    def date_manager(project_id, pm_id, day):
+        overlaps = [
+            p
+            for p in periods[project_id]
+            if p.starts_on <= day and (p.ends_on is None or p.ends_on >= day)
+        ]
+        try:
+            return verified_project_pm_period(pm_id, overlaps, day, day).manager_id
+        except SchedulingVerificationRequired:
+            return None
+
+    @cache
+    def reads_project(project_id):
+        try:
+            personnel_schedule_project(fresh, project_id, None, "read")
+        except PermissionDenied:
+            return False
+        return True
+
+    own_read = business_has_permission(
+        fresh, "annotation.read_personnel_schedule", owner_person_id=person_id
+    )
+    coordinator = coordination_allowed(fresh)
+    visible_hours_ids = []
+    for pk, data in warnings:
+        case = cases.get(data.get("case_id"))
+        if not case or (case.project_id, case.person_id) != (
+            data.get("project_id"),
+            data.get("person_id"),
+        ):
+            continue
+        if date_manager(case.project_id, case.project.pm_id, case.starts_on) != case.using_pm_id:
+            continue
+        if person_id == case.using_pm_id:
+            if not own_read:
+                continue
+            if not reads_project(case.project_id) and not all(
+                date_manager(case.project_id, case.project.pm_id, row.work_date) == person_id
+                for row in case.observations.all()
+            ):
+                continue
+        elif not coordinator:
+            continue
+        visible_hours_ids.append(pk)
+    return rows.filter(~Q(event__action=CROSS_PROJECT_HOURS_ACTION) | Q(pk__in=visible_hours_ids))
+
+
+def prepare_schedule_notices(event, *, system=False):
+    data, action = event.payload, event.action
+    worker = data.get("person_id")
+    original = data.get("handling_pm_id") or data.get("original_pm_id") or event.represented_pm_id
+    receiver = data.get("manager_id")
+    project = data.get("target_project_id") or data.get("project_id")
+    if action in {
+        "transfer_requested",
+        "loan_requested",
+        "release_due",
+        "loan_returned",
+        "transfer_changed",
+        "transfer_cancelled",
+        "loan_cancelled",
+    }:
+        recipients = {original}
+    elif action in {
+        "transfer_confirmed",
+        "loan_confirmed",
+        "transfer_rejected",
+        "loan_rejected",
+        "backfill_due",
+    }:
+        recipients = {receiver}
+    elif action in {"loan_ended", "route_changed"}:
+        recipients = {original, receiver}
+    elif action == CROSS_PROJECT_HOURS_ACTION:
+        case = _hours_notice_case(event)
+        if case is None:
+            event.delivery_status = "COMPLETE"
+            event.save(update_fields=["delivery_status"])
+            return
+        receiver = case.using_pm_id
+        user = _notice_users().filter(userpersonlink__person_id=receiver).first()
+        recipients = (
+            {receiver} if _hours_recipient_allowed(user, receiver, case) else coordinator_ids()
+        )
+    elif action == "coordination":
+        recipients = coordinator_ids() | {original}
+    elif action in {"transfer_activated", "loan_started", "rest_corrected"}:
+        recipients = {original, receiver, worker}
+    elif action == "rest_started":
+        recipients = {worker}
+    elif action.startswith("rest_"):
+        recipients = {worker, receiver}
+    else:
+        recipients = set()
+    if action == "rest_corrected":
+        recipients.update(data.get("observed_pm_ids", []))
+        recipients.add(data.get("planned_receiver_id"))
+        if data.get("ownership_uncertain"):
+            recipients.update(coordinator_ids())
+    if action == "rest_resumed" and project:
+        recipients.update(
+            ProjectRoleAssignment.objects.filter(project_id=project).values_list(
+                "person_id", flat=True
+            )
+        )
+        recipients.update(Project.objects.filter(pk=project).values_list("pm_id", flat=True))
+    proxy = active_person_id(event.actor) if event.actor_id and not system else None
+    represented = event.represented_pm_id
+    if proxy and proxy != represented and action != "roster_confirmed":
+        recipients.add(represented)
+    else:
+        proxy = None
+    label = LABELS.get(action, "人员调配事项已处理")
+    prefix = f"人员#{worker} · " if worker else ""
+    if project:
+        prefix += f"项目#{project} · "
+    business_day = (
+        data.get("restored_on")
+        or (data.get("ends_on") if action in {"loan_returned", "loan_ended"} else None)
+        or data.get("starts_on")
+    )
+    title = prefix + label + (f" · {business_day}" if business_day else "")
+    if action == "rest_corrected" and data.get("planned_restoration"):
+        title += f" · 原计划恢复 {data['planned_restoration']}"
+    if action == "rest_corrected" and data.get("ownership_uncertain"):
+        title += " · 项目归属待核实"
+    if action == "transfer_changed" and data.get("previous_plan"):
+        previous = data["previous_plan"]
+        title += f" · 原项目#{previous['project_id']}，原计划 {previous['starts_on']}"
+    if action in {"transfer_rejected", "loan_rejected"} and data.get("decision_reason"):
+        title += f" · {data['decision_reason']}"
+    proxy_name = Person.objects.get(pk=proxy).name if proxy else ""
+    for person_id in recipients - {None}:
+        origin_project = data.get("handling_project_id") or data.get("original_project_id")
+        target = schedule_target(
+            case_id=data.get("case_id"),
+            arrangement_id=data.get("arrangement_id"),
+            project_id=(origin_project if person_id == original and origin_project else project),
+            intern=action.startswith("rest_"),
+        )
+        message = (f"{proxy_name}已代办 · " if proxy and person_id == represented else "") + title
+        PersonnelScheduleNotice.objects.get_or_create(
+            event=event,
+            person_id=person_id,
+            defaults={"title": message[:220], "target_url": target},
+        )
+    if event.notices.exists():
+        event.delivery_status = "READY"
+    elif action == CROSS_PROJECT_HOURS_ACTION:
+        # Keep the event pending so recovery can recheck recipient eligibility.
+        return
+    else:
+        event.delivery_status = "COMPLETE"
+    event.save(update_fields=["delivery_status"])
+
+
+def system_event(key, action, data, represented=None):
+    event, created = PersonnelScheduleEvent.objects.get_or_create(
+        event_key=key,
+        defaults={
+            "action": action,
+            "payload": data,
+            "represented_pm_id": represented,
+        },
+    )
+    if created:
+        prepare_schedule_notices(event, system=True)
+    return event
+
+
+def _absolute_entry(path):
+    # SSO callbacks share the deployed ERP origin behind Nginx.
+    site = urlsplit(settings.FEISHU_REDIRECT_URI)
+    if (
+        not site.hostname
+        or site.username
+        or site.password
+        or not (
+            site.scheme == "https"
+            or (site.scheme == "http" and site.hostname in {"localhost", "127.0.0.1"})
+        )
+        or not path.startswith(("/project-people?", "/project-intern-pool?"))
+    ):
+        raise ImproperlyConfigured("Personnel scheduling entry URL is unavailable")
+    return f"{site.scheme}://{site.netloc}{path}"
+
+
+@transaction.atomic
+def deliver_personnel_notice(notice_id, *, manual_retry=False):
+    event_id = PersonnelScheduleNotice.objects.values_list("event_id", flat=True).get(pk=notice_id)
+    event = PersonnelScheduleEvent.objects.select_for_update().get(pk=event_id)
+    notice = event.notices.select_for_update().get(pk=notice_id)
+    if notice.status in {"SENT", "CANCELLED"} or (notice.attempts >= 4 and not manual_retry):
+        return notice.status
+    if event.action == CROSS_PROJECT_HOURS_ACTION:
+        case = _hours_notice_case(event)
+        if case is None:
+            event.notices.filter(status__in=["PENDING", "FAILED"]).update(status="CANCELLED")
+            event.delivery_status = "COMPLETE"
+            event.save(update_fields=["delivery_status"])
+            return "CANCELLED"
+        user = _notice_users().filter(userpersonlink__person_id=notice.person_id).first()
+        if not _hours_recipient_allowed(user, notice.person_id, case):
+            return notice.status
+    notice.attempts += 1
+    try:
+        integration.send_personnel_schedule_notice(
+            notice.person_id,
+            f"{notice.title}\n{_absolute_entry(notice.target_url)}",
+            message_key=f"personnel:{event.pk}:{notice.person_id}",
+        )
+    except Exception as exc:
+        notice.status, notice.error_code = "FAILED", type(exc).__name__[:64]
+    else:
+        notice.status, notice.error_code = "SENT", ""
+    notice.save(update_fields=["status", "error_code", "attempts"])
+    event.attempts += 1
+    event.delivery_status = (
+        "FAILED"
+        if event.notices.filter(status="FAILED").exists()
+        else "READY"
+        if event.notices.exclude(status="SENT").exists()
+        else "COMPLETE"
+    )
+    event.save(update_fields=["attempts", "delivery_status"])
+    return notice.status

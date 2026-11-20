@@ -4,7 +4,7 @@ from datetime import timedelta
 from fractions import Fraction
 
 from ..output_trial_scope import is_trial_work
-from .aggregation import external_trial_fee, number, summed
+from .aggregation import number, summed, uses_project_payment
 from .cost_basis import cost_basis_projection
 from .formulas import FormulaResult
 
@@ -43,14 +43,7 @@ def project_cost_detail(report, source, calculated, metrics, charges):
                 calculated.source_costs[row.source_id] for row in inputs if row.source_kind == kind
             )
             parts[key] = metric(FormulaResult(None, issues) if issues else value)
-        trial = summed(
-            calculated.source_costs[row.source_id]
-            if is_trial_work(row.work_type)
-            else external_trial_fee(row)
-            for row in inputs
-            if row.source_kind == "external"
-        )
-        parts["external_trial_cost"] = metric(FormulaResult(None, issues) if issues else trial)
+        parts["external_trial_cost"] = metric(FormulaResult(None, issues) if issues else summed([]))
         for key in COMPONENTS[3:]:
             value = getattr(shares[day], key) if day in shares else Fraction(0)
             parts[key] = metric(
@@ -63,7 +56,11 @@ def project_cost_detail(report, source, calculated, metrics, charges):
         fact = facts[row.source_id]
         value = calculated.source_costs[row.source_id]
         issues = tuple(dict.fromkeys(value.issues + row.issues))
-        lineage = position_cost_lineage(source, fact, row.role, row.day)
+        lineage = (
+            position_cost_lineage(source, fact, row.role, row.day)
+            if row.source_kind == "internal" and row.work_type != "培训"
+            else None
+        )
         lines.append(
             {
                 "id": fact.pk,
@@ -83,10 +80,12 @@ def project_cost_detail(report, source, calculated, metrics, charges):
                 "external_rate": amount_text(Fraction(row.external_rate))
                 if row.external_rate is not None
                 else None,
-                "amount": amount_text(value.value) if not issues else None,
-                "trial_cost": amount_text(
-                    value.value if is_trial_work(row.work_type) else external_trial_fee(row).value
-                ),
+                "amount": amount_text(value.value)
+                if not issues and not uses_project_payment(row)
+                else None,
+                "trial_cost": amount_text(value.value)
+                if is_trial_work(row.work_type) and not uses_project_payment(row)
+                else None,
                 "source_version": fact.source_version,
                 "job_id": fact.last_job_id,
                 "report_id": report.pk,

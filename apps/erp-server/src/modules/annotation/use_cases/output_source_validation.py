@@ -16,7 +16,8 @@ SOURCE_ERROR_MESSAGES = {
     "sheet_not_found": "找不到指定子表，请重新打开子表并复制准确链接",
     "table_not_found": "找不到指定数据表，请重新打开数据表并复制准确链接",
     "view_not_found": "找不到指定视图，请重新打开视图并复制准确链接",
-    "source_selection_required": "请提供包含子表或视图标识的来源链接",
+    "source_selection_required": "请选择子表或视图",
+    "no_source_options": "未找到可选择的子表或视图",
     "ambiguous_source": "无法确定唯一子表，请打开具体子表后复制链接",
     "worksheet_selection_required": "文件包含多个工作表，请填写工作表名称",
     "worksheet_not_found": "找不到指定工作表，请检查工作表名称",
@@ -32,7 +33,7 @@ SOURCE_ERROR_MESSAGES = {
         "表头位置不明确，前100行存在多个同等有效的表头，请保留唯一表头；历史数据已保留"
     ),
     "empty_output_file": "文件为空，未找到有效表头",
-    "invalid_output_headers": "缺少日期或人员识别列，请检查表头及字段映射；原有数据已保留",
+    "invalid_output_headers": "缺少标准产出列，请检查表头及字段映射；原有数据已保留",
     "missing_project_name_column": "缺少项目名称列，请检查表头及字段映射；原有数据已保留",
     "project_name_not_found": (
         "未找到项目名称与当前项目一致的记录，请核对表格及项目名称；原有数据已保留"
@@ -54,27 +55,27 @@ FORMULA_ERRORS = frozenset(
 
 
 def validate_output_headers(headers):
-    # Employee numbers identify people; personnel type also supports external
-    # people and explicit project-summary rows without inventing identities.
-    missing = []
-    if "日期" not in headers:
-        missing.append("日期")
-    if not {"工号", "人员类型"}.intersection(headers):
-        missing.extend(("工号", "人员类型"))
-    if "项目名称" not in headers:
-        missing.append("项目名称")
-    if "日期" not in headers or not {"工号", "人员类型"}.intersection(headers):
-        raise integration.ProjectTableSourceError("invalid_output_headers", missing_columns=missing)
-    if "项目名称" not in headers:
-        raise integration.ProjectTableSourceError(
-            "missing_project_name_column", missing_columns=missing
+    optional_columns = {"子任务名称", "备注", "质检通过量", "外部人员类型"}
+    missing = [
+        column
+        for column in integration.OUTPUT_COLUMNS
+        if column not in optional_columns and column not in headers
+    ]
+    if missing:
+        code = (
+            "missing_project_name_column"
+            if "项目名称" not in headers
+            and "日期" in headers
+            and {"工号", "人员类型"}.intersection(headers)
+            else "invalid_output_headers"
         )
+        raise integration.ProjectTableSourceError(code, missing_columns=missing)
 
 
 def validate_output_snapshot(snapshot, kind, *, project=None):
-    validate_output_headers(snapshot.headers)
     if is_trial_project(project) and "工作类型" not in snapshot.headers:
         raise integration.ProjectTableSourceError("missing_work_type_column")
+    validate_output_headers(snapshot.headers)
     if kind != "SHEETS":
         return
     for row in snapshot.rows:

@@ -1,5 +1,8 @@
+import { canViewSettlements } from "../features/part-time-settlements/access";
+import { canReadScheduling } from "../features/personnel-scheduling/access";
+import { legacyProjectPaymentPath, projectPaymentPath } from "../features/part-time-settlements/paths";
 import { financeAllowed } from "../shared/finance/fieldAccess";
-import { lazy, type ReactNode } from "react";
+import { lazy, useEffect, type ReactNode } from "react";
 import { PageState } from "@mmos/ui";
 import type { Capabilities, Schema } from "../features/projects/api";
 import { AccountPage } from "./AccountPage";
@@ -9,7 +12,7 @@ import type { ApprovalDirectory } from "../features/hr/approvalSections";
 import { RequirementsListLoading } from "../features/projects/RequirementListLoading";
 import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
-import { canViewFinanceApprovals } from "../features/finance-approvals/access";
+import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { canOpenRenewalManagement } from "../features/hr/permissions";
 
 const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module => ({ default: module.CliPlanPage })));
@@ -19,6 +22,7 @@ const CliFilesPage = lazy(() => import('../features/cli/CliFilesPage').then(modu
 
 const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
+const PersonnelSchedulingPage = lazy(() => import('../features/personnel-scheduling/PersonnelSchedulingPage'));
 
 const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
@@ -37,6 +41,7 @@ const ProjectGroupSettings = lazy(() => import('../features/project-groups/Proje
 const TodoPage = lazy(() => import("../features/todos/TodoPage"));
 const QuotationPage = lazy(() => import("../features/quotations/QuotationPage"));
 const PermissionManagementPage = lazy(() => import("../features/permissions/PermissionManagementPage").then((module) => ({ default: module.PermissionManagementPage })));
+const PartTimeSettlementsPage = lazy(() => import("../features/part-time-settlements/PartTimeSettlementsPage"));
 const FinanceApprovalsPage = lazy(() => import("../features/finance-approvals/FinanceApprovalsPage"));
 const OperationsWorkbench = lazy(() => import('../features/operations/OperationsWorkbench'));
 const CompanyCalendarPage = lazy(() => import('../features/operations/CompanyCalendarPage').then(module => ({ default: module.CompanyCalendarPage })));
@@ -51,6 +56,19 @@ interface AppRoutesProps {
   navigate: (path: string, options?: { replace?: boolean }) => void;
 }
 
+function ProjectPaymentRedirect({ to, navigate }: { to: string; navigate: AppRoutesProps['navigate'] }) {
+  useEffect(() => {
+    const search = new URLSearchParams(window.location.search);
+    const source = search.get('return_to');
+    if (source && /^\/finance\/part-time-settlements(?:[?#]|$)/.test(source)) {
+      search.set('return_to', source.replace('/finance/part-time-settlements', projectPaymentPath));
+    }
+    const query = search.toString();
+    navigate(to + (query ? '?' + query : '') + window.location.hash, { replace: true });
+  }, [to, navigate]);
+  return <PageState state="loading" />;
+}
+
 export function AppRoutes({
   path,
   user,
@@ -60,6 +78,20 @@ export function AppRoutes({
   approvalDirectory,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (path === '/project-people' || path === '/project-intern-pool') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canReadScheduling(capabilities) ? <PersonnelSchedulingPage key={user.id} pool={path === '/project-intern-pool'} navigate={navigate} canReadPerson={hasBusinessAccess(capabilities,'hr.view_people')} /> : <PageState state="forbidden"/>;
+  }
+  const legacyPayment = legacyProjectPaymentPath(path);
+  if (legacyPayment || path === projectPaymentPath || path.startsWith(projectPaymentPath + '/') || path === '/finance/approvals') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    if (canViewSettlements(capabilities)) {
+      if (legacyPayment) return <ProjectPaymentRedirect to={legacyPayment} navigate={navigate} />;
+      if (path !== '/finance/approvals') return <PartTimeSettlementsPage key={`project-payment:${user.id}`} path={path} capabilities={capabilities} navigate={navigate} />;
+      if (canGroupFinanceApprovals(capabilities) || !canViewFinanceApprovals(capabilities)) return <ProjectPaymentRedirect to={projectPaymentPath} navigate={navigate} />;
+    }
+    if (legacyPayment) return <PageState state="forbidden" />;
+  }
   if (path === '/finance/banking') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return financeAllowed(capabilities) && capabilities.operations?.['annotation.view_bank_accounts'] === true ? <BankingPage key={`banking:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
@@ -71,6 +103,7 @@ export function AppRoutes({
   }
   if (/^\/todos(?:\/|$)/.test(path)) return <TodoPage
     path={path} navigate={navigate}
+    canReadScheduling={Boolean(capabilities && canReadScheduling(capabilities))}
     canManageSigning={capabilities?.can_manage_project_signing === true}
     canViewInvoiceTasks={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
     canProcessInvoices={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}

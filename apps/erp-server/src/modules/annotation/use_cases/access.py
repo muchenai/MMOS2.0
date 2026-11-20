@@ -554,6 +554,18 @@ def capabilities(actor):
             "iam.view_permission_management"
         ]
         result["can_view_projects"] = scopes["annotation.view_project"] != "none"
+        from .member_permissions import member_permissions_by_project
+
+        member_grants = member_permissions_by_project(actor)
+        result["can_view_member_trials"] = any(
+            {"trial_read", "trial_pass", "trial_fail", "trial_review"} & keys
+            for keys in member_grants.values()
+        )
+        if not result["can_view_projects"]:
+            result["can_view_projects"] = any(
+                "project_read" in keys for keys in member_grants.values()
+            )
+            result["operations"]["annotation.view_project"] = result["can_view_projects"]
         result["can_edit_projects"] = any(
             result["operations"]["annotation." + op]
             for op in ("edit_project_basics", "update_project_progress")
@@ -567,7 +579,7 @@ def capabilities(actor):
     return finance_capabilities(actor, result, scopes=scopes)
 
 
-def visible_projects(actor, *, authorization=None):
+def visible_projects(actor, *, authorization=None, include_members=False):
     if not actor.is_active:
         raise PermissionDenied
     rows = Project.objects.filter(is_legacy=False)
@@ -580,26 +592,37 @@ def visible_projects(actor, *, authorization=None):
             else project_permission_scope
         )(actor, "annotation.view_project")
     )
+    if scope == "all":
+        return rows
+    member_filter = Q(pk__in=[])
+    if include_members:
+        from .project_read_authorization import ProjectReadAuthorization
+
+        authorization = authorization or ProjectReadAuthorization(actor)
+        memberships = authorization.member_permissions(actor)
+        member_filter = Q(pk__in=[pk for pk, keys in memberships.items() if "project_read" in keys])
+        if scope == "none" and memberships:
+            return rows.filter(member_filter)
     if scope == "none":
         raise PermissionDenied
     person_id = authorization.person_id if authorization else active_person_id(actor)
-    if scope == "all":
-        return rows
     if scope == "all_except_self":
-        return rows.exclude(pm_id=person_id) if person_id else rows
-    return rows.filter(pm_id=person_id) if person_id else rows.none()
+        return rows.filter(~Q(pm_id=person_id) | member_filter) if person_id else rows
+    return rows.filter(Q(pm_id=person_id) | member_filter) if person_id else rows.none()
 
 
-def project_for_actor(actor, project_id, *, lock=False, authorization=None):
+def project_for_actor(
+    actor, project_id, *, lock=False, no_key=False, authorization=None, include_members=False
+):
     if lock:
         from modules.organization.services import lock_structure_mutation
 
         lock_structure_mutation()
         # Write-side authorization must be evaluated after acquiring the lock.
         authorization = None
-    rows = visible_projects(actor, authorization=authorization)
+    rows = visible_projects(actor, authorization=authorization, include_members=include_members)
     if lock:
-        rows = rows.select_for_update()
+        rows = rows.select_for_update(no_key=no_key)
     return get_object_or_404(rows, pk=project_id)
 
 
@@ -628,16 +651,29 @@ def search_projects(query, search):
     return query.filter(Q(project_name__icontains=search) | Q(project_code__icontains=search))
 
 
-def filter_project_list_search(rows, search):
+def filter_project_list_search(rows, search, *, actor=None, authorization=None):
     term = search.strip()
     if not term:
         return rows
+    parent_match = Q(parent__project_name__icontains=term)
+    if authorization and authorization.member_permissions(actor):
+        # Ordinary project readers retain the prior parent-label search. Membership-only
+        # readers can search a parent name only if they can open the parent itself.
+        reachable = visible_projects(actor, authorization=authorization, include_members=True)
+        scope = authorization.scopes.get("annotation.view_project", "none")
+        if scope != "all":
+            allowed = Q(parent_id__in=reachable.values("pk"))
+            if scope == "self" and authorization.person_id:
+                allowed |= Q(pm_id=authorization.person_id)
+            elif scope == "all_except_self":
+                allowed |= ~Q(pm_id=authorization.person_id)
+            parent_match &= allowed
     matching = (
         Q(project_name__icontains=term)
         | Q(project_code__icontains=term)
         | Q(customer__customer_name__icontains=term)
         | Q(pm__name__icontains=term)
-        | Q(parent__project_name__icontains=term)
+        | parent_match
         | Q(requirement__name__icontains=term)
     )
     if term.isdecimal() and len(term) < 19:
@@ -698,6 +734,28 @@ def project_result(
     granular = authorization.granular if authorization else business_permissions_enabled()
 
     result = project_snapshot(project)
+    member_actions = authorization.member_permissions(actor).get(project.pk, set())
+    result["member_actions"] = sorted(member_actions)
+    from .member_permissions import can_manage_member_permissions
+    from .output_access import output_project_allowed
+
+    if member_actions:
+        result["can_view_full_output"] = output_project_allowed(
+            actor,
+            project,
+            authorization={
+                "granular": granular,
+                "person_id": authorization.person_id,
+                "scopes": authorization.scopes,
+                "pa_read_projects": {project.pk} if "output_read" in member_actions else set(),
+            },
+        )
+
+    result["can_manage_member_permissions"] = bool(
+        granular
+        and authorization.person_id == project.pm_id
+        and can_manage_member_permissions(actor, project, authorization=authorization)
+    )
     from .customer_contacts import project_customer_projection
 
     result.update(project_customer_projection(project))
@@ -760,7 +818,11 @@ def project_result(
         parent={
             "project_id": project.parent_id
             if not project.parent.is_legacy
-            and permitted(actor, "annotation.view_project", owner_person_id=project.parent.pm_id)
+            and (
+                permitted(actor, "annotation.view_project", owner_person_id=project.parent.pm_id)
+                or "project_read"
+                in authorization.member_permissions(actor).get(project.parent_id, ())
+            )
             else None,
             "project_code": project.parent.project_code,
             "project_name": project.parent.project_name,
@@ -803,4 +865,16 @@ def project_result(
         )
     if project.project_type == "SUBPROJECT":
         result["can_view_trial"] = False
+    elif member_actions & {"trial_read", "trial_pass", "trial_fail", "trial_review"}:
+        result["can_view_trial"] = True
+    if member_actions and not permitted(
+        actor, "annotation.view_project", owner_person_id=project.pm_id
+    ):
+        result["member_only_read"] = True
+        # Unstructured import evidence and source documents have no field-level projection.
+        result["historical_import_metadata"] = {}
+        result["management_document_url"] = ""
+        result["company_snapshot"] = None
+        if result["parent"] and result["parent"]["project_id"] is None:
+            result["parent"] = None
     return result

@@ -19,6 +19,14 @@ import { outputError, outputSourceError } from "./presentation";
 import "./output-source-form.css";
 import { OutputMetricBasis } from "./OutputMetricBasis";
 export type OutputSourceDraft = { getDraft: () => Promise<Schema["OutputConfigurationInput"] | null>; refreshVersion: () => Promise<void> };
+const selectionPrompt = "请选择子表或视图";
+type SourceChoice = { label: string; value: string };
+
+function chosenSource(choices: SourceChoice[], source: string, manual?: string) {
+  return manual ?? choices.find(choice => choice.value === source)?.value
+    ?? (choices.length === 1 ? choices[0].value : undefined);
+}
+
 function sourceFingerprint(values: { kind?: unknown; table_url?: unknown; file_id?: unknown; sheet_name?: unknown }, mapping: Record<string, string>, selected?: string) {
   const kind = values.kind === "FILE" ? "FILE" : "FEISHU";
   return JSON.stringify({
@@ -135,8 +143,8 @@ export function OutputSourceForm({
   const [showColumnDetails, setShowColumnDetails] = useState(false);
   const [error, setError] = useState<Error>();
   const [filename, setFilename] = useState(config.file_name);
-  const [options, setOptions] = useState<Schema["OutputSourceOption"][]>([]);
-  const [selected, setSelected] = useState<string>();
+  const [{ options, manual }, setSourceChoices] = useState<{ options: SourceChoice[]; manual?: string }>({ options: [] });
+  const selected = chosenSource(options, String(watchedValues?.table_url || "").trim(), manual);
   const dirty = Boolean(watchedValues && sourceFingerprint(watchedValues, mapping, selected) !== sourceFingerprint(config, config.field_mapping || {}));
   const [basisPending, setBasisPending] = useState(false);
   const [basisDirty, setBasisDirty] = useState(false);
@@ -153,6 +161,7 @@ export function OutputSourceForm({
       active.current = false;
       generation.current += 1;
       form.resetFields();
+      setSourceChoices({ options: [] });
       setPreview(undefined);
       setMapping({});
       setConfirmed(false);
@@ -208,52 +217,67 @@ export function OutputSourceForm({
     version,
     kind: values.kind === "FILE" ? "FILE" : "FEISHU",
     mapping_confirmed: confirmed,
-    table_url: values.kind === "FEISHU" ? String(resolvedUrl || selected || values.table_url || "").trim() : "",
+    table_url: resolvedUrl || "",
     file_id: values.kind === "FILE" ? Number(values.file_id) || null : null,
     sheet_name: values.kind === "FILE" ? String(values.sheet_name || "").trim() : "",
     ...(Object.keys(mapping).length
       ? { field_mapping: mapping, mapping_confirmed: confirmed }
       : {}),
   });
-  const resolveSelection = async (values: Record<string, string | number>) => {
-    if (values.kind !== "FEISHU") return undefined;
-    if (selected) return selected;
-    const source = String(values.table_url).trim();
-    const url = new URL(source);
-    if (url.searchParams.get("sheet") || url.searchParams.get("view")) return source;
-    const requestGeneration = generation.current;
-    const next = await outputApi.sourceOptions(config.project_id, source);
+  const checkSource = (requestGeneration: number) => {
     if (!active.current || generation.current !== requestGeneration)
       throw new Error("来源已变更，请重新操作");
-    const first = next.options[0];
-    if (!first) throw new Error("未找到可选择的子表或视图");
-    setOptions(next.options);
-    setSelected(first.canonical_url);
-    return first.canonical_url;
+  };
+  const readSelection = async (source: string, requestGeneration: number) => {
+    checkSource(requestGeneration);
+    const next = await outputApi.sourceOptions(config.project_id, source);
+    checkSource(requestGeneration);
+    const params = new URL(source).searchParams;
+    const sheet = params.get("sheet"), table = params.get("table"), view = params.get("view");
+    const matching = next.options.filter(option => {
+      if (option.resource_kind === "SHEETS") return option.table_id === sheet;
+      return option.view_id === view && (!table || option.table_id === table);
+    });
+    const linked = matching.length === 1 ? matching[0] : undefined;
+    const choices = next.options.map(option => ({
+      label: option.label, value: option === linked ? source : option.canonical_url,
+    }));
+    const kept = choices.some(choice => choice.value === manual) ? manual : undefined;
+    const selection = chosenSource(choices, source, kept);
+    setSourceChoices({ options: choices, manual: kept });
+    if (selected && selected !== selection) {
+      setPreview(undefined);
+      setMapping({});
+      setConfirmed(false);
+    }
+    if (!choices.length) throw new Error("未找到可选择的子表或视图");
+    return selection;
+  };
+  const resolveSelection = async (values: Record<string, string | number>, requestGeneration: number) => {
+    checkSource(requestGeneration);
+    if (values.kind !== "FEISHU") return undefined;
+    if (selected) return selected;
+    if (options.length) throw new Error(selectionPrompt);
+    const source = String(values.table_url).trim();
+    const params = new URL(source).searchParams;
+    if (params.get("sheet") || (params.get("table") && params.get("view"))) return source;
+    const selection = await readSelection(source, requestGeneration);
+    if (!selection) throw new Error(selectionPrompt);
+    return selection;
   };
   const discover = async () => {
     if (sourceLocked || resolving || lock.current || !active.current || !config.can_edit) return;
     const requestGeneration = generation.current;
+    lock.current = true;
     setResolving(true);
     setError(undefined);
     try {
       const values = await form.validateFields(["table_url"]);
-      const next = await outputApi.sourceOptions(config.project_id, String(values.table_url));
-      if (active.current && generation.current === requestGeneration) {
-        setOptions(next.options);
-        const selection = next.options.some(option => option.canonical_url === selected)
-          ? selected : next.options[0]?.canonical_url;
-        setSelected(selection);
-        if (selection !== selected) {
-          setPreview(undefined);
-          setMapping({});
-          setConfirmed(false);
-        }
-        if (!next.options.length) setError(new Error("未找到可选择的子表或视图"));
-      }
+      await readSelection(String(values.table_url).trim(), requestGeneration);
     } catch (cause) {
       if (generation.current === requestGeneration && !(cause && typeof cause === "object" && "errorFields" in cause)) fail(cause);
     } finally {
+      lock.current = false;
       if (active.current) setResolving(false);
     }
   };
@@ -265,13 +289,14 @@ export function OutputSourceForm({
     const requestGeneration = generation.current;
     try {
       const values = await form.validateFields();
-      const resolvedUrl = await resolveSelection(values);
+      const resolvedUrl = await resolveSelection(values, requestGeneration);
+      checkSource(requestGeneration);
       if (values.kind === "FILE" && !values.file_id)
         throw new Error("请选择 CSV 或 XLSX 文件");
       const next = await outputApi.preview(config.project_id, payload(values, resolvedUrl));
       if (active.current && generation.current === requestGeneration) setPreview(next);
     } catch (cause) {
-      if (!(cause && typeof cause === "object" && "errorFields" in cause))
+      if (generation.current === requestGeneration && !(cause && typeof cause === "object" && "errorFields" in cause))
         fail(cause);
     } finally {
       lock.current = false;
@@ -280,21 +305,22 @@ export function OutputSourceForm({
   };
   const save = async () => {
     if (sourceLocked || resolving || lock.current || !config.can_edit || !active.current) return;
+    const requestGeneration = generation.current;
     lock.current = true;
     setPending(true);
     setError(undefined);
     try {
       const values = await form.validateFields();
-      const resolvedUrl = await resolveSelection(values);
+      const resolvedUrl = await resolveSelection(values, requestGeneration);
+      checkSource(requestGeneration);
       if (values.kind === "FILE" && !values.file_id)
         throw new Error("请选择 CSV 或 XLSX 文件");
       if (Object.keys(mapping).length && !confirmed)
         throw new Error("请确认使用以上字段映射");
-      if (!active.current) return;
       await outputApi.save(config.project_id, payload(values, resolvedUrl));
       if (active.current) onSaved();
     } catch (cause) {
-      if (!(cause && typeof cause === "object" && "errorFields" in cause))
+      if (generation.current === requestGeneration && !(cause && typeof cause === "object" && "errorFields" in cause))
         fail(cause);
     } finally {
       lock.current = false;
@@ -352,16 +378,20 @@ export function OutputSourceForm({
     getDraft: async () => {
       if (!config.can_edit || sourceFingerprint(form.getFieldsValue(), mapping, selected) === sourceFingerprint(config, config.field_mapping || {})) return null;
       if (sourceLocked || !active.current || lock.current || resolving) throw new Error("请等待产出来源处理完成");
+      const requestGeneration = generation.current;
+      lock.current = true;
       try {
         const values = await form.validateFields();
-        const resolvedUrl = await resolveSelection(values);
+        const resolvedUrl = await resolveSelection(values, requestGeneration);
+        checkSource(requestGeneration);
         if (values.kind === "FILE" && !values.file_id) throw new Error("请选择 CSV 或 XLSX 文件");
         if (Object.keys(mapping).length && !confirmed) throw new Error("请确认使用以上字段映射");
-        if (!active.current) throw new Error("权限或来源已变更，请重新打开后操作");
         return payload(values, resolvedUrl);
       } catch (cause) {
-        if (!(cause && typeof cause === "object" && "errorFields" in cause)) fail(cause);
+        if (generation.current === requestGeneration && !(cause && typeof cause === "object" && "errorFields" in cause)) fail(cause);
         throw cause;
+      } finally {
+        lock.current = false;
       }
     },
   }));
@@ -392,8 +422,8 @@ export function OutputSourceForm({
       disabled={pending || sourceLocked}
       onValuesChange={() => {
         generation.current += 1;
-        setOptions([]);
-        setSelected(undefined);
+        setError(undefined);
+        setSourceChoices({ options: [] });
         setPreview(undefined);
         setMapping({});
         setConfirmed(false);
@@ -440,9 +470,9 @@ export function OutputSourceForm({
         </Form.Item>
         <Button loading={resolving} onClick={() => void discover()} style={{ marginBottom: 12 }}>读取子表或视图</Button>
         {options.length > 0 && <Form.Item label="选择子表或视图">
-          <Select aria-label="选择子表或视图" value={selected} placeholder="默认选择第一项，可切换"
-            options={options.map(option => ({ label: option.label, value: option.canonical_url }))}
-            onChange={value => { generation.current += 1; setSelected(value); setPreview(undefined); setMapping({}); setConfirmed(false); setError(undefined); }} />
+          <Select aria-label="选择子表或视图" value={selected} placeholder={selectionPrompt}
+            options={options}
+            onChange={value => { generation.current += 1; setSourceChoices({ options, manual: value }); setPreview(undefined); setMapping({}); setConfirmed(false); setError(undefined); }} />
         </Form.Item>}
         </>
       ) : (
@@ -600,7 +630,7 @@ export function OutputSourceForm({
           确认使用以上字段映射
         </Checkbox>
       )}
-      {error && (
+      {error && !(error.message === selectionPrompt && options.length > 1 && !selected) && (
         <Alert
           type="error"
           showIcon

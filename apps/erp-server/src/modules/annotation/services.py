@@ -164,7 +164,9 @@ from .use_cases.operations.cash_balance import (
 from .use_cases.operations.cash_business_links import cash_targets, finance_approval_cash_totals
 from .use_cases.operations.cash_commands import (
     cash_append_allocations,
+    cash_change_allocation,
     cash_create_entry,
+    cash_unlink_allocation,
     cash_update_entry,
     cash_void_entry,
 )
@@ -342,6 +344,8 @@ __all__ = [
     "cash_reconciliations",
     "register_invoice_receipt",
     "cash_append_allocations",
+    "cash_change_allocation",
+    "cash_unlink_allocation",
     "cash_targets",
     "finance_approval_cash_totals",
     "cash_update_entry",
@@ -418,6 +422,7 @@ __all__ = [
     "acceptance_list",
     "acceptance_project_options",
     "acceptance_detail",
+    "member_progress",
     "acceptance_create",
     "acceptance_update",
     "acceptance_submit",
@@ -465,6 +470,9 @@ __all__ = [
     "project_overview",
     "reassign_project",
     "update_project",
+    "project_member_permissions",
+    "update_project_member_permissions",
+    "member_project_ids",
     "void_project",
     "trial_detail",
     "trials",
@@ -573,6 +581,24 @@ def person_project_associations(actor, person_id):
     from .use_cases.person_projects import person_project_associations as execute
 
     return execute(actor, person_id)
+
+
+def project_member_permissions(actor, project_id):
+    from .use_cases.member_permissions import project_member_permissions as execute
+
+    return execute(actor, project_id)
+
+
+def update_project_member_permissions(actor, project_id, payload):
+    from .use_cases.member_permissions import update_project_member_permissions as execute
+
+    return execute(actor, project_id, payload)
+
+
+def member_project_ids(actor, key):
+    from .use_cases.member_permissions import member_project_ids as execute
+
+    return execute(actor, key)
 
 
 def reconcile_output_personnel(*, actor, project_id, apply=False):
@@ -1147,7 +1173,13 @@ def project_cost_profit(actor, project_id, **query):
     return execute(actor, project_id, **query)
 
 
-__all__ += ["project_cost_profit"]
+def project_member_financial_summary(actor, project_id):
+    from .use_cases.operations.report_queries import member_financial_summary
+
+    return member_financial_summary(actor, project_id)
+
+
+__all__ += ["project_cost_profit", "project_member_financial_summary"]
 
 
 def submit_project_startup_documents(actor, project_id, data):
@@ -1163,6 +1195,24 @@ def project_metrics(actor, project_id, **query):
     from .use_cases.project_metrics import project_metrics as execute
 
     return execute(actor, project_id, **query)
+
+
+def lock_recruitment_projects(project_ids):
+    """Hold the owner's project rows until the enclosing recruitment transaction finishes."""
+    from .models import Project
+
+    list(
+        Project.objects.select_for_update()
+        .filter(pk__in=project_ids)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
+def member_progress(actor, project_id, section, *, offset=0, limit=20):
+    from .use_cases.member_progress import member_progress as execute
+
+    return execute(actor, project_id, section, offset=offset, limit=limit)
 
 
 def update_output_metric_basis(actor, project_id, data):
@@ -2234,3 +2284,254 @@ def attendance_month_effective_targets(*args, **kwargs):
     from .attendance_month_queries import month_effective_targets
 
     return month_effective_targets(*args, **kwargs)
+
+
+def finance_approval_net_cash_totals(record_ids):
+    from .use_cases.operations.cash_business_links import (
+        finance_approval_net_cash_totals as execute,
+    )
+
+    return execute(record_ids)
+
+
+def lock_finance_settlement():
+    """Serialize source refresh and cash/offset commands in the shared lock order."""
+    from modules.organization.services import lock_structure_mutation
+
+    from .use_cases.operations.cash_balance import lock_cash_book
+
+    lock_structure_mutation()
+    lock_cash_book()
+
+
+def finance_approval_loan_offset_totals(record_ids):
+    from .use_cases.operations.cash_business_links import (
+        finance_approval_loan_offset_totals as execute,
+    )
+
+    return execute(record_ids)
+
+
+def expense_loan_offset_totals(record_ids):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_totals as execute
+
+    return execute(record_ids)
+
+
+def loan_allocation_offset_totals(record_ids):
+    from .use_cases.operations.expense_loan_offsets import loan_allocation_offset_totals as execute
+
+    return execute(record_ids)
+
+
+def expense_loan_offset_detail(actor, expense_id):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_detail as execute
+
+    return execute(actor, expense_id)
+
+
+def expense_loan_offset_candidates(actor, expense_id, offset=0, limit=50):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_candidates as execute
+
+    return execute(actor, expense_id, offset=offset, limit=limit)
+
+
+def expense_loan_offset_create(actor, expense_id, data):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_create as execute
+
+    return execute(actor, expense_id, data)
+
+
+def expense_loan_offset_reverse(actor, expense_id, offset_id, data):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_reverse as execute
+
+    return execute(actor, expense_id, offset_id, data)
+
+
+def expense_loan_offset_conflict(actor, record_id):
+    from .use_cases.operations.expense_loan_offsets import expense_loan_offset_conflict as execute
+
+    return execute(actor, record_id)
+
+
+from .use_cases.external_output_identity import (  # noqa: E402
+    create_external_subject as create_external_subject,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    available_intern_rests as available_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    cancel_intern_rest_claims as cancel_intern_rest_claims,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    cancel_intern_rests as cancel_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    claim_intern_rests as claim_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    personnel_rest_intervals as personnel_rest_intervals,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    plan_intern_rests as plan_intern_rests,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    resume_intern_rest as resume_intern_rest,
+)
+from .use_cases.intern_rests import (  # noqa: E402
+    start_intern_rest as start_intern_rest,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    link_part_time_settlement_person as link_part_time_settlement_person,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    part_time_settlement_candidates as part_time_settlement_candidates,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    part_time_settlement_records as part_time_settlement_records,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    part_time_settlement_rows as part_time_settlement_rows,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    reveal_part_time_confirmation as reveal_part_time_confirmation,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    reveal_part_time_identity as reveal_part_time_identity,
+)
+from .use_cases.part_time_settlement_access import (  # noqa: E402
+    reveal_part_time_remark as reveal_part_time_remark,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    ensure_part_time_approval_cost as ensure_part_time_approval_cost,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    part_time_cost_projection as part_time_cost_projection,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    queue_part_time_approval_cost as queue_part_time_approval_cost,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    recover_part_time_approval_costs as recover_part_time_approval_costs,
+)
+from .use_cases.part_time_settlement_cost import (  # noqa: E402
+    reset_part_time_cost_failures as reset_part_time_cost_failures,
+)
+from .use_cases.part_time_settlement_import import (  # noqa: E402
+    import_part_time_attachment as import_part_time_attachment,
+)
+from .use_cases.part_time_settlement_import import (  # noqa: E402
+    match_part_time_settlement_people as match_part_time_settlement_people,
+)
+from .use_cases.part_time_settlement_import import (  # noqa: E402
+    reset_part_time_import_failures as reset_part_time_import_failures,
+)
+from .use_cases.part_time_settlement_queries import (  # noqa: E402
+    part_time_settlement_detail as part_time_settlement_detail,
+)
+from .use_cases.part_time_settlement_queries import (  # noqa: E402
+    part_time_settlement_lines as part_time_settlement_lines,
+)
+from .use_cases.part_time_settlement_queries import (  # noqa: E402
+    part_time_settlements as part_time_settlements,
+)
+from .use_cases.personnel_backfills import (  # noqa: E402
+    decide_personnel_backfills as decide_personnel_backfills,
+)
+from .use_cases.personnel_backfills import (  # noqa: E402
+    request_personnel_backfills as request_personnel_backfills,
+)
+from .use_cases.personnel_jobs import (  # noqa: E402
+    discover_personnel_jobs as discover_personnel_jobs,
+)
+from .use_cases.personnel_jobs import (  # noqa: E402
+    recover_personnel_schedules as recover_personnel_schedules,
+)
+from .use_cases.personnel_jobs import (  # noqa: E402
+    run_personnel_job as run_personnel_job,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    cancel_personnel_loans as cancel_personnel_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    decide_personnel_loans as decide_personnel_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    expire_personnel_loan as expire_personnel_loan,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    personnel_project_loans as personnel_project_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    request_personnel_loans as request_personnel_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    return_personnel_loans as return_personnel_loans,
+)
+from .use_cases.personnel_loans import (  # noqa: E402
+    start_personnel_loan as start_personnel_loan,
+)
+from .use_cases.personnel_notices import (  # noqa: E402
+    deliver_personnel_notice as deliver_personnel_notice,  # noqa: E402
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    personnel_output_case as personnel_output_case,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    personnel_output_reviews as personnel_output_reviews,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    process_personnel_observations as process_personnel_observations,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    project_manager_on as project_manager_on,
+)
+from .use_cases.personnel_reconciliation import (  # noqa: E402
+    reconcile_personnel_output_fact as reconcile_personnel_output_fact,
+)
+from .use_cases.personnel_releases import (  # noqa: E402
+    available_personnel_releases as available_personnel_releases,
+)
+from .use_cases.personnel_releases import (  # noqa: E402
+    change_personnel_releases as change_personnel_releases,
+)
+from .use_cases.personnel_releases import (  # noqa: E402
+    publish_personnel_releases as publish_personnel_releases,
+)
+from .use_cases.personnel_releases import (  # noqa: E402
+    withdraw_personnel_releases as withdraw_personnel_releases,
+)
+from .use_cases.personnel_roster import (  # noqa: E402
+    confirm_personnel_roster as confirm_personnel_roster,
+)
+from .use_cases.personnel_scheduling_access import (  # noqa: E402
+    personnel_schedule_project as personnel_schedule_project,
+)
+from .use_cases.personnel_todos import (  # noqa: E402
+    personnel_schedule_todo_counts as personnel_schedule_todo_counts,
+)
+from .use_cases.personnel_todos import (  # noqa: E402
+    personnel_schedule_todos as personnel_schedule_todos,  # noqa: E402
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    activate_personnel_transfer as activate_personnel_transfer,
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    cancel_personnel_transfers as cancel_personnel_transfers,
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    change_personnel_transfers as change_personnel_transfers,
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    decide_personnel_transfers as decide_personnel_transfers,
+)
+from .use_cases.personnel_transfers import (  # noqa: E402
+    request_personnel_transfers as request_personnel_transfers,
+)
+from .use_cases.scheduling_commands import scheduling_command as scheduling_command  # noqa: E402
+from .use_cases.scheduling_workspace import (  # noqa: E402
+    scheduling_rows as scheduling_rows,
+)
+from .use_cases.scheduling_workspace import (  # noqa: E402
+    scheduling_workspace as scheduling_workspace,
+)

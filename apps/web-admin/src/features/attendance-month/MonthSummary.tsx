@@ -37,6 +37,7 @@ export function MonthSummary({
         <ResourceState error={state.error} reload={state.reload} />
       ) : (
         <Table
+          sticky
           size="small"
           rowKey="person_id"
           dataSource={state.data.items}

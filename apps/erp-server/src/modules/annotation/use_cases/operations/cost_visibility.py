@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from modules.payroll.services import can_manage_position_costs
 
 from ...decisions import ActionDecision
-from .amount_access import amount_permissions, permits_metric
+from .access import authorization
+from .amount_access import amount_permissions, permits_metric, standing_amount_permissions
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ def cost_visibility_decision(actor, project, *, auth=None):
     Callers still enforce project_for_actor followed by require_project. A field
     grant is not proof that those page guards passed, or that cost data exists.
     """
+    auth = auth or authorization(actor)
     permissions = amount_permissions(actor, project, auth=auth)
     fields = {
         key: ActionDecision(
@@ -37,6 +39,7 @@ def cost_visibility_decision(actor, project, *, auth=None):
         for key, allowed in permissions.items()
     }
     detail_eligible = can_manage_position_costs(actor)
+    standing_cost = standing_amount_permissions(project, auth)["cost"]
     return CostVisibilityDecision(
         **fields,
         margin=ActionDecision(
@@ -44,8 +47,8 @@ def cost_visibility_decision(actor, project, *, auth=None):
             reason_codes=fields["value"].reason_codes + fields["profit"].reason_codes,
         ),
         details=ActionDecision(
-            permissions["cost"] and detail_eligible,
-            reason_codes=fields["cost"].reason_codes
+            standing_cost and detail_eligible,
+            reason_codes=(() if standing_cost else ("permission.operating_cost_not_allowed",))
             + (() if detail_eligible else ("permission.position_cost_management_required",)),
         ),
     )

@@ -10,6 +10,7 @@ from modules.annotation import models, services
 from modules.annotation.use_cases import output_sources
 from modules.approval import services as approvals
 from modules.iam.models import User
+from modules.integration.dto.project_tables import OUTPUT_COLUMNS
 
 
 @pytest.fixture
@@ -114,10 +115,12 @@ def test_short_sheet_file_rows_clear_last_present_numeric(sync_fixture, scope):
     f = sync_fixture
     f.sync([f.row(有效产出量="8")])
     row = f.row().values
-    headers = list(row) + ["有效产出量"]
-    snapshot = _snapshot([headers, list(row.values())], scope)
+    headers = [key for key in OUTPUT_COLUMNS if key != "有效产出量"] + ["有效产出量"]
+    snapshot = _snapshot([headers, [row.get(key) for key in headers[:-1]]], scope)
     f.sync(snapshot.rows, headers=snapshot.headers)
-    assert models.ProjectOutputFact.objects.get().effective_quantity is None
+    fact = models.ProjectOutputFact.objects.get()
+    assert fact.effective_quantity == 10
+    assert fact.normalized_fields["有效产出量"] is None
 
 
 def reviewer(settings, suffix="reviewer"):
@@ -280,7 +283,7 @@ def test_recovery_resumes_started_old_source_and_fences_original(request_fixture
         output_sources.integration,
         "read_project_table_source",
         lambda *a, **kw: ProjectTableSnapshot(
-            tuple(f.row().values), (f.row(),), True, "SOURCE", ()
+            tuple(OUTPUT_COLUMNS), (f.row(),), True, "SOURCE", ()
         ),
     )
     assert services.execute_output_sync(j.pk)["status"] == "SUCCEEDED"
@@ -336,7 +339,7 @@ def test_frozen_recent_classification_survives_queue_delay(request_fixture, monk
         output_sources.integration,
         "read_project_table_source",
         lambda *a, **kw: ProjectTableSnapshot(
-            tuple(f.row().values), (f.row(),), True, "SOURCE", ()
+            tuple(OUTPUT_COLUMNS), (f.row(),), True, "SOURCE", ()
         ),
     )
     assert services.execute_output_sync(job["id"])["status"] == "SUCCEEDED"
@@ -358,7 +361,7 @@ def test_bypass_revocation_during_read_preserves_existing_fact(request_fixture, 
     def read(*a, **kw):
         f.actor.user_permissions.remove(perm)
         return ProjectTableSnapshot(
-            tuple(f.row().values), (f.row(产出量="999"),), True, "SOURCE", ()
+            tuple(OUTPUT_COLUMNS), (f.row(产出量="999"),), True, "SOURCE", ()
         )
 
     monkeypatch.setattr(output_sources.integration, "read_project_table_source", read)
@@ -464,7 +467,7 @@ def test_original_worker_late_commit_fenced_by_recovery(
         )
         services.recover_output_sync_jobs(stale_seconds=0)
         return ProjectTableSnapshot(
-            tuple(f.row().values), (f.row(产出量="999"),), True, "SOURCE", ()
+            tuple(OUTPUT_COLUMNS), (f.row(产出量="999"),), True, "SOURCE", ()
         )
 
     monkeypatch.setattr(output_sources.integration, "read_project_table_source", read)
@@ -668,7 +671,7 @@ def test_source_replacement_cancels_queued_but_running_frozen_config_survives(
         output_sources.integration,
         "read_project_table_source",
         lambda *a, **kw: ProjectTableSnapshot(
-            tuple(f.row().values), (f.row(),), True, "SOURCE", ()
+            tuple(OUTPUT_COLUMNS), (f.row(),), True, "SOURCE", ()
         ),
     )
     assert services.execute_output_sync(j.pk)["status"] == "SUCCEEDED"
@@ -695,7 +698,7 @@ def test_replacement_collection_status_only_current_logical_source(request_fixtu
     f.sync([f.row()])
     monkeypatch.setattr(
         output_sources.integration,
-        "resolve_project_table_source",
+        "resolve_project_output_source",
         lambda *a: SimpleNamespace(
             kind="SHEETS", document_id="replacement", table_id="tab2", view_id=""
         ),

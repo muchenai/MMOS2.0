@@ -580,7 +580,7 @@ def _linked_effects(entry):
     from ..banking.transfers import entry_transfer_intent
 
     return (
-        entry.allocations.exists()
+        entry.allocations.filter(is_active=True).exists()
         or entry.receipt_projections.exists()
         or entry.returns.exists()
         or entry.original_entry_id

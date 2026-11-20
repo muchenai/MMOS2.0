@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { EMPTY_CAPABILITIES } from '../../../apps/web-admin/src/features/projects/permissions';
+import { fullFinanceAccess } from '../../../apps/web-admin/src/test/financeFixtures';
 
 test.use({ baseURL: process.env.MMOS_PREVIEW_BASE_URL ?? 'http://127.0.0.1:4197' });
 
 test('finance child menus, detail reload and return filters use independent category routes', async ({ page }) => {
   const api = '/api/v1/integrations/finance-approvals';
-  const record = { id: 7, version: 1, approval_type: 'CORPORATE_PAYMENT', source_instance_code: 'SYNTHETIC-7', source_approval_code: 'SYNTHETIC-DEF', source_bound: true, conclusion: 'PENDING', approved_amount: null, currency: 'CNY', project_name: '合成测试项目', project_code: 'SYNTH-7', project_match: 'MATCHED', read_status: 'READ', can_retry: false, application: {}, attachments: [], jobs: [] };
+  const fields = fullFinanceAccess('finance_approval');
+  const record = { id: 7, version: 1, field_access: fields, approval_type: 'CORPORATE_PAYMENT', source_instance_code: 'SYNTHETIC-7', source_approval_code: 'SYNTHETIC-DEF', source_bound: true, conclusion: 'PENDING', approved_amount: null, currency: 'CNY', project_name: '合成测试项目', project_code: 'SYNTH-7', project_match: 'MATCHED', read_status: 'READ', can_retry: false, application: { field_access: fields, payment_details: [] }, attachments: [], jobs: [] };
+  const connection = { state: 'READ_SUCCEEDED', reason: '最近一次审批读取成功' };
   const unexpected: string[] = [];
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -17,20 +20,23 @@ test('finance child menus, detail reload and return filters use independent cate
     }
     const data: Record<string, unknown> = {
       '/api/v1/iam/session': { authenticated: true, configured: true, user: { id: 1, employee_no: 'SYNTH-1', display_name: '合成财务', permissions: [] } },
-      '/api/v1/annotation-projects/capabilities': { ...EMPTY_CAPABILITIES, operations: { 'integration.view_finance_approval': true } },
+      '/api/v1/annotation-projects/capabilities': { ...EMPTY_CAPABILITIES, finance_access: true, finance_fields: { finance_approval: fields }, operations: { 'integration.view_finance_approval': true } },
       '/api/v1/approvals/todos/count': { count: 0 },
-      [api]: { count: 1, items: [{ ...record, approval_type: url.searchParams.get('approval_type') }], summary: {}, connection: { state: 'READ_SUCCEEDED', reason: '最近一次审批读取成功' } },
+      '/api/v1/annotation-projects/part-time-settlements': { items: [{ ...record, approval_type: 'PROJECT_PAYMENT' }], total: 1, offset: 0, limit: 20, connection },
+      [api]: { field_access: fields, count: 1, items: [{ ...record, approval_type: url.searchParams.get('approval_type') }], summary: {}, connection },
       [api + '/7']: record,
     };
     return route.fulfill({ status: url.pathname in data ? 200 : 404, json: data[url.pathname] ?? { detail: '未配置的合成接口' } });
   });
   await page.goto('/finance/approvals/corporate-payment');
-  await expect(page.getByRole('heading', { name: '对公付款', exact: true }), errors.join('\n')).toBeVisible();
+  await expect(page.getByRole('region', { name: '对公付款', exact: true }), errors.join('\n')).toBeVisible();
   for (const [name, slug] of [['项目付款', 'project-payment'], ['费用报销', 'expense-claim'], ['借款', 'loan-request'], ['对公付款', 'corporate-payment']]) {
     const menu = page.getByRole('menuitem', { name, exact: true });
     await menu.click();
     await expect(page).toHaveURL(new RegExp('/finance/approvals/' + slug + '$'));
-    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    const list = page.getByRole('region', { name, exact: true });
+    await expect(list).toBeVisible();
+    await expect(list.getByRole('heading', { name, exact: true })).toHaveCount(0);
     await expect(menu).toHaveClass(/ant-menu-item-selected/);
     if (slug === 'corporate-payment' || slug === 'loan-request') {
       await expect(page.getByRole('columnheader', { name: '关联项目', exact: true })).toHaveCount(0);
@@ -39,7 +45,7 @@ test('finance child menus, detail reload and return filters use independent cate
     } else {
       await expect(page.getByRole('columnheader', { name: '关联项目', exact: true })).toBeVisible();
       await expect(page.getByRole('columnheader')).toHaveCount(slug === 'expense-claim' ? 9 : 8);
-      await expect(page.getByRole('columnheader', { name: '付款情况', exact: true })).toBeVisible();
+      await expect(page.getByRole('columnheader', { name: slug === 'expense-claim' ? '结算情况' : '付款状态', exact: true })).toBeVisible();
       await page.screenshot({ path: test.info().outputPath(`${slug}.png`), fullPage: true });
     }
   }
@@ -62,7 +68,7 @@ test('finance child menus, detail reload and return filters use independent cate
   expect(errors).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/finance/approvals/expense-claim');
-  await expect(page.getByRole('heading', { name: '费用报销', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '费用报销', exact: true })).toBeVisible();
   await expect(page.getByRole('columnheader')).toHaveCount(9);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });

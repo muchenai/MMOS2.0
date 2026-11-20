@@ -7,17 +7,29 @@ const { get } = vi.hoisted(() => ({get:vi.fn()}));
 vi.mock('../../shared/api/client', () => ({erpApi:{GET:get}}));
 const caps = {...EMPTY_CAPABILITIES, finance_access:true, finance_fields:{invoice:fullFinanceAccess('invoice')}};
 beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null,'','/invoices'); get.mockResolvedValue({data:{items:[],count:41},response:new Response()}); });
-it('uses the commercial filter toolbar without a refresh button', async () => {
- render(<InvoiceLedger canManage={false} capabilities={caps} />);
- await screen.findByRole('table');
- expect(screen.getByRole('searchbox',{name:'搜索开票事项'}).closest('.erp-filter-panel')).not.toBeNull();
- expect(screen.queryByRole('button',{name:/刷\s*新/})).not.toBeInTheDocument();
+it('keeps one page focus target and pins the active invoice tab and filters', async () => {
+  const { container } = render(<InvoiceLedger canManage={false} capabilities={caps} />);
+  const page = screen.getByRole('region', { name: '开票台账' });
+  expect(page).toHaveAttribute('tabindex', '-1');
+  for (const [tab, column] of [['开票事项', '事项'], ['历史开票', '发票号码']]) {
+    fireEvent.click(screen.getByRole('tab', { name: tab }));
+    const header = await screen.findByRole('columnheader', { name: column });
+    expect(header.closest('.ant-table-sticky-holder')).toBeInTheDocument();
+    expect([...container.querySelectorAll('#page-title')]).toEqual([page]);
+    expect(screen.queryByRole('heading', { name: tab })).not.toBeInTheDocument();
+    expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
+    const filters = screen.getByRole('search');
+    expect(filters).toContainElement(screen.getByRole('searchbox'));
+    await waitFor(() => expect(filters).toHaveAttribute('data-sticky-layer'));
+    expect(screen.queryByRole('button', { name: /刷\s*新/ })).not.toBeInTheDocument();
+  }
 });
 it('searches historical invoices directly by project keyword and keeps record pagination', async () => {
  render(<InvoiceLedger canManage={false} capabilities={caps} />);
  fireEvent.click(screen.getByRole('tab',{name:'历史开票'}));
  const input = await screen.findByPlaceholderText('项目名称或编号');
  await screen.findByTitle('2');
+ expect(screen.getByRole('columnheader',{name:'发票号码'}).closest('.ant-table-sticky-holder')).toBeInTheDocument();
  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:/刷\s*新/})).not.toBeInTheDocument();
  const before=get.mock.calls.length;

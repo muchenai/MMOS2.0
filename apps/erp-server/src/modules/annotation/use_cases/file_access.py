@@ -19,7 +19,32 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
 
         project = signing_project(actor, project_id, write=write, lock=lock)
         return {"project_id": project.pk}
-    project = project_for_actor(actor, project_id, lock=lock)
+    member_purpose = purpose in {"EVIDENCE", "ACCEPTANCE"}
+    project = project_for_actor(actor, project_id, lock=lock, include_members=member_purpose)
+    if member_purpose:
+        from .acceptance_read import acceptance_amount_vetoes
+        from .member_permissions import member_allows
+        from .project_read_authorization import ProjectReadAuthorization
+
+        if not write and acceptance_amount_vetoes(project, ProjectReadAuthorization(actor)):
+            raise PermissionDenied
+
+        if member_allows(actor, project, "acceptance"):
+            from modules.integration.models import FileObject
+
+            if (
+                file_id is None
+                and write
+                or (
+                    file_id is not None
+                    and FileObject.objects.filter(
+                        pk=file_id, uploader_id=actor.pk, project_id=project_id, purpose=purpose
+                    ).exists()
+                )
+            ):
+                return {"project_id": project.pk}
+        # Other documents still require the ordinary project and feature authority.
+        project_for_actor(actor, project_id)
     if purpose == "INVOICE":
         from modules.iam.services import require_finance_fields, require_finance_workspace
 

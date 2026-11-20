@@ -9,7 +9,7 @@ export const previewCapabilities: Capabilities = {
   manage_people: true, manage_organization: true, view_permission_management: true, manage_permission_management: true,
   operations: Object.fromEntries([
     "annotation.view_project", "annotation.view_project_signing", "annotation.manage_project_signing", "annotation.view_trial", "annotation.view_all_requirements", "annotation.create_requirement",
-    "annotation.view_application", "annotation.view_quotation", "annotation.view_acceptance", "annotation.view_project_notifications",
+    "annotation.view_application", "annotation.view_quotation", "annotation.view_acceptance", "annotation.create_acceptance", "annotation.view_project_notifications",
 
     "annotation.view_settlement_invoice", "annotation.view_settlement_receipt", "annotation.view_settlement_receivable",
     "annotation.view_project_output", "annotation.view_monthly_attendance", "hr.view_people", "hr.view_assignment_history",

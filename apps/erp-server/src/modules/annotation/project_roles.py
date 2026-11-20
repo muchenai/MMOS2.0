@@ -27,7 +27,9 @@ def assignment_ids(project, role):
     )
 
 
-def is_project_operator(project, person_id):
+def is_project_operator(project, person_id, *, pa_project_ids=None):
+    if pa_project_ids is not None and project.pk not in pa_project_ids:
+        return person_id is not None and person_id == project.pm_id
     cached = getattr(project, "_prefetched_objects_cache", {}).get("role_assignments")
     if cached is not None:
         return bool(
@@ -46,15 +48,17 @@ def is_project_operator(project, person_id):
     )
 
 
-def operator_filter(person_id, prefix=""):
+def operator_filter(person_id, prefix="", *, pa_project_ids=None):
     from .models import ProjectRoleAssignment
 
     if not person_id:
         return Q(**{prefix + "pk__in": []})
-    assigned = ProjectRoleAssignment.objects.filter(role="PA", person_id=person_id).values(
-        "project_id"
+    assigned = ProjectRoleAssignment.objects.filter(role="PA", person_id=person_id)
+    if pa_project_ids is not None:
+        assigned = assigned.filter(project_id__in=pa_project_ids)
+    return Q(**{prefix + "pm_id": person_id}) | Q(
+        **{prefix + "pk__in": assigned.values("project_id")}
     )
-    return Q(**{prefix + "pm_id": person_id}) | Q(**{prefix + "pk__in": assigned})
 
 
 def assignment_people(project):
@@ -132,7 +136,9 @@ def validate_role_ids(ids, *, retained=(), lock=True):
         raise HttpError(422, "角色人员 ID 必须为不重复的正整数列表")
     people = {
         p.pk: p
-        for p in (Person.objects.select_for_update() if lock else Person.objects).filter(pk__in=ids)
+        for p in (Person.objects.select_for_update(no_key=True) if lock else Person.objects).filter(
+            pk__in=ids
+        )
     }
     if set(ids) - people.keys() or any(
         pk not in retained

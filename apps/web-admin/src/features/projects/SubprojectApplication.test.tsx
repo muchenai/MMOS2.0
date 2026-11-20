@@ -492,3 +492,14 @@ it("keeps the selected parent and current page when inheritance finishes loading
   expect(screen.getByText("共 71 项 · 第 2 页")).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "主项目" }).parentElement).toHaveAttribute("title", "MAIN-21 · 主项目21 · 父项目 PM");
 });
+
+it("shows frozen L2 and submitted L3 read-only to the PMO reviewer", async () => {
+  render(<SubprojectApplication application={{ ...child, can_edit: false, can_submit: false, can_review: true, status: "SUBMITTED", inheritance_snapshot: { snapshot: { security_level: "L2" } }, snapshot: { ...child.snapshot, security_level: "L3" } }} pmo navigate={vi.fn()} deny={vi.fn()} />);
+  expect(screen.getByRole("combobox", { name: "密级" })).toBeDisabled();
+  expect(screen.getByText("L3")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("主项目原始资料（仅供对照）"));
+  expect(await screen.findByText("L2")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue(child.parent_name);
+  expect(get.mock.calls.some(([path]) => path.includes("/inheritance"))).toBe(false);
+  expect(post).not.toHaveBeenCalled();
+});

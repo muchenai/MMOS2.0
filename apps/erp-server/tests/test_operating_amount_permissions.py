@@ -349,3 +349,50 @@ def test_profit_without_value_cannot_expose_margin_or_margin_rankings(cases):
     foreign = services.operating_report_detail(cases.actor, cases.reports[1].pk)
     assert own["profit_margin"] == "0.56488"
     assert foreign["profit_margin"] is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("mode", ["default", "negative", "positive", "custom"])
+def test_panel_comparison_http_keeps_scoped_margin_ranking_permissions(cases, mode):
+    grant_operation(cases.person, "annotation.view_operating_profit", "all")
+    grant_operation(cases.person, "annotation.view_operating_value", "self")
+    base = "/api/v1/annotation-projects/operations"
+    query = {"kind": "week", "selected_date": "2026-10-23", "mode": mode}
+    for scope, permitted in [({}, False), ({"project_ids": str(cases.projects[0].pk)}, True)]:
+        read = cases.client.get(base + "/dashboard/read", {**query, **scope, "margin_mode": mode})
+        assert read.status_code == 200
+        for metric, key in [("amount", "comparison"), ("margin", "margin_comparison")]:
+            response = cases.client.get(base + "/comparison", {**query, **scope, "metric": metric})
+            assert response.status_code == 200
+            assert response.json() == read.json()[key]
+            if metric == "margin":
+                assert response.json()["ranking_permitted"] is permitted
+                if not permitted:
+                    assert response.json()["items"] == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("empty", [True, False])
+def test_panel_trend_http_keeps_own_project_selection_independent_of_top_pm(cases, empty):
+    grant_operation(cases.person, "annotation.view_operating_value", "self")
+    base = "/api/v1/annotation-projects/operations"
+    query = {"kind": "week", "selected_date": "2026-10-23"}
+    ids = "" if empty else str(cases.projects[1].pk)
+    read = cases.client.get(
+        base + "/dashboard/read", {**query, "trend_project_ids": ids, "pm_id": cases.person.pk}
+    )
+    trend = cases.client.get(base + "/trend", {**query, "project_ids": ids})
+    assert trend.status_code == read.status_code == 200
+    assert trend.json() == read.json()["trend"]
+    assert trend.json()["project_ids"] == ([] if empty else [cases.projects[1].pk])
+
+
+@pytest.mark.django_db
+def test_scope_refresh_http_only_returns_scoped_panels(cases):
+    base = "/api/v1/annotation-projects/operations/dashboard/read"
+    query = {"kind": "week", "selected_date": "2026-10-23", "pm_id": cases.person.pk}
+    all_panels = cases.client.get(base, query)
+    scope_only = cases.client.get(base, {**query, "include_trend": "false"})
+    assert all_panels.status_code == scope_only.status_code == 200
+    assert all_panels.json()["trend"]["project_ids"] == [project.pk for project in cases.projects]
+    assert scope_only.json() == {**all_panels.json(), "trend": None}

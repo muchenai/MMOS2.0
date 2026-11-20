@@ -67,17 +67,27 @@ from .use_cases.directory_snapshot import (
 )
 from .use_cases.employment_sync import sync_feishu_employment
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
+from .use_cases.finance_approval_history import (
+    process_part_time_history_sync,
+    recover_part_time_history_sync,
+    start_part_time_history_sync,
+)
 from .use_cases.finance_approval_reads import (
     observe_finance_approval_event,
     process_finance_approval_read_job,
     recover_finance_approval_reads,
     retry_finance_approval_read,
 )
-from .use_cases.finance_approval_records import finance_approval_detail, finance_approval_records
+from .use_cases.finance_approval_records import (
+    finance_approval_connection,
+    finance_approval_detail,
+    finance_approval_records,
+)
 from .use_cases.finance_approval_source import (
     read_finance_approval_snapshot,
     read_finance_approval_source,
 )
+from .use_cases.finance_part_time_snapshot import part_time_source_snapshot
 from .use_cases.holiday_calendar import (
     HolidayCalendarError,
     fetch_holiday_calendar,
@@ -209,7 +219,10 @@ from .dto.project_tables import (
     ProjectTableSnapshot,
     ProjectTableSourceError,
 )
-from .use_cases.output_source_options import project_table_source_options
+from .use_cases.output_source_options import (
+    project_table_source_options,
+    resolve_project_output_source,
+)
 from .use_cases.project_tables import (
     inspect_project_output_file,
     project_table_source_reference,
@@ -236,6 +249,7 @@ __all__ += [
     "verify_project_table_records",
     "resolve_project_table_source",
     "project_table_source_options",
+    "resolve_project_output_source",
     "project_table_source_reference",
     "read_project_table_source",
     "is_project_table_formula",
@@ -521,6 +535,7 @@ __all__ += ["apply_confirmed_directory_person"]
 
 __all__ += [
     "finance_approval_records",
+    "finance_approval_connection",
     "finance_approval_detail",
     "observe_finance_approval_event",
     "retry_finance_approval_read",
@@ -1151,6 +1166,21 @@ def sync_onboarding_signatures(*, check_only=False, transport=None):
     return execute(check_only=check_only, transport=transport)
 
 
+def finance_offset_source(actor, record_id, *, write=False, lock=False):
+    from .use_cases.finance_payment_targets import finance_offset_source as execute
+
+    return execute(actor, record_id, write=write, lock=lock)
+
+
+__all__ += ["finance_offset_source"]
+
+
+def finance_offset_source_ids(actor):
+    from .use_cases.finance_payment_targets import finance_offset_source_ids as execute
+
+    return execute(actor)
+
+
 def get_direct_contract_provider():
     from django.conf import settings
     from django.utils.module_loading import import_string
@@ -1277,3 +1307,87 @@ def sync_onboarding_offer_sources(*, check_only=False):
     from .use_cases.onboarding_offer_sync import sync_onboarding_offer_sources as execute
 
     return execute(check_only=check_only)
+
+
+__all__ += ["part_time_source_snapshot"]
+
+__all__ += [
+    "start_part_time_history_sync",
+    "process_part_time_history_sync",
+    "recover_part_time_history_sync",
+]
+
+
+from .use_cases.finance_approval_access import (  # noqa: E402
+    part_time_settlement_records as part_time_settlement_records,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    archive_part_time_attachment as archive_part_time_attachment,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    queue_part_time_attachments as queue_part_time_attachments,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    read_part_time_attachment as read_part_time_attachment,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    recover_part_time_attachments as recover_part_time_attachments,
+)
+from .use_cases.finance_approval_archive import (  # noqa: E402
+    retry_part_time_processing as retry_part_time_processing,
+)
+
+__all__ += [
+    "part_time_settlement_records",
+    "archive_part_time_attachment",
+    "queue_part_time_attachments",
+    "read_part_time_attachment",
+    "recover_part_time_attachments",
+    "retry_part_time_processing",
+]
+
+
+def part_time_source_projection(actor, records, *, include_jobs=False):
+    from .use_cases.finance_approval_records import part_time_source_projection as execute
+
+    return execute(actor, records, include_jobs=include_jobs)
+
+
+def part_time_settlement_attachment(actor, record_id, attachment_index):
+    from .use_cases.finance_approval_downloads import finance_approval_attachment as execute
+
+    return execute(actor, record_id, attachment_index, module=True)
+
+
+def part_time_settlement_is_finance(actor):
+    from .use_cases.finance_approval_access import part_time_settlement_is_finance as execute
+
+    return execute(actor)
+
+
+def send_personnel_schedule_notice(person_id, text, *, message_key):
+    """Use only a unique, current employee mapping belonging to the project bot."""
+    from django.conf import settings
+    from django.db.models import F
+
+    from .feishu.apps import business_app
+    from .feishu.bot_client import FeishuBotClient
+    from .feishu.oauth_client import FeishuError
+    from .models import FeishuPersonMapping
+
+    app = business_app("project").require_credentials()
+    ids = list(
+        FeishuPersonMapping.objects.filter(
+            app_id=app.app_id,
+            tenant__tenant_key__in=settings.FEISHU_ALLOWED_TENANT_KEYS,
+            person_id=person_id,
+            person__person_type="INTERNAL",
+            person__status="ACTIVE",
+            employee_no_snapshot=F("person__employee_no"),
+        )
+        .exclude(employee_no_snapshot="")
+        .values_list("user_id", flat=True)[:2]
+    )
+    if len(ids) != 1 or not ids[0]:
+        raise FeishuError("bot_recipient_unverified")
+    return FeishuBotClient("project").send_text(ids[0], text, message_key=message_key)

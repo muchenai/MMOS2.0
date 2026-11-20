@@ -22,3 +22,14 @@ class FinanceApprovalSource:
     reverted: bool
     form_json: str = field(repr=False)
     serial_number: str | None = None
+    applicant_open_id: str = ""
+    start_time: int | None = None
+    end_time: int | None = None
+
+
+@dataclass(frozen=True)
+class FinanceApprovalInstancePage:
+    instance_codes: tuple[str, ...]
+    has_more: bool
+    page_token: str = field(default="", repr=False)
+    instance_statuses: tuple[str, ...] = ()

@@ -27,6 +27,13 @@ beforeEach(() => {
 });
 const detail = (capabilities = caps, section: "overview" | "signing" = "overview") => <ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={false} navigate={vi.fn()} capabilities={capabilities} section={section} /></AppProviders></ConfigProvider>;
 async function peopleTab() { fireEvent.click(await screen.findByRole("tab", { name: "项目人员" })); }
+
+it("opens member permissions from the project roster only for an authorized manager", async () => {
+  current = { ...initial, can_manage_member_permissions: true };
+  render(detail());
+  await peopleTab();
+  expect(await screen.findByRole("button", { name: "权限设置" })).toBeVisible();
+});
 async function choose(label: string, option: string) {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: label }));
   fireEvent.click(await screen.findByText(option, { selector: ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content" }));
@@ -64,6 +71,19 @@ it("configures PA and QA from the personnel tab and refreshes the roster without
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
   expect(screen.getByRole("dialog").querySelectorAll(".ant-select-selection-item-content")).toHaveLength(0);
+});
+
+it("opens a delegated PA's output configuration without broader startup document access", async () => {
+  current = { ...initial, can_edit: false, can_edit_basics: false, member_only_read: true,
+    member_actions: ["project_read", "output_config"] };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/output-config") ? {
+    project_id: 25, kind: "FEISHU", status: "UNCONFIGURED", can_edit: true,
+    version: 1, missing_columns: [], present_columns: [], collection_status: "NOT_CONNECTED",
+  } : current));
+  render(detail({ ...caps, operations: { "annotation.view_project": true } }));
+  fireEvent.click(await screen.findByRole("tab", { name: "文档与附件" }));
+  expect(await screen.findByRole("button", { name: "配置产出表" })).toBeVisible();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/startup"))).toBe(false);
 });
 
 it.each(["object-denied", "operation-denied", "progress-only", "ended"])("hides personnel configuration for %s", async kind => {

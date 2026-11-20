@@ -8,7 +8,7 @@ import { TODO_CHANGED } from "../todos/api";
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { POST: post } }));
-const activeTrial = { ...trialFixture, can_record_result: true, can_record_failure: true,
+const activeTrial = { ...trialFixture, can_record_result: true, can_record_failure: true, can_record_failure_review: true,
   can_correct_result: true, can_correct_failure: true };
 function Actions({ trial = activeTrial }: { trial?: typeof activeTrial }) {
   return <ConfigProvider theme={{ token: { motion: false } }}><TrialActions trial={trial} onChanged={vi.fn()} mutation={useMutation()} /></ConfigProvider>;
@@ -41,6 +41,20 @@ it("cancels a failure without recording a result", async () => {
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "试标失败" }));
   expect(await screen.findByRole("textbox", { name: "试标失败原因" })).toHaveValue("");
+});
+
+it("lets a failure-only delegate file a reason without editing review evidence", async () => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_record_result: false, can_record_failure_review: false }} />);
+  expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "试标失败" }));
+  fireEvent.change(await screen.findByLabelText("试标失败原因"), { target: { value: "样本不足" } });
+  expect(screen.queryByLabelText("责任方")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("复盘资料链接")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/trials/{trial_id}/result",
+    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason: "样本不足" }) }),
+  ));
 });
 
 it.each([["", "增加预检"], ["样本不足", ""], ["   ", "\n\t"]])(

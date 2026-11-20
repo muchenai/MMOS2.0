@@ -1,0 +1,709 @@
+import pytest
+
+from modules.annotation import services
+from modules.annotation.models import PersonnelScheduleEvent
+
+from .test_intern_rests import intern as intern
+from .test_personnel_loans import historical as historical
+from .test_personnel_loans import loan_roster as loan_roster
+from .test_personnel_transfers import (
+    TOMORROW,
+    decide,
+    release,
+    request,
+    set_date,
+)
+from .test_personnel_transfers import roster as roster
+
+pytestmark = pytest.mark.django_db
+
+
+def test_beat_recovery_runs_due_plan_only_once(roster, monkeypatch):
+    from django.conf import settings
+
+    f = roster
+    confirmed = decide(f, request(f, release(f)))
+    assert confirmed["status"] == "SUCCEEDED", confirmed
+    assert "recover-personnel-schedules" in settings.CELERY_BEAT_SCHEDULE
+    set_date(monkeypatch, TOMORROW)
+    jobs = services.discover_personnel_jobs()
+    key = ("transfer", confirmed["result"]["arrangement_id"], confirmed["version"])
+    assert key in jobs
+    assert services.run_personnel_job(*key)["status"] == "ACTIVE"
+    services.run_personnel_job(*key)
+    assert PersonnelScheduleEvent.objects.filter(action="transfer_activated").count() == 1
+
+
+def test_confirmation_todos_share_actual_actor_scope(roster):
+    f = roster
+    pending = request(f, release(f))
+    for actor, count in [(f.original, 1), (f.pa, 1), (f.receiver, 0)]:
+        todos = services.personnel_schedule_todos(actor)
+        assert len(todos) == count
+        if count:
+            assert todos[0]["arrangement_id"] == pending["result"]["arrangement_id"]
+    decide(f, pending, actor=f.pa)
+    assert not services.personnel_schedule_todos(f.original)
+
+
+def test_pa_notice_failure_retry_deduplicates_without_business_replay(
+    roster, monkeypatch, settings
+):
+    settings.FEISHU_REDIRECT_URI = "https://erp.example.test/api/v1/iam/feishu/callback"
+    from modules.integration import services as integration
+
+    f = roster
+    confirmed = decide(f, request(f, release(f)), actor=f.pa)
+    event = PersonnelScheduleEvent.objects.get(action="transfer_confirmed")
+    assert hasattr(event, "notices")
+    notice = event.notices.get(person=f.original_person)
+    assert "代办" in notice.title and "确认" in notice.title
+    calls = []
+
+    def send(person_id, text, *, message_key):
+        calls.append(message_key)
+        if len(calls) == 1:
+            raise RuntimeError("private remote detail")
+        return "om_test"
+
+    monkeypatch.setattr(integration, "send_personnel_schedule_notice", send)
+    assert services.deliver_personnel_notice(notice.pk) == "FAILED"
+    assert services.deliver_personnel_notice(notice.pk) == "SENT"
+    assert services.deliver_personnel_notice(notice.pk) == "SENT"
+    assert len(calls) == 2 and calls[0] == calls[1]
+    assert event.notices.filter(person=f.original_person).count() == 1
+    assert confirmed["result"]["status"] == "CONFIRMED"
+
+
+def test_pending_reroutes_only_with_current_work_proof_and_preserves_release(roster):
+    from modules.annotation.models import PersonnelArrangement
+
+    f = roster
+    pending = request(f, release(f))
+    plan = PersonnelArrangement.objects.get(pk=pending["result"]["arrangement_id"])
+    original = dict(plan.source)
+    # Simulate an independently verified intervening transfer of management and WORK.
+    f.period.manager = f.receiver_person
+    f.period.save(update_fields=["manager"])
+    f.extra.pm = f.receiver_person
+    f.extra.save(update_fields=["pm"])
+    work = PersonnelArrangement.objects.get(kind="WORK", project=f.extra, person=f.worker)
+    work.manager = f.receiver_person
+    work.source = {"evidence_id": f.evidence.pk}
+    work.save(update_fields=["manager", "source"])
+    assert not services.personnel_schedule_todos(f.original)
+    assert services.personnel_schedule_todos(f.receiver)[0]["project_id"] == f.extra.pk
+    assert decide(f, pending)["error_code"] == "FORBIDDEN"
+    result = decide(
+        f,
+        pending,
+        key="new",
+        actor=f.receiver,
+        project_id=f.extra.pk,
+        represented_pm_id=f.receiver_person.pk,
+    )
+    assert result["status"] == "SUCCEEDED", result
+    plan.refresh_from_db()
+    assert plan.source["original_pm_id"] == original["original_pm_id"]
+    assert plan.source["original_project_id"] == original["original_project_id"]
+    assert plan.source["handling_project_id"] == f.extra.pk
+
+
+def test_durable_personal_inbox_scope_and_read_count(roster):
+    from modules.annotation.use_cases import notification_center as center
+
+    f = roster
+    pending = request(f, release(f))
+    event = PersonnelScheduleEvent.objects.get(action="transfer_requested")
+    notice = event.notices.get(person=f.original_person)
+    page = center.notification_center_list(f.original)
+    key = f"schedule:{notice.pk}"
+    assert key in {row["id"] for row in page["items"]}
+    assert key not in {row["id"] for row in center.notification_center_list(f.receiver)["items"]}
+    assert (
+        page["unread_count"] == center.notification_center_unread_count(f.original)["unread_count"]
+    )
+    center.notification_center_read(f.original, key)
+    assert (
+        center.notification_center_unread_count(f.original)["unread_count"]
+        == page["unread_count"] - 1
+    )
+    assert str(pending["result"]["arrangement_id"]) in notice.target_url
+
+
+def test_confirmed_same_pm_with_replaced_period_requires_new_validation(roster, monkeypatch):
+    from datetime import timedelta
+
+    from modules.annotation.models import PersonnelManagementPeriod
+
+    f = roster
+    plan = decide(f, request(f, release(f)))
+    f.period.ends_on = TOMORROW - timedelta(days=1)
+    f.period.save(update_fields=["ends_on"])
+    PersonnelManagementPeriod.objects.create(
+        person=f.worker,
+        manager=f.original_person,
+        starts_on=TOMORROW,
+        evidence=f.evidence,
+        confirmed_by=f.original,
+        classification="FULL_TIME",
+    )
+    set_date(monkeypatch, TOMORROW)
+    result = services.run_personnel_job(
+        "transfer", plan["result"]["arrangement_id"], plan["version"]
+    )
+    assert result["status"] == "BLOCKED"
+
+
+def test_beat_retries_paused_project_and_ignores_superseded_version(roster, monkeypatch):
+    from modules.annotation.models import PersonnelScheduleExecution
+
+    f = roster
+    confirmed = decide(f, request(f, release(f)))
+    pk = confirmed["result"]["arrangement_id"]
+    key = ("transfer", pk, confirmed["version"])
+    set_date(monkeypatch, TOMORROW)
+    f.target.status = "PAUSED"
+    f.target.save(update_fields=["status"])
+    assert services.run_personnel_job(*key)["status"] == "BLOCKED"
+    assert PersonnelScheduleExecution.objects.get(subject_id=pk).error_code == "PROJECT_INELIGIBLE"
+    f.target.status = "OPERATING"
+    f.target.save(update_fields=["status"])
+    assert services.run_personnel_job("transfer", pk, confirmed["version"] - 1)["status"] == "STALE"
+    assert key in services.discover_personnel_jobs()
+    assert services.run_personnel_job(*key)["status"] == "ACTIVE"
+
+
+def test_recovery_processes_unhandled_source_and_keeps_backfill_until_confirmed(
+    historical, monkeypatch
+):
+    from modules.annotation import tasks
+    from modules.annotation.models import PersonnelOutputObservation, ProjectOutputFact
+    from modules.annotation.use_cases.personnel_reconciliation import capture_output
+
+    from .test_personnel_reconciliation import configure
+    from .test_personnel_transfers import decision_row
+
+    f, row, _ = historical
+    configure(f)
+    obs = capture_output(ProjectOutputFact.objects.get(project=f.target))
+    key = ("observation", obs.pk, obs.processing_version)
+    jobs = []
+    monkeypatch.setattr(tasks.run_personnel_job_task, "delay", lambda *args: jobs.append(args))
+    monkeypatch.setattr(tasks.deliver_personnel_notice_task, "delay", lambda *args: None)
+    from django.test import TestCase
+
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        services.recover_personnel_schedules()
+    assert key in jobs
+    assert services.run_personnel_job(*key)["status"] == "COMPLETE"
+    assert PersonnelOutputObservation.objects.get(pk=obs.pk).processed
+    (todo,) = services.personnel_schedule_todos(f.receiver)
+    assert todo["kind"] == "PERSONNEL_BACKFILL"
+    row.update(evidence_ids=[obs.evidence_id])
+    (pending,) = services.request_personnel_backfills(
+        f.receiver, kind="TRANSFER", request_key="past", rows=[row]
+    )
+    assert services.personnel_schedule_todos(f.receiver)[0]["case_id"] == todo["case_id"]
+    assert services.personnel_schedule_todos(f.original)[0]["historical"]
+    (decided,) = services.decide_personnel_backfills(
+        f.original, kind="TRANSFER", request_key="past-ok", rows=[decision_row(f, pending)]
+    )
+    assert decided["status"] == "SUCCEEDED"
+    assert services.personnel_schedule_todos(f.receiver) == []
+
+
+def test_real_transfer_reassigns_outstanding_loan_to_new_pm(loan_roster, settings, monkeypatch):
+    from datetime import timedelta
+
+    from django.test import TestCase
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.annotation import tasks
+    from modules.annotation.models import PersonnelArrangement, Project
+
+    from .test_personnel_loans import decide as loan_decide
+    from .test_personnel_loans import request as loan_request
+
+    f = loan_roster
+    third, manager = create_ready_actor(settings, suffix="third-scheduler")
+    for action in ("request", "confirm", "read"):
+        grant_operation(manager, f"annotation.{action}_personnel_schedule", scope="self")
+    intervening = Project.objects.create(
+        project_code="HANDOVER",
+        project_name="交接项目",
+        customer=f.target.customer,
+        pm=manager,
+        status="OPERATING",
+    )
+    published = release(f)
+    pending = loan_request(
+        f, published, starts_on=TOMORROW + timedelta(days=1), ends_on=TOMORROW + timedelta(days=2)
+    )
+    from .test_personnel_transfers import request_row
+
+    (moved,) = services.request_personnel_transfers(
+        third,
+        request_key="intervening",
+        rows=[request_row(f, published, project_id=intervening.pk, represented_pm_id=manager.pk)],
+    )
+    approved = decide(f, moved)
+    set_date(monkeypatch, TOMORROW)
+    assert (
+        services.run_personnel_job(
+            "transfer", moved["result"]["arrangement_id"], approved["version"]
+        )["status"]
+        == "ACTIVE"
+    )
+    monkeypatch.setattr(tasks.run_personnel_job_task, "delay", lambda *a: None)
+    monkeypatch.setattr(tasks.deliver_personnel_notice_task, "delay", lambda *a: None)
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        services.recover_personnel_schedules()
+        services.recover_personnel_schedules()
+    (todo,) = services.personnel_schedule_todos(third)
+    assert todo["project_id"] == intervening.pk
+    assert not services.personnel_schedule_todos(f.original)
+    reroute = PersonnelScheduleEvent.objects.get(action="route_changed")
+    assert set(reroute.notices.values_list("person_id", flat=True)) == {
+        f.receiver_person.pk,
+        manager.pk,
+    }
+    assert reroute.notices.get(person=manager).target_url == todo["target_url"]
+    assert reroute.notices.get(person=f.receiver_person).target_url.endswith(
+        f"project_id={f.target.pk}"
+    )
+    decision = loan_decide(
+        f,
+        pending,
+        actor=third,
+        project_id=intervening.pk,
+        represented_pm_id=manager.pk,
+        version=todo["version"],
+    )
+    assert decision["status"] == "SUCCEEDED", decision
+    plan = PersonnelArrangement.objects.get(pk=todo["arrangement_id"])
+    assert plan.source["original_pm_id"] == f.original_person.pk
+    assert plan.source["handling_pm_id"] == manager.pk
+    set_date(monkeypatch, TOMORROW + timedelta(days=1))
+    assert services.run_personnel_job("start_loan", plan.pk, plan.version)["status"] == "ACTIVE"
+
+
+def test_current_project_roles_receive_one_resume_without_confirm_rights(intern):
+    from modules.annotation.models import ProjectRoleAssignment
+
+    from .test_intern_rests import claim, plan
+
+    f = intern
+    for role in ("PA", "QA"):
+        ProjectRoleAssignment.objects.create(project=f.target, person=f.pa_role.person, role=role)
+    planned = plan(f)
+    leave = services.run_personnel_job(
+        "start_rest", planned["result"]["arrangement_id"], planned["version"]
+    )
+    claimed = claim(f, leave)
+    assert (
+        services.run_personnel_job(
+            "resume_rest", claimed["result"]["arrangement_id"], claimed["version"]
+        )["status"]
+        == "ACTIVE"
+    )
+    event = PersonnelScheduleEvent.objects.get(action="rest_resumed")
+    assert set(event.notices.values_list("person_id", flat=True)) == {
+        f.pa_role.person_id,
+        f.receiver_person.pk,
+        f.worker.pk,
+    }
+
+
+def test_future_rest_notice_includes_planned_business_date_and_pa(intern):
+    from .test_intern_rests import plan
+
+    f = intern
+    planned = plan(f, starts_on=TOMORROW, actor=f.pa)
+    event = PersonnelScheduleEvent.objects.get(action="rest_planned")
+    assert event.actor_id == f.pa.pk
+    inbox = event.notices.get(person=f.original_person)
+    assert "调休" in inbox.title and "换项" not in inbox.title
+    assert TOMORROW.isoformat() in inbox.title
+    assert f.pa_role.person.name in inbox.title
+    assert str(planned["result"]["arrangement_id"]) in inbox.target_url
+
+
+def test_release_due_without_live_project_notifies_original_and_coordinator(
+    roster, settings, monkeypatch
+):
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.annotation.models import PersonnelArrangement, ProjectMember
+
+    f = roster
+    _, pmo = create_ready_actor(settings, suffix="schedule-pmo")
+    for code in (
+        "annotation.view_project",
+        "annotation.read_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+    ):
+        grant_operation(pmo, code, scope="all")
+    plan = release(f)
+    PersonnelArrangement.objects.filter(person=f.worker, kind="WORK").update(
+        status="ENDED", ends_on=TOMORROW
+    )
+    ProjectMember.objects.filter(person=f.worker).update(status="EXITED")
+    f.extra.status = f.source.status = "CANCELLED"
+    f.extra.save()
+    f.source.save()
+    set_date(monkeypatch, TOMORROW)
+    key = ("release", plan["result"]["arrangement_id"], plan["version"])
+    assert services.run_personnel_job(*key)["status"] == "COMPLETE"
+    services.run_personnel_job(*key)
+    assert (
+        PersonnelScheduleEvent.objects.get(action="release_due").notices.get().person_id
+        == f.original_person.pk
+    )
+    assert set(
+        PersonnelScheduleEvent.objects.get(action="coordination").notices.values_list(
+            "person_id", flat=True
+        )
+    ) == {pmo.pk, f.original_person.pk}
+
+
+def test_correction_notifies_claim_pm_and_coordinator_with_actual_day(
+    intern, settings, monkeypatch
+):
+    from datetime import timedelta
+
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from .test_intern_rests import claim, plan, start
+    from .test_personnel_loans import create_hours
+    from .test_personnel_reconciliation import configure, publish
+    from .test_personnel_transfers import TODAY
+
+    f = intern
+    _, pmo = create_ready_actor(settings, suffix="correction-pmo")
+    for key in ("view_project", "confirm_personnel_schedule", "read_personnel_schedule"):
+        grant_operation(pmo, f"annotation.{key}", scope="all")
+    configure(f)
+    leave = start(plan(f))
+    claim(f, leave, starts_on=TODAY + timedelta(days=3))
+    set_date(monkeypatch, TOMORROW)
+    # No historical project PM proof: do not infer today's PM from a publication.
+    publish(create_hours(f, f.target, "2", day=TOMORROW))
+    event = PersonnelScheduleEvent.objects.get(action="rest_corrected")
+    assert set(event.notices.values_list("person_id", flat=True)) == {
+        f.worker.pk,
+        f.original_person.pk,
+        f.receiver_person.pk,
+        pmo.pk,
+    }
+    assert TOMORROW.isoformat() in event.notices.get(person=f.worker).title
+
+
+def test_manual_notice_redelivery_after_retry_limit_only_resends_notice(
+    roster, monkeypatch, settings
+):
+    settings.FEISHU_REDIRECT_URI = "https://erp.example.test/api/v1/iam/feishu/callback"
+    from modules.integration import services as integration
+
+    f = roster
+    request(f, release(f))
+    notice = PersonnelScheduleEvent.objects.get(action="transfer_requested").notices.get()
+    calls = []
+
+    def fail(*args, **kwargs):
+        calls.append(kwargs["message_key"])
+        raise RuntimeError
+
+    monkeypatch.setattr(integration, "send_personnel_schedule_notice", fail)
+    for _ in range(5):
+        assert services.deliver_personnel_notice(notice.pk) == "FAILED"
+    assert len(calls) == 4
+    monkeypatch.setattr(
+        integration,
+        "send_personnel_schedule_notice",
+        lambda *args, **kwargs: calls.append(kwargs["message_key"]),
+    )
+    assert services.deliver_personnel_notice(notice.pk, manual_retry=True) == "SENT"
+    assert len(set(calls)) == 1
+    assert len(services.personnel_schedule_todos(f.original)) == 1
+
+
+def test_work_center_and_badge_match_confirmation_authority(roster):
+    from modules.approval import services as approval
+
+    f = roster
+    before = approval.todo_count(f.pa)["count"]
+    pending = request(f, release(f))
+    assert approval.todo_count(f.pa)["count"] == before + 1
+    rows = services.project_work_items(f.pa, category="PROJECT")
+    actionable = [row for row in rows["items"] if row["kind"] == "PERSONNEL_CONFIRM"]
+    assert len(actionable) == 1
+    assert f"arrangement_id={pending['result']['arrangement_id']}" in actionable[0]["target_url"]
+    counts = services.personnel_schedule_todo_counts(f.pa)
+    assert counts == {"confirm": 1, "backfill": 0, "coordination": 0}
+    decide(f, pending, actor=f.pa)
+    assert approval.todo_count(f.pa)["count"] == before
+
+
+def test_same_output_revision_requeued_after_project_history_change(historical, monkeypatch):
+    from django.test import TestCase
+
+    from modules.annotation import tasks
+    from modules.annotation.models import ProjectOutputFact
+    from modules.annotation.use_cases.personnel_reconciliation import (
+        capture_output,
+        queue_project_recheck,
+    )
+
+    from .test_personnel_reconciliation import configure
+
+    f, _, _ = historical
+    configure(f)
+    observation = capture_output(ProjectOutputFact.objects.get(project=f.target))
+    (first,) = services.discover_personnel_jobs()
+    assert services.run_personnel_job(*first)["status"] == "COMPLETE"
+    queued = []
+    monkeypatch.setattr(tasks.run_personnel_job_task, "delay", lambda *key: queued.append(key))
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        queue_project_recheck(f.target.pk, observation.work_date)
+    assert queued and queued[0] != first
+    assert queued == services.discover_personnel_jobs()
+    services.run_personnel_job(*first)
+    observation.refresh_from_db()
+    assert not observation.processed
+    assert services.run_personnel_job(*queued[0])["status"] == "COMPLETE"
+    observation.refresh_from_db()
+    assert observation.processed
+
+
+@pytest.mark.parametrize("kind", ["TRANSFER", "SECONDMENT"])
+def test_new_origin_equal_to_requested_target_cannot_approve_duplicate_work(
+    loan_roster, monkeypatch, kind
+):
+    from datetime import timedelta
+
+    from .test_personnel_loans import decide as decide_loan
+    from .test_personnel_loans import request as request_loan
+
+    f = loan_roster
+    published = release(f)
+    args = {"starts_on": TOMORROW + timedelta(days=1)}
+    if kind == "SECONDMENT":
+        args["ends_on"] = TOMORROW + timedelta(days=2)
+    pending = (request_loan if kind == "SECONDMENT" else request)(
+        f, published, key="pending", **args
+    )
+    moved = decide(f, request(f, published, key="now"))
+    set_date(monkeypatch, TOMORROW)
+    assert (
+        services.run_personnel_job("transfer", moved["result"]["arrangement_id"], moved["version"])[
+            "status"
+        ]
+        == "ACTIVE"
+    )
+    decision = (decide_loan if kind == "SECONDMENT" else decide)(
+        f,
+        pending,
+        key="duplicate",
+        actor=f.receiver,
+        project_id=f.target.pk,
+        represented_pm_id=f.receiver_person.pk,
+    )
+    assert decision["error_code"] == "SAME_PROJECT"
+
+
+def test_blocked_scans_leave_transient_failure_budget(roster, monkeypatch):
+    from modules.annotation.use_cases import personnel_jobs
+
+    f = roster
+    confirmed = decide(f, request(f, release(f)))
+    key = ("transfer", confirmed["result"]["arrangement_id"], confirmed["version"])
+    set_date(monkeypatch, TOMORROW)
+    f.target.status = "PAUSED"
+    f.target.save()
+    for _ in range(4):
+        assert services.run_personnel_job(*key)["status"] == "BLOCKED"
+    f.target.status = "OPERATING"
+    f.target.save()
+    with monkeypatch.context() as m:
+
+        def temporary_failure(*args, **kwargs):
+            raise RuntimeError
+
+        m.setattr(personnel_jobs, "activate_personnel_transfer", temporary_failure)
+        assert services.run_personnel_job(*key)["status"] == "FAILED"
+    assert key in services.discover_personnel_jobs()
+    assert services.run_personnel_job(*key)["status"] == "ACTIVE"
+
+
+@pytest.mark.parametrize("kind", ["transfer", "start_loan"])
+def test_legacy_approval_without_period_version_needs_review(loan_roster, monkeypatch, kind):
+    from modules.annotation.models import PersonnelArrangement
+
+    from .test_personnel_loans import decide as loan_decide
+    from .test_personnel_loans import request as loan_request
+
+    f = loan_roster
+    apply, approve = (request, decide) if kind == "transfer" else (loan_request, loan_decide)
+    confirmed = approve(f, apply(f, release(f), starts_on=TOMORROW))
+    plan = PersonnelArrangement.objects.get(pk=confirmed["result"]["arrangement_id"])
+    plan.source = {k: v for k, v in plan.source.items() if not k.startswith("handling_")}
+    plan.save(update_fields=["source"])
+    event = PersonnelScheduleEvent.objects.get(
+        action="transfer_confirmed" if kind == "transfer" else "loan_confirmed"
+    )
+    for record, field in ((event, "payload"), (event.item, "result")):
+        setattr(
+            record,
+            field,
+            {k: v for k, v in getattr(record, field).items() if not k.startswith("handling_")},
+        )
+        record.save(update_fields=[field])
+    saved = dict(plan.source)
+    set_date(monkeypatch, TOMORROW)
+    result = services.run_personnel_job(kind, plan.pk, plan.version)
+    assert result["status"] == "BLOCKED"
+    plan.refresh_from_db()
+    assert (plan.status, plan.source) == ("CONFIRMED", saved)
+
+
+def test_only_verified_work_can_replace_exited_membership(roster):
+    from modules.annotation.models import PersonnelArrangement, ProjectMember
+
+    f = roster
+    pending = request(f, release(f))
+    ProjectMember.objects.filter(project=f.source, person=f.worker).update(status="EXITED")
+    work = PersonnelArrangement.objects.get(project=f.extra, person=f.worker, kind="WORK")
+    work.source = {"evidence_id": f.evidence.pk}
+    work.save()
+    assert services.personnel_schedule_todos(f.pa) == []
+    assert decide(f, pending, actor=f.pa)["error_code"] == "FORBIDDEN"
+    (todo,) = services.personnel_schedule_todos(f.original)
+    assert todo["project_id"] == f.extra.pk
+    assert decide(f, pending, key="rerouted", project_id=f.extra.pk)["status"] == "SUCCEEDED"
+    plan = PersonnelArrangement.objects.get(pk=todo["arrangement_id"])
+    assert plan.source["handling_work_id"] == work.pk
+
+
+def test_origin_notice_link_and_absolute_feishu_entry(roster, settings, monkeypatch):
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.annotation.models import ProjectRoleAssignment
+    from modules.integration import services as integration
+
+    from .test_personnel_transfers import request_row
+
+    f = roster
+    pa, person = create_ready_actor(settings, suffix="receiver-pa")
+    grant_operation(person, "annotation.request_personnel_schedule", scope="self")
+    ProjectRoleAssignment.objects.create(project=f.target, person=person, role="PA")
+    (pending,) = services.request_personnel_transfers(
+        pa, request_key="via-pa", rows=[request_row(f, release(f))]
+    )
+    event = PersonnelScheduleEvent.objects.get(action="transfer_requested")
+    origin = event.notices.get(person=f.original_person)
+    receiver = event.notices.get(person=f.receiver_person)
+    assert origin.target_url == services.personnel_schedule_todos(f.pa)[0]["target_url"]
+    assert receiver.target_url.endswith(f"project_id={f.target.pk}")
+    decide(f, pending, actor=f.pa)
+    decision = PersonnelScheduleEvent.objects.get(action="transfer_confirmed")
+    assert decision.notices.get(person=f.original_person).target_url == origin.target_url
+    settings.FEISHU_REDIRECT_URI = "https://erp.example.test/api/v1/iam/feishu/callback"
+    messages = []
+    monkeypatch.setattr(
+        integration,
+        "send_personnel_schedule_notice",
+        lambda pk, text, **kwargs: messages.append(text),
+    )
+    assert services.deliver_personnel_notice(origin.pk) == "SENT"
+    assert messages[0].endswith("https://erp.example.test" + origin.target_url)
+
+
+@pytest.mark.parametrize("coordinate", [False, True])
+def test_unrelated_pm_plans_do_not_increase_badge_queries(roster, coordinate):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from tests.granular_helpers import grant_operation
+
+    from modules.annotation.models import PersonnelArrangement
+
+    f = roster
+    if coordinate:
+        for code in ("view_project", "read_personnel_schedule", "confirm_personnel_schedule"):
+            grant_operation(f.receiver_person, f"annotation.{code}", scope="all")
+    pending = request(f, release(f))
+    plan = PersonnelArrangement.objects.get(pk=pending["result"]["arrangement_id"])
+
+    def measure():
+        with CaptureQueriesContext(connection) as queries:
+            assert services.personnel_schedule_todo_counts(f.receiver) == {
+                "confirm": 0,
+                "backfill": 0,
+                "coordination": 0,
+            }
+        return len(queries)
+
+    before = measure()
+    for _ in range(12):
+        plan.pk = None
+        plan.save()
+    assert measure() <= before + 2
+
+
+def test_count_ignores_other_historical_cases_and_skips_detail(historical, mocker, settings):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from tests.granular_helpers import create_ready_actor, grant_operation
+
+    from modules.annotation.models import PersonnelOutputCase, ProjectOutputFact
+    from modules.annotation.use_cases import personnel_reconciliation as reconciliation
+
+    from .test_personnel_reconciliation import configure
+
+    f, _, _ = historical
+    configure(f)
+    obs = reconciliation.capture_output(ProjectOutputFact.objects.get(project=f.target))
+    services.run_personnel_job("observation", obs.pk, obs.processing_version)
+    case = PersonnelOutputCase.objects.get()
+    outsider, employee = create_ready_actor(settings, suffix="other-case-reader")
+    grant_operation(employee, "annotation.recheck_personnel_schedule", scope="self")
+
+    def measure():
+        with CaptureQueriesContext(connection) as queries:
+            assert services.personnel_schedule_todo_counts(outsider)["backfill"] == 0
+        return len(queries)
+
+    before = measure()
+    for _ in range(12):
+        case.pk = None
+        case.save()
+        case.observations.add(obs)
+    assert measure() <= before + 2
+    details = mocker.spy(reconciliation, "_last_assessment")
+    assert services.personnel_schedule_todo_counts(f.receiver)["backfill"] == 13
+    assert details.call_count == 0
+
+
+def test_approval_losing_membership_cannot_activate_on_unverified_work(roster, monkeypatch):
+    from modules.annotation.models import ProjectMember
+
+    f = roster
+    approved = decide(f, request(f, release(f)))
+    ProjectMember.objects.filter(person=f.worker, project=f.source).update(status="EXITED")
+    set_date(monkeypatch, TOMORROW)
+    result = services.run_personnel_job(
+        "transfer", approved["result"]["arrangement_id"], approved["version"]
+    )
+    assert result["status"] == "BLOCKED"
+
+
+def test_missing_plan_snapshot_uses_only_its_matching_approval_event(roster, monkeypatch):
+    from modules.annotation.models import PersonnelArrangement
+
+    f = roster
+    approved = decide(f, request(f, release(f)), actor=f.pa)
+    plan = PersonnelArrangement.objects.get(pk=approved["result"]["arrangement_id"])
+    del plan.source["handling_management_version"]
+    plan.save(update_fields=["source"])
+    set_date(monkeypatch, TOMORROW)
+    assert services.run_personnel_job("transfer", plan.pk, plan.version)["status"] == "ACTIVE"

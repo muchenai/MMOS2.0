@@ -53,7 +53,7 @@ test("selected navigation visibly blends blue into cyan-blue on both menu surfac
 test("layered shell stays decorative while project filters and keyboard navigation work", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/projects");
-  await expect(page.getByRole("heading", { name: "项目主库", exact: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
   const atmosphere = page.locator(".erp-atmosphere");
   await expect(atmosphere).toHaveAttribute("aria-hidden", "true");
   await expect(atmosphere).toHaveCSS("pointer-events", "none");

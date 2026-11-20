@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, replace
 
+from erp_server.project_member_catalog import DELEGATION_PERMISSIONS
+
 from .finance_field_catalog import (
     FINANCE_MODEL_PERMISSIONS,
     FINANCE_PERMISSION_CODES,
@@ -69,6 +71,12 @@ LEGACY_CATALOG = {
 
 # Granular integration remains pending until owning business callers are migrated.
 BUSINESS_CATALOG = {
+    **{
+        "annotation." + code: PermissionDefinition(
+            label, "project_member_delegation", code, ("self",), "integrated"
+        )
+        for code, label in DELEGATION_PERMISSIONS
+    },
     **{
         f"annotation.{code}": PermissionDefinition(
             name, "bank_accounts", action, ("all",), "integrated"
@@ -916,6 +924,30 @@ for _code, (_field, _action) in FINANCE_PERMISSION_FIELDS.items():
         finance_resource=_field.resource,
         finance_field=_field.key,
         finance_action=_action,
+    )
+
+for _code, _name, _action in (
+    ("view_part_time_settlements_all", "查看全部兼职付款", "view_all"),
+    ("reveal_part_time_identity", "查看兼职完整证件", "reveal_identity"),
+    ("link_part_time_settlement_person", "关联兼职付款人员", "link_person"),
+):
+    BUSINESS_CATALOG["annotation." + _code] = PermissionDefinition(
+        _name, "part_time_settlement", _action, ("all",), "integrated"
+    )
+
+for _action, _name in (
+    ("read", "查看人员调配"),
+    ("release", "人员预释放"),
+    ("request", "发起人员调配"),
+    ("confirm", "确认人员调配"),
+    ("change", "修改取消人员调配"),
+    ("return", "归还借调人员"),
+    ("leave", "安排人员调休"),
+    ("extract", "提取调休人员"),
+    ("recheck", "补办复核人员调配"),
+):
+    BUSINESS_CATALOG[f"annotation.{_action}_personnel_schedule"] = PermissionDefinition(
+        _name, "personnel_schedule", _action, ("self", "all"), "integrated"
     )
 
 PERMISSION_CATALOG = {

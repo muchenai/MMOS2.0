@@ -796,6 +796,8 @@ def save_requirement(actor, data, *, requirement_id=None):
 
     require_current_customer(data["customer_id"])
     customer = get_object_or_404(Customer.objects.select_for_update(), pk=data["customer_id"])
+    if requirement_id is None and customer.status != "ACTIVE":
+        raise HttpError(422, "客户已停用，请重新选择")
     if not customer.project_prefix:
         raise HttpError(409, "客户须已配置项目编号前缀")
     before = {}

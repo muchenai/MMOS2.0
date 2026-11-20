@@ -29,7 +29,7 @@ def test_trial_without_quote_has_zero_revenue_and_exact_position_cost():
     assert result.metrics["profit"].value == -Fraction(D("79.944375"))
 
 
-def test_external_trial_uses_source_amount_once_not_hr_or_stage_rate():
+def test_external_trial_without_project_payment_has_zero_cost():
     result = calculate_week(
         [
             row(
@@ -50,9 +50,9 @@ def test_external_trial_uses_source_amount_once_not_hr_or_stage_rate():
         extra_cost=None,
         trial_only=True,
     )
-    assert result.metrics["external_cost"].value == 777
-    assert result.metrics["external_trial_cost"].value == 777
-    assert result.metrics["cost"].value == 777
+    assert result.metrics["external_cost"].value == 0
+    assert result.metrics["external_trial_cost"].value == 0
+    assert result.metrics["cost"].value == 0
 
 
 def test_formal_week_keeps_trial_cost_but_never_prices_trial_work():

@@ -65,7 +65,7 @@ test('PMO inbox exposes queues in first viewport, expands reasons and keeps supe
   await expect(page.getByRole('columnheader', { name: '核对原因' })).toHaveCount(0);
   await capture(page, 'workspace-supervision-1440.png');
   await page.goto('/projects');
-  await expect(page.getByRole('heading', { name: '项目主库', exact: true })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: '搜索项目' })).toBeVisible();
   expect(await page.locator('.erp-atmosphere').evaluate(el => getComputedStyle(el).backgroundImage)).toBe(background);
   expect(errors).toEqual([]);
 });

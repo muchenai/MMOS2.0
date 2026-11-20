@@ -252,6 +252,7 @@ def entry_snapshot(entry):
                 "finance_approval_id": item.finance_approval_id,
             }
             for item in sorted(entry.allocations.all(), key=lambda item: str(item.pk))
+            if item.is_active
         ],
     }
 
@@ -320,6 +321,7 @@ def _rows():
 
     returned_splits = (
         CashJournalAllocation.objects.filter(
+            is_active=True,
             entry__original_entry_id=OuterRef("pk"),
             entry__status="ACTIVE",
             entry__inclusion_state="POSTED",
@@ -347,7 +349,10 @@ def _rows():
             "outgoing_bank_transfers",
             "incoming_bank_transfers",
             "bank_transfer_intents",
-            Prefetch("allocations", queryset=CashJournalAllocation.objects.order_by("id")),
+            Prefetch(
+                "allocations",
+                queryset=CashJournalAllocation.objects.filter(is_active=True).order_by("id"),
+            ),
         )
         .order_by("-business_date", "-id")
     )
@@ -371,6 +376,7 @@ def returned_unallocated_cash(entry):
 
     attributed = (
         CashJournalAllocation.objects.filter(
+            is_active=True,
             entry__original_entry=entry,
             entry__status="ACTIVE",
             entry__inclusion_state="POSTED",

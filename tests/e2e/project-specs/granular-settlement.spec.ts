@@ -244,7 +244,7 @@ test("return-only and customer-return-only preserve final batch side effects, hi
     });
     await page.goto("/acceptances");
     const acceptancesResponse = await acceptancesLoaded; expect(acceptancesResponse.status()).toBe(200); await acceptancesResponse.finished();
-    await expect(page.getByRole("heading", { name: "验收管理", exact: true })).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "搜索验收" })).toBeVisible();
     const row = page.getByRole("row", { name: new RegExp(`独立批次-${suffix}`) });
     await expect(row.getByText("待内部审核", { exact: true })).toBeVisible();
     await expect(row.getByRole("button", { name: "内部审核通过", exact: true })).toHaveCount(0);
@@ -269,7 +269,7 @@ test("return-only and customer-return-only preserve final batch side effects, hi
     await delivery(admin, id, "FINAL_REVIEW", { scope_complete: true });
     await write(customer, `${base}acceptances/${current.acceptance_id}/confirm`, { version: current.version, accepted: true, confirmed_on: today(), evidence_url: "https://example.com/confirm" }, 403);
     const client = await customer.newPage(); await client.goto("/acceptances");
-    await expect(client.getByRole("heading", { name: "验收管理", exact: true })).toBeVisible();
+    await expect(client.getByRole("searchbox", { name: "搜索验收" })).toBeVisible();
     const customerRow = client.getByRole("row", { name: new RegExp(`独立批次-${suffix}`) });
     await expect(customerRow.getByText("待客户确认", { exact: true })).toBeVisible();
     await expect(customerRow.getByRole("button", { name: "登记客户确认", exact: true })).toHaveCount(0);

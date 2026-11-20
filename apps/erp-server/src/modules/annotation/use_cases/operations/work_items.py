@@ -130,7 +130,7 @@ def _ensure_unsubmitted_week(project_id, week):
             item.status != "OPEN"
             or item.evidence.get("source_absence_checked")
             or item.evidence.get("reconciliation_only")
-            or item.evidence.get("source") == "OUTPUT_SYNC"
+            or item.evidence.get("source") in {"OUTPUT_SYNC", "PROJECT_PAYMENT"}
         )
         if refreshed:
             item.status = "OPEN"
@@ -178,6 +178,7 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
         .filter(
             ~Exists(
                 ProjectWorkItem.objects.filter(source_key=OuterRef("operating_key"), status="OPEN")
+                .filter(Q(evidence__source__isnull=True) | ~Q(evidence__source="PROJECT_PAYMENT"))
                 .filter(
                     Q(evidence__source_absence_checked=False)
                     | Q(evidence__source_absence_checked__isnull=True)
@@ -338,9 +339,10 @@ def reconcile_operating_source_state(project_id=None, *, limit=50):
             if scope.required:
                 continue
             item = ProjectWorkItem.objects.filter(source_key=f"operating:{pk}:{week}").first()
+            source = item.evidence.get("source") if item else None
             if (
                 item
-                and item.evidence.get("source") != "OUTPUT_SYNC"
+                and source not in {"OUTPUT_SYNC", "PROJECT_PAYMENT"}
                 and (not scope.reconciliation_required or item.status == "OPEN")
             ):
                 continue
@@ -348,7 +350,7 @@ def reconcile_operating_source_state(project_id=None, *, limit=50):
                 evidence = {
                     **(item.evidence if item else {}),
                     "week_start": str(week),
-                    "source": item.evidence.get("source", "OUTPUT_SYNC") if item else "OUTPUT_SYNC",
+                    "source": "OUTPUT_SYNC" if source in {None, "PROJECT_PAYMENT"} else source,
                     "reconciliation_only": True,
                     "source_absence_checked": False,
                 }
@@ -561,7 +563,12 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
             kind__in=["OPERATING_RECONCILE", "OPERATING_STAFFING"],
             status="OPEN",
         )
-        .filter(Q(evidence__source="OUTPUT_FACT") | Q(evidence__weekly_reminder=True))
+        .filter(
+            Q(evidence__source__in=["OUTPUT_FACT", "PROJECT_PAYMENT"])
+            | Q(evidence__weekly_reminder=True)
+        )
+        # A recovered sync diagnostic follows its job, even if the old item was a reminder.
+        .filter(Q(evidence__source__isnull=True) | ~Q(evidence__source="OUTPUT_SYNC"))
         .annotate(source_week=Cast(KeyTextTransform("week_start", "evidence"), DateField()))
         .annotate(
             source_end=Least(
@@ -597,6 +604,7 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
         )
         .filter(
             Q(has_absence_proof=True)
+            | Q(evidence__source="PROJECT_PAYMENT")
             | Q(evidence__source_absence_checked=False)
             | Q(evidence__source_absence_checked__isnull=True)
         )
@@ -618,6 +626,8 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
             if _current_source_facts(project.pk, week).exists():
                 continue
             scope = project_week_scope(project, week)
+            if scope.required:
+                continue
             proof = (
                 _absence_proof_jobs(project.pk, week, min(week + timedelta(days=6), today))
                 .order_by("-pk")
@@ -635,7 +645,7 @@ def reconcile_source_work_item_absence(project_id=None, *, limit=50):
                 .exists()
             )
             if (
-                proof
+                (proof or item.evidence.get("source") == "PROJECT_PAYMENT")
                 and not scope.reconciliation_required
                 or status_only
                 or item.kind == "OPERATING_STAFFING"

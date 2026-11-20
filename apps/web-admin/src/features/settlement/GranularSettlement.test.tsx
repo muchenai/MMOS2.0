@@ -352,7 +352,7 @@ async function mountAuthorityRoute(path: string, operations: Record<string, bool
   render(<AppProviders><App /></AppProviders>);
   const header = await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : path.includes("acceptances") ? "名称" : "流水号" }, { timeout: 10000 });
   return {
-    table: header.closest("table")!,
+    table: header.closest<HTMLElement>(".ant-table-wrapper")!,
     capabilityReads: () => capabilityReads,
     refresh: (next: Record<string, boolean> = currentOperations) => { currentOperations = next; fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT)); },
   };

@@ -36,6 +36,7 @@ export function MonthHistory({
     <ResourceState error={state.error} reload={state.reload} />
   ) : (
     <Table
+      sticky
       size="small"
       rowKey="id"
       dataSource={state.data.items}

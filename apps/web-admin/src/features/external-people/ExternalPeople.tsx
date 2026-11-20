@@ -53,7 +53,7 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
   </FilterPanel>}>
     {state.data && state.error && <Alert type="warning" title="名单刷新失败，显示上次结果"
       action={<Button onClick={state.reload}>重试</Button>} />}
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1000 }}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<ExternalPersonRow> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1000 }}
       pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, showSizeChanger: false, onChange: page => setQuery(value => ({ ...value, offset: (page - 1) * value.limit })) }}
       columns={[
         { title: "人员编号", dataIndex: "subject_code", render: (value, row) => <Button type="link" onClick={() => navigate(`/external-people/${row.id}`)}>{value}</Button> },

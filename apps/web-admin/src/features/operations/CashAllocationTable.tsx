@@ -1,6 +1,7 @@
 const Table = financeTable("cash");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { ExportOutlined } from "@ant-design/icons";
+import type { ReactNode } from "react";
 import { Typography } from "antd";
 import type { CashEntry } from "./cashApi";
 import "./cash.css";
@@ -50,12 +51,13 @@ function BusinessDocument({ row }: { row: Allocation }) {
   </div>;
 }
 
-export function CashAllocationTable({ rows, label = "业务分配" }: { rows: Allocation[]; label?: string }) {
+export function CashAllocationTable({ rows, label = "业务分配", actions }: { rows: Allocation[]; label?: string; actions?: (row: Allocation) => ReactNode }) {
   return <section aria-label={label}>
     <Table<Allocation> rowKey="id" size="small" pagination={false} dataSource={rows} scroll={{ x: 680 }} columns={[
       { title: "业务类型", width: 130, render: (_, row) => allocationType(row) },
       { title: "关联单据", render: (_, row) => <BusinessDocument row={row} /> },
       { title: "分配金额（元）", dataIndex: "amount", align: "right", width: 150 },
+      ...(actions ? [{ title: "操作", render: (_: unknown, row: Allocation) => actions(row) }] : []),
     ]} />
   </section>;
 }

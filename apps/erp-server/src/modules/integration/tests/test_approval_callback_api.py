@@ -62,9 +62,7 @@ def test_approval_callback_exposes_configuration_blocker(monkeypatch):
     monkeypatch.setattr(
         api.services,
         "receive_approval_request",
-        lambda body, headers: (_ for _ in ()).throw(
-            VerificationError("approval_not_configured")
-        ),
+        lambda body, headers: (_ for _ in ()).throw(VerificationError("approval_not_configured")),
     )
 
     response = api.feishu_approval_event(request())
@@ -77,9 +75,7 @@ def test_approval_callback_exposes_idempotency_conflict(monkeypatch):
     monkeypatch.setattr(
         api.services,
         "receive_approval_request",
-        lambda body, headers: (_ for _ in ()).throw(
-            HttpError(409, "审批事件标识与已接收内容冲突")
-        ),
+        lambda body, headers: (_ for _ in ()).throw(HttpError(409, "审批事件标识与已接收内容冲突")),
     )
 
     response = api.feishu_approval_event(request())

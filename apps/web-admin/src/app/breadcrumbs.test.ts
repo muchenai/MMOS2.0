@@ -204,3 +204,11 @@ it('uses directory-provided approval names for canonical and legacy routes', () 
 it("shows the creation title without exposing an unauthorized requirement list", () => {
   expect(buildBreadcrumbs("/requirements/new", "MMOS", [])).toEqual([{ label: "MMOS", href: "/" }, { label: "创建需求" }]);
 });
+
+it('shows settlement detail ancestry only with authorized module navigation', () => {
+  const navigation = [{key: '/finance/approvals', label: '财务审批', children: [{key: '/finance/approvals/project-payment', label: '项目付款'}]}];
+  expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', navigation)).toEqual([
+    {label: 'MMOS', href: '/'}, {label: '财务'}, {label: '财务审批', href: '/finance/approvals'}, {label: '项目付款', href: '/finance/approvals/project-payment'}, {label: '审批详情'}
+  ]);
+  expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', [])).toEqual([{label: 'MMOS', href: '/'}, {label: '页面不存在或无权访问'}]);
+});

@@ -4,19 +4,19 @@ import { reportLink } from './reportLink';
 import { operatingIssueLabel } from './issueLabels';
 import { ExclamationCircleOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { ContextHint } from '@mmos/ui';
-import { useCallback, useState } from 'react';
+import { memo, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Alert, Button, Card, Drawer, Empty, Segmented, Space, Table, Tooltip, Typography } from 'antd';
 import type { EChartsOption } from 'echarts';
 import type { Schema } from '../projects/api';
-import { dashboardApi, type DashboardQuery } from './dashboardApi';
-import { useOperatingResource } from './useOperatingResource';
+import type { DashboardQuery } from './dashboardApi';
+import { useDashboardPanels } from './useDashboardPanels';
 import { OperatingChart } from './OperatingChart';
 import { ChartProjectPicker, type ChartProject } from './ChartProjectPicker';
 import { OperatingIssues } from '../todos/OperatingTodoPanels';
 import { OperatingExplanations } from './OperatingExplanations';
 import { OperatingDataStatus } from './OperatingDataStatus';
 
-const labels = { value: '产值', cost: '成本', profit: '利润' };
+const labels = { value: '产值', cost: '理论成本', profit: '利润' };
 const money = operatingAmount;
 const metricKeys = ['value', 'cost', 'profit'] as const;
 const displayedAmount = (metric: Schema['OperatingMetric']) => !metricPermitted(metric) ? null : metric.complete ? metric.value : metric.subtotal ?? null;
@@ -26,32 +26,33 @@ function MetricAmount({ metric }: { metric: Schema['OperatingMetric'] }) {
   return <>{money(displayedAmount(metric))}{!metric.complete && <Tooltip trigger={['hover', 'focus', 'click']} title={`${displayedAmount(metric) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(metric)}。`}><span tabIndex={0} className="operating-quick-incomplete">{displayedAmount(metric) == null ? '待核对' : '可计算小计'} <InfoCircleOutlined aria-hidden /></span></Tooltip>}</>;
 }
 const colors = ['#3563E9', '#8299B3', '#249B77', '#D34F5B'];
+type ComparisonSelection = { mode: string; selected?: number[] };
+
+function sameProjects(before: number[], after: number[]) {
+  return before.length === after.length && before.every(id => after.includes(id));
+}
+
+function inScope(selection: ComparisonSelection, candidates: ChartProject[]) {
+  if (!selection.selected) return selection;
+  const selected = selection.selected.filter(id => candidates.some(project => project.id === id));
+  return selected.length === selection.selected.length ? selection : { ...selection, selected };
+}
+
 export function OperatingDashboard({ query, projects, isFinance, navigate }: { query: DashboardQuery; projects: ChartProject[]; isFinance: boolean; navigate: (url: string) => void }) {
   const [trendSelected, setTrendSelected] = useState<number[] | undefined>();
   const [grain, setGrain] = useState('day');
-  const [amount, setAmount] = useState<ComparisonSelection>({ mode: 'default', selected: [] });
-  const [margin, setMargin] = useState<ComparisonSelection>({ mode: 'default', selected: [] });
-  const scope = JSON.stringify({ project_ids: query.project_ids, pm_id: query.pm_id });
-  const [selectionScope, setSelectionScope] = useState(scope);
-  const [selectionAdjusted, setSelectionAdjusted] = useState(false);
-  if (selectionScope !== scope) {
-    const retain = (selection: ComparisonSelection) => selection.mode !== 'custom' ? selection : {
-      ...selection,
-      selected: selection.selected.filter(id =>
-        (query.project_ids == null || query.project_ids.split(',').includes(String(id)))
-        && (query.pm_id == null || projects.some(project => project.id === id && project.pm_id === query.pm_id))),
-    };
-    const nextAmount = retain(amount); const nextMargin = retain(margin);
-    // Adjust before committing this render so no obsolete custom scope is requested.
-    // Permission-only project refreshes never clear selections or restart a denied read.
-    setSelectionScope(scope);
-    setSelectionAdjusted(nextAmount.selected.length !== amount.selected.length || nextMargin.selected.length !== margin.selected.length);
-    setAmount(nextAmount); setMargin(nextMargin);
-  }
-  const key = JSON.stringify({ ...query, trend_project_ids: trendSelected?.join(','), granularity: grain,
-    mode: amount.mode, selected_project_ids: amount.mode === 'custom' ? amount.selected.join(',') : undefined,
-    margin_mode: margin.mode, margin_selected_project_ids: margin.mode === 'custom' ? margin.selected.join(',') : undefined });
-  const state = useOperatingResource(useCallback((signal: AbortSignal) => dashboardApi.read(JSON.parse(key), signal), [key]), key);
+  const [amount, setAmount] = useState<ComparisonSelection>({ mode: 'default' });
+  const [margin, setMargin] = useState<ComparisonSelection>({ mode: 'default' });
+  const candidates = useMemo(() => {
+    const ids = query.project_ids?.split(',');
+    return projects.filter(project => (query.pm_id == null || project.pm_id === query.pm_id) && (!ids || ids.includes(String(project.id))));
+  }, [projects, query.project_ids, query.pm_id]);
+  const effectiveAmount = useMemo(() => inScope(amount, candidates), [amount, candidates]);
+  const effectiveMargin = useMemo(() => inScope(margin, candidates), [margin, candidates]);
+  const selectionAdjusted = (amount.mode === 'custom' && effectiveAmount !== amount) || (margin.mode === 'custom' && effectiveMargin !== margin);
+  const state = useDashboardPanels({ ...query, trend_project_ids: trendSelected?.join(','), granularity: grain,
+    mode: amount.mode, selected_project_ids: amount.mode === 'custom' ? effectiveAmount.selected?.join(',') : undefined,
+    margin_mode: margin.mode, margin_selected_project_ids: margin.mode === 'custom' ? effectiveMargin.selected?.join(',') : undefined });
   const [drill, setDrill] = useState(false);
   const [explanation, setExplanation] = useState<{ category: string; metric?: string; query?: DashboardQuery }>();
   const data = state.data;
@@ -89,17 +90,18 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
         <Space wrap>{data.periods.periods.current_range && <Button onClick={() => { setDrill(false); navigate(reportLink(query, data.periods!.periods.current_range!)); }}>查看本期周报</Button>}{data.periods.periods.previous_range && <Button onClick={() => { setDrill(false); navigate(reportLink(query, data.periods!.periods.previous_range!)); }}>查看上期周报</Button>}</Space>
       </Drawer>}
     </>}
-      <TrendPanel projects={projects} selected={trendSelected} onSelected={setTrendSelected} grain={grain} onGrain={setGrain} data={data?.trend} />
+      <TrendPanel projects={projects} selected={trendSelected} onSelected={setTrendSelected} grain={grain} onGrain={setGrain} {...state.trend} />
       <div className="operating-charts">
-        <ComparisonPanel query={query} period={data?.summary.period} projects={projects} navigate={navigate} selection={amount} onSelection={setAmount} state={{ data: data?.comparison, loading: state.loading }} />
-        <ComparisonPanel query={query} period={data?.summary.period} projects={projects} navigate={navigate} margin selection={margin} onSelection={setMargin} state={{ data: data?.margin_comparison, loading: state.loading }} />
+        <ComparisonPanel query={query} period={data?.summary.period} projects={candidates} navigate={navigate} selection={effectiveAmount} onSelection={setAmount} {...state.comparison} />
+        <ComparisonPanel query={query} period={data?.summary.period} projects={candidates} navigate={navigate} margin selection={effectiveMargin} onSelection={setMargin} {...state.margin_comparison} />
       </div>
       {!isFinance && <OperatingIssues navigate={navigate} pmId={query.pm_id ?? undefined} />}
       {explanation && <OperatingExplanations key={JSON.stringify({ query, ...explanation })} query={explanation.query ?? query} category={explanation.category} metric={explanation.metric} navigate={navigate} onClose={() => setExplanation(undefined)} />}
   </div>;
 }
 
-function TrendPanel({ projects, selected, onSelected, grain, onGrain, data }: { projects: ChartProject[]; selected?: number[]; onSelected: (ids: number[]) => void; grain: string; onGrain: (value: string) => void; data?: Schema['OperatingTrendOut'] }) {
+type PanelResult<T> = { data?: T; loading: boolean; error?: Error; reload: () => void };
+const TrendPanel = memo(function TrendPanel({ projects, selected, onSelected, grain, onGrain, data, error, reload }: { projects: ChartProject[]; selected?: number[]; onSelected: (ids: number[]) => void; grain: string; onGrain: (value: string) => void } & PanelResult<Schema['OperatingTrendOut']>) {
   const [editing, setEditing] = useState(false);
   const visibleKeys = metricKeys.filter(key => amountAllowed(data, key));
   const option: EChartsOption = { tooltip: { trigger: 'axis', renderMode: 'richText', formatter: params => {
@@ -110,39 +112,45 @@ function TrendPanel({ projects, selected, onSelected, grain, onGrain, data }: { 
   return <Card className="operating-panel operating-trend-panel" title="经营趋势" size="small" extra={<Space wrap><Segmented aria-label="趋势粒度" value={grain} onChange={onGrain} options={[{ label: '日', value: 'day' }, { label: '周', value: 'week' }, { label: '月', value: 'month' }]} /><Button onClick={() => setEditing(true)}>配置趋势项目</Button></Space>}>
     <Typography.Text className="operating-panel-note" type="secondary">独立项目范围：{selected === undefined ? '权限内全部项目' : `${selected.length} 个项目`}；仅与顶部共用日期。</Typography.Text>
     {data?.points.some(point => visibleKeys.some(key => metricPermitted(point.metrics[key]) && !point.metrics[key].complete)) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分日期的数据不完整，图中数值仅包含可计算部分；空值表示暂无可计算结果。</Typography.Paragraph>}
-    {!visibleKeys.length ? <Empty description="无经营金额查看权限" /> : selected?.length === 0 ? <Empty description="尚未选择趋势项目" /> : <OperatingChart title="项目产值、成本与利润趋势" option={option} />}
-    {editing && <ChartProjectPicker title="经营趋势项目" projects={projects} selected={selected ?? projects.map(p => p.id)} onClose={() => setEditing(false)} onApply={ids => { onSelected(ids); setEditing(false); }} />}
+    {!visibleKeys.length ? <Empty description="无经营金额查看权限" /> : selected?.length === 0 ? <Empty description="尚未选择趋势项目" /> : <OperatingChart title="项目产值、理论成本与利润趋势" option={option} />}
+    {error && <Alert type="error" title={error.message} action={<Button onClick={reload}>重试</Button>} />}
+    {editing && <ChartProjectPicker title="经营趋势项目" projects={projects} selected={selected ?? projects.map(p => p.id)} onClose={() => setEditing(false)} onApply={ids => {
+      if (!sameProjects(ids, selected ?? projects.map(p => p.id))) onSelected(ids);
+      setEditing(false);
+    }} />}
   </Card>;
-}
+});
 
 type ComparisonProps = { query: DashboardQuery; period?: { start: string; end: string }; projects: ChartProject[]; navigate: (url: string) => void };
-type ComparisonSelection = { mode: string; selected: number[] };
-type ComparisonState = { data?: Schema['OperatingComparisonOut']; loading: boolean };
-
-function ComparisonPanel({ query, period, projects, margin = false, navigate, selection, onSelection, state }: ComparisonProps & { margin?: boolean; selection: ComparisonSelection; onSelection: (value: ComparisonSelection) => void; state: ComparisonState }) {
+const ComparisonPanel = memo(function ComparisonPanel({ query, period, projects, margin = false, navigate, selection, onSelection, data, loading, error, reload }: ComparisonProps & { margin?: boolean; selection: ComparisonSelection; onSelection: Dispatch<SetStateAction<ComparisonSelection>> } & PanelResult<Schema['OperatingComparisonOut']>) {
   const { mode, selected } = selection;
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<'configure' | 'custom'>();
   const title = margin ? '项目利润率对比' : '项目金额对比';
-  if (state.data?.ranking_permitted === false || margin && !marginAllowed(state.data)) return <Card className="operating-panel operating-comparison-panel" title={title} size="small"><Empty description={margin ? '无利润率排名查看权限' : '无利润排名查看权限'} /></Card>;
+  if (data?.ranking_permitted === false || margin && !marginAllowed(data)) return <Card className="operating-panel operating-comparison-panel" title={title} size="small"><Empty description={margin ? '无利润率排名查看权限' : '无利润排名查看权限'} /></Card>;
   const openProject = (id: number) => { if (period) navigate(reportLink(query, period, id)); };
-  const rows = (state.data?.items ?? []).filter(row => !margin || marginAllowed(row) && metricPermitted(row.metrics.margin));
+  const rows = (data?.items ?? []).filter(row => !margin || marginAllowed(row) && metricPermitted(row.metrics.margin));
   const number = (value: string | null) => value == null ? null : Number(value);
-  const option: EChartsOption = { tooltip: { trigger: 'axis', renderMode: 'richText' }, legend: { top: 0, data: margin ? ['正利润率', '负利润率', '零利润率'] : ['产值', '成本', '正利润', '负利润'] }, grid: { left: 65, right: 20, top: 45, bottom: 65 }, xAxis: { type: 'category', data: rows.map(r => r.project_name), axisLabel: { width: 90, overflow: 'truncate' } }, yAxis: { type: 'value', name: margin ? '%' : '元' }, series: margin ? [
+  const option: EChartsOption = { tooltip: { trigger: 'axis', renderMode: 'richText' }, legend: { top: 0, data: margin ? ['正利润率', '负利润率', '零利润率'] : ['产值', '理论成本', '正利润', '负利润'] }, grid: { left: 65, right: 20, top: 45, bottom: 65 }, xAxis: { type: 'category', data: rows.map(r => r.project_name), axisLabel: { width: 90, overflow: 'truncate' } }, yAxis: { type: 'value', name: margin ? '%' : '元' }, series: margin ? [
     { name: '正利润率', type: 'bar', stack: 'margin', itemStyle: { color: colors[2] }, data: rows.map(r => r.margin != null && Number(r.margin) > 0 ? Number(r.margin) * 100 : null) },
     { name: '负利润率', type: 'bar', stack: 'margin', itemStyle: { color: colors[3] }, data: rows.map(r => r.margin != null && Number(r.margin) < 0 ? Number(r.margin) * 100 : null) },
     { name: '零利润率', type: 'bar', stack: 'margin', itemStyle: { color: '#8993A4' }, data: rows.map(r => r.margin != null && Number(r.margin) === 0 ? 0 : null) },
   ] : [
     { name: '产值', type: 'bar', stack: 'amount', itemStyle: { color: colors[0] }, data: rows.map(r => number(displayedAmount(r.metrics.value))) },
-    { name: '成本', type: 'bar', stack: 'amount', itemStyle: { color: colors[1] }, data: rows.map(r => number(displayedAmount(r.metrics.cost))) },
+    { name: '理论成本', type: 'bar', stack: 'amount', itemStyle: { color: colors[1] }, data: rows.map(r => number(displayedAmount(r.metrics.cost))) },
     { name: '正利润', type: 'bar', stack: 'amount', itemStyle: { color: colors[2] }, data: rows.map(r => { const value = displayedAmount(r.metrics.profit); return value != null && Number(value) >= 0 ? Number(value) : null; }) },
     { name: '负利润', type: 'bar', stack: 'amount', itemStyle: { color: colors[3] }, data: rows.map(r => { const value = displayedAmount(r.metrics.profit); return value != null && Number(value) < 0 ? Number(value) : null; }) },
   ] };
-  const candidates = projects.filter(p => (!query.pm_id || p.pm_id === query.pm_id) && (query.project_ids == null || query.project_ids.split(',').includes(String(p.id))));
-  return <Card className="operating-panel operating-comparison-panel" title={title} size="small" extra={<Button onClick={() => setEditing(true)}>配置项目</Button>}>
-    <Segmented aria-label={`${title}模式`} value={mode} onChange={v => { if (v === 'custom') setEditing(true); else onSelection({ ...selection, mode: v }); }} options={[{ label: '5正5负', value: 'default' }, { label: '仅正值', value: 'positive' }, { label: '仅负值', value: 'negative' }, { label: '自选', value: 'custom' }]} />
+  const pickerIds = selected ?? rows.map(row => row.project_id);
+  return <Card className="operating-panel operating-comparison-panel" title={title} size="small" extra={<Button onClick={() => setEditing('configure')}>配置项目</Button>}>
+    <Segmented aria-label={`${title}模式`} value={mode} onChange={v => { if (v === 'custom') setEditing('custom'); else onSelection(current => ({ ...current, mode: v })); }} options={[{ label: '5正5负', value: 'default' }, { label: '仅正值', value: 'positive' }, { label: '仅负值', value: 'negative' }, { label: '自选', value: 'custom' }]} />
     {rows.some(row => (margin ? [row.metrics.margin] : metricKeys.map(key => row.metrics[key])).some(metric => metricPermitted(metric) && !metric.complete)) && <Typography.Paragraph className="operating-chart-warning" type="warning">部分项目数据不完整，已显示金额仅为可计算部分，请进入周报核对。</Typography.Paragraph>}
-    {!rows.length ? <Empty description={state.loading ? '正在读取' : '没有符合条件的项目'} /> : <><OperatingChart title={title} option={option} onSelect={(_, index) => { if (rows[index]) openProject(rows[index].project_id); }} />
+    {error && <Alert type="error" title={error.message} action={<Button onClick={reload}>重试</Button>} />}
+    {!rows.length ? <Empty description={loading ? '正在读取' : '没有符合条件的项目'} /> : <><OperatingChart title={title} option={option} onSelect={(_, index) => { if (rows[index]) openProject(rows[index].project_id); }} />
       <Table<Schema['OperatingComparisonItem']> size="small" rowKey="project_id" pagination={false} scroll={{ x: 400 }} dataSource={rows} columns={[{ title: '项目', dataIndex: 'project_name', render: (name, row) => <Button type="link" disabled={!period} onClick={() => openProject(row.project_id)}>{name}</Button> }, ...(margin ? [{ title: '利润率', render: (_: unknown, row: Schema['OperatingComparisonItem']) => !metricPermitted(row.metrics.margin) ? '无权限' : row.margin == null ? '—（无有效比例）' : `${(Number(row.margin) * 100).toFixed(2)}%` }] : metricKeys.map(k => ({ title: labels[k], render: (_: unknown, row: Schema['OperatingComparisonItem']) => <MetricAmount metric={row.metrics[k]} /> })))]} /></>}
-    {editing && <ChartProjectPicker title={title} projects={candidates} selected={mode === 'custom' ? selected : rows.map(r => r.project_id)} limit={10} onClose={() => setEditing(false)} onApply={ids => { onSelection({ mode: 'custom', selected: ids }); setEditing(false); }} />}
+    {editing && <ChartProjectPicker title={title} projects={projects} selected={pickerIds} limit={10} onClose={() => setEditing(undefined)} onApply={ids => {
+      if (!sameProjects(ids, pickerIds)) onSelection({ mode: 'custom', selected: ids });
+      else if (editing === 'custom' && mode !== 'custom') onSelection(current => ({ mode: 'custom', selected: current.selected ?? ids }));
+      setEditing(undefined);
+    }} />}
   </Card>;
-}
+});

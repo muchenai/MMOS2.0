@@ -64,3 +64,39 @@ def test_settlement_capability_queries_distinct_owners_and_preserves_scope(setti
     assert len(owner_queries) == 1
     assert owner_queries[0].startswith('SELECT DISTINCT "project"."pm_id"')
     assert "ORDER BY" not in owner_queries[0]
+
+
+@pytest.mark.parametrize("admin", [False, True])
+def test_invoice_search_fields_are_in_capabilities(settings, client, admin):
+    ctx = create_settlement_context(settings)
+    grant(ctx, "view_settlement_invoice")
+    finance_grants(ctx, "invoice")
+    if admin:
+        type(ctx.actor).objects.filter(pk=ctx.actor.pk).update(is_superuser=True)
+    from modules.iam.models import FeishuIdentity
+
+    client.force_login(ctx.actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=ctx.actor).pk
+    session["iam_auth_version"] = ctx.actor.auth_version
+    session.save()
+    response = client.get("/api/v1/annotation-projects/capabilities")
+    assert response.status_code == 200, response.content
+    fields = response.json()["finance_fields"]["invoice"]
+    for name in ("project_name", "project_code", "customer_name", "acceptance_no"):
+        assert fields[name]["read"] == "full"
+
+
+def test_invoice_search_capability_obeys_field_revocation(settings):
+    ctx = create_settlement_context(settings)
+    grant(ctx, "view_settlement_invoice")
+    finance_grants(ctx, "invoice")
+    assert (
+        services.capabilities(ctx.actor)["finance_fields"]["invoice"]["customer_name"]["read"]
+        == "full"
+    )
+    grant_operation(ctx.person, "iam.fin_invoice_customer_name_view", effect="deny")
+    assert (
+        services.capabilities(ctx.actor)["finance_fields"]["invoice"]["customer_name"]["read"]
+        != "full"
+    )

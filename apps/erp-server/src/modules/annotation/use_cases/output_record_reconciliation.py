@@ -109,6 +109,9 @@ def reconcile_multiline_records(job, snapshot, valid, errors, evidence):
         }
         for row in retired
     ]
+    from .personnel_reconciliation import capture_withdrawals
+
+    capture_withdrawals(retired, job, "REPLACED")
     ProjectOutputFact.objects.filter(pk__in=[row.pk for row in retired]).delete()
     ProjectOutputDeletionLog.objects.create(
         project_id=job.project_id,

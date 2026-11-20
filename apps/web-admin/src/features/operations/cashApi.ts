@@ -15,5 +15,7 @@ export const cashApi = {
   detail: (entry_id: number, signal?: AbortSignal) => financialResponse(result(erpApi.GET(`${base}/cash-journal/{entry_id}`, { params: { path: { entry_id } }, signal })), "cash"),
   targets: (query: { direction: "income" | "expense"; search?: string; offset: number; limit: number }, signal?: AbortSignal) => financialResponse(result(erpApi.GET(`${base}/cash-journal/targets`, { params: { query }, signal })), "cash"),
   create: (body: Schema["CashEntryCreate"]) => financialResponse(result(erpApi.POST(`${base}/cash-journal`, { body })), "cash"),
+  change: (entry_id: number, allocation_id: string, body: Schema["CashAllocationChange"]) => financialResponse(result(erpApi.PATCH(`${base}/cash-journal/{entry_id}/allocations/{allocation_id}`, { params: { path: { entry_id, allocation_id } }, body })), "cash"),
+  unlink: (entry_id: number, allocation_id: string, body: Schema["CashAllocationUnlink"]) => financialResponse(result(erpApi.POST(`${base}/cash-journal/{entry_id}/allocations/{allocation_id}/unlink`, { params: { path: { entry_id, allocation_id } }, body })), "cash"),
   append: (entry_id: number, body: Schema["CashAllocationAppend"]) => financialResponse(result(erpApi.POST(`${base}/cash-journal/{entry_id}/allocations`, { params: { path: { entry_id } }, body })), "cash"),
 };

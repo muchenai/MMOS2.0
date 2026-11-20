@@ -131,41 +131,48 @@ def select_external_rate(rates, category, stage, day):
     return current[0], ()
 
 
-def external_output_cost(row, pricing_method=None):
-    """External trial work uses its source amount; production uses its own rate.
+def uses_project_payment(row):
+    return row.source_kind == "external" and (
+        is_trial_work(row.work_type) or row.work_type == "兼职" or row.person_type == "兼职"
+    )
 
-    Legacy daily/monthly rate rows historically multiplied hours by unit_rate;
-    retain that arithmetic without an additional daily-price conversion.
-    Neither branch uses a sales quote or HR position. Trial amounts are complete
-    charges, while formal rows retain separately recorded trial fees.
-    """
-    if is_trial_work(row.work_type):
-        return external_trial_fee(row)
+
+def external_output_cost(row, pricing_method=None):
+    """Return the estimated row cost. Approval-only work has no operating rate."""
+    if uses_project_payment(row):
+        return FormulaResult(Fraction(0))
     if not row.recognized_external_type and row.person_type not in EXTERNAL_TYPES:
         return FormulaResult(None, ("unknown:external_person_type",))
     method = row.external_pricing_method
     if row.external_rate is None:
         return FormulaResult(None, row.external_rate_issues or ("missing:external_rate",))
     rate = number(row.external_rate, "external_rate")
-    trial = external_trial_fee(row)
     quantity = number(
         row.output_quantity if method == PricingMethod.PIECEWORK else row.attendance_hours,
         "output_quantity" if method == PricingMethod.PIECEWORK else "attendance_hours",
     )
-    issues = row.external_rate_issues + rate.issues + quantity.issues + trial.issues
+    issues = row.external_rate_issues + rate.issues + quantity.issues
     if method not in tuple(PricingMethod):
         issues += ("invalid:external_pricing_method",)
     if issues:
         return FormulaResult(None, issues)
-    return FormulaResult(rate.value * quantity.value + trial.value)
+    return FormulaResult(rate.value * quantity.value)
 
 
-def external_trial_fee(row):
-    """Source trial amount: the whole trial charge or a formal row's extra fee."""
-    return number(row.trial_cost, "trial_cost")
+TRAINING_DAY_RATE = Fraction(80)
+
+
+def training_days(row):
+    hours = number(row.attendance_hours, "attendance_hours")
+    return FormulaResult(hours.value / 8 if hours.value is not None else None, hours.issues)
 
 
 def internal_output_cost(row):
+    if row.work_type == "培训":
+        days = training_days(row)
+        return FormulaResult(
+            days.value * TRAINING_DAY_RATE if days.value is not None else None, days.issues
+        )
     hourly, hours = (
         number(row.hourly_cost, "hourly_cost"),
         number(row.attendance_hours, "attendance_hours"),
@@ -176,10 +183,21 @@ def internal_output_cost(row):
     return FormulaResult(None if issues else hourly.value * hours.value, issues)
 
 
+COST_ONLY_WORK_TYPES = frozenset({"质检", "检查", "管理", "内部质检", "试标"})
+
+
+def is_cost_only_work(work_type):
+    return (work_type or "").strip() in COST_ONLY_WORK_TYPES
+
+
+def only_cost_work(rows):
+    return bool(rows) and all(is_cost_only_work(row.work_type) for row in rows)
+
+
 def automatic_quantity(rows, pricing_method, *, trial_only=False):
     if trial_only:
         return summed(number(row.attendance_hours, "attendance_hours") for row in rows)
-    rows = [row for row in rows if not is_trial_work(row.work_type)]
+    rows = [row for row in rows if not is_cost_only_work(row.work_type)]
     if pricing_method not in tuple(PricingMethod):
         return FormulaResult(None, ("invalid:pricing_method",))
     values = []
@@ -188,7 +206,7 @@ def automatic_quantity(rows, pricing_method, *, trial_only=False):
             values.append(FormulaResult(None, ("unknown:source_kind",)))
         elif pricing_method != PricingMethod.PIECEWORK:
             values.append(number(row.settlement_hours, "settlement_hours"))
-        elif row.work_type not in {"内部质检", "质检", "检查"}:
+        else:
             values.append(number(row.effective_quantity, "effective_quantity"))
     return summed(values)
 
@@ -232,7 +250,7 @@ def calculate_week(
     all_rows = tuple(rows)
     rows = tuple(row for row in all_rows if TYPE_REJECTION_STALE not in row.issues)
     trial_only = trial_only or bool(rows) and all(is_trial_work(row.work_type) for row in rows)
-    zero_revenue = trial_only or cost_only
+    zero_revenue = trial_only or cost_only or only_cost_work(rows)
     internal = [row for row in rows if row.source_kind == "internal"]
     external = [row for row in rows if row.source_kind == "external"]
     unknown = [row for row in rows if row.source_kind not in {"internal", "external"}]
@@ -268,10 +286,8 @@ def calculate_week(
     metrics["external_hours"] = summed(
         number(row.attendance_hours, "attendance_hours") for row in external
     )
-    metrics["external_trial_cost"] = summed(
-        costs[row.source_id] if is_trial_work(row.work_type) else external_trial_fee(row)
-        for row in external
-    )
+    # External trial work is settled through finance and has no theoretical row cost.
+    metrics["external_trial_cost"] = FormulaResult(Fraction(0))
     metrics["external_cost"] = summed(costs[row.source_id] for row in external)
     metrics["internal_cost"] = summed(costs[row.source_id] for row in internal)
     trial_rows = [row for row in rows if is_trial_work(row.work_type)]
@@ -286,7 +302,7 @@ def calculate_week(
         for key in ("internal_cost", "external_cost", "external_hours", "external_trial_cost"):
             metrics[key] = FormulaResult(None, ("unknown:source_kind",))
     metrics["automatic_quantity"] = automatic_quantity(
-        rows, pricing_method, trial_only=zero_revenue
+        rows, pricing_method, trial_only=trial_only or cost_only
     )
     price = (
         FormulaResult(Fraction(0)) if zero_revenue else formula_price(unit_price, pricing_method)

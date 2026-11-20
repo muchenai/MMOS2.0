@@ -14,7 +14,7 @@ from erp_server.celery import app
 from modules.annotation.project_roles import operator_filter
 
 from ..models import Project, ProjectOutputConfiguration, ProjectOutputSyncJob
-from .output_access import output_scope
+from .output_access import output_authorization, output_scope, pa_read_projects
 from .output_diagnostics import job_error_message
 from .output_sync import SAFE_SOURCE_ERRORS
 
@@ -126,7 +126,10 @@ def _visible_source_failures(actor, failed_sources):
     scope, person_id = output_scope(actor)
     projects = Project.objects.all()
     if scope == "self":
-        projects = projects.filter(operator_filter(person_id))
+        auth = output_authorization(actor)
+        projects = projects.filter(
+            operator_filter(person_id, pa_project_ids=pa_read_projects(actor, auth))
+        )
     elif scope == "all_except_self":
         projects = projects.exclude(operator_filter(person_id))
     elif scope != "all":

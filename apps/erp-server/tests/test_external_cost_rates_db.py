@@ -6,7 +6,12 @@ import pytest
 from ninja.errors import HttpError
 
 import test_operating_sources_db as source_tests
-from modules.annotation.models import OperatingExternalRate, ProjectOutputFact, ProjectOutputSyncJob
+from modules.annotation.models import (
+    AcceptanceBatch,
+    OperatingExternalRate,
+    ProjectOutputFact,
+    ProjectOutputSyncJob,
+)
 from modules.annotation.use_cases.operations.aggregation import calculate_week, select_external_rate
 from modules.annotation.use_cases.operations.source_maintenance import (
     list_operating_sources,
@@ -244,6 +249,17 @@ def test_cost_options_only_offer_new_supported_cost_bases_and_keep_legacy_rows_r
 def output_report(data):
     actor, _, project, config = data
     start = date(2026, 10, 16)
+    AcceptanceBatch.objects.create(
+        project=project,
+        sequence=1,
+        title="Accepted output",
+        delivery_scope="Production",
+        amount="100",
+        period_start=start,
+        period_end=start,
+        status="ACCEPTED",
+        recorded_by=actor,
+    )
     job = ProjectOutputSyncJob.objects.create(
         project=project,
         actor=actor,
@@ -270,7 +286,7 @@ def output_report(data):
         output_quantity=12,
         effective_quantity=9,
         trial_cost=0,
-        raw_fields={"质检通过量": "7", "外部人员类型": "兼职"},
+        raw_fields={"有效产出量": "9", "质检通过量": "7", "外部人员类型": "外包"},
     )
     return SimpleNamespace(
         project=project,
@@ -330,8 +346,8 @@ def test_mixed_external_stages_share_cost_operands_across_rows_daily_and_totals(
         trial_cost=Decimal(180),
         missing_columns=["出勤工时", "产出量", "有效产出量", "质检通过量"],
     )
-    rate = save(actor, project)
-    save(actor, project, "包时", work_stage="TRIAL", unit_rate="999")
+    rate = save(actor, project, person_type="外包")
+    save(actor, project, "包时", person_type="外包", work_stage="TRIAL", unit_rate="999")
     for offset in range(7):
         source_tests.save_calendar_day(
             actor,
@@ -344,15 +360,16 @@ def test_mixed_external_stages_share_cost_operands_across_rows_daily_and_totals(
         output_report, include_calculation_rows=True, include_cost_detail=True
     )
     assert result["output_value"] == ("0" if checked is not None else expected_value)
-    assert result["total_cost"] == "209"
+    assert result["total_cost"] == "24"
     assert result["cost_complete"] is True
-    assert sum(Decimal(day["cost"]) for day in result["daily"]) == 209
+    assert sum(Decimal(day["cost"]) for day in result["daily"]) == 24
     assert result["source_snapshot"]["rates"] == [(rate.pk, rate.version)]
     weekly, trial_weekly = result["calculation_detail"]["rows"]
     cost, trial_cost = result["cost_detail"]["rows"]
-    assert weekly["cost"] == cost["amount"] == "29"
+    assert weekly["cost"] == cost["amount"] == "24"
     assert weekly["external_cost_quantity"] == "12"
-    assert trial_weekly["cost"] == trial_cost["amount"] == "180"
+    assert trial_weekly["cost"] is None
+    assert trial_cost["amount"] is None
     for key in (
         "cost_pricing_method",
         "cost_quantity_field",
@@ -363,14 +380,14 @@ def test_mixed_external_stages_share_cost_operands_across_rows_daily_and_totals(
     ):
         assert weekly[key] == cost[key]
         assert trial_weekly[key] == trial_cost[key]
-    assert trial_weekly["cost_quantity_field"] == "trial_cost"
+    assert trial_weekly["cost_quantity_field"] == "project_payment"
     assert trial_weekly["cost_unit_price"] is None
-    assert trial_weekly["additional_trial_cost"] == "0"
+    assert trial_weekly["additional_trial_cost"] is None
 
 
 def test_source_adapter_loads_cost_rate_and_output_without_customer_quote(data, output_report):
     actor, _, project, _ = data
-    save(actor, project)
+    save(actor, project, person_type="外包")
     source = load_report_sources(output_report)
     assert source["quote"] is None
     assert source["issues"] == ()
@@ -398,7 +415,7 @@ def test_source_adapter_keeps_rate_errors_out_of_output_issues(data, output_repo
         for method in ("计件", "包时"):
             OperatingExternalRate.objects.create(
                 project=project,
-                person_type="兼职",
+                person_type="外包",
                 pricing_method=method,
                 effective_from=date(2026, 10, 1),
                 unit_rate=Decimal(2),

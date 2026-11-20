@@ -85,6 +85,7 @@ export function OutputFacts({
     setColumns(checked ? [...visible, key] : visible.filter((item) => item !== key));
   };
   const field = (key: string, row: OutputFact) => {
+    if (key === "有效产出量" && "effective_quantity" in row) return outputValue(row.effective_quantity);
     if (key === "人员类型") return outputValue(row.person_type);
     if (key === "工作类型") return outputValue(row.work_type);
     if (key === "确认状态")
@@ -176,6 +177,7 @@ export function OutputFacts({
         </Popover>
       </div>
       <Table
+        sticky
         className="oa-scroll-table"
         rowKey="id"
         size="small"
@@ -204,15 +206,15 @@ export function OutputFacts({
             column={1}
             size="small"
             bordered
-            items={outputColumns.map((key) => ({
+            items={[...outputColumns.map((key) => ({
               key,
               label: key,
               children: (
                 <span style={{ overflowWrap: "anywhere" }}>
-                  {outputValue(selected.normalized_fields[key])}
+                  {key === "有效产出量" && "effective_quantity" in selected ? outputValue(selected.effective_quantity) : outputValue(selected.normalized_fields[key])}
                 </span>
               ),
-            }))}
+            })), ...("source_effective_quantity" in selected ? [{ key: "source-effective", label: "原始有效产出量", children: outputValue(selected.source_effective_quantity) }] : [])]}
           />
         </Modal>
       )}

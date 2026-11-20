@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, Input, Modal, Space, Table, Tabs } from "antd";
-import { DetailPageHeader, PageState } from "@mmos/ui";
+import { DetailPageHeader, PageState, useStickyStack } from "@mmos/ui";
 import type { Capabilities, Schema } from "../projects/api";
 import {
   hasBusinessAccess,
@@ -27,6 +27,11 @@ import { AttendanceRowEditor } from "./AttendanceRowEditor";
 import { AttendanceDetail, AttendanceSummary } from "./AttendanceDetail";
 import "./attendance.css";
 import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
+const projectMonthLayers = [
+  ":scope > .ant-card-body > .attendance-toolbar",
+  ":scope > .ant-card-body > .ant-tabs > .ant-tabs-nav",
+];
+
 function Effective({
   projectId,
   month,
@@ -56,6 +61,8 @@ function Effective({
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <Table
+      sticky
+      className="oa-scroll-table"
       size="small"
       rowKey="id"
       scroll={{ x: 1700 }}
@@ -73,7 +80,8 @@ function Effective({
           title: "工号",
           dataIndex: "employee_no",
           fixed: "left",
-          width: 100,
+          width: 190,
+          onCell: () => ({ style: { whiteSpace: "nowrap" } }),
           render: displayValue,
         },
         { title: "姓名", dataIndex: "name", fixed: "left", width: 100 },
@@ -159,6 +167,7 @@ function History({
     return <ResourceState error={state.error} reload={state.reload} />;
   return (
     <Table
+      sticky
       size="small"
       rowKey="id"
       scroll={{ x: 1000 }}
@@ -430,6 +439,8 @@ function AttendanceList({
     ),
     { refreshOnPermissionsChanged: true },
   );
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, caps.data && projects.data ? projectMonthLayers : undefined);
   if (!caps.data)
     return <ResourceState error={caps.error} reload={caps.reload} />;
   if (!projects.data)
@@ -437,7 +448,7 @@ function AttendanceList({
   const month = chosenMonth || caps.data.selectable_months[0],
     selectedId = projectId || projects.data.items[0]?.project_id;
   return (
-    <Card>
+    <Card ref={root}>
       <div className="attendance-toolbar">
         <Input.Search
           aria-label="搜索出勤项目"

@@ -94,7 +94,9 @@ def _json_value(value):
             return {
                 "id": value.get("id"),
                 "type": "attachmentV2",
-                "value": [attachment_reference(item) for item in value.get("value", [])],
+                "value": [attachment_reference(item) for item in value.get("value", [])]
+                if isinstance(value.get("value"), list)
+                else [],
             }
         return {key: _json_value(item) for key, item in value.items()}
     return value
@@ -196,20 +198,25 @@ def _project_payment(controls, mapping):
         if not isinstance(money, dict) or money.get("type") != "amount":
             _invalid()
         _currency(money, mapping)
-        amount = _money(money.get("value"))
-        total += amount
+        amount = None if money.get("value") is None else _money(money.get("value"))
+        total = total + amount if total is not None and amount is not None else None
         result.append(
             {
                 "source_line_no": index,
                 "project_name": _text(cells.get(fields["project_name"]), required=True),
                 "project_code": _text(cells.get(fields["project_code"]), required=True),
                 "reason": _text(cells.get(fields["reason"]), required=True),
-                "amount": str(amount),
+                "amount": str(amount) if amount is not None else None,
             }
         )
     projects = {(line["project_code"], line["project_name"]) for line in result}
     code, name = next(iter(projects)) if len(projects) == 1 else ("", "")
-    return _money(total), {"payment_date": payment_date, "payment_details": result}, code, name
+    return (
+        (_money(total) if total is not None else None),
+        {"payment_date": payment_date, "payment_details": result},
+        code,
+        name,
+    )
 
 
 @sensitive_variables()
@@ -242,12 +249,42 @@ def normalize_finance_approval_source(source, mapping):
     if any(not isinstance(key, str) or not key for key in ids) or len(ids) != len(set(ids)):
         _invalid()
     controls = dict(zip(ids, rows, strict=True))
+    if source.approval_type == "PROJECT_PAYMENT" and source.status not in {
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "CANCELED",
+        "DELETED",
+    }:
+        return {
+            "source_applicant_open_id": source.applicant_open_id,
+            "conclusion": "UNKNOWN",
+            "approved_amount": None,
+            "currency": mapping.get("constant_currency", "CNY"),
+            "application": {
+                "source_status": source.status,
+                "reverted": source.reverted,
+                "serial_number": source.serial_number,
+                "source_start_time": source.start_time,
+                "source_end_time": source.end_time,
+            },
+            "attachments": [],
+            "source_completeness": {"attachments": False},
+            "project_code": "",
+            "project_name": "",
+        }
     extra, detail_project_code, detail_project_name = {}, "", ""
     if project_details:
         amount, extra, detail_project_code, detail_project_name = _project_payment(
             controls, mapping
         )
         currency = "CNY"
+        if amount_id:
+            money = controls.get(amount_id)
+            if not isinstance(money, dict) or money.get("type") not in {"amount", "formula"}:
+                _invalid()
+            currency = _currency(money, mapping)
+            amount = None if money.get("value") is None else _money(money.get("value"))
     else:
         money = controls.get(amount_id)
         if not isinstance(money, dict) or money.get("type") not in {"amount", "formula"}:
@@ -259,7 +296,11 @@ def normalize_finance_approval_source(source, mapping):
             if source.approval_type == "CORPORATE_PAYMENT"
             else ("CNY",),
         )
-        amount = _money(money.get("value"))
+        amount = (
+            None
+            if source.approval_type == "PROJECT_PAYMENT" and money.get("value") is None
+            else _money(money.get("value"))
+        )
     reason_id = mapping.get("reason_widget_id")
     reason = _text(controls.get(reason_id), required=True) if reason_id else ""
     attachment_ids = mapping.get("attachment_widget_ids", [])
@@ -270,7 +311,13 @@ def normalize_finance_approval_source(source, mapping):
     presence_rules = mapping.get("attachment_presence_rules", {})
     if not valid_presence_rules(attachment_ids, presence_rules):
         raise FinanceApprovalSourceError("finance_approval_fields_unconfirmed")
-    attachments = _attachments(rows, controls, attachment_ids, presence_rules)
+    attachments_complete = True
+    try:
+        attachments = _attachments(rows, controls, attachment_ids, presence_rules)
+    except FinanceApprovalSourceError:
+        if source.approval_type != "PROJECT_PAYMENT":
+            raise
+        attachments, attachments_complete = [], False
     labels = mapping.get("field_labels", {})
     if not isinstance(labels, dict) or any(
         not isinstance(key, str) or not isinstance(value, str) for key, value in labels.items()
@@ -293,17 +340,41 @@ def normalize_finance_approval_source(source, mapping):
         mapping.get("project_name_widget_id"),
     )
     return {
-        "conclusion": "REVERTED" if source.reverted else source.status,
+        "source_applicant_open_id": source.applicant_open_id,
+        "conclusion": "REVERTED"
+        if source.reverted
+        else (
+            "UNKNOWN"
+            if source.approval_type == "PROJECT_PAYMENT"
+            and source.status not in {"PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED"}
+            else source.status
+        ),
+        **(
+            {
+                "source_completeness": {
+                    "attachments": attachments_complete,
+                    "amount": amount is not None,
+                    "application": amount is not None,
+                }
+            }
+            if source.approval_type == "PROJECT_PAYMENT"
+            else {}
+        ),
         "approved_amount": amount if source.status == "APPROVED" and not source.reverted else None,
         "currency": currency,
         "application": {
             **extra,
             "fields": fields,
             "reason": reason,
-            "requested_amount": str(amount),
+            "requested_amount": str(amount) if amount is not None else None,
             "source_status": source.status,
             "reverted": source.reverted,
             "serial_number": source.serial_number,
+            **(
+                {"source_start_time": source.start_time, "source_end_time": source.end_time}
+                if source.approval_type == "PROJECT_PAYMENT"
+                else {}
+            ),
         },
         "attachments": attachments,
         "project_code": _text(controls.get(project_code_id))

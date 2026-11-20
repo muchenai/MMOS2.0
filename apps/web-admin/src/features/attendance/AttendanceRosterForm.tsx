@@ -2,7 +2,7 @@ import { Alert, Input, Table } from "antd";
 import type { Schema } from "../projects/api";
 import {
   attendanceFields,
-  emptyValues,
+  normalizeAttendanceValues,
   attendanceReason,
   rowErrors,
   type AttendanceValues,
@@ -34,7 +34,8 @@ export function AttendanceRosterForm({
             title: "工号",
             dataIndex: "employee_no",
             fixed: "left",
-            width: 110,
+            width: 190,
+          onCell: () => ({ style: { whiteSpace: "nowrap" } }),
             render: (value) => value || "—",
           },
           { title: "姓名", dataIndex: "name", fixed: "left", width: 110 },
@@ -48,7 +49,7 @@ export function AttendanceRosterForm({
                 value={values[item.person_key].role}
                 disabled={disabled || item.roles.length === 1}
                 onChange={(event) =>
-                  onChange({ ...values, [item.person_key]: { ...emptyValues(), ...(item.effective_values?.[event.target.value] ?? {}), role: event.target.value } })
+                  onChange({ ...values, [item.person_key]: { ...normalizeAttendanceValues(item.effective_values?.[event.target.value]), role: event.target.value } })
                 }
               >
                 <option value="">请选择角色</option>

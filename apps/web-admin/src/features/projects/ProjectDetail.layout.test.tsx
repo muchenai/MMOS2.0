@@ -356,6 +356,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   fireEvent.click(within(fields).getByRole("tab", { name: "项目人员" }));
   const people = within(fields).getByRole("region", { name: "项目人员" });
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
+  expect(await within(people).findByText("李明")).toBeInTheDocument();
   const configuredPeople = await within(people).findByRole("group", { name: "配置人员" });
   const outputPeople = within(people).getByRole("group", { name: "在项人员" });
   const historicalPeople = within(people).getByRole("group", { name: "历史参与人员" });
@@ -444,4 +445,12 @@ it("uses the project list for a direct project overview entry", async () => {
   render(<PilotNavigationProvider path="/projects/42"><ProjectDetail id={42} manageAll={false} navigate={navigate} /></PilotNavigationProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "返回项目列表" }));
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects");
+});
+
+
+it("allows independently authorized rate maintenance without legacy source permission", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/") ? { can_manage: true, can_manage_external_rates: true, can_manage_month_days: false, approved_quote: { id: 3, pricing_method: "包月", unit_price: "2300" }, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/history") ? { statuses: [], operations: [], application: null } : project, response: new Response() }));
+  render(<BusinessPages path="/projects/42/pricing" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true, "annotation.view_operating_reports": true, "annotation.manage_operating_external_rates": true } }} userId={1} navigate={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "新增费率" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "新增月份天数" })).not.toBeInTheDocument();
 });

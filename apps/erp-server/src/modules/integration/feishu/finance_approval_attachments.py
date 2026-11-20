@@ -2,7 +2,7 @@
 
 import hashlib
 import re
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import httpx
 from django.views.decorators.debug import sensitive_variables
@@ -24,14 +24,14 @@ def validated_url(value):
             or any(ord(char) <= 32 or ord(char) == 127 for char in value)
             or url.scheme != "https"
             or not allowed
-            or url.username
-            or url.password
+            or url.username is not None
+            or url.password is not None
             or url.port not in (None, 443)
-            or url.fragment
             or not url.path
         ):
             raise ValueError
-        return url
+        # Validate the entire input first. Keep the signed request target byte-for-byte.
+        return value.partition("#")[0]
     except (TypeError, ValueError):
         raise FinanceApprovalSourceError("finance_approval_attachment_unconfirmed") from None
 
@@ -39,21 +39,23 @@ def validated_url(value):
 def attachment_reference(value):
     if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
         return value
-    url = validated_url(value)
+    url = urlsplit(validated_url(value))
     # Signed query parameters expire. Stable path identifies the file across token refreshes.
-    stable = urlunsplit((url.scheme, url.netloc.lower(), url.path, "", ""))
+    # Feishu rotates the CDN host used for the same attachment. The path is the
+    # stable file locator, while the host and query are delivery details.
+    stable = url.path
     return "urlsha256-" + hashlib.sha256(stable.encode()).hexdigest()
 
 
 @sensitive_variables()
 def download_attachment_bytes(value, *, transport=None):
-    validated_url(value)
+    url = validated_url(value)
     try:
         with (
             httpx.Client(
                 timeout=15, follow_redirects=False, trust_env=False, transport=transport
             ) as client,
-            client.stream("GET", value) as response,
+            client.stream("GET", url) as response,
         ):
             if response.status_code in (401, 403, 404, 410):
                 raise FinanceApprovalSourceError("finance_approval_attachment_expired")

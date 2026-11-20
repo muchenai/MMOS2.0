@@ -4,6 +4,7 @@ export { DateInput, DatePicker, DateRangePicker } from "./forms/DateInputs";
 export type { NavigationItem } from "./layout/AppShell";
 export type { AppBreadcrumbItem } from "./layout/AppBreadcrumbs";
 export { PageState } from "./feedback/PageState";
+export { useStickyStack } from "./layout/useStickyStack";
 export { ContextHint } from "./feedback/ContextHint";
 export { FilePreview } from "./feedback/FilePreview";
 export type { FilePreviewInfo } from "./feedback/FilePreview";
@@ -27,7 +28,7 @@ export type { SummaryCard } from "./data/SummaryCards";
 export type { ValueTone } from "./data/ValueTag";
 export { StageProgress, StageProgressLegend } from "./data/StageProgress";
 export type { StageProgressItem, StageTone } from "./data/StageProgress";
-export { CommercialWorkbench, CommercialDetail } from "./pages/CommercialWorkbench";
+export { CommercialListPage, CommercialWorkbench, CommercialDetail } from "./pages/CommercialWorkbench";
 
 export { DetailPageHeader } from "./pages/DetailPageHeader";
 export type { DetailPageHeaderProps } from "./pages/DetailPageHeader";

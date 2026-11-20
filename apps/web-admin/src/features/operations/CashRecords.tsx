@@ -1,5 +1,5 @@
 import { financeItems } from "../../shared/finance/financeItems";
-import { canReadField } from "../../shared/finance/fieldAccess";
+import { canEditField, canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("cash");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useRef, useState } from "react";
@@ -19,7 +19,7 @@ const balanceLabels: Record<string, string> = { OPENING_UNCONFIRMED: "期初未�
 const inclusionLabels: Record<string, string> = { POSTED: "已记账", PENDING_REVIEW: "待核对", EXCLUDED: "不计入", REVERSED: "已冲销" };
 const balanceFallback = (entry: CashEntry) => balanceLabels[entry.balance_status ?? ""] ?? "待核对";
 const statusLabels: Record<string, string> = { linked: "已关联", partial: "部分关联", unlinked: "未关联", pending_check: "关联待核对", not_applicable: "—" };
-export function CashRecords({ query, canManage, onChanged }: { query: CashEntriesQuery; canManage: boolean; onChanged?: () => void }) {
+export function CashRecords({ query, canManage, onChanged, approvalContext, sticky }: { query: CashEntriesQuery; canManage: boolean; onChanged?: () => void; approvalContext?: { id: number; label: string }; sticky?: boolean }) {
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
@@ -41,7 +41,7 @@ export function CashRecords({ query, canManage, onChanged }: { query: CashEntrie
   const changed = () => { state.reload(); onChanged?.(); window.dispatchEvent(new Event("cash-journal:changed")); };
   return <div ref={fallback} tabIndex={-1} aria-label="日记账列表">
     {state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
-    {!state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <><Table<CashEntry> onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
+    {!state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <><Table<CashEntry> sticky={sticky} onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
       { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", ellipsis: true }, { title: "收付款人", dataIndex: "payer", render: (value: string) => value || "未填写" },
       { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => value ?? "未归属" },
       { title: "账户余额（元）", dataIndex: "account_balance", render: (value: string | null) => value ?? "待核对" },
@@ -60,13 +60,14 @@ export function CashRecords({ query, canManage, onChanged }: { query: CashEntrie
       { title: "登记时间", dataIndex: "created_at", render: formatDateTime, width: 170 },
       { title: "操作", render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
     ]} locale={{ emptyText: "当前条件没有登记记录；不代表已核实零业务。" }} /><Pagination current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} style={{ marginTop: 16 }} /></>}
-    {detail !== undefined && <CashDetail entryId={detail} canManage={canManage} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />}
+    {detail !== undefined && <CashDetail approvalContext={approvalContext} entryId={detail} canManage={canManage} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />}
   </div>;
 }
 
-export function CashDetail({ entryId, canManage, onClose, onChanged, open = true, afterClose }: { open?: boolean; afterClose?: () => void; entryId: number; canManage: boolean; onClose: () => void; onChanged: () => void }) {
+export function CashDetail({ approvalContext, entryId, canManage, onClose, onChanged, open = true, afterClose }: { approvalContext?: { id: number; label: string }; open?: boolean; afterClose?: () => void; entryId: number; canManage: boolean; onClose: () => void; onChanged: () => void }) {
   const state = useCashResource(useCallback((signal) => cashApi.detail(entryId, signal), [entryId]), String(entryId));
   const [append, setAppend] = useState(false);
+  const [correction, setCorrection] = useState<{ allocation: CashEntry["allocations"][number]; unlink: boolean }>();
   const entry = state.data;
   const changed = () => { state.reload(); onChanged(); };
   return <Modal
@@ -97,12 +98,12 @@ export function CashDetail({ entryId, canManage, onClose, onChanged, open = true
       <Descriptions column={{ xs: 1, sm: 2 }} bordered size="small" items={financeItems(entry.field_access, { account: "account_label", accountBalance: "account_balance", purpose: "purpose", payer: "payer", summary: "summary" }, [
         { key: "payer", label: "收付款方", children: entry.payer || "未填写" },
         { key: "purpose", label: "资金用途", children: cashPurposeLabel(entry.purpose) },
-        { key: "summary", label: "摘要", span: 2, children: entry.summary },
+        { key: "summary", label: "摘要", span: "filled" as const, children: entry.summary },
         { key: "account", label: "银行账户", children: entry.account_label ?? "未归属" },
         { key: "accountBalance", label: "交易后余额（元）", children: entry.account_balance ?? balanceFallback(entry) },
       ])} />
       <Typography.Title level={5}>关联业务</Typography.Title>
-      {entry.allocations.length ? <CashAllocationTable rows={entry.allocations} label="关联业务" /> : <Typography.Text type="secondary">暂无关联</Typography.Text>}
+      {entry.allocations.length ? <CashAllocationTable rows={entry.allocations} label="关联业务" actions={canManage && entry.bank_account_id != null && entry.status === "ACTIVE" && entry.inclusion_state === "POSTED" && !entry.is_opening && !entry.original_entry_id && !entry.transfer_status && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && (cashCents(entry.expense) ?? 0n) > 0n && ["allocation_amount", "finance_approval_id", "reason"].every(key => canEditField(entry.field_access, key)) ? allocation => allocation.finance_approval_id ? <Space><Button onClick={() => setCorrection({ allocation, unlink: false })}>修改关联</Button><Button onClick={() => setCorrection({ allocation, unlink: true })}>解除关联</Button></Space> : null : undefined} /> : <Typography.Text type="secondary">暂无关联</Typography.Text>}
       {entry.allocations.length > 0 && <Descriptions column={{ xs: 1, sm: 2 }} items={financeItems(entry.field_access, { allocated: "allocated_amount", unallocated: "unallocated_amount" }, [
         { key: "allocated", label: "已关联（元）", children: entry.allocated_amount ?? "待核对" },
         { key: "unallocated", label: "未关联（元）", children: entry.unallocated_amount ?? "待核对" },
@@ -110,10 +111,11 @@ export function CashDetail({ entryId, canManage, onClose, onChanged, open = true
       <Descriptions column={{ xs: 1, sm: 2 }} style={{ marginTop: 16 }} items={[
         ...(entry.evidence_reference && canReadField(entry.field_access, "evidence_reference") ? [{ key: "evidence", label: "收付凭证", children: entry.evidence_reference }] : []),
         ...(entry.transaction_reference && canReadField(entry.field_access, "transaction_reference") ? [{ key: "reference", label: "交易凭证号", children: entry.transaction_reference }] : []),
-        ...(entry.remarks && canReadField(entry.field_access, "remarks") ? [{ key: "remarks", label: "备注", span: 2, children: entry.remarks }] : []),
+        ...(entry.remarks && canReadField(entry.field_access, "remarks") ? [{ key: "remarks", label: "备注", span: "filled" as const, children: entry.remarks }] : []),
       ]} />
       {canReadField(entry.field_access, "source_kind") && entry.bank_import_batch_id != null && <a href={`/finance/banking?batch=${entry.bank_import_batch_id}`}>查看来源</a>}
-      {append && <CashJournalEditor key={`${entry.id}:${entry.version}`} open entry={entry} canManage={canManage} onClose={() => setAppend(false)} onSaved={changed} onDenied={state.deny} />}
+      {correction && <CashJournalEditor key={`${entry.id}:${entry.version}:${correction.allocation.id}`} open entry={entry} allocation={correction.allocation} unlink={correction.unlink} canManage={canManage} onClose={() => setCorrection(undefined)} onSaved={changed} onDenied={state.deny} />}
+      {append && <CashJournalEditor key={`${entry.id}:${entry.version}`} approvalContext={approvalContext} open entry={entry} canManage={canManage} onClose={() => setAppend(false)} onSaved={changed} onDenied={state.deny} />}
     </>}
   </Modal>;
 }

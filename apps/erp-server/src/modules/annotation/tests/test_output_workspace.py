@@ -22,6 +22,7 @@ from modules.annotation.models import (
 from modules.annotation.output_api import router
 from modules.iam.models import User
 from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
+from modules.integration.use_cases.project_tables import OUTPUT_COLUMNS
 
 
 def test_workspace_includes_unconfigured_and_uses_summary(sync_fixture):
@@ -81,7 +82,14 @@ def test_mapping_preview_is_not_confirmation_and_save_freezes(output_fixture, mo
     from modules.annotation.use_cases import output_sources
 
     snapshot = ProjectTableSnapshot(
-        ("工号", "日期", "实际产量", "职务", "项目名称"), (), True, "SCHEMA", ()
+        tuple(
+            "实际产量" if key == "产出量" else "职务" if key == "项目角色" else key
+            for key in OUTPUT_COLUMNS
+        ),
+        (),
+        True,
+        "SCHEMA",
+        (),
     )
     monkeypatch.setattr(
         output_sources.integration, "read_project_table_source", lambda *a, **kw: snapshot
@@ -97,8 +105,10 @@ def test_mapping_preview_is_not_confirmation_and_save_freezes(output_fixture, mo
     assert not ProjectOutputConfiguration.objects.filter(project=f.project).exists()
     with pytest.raises(HttpError):
         f.configure(field_mapping={"产出量": "实际产量"})
-    saved = f.configure(field_mapping={"产出量": "实际产量"}, mapping_confirmed=True)
-    assert saved["field_mapping"] == {"产出量": "实际产量"}
+    saved = f.configure(
+        field_mapping={"产出量": "实际产量", "项目角色": "职务"}, mapping_confirmed=True
+    )
+    assert saved["field_mapping"] == {"产出量": "实际产量", "项目角色": "职务"}
     assert "产出量" not in saved["missing_columns"]
     from modules.annotation.use_cases.output_sources import _state
 
@@ -215,7 +225,7 @@ def test_workspace_date_search_pagination_and_latest_success(sync_fixture, monke
     assert row["latest_job"]["id"] == bad.pk
     assert row["last_successful_collection_at"] == good.finished_at
     assert row["summary"]["totals"]["output_quantity"] == "0.000000"
-    assert "effective_quantity" not in row["summary"]["totals"]
+    assert row["summary"]["totals"]["effective_quantity"] == "0.000000"
     assert services.output_workspace(f.actor, {"sync_status": "FAILED", "limit": 1})["count"] == 1
     assert services.output_workspace(f.actor, {"offset": 1})["items"] == []
     assert (
@@ -253,7 +263,7 @@ def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
     from modules.annotation.use_cases import output_sources
 
     f = sync_fixture
-    headers = ("工号", "日期", "实际产量", "身份证", "项目名称")
+    headers = tuple("实际产量" if key == "产出量" else key for key in OUTPUT_COLUMNS) + ("身份证",)
     snapshot = ProjectTableSnapshot(
         headers,
         (
@@ -312,9 +322,7 @@ def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
     old = f.job()
     old.frozen_source.pop("field_mapping")
     old.save()
-    snapshot = ProjectTableSnapshot(
-        ("工号", "日期", "产出量", "项目名称"), (f.row(产出量="3"),), True, "SOURCE", ()
-    )
+    snapshot = ProjectTableSnapshot(tuple(OUTPUT_COLUMNS), (f.row(产出量="3"),), True, "SOURCE", ())
     services.execute_output_sync(old.pk)
     old.refresh_from_db()
     assert old.status == "SUCCEEDED"
@@ -489,4 +497,4 @@ def test_workspace_marks_partial_missing_totals_without_changing_summary(sync_fi
     item = services.output_workspace(f.actor, query)["items"][0]
     assert item["summary"] == services.output_summary(f.actor, f.project.pk, query)
     assert "output_quantity" in item["incomplete_metrics"]
-    assert "effective_quantity" not in item["incomplete_metrics"]
+    assert "effective_quantity" in item["incomplete_metrics"]

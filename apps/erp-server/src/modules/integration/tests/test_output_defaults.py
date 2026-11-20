@@ -5,7 +5,7 @@ from modules.integration.feishu.table_client import FeishuTableClient
 
 
 @pytest.mark.parametrize("wiki", [False, True])
-def test_default_sheet_uses_position_and_explicit_sheet_wins(monkeypatch, wiki):
+def test_sheet_order_does_not_resolve_an_unselected_workbook(monkeypatch, wiki):
     def get(self, path, params=None):
         if "get_node" in path:
             return {"node": {"obj_type": "sheet", "obj_token": "book"}}
@@ -13,11 +13,14 @@ def test_default_sheet_uses_position_and_explicit_sheet_wins(monkeypatch, wiki):
 
     monkeypatch.setattr(FeishuTableClient, "get", get)
     url = "https://tenant.feishu.cn/" + ("wiki/node" if wiki else "sheets/book")
-    assert services.resolve_project_table_source(url).table_id == "s1"
+    with pytest.raises(services.ProjectTableSourceError, match="source_selection_required"):
+        services.resolve_project_table_source(url)
     assert services.project_table_source_options(url)[0]["table_id"] == "s1"
     assert services.resolve_project_table_source(url + "?sheet=s2").table_id == "s2"
     with pytest.raises(ValueError, match="sheet_not_found"):
         services.resolve_project_table_source(url + "?sheet=missing")
+
+    assert services.resolve_project_output_source(url + "?sheet=s2").table_id == "s2"
 
 
 @pytest.mark.parametrize(

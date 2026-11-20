@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { DetailPageHeader } from "@mmos/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DetailPageHeader, useStickyStack } from "@mmos/ui";
 import {
   Alert,
   Button,
@@ -21,6 +21,8 @@ import { outputTotalLabel, outputValue } from "./presentation";
 import { OutputSyncModal } from "./OutputSyncModal";
 import { OutputTasks } from "./OutputTasks";
 import { ProjectOutputConfig } from "../projects/ProjectOutputConfig";
+const detailLayers = [":scope > .ant-tabs > .ant-tabs-nav", ".oa-output-filters"];
+
 export function OutputDetail({
   projectId,
   navigate,
@@ -80,6 +82,8 @@ export function OutputDetail({
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
   }, []);
   const active = state.data?.project.active_job;
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, state.data ? detailLayers : undefined);
   useOutputPolling(
     Boolean(active && ["QUEUED", "RUNNING"].includes(active.status)),
     state.data,
@@ -99,7 +103,7 @@ export function OutputDetail({
   };
   return (
     <Card className="oa-output-detail">
-      <div className="erp-workspace">
+      <div ref={root} className="erp-workspace">
       <DetailPageHeader
         title={`${project.project_code} · ${project.project_name}`}
         back={{ label: "返回产出收集", onClick: () => navigate("/outputs") }}
@@ -133,7 +137,7 @@ export function OutputDetail({
             label: "产出记录",
             children: (
               <>
-                <Space wrap style={{ marginBottom: 16 }}>
+                <Space wrap className="oa-output-filters" style={{ marginBottom: 16 }}>
                   <Input
                     aria-label="产出开始日期"
                     type="date"

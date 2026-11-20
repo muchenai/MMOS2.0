@@ -20,7 +20,12 @@ test('configure explicit transfer mappings, preflight, activation and immutable 
   test.skip(phase !== 'configure', 'Configuration phase');
   await context.addCookies(fixture.cookies);
   await page.goto('/directory-sync');
-  await page.getByRole('tab', { name: '人事审批自动生效', exact: true }).click();
+  const settings = page.getByRole('button', { name: '配置', exact: true });
+  await expect(settings.or(page.getByRole('heading', { name: '人事审批自动生效' }))).toBeVisible();
+  if (await settings.isVisible()) {
+    await settings.click();
+    await page.getByRole('tab', { name: '人事审批自动生效', exact: true }).click();
+  }
   await expect(page.getByText('尚未启用，由服务器在首次开启时确定', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '开启自动生效', exact: true })).toBeDisabled();
   const blocked = page.waitForResponse(response => new URL(response.url()).pathname === `${configPath}/preflight`);
@@ -135,7 +140,12 @@ test('new confirmed conversion and transfer affect personnel while resignation w
   await expect(page.getByText('仅观察未产生人事业务变更。', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '重新核验', exact: true })).toHaveCount(0);
   await page.goto('/directory-sync');
-  await page.getByRole('tab', { name: '人事审批自动生效', exact: true }).click();
+  const settings = page.getByRole('button', { name: '配置', exact: true });
+  await expect(settings.or(page.getByRole('heading', { name: '人事审批自动生效' }))).toBeVisible();
+  if (await settings.isVisible()) {
+    await settings.click();
+    await page.getByRole('tab', { name: '人事审批自动生效', exact: true }).click();
+  }
   const jobs = page.getByRole('region', { name: '审批执行任务' });
   for (const kind of ['PROBATION_CONVERSION', 'POSITION_TRANSFER', 'RESIGNATION'] as const) await expect(jobs.getByRole('cell', { name: `HR-EXEC-${kind}`, exact: true })).toBeVisible();
   await expect(jobs.getByRole('cell', { name: 'HR-EXEC-OLD', exact: true })).toHaveCount(0);

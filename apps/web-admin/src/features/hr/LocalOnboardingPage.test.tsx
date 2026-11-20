@@ -124,7 +124,7 @@ it("combines a specific missing item with search and signing status without trea
     { ...base, id: 4, recruitment_number: "OTHER-104", registration_blockers: ["account_activation"] },
   ]);
   render(<LocalOnboardingPage />);
-  const table = within(await screen.findByRole("table"));
+  const table = within(screen.getByRole("region", { name: "入职清单表格区" }));
   expect(await table.findByText("关联待核对")).toBeInTheDocument();
   expect(table.getByText("齐全")).toBeInTheDocument();
 

@@ -6,13 +6,15 @@ from .dto.project_tables import ATTENDANCE_COLUMNS, ProjectTableRow, ProjectTabl
 
 
 def normalize_attendance_header(value):
-    """Historical header normalization, excluded from new attendance imports."""
+    """Normalize template labels without changing business cell values."""
     if value is None:
         return ""
     if not isinstance(value, str):
         return None
     name = re.sub(r"[\s*＊]", "", value).translate(str.maketrans("()", "（）"))
     aliases = {
+        "项目ID": "项目编号",
+        "所在项目": "项目名称",
         "其他额外发放金额（如有，请在I列备注）": ATTENDANCE_COLUMNS[9],
         "其他额外发放金额（如有，请在K列备注）": ATTENDANCE_COLUMNS[9],
     }
@@ -20,12 +22,11 @@ def normalize_attendance_header(value):
 
 
 def parse_attendance_values(values):
-    """Read the complete, exact v231 template, preserving physical source rows."""
+    """Read the complete v231 template, preserving physical source rows."""
     candidates = []
     for index, row in enumerate(values[:100]):
-        # Blank columns may separate fields. A nonblank name is always literal:
-        # stars, surrounding spaces, line breaks and old aliases are not accepted.
-        names = ["" if _blank(value) else value for value in row]
+        # Normalize labels only. Blank and extra columns retain physical offsets.
+        names = [normalize_attendance_header(value) for value in row]
         score = len(set(names).intersection(ATTENDANCE_COLUMNS))
         if score:
             candidates.append((score, index, names))
@@ -36,10 +37,10 @@ def parse_attendance_values(values):
     if len(best) != 1:
         raise ProjectTableSourceError("ambiguous_attendance_headers")
     _, header_index, names = best[0]
-    positions = [(index, name) for index, name in enumerate(names) if name != ""]
+    positions = [(index, name) for index, name in enumerate(names) if name in ATTENDANCE_COLUMNS]
     headers = tuple(name for _, name in positions)
     missing = [name for name in ATTENDANCE_COLUMNS if name not in headers]
-    if any(name not in ATTENDANCE_COLUMNS for name in headers) or len(set(headers)) != len(headers):
+    if len(set(headers)) != len(headers):
         raise ProjectTableSourceError("invalid_attendance_headers", missing_columns=missing)
     if set(headers) != set(ATTENDANCE_COLUMNS):
         raise ProjectTableSourceError("missing_attendance_columns", missing_columns=missing)

@@ -546,6 +546,13 @@ def _application_result(
         "parent_version": application.parent_version,
         "inheritance_snapshot": _customer_snapshot_response(application.inheritance_snapshot)
         if own
+        else {
+            "snapshot": {
+                key: application.inheritance_snapshot.get("snapshot", {}).get(key)
+                for key in ("security_level", "risk_level", "main_project_name")
+            }
+        }
+        if child and (approve or returnable)
         else {},
         "quotation": application.quotation if quote_read else None,
         "can_view_quotation": quote_read,

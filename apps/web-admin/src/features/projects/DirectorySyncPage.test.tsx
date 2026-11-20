@@ -20,11 +20,15 @@ beforeEach(() => {
   post.mockResolvedValue(ok(currentBatch));
 });
 function page(navigate = vi.fn()) { return render(<AppProviders><SyncCenterPage capabilities={caps} navigate={navigate} /></AppProviders>); }
-async function open() { fireEvent.click(await screen.findByRole('button', { name: '查看批次' })); await screen.findByText('张三'); }
+async function resume(action = '继续处理') {
+  fireEvent.click(await screen.findByRole('button', { name: '同步记录' }));
+  fireEvent.click(await screen.findByRole('button', { name: action }));
+}
+async function open() { await resume(); await screen.findByText('张三'); }
 
 it('shows differences without claiming that opening a batch has imported them', async () => {
   page(); await open();
-  expect(await screen.findByText(/ERP 为数据权威源/)).toBeInTheDocument();
+  expect(await screen.findByText('待确认')).toBeInTheDocument();
   expect(screen.queryByText(/账号同步完成/)).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -35,17 +39,16 @@ it('opens the corresponding personnel maintenance page from a difference', async
 });
 it('does not issue a bodyless preview request when reading is unavailable', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [{ ...config, read_enabled: false, can_request_preview: false }] : [batch])));
-  page(); expect(await screen.findByRole('button', { name: '生成目录预览' })).toBeDisabled();
+  page(); expect(await screen.findByRole('button', { name: '生成预览' })).toBeDisabled();
   expect(post).not.toHaveBeenCalled();
 });
 it('requires a separate account preview before account confirmation', async () => {
   currentBatch = { ...batch, status: 'SUCCEEDED' }; currentItem = { ...item, status: 'SUCCEEDED' };
   page();
-  fireEvent.click(await screen.findByRole('tab', { name: '账号开通' }));
-  fireEvent.click(await screen.findByRole('button', { name: '查看账号开通' }));
-  expect(await screen.findByText(/账号开通与人员导入独立/)).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '确认账号开通' })).not.toBeInTheDocument();
-  expect(await screen.findByRole('button', { name: '预览账号开通' })).toBeDisabled();
+  await resume('查看结果');
+  expect(await screen.findByRole('button', { name: '暂不开通' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认开通' })).not.toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: '预览账号' })).toBeDisabled();
 });
 it('pages server personnel results without a refresh control', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/configs') ? [config] : path.endsWith('/batches') ? [batch] : path.endsWith('/items') ? { items: [item], total: 45 } : batch)));
@@ -54,7 +57,7 @@ it('pages server personnel results without a refresh control', async () => {
   expect(screen.queryByRole('button', { name: /刷新/ })).not.toBeInTheDocument();
 });
 it('routes personnel into verified linking and keeps department mappings in their own form', async () => {
-  page(); await open(); fireEvent.click(screen.getByRole('tab', { name: '稳定映射' }));
+  page(); await open(); fireEvent.click(screen.getByRole('button', { name: '配置' }));
   expect(await screen.findByRole('link', { name: '前往人员关联预检' })).toHaveAttribute('href', '/people?identity_links=1');
   expect(screen.queryByRole('button', { name: '新建明确映射' })).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: '飞书 open_id' })).not.toBeInTheDocument();

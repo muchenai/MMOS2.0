@@ -228,6 +228,23 @@ def test_dashboard_read_calculates_each_project_week_once_with_bounded_queries(
     assert not any(q["sql"].lstrip().startswith(("INSERT", "UPDATE", "DELETE")) for q in queries)
 
 
+def test_scope_refresh_calculates_only_project_weeks_in_top_scope(portfolio, monkeypatch):
+    actor, projects = portfolio
+    calculated = set()
+
+    def counted(report, **kwargs):
+        calculated.add(report.project_id)
+        return calculate_report(report, **kwargs)
+
+    monkeypatch.setattr(dashboard, "calculate_report", counted)
+    result = dashboard.dashboard_read(
+        actor, selected_date=TODAY, project_ids=str(projects[0].pk), include_trend=False
+    )
+    assert result["trend"] is None
+    assert result["summary"]["totals"]["cost"]["value"] == "200"
+    assert calculated == {projects[0].pk}
+
+
 def test_dashboard_read_refreshes_sources_and_rejects_revoked_project(portfolio):
     from ninja.errors import HttpError
 

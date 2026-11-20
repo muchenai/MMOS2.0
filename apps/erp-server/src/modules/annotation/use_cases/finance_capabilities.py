@@ -1,10 +1,13 @@
 """Finance menu/form capabilities intersect existing actions with field rights."""
 
+from django.core.exceptions import PermissionDenied
+
 from modules.iam.services import (
     business_permission_dependencies,
     finance_authorization,
     finance_field_access,
     finance_workspace_allowed,
+    part_time_settlement_actor,
 )
 
 CASH_CREATE_FIELDS = ("business_date", "payer", "summary")
@@ -17,6 +20,7 @@ def finance_capabilities(actor, result, *, scopes=None):
         resource: finance_field_access(actor, resource, context=context)
         for resource in (
             "customer",
+            "invoice",
             "cash",
             "cash_overview",
             "cash_balance",
@@ -113,6 +117,25 @@ def finance_capabilities(actor, result, *, scopes=None):
             )
     if "manage_customers" in result and "annotation.manage_customers" in operations:
         result["manage_customers"] &= operations["annotation.manage_customers"]
+    # These module grants are independent of generic finance access in both modes.
+    # Resolve fresh authority, including when the caller carries stale permission caches.
+    for capability in (
+        "view_part_time_settlements_all",
+        "reveal_part_time_identity",
+        "link_part_time_settlement_person",
+    ):
+        code = "annotation." + capability
+        try:
+            part_time_settlement_actor(actor, capability=capability)
+        except PermissionDenied:
+            operations[code] = False
+        else:
+            operations[code] = True
+    link_code = "annotation.link_part_time_settlement_person"
+    if operations[link_code]:
+        from modules.integration.services import part_time_settlement_is_finance
+
+        operations[link_code] &= part_time_settlement_is_finance(actor)
     if allowed:
         from .operations.cash_balance import balance_capabilities
 

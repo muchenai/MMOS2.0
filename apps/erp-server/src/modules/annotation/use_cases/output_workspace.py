@@ -13,20 +13,23 @@ from modules.annotation.project_roles import is_project_operator, operator_filte
 from modules.iam.services import user_display_names
 
 from ..models import Project, ProjectOutputConfiguration, ProjectOutputFact, ProjectOutputSyncJob
+from .member_permissions import member_project_ids
 from .output_access import BYPASS, SYNC, VIEW, output_authorization, output_scope
 from .output_queries import job_result, pagination, summarize_output_rows
-from .output_sources import MANAGE, _scope
+from .output_sources import MANAGE, _scope, source_scope_allows, source_scope_filter
 from .output_sources import VIEW as SOURCE_VIEW
 from .output_trial_scope import trial_output_filter
 
 
-def scoped(scope, person):
-    own = operator_filter(person)
+def scoped(scope, person, *, pa_project_ids=None):
+    own = operator_filter(person, pa_project_ids=pa_project_ids if scope == "self" else None)
     return {"all": Q(), "self": own, "all_except_self": ~own}.get(scope, Q(pk__in=[]))
 
 
-def permits(scope, person, project):
-    own = is_project_operator(project, person)
+def permits(scope, person, project, *, pa_project_ids=None):
+    own = is_project_operator(
+        project, person, pa_project_ids=pa_project_ids if scope == "self" else None
+    )
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
@@ -38,7 +41,8 @@ def output_workspace(actor, query):
     edit_scope = _scope(actor, write=True, authorization=scopes, granular=auth["granular"])
     view_scope = output_scope(actor, authorization=auth)[0]
     sync_scope = output_scope(actor, sync=True, authorization=auth)[0]
-    if all(s == "none" for s in (source_scope, view_scope, sync_scope)):
+    member_ids = member_project_ids(actor, "output_config") if auth["granular"] else set()
+    if not member_ids and all(s == "none" for s in (source_scope, view_scope, sync_scope)):
         raise PermissionDenied
     today = timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date()
     start, end = query.get("date_from") or today, query.get("date_to") or today
@@ -47,7 +51,9 @@ def output_workspace(actor, query):
     visible = (
         Q()
         if "all" in (source_scope, view_scope, sync_scope)
-        else scoped(source_scope, person) | scoped(view_scope, person) | scoped(sync_scope, person)
+        else source_scope_filter(source_scope, person, member_ids, granular=auth["granular"])
+        | scoped(view_scope, person, pa_project_ids=auth.get("pa_read_projects"))
+        | scoped(sync_scope, person)
     )
     rows = Project.objects.filter(visible)
     if query.get("project_id"):
@@ -103,7 +109,11 @@ def output_workspace(actor, query):
     configs = {
         r.project_id: r for r in ProjectOutputConfiguration.objects.filter(project__in=selected)
     }
-    readable = [p.pk for p in selected if permits(view_scope, person, p)]
+    readable = [
+        p.pk
+        for p in selected
+        if permits(view_scope, person, p, pa_project_ids=auth.get("pa_read_projects"))
+    ]
     facts = defaultdict(list)
     for fact in ProjectOutputFact.objects.filter(
         trial_output_filter(),
@@ -113,6 +123,9 @@ def output_workspace(actor, query):
         work_date__lte=end,
     ):
         facts[fact.project_id].append(fact)
+    from .output_effective_quantity import OutputAcceptanceScope
+
+    acceptance_scope = OutputAcceptanceScope(readable)
     jobs = ProjectOutputSyncJob.objects.filter(
         project__in=selected,
         logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
@@ -142,7 +155,9 @@ def output_workspace(actor, query):
         can_sync = permits(sync_scope, person, p)
         ready = bool(config and config.source_status == "CONFIGURED" and config.validated_at)
         summary = (
-            summarize_output_rows(p.pk, facts[p.pk], include_completeness=True)
+            summarize_output_rows(
+                p.pk, facts[p.pk], include_completeness=True, acceptance_scope=acceptance_scope
+            )
             if can_view
             else None
         )
@@ -154,8 +169,12 @@ def output_workspace(actor, query):
                 project_name=p.project_name,
                 customer_name=p.customer.customer_name,
                 pm_name=p.pm.name if p.pm else "",
-                can_view_source=permits(source_scope, person, p),
-                can_edit_source=permits(edit_scope, person, p),
+                can_view_source=source_scope_allows(
+                    source_scope, person, p, p.pk in member_ids, granular=auth["granular"]
+                ),
+                can_edit_source=source_scope_allows(
+                    edit_scope, person, p, p.pk in member_ids, granular=auth["granular"]
+                ),
                 can_view_output=can_view,
                 can_sync_permission=can_sync,
                 can_sync=can_sync and ready and p.pk not in active,

@@ -17,6 +17,7 @@ from .output_access import (
     output_authorization,
     output_project_allowed,
     output_review_allowed,
+    pa_read_projects,
 )
 from .output_diagnostics import job_error_message
 from .output_queries import pagination
@@ -27,7 +28,7 @@ def recipient_allowed(actor, project, *, authorization=None):
     snapshot = authorization if authorization is not None else output_authorization(actor)
     person = snapshot["person_id"]
     return (
-        is_project_operator(project, person)
+        is_project_operator(project, person, pa_project_ids=pa_read_projects(actor, snapshot))
         or dedicated_output_allowed(actor, project, REVIEW, authorization=snapshot)
         or dedicated_output_allowed(actor, project, BYPASS, authorization=snapshot)
         or output_review_allowed(actor, project, authorization=snapshot)
@@ -120,7 +121,7 @@ def output_notice_rows(actor):
     snapshot = output_authorization(actor)
     person = snapshot["person_id"]
     own = operator_filter(person)
-    permitted = own
+    permitted = operator_filter(person, pa_project_ids=pa_read_projects(actor, snapshot))
     for code in (REVIEW, BYPASS):
         scope = snapshot["scopes"].get(code, "none")
         if scope == "all":

@@ -1,7 +1,8 @@
-"""List resources in default-selection order, respecting explicit URL parameters."""
+"""Discover output sources and resolve a single matching sheet or Base view."""
 
 from urllib.parse import urlencode
 
+from ..dto.project_tables import ProjectTableLocator
 from ..feishu.table_client import FeishuTableClient
 from .project_tables import _base_path, _id, _sheets, fail, parse_project_table_url
 
@@ -33,6 +34,8 @@ def project_table_source_options(url):
         )
 
     if kind == "sheets":
+        if not sheet and (table or view):
+            fail("invalid_source_url")
         for row in _sheets(client, document):
             identity = _id(row.get("sheet_id"))
             if not sheet or identity == sheet:
@@ -40,6 +43,8 @@ def project_table_source_options(url):
         if sheet and not options:
             fail("sheet_not_found")
     elif kind == "base":
+        if sheet and not (table or view):
+            fail("invalid_source_url")
         tables = client.pages(_base_path(document))
         if table and not any(row.get("table_id") == table for row in tables):
             fail("table_not_found")
@@ -48,8 +53,6 @@ def project_table_source_options(url):
             if table and table_id != table:
                 continue
             views = client.pages(_base_path(document) + f"/{table_id}/views")
-            if not options and not view and not views:
-                fail("view_not_found")
             for candidate in views:
                 view_id = _id(candidate.get("view_id"))
                 if not view or view_id == view:
@@ -61,10 +64,23 @@ def project_table_source_options(url):
                     )
         if view and not options:
             fail("view_not_found")
-        if view and len(options) > 1:
-            fail("ambiguous_source")
     else:
         fail("unsupported_source")
     if len(options) != len({item["canonical_url"] for item in options}):
         fail("ambiguous_source")
     return options
+
+
+def resolve_project_output_source(url):
+    options = project_table_source_options(url)
+    if not options:
+        fail("no_source_options")
+    if len(options) != 1:
+        fail("source_selection_required")
+    (selected,) = options
+    return ProjectTableLocator(
+        selected["resource_kind"],
+        selected["document_id"],
+        selected["table_id"],
+        selected["view_id"],
+    )

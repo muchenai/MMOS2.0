@@ -132,4 +132,5 @@ it("loads complete project invoice matters through the scoped endpoint without f
   render(<AppProviders><ProjectFinance projectId={7} permissions={permissions} capabilities={{ ...legacyCapabilities, finance_access: false }} initialTab="requests" /></AppProviders>);
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/invoice-matters", expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ offset: 0, limit: 20 }) } })));
   expect(screen.getByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("heading", { name: "开票事项" })).toBeVisible();
 });

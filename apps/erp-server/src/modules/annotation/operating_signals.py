@@ -43,8 +43,11 @@ def project_dependency_changed(sender, instance, raw=False, **kwargs):
         invalidate_operating_sources(project_id)
 
 
-def project_changed(sender, instance, raw=False, **kwargs):
-    if raw:
+def project_changed(sender, instance, raw=False, update_fields=None, **kwargs):
+    if raw or (
+        update_fields
+        and update_fields <= {"member_permission_defaults", "member_permission_revision"}
+    ):
         return
     from .services import invalidate_operating_sources
 

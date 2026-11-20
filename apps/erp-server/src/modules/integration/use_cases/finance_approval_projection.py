@@ -32,11 +32,22 @@ def original_allowed(record, access):
     # Only configured IDs and finite canonical structures prove original content.
     if not isinstance(application, dict):
         return False
+    source_times = (
+        {"source_start_time", "source_end_time"}
+        if record.approval_type == "PROJECT_PAYMENT"
+        else set()
+    )
+    if any(
+        application.get(key) is not None
+        and (type(application[key]) is not int or application[key] < 0)
+        for key in source_times
+    ):
+        return False
     details = application.get("payment_details", [])
     if not isinstance(details, list):
         return False
     return bool(
-        not (set(application) - {*APPLICATION, "payment_details", "fields"})
+        not (set(application) - {*APPLICATION, *source_times, "payment_details", "fields"})
         and stored_content_known(record)
         and all(
             isinstance(row, dict)
@@ -97,7 +108,22 @@ def application_out(application, access):
 
 
 def record_out(raw, access):
+    visible = all(
+        access[key]["read"] == "full"
+        for key in ("approved_amount", "paid_amount", "unpaid_amount", "currency")
+    )
+    settlement = {
+        key: raw.get(key) if visible else None
+        for key in (
+            "offset_amount",
+            "net_paid_amount",
+            "repaid_amount",
+            "outstanding_amount",
+            "settlement_conflict",
+        )
+    }
     return {
+        **settlement,
         **{key: raw[key] for key in TRANSPORT if key in raw},
         **{
             key: raw[key] if access[key]["read"] == "full" else None for key in access if key in raw

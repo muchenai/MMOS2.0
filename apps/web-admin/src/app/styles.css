@@ -75,7 +75,33 @@
   .finance-project-filter { flex-wrap: wrap; gap: 8px; }
   .finance-project-filter > .ant-select { flex: 1 1 100%; min-width: 0 !important; }
 }
+
+@media (max-width: 767px) {
+  .erp-page-header,
+  .erp-detail-header {
+    padding: 8px 12px 10px;
+    margin: -4px -12px 8px;
+  }
+}
 .project-list-count { display: block; margin: 0 0 12px; }
+.acceptance-status-tabs > .ant-tabs-nav {
+  background: transparent;
+}
+@media (max-width: 767px) {
+  .finance-tabs-with-actions > .ant-tabs-nav {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  /* Actions get their own row; Ant Tabs can measure the full width for tab navigation. */
+  .finance-tabs-with-actions > .ant-tabs-nav > .ant-tabs-extra-content { display: contents; }
+  .finance-tabs-with-actions > .ant-tabs-nav > .ant-tabs-extra-content > * {
+    grid-column: 1 / -1;
+    justify-self: end;
+    max-width: 100%;
+    margin-block-end: 6px;
+  }
+}
 .project-list-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .project-stage-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; color: var(--mmos-muted); }
 .project-stage-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }

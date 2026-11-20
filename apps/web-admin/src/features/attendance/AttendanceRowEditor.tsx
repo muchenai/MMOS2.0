@@ -7,7 +7,7 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { attendanceApi } from "./api";
 import {
   attendanceFields,
-  emptyValues,
+  normalizeAttendanceValues,
   type AttendanceValues,
 } from "./presentation";
 type EditableRow =
@@ -29,12 +29,7 @@ function Editor({
   onSaved: (value: Schema["AttendanceSubmissionOut"]) => void;
   onDenied: (error: Error) => void;
 }) {
-  const [values, setValues] = useState<AttendanceValues>(() => ({
-    ...emptyValues(),
-    ...Object.fromEntries(
-      attendanceFields.map(([field]) => [field, row.values[field] ?? ""]),
-    ),
-  }));
+  const [values, setValues] = useState<AttendanceValues>(() => normalizeAttendanceValues(row.values));
   const [changes, setChanges] = useState<Partial<AttendanceValues>>({});
   const [nonce, setNonce] = useState(createIdempotencyKey),
     [validation, setValidation] = useState("");

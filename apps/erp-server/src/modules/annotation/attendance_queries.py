@@ -298,7 +298,9 @@ def monthly_attendance_projects(actor, query):
             visible = Q()
             break
         if scope == "self":
-            visible |= own
+            from .attendance_access import attendance_self_filter
+
+            visible |= attendance_self_filter(scopes, person, code)
         elif scope == "all_except_self":
             visible |= ~own
     projects = projects.filter(visible)
@@ -342,7 +344,9 @@ def monthly_attendance_submissions(actor, query):
     own = operator_filter(person, "project__")
     rows = MonthlyAttendanceSubmission.objects.all()
     if scope == "self":
-        rows = rows.filter(own)
+        from .attendance_access import attendance_self_filter
+
+        rows = rows.filter(attendance_self_filter(scopes, person, VIEW, "project__"))
     elif scope == "all_except_self":
         rows = rows.exclude(own)
     if query.get("project_id"):

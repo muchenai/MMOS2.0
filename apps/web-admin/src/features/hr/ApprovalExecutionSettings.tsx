@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Descriptions, Empty, Form, Input, Modal, Space, Table, Typography } from 'antd';
+import { useStickyStack } from '@mmos/ui';
 import type { Capabilities } from '../projects/api';
 import { canOperate } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -99,18 +100,22 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { conf
 
 type ExecutionJob = Awaited<ReturnType<typeof hrApi.executionJobs>>['items'][number];
 
+const jobLayers = [':scope > .approval-job-filters'];
+
 function ExecutionJobs({ configId, onDenied }: { configId: number; onDenied: (error: Error) => void }) {
+  const list = useRef<HTMLElement>(null);
+  useStickyStack(list, jobLayers);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.executionJobs(configId, q, (page - 1) * 20, signal), [configId, q, page]), { refreshOnPermissionsChanged: true });
   function deny(error: Error) { state.deny(error); onDenied(error); }
-  return <section aria-label="审批执行任务">
+  return <section ref={list} aria-label="审批执行任务">
     <Typography.Title level={3}>审批执行任务</Typography.Title>
-    <Space wrap style={{ marginBottom: 12 }}>
+    <Space wrap className="approval-job-filters" style={{ width: '100%', marginBottom: 12 }}>
       <Input.Search aria-label="搜索审批执行任务" placeholder="搜索审批实例编号" maxLength={128} onSearch={value => { setQ(value); setPage(1); }} />
       <Button onClick={state.reload} disabled={state.loading}>刷新执行任务</Button>
     </Space>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table rowKey="job_id" dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: page, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: setPage }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table sticky rowKey="job_id" dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: page, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: setPage }} columns={[
       { title: '审批实例编号', dataIndex: 'instance_code' },
       { title: '审批类型', dataIndex: 'approval_type', render: value => <EnumTag domain="hrApprovalType" value={value} /> },
       { title: '系统生效状态', dataIndex: 'state', render: value => <EnumTag domain="hrExecution" value={value} /> },

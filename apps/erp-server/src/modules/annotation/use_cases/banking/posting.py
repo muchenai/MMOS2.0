@@ -91,7 +91,7 @@ def cancel_bank_import_entry(actor, entry):
     entry = CashJournalEntry.objects.select_for_update().get(pk=entry.pk)
     if (
         entry.source_kind != "BANK_IMPORT"
-        or entry.allocations.exists()
+        or entry.allocations.filter(is_active=True).exists()
         or entry.receipt_projections.exists()
         or entry.returns.exists()
         or entry.original_entry_id

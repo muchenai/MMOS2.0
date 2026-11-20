@@ -58,6 +58,8 @@ def _audit(record, job, action):
 
 def _reason(code):
     return {
+        "part_time_source_discrepancy": "来源与固定依据不一致，已保留固定金额、项目和附件",
+        "finance_approval_amount_missing": "来源金额尚未完整读取，已保留可用依据",
         "finance_approval_fields_unconfirmed": "来源字段映射尚未确认，保留此前成功数据",
         "finance_approval_queue_unavailable": "读取队列暂不可用，任务已保存等待恢复",
         "finance_approval_source_changed": "来源配置已变更，请核对后重试",
@@ -143,6 +145,30 @@ def _enqueue(job_id):
 
 
 def _create_job(record, config, *, key, request_hash, actor=None, event=None, stale=False):
+    if (
+        record.approval_type == "PROJECT_PAYMENT"
+        and record.conclusion == "APPROVED"
+        and not record.approved_snapshot
+        and record.last_success_at
+        and record.approved_amount is not None
+        and valid_record_source(record, config)
+    ):
+        from .finance_part_time_snapshot import freeze_approved_source
+
+        fields = (
+            "conclusion",
+            "approved_amount",
+            "currency",
+            "application",
+            "attachments",
+            "project_code",
+            "project_name",
+            "source_applicant_open_id",
+        )
+        values = {field: getattr(record, field) for field in fields}
+        frozen = json.loads(json.dumps(values, default=str))
+        freeze_approved_source(record, values, frozen, config=config)
+        record.save()
     record.version += 1
     generation = record.version
     if not stale:
@@ -154,6 +180,8 @@ def _create_job(record, config, *, key, request_hash, actor=None, event=None, st
     record.save(
         update_fields=["version", "read_generation", "read_status", "failure_reason", "updated_at"]
     )
+    from .finance_part_time_snapshot import source_config_hash
+
     job = FinanceApprovalReadJob.objects.create(
         record=record,
         generation=generation,
@@ -162,6 +190,9 @@ def _create_job(record, config, *, key, request_hash, actor=None, event=None, st
         trigger="EVENT" if event else "MANUAL",
         requested_by=actor,
         config_version=config.version,
+        result_snapshot={"source_config_hash": source_config_hash()}
+        if record.approval_type == "PROJECT_PAYMENT"
+        else {},
         event_key=_digest([event.app_id, event.tenant_key, event.event_id]) if event else None,
         external_event_id=event.event_id if event else "",
         event_version=event.operation_time if event else None,
@@ -283,6 +314,14 @@ def _locked_job(job_id):
     return config, record, job
 
 
+def _source_settings_match(record, job):
+    if record.approval_type != "PROJECT_PAYMENT":
+        return True
+    from .finance_part_time_snapshot import source_config_hash
+
+    return job.result_snapshot.get("source_config_hash") == source_config_hash()
+
+
 def _claim(job_id):
     with transaction.atomic():
         locked = _locked_job(job_id)
@@ -302,7 +341,11 @@ def _claim(job_id):
         if record.read_generation != job.generation:
             _stale(job)
             return None
-        if not valid_record_source(record, config) or config.version != job.config_version:
+        if (
+            not valid_record_source(record, config)
+            or config.version != job.config_version
+            or not _source_settings_match(record, job)
+        ):
             _failed(record, job, "finance_approval_source_changed")
             return None
         if job.attempt_count >= MAX_ATTEMPTS:
@@ -321,7 +364,7 @@ def _claim(job_id):
         return record, job
 
 
-def _validated_snapshot(snapshot):
+def _validated_snapshot(snapshot, *, allow_partial=False):
     fields = {
         "conclusion",
         "approved_amount",
@@ -335,7 +378,7 @@ def _validated_snapshot(snapshot):
         raise FinanceApprovalSourceError("finance_approval_fields_unconfirmed")
     if (
         snapshot["conclusion"]
-        not in {"PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"}
+        not in {"PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED", "UNKNOWN"}
         or snapshot["currency"] not in {"CNY", "USD", "SGD", "HKD", "MYR"}
         or not isinstance(snapshot["application"], dict)
         or not isinstance(snapshot["attachments"], list)
@@ -357,7 +400,7 @@ def _validated_snapshot(snapshot):
         except (ValueError, InvalidOperation):
             raise FinanceApprovalSourceError() from None
         amount = amount.quantize(Decimal("0.01"))
-    if snapshot["conclusion"] == "APPROVED" and amount is None:
+    if snapshot["conclusion"] == "APPROVED" and amount is None and not allow_partial:
         raise FinanceApprovalSourceError("finance_approval_amount_missing")
     if not all(
         isinstance(snapshot[key], str) and len(snapshot[key]) <= limit
@@ -365,7 +408,19 @@ def _validated_snapshot(snapshot):
     ):
         raise FinanceApprovalSourceError()
     values = {key: snapshot[key] for key in fields}
+    applicant = snapshot.get("source_applicant_open_id", "")
+    if not isinstance(applicant, str) or len(applicant) > 128:
+        raise FinanceApprovalSourceError()
+    values["source_applicant_open_id"] = applicant
     values["approved_amount"] = amount
+    if "source_completeness" in snapshot:
+        values["source_completeness"] = snapshot["source_completeness"]
+    if allow_partial and snapshot["conclusion"] == "APPROVED" and amount is None:
+        values["source_completeness"] = {
+            **values.get("source_completeness", {}),
+            "amount": False,
+            "application": False,
+        }
     encoded = json.dumps(values, default=str, sort_keys=True)
     if len(encoded.encode()) > 1048576:
         raise FinanceApprovalSourceError()
@@ -405,13 +460,17 @@ def process_finance_approval_read_job(job_id):
         values, snapshot = _validated_snapshot(
             read_finance_approval_snapshot(
                 approval_type=record.approval_type, instance_code=record.source_instance_code
-            )
+            ),
+            allow_partial=record.approval_type == "PROJECT_PAYMENT",
         )
     except FinanceApprovalSourceError as exc:
         error, retryable = exc.code, exc.retryable
     except Exception:
         error, retryable = "finance_approval_read_unavailable", True
     with transaction.atomic():
+        from modules.annotation.services import lock_finance_settlement
+
+        lock_finance_settlement()
         config, record, job = _locked_job(job_id)
         if job.worker_token != claimed.worker_token:
             return
@@ -421,23 +480,53 @@ def process_finance_approval_read_job(job_id):
         if job.lease_until <= timezone.now():
             _failed(record, job, "finance_approval_lease_expired", retryable=True)
             return
-        if not valid_record_source(record, config) or config.version != job.config_version:
+        if (
+            not valid_record_source(record, config)
+            or config.version != job.config_version
+            or not _source_settings_match(record, job)
+        ):
             _failed(record, job, "finance_approval_source_changed")
             return
         if error:
             _failed(record, job, error, retryable=retryable)
             return
+        if record.approval_type == "PROJECT_PAYMENT":
+            from .finance_part_time_snapshot import archive_config_matches
+
+            if not archive_config_matches(record, config):
+                _failed(record, job, "part_time_source_stale")
+                return
         project, match, reason = _match_project(record, values)
         job.before_digest = record.source_digest
         for key, value in values.items():
             setattr(record, key, value)
         record.project, record.project_match, record.match_reason = project, match, reason
+        if record.approval_type == "PROJECT_PAYMENT":
+            from .finance_part_time_snapshot import freeze_approved_source
+
+            diagnostic = freeze_approved_source(record, values, snapshot, config=config)
+            job.result_snapshot = {
+                **snapshot,
+                "source_config_hash": job.result_snapshot.get("source_config_hash"),
+            }
+            if (
+                diagnostic
+                or values["approved_amount"] is None
+                and values["conclusion"] == "APPROVED"
+            ):
+                record.save()
+                _failed(record, job, diagnostic or "finance_approval_amount_missing")
+                return
         record.read_status, record.failure_reason = "READ", ""
         record.read_at = record.last_success_at = timezone.now()
         record.source_digest = _digest(snapshot)
         record.version += 1
         record.save()
         job.state, job.completed_at, job.error_code = "SUCCEEDED", timezone.now(), ""
+        if record.approval_type == "PROJECT_PAYMENT":
+            from .finance_part_time_snapshot import source_config_hash
+
+            snapshot["source_config_hash"] = source_config_hash()
         job.result_snapshot, job.after_digest = snapshot, record.source_digest
         job.worker_token = job.lease_until = job.next_attempt_at = None
         job.save()

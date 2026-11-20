@@ -114,3 +114,71 @@ def test_offline_save_does_not_republish(context):
     )
     assert response.status_code == 200, response.content
     assert response.json()["status"] == "OFFLINE"
+
+
+def test_disabled_customer_rejected_at_creation(context):
+    actor, body = context
+    Customer.objects.filter(pk=body["customer_id"]).update(status="INACTIVE")
+    response = actor.post(URL, body, content_type="application/json")
+    assert response.status_code == 422, response.content
+    assert response.json()["detail"] == "客户已停用，请重新选择"
+    assert not ProjectRequirement.objects.exists()
+
+
+def test_created_request_replay_survives_customer_disabling(context):
+    actor, body = context
+    first = actor.post(URL, body, content_type="application/json")
+    assert first.status_code == 200
+    Customer.objects.filter(pk=body["customer_id"]).update(status="INACTIVE")
+    replay = actor.post(URL, body, content_type="application/json")
+    assert replay.status_code == 200
+    assert replay.json()["id"] == first.json()["id"]
+    assert ProjectRequirement.objects.count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_creation_waits_for_customer_disable_transaction(context):
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    from threading import Event
+
+    from django.db import close_old_connections, transaction
+
+    from modules.organization.services import lock_structure_mutation
+
+    actor, body = context
+    entered = Event()
+
+    def create_request():
+        close_old_connections()
+        try:
+            entered.set()
+            return actor.post(URL, body, content_type="application/json")
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            lock_structure_mutation()
+            Customer.objects.select_for_update().get(pk=body["customer_id"])
+            Customer.objects.filter(pk=body["customer_id"]).update(status="INACTIVE")
+            pending = pool.submit(create_request)
+            assert entered.wait(5)
+            with pytest.raises(TimeoutError):
+                pending.result(timeout=0.2)
+        response = pending.result(timeout=15)
+    assert response.status_code == 422, response.content
+    assert not ProjectRequirement.objects.exists()
+
+
+def test_existing_requirement_can_be_edited_after_customer_disabled(context):
+    actor, body = context
+    first = actor.post(URL, body, content_type="application/json").json()
+    Customer.objects.filter(pk=body["customer_id"]).update(status="INACTIVE")
+    body.pop("idempotency_key")
+    response = actor.patch(
+        f"{URL}/{first['id']}",
+        {**body, "name": "修改已有需求", "version": first["version"]},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["name"] == "修改已有需求"

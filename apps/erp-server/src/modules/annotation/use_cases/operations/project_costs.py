@@ -18,8 +18,10 @@ from ...models import (
 )
 from ..access import project_for_actor
 from ..output_trial_scope import trial_output_filter
-from .access import require_project
+from .access import authorization, require_project
+from .amount_access import standing_amount_permissions
 from .amount_projection import project_cost_projection
+from .approved_settlement import approved_settlement_projection
 from .cost_detail import COMPONENTS
 from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
@@ -35,8 +37,8 @@ def _issue(code, contexts=()):
         "calculation:pending": "最新输入待重算，未显示旧汇总和新明细",
         "calculation:failed": "本次经营计算失败，请查看经营周报",
         "incomplete:internal_cost": "内部出勤成本不完整，请核对工时和岗位成本标准",
-        "incomplete:external_cost": "外部成本不完整，请核对外部类别、费率和试标费用",
-        "incomplete:external_trial_cost": "外部试标费用不完整，不能默认为零",
+        "incomplete:external_cost": "外部理论成本不完整，请核对人员类别和费率",
+        "incomplete:external_trial_cost": "外部试标理论成本不完整",
     }
     message = messages.get(code) or issue_message(code)
     if contexts:
@@ -191,13 +193,18 @@ def _component(report, period, key, ready):
 
 
 def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offset=0, limit=50):
-    project_for_actor(actor, project_id)
-    project = require_project(actor, project_id)
+    project_for_actor(actor, project_id, include_members=True)
+    auth = authorization(actor)
+    project = require_project(
+        actor, project_id, auth=auth, member_actions=("weekly_read", "value", "cost", "profit")
+    )
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页范围不合法")
     period = _range(project, date_from, date_to)
     lifetime = _range(project, None, None) if date_from is not None else period
-    allowed = can_manage_position_costs(actor)
+    allowed = (
+        can_manage_position_costs(actor) and standing_amount_permissions(project, auth)["cost"]
+    )
     report_reads = (
         _ReportReads(
             [project],
@@ -272,6 +279,9 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "missing_week_count": missing,
         "issues": [_issue(code, contexts.get(code, ())) for code in issues],
         "computed_at": timezone.now(),
+        "approved_settlement": approved_settlement_projection(
+            actor, project, date_from=date_from, date_to=date_to
+        ),
     }
 
     return project_cost_projection(data, visibility.amount_permissions)

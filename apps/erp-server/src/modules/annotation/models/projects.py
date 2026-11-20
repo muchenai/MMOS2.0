@@ -3,6 +3,8 @@
 from django.db import models
 from django.db.models.functions import NullIf
 
+from erp_server.project_member_catalog import DELEGATION_PERMISSIONS
+
 from ..project_names import project_name_key
 from ..project_status import PROJECT_STATUS_VALUES, ProjectStatus
 
@@ -71,6 +73,8 @@ class Project(models.Model):
     confidentiality_level = models.CharField(max_length=100, blank=True)
     risk_level = models.CharField(max_length=100, null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
+    member_permission_defaults = models.JSONField(default=dict, blank=True)
+    member_permission_revision = models.PositiveBigIntegerField(default=0)
     is_legacy = models.BooleanField(default=True)
     commercial_workflow_version = models.PositiveSmallIntegerField(default=1)
     flow_revision = models.PositiveSmallIntegerField(default=1)
@@ -184,10 +188,12 @@ class ProjectRoleAssignment(models.Model):
         "hr.Person", on_delete=models.PROTECT, related_name="project_role_assignments"
     )
     role = models.CharField(max_length=2, choices=[("PA", "PA"), ("QA", "QA")])
+    permission_overrides = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.PROTECT)
 
     class Meta:
+        permissions = DELEGATION_PERMISSIONS
         constraints = [
             models.UniqueConstraint(
                 fields=["project", "person", "role"], name="project_person_role_uq"
