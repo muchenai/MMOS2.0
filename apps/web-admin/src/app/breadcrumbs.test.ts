@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { buildBreadcrumbs } from "./breadcrumbs";
 
+it("builds ordinary breadcrumbs without requiring an approval route helper", () => {
+  expect(buildBreadcrumbs("/projects", "MMOS", [{ key: "/projects", label: "项目主库" }])).toEqual([
+    { label: "MMOS", href: "/" }, { label: "项目主库" },
+  ]);
+});
+
 it("places the authorized journal under finance while keeping operating breadcrumbs intact", () => {
   const navigation = [{ key: "finance-management", label: "财务", children: [{ key: "/workbench/cash", label: "日记账" }] }];
   expect(buildBreadcrumbs("/workbench/cash", "MMOS", navigation)).toEqual([{ label: "MMOS", href: "/" }, { label: "财务" }, { label: "日记账" }]);

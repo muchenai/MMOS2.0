@@ -10,7 +10,7 @@ import { projectStages } from "./projectStages";
 import { CustomerDetail } from "./CustomerDetail";
 import { RequirementsListLoading } from "./RequirementListLoading";
 import { requirementSection } from "./requirementSections";
-import { approvalSection } from '../hr/approvalSections';
+import { canonicalApprovalPath, HR_APPROVAL_ROOT, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL, type ApprovalDirectory } from '../hr/approvalSections';
 import { canReadApprovals, canReadChanges, canReadPersonDetail } from '../hr/permissions';
 
 const BillingRequestRecordPage = lazy(() => import("../settlement/BillingRequests").then(module => ({ default: module.BillingRequestRecordPage })));
@@ -27,6 +27,7 @@ const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module
 const ExternalPeoplePage = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPeoplePage })));
 const ExternalPersonDetail = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPersonDetail })));
 const ApprovalSectionPage = lazy(() => import('../hr/ApprovalSectionPage').then(module => ({ default: module.ApprovalSectionPage })));
+const LegacyOnboardingApproval = lazy(() => import('../hr/ApprovalSectionPage').then(module => ({ default: module.LegacyOnboardingApproval })));
 const ApprovalDetailPage = lazy(() => import('../hr/ApprovalDetailPage').then(module => ({ default: module.ApprovalDetailPage })));
 const PersonnelChangesPage = lazy(() => import('../hr/PersonnelChangesPage').then(module => ({ default: module.PersonnelChangesPage })));
 const PersonnelChangeDetailPage = lazy(() => import('../hr/PersonnelChangeDetailPage').then(module => ({ default: module.PersonnelChangeDetailPage })));
@@ -51,6 +52,7 @@ type BusinessPagesProps = {
   capabilities: Capabilities;
   navigate: (path: string) => void;
   userId: number;
+  approvalDirectory?: ApprovalDirectory;
 };
 
 export default function BusinessPages(props: BusinessPagesProps) {
@@ -67,6 +69,7 @@ function BusinessRoute({
   capabilities,
   navigate,
   userId,
+  approvalDirectory,
 }: BusinessPagesProps) {
   const finance = financeAllowed(capabilities);
   const can = (code: string) => hasBusinessAccess(capabilities, code);
@@ -81,8 +84,13 @@ function BusinessRoute({
   const person = /^\/people\/(\d+)$/.exec(path);
   if (person && canReadPersonDetail(capabilities)) return <PersonDetailPage key={path} id={Number(person[1])} capabilities={capabilities} navigate={navigate} />;
   if (canReadApprovals(capabilities)) {
-    const section = approvalSection(path);
-    if (section) return <ApprovalSectionPage key={section.path} section={section} navigate={navigate} />;
+    const sectionPath = canonicalApprovalPath(path);
+    if (sectionPath === HR_APPROVAL_ROOT || isApprovalCategoryPath(sectionPath)) {
+      if (!approvalDirectory) return <PageState state="loading" />;
+      return <ApprovalSectionPage key={sectionPath} path={sectionPath} directory={approvalDirectory} navigate={navigate} />;
+    }
+    if (sectionPath === LEGACY_ONBOARDING_APPROVAL) return <LegacyOnboardingApproval
+      canViewOnboarding={can('hr.view_onboarding_cases')} navigate={navigate} />;
     const approval = /^\/hr-approvals\/([^/]+)$/.exec(path);
     if (approval) {
       let instanceCode: string;

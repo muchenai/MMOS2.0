@@ -3,7 +3,7 @@ import { projectStages } from "../features/projects/projectStages";
 import { normalizePath } from "./router";
 import { requirementSection } from "../features/projects/requirementSections";
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
-import { approvalSection } from '../features/hr/approvalSections';
+import { HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -31,10 +31,12 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   const currentLabel = labels.get(currentPath);
   if (currentPath === '/company-calendar' && currentLabel) return [root, { label: '组织管理' }, { label: currentLabel }];
   if (currentPath === '/position-costs' && currentLabel) return [root, { label: '财务' }, { label: currentLabel }];
-  const approvalPage = approvalSection(currentPath);
-  if (currentPath !== '/hr-approvals' && approvalPage && labels.has('/hr-approvals')) {
-    return [root, { label: '人事审批', href: '/hr-approvals' }, { label: approvalPage.label }];
+  const approvalLabel = currentPath === LEGACY_ONBOARDING_APPROVAL ? '入职办理'
+    : isApprovalCategoryPath(currentPath) ? currentLabel : undefined;
+  if (approvalLabel && labels.has(HR_APPROVAL_ROOT)) {
+    return [root, { label: '人事审批', href: HR_APPROVAL_ROOT }, { label: approvalLabel }];
   }
+  if (currentPath === HR_APPROVAL_TYPES) return [root, { label: '页面不存在或无权访问' }];
   if (labels.has("/output-attendance")) {
     const parent: AppBreadcrumbItem = { label: "产出出勤", href: currentPath.startsWith("/attendance/") ? "/attendance" : "/outputs" };
     if (currentPath === "/outputs" || currentPath === "/attendance") return [root, { label: "产出出勤" }];
