@@ -41,7 +41,7 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
       ...(p.can_view_finance ? [field("计价方式 / 单价", quoteLink)] : []),
     ] },
     { title: "项目人员", icon: <TeamOutlined />, kind: "people", wide: true, fields: [] },
-    { title: "招聘提报", icon: <TeamOutlined />, wide: true, fields: [] },
+    { title: "招聘", icon: <TeamOutlined />, wide: true, fields: [] },
     { title: "生命周期与风险", icon: <ScheduleOutlined />, wide: true, fields: [
       field("项目状态", <EnumTag domain="project" value={p.status} />), field("风险等级", projectRisk(p.risk_level)),
       field("开始日期", text(p.started_on)), field("结束日期", text(p.ended_on)),

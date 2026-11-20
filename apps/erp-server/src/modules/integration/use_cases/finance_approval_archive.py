@@ -16,6 +16,7 @@ from django.views.decorators.debug import sensitive_variables
 from ..dto.finance_approval_source import FinanceApprovalSourceError
 from ..feishu.finance_approval_attachments import (
     MAX_ATTACHMENT_BYTES,
+    attachment_reference,
     download_attachment_bytes,
 )
 from ..feishu.finance_approval_client import FeishuFinanceApprovalClient
@@ -38,12 +39,10 @@ def _item(snapshot, attachment_id):
     raise FinanceApprovalSourceError("part_time_attachment_missing")
 
 
-def _enqueue(record_id, attachment_id, generation, verify_source=False):
+def _enqueue(record_id, attachment_id, generation):
     from ..tasks import archive_part_time_attachment_task
 
-    archive_part_time_attachment_task.delay(
-        record_id, attachment_id, generation=generation, verify_source=verify_source
-    )
+    archive_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
 
 
 def _import(record_id, attachment_id, generation):
@@ -52,7 +51,7 @@ def _import(record_id, attachment_id, generation):
     import_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
 
 
-def queue_part_time_attachments(record_id, *, generation, verify_source=False):
+def queue_part_time_attachments(record_id, *, generation):
     with transaction.atomic():
         snapshot = _manifest(record_id, generation)
         for item in snapshot["attachments"]:
@@ -61,13 +60,10 @@ def queue_part_time_attachments(record_id, *, generation, verify_source=False):
                 occurrence_key=item["occurrence_key"],
                 defaults={"source_reference": item["source_reference"], "generation": generation},
             )
+            if archive.source_reference != item["source_reference"]:
+                raise FinanceApprovalSourceError("part_time_attachment_changed")
             transaction.on_commit(
-                lambda key=item["occurrence_key"]: (
-                    _enqueue(record_id, key, generation, verify_source=True)
-                    if verify_source
-                    else _enqueue(record_id, key, generation)
-                ),
-                robust=True,
+                lambda key=item["occurrence_key"]: _enqueue(record_id, key, generation), robust=True
             )
     return len(snapshot["attachments"])
 
@@ -85,15 +81,23 @@ def _download(snapshot, saved):
         if control.get("id") == saved.get("source_field_id") and isinstance(
             control.get("value"), list
         ):
-            matches.extend(control["value"])
+            matches.extend(
+                value
+                for value in control["value"]
+                if attachment_reference(value) == saved["source_reference"]
+            )
     ordinal = 0
     for item in snapshot["attachments"]:
         if item["occurrence_key"] == saved["occurrence_key"]:
             break
-        if item.get("source_field_id") == saved.get("source_field_id"):
+        if (item.get("source_field_id"), item["source_reference"]) == (
+            saved.get("source_field_id"),
+            saved["source_reference"],
+        ):
             ordinal += 1
     expected = sum(
-        item.get("source_field_id") == saved.get("source_field_id")
+        (item.get("source_field_id"), item["source_reference"])
+        == (saved.get("source_field_id"), saved["source_reference"])
         for item in snapshot["attachments"]
     )
     if len(matches) != expected:
@@ -101,7 +105,7 @@ def _download(snapshot, saved):
     return download_attachment_bytes(matches[ordinal])
 
 
-def archive_part_time_attachment(record_id, attachment_id, *, generation, verify_source=False):
+def archive_part_time_attachment(record_id, attachment_id, *, generation):
     token = uuid4()
     with transaction.atomic():
         snapshot = _manifest(record_id, generation)
@@ -111,9 +115,7 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation, verify
             occurrence_key=attachment_id,
             defaults={"generation": generation, "source_reference": saved["source_reference"]},
         )
-        source_changed = archive.source_reference != saved["source_reference"]
-        source_check_required = source_changed or verify_source
-        if archive.state == "ARCHIVED" and not source_check_required:
+        if archive.state == "ARCHIVED":
             transaction.on_commit(
                 lambda: _import(record_id, attachment_id, generation), robust=True
             )
@@ -132,22 +134,14 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation, verify
         archive.save()
     try:
         # The reserved path survives a crash between storage write and DB publication.
-        if default_storage.exists(archive.storage_name) and not source_check_required:
+        if default_storage.exists(archive.storage_name):
             with default_storage.open(archive.storage_name, "rb") as handle:
                 data = handle.read(MAX_ATTACHMENT_BYTES + 1)
         else:
             data = _download(snapshot, saved)
-            digest = hashlib.sha256(data).hexdigest()
-            if (
-                source_check_required
-                and archive.content_digest
-                and digest != archive.content_digest
-            ):
-                raise FinanceApprovalSourceError("part_time_attachment_changed")
-            if not default_storage.exists(archive.storage_name):
-                stored = default_storage.save(archive.storage_name, ContentFile(data))
-                if stored != archive.storage_name:
-                    raise FinanceApprovalSourceError("part_time_storage_collision")
+            stored = default_storage.save(archive.storage_name, ContentFile(data))
+            if stored != archive.storage_name:
+                raise FinanceApprovalSourceError("part_time_storage_collision")
         if not data or len(data) > MAX_ATTACHMENT_BYTES:
             raise FinanceApprovalSourceError("finance_approval_attachment_too_large")
         with transaction.atomic():
@@ -155,7 +149,6 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation, verify
             current = PartTimeAttachmentArchive.objects.select_for_update().get(pk=archive.pk)
             if current.lease != token:
                 return
-            current.source_reference = saved["source_reference"]
             current.state, current.content_digest, current.byte_count = (
                 "ARCHIVED",
                 hashlib.sha256(data).hexdigest(),

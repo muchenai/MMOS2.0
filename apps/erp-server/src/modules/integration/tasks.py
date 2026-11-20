@@ -47,21 +47,6 @@ def enrich_approval_display_task(self, event_id: int):
 
 
 @shared_task(max_retries=0)
-def sync_onboarding_signatures_task():
-    return services.sync_onboarding_signatures()
-
-
-@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
-def advance_outing_test_task(request_id: int):
-    return services.advance_outing_test(request_id)
-
-
-@shared_task(max_retries=0)
-def queue_due_outing_tests_task():
-    return services.queue_due_outing_tests()
-
-
-@shared_task(max_retries=0)
 def queue_approval_display_reads_task():
     return services.queue_approval_display_reads()
 
@@ -270,21 +255,6 @@ def recover_cli_file_cleanup():
     return services.recover_cli_file_cleanup()
 
 
-@shared_task(ignore_result=True, max_retries=0)
-def schedule_candidate_syncs_task():
-    return services.schedule_candidate_syncs()
-
-
-@shared_task(ignore_result=True, max_retries=0)
-def recover_candidate_syncs_task():
-    return services.recover_candidate_syncs()
-
-
-@shared_task(ignore_result=True, max_retries=0, acks_late=True, reject_on_worker_lost=True)
-def run_candidate_sync_task(pk):
-    return services.run_candidate_sync(pk)
-
-
 @shared_task(ignore_result=True, max_retries=0, soft_time_limit=150, time_limit=180)
 def sync_onboarding_offer_sources_task():
     from .services import sync_onboarding_offer_sources
@@ -298,7 +268,5 @@ def process_part_time_history_sync_task(run_id: int):
 
 
 @shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
-def archive_part_time_attachment_task(record_id, attachment_id, *, generation, verify_source=False):
-    return services.archive_part_time_attachment(
-        record_id, attachment_id, generation=generation, verify_source=verify_source
-    )
+def archive_part_time_attachment_task(record_id, attachment_id, *, generation):
+    return services.archive_part_time_attachment(record_id, attachment_id, generation=generation)

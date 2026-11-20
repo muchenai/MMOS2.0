@@ -20,10 +20,6 @@ export function ProjectDetailOverview({ project, capabilities, navigate, onDenie
       <ProjectGroupResult projectId={project.project_id} onDenied={onDenied} />
     </section>;
   const canConfigurePeople = canUseObjectAction(capabilities, "annotation.edit_project_basics", capabilities?.permissions_mode === "GRANULAR" ? project.can_edit_basics : project.can_edit);
-  const member = project.member_actions ?? [];
-  const operating = !capabilities ? project.can_view_finance : hasBusinessAccess(capabilities, 'annotation.view_operating_reports') || hasBusinessAccess(capabilities, 'annotation.view_operating_finance') || (capabilities.permissions_mode === 'LEGACY' && capabilities.can_view_projects);
-  const canViewOperating = operating || member.some(key => ["value", "cost", "profit"].includes(key));
-  const recruitment = <ProjectRecruitmentPanel projectId={project.project_id} navigate={navigate} memberRead={member.includes("recruitment_read")} memberSubmit={member.includes("recruitment")}
-    legacyRead={Boolean(capabilities && hasBusinessAccess(capabilities, "hr.view_recruitment_requests"))} />;
-  return <ProjectDetailFields canViewOperating={canViewOperating} categoryContent={{ ...categoryContent, "招聘提报": recruitment }} project={project} canManageSigning={canUseObjectAction(capabilities, "annotation.manage_project_signing", true)} initialCategory={initialCategory} onCategoryChange={onCategoryChange} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} onDenied={onDenied} onChanged={onChanged} canConfigurePeople={canConfigurePeople} relatedContent={relatedContent} />;
+  const canViewOperating = !capabilities ? project.can_view_finance : hasBusinessAccess(capabilities, 'annotation.view_operating_reports') || hasBusinessAccess(capabilities, 'annotation.view_operating_finance') || (capabilities.permissions_mode === 'LEGACY' && capabilities.can_view_projects);
+  return <ProjectDetailFields canViewOperating={canViewOperating} categoryContent={{ ...categoryContent, "招聘": <ProjectRecruitmentPanel projectId={project.project_id} /> }} project={project} canManageSigning={canUseObjectAction(capabilities, "annotation.manage_project_signing", true)} initialCategory={initialCategory} onCategoryChange={onCategoryChange} navigate={navigate} sourcePath={sourcePath} manageAll={manageAll} onDenied={onDenied} onChanged={onChanged} canConfigurePeople={canConfigurePeople} relatedContent={relatedContent} />;
 }

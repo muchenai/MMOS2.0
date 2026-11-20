@@ -40,8 +40,6 @@ it.each([
   ["/outputs/projects/12/people/hash", ["MMOS", "产出出勤", "项目产出", "人员历史"], "/outputs"],
   ["/outputs/jobs/3", ["MMOS", "产出出勤", "同步任务"], "/outputs"],
   ["/attendance", ["MMOS", "产出出勤"], undefined],
-  ["/attendance/batches", ["MMOS", "产出出勤", "整表批次"], "/attendance"],
-  ["/attendance/batches/3", ["MMOS", "产出出勤", "整表批次", "整表批次详情"], "/attendance"],
   ["/attendance/month-changes/3", ["MMOS", "产出出勤", "月度变更详情"], "/attendance"],
   ["/attendance/submissions/3", ["MMOS", "产出出勤", "提报详情"], "/attendance"],
   ["/attendance/projects/12", ["MMOS", "产出出勤", "项目工作台"], "/attendance"],
@@ -51,7 +49,6 @@ it.each([
   expect(crumbs[1].href).toBe(parentHref);
   expect(crumbs.at(-1)?.href).toBeUndefined();
   if ((path as string).includes("/people/")) expect(crumbs[2].href).toBe("/outputs/projects/12");
-  if (path === "/attendance/batches/3") expect(crumbs[2].href).toBe("/attendance/batches");
 });
 
 it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/12", "/applications/pmo/subprojects/new"])("labels child creation %s under existing applications", path => {
@@ -65,20 +62,9 @@ it("preserves the requirement parent for direct section links", () => {
   ]);
 });
 
-it.each([
-  ['probation', 'PROBATION_CONVERSION', '转正申请'],
-  ['transfer', 'POSITION_TRANSFER', '岗位变动申请'],
-  ['resignation', 'RESIGNATION', '离职申请'],
-])('places the historic %s link beneath the current approval directory', (path, category, label) => {
-  const navigation = [{ key: '/hr-approvals', label: '人事审批', children: [{ key: `/hr-approvals/types/${category}`, label }] }];
-  expect(buildBreadcrumbs(`/hr-approvals/${path}`, 'MMOS', navigation)).toEqual([
+it.each([['onboarding', '入职'], ['probation', '转正'], ['transfer', '调岗'], ['resignation', '离职']])('places the %s approval section below the approval workspace', (path, label) => {
+  expect(buildBreadcrumbs(`/hr-approvals/${path}`, 'MMOS', [{ key: '/hr-approvals', label: '人事审批', children: [{ key: `/hr-approvals/${path}`, label }] }])).toEqual([
     { label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label },
-  ]);
-});
-
-it('labels the historic onboarding link as onboarding rather than an approval type', () => {
-  expect(buildBreadcrumbs('/hr-approvals/onboarding', 'MMOS', [{ key: '/hr-approvals', label: '人事审批' }])).toEqual([
-    { label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label: '入职办理' },
   ]);
 });
 
@@ -169,11 +155,6 @@ it("places position costs under finance", () => {
   expect(buildBreadcrumbs("/position-costs", "MMOS", [{ key: "finance-management", label: "财务", children: [{ key: "/position-costs", label: "岗位成本" }] }]).map(item => item.label)).toEqual(["MMOS", "财务", "岗位成本"]);
 });
 
-it('labels employee CLI routes independently of business permissions', () => {
-  expect(buildBreadcrumbs('/cli/authorize', 'MMOS', []).at(-1)?.label).toBe('CLI 设备授权');
-  expect(buildBreadcrumbs('/cli/devices', 'MMOS', []).at(-1)?.label).toBe('我的 CLI 委托');
-});
-
 it("uses the granted runtime status label for its breadcrumb", () => {
   expect(buildBreadcrumbs("/system-status", "MMOS", [{ key: "/system-status", label: "运行状态" }])).toEqual([{ label: "MMOS", href: "/" }, { label: "运行状态" }]);
 });
@@ -188,36 +169,6 @@ it.each(["/recruitment-requests/1", "/recruitment-requests/125/"])("labels autho
   ]);
 });
 
-it("places project recruitment detail under its project", () => {
-  expect(buildBreadcrumbs("/projects/12/recruitment/4", "MMOS", [{ key: "/projects", label: "项目主库" }])).toEqual([
-    { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: "/projects/12" }, { label: "招聘提报详情" },
-  ]);
-});
-
-it('links personnel change details to the personnel register', () => {
-  const navigation = [{ key: '/people', label: '人员主库' }];
-  expect(buildBreadcrumbs('/personnel-changes/9', 'MMOS', navigation)).toEqual([
-    { label: 'MMOS', href: '/' }, { label: '人员主库', href: '/people' }, { label: '人事异动详情' },
-  ]);
-});
-
-it('uses directory-provided approval names for canonical and legacy routes', () => {
-  const path = '/hr-approvals/types/POSITION_TRANSFER';
-  const navigation = [{ key: '/hr-approvals', label: '人事审批', children: [{ key: path, label: '岗位变动申请' }] }];
-  const expected = [{ label: 'MMOS', href: '/' }, { label: '人事审批', href: '/hr-approvals' }, { label: '岗位变动申请' }];
-  expect(buildBreadcrumbs(path, 'MMOS', navigation)).toEqual(expected);
-  expect(buildBreadcrumbs('/hr-approvals/transfer', 'MMOS', navigation)).toEqual(expected);
-  expect(buildBreadcrumbs('/hr-approvals/types', 'MMOS', navigation).at(-1)?.label).toBe('页面不存在或无权访问');
-});
-
 it("shows the creation title without exposing an unauthorized requirement list", () => {
   expect(buildBreadcrumbs("/requirements/new", "MMOS", [])).toEqual([{ label: "MMOS", href: "/" }, { label: "创建需求" }]);
-});
-
-it('shows settlement detail ancestry only with authorized module navigation', () => {
-  const navigation = [{key: '/finance/approvals', label: '财务审批', children: [{key: '/finance/approvals/project-payment', label: '项目付款'}]}];
-  expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', navigation)).toEqual([
-    {label: 'MMOS', href: '/'}, {label: '财务'}, {label: '财务审批', href: '/finance/approvals'}, {label: '项目付款', href: '/finance/approvals/project-payment'}, {label: '审批详情'}
-  ]);
-  expect(buildBreadcrumbs('/finance/part-time-settlements/7', 'MMOS', [])).toEqual([{label: 'MMOS', href: '/'}, {label: '页面不存在或无权访问'}]);
 });

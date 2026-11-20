@@ -1,10 +1,9 @@
 import type { AppBreadcrumbItem, NavigationItem } from "@mmos/ui";
-import { legacyProjectPaymentPath } from '../features/part-time-settlements/paths';
 import { projectStages } from "../features/projects/projectStages";
 import { normalizePath } from "./router";
 import { requirementSection } from "../features/projects/requirementSections";
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
-import { HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
+import { approvalSection } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -17,7 +16,6 @@ const detailLabels: Record<string, string> = {
 export function buildBreadcrumbs(path: string, title: string, navigation: NavigationItem[]): AppBreadcrumbItem[] {
   const root: AppBreadcrumbItem = { label: title, href: "/" };
   const labels = new Map<string, string>([
-    ["/cli/authorize", "CLI 设备授权"], ["/cli/devices", "我的 CLI 委托"], ["/cli/files", "我的 CLI 文件清理"],
     ["/", "工作台"], ["/account", "我的账号"], ["/settings", "我的设置"], ["/todos", "待办中心"],
   ]);
   const collect = (items: NavigationItem[]) => {
@@ -27,27 +25,19 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     }
   };
   collect(navigation);
-  const normalized = normalizePath(path);
-  const currentPath = legacyProjectPaymentPath(normalized) ?? normalized;
-  if (currentPath === '/project-people' || currentPath === '/project-intern-pool') return labels.has(currentPath) ? [root,{label:'项目'},{label:labels.get(currentPath)!}] : [root,{label:'页面不存在或无权访问'}];
-  if (currentPath === '/finance/banking') return labels.has(currentPath) ? [root, { label: '财务' }, { label: '银行管理' }] : [root, { label: '页面不存在或无权访问' }];
+  const currentPath = normalizePath(path);
   if (currentPath === "/workbench/cash") return labels.has(currentPath) ? [root, { label: "财务" }, { label: "日记账" }] : [root, { label: "页面不存在或无权访问" }];
   if (currentPath.startsWith('/workbench')) return [root, { label: '工作台', href: '/' }, ...(currentPath === '/workbench/sources' ? [{ label: '经营数据配置' }] : currentPath.startsWith('/workbench/reports/') ? [{ label: '经营周报详情' }] : /^\/workbench\/projects\/\d+\/weeks\//.test(currentPath) ? [{ label: '未提交周报预览' }] : [])];
-  if (/^\/cli\/plans\/[^/]+$/.test(currentPath)) return [root, { label: '我的账号', href: '/account' }, { label: 'CLI 计划确认' }];
   const currentLabel = labels.get(currentPath);
   if (currentPath === '/company-calendar' && currentLabel) return [root, { label: '组织管理' }, { label: currentLabel }];
   if (currentPath === '/position-costs' && currentLabel) return [root, { label: '财务' }, { label: currentLabel }];
-  const approvalLabel = currentPath === LEGACY_ONBOARDING_APPROVAL ? '入职办理'
-    : isApprovalCategoryPath(currentPath) ? currentLabel : undefined;
-  if (approvalLabel && labels.has(HR_APPROVAL_ROOT)) {
-    return [root, { label: '人事审批', href: HR_APPROVAL_ROOT }, { label: approvalLabel }];
+  const approvalPage = approvalSection(currentPath);
+  if (currentPath !== '/hr-approvals' && approvalPage && labels.has('/hr-approvals')) {
+    return [root, { label: '人事审批', href: '/hr-approvals' }, { label: approvalPage.label }];
   }
-  if (currentPath === HR_APPROVAL_TYPES) return [root, { label: '页面不存在或无权访问' }];
   if (labels.has("/output-attendance")) {
     const parent: AppBreadcrumbItem = { label: "产出出勤", href: currentPath.startsWith("/attendance/") ? "/attendance" : "/outputs" };
     if (currentPath === "/outputs" || currentPath === "/attendance") return [root, { label: "产出出勤" }];
-    if (currentPath === "/attendance/batches") return [root, parent, { label: "整表批次" }];
-    if (/^\/attendance\/batches\/\d+$/.test(currentPath)) return [root, parent, { label: "整表批次", href: "/attendance/batches" }, { label: "整表批次详情" }];
     if (/^\/attendance\/month-changes\/\d+$/.test(currentPath)) return [root, parent, { label: "月度变更详情" }];
     if (currentPath.startsWith("/attendance/projects")) return [root, parent, { label: "项目工作台" }];
     if (/^\/attendance\/submissions\/\d+$/.test(currentPath)) return [root, parent, { label: "提报详情" }];
@@ -111,10 +101,8 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (/^\/quotations\/\d+\/edit$/.test(currentPath) && labels.has("/quotations")) {
     return [root, { label: labels.get("/quotations")!, href: "/quotations" }, { label: "项目报价" }];
   }
-  if (detail && (detail[1] === 'hr-approvals' || /^\d+$/.test(detail[2]))) {
-    const parent = detail[1] === 'personnel-changes' ? '/people' : `/${detail[1]}`;
-    const parentLabel = labels.get(parent);
-    if (parentLabel) return [root, { label: parentLabel, href: parent }, { label: detailLabels[detail[1]] }];
+  if (detail && (detail[1] === 'hr-approvals' || /^\d+$/.test(detail[2])) && labels.has(`/${detail[1]}`)) {
+    return [root, { label: labels.get(`/${detail[1]}`)!, href: `/${detail[1]}` }, { label: detailLabels[detail[1]] }];
   }
   const quoteHistory = /^\/quotations\/(\d+)\/history\/(\d+)$/.exec(currentPath);
   if (quoteHistory && labels.has("/quotations")) {
@@ -126,8 +114,6 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     { label: "项目详情", href: `/projects/${startup[1]}` }, { label: startup[2] === "MANAGEMENT" ? "提交项目管理表链接" : "提交产出表链接" }];
   const projectFinanceRecord = /^\/projects\/(\d+)\/finance\/(invoices|receipts|requests|groups|applications)\/\d+$/.exec(currentPath);
   if (projectFinanceRecord) return [root, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: `/projects/${projectFinanceRecord[1]}` }, { label: "开票与回款", href: `/projects/${projectFinanceRecord[1]}/finance` }, { label: "项目单据详情" }];
-  const projectRecruitment = /^\/projects\/(\d+)\/recruitment\/(\d+)$/.exec(currentPath);
-  if (projectRecruitment) return [root, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: `/projects/${projectRecruitment[1]}` }, { label: "招聘提报详情" }];
   const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history|signing|pricing)$/.exec(currentPath);
   if (section?.[2] === "pricing" && !labels.has("/projects")) return [root, { label: "工作台", href: "/" }, { label: "项目计费参数" }];
   if (section && labels.has("/projects")) {

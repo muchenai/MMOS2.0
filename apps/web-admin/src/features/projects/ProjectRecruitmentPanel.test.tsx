@@ -13,20 +13,19 @@ beforeEach(() => {
   detail.mockResolvedValue(record);
 });
 it("queries the project and opens its scoped detail without leaving the list", async () => {
-  const navigate = vi.fn();
-  render(<AppProviders><ProjectRecruitmentPanel projectId={12} navigate={navigate} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
-  expect(navigate).toHaveBeenCalledWith("/projects/12/recruitment/4");
+  render(<AppProviders><ProjectRecruitmentPanel projectId={12} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "查看" }));
+  expect(await screen.findByRole("tab", { name: "招聘进度" })).toBeInTheDocument();
   expect(list).toHaveBeenCalledWith(expect.objectContaining({ project_id: 12, offset: 0 }), expect.any(AbortSignal));
-  expect(detail).not.toHaveBeenCalled();
+  expect(detail).toHaveBeenCalledWith(4, expect.any(AbortSignal), 12);
+  expect(screen.queryByRole("button", { name: "发起提报" })).not.toBeInTheDocument();
 });
 it("discards the previous project's late list response when switching projects", async () => {
   let complete!: (value: unknown) => void;
-  const navigate = vi.fn();
   list.mockImplementation(({ project_id }: { project_id: number }) => project_id === 12 ? new Promise(resolve => { complete = resolve; }) : Promise.resolve({ items: [{ ...record, position_name: "项目乙岗位" }], total: 1 }));
-  const view = render(<AppProviders><ProjectRecruitmentPanel projectId={12} navigate={navigate} /></AppProviders>);
+  const view = render(<AppProviders><ProjectRecruitmentPanel projectId={12} /></AppProviders>);
   await waitFor(() => expect(list).toHaveBeenCalled());
-  view.rerender(<AppProviders><ProjectRecruitmentPanel projectId={13} navigate={navigate} /></AppProviders>);
+  view.rerender(<AppProviders><ProjectRecruitmentPanel projectId={13} /></AppProviders>);
   await screen.findByText("项目乙岗位");
   complete({ items: [record], total: 1 });
   await waitFor(() => expect(screen.queryByText("标注员")).not.toBeInTheDocument());
