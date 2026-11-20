@@ -41,6 +41,13 @@ def test_signed_url_is_redacted_and_token_refresh_keeps_locator():
     assert first != attachment_reference("https://files.feishu.cn/document/b?signature=new")
 
 
+def test_cdn_host_refresh_keeps_attachment_locator():
+    path = "/lark-approval-attachment/attachment/20261118/file.xlsx"
+    assert attachment_reference(f"https://lf3-approval-sign.feishucdn.com{path}?sig=old") == (
+        attachment_reference(f"https://lf6-approval-sign.feishucdn.com{path}?sig=new")
+    )
+
+
 def test_fragment_is_local_and_the_signed_request_target_keeps_its_original_encoding():
     target = "/document/a%23b?sig=ab%2Fcd%2b%3D&tag=a+b&tag=&v=%23"
     signed = "https://files.feishu.cn" + target

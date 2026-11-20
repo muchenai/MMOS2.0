@@ -107,6 +107,16 @@ def freeze_approved_source(record, values, snapshot, *, config):
         completeness = snapshot.get("source_completeness", {})
         old_application = copy.deepcopy(frozen.get("application", {}))
         incoming_application = copy.deepcopy(snapshot["application"])
+        source_times = {}
+        source_times_filled = False
+        for key in ("source_start_time", "source_end_time"):
+            if old_application.get(key) not in (None, 0):
+                source_times[key] = old_application[key]
+            elif incoming_application.get(key) not in (None, 0):
+                source_times[key] = incoming_application[key]
+                source_times_filled = True
+            old_application.pop(key, None)
+            incoming_application.pop(key, None)
         # requested_amount is an aggregate. It cannot become authoritative from a
         # response contradicting already archived row amounts/reasons/projects.
         old_requested = old_application.pop("requested_amount", None)
@@ -115,14 +125,10 @@ def freeze_approved_source(record, values, snapshot, *, config):
             "requested_amount" in frozen.get("application", {})
             or "requested_amount" in snapshot["application"]
         )
-        for key in ("source_start_time", "source_end_time"):
-            if old_application.get(key) == 0:
-                old_application[key] = None
-            if incoming_application.get(key) == 0:
-                incoming_application[key] = None
         application, filled, raw_conflict = _merge_known(old_application, incoming_application)
-        changed |= filled
+        changed |= filled or source_times_filled
         complete_application = completeness.get("application", True) and not raw_conflict
+        application.update(source_times)
         requested = old_requested
         if complete_application:
             requested, filled, aggregate_conflict = _merge_known(old_requested, incoming_requested)
