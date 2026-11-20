@@ -581,3 +581,56 @@ def test_rest_correction_is_visible_to_the_verified_restoration_project(roster):
     query["project_id"] = f.extra.pk
     assert authenticated_client(f.original).get(ROOT + "rows", query).status_code == 404
     assert client.get(ROOT + "rows", query).status_code == 403
+
+
+@pytest.mark.parametrize("endpoint", ["workspace", "rows"])
+def test_read_queries_do_not_scale_with_empty_projects(roster, endpoint):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    client = authenticated_client(roster.receiver)
+
+    def read():
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(ROOT + endpoint, {"view": "roster"})
+        assert response.status_code == 200
+        return len(queries)
+
+    baseline = read()
+    for index in range(6):
+        type(roster.target).objects.create(
+            project_name=f"scale-{index}",
+            project_code=f"SCALE-{index}",
+            customer=roster.target.customer,
+            pm=roster.target.pm,
+            status="OPERATING",
+        )
+    assert read() <= baseline + 1
+
+
+@pytest.mark.parametrize("scope", ["self", "all_except_self"])
+def test_workspace_matches_project_read_authorization_for_pa(roster, scope):
+    from django.core.exceptions import PermissionDenied
+
+    from modules.annotation.models import Project
+    from modules.annotation.use_cases.personnel_scheduling_access import personnel_schedule_project
+
+    permission = "annotation.read_personnel_schedule"
+    person = roster.pa_role.person
+    grant_operation(person, permission, "self" if scope == "self" else "all")
+    if scope == "all_except_self":
+        grant_operation(person, permission, "self", effect="deny")
+    roster.extra.pm = None
+    roster.extra.save(update_fields=["pm"])
+    visible = set()
+    for pid in Project.objects.values_list("pk", flat=True):
+        try:
+            personnel_schedule_project(roster.pa, pid, None, "read")
+        except PermissionDenied:
+            continue
+        visible.add(pid)
+    result = authenticated_client(roster.pa).get(ROOT + "workspace")
+    assert result.status_code == 200
+    assert {row["id"] for row in result.json()["projects"]} == visible
+    assert (roster.source.pk in visible) == (scope == "self")
+    assert (roster.extra.pk in visible) == (scope == "all_except_self")

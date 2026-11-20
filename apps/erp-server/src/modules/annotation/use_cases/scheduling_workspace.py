@@ -1,57 +1,52 @@
 """Session-scoped projections shared by the personnel roster and public pools."""
 
 import re
+from collections import defaultdict
 from datetime import date
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object
 from modules.hr.models import Person
 from modules.iam.services import (
     active_person_id,
+    authorization_read_scope,
     business_has_permission,
     business_permission_scope,
 )
 
 from ..models import (
+    AcceptanceBatch,
     PersonnelArrangement,
     PersonnelManagementPeriod,
+    PersonnelOutputCase,
     PersonnelOutputObservation,
     Project,
     ProjectMember,
 )
+from ..models.personnel_scheduling import EXECUTED_SECONDMENT_STATUSES
 from ..project_roles import is_project_operator, operator_filter
 from .intern_rests import available_intern_rests
 from .personnel_loans import (
     _historical_origin,
     authorize_historical_cancel,
-    personnel_project_loans,
 )
-from .personnel_reconciliation import personnel_output_case, personnel_output_reviews
+from .personnel_reconciliation import _case_result, personnel_output_case, personnel_output_reviews
 from .personnel_releases import available_personnel_releases
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_access import ACTIONS, active_schedule_actor
 from .personnel_scheduling_state import (
     BUSINESS_ZONE,
     REST_EVIDENCE_SOURCE,
+    WORK_PROJECT_STATUSES,
     covering_day,
     day_start,
-    require_work_project,
     schedule_today,
 )
 from .personnel_todos import personnel_schedule_todos
 from .scheduling_history import actor_name, history_rows
-
-
-def _eligible_target(project):
-    today = schedule_today()
-    try:
-        require_work_project(project, max(today, project.started_on or today))
-    except (SchedulingConflict, SchedulingVerificationRequired):
-        return False
-    return True
 
 
 def _projects(actor):
@@ -61,6 +56,13 @@ def _projects(actor):
     if scope == "none":
         raise PermissionDenied
     projects = Project.objects.select_related("pm").prefetch_related("role_assignments")
+    projects = projects.annotate(
+        has_final=Exists(
+            AcceptanceBatch.objects.filter(
+                project_id=OuterRef("pk"), is_final=True, status="ACCEPTED"
+            )
+        )
+    )
     operator = operator_filter(person_id)
     if scope == "self":
         projects = projects.filter(operator)
@@ -82,7 +84,7 @@ def _projects(actor):
             project_code=p.project_code,
             pm_id=p.pm_id,
             pm_name=p.pm.name if p.pm else "",
-            eligible_target=_eligible_target(p),
+            eligible_target=p.status in WORK_PROJECT_STATUSES and not p.has_final,
             actions=grants if p.pm_id and is_project_operator(p, person_id) else [],
         )
         for p in projects.order_by("project_name", "pk")
@@ -288,25 +290,30 @@ def _public(actor, view, project_id, projects):
     return rows
 
 
-def _roster(actor, project):
+def _roster(projects, project_ids):
     today = schedule_today()
-    pid = project["id"]
-    members = set(
-        ProjectMember.objects.filter(
-            project_id=pid,
-            member_type="INTERNAL",
-            person_id__isnull=False,
-            status="ACTIVE",
-            exited_at__isnull=True,
-            joined_at__lt=day_start(today + today.resolution),
-        ).values_list("person_id", flat=True)
+    members = defaultdict(set)
+    loans = defaultdict(set)
+    for pid, person_id in ProjectMember.objects.filter(
+        project_id__in=project_ids,
+        member_type="INTERNAL",
+        person_id__isnull=False,
+        status="ACTIVE",
+        exited_at__isnull=True,
+        joined_at__lt=day_start(today + today.resolution),
+    ).values_list("project_id", "person_id"):
+        members[pid].add(person_id)
+    arrangements = PersonnelArrangement.objects.filter(project_id__in=project_ids).filter(
+        Q(kind="WORK", status__in=["ACTIVE", "ENDED"])
+        | Q(kind="SECONDMENT", status__in=EXECUTED_SECONDMENT_STATUSES, ends_on__isnull=False)
     )
-    works = covering_day(
-        _plans().filter(project_id=pid, kind="WORK", status__in=["ACTIVE", "ENDED"]), today
-    )
-    members.update(works.values_list("person_id", flat=True))
-    loans = {r["person_id"] for r in personnel_project_loans(actor, project_id=pid)}
-    ids = members | loans
+    for pid, person_id, kind in covering_day(arrangements, today).values_list(
+        "project_id", "person_id", "kind"
+    ):
+        members[pid].add(person_id)
+        if kind == "SECONDMENT":
+            loans[pid].add(person_id)
+    ids = set().union(*members.values())
     periods = {}
     for period in covering_day(
         PersonnelManagementPeriod.objects.select_related("manager", "evidence").filter(
@@ -321,36 +328,48 @@ def _roster(actor, project):
         p.person_id: p
         for p in _plans().filter(person_id__in=ids, kind="RELEASE", status="PUBLISHED")
     }
-    model = Project.objects.get(pk=pid)
-    rows = []
+    models = Project.objects.in_bulk(project_ids)
+    people = defaultdict(list)
+    projects_by_person = defaultdict(list)
+    for pid, person_ids in members.items():
+        for person_id in person_ids:
+            projects_by_person[person_id].append(pid)
     for person in Person.objects.filter(pk__in=ids).order_by("employee_no", "pk"):
-        period, release = periods.get(person.pk), releases.get(person.pk)
-        row = _base(
-            person,
-            model,
-            period.manager if period else None,
-            "PERSON",
-            "PUBLISHED" if release else "UNPUBLISHED",
-            f"p:{pid}:{person.pk}",
-            relation="BORROWED" if person.pk in loans else "OWN",
-            classification=period.classification if period else "UNKNOWN",
-        )
-        if period and period.manager_id == project["pm_id"] and person.pk not in loans:
-            rights = project["actions"]
-            employed = person.status == "ACTIVE" and person.employment_status == "EMPLOYED"
-            if release and release.project_id == pid:
-                row.update(
-                    arrangement_id=release.pk, version=release.version, starts_on=release.starts_on
-                )
-                if "release" in rights:
-                    row["actions"] = ["withdraw", "release_date"]
-            elif not release and employed and period.classification == "FULL_TIME":
-                row["actions"] = (["publish"] if "release" in rights else []) + (
-                    ["transfer"] if "request" in rights else []
-                )
-            elif employed and period.classification == "INTERN" and "leave" in rights:
-                row["actions"] = ["rest"]
-        rows.append(row)
+        for pid in projects_by_person[person.pk]:
+            people[pid].append(person)
+    rows = []
+    for pid in project_ids:
+        project = projects[pid]
+        for person in people[pid]:
+            period, release = periods.get(person.pk), releases.get(person.pk)
+            row = _base(
+                person,
+                models[pid],
+                period.manager if period else None,
+                "PERSON",
+                "PUBLISHED" if release else "UNPUBLISHED",
+                f"p:{pid}:{person.pk}",
+                relation="BORROWED" if person.pk in loans[pid] else "OWN",
+                classification=period.classification if period else "UNKNOWN",
+            )
+            if period and period.manager_id == project["pm_id"] and person.pk not in loans[pid]:
+                rights = project["actions"]
+                employed = person.status == "ACTIVE" and person.employment_status == "EMPLOYED"
+                if release and release.project_id == pid:
+                    row.update(
+                        arrangement_id=release.pk,
+                        version=release.version,
+                        starts_on=release.starts_on,
+                    )
+                    if "release" in rights:
+                        row["actions"] = ["withdraw", "release_date"]
+                elif not release and employed and period.classification == "FULL_TIME":
+                    row["actions"] = (["publish"] if "release" in rights else []) + (
+                        ["transfer"] if "request" in rights else []
+                    )
+                elif employed and period.classification == "INTERN" and "leave" in rights:
+                    row["actions"] = ["rest"]
+            rows.append(row)
     return rows
 
 
@@ -472,7 +491,14 @@ def _case_row(result, tasks):
 
 
 def _reviews(actor, project_ids, tasks):
-    reviews = [r for pid in project_ids for r in personnel_output_reviews(actor, project_id=pid)]
+    by_project = defaultdict(list)
+    for case in PersonnelOutputCase.objects.filter(
+        project_id__in=project_ids, closed_at__isnull=True
+    ).order_by("starts_on", "pk"):
+        result = _case_result(case)
+        if result["status"] != "CLOSED":
+            by_project[case.project_id].append(result)
+    reviews = [row for pid in project_ids for row in by_project[pid]]
     for task in tasks:
         if task.get("case_id") and task["project_id"] not in project_ids:
             reviews.append(
@@ -481,6 +507,7 @@ def _reviews(actor, project_ids, tasks):
     return reviews
 
 
+@authorization_read_scope
 def scheduling_workspace(actor):
     projects = _projects(actor)
     tasks = personnel_schedule_todos(actor)
@@ -586,6 +613,7 @@ def _audit_timeline(actor, row):
     ]
 
 
+@authorization_read_scope
 def scheduling_rows(
     actor,
     *,
@@ -663,7 +691,10 @@ def scheduling_rows(
     ):
         raise PermissionDenied
     elif view == "cases":
-        results = _reviews(actor, ids, tasks)
+        if project_id and project_id not in projects:
+            results = personnel_output_reviews(actor, project_id=project_id)
+        else:
+            results = _reviews(actor, ids, tasks)
     if view == "cases":
         relevant = {t["case_id"] for t in tasks if t["kind"] == "PERSONNEL_BACKFILL"}
         rows = [_case_row(r, relevant) for r in results]
@@ -680,7 +711,7 @@ def scheduling_rows(
     elif view in {"fulltime", "intern"}:
         rows = _public(actor, view, project_id, projects)
     elif view == "roster":
-        rows = [r for pid in ids for r in _roster(actor, projects[pid])]
+        rows = _roster(projects, ids)
     else:
         raise HttpError(422, "未知人员列表")
     if arrangement_id or row_key:
