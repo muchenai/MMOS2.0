@@ -76,6 +76,8 @@
   overflow: auto;
   overscroll-behavior: contain;
   display: grid;
+  /* Keep long project lists scrollable without shrinking each button's text. */
+  grid-auto-rows: max-content;
   gap: 4px;
 }
 .ps-project-heading h3 {
