@@ -64,21 +64,40 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Filters>({});
   const [dates, setDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [draftFilters, setDraftFilters] = useState<Filters>({});
+  const [draftDates, setDraftDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [visibleKeys, setVisibleKeys] = useState<ProjectColumnKey[]>(() => readProjectColumns(userId));
   const [draftKeys, setDraftKeys] = useState<ProjectColumnKey[]>(visibleKeys);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const importCapability = useResource(api.historicalImportCapabilities, { refreshOnPermissionsChanged: true });
 
-  const updateFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
-    setFilters((current) => ({ ...current, [key]: value }));
+  const updateDraftFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
+    setDraftFilters((current) => ({ ...current, [key]: value }));
+  };
+  const openFilters = () => {
+    setDraftFilters(filters);
+    setDraftDates(dates);
+    setShowFilters(true);
+  };
+  const applyDraftFilters = () => {
+    setFilters(draftFilters);
+    setDates(draftDates);
     setPage(1);
+    setShowFilters(false);
+  };
+  const resetDraftFilters = () => {
+    setDraftFilters({});
+    setDraftDates(null);
   };
   const clear = () => {
     setTypedSearch("");
     setSearch("");
     setFilters({});
     setDates(null);
+    setDraftFilters({});
+    setDraftDates(null);
+    setShowFilters(false);
     setPage(1);
   };
   const loader = useCallback((signal: AbortSignal) => api.projects({
@@ -134,6 +153,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     { key: "status", title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="project" value={value} /> },
   ];
   const activeFilter = Boolean(search || Object.values(filters).some(Boolean) || dates?.[0] || dates?.[1]);
+  const filterCount = Object.values(filters).filter(Boolean).length + (dates?.[0] || dates?.[1] ? 1 : 0);
 
   return <div className="project-master-page"><EntityListPage
     variant="commercial"
@@ -151,25 +171,12 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         onSearch={(value) => { setSearch(value.trim()); setPage(1); }}
       />
       {!quoting && <>
-        <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={() => setShowFilters((current) => !current)}>筛选</Button>
+        <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={openFilters}>{filterCount ? `筛选（${filterCount}）` : "筛选"}</Button>
+        {(filterCount > 0 || search) && <Button onClick={clear}>清除筛选</Button>}
         <Button icon={<SlidersOutlined rotate={90} aria-hidden />} onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
       </>}
 
     </FilterPanel>
-    {!quoting && showFilters && <FilterPanel onClear={clear}>
-      <Checkbox checked={filters.pending_acceptance ?? false} onChange={(e) => updateFilter("pending_acceptance", e.target.checked)}>有待处理验收</Checkbox>
-      {canViewFinance && <>
-        <Select aria-label="开票进度筛选" placeholder="开票进度" allowClear style={{ width: 150 }} value={filters.invoice_status} onChange={(value) => updateFilter("invoice_status", value)} options={[{ value: "UNINVOICED", label: "未开票" }, { value: "PARTIAL", label: "部分开票" }, { value: "INVOICED", label: "已开完" }]} />
-        <Select aria-label="回款进度筛选" placeholder="回款进度" allowClear style={{ width: 150 }} value={filters.receipt_status} onChange={(value) => updateFilter("receipt_status", value)} options={[{ value: "UNPAID", label: "未回款" }, { value: "PARTIAL", label: "部分回款" }, { value: "PAID", label: "已收齐" }]} />
-        <Checkbox checked={filters.overdue_only ?? false} onChange={(e) => updateFilter("overdue_only", e.target.checked)}>存在逾期回款</Checkbox>
-      </>}
-      <DateRangePicker aria-label="项目起止日期" value={dates} onChange={(value) => { setDates(value); setPage(1); }} />
-      <Select aria-label="项目状态" placeholder="项目状态" allowClear options={statusOptions} value={filters.status} onChange={(value) => updateFilter("status", value)} style={{ minWidth: 150 }} />
-      <ProjectFilterSelect kind="customer" label="客户" value={filters.customer} onChange={(value) => updateFilter("customer", value)} />
-      <ProjectFilterSelect kind="pm" label="PM" value={filters.pm} onChange={(value) => updateFilter("pm", value)} />
-      <ProjectFilterSelect kind="risk" label="风险等级" value={filters.risk} onChange={(value) => updateFilter("risk", value)} />
-      <ProjectFilterSelect kind="security" label="密级" value={filters.security} onChange={(value) => updateFilter("security", value)} />
-    </FilterPanel>}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {!quoting && <div className="project-list-summary">
         <Typography.Text type="secondary">共 {state.data.count} 个项目</Typography.Text>
@@ -192,6 +199,34 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         columns={quoting ? quoteColumns : masterColumns.filter((column) => visibleKeys.includes(column.key as ProjectColumnKey)).sort((a, b) => visibleKeys.indexOf(a.key as ProjectColumnKey) - visibleKeys.indexOf(b.key as ProjectColumnKey))}
       />
     </>}
+    {!quoting && <Modal
+      title="筛选项目"
+      open={showFilters}
+      width={720}
+      okText="应用筛选"
+      cancelText="取消"
+      footer={<Space style={{ width: "100%", justifyContent: "space-between" }}>
+        <Button onClick={resetDraftFilters}>清除条件</Button>
+        <Space><Button onClick={() => setShowFilters(false)}>取消</Button><Button type="primary" onClick={applyDraftFilters}>应用筛选</Button></Space>
+      </Space>}
+      onCancel={() => setShowFilters(false)}
+      destroyOnHidden
+    >
+      <FilterPanel>
+        <Checkbox checked={draftFilters.pending_acceptance ?? false} onChange={(e) => updateDraftFilter("pending_acceptance", e.target.checked)}>有待处理验收</Checkbox>
+        {canViewFinance && <>
+          <Select aria-label="开票进度筛选" placeholder="开票进度" allowClear style={{ width: 150 }} value={draftFilters.invoice_status} onChange={(value) => updateDraftFilter("invoice_status", value)} options={[{ value: "UNINVOICED", label: "未开票" }, { value: "PARTIAL", label: "部分开票" }, { value: "INVOICED", label: "已开完" }]} />
+          <Select aria-label="回款进度筛选" placeholder="回款进度" allowClear style={{ width: 150 }} value={draftFilters.receipt_status} onChange={(value) => updateDraftFilter("receipt_status", value)} options={[{ value: "UNPAID", label: "未回款" }, { value: "PARTIAL", label: "部分回款" }, { value: "PAID", label: "已收齐" }]} />
+          <Checkbox checked={draftFilters.overdue_only ?? false} onChange={(e) => updateDraftFilter("overdue_only", e.target.checked)}>存在逾期回款</Checkbox>
+        </>}
+        <DateRangePicker aria-label="项目起止日期" value={draftDates} onChange={setDraftDates} />
+        <Select aria-label="项目状态" placeholder="项目状态" allowClear options={statusOptions} value={draftFilters.status} onChange={(value) => updateDraftFilter("status", value)} style={{ minWidth: 150 }} />
+        <ProjectFilterSelect kind="customer" label="客户" value={draftFilters.customer} onChange={(value) => updateDraftFilter("customer", value)} />
+        <ProjectFilterSelect kind="pm" label="PM" value={draftFilters.pm} onChange={(value) => updateDraftFilter("pm", value)} />
+        <ProjectFilterSelect kind="risk" label="风险等级" value={draftFilters.risk} onChange={(value) => updateDraftFilter("risk", value)} />
+        <ProjectFilterSelect kind="security" label="密级" value={draftFilters.security} onChange={(value) => updateDraftFilter("security", value)} />
+      </FilterPanel>
+    </Modal>}
     {!quoting && <Modal
       title="配置列表字段"
       open={columnsOpen}

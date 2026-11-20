@@ -18,8 +18,10 @@ it.each([
   render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
   await screen.findByText("暂无项目");
   fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  expect(screen.getByRole("dialog", { name: "筛选项目" })).toBeInTheDocument();
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
   fireEvent.click(screen.getAllByText(label).find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
   await waitFor(() => expect(get).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/projects",
     expect.objectContaining({ params: { query: expect.objectContaining({ status }) } }),
@@ -148,9 +150,10 @@ it("applies a status filter to the server result and clears all conditions", asy
   fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
   fireEvent.click(screen.getAllByText("试标中").find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
   await waitFor(() => expect(screen.queryByText("报价项目")).not.toBeInTheDocument());
   expect(screen.getByText(/共 1 个项目/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
   await screen.findByText("报价项目");
 });
 
@@ -206,13 +209,30 @@ it("sends combined acceptance and overdue filters and clears them", async () => 
   fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "有待处理验收" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "存在逾期回款" }));
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(
     expect.stringContaining("/projects"),
     expect.objectContaining({ params: { query: expect.objectContaining({ pending_acceptance: true, overdue_only: true }) }, signal: expect.any(AbortSignal) }),
   ));
-  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   expect(screen.getByRole("checkbox", { name: "有待处理验收" })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "存在逾期回款" })).not.toBeChecked();
+});
+
+it("keeps draft filters local until apply and resets them inside the dialog", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  await screen.findByRole("dialog", { name: "筛选项目" });
+  const callsBefore = get.mock.calls.length;
+  fireEvent.click(screen.getByRole("checkbox", { name: "有待处理验收" }));
+  expect(get.mock.calls.length).toBe(callsBefore);
+  fireEvent.click(screen.getByRole("button", { name: "清除条件" }));
+  expect(screen.getByRole("checkbox", { name: "有待处理验收" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+  expect(get.mock.calls.length).toBeGreaterThan(callsBefore);
 });
 
 it("restores the submitted search after returning from detail", async () => {
