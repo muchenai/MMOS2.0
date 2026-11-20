@@ -76,32 +76,62 @@
   .finance-project-filter > .ant-select { flex: 1 1 100%; min-width: 0 !important; }
 }
 
+/* High-density work surfaces keep their query context available while rows scroll. */
+.cash-journal-toolbar,
+.cash-journal-records > .cash-filters,
+.hr-approval-filters > .erp-filter-panel,
+.commercial-toolbar,
+.banking-toolbar,
+.attendance-toolbar,
+.attendance-month-filters,
+.oa-toolbar,
+.role-toolbar,
+.operation-diagnosis-filters,
+.project-cost-toolbar {
+  position: sticky;
+  top: var(--mmos-header-height, 64px);
+  z-index: 7;
+  background: var(--mmos-surface);
+  box-shadow: 0 1px 0 var(--mmos-divider);
+}
+
+.commercial-work-card .commercial-toolbar {
+  top: calc(var(--mmos-header-height, 64px) + 48px);
+}
+.commercial-work-card > .commercial-tabs > .ant-tabs-nav {
+  position: sticky;
+  top: calc(var(--mmos-header-height, 64px) + 104px);
+  z-index: 6;
+  background: var(--mmos-surface);
+}
+.commercial-work-card .ant-table-thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
+}
+.weekly-report-list .ant-table-thead > tr > th,
+.weekly-report-workspace .ant-table-thead > tr > th,
+.cash-overview .ant-table-thead > tr > th,
+.oa-work-card .ant-table-thead > tr > th,
+.attendance-month .ant-table-thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
+}
+
 @media (max-width: 767px) {
   .erp-page-header,
   .erp-detail-header {
     padding: 8px 12px 10px;
     margin: -4px -12px 8px;
   }
+
+  .commercial-work-card .commercial-toolbar { top: calc(var(--mmos-header-height, 64px) + 44px); }
+  .commercial-work-card > .commercial-tabs > .ant-tabs-nav { top: calc(var(--mmos-header-height, 64px) + 92px); }
 }
 .project-list-count { display: block; margin: 0 0 12px; }
-.acceptance-status-tabs > .ant-tabs-nav {
-  background: transparent;
-}
-@media (max-width: 767px) {
-  .finance-tabs-with-actions > .ant-tabs-nav {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 6px;
-  }
-  /* Actions get their own row; Ant Tabs can measure the full width for tab navigation. */
-  .finance-tabs-with-actions > .ant-tabs-nav > .ant-tabs-extra-content { display: contents; }
-  .finance-tabs-with-actions > .ant-tabs-nav > .ant-tabs-extra-content > * {
-    grid-column: 1 / -1;
-    justify-self: end;
-    max-width: 100%;
-    margin-block-end: 6px;
-  }
-}
 .project-list-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .project-stage-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; color: var(--mmos-muted); }
 .project-stage-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
