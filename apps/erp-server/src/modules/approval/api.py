@@ -14,6 +14,7 @@ from modules.annotation.types import (
     QuotationAmendmentOut,
     QuotationOut,
 )
+from modules.hr.schemas import ContractRenewalDetail
 from modules.hr.types import RecruitmentRequestOut
 
 from . import services
@@ -37,6 +38,7 @@ class TodoOut(RoutingAssignmentOut):
     quote_id: int | None = None
     acceptance_id: int | None = None
     output_request_id: int | None = None
+    renewal_id: int | None = None
     attendance_submission_id: int | None = None
     attendance_month_change_id: int | None = None
     project_id: int | None = None
@@ -104,6 +106,11 @@ class QuotationAmendmentTodoDetail(TodoOut):
     submitted_snapshot: dict
 
 
+class ContractRenewalTodoDetail(TodoOut):
+    renewal: ContractRenewalDetail
+    submitted_snapshot: dict
+
+
 @router.get("todos", response={200: TodoPage, **ERRORS})
 def todos(
     request,
@@ -154,7 +161,8 @@ def project_manager_todos(
         | OutputBackfillTodoDetail
         | AttendanceTodoDetail
         | AttendanceMonthTodoDetail
-        | QuotationAmendmentTodoDetail,
+        | QuotationAmendmentTodoDetail
+        | ContractRenewalTodoDetail,
         **ERRORS,
     },
 )
@@ -172,6 +180,7 @@ def todo_detail(request, task_id: int):
         | AttendanceSubmissionOut
         | AttendanceMonthChangeOut
         | QuotationAmendmentOut
+        | ContractRenewalDetail
         | RecruitmentRequestOut,
         **ERRORS,
     },

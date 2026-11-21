@@ -268,6 +268,8 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 
 `HR_ONBOARDING_ENABLED=true` 开放候选人、入职及人员合同工作流，仍按 IAM 角色和范围授权。
 
+`HR_CONTRACT_RENEWALS_ENABLED=true` 开启续签本地到期提醒任务。该任务只生成可审计的本地提醒事实，真实飞书通知和合同签署仍需单独配置并验证。
+
 #### 正式候选同步与员工编号
 
 正式读取使用 HR 飞书应用和服务端配置 `FEISHU_CANDIDATE_SYNC_SOURCE`。这份 JSON 包含

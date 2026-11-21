@@ -27,6 +27,7 @@ from .use_cases.company_backfill import (
 from .use_cases.contract_renewals import (
     complete_contract_renewal_from_contract,
     contract_renewal_detail,
+    contract_renewal_todo_detail,
     contract_renewals_page,
     record_contract_renewal_employee_decision,
     record_contract_renewal_manual_result,
@@ -62,6 +63,7 @@ from .use_cases.personnel_queries import (
     personnel_changes_page,
 )
 from .use_cases.probation import apply_probation_approval
+from .use_cases.renewal_reminders import refresh_contract_renewal_reminders
 from .use_cases.trial_recruitment import (
     confirm_trial_recruitment_person,
     create_trial_recruitment,
@@ -113,12 +115,14 @@ __all__ = [
     "assignment_options",
     "contract_renewals_page",
     "contract_renewal_detail",
+    "contract_renewal_todo_detail",
     "record_contract_renewal_employee_decision",
     "record_contract_renewal_pm_decision",
     "restart_contract_renewal",
     "complete_contract_renewal_from_contract",
     "record_contract_renewal_manual_result",
     "transfer_contract_renewal_to_hr",
+    "refresh_contract_renewal_reminders",
     "change_primary_assignment",
     "apply_lifecycle_approval",
     "apply_probation_approval",

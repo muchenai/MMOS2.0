@@ -45,6 +45,7 @@ HR_BANK_ACCOUNT_ACTIVE_KEY = os.getenv("HR_BANK_ACCOUNT_ACTIVE_KEY", "")
 HR_BANK_ACCOUNT_LOOKUP_KEY = os.getenv("HR_BANK_ACCOUNT_LOOKUP_KEY", "")
 DEBUG = env_bool("DJANGO_DEBUG")
 HR_ONBOARDING_ENABLED = env_bool("HR_ONBOARDING_ENABLED")
+HR_CONTRACT_RENEWALS_ENABLED = env_bool("HR_CONTRACT_RENEWALS_ENABLED")
 HR_ONBOARDING_SIMULATION_ENABLED = False
 MMOS_ENVIRONMENT = os.getenv("MMOS_ENVIRONMENT", "development")
 ATTENDANCE_TEST_CLOCK_ENABLED = env_bool("ATTENDANCE_TEST_CLOCK_ENABLED")
@@ -539,6 +540,12 @@ if HR_ONBOARDING_ENABLED:
     }
     CELERY_BEAT_SCHEDULE["refresh-onboarding-anomalies"] = {
         "task": "modules.hr.tasks.refresh_onboarding_anomalies_task",
+        "schedule": crontab(hour=10, minute=0),
+    }
+
+if HR_CONTRACT_RENEWALS_ENABLED:
+    CELERY_BEAT_SCHEDULE["refresh-contract-renewal-reminders"] = {
+        "task": "modules.hr.tasks.refresh_contract_renewal_reminders_task",
         "schedule": crontab(hour=10, minute=0),
     }
 

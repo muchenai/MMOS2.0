@@ -81,3 +81,10 @@ def poll_onboarding_feishu_activation_task():
     from .services import poll_onboarding_feishu_activation
 
     return poll_onboarding_feishu_activation()
+
+
+@shared_task(ignore_result=True)
+def refresh_contract_renewal_reminders_task():
+    from .services import refresh_contract_renewal_reminders
+
+    return refresh_contract_renewal_reminders()

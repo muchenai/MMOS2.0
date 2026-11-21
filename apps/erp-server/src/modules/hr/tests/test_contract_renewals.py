@@ -176,6 +176,39 @@ def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
     assert repeated["stage"] == "待PM确认"
 
 
+def test_contract_renewal_employee_decision_opens_pm_todo(settings):
+    employee_actor, employee = _actor(settings, suffix="renewal-todo-employee")
+    manager_actor, manager = _actor(settings, suffix="renewal-todo-manager")
+    Person.objects.filter(pk=employee.pk).update(manager=manager)
+    grant_operation(manager, "hr.view_people", "all")
+    record = _renewal(employee)
+
+    services.record_contract_renewal_employee_decision(
+        employee_actor, record.pk, decision="renew"
+    )
+
+    from modules.approval import services as approval_services
+    from modules.approval.models import ApprovalTask
+
+    task = ApprovalTask.objects.get(
+        instance__approval_type="HR_CONTRACT_RENEWAL", instance__object_id=record.pk
+    )
+    pending = approval_services.todos(manager_actor)
+    assert any(
+        item["id"] == task.pk and item["renewal_id"] == record.pk for item in pending["items"]
+    )
+    detail = approval_services.todo_detail(manager_actor, task.pk)
+    assert detail["can_review"] is True
+    result = approval_services.review_todo(
+        manager_actor,
+        task.pk,
+        {"version": 1, "decision": "APPROVE", "reason": "同意续签"},
+    )
+    assert result["stage"] == "待发放合同"
+    task.refresh_from_db()
+    assert task.status == "APPROVED"
+
+
 def test_contract_renewal_pm_decision_requires_current_manager(settings):
     employee_actor, employee = _actor(settings, suffix="renewal-pm-employee")
     manager_actor, manager = _actor(settings, suffix="renewal-pm-manager")

@@ -10782,6 +10782,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -12627,6 +12629,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -13050,6 +13054,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -17486,6 +17492,83 @@ export interface components {
             source_status?: string | null;
             /** Stage */
             stage: string;
+        };
+        /** ContractRenewalTodoDetail */
+        ContractRenewalTodoDetail: {
+            /** Acceptance Id */
+            acceptance_id?: number | null;
+            /** Amendment Id */
+            amendment_id?: number | null;
+            /** Application Id */
+            application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
+            /** Attendance Submission Id */
+            attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /** Can Review */
+            can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Handled At */
+            handled_at: string | null;
+            /** Id */
+            id: number;
+            /** Initiator Department Name */
+            initiator_department_name: string;
+            /** Initiator Id */
+            initiator_id: number;
+            /** Initiator Name */
+            initiator_name: string;
+            /** Output Request Id */
+            output_request_id?: number | null;
+            /** Project Id */
+            project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
+            /** Quote Id */
+            quote_id?: number | null;
+            /** Recruitment Request Id */
+            recruitment_request_id?: number | null;
+            renewal: components["schemas"]["ContractRenewalDetail"];
+            /** Renewal Id */
+            renewal_id?: number | null;
+            /** Round */
+            round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
+            /** Status */
+            status: string;
+            /** Submitted Snapshot */
+            submitted_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
         };
         /** ContractRenewalTransferInput */
         ContractRenewalTransferInput: {
@@ -23447,6 +23530,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -28277,6 +28362,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -28962,6 +29049,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -32000,6 +32089,8 @@ export interface components {
             } | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Review History */
             review_history?: components["schemas"]["TodoReviewRecord"][];
             /** Round */
@@ -32076,6 +32167,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -60521,7 +60614,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"] | components["schemas"]["OutputBackfillTodoDetail"] | components["schemas"]["AttendanceTodoDetail"] | components["schemas"]["AttendanceMonthTodoDetail"] | components["schemas"]["QuotationAmendmentTodoDetail"];
+                    "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"] | components["schemas"]["OutputBackfillTodoDetail"] | components["schemas"]["AttendanceTodoDetail"] | components["schemas"]["AttendanceMonthTodoDetail"] | components["schemas"]["QuotationAmendmentTodoDetail"] | components["schemas"]["ContractRenewalTodoDetail"];
                 };
             };
             /** @description Unauthorized */
@@ -60734,7 +60827,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApprovalApplicationOut"] | components["schemas"]["QuotationOut"] | components["schemas"]["AcceptanceOut"] | components["schemas"]["OutputJobOut"] | components["schemas"]["AttendanceSubmissionOut"] | components["schemas"]["AttendanceMonthChangeOut"] | components["schemas"]["QuotationAmendmentOut"] | components["schemas"]["RecruitmentRequestOut"];
+                    "application/json": components["schemas"]["ApprovalApplicationOut"] | components["schemas"]["QuotationOut"] | components["schemas"]["AcceptanceOut"] | components["schemas"]["OutputJobOut"] | components["schemas"]["AttendanceSubmissionOut"] | components["schemas"]["AttendanceMonthChangeOut"] | components["schemas"]["QuotationAmendmentOut"] | components["schemas"]["ContractRenewalDetail"] | components["schemas"]["RecruitmentRequestOut"];
                 };
             };
             /** @description Unauthorized */
