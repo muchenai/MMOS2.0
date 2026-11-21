@@ -6623,6 +6623,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/contract-renewals/{renewal_id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart Contract Renewal */
+        post: operations["modules_hr_api_restart_contract_renewal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/contract-renewals/{renewal_id}/transfer-to-hr": {
         parameters: {
             query?: never;
@@ -17423,6 +17440,11 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "not_renewed";
+        };
+        /** ContractRenewalRestartInput */
+        ContractRenewalRestartInput: {
+            /** Reason */
+            reason: string;
         };
         /** ContractRenewalRow */
         ContractRenewalRow: {
@@ -63211,6 +63233,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ContractRenewalPmDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_restart_contract_renewal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractRenewalRestartInput"];
             };
         };
         responses: {

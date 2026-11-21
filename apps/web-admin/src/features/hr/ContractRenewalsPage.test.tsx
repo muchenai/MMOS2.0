@@ -73,6 +73,19 @@ it('transfers an eligible renewal to HR with a required reason', async () => {
   }));
 });
 
+it('restarts an eligible renewal confirmation round with a required reason', async () => {
+  post.mockResolvedValue(ok({ ...row, stage: '待员工确认', round_no: 2, assignee_kind: 'EMPLOYEE', assignee_name: '测试实习生' }));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重新发起确认' }));
+  const dialog = (await screen.findByText('重新发起续签确认', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!;
+  fireEvent.change(within(dialog).getByRole('textbox', { name: '重新发起原因' }), { target: { value: '续签条件已调整' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '确认发起' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-renewals/{renewal_id}/restart', {
+    params: { path: { renewal_id: 1 } }, body: { reason: '续签条件已调整' },
+  }));
+});
+
 it('records a non-renewal result for a renewal being handled by HR', async () => {
   get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
     ? ok({ ...row, stage: '人事办理中', missing_items: [] })

@@ -39,6 +39,7 @@ const historyActionLabels: Record<string, string> = {
   'contract_renewal.manual_result_recorded': '登记不续签',
   'contract_renewal.employee_decision_recorded': '员工提交续签决定',
   'contract_renewal.pm_decision_recorded': 'PM提交续签决定',
+  'contract_renewal.restarted': '重新发起确认',
 };
 
 function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; canManage: boolean; canViewOriginal: boolean }) {
@@ -159,6 +160,7 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const transfer = useMutation();
   const manualResult = useMutation();
   const manualComplete = useMutation();
+  const restart = useMutation();
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferReason, setTransferReason] = useState('');
   const [manualResultOpen, setManualResultOpen] = useState(false);
@@ -166,6 +168,8 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const [manualCompleteOpen, setManualCompleteOpen] = useState(false);
   const [manualCompleteContractId, setManualCompleteContractId] = useState('');
   const [manualCompleteReason, setManualCompleteReason] = useState('');
+  const [restartOpen, setRestartOpen] = useState(false);
+  const [restartReason, setRestartReason] = useState('');
   const row = state.data;
   return <Drawer open title="续签详情" size="large" onClose={onClose} destroyOnClose>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
@@ -209,6 +213,8 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
       </section>}
       {canManage && ['待员工确认', '待PM确认', '待发放合同'].includes(row.stage) && <Button
         style={{ marginTop: 16 }} onClick={() => setTransferOpen(true)}>转人事办理</Button>}
+      {canManage && ['待员工确认', '待PM确认', '待发放合同'].includes(row.stage) && <Button
+        style={{ marginTop: 16 }} onClick={() => setRestartOpen(true)}>重新发起确认</Button>}
       {canManage && ['待人事办理', '人事办理中'].includes(row.stage) && <Button
         style={{ marginTop: 16 }} onClick={() => setManualResultOpen(true)}>登记不续签</Button>}
       {canManage && canViewOriginal && ['待人事办理', '人事办理中'].includes(row.stage) && <Button
@@ -216,6 +222,7 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
       {transfer.error && <Alert type="error" showIcon title={transfer.error.message} style={{ marginTop: 16 }} />}
       {manualResult.error && <Alert type="error" showIcon title={manualResult.error.message} style={{ marginTop: 16 }} />}
       {manualComplete.error && <Alert type="error" showIcon title={manualComplete.error.message} style={{ marginTop: 16 }} />}
+      {restart.error && <Alert type="error" showIcon title={restart.error.message} style={{ marginTop: 16 }} />}
       <Modal open={transferOpen} title="转人事办理" okText="确认转交" confirmLoading={transfer.pending}
         okButtonProps={{ disabled: !transferReason.trim() }} onCancel={() => { if (!transfer.pending) setTransferOpen(false); }}
         onOk={() => void transfer.run(
@@ -224,6 +231,15 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
         )}>
         <Input.TextArea aria-label="转人事办理原因" maxLength={200} value={transferReason}
           onChange={event => setTransferReason(event.target.value)} placeholder="请填写转人事办理原因" />
+      </Modal>
+      <Modal open={restartOpen} title="重新发起续签确认" okText="确认发起" confirmLoading={restart.pending}
+        okButtonProps={{ disabled: !restartReason.trim() }} onCancel={() => { if (!restart.pending) setRestartOpen(false); }}
+        onOk={() => void restart.run(
+          () => hrApi.restartContractRenewal(renewalId, { reason: restartReason.trim() }),
+          () => { setRestartReason(''); setRestartOpen(false); state.reload(); },
+        )}>
+        <Input.TextArea aria-label="重新发起原因" maxLength={200} value={restartReason}
+          onChange={event => setRestartReason(event.target.value)} placeholder="请填写重新发起原因" />
       </Modal>
       <Modal open={manualResultOpen} title="登记不续签" okText="确认登记" confirmLoading={manualResult.pending}
         okButtonProps={{ disabled: !manualResultReason.trim() }} onCancel={() => { if (!manualResult.pending) setManualResultOpen(false); }}

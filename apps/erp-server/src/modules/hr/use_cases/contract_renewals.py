@@ -202,6 +202,7 @@ def _history(actor, renewal_id):
             "contract_renewal.manual_result_recorded",
             "contract_renewal.employee_decision_recorded",
             "contract_renewal.pm_decision_recorded",
+            "contract_renewal.restarted",
         ]
     )
     return [
@@ -440,6 +441,73 @@ def record_contract_renewal_pm_decision(actor, renewal_id, *, decision):
             before={"stage": current_stage},
             after={"stage": updated["stage"], "decision": value, "pm_person_id": manager_id},
             reason="当前归属PM提交续签决定",
+        )
+        return _detail_with_history(actor, record, person, today)
+
+
+def restart_contract_renewal(actor, renewal_id, reason):
+    """Start a new employee/PM confirmation round before contract issuance."""
+    if not permits_contract_action(actor, "hr.change_employmentcontract"):
+        raise PermissionDenied
+    people = _visible_people(actor).only("person_id", "name", "employee_no")
+    today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
+    with transaction.atomic():
+        record = ContractRenewal.objects.select_for_update().filter(pk=renewal_id).first()
+        if record is None:
+            raise HttpError(404, "续签记录不存在")
+        details = record.details if isinstance(record.details, dict) else {}
+        person_id = _int_value(_fact(details, "person_id", "personId"))
+        person = people.filter(pk=person_id).first() if person_id else None
+        if person is None:
+            raise HttpError(404, "续签记录不存在")
+        current_stage = _text_value(_fact(details, "stage", "renewal_status", "process_status"))
+        if current_stage not in {"待员工确认", "待PM确认", "待发放合同"}:
+            raise HttpError(409, "当前阶段不能重新发起确认")
+        current_round = _int_value(_fact(details, "round_no", "round", "current_round")) or 1
+        restarted_at = timezone.now().isoformat()
+        round_history = details.get("round_history")
+        if not isinstance(round_history, list):
+            round_history = []
+        round_history = [
+            *round_history,
+            {
+                "round_no": current_round,
+                "stage": current_stage,
+                "employee_decision": _text_value(
+                    _fact(details, "employee_decision", "employee_opinion")
+                ),
+                "pm_decision": _text_value(_fact(details, "pm_decision", "manager_decision")),
+                "restarted_at": restarted_at,
+                "reason": reason.strip(),
+            },
+        ]
+        updated = {
+            **details,
+            "round_no": current_round + 1,
+            "stage": "待员工确认",
+            "decision": None,
+            "employee_decision": None,
+            "employee_decided_at": None,
+            "pm_decision": None,
+            "pm_name": None,
+            "pm_decided_at": None,
+            "assignee": {"name": person.name, "kind": "EMPLOYEE"},
+            "assignee_name": person.name,
+            "assignee_kind": "EMPLOYEE",
+            "round_history": round_history,
+            "restart_reason": reason.strip(),
+            "restarted_at": restarted_at,
+        }
+        record.details = updated
+        record.save(update_fields=["details", "updated_at"])
+        record_business_operation(
+            actor=actor,
+            action="contract_renewal.restarted",
+            object_type="contract_renewal",
+            object_id=record.pk,
+            before={"stage": current_stage, "round_no": current_round},
+            after={"stage": "待员工确认", "round_no": current_round + 1},
+            reason=reason.strip(),
         )
         return _detail_with_history(actor, record, person, today)
 

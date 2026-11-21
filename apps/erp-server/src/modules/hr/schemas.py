@@ -260,6 +260,10 @@ class ContractRenewalPmDecisionInput(StrictSchema):
     decision: Literal["approve", "not_renewed"]
 
 
+class ContractRenewalRestartInput(StrictSchema):
+    reason: NonEmpty = Field(max_length=200)
+
+
 class ContractRenewalManualResultInput(StrictSchema):
     result: Literal["not_renewed"]
     reason: NonEmpty = Field(max_length=200)

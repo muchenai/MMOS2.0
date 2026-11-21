@@ -198,6 +198,36 @@ def test_contract_renewal_pm_decision_requires_current_manager(settings):
     assert error.value.status_code == 404
 
 
+def test_contract_renewal_restart_preserves_previous_round(settings):
+    actor, person = _actor(settings, suffix="renewal-restart")
+    grant_operation(person, "hr.change_employmentcontract")
+    record = _renewal(
+        person,
+        stage="待PM确认",
+        employee_decision="同意续签",
+        employee_decided_at="2026-11-20T10:00:00+08:00",
+        pm_decision=None,
+        round_no=2,
+    )
+
+    result = services.restart_contract_renewal(actor, record.pk, "续签条件已调整")
+
+    assert result["stage"] == "待员工确认"
+    assert result["round_no"] == 3
+    assert result["assignee_kind"] == "EMPLOYEE"
+    assert result["employee_decision"] is None
+    record.refresh_from_db()
+    assert record.details["round_history"][-1] == {
+        "round_no": 2,
+        "stage": "待PM确认",
+        "employee_decision": "同意续签",
+        "pm_decision": None,
+        "restarted_at": record.details["restarted_at"],
+        "reason": "续签条件已调整",
+    }
+    assert result["history"][0]["action"] == "contract_renewal.restarted"
+
+
 def test_contract_renewal_can_record_manual_non_renewal(settings):
     actor, person = _actor(settings, suffix="renewal-non-renewal")
     grant_operation(person, "hr.change_employmentcontract")

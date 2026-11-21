@@ -81,6 +81,7 @@ from .schemas import (
     ContractRenewalManualResultInput,
     ContractRenewalPage,
     ContractRenewalPmDecisionInput,
+    ContractRenewalRestartInput,
     ContractRenewalTransferInput,
     HistoricalPersonCheck,
     HistoricalPersonInput,
@@ -610,6 +611,16 @@ def record_contract_renewal_pm_decision(
     return services.record_contract_renewal_pm_decision(
         request.auth, renewal_id, decision=payload.decision
     )
+
+
+@router.post(
+    "contract-renewals/{renewal_id}/restart",
+    response={200: ContractRenewalDetail, **ERRORS},
+)
+def restart_contract_renewal(
+    request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalRestartInput
+):
+    return services.restart_contract_renewal(request.auth, renewal_id, payload.reason)
 
 
 @router.post(
