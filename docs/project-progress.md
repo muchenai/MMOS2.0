@@ -1332,3 +1332,9 @@
 - 管理端 API 封装已补齐员工/PM决定的生成类型和调用入口。真实飞书卡片、MMOS 待办、合同发放、法大大签署和通知仍未接入，本轮只完成可本地验证的状态与权限底座。
 - 验证：续签后端回归 8/8（本地 PostgreSQL 15432），续签页面回归 7/7，Ruff、Django check、迁移漂移检查、TypeScript、pnpm contracts:check 和 git diff --check 通过。
 - 本地提交 d453da5b，未推送。远端 origin/codex/hr-changes 仍停留在 5f61876f。
+### 2026-11-21 2.11 续签决定历史展示补充（技术负责人，本地提交）
+
+- 详情办理记录纳入员工决定和 PM 决定两类业务审计动作，新增决定字段展示。历史动作不会覆盖当前状态，仍按审计记录只读回放。
+- 重新生成并核对 OpenAPI 与 API Client，未新增数据库字段和迁移。
+- 验证：续签后端回归 8/8（本地 PostgreSQL 15432）、续签页面回归 7/7、Ruff、Django check、TypeScript、pnpm contracts:check、git diff --check 通过。
+- 本地提交 b5f18560，未推送。真实飞书待办/卡片、合同发放、法大大签署和通知仍未验证。
