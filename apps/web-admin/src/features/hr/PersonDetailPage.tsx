@@ -50,6 +50,8 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
   const readHistoricalContracts = hasBusinessAccess(capabilities, 'hr.view_employmentcontract');
   const readOnboardingCases = hasBusinessAccess(capabilities, 'hr.view_onboarding_cases');
+  const readSensitiveDossier = hasBusinessAccess(capabilities, 'hr.view_person_sensitive_profile');
+  const readDossierAttachments = hasBusinessAccess(capabilities, 'hr.view_person_material_attachments');
   const readApprovalRecords = canReadApprovals(capabilities);
   const [selectedTab, setSelectedTab] = useState('basic');
   const tabs = [
@@ -68,7 +70,8 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> },
       { key: 'created', label: '建档时间', children: <Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text> },
     ] : []} /> },
-    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier} /> }] : []),
+    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier}
+      canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} /> }] : []),
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
     ...((hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') || hasBusinessAccess(capabilities, 'payroll.view_current_position_costs')) ? [{ key: 'benefits', label: '银行与薪资保障', children: <PersonBenefitsPanel capabilities={capabilities} data={row?.benefits} /> }] : []),
     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),

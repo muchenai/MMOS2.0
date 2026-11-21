@@ -99,6 +99,19 @@ it('keeps the personnel file tab when the detail has no dossier payload', async 
   expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
 });
 
+it('hides sensitive dossier fields and attachments without their dedicated permissions', async () => {
+  get.mockResolvedValue(ok({ ...person, dossier: {
+    state: 'AVAILABLE', submitted_at: '2026-11-19T01:00:00Z', intake_id: 12,
+    attachment_fields: ['identity_file'],
+    values: { gender: '女', phone: '000-2001', identity_type: '身份证', identity_number: 'SECRET-1234', entered_on: '2026-11-01', leaves_on: null },
+  } }));
+  page('/people/7');
+  fireEvent.click(await screen.findByRole('tab', { name: '人员档案' }));
+  expect(screen.getByText('敏感人员资料需要单独权限')).toBeInTheDocument();
+  expect(screen.queryByText('SECRET-1234')).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '查看证件附件' })).not.toBeInTheDocument();
+});
+
 it('shows recruitment sources with onboarding access without historical contract access', async () => {
   const caps: Capabilities = {
     ...capabilities,
