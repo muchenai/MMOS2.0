@@ -225,6 +225,7 @@ class ContractRenewalHistoryEntry(StrictSchema):
     before_stage: str | None = None
     after_stage: str | None = None
     result: str | None = None
+    decision: str | None = None
 
 
 class ContractRenewalDetail(ContractRenewalRow):

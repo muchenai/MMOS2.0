@@ -37,6 +37,8 @@ function expiryText(row: ContractRenewalPage['items'][number]) {
 const historyActionLabels: Record<string, string> = {
   'contract_renewal.transferred_to_hr': '转人事办理',
   'contract_renewal.manual_result_recorded': '登记不续签',
+  'contract_renewal.employee_decision_recorded': '员工提交续签决定',
+  'contract_renewal.pm_decision_recorded': 'PM提交续签决定',
 };
 
 function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; canManage: boolean; canViewOriginal: boolean }) {
@@ -200,6 +202,7 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
             <span>{historyActionLabels[item.action] ?? item.action} · {formatDateTime(item.created_at)}</span>
             <span>状态：{item.before_stage || '—'} → {item.after_stage || '—'}</span>
             {item.result && <span>结果：{item.result}</span>}
+            {item.decision && <span>决定：{item.decision}</span>}
             <span>依据：{item.reason || '—'}</span>
           </Space>
         </div>)}

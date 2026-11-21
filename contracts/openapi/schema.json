@@ -22179,6 +22179,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
           "id": {
             "title": "Id",
             "type": "integer"

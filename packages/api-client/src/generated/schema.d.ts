@@ -17378,6 +17378,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Decision */
+            decision?: string | null;
             /** Id */
             id: number;
             /** Reason */

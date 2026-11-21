@@ -200,6 +200,8 @@ def _history(actor, renewal_id):
         action__in=[
             "contract_renewal.transferred_to_hr",
             "contract_renewal.manual_result_recorded",
+            "contract_renewal.employee_decision_recorded",
+            "contract_renewal.pm_decision_recorded",
         ]
     )
     return [
@@ -211,6 +213,7 @@ def _history(actor, renewal_id):
             "before_stage": row.before.get("stage"),
             "after_stage": row.after.get("stage"),
             "result": row.after.get("result"),
+            "decision": row.after.get("decision"),
         }
         for row in rows.order_by("-pk")
     ]
