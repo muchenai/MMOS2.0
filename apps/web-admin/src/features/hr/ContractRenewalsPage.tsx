@@ -39,7 +39,7 @@ const historyActionLabels: Record<string, string> = {
   'contract_renewal.manual_result_recorded': '登记不续签',
 };
 
-function RenewalList({ tab }: { tab: RenewalTab }) {
+function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; canManage: boolean; canViewOriginal: boolean }) {
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState('');
   const [dates, setDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
@@ -62,8 +62,8 @@ function RenewalList({ tab }: { tab: RenewalTab }) {
     <Alert
       type="info"
       showIcon
-      title="当前为续签基础查询"
-      description="列表只展示已经保存的续签事实，员工确认、PM处理、法大大签署和通知动作将在来源及权限核实后接入。"
+      title={canManage ? '当前为续签基础查询' : '当前账号仅可查看续签记录'}
+      description={canManage ? '列表只展示已经保存的续签事实，员工确认、PM处理、法大大签署和通知动作将在来源及权限核实后接入。' : '当前账号没有办理续签的权限，页面不会展示状态变更操作。'}
       style={{ marginBottom: 16 }}
     />
     <FilterPanel>
@@ -144,7 +144,7 @@ function RenewalList({ tab }: { tab: RenewalTab }) {
       ]}
       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无续签记录" /> }}
     />}
-    {selectedId !== null && <RenewalDetailDrawer renewalId={selectedId} onClose={() => setSelectedId(null)} />}
+    {selectedId !== null && <RenewalDetailDrawer renewalId={selectedId} onClose={() => setSelectedId(null)} canManage={canManage} canViewOriginal={canViewOriginal} />}
   </>;
 }
 
@@ -152,7 +152,7 @@ function SmallText({ children }: { children: string }) {
   return <span style={{ color: '#667085', fontSize: 12 }}>{children}</span>;
 }
 
-function RenewalDetailDrawer({ renewalId, onClose }: { renewalId: number; onClose: () => void }) {
+function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }: { renewalId: number; onClose: () => void; canManage: boolean; canViewOriginal: boolean }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.contractRenewal(renewalId, signal), [renewalId]), { refreshOnPermissionsChanged: true });
   const transfer = useMutation();
   const manualResult = useMutation();
@@ -191,7 +191,8 @@ function RenewalDetailDrawer({ renewalId, onClose }: { renewalId: number; onClos
       {row.missing_items.length > 0 && <Alert type="warning" showIcon title="当前待核对项"
         description={<div>{row.missing_items.map(item => <div key={item}>{item}</div>)}</div>}
         style={{ marginTop: 16 }} />}
-      <Alert type="info" showIcon title="当前仅支持查看" description="续签确认、合同发放、签署和通知动作将在真实来源及权限核实后接入。" style={{ marginTop: 16 }} />
+      {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
+      {canManage && <Alert type="info" showIcon title="续签来源待接入" description="员工确认、PM处理、合同发放、签署和通知动作将在真实来源及权限核实后接入。" style={{ marginTop: 16 }} />}
       {(row.history?.length ?? 0) > 0 && <section aria-label="办理记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>
         <strong>办理记录</strong>
         {row.history?.map(item => <div key={item.id} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>
@@ -203,11 +204,11 @@ function RenewalDetailDrawer({ renewalId, onClose }: { renewalId: number; onClos
           </Space>
         </div>)}
       </section>}
-      {['待员工确认', '待PM确认', '待发放合同'].includes(row.stage) && <Button
+      {canManage && ['待员工确认', '待PM确认', '待发放合同'].includes(row.stage) && <Button
         style={{ marginTop: 16 }} onClick={() => setTransferOpen(true)}>转人事办理</Button>}
-      {['待人事办理', '人事办理中'].includes(row.stage) && <Button
+      {canManage && ['待人事办理', '人事办理中'].includes(row.stage) && <Button
         style={{ marginTop: 16 }} onClick={() => setManualResultOpen(true)}>登记不续签</Button>}
-      {['待人事办理', '人事办理中'].includes(row.stage) && <Button
+      {canManage && canViewOriginal && ['待人事办理', '人事办理中'].includes(row.stage) && <Button
         style={{ marginTop: 16 }} onClick={() => setManualCompleteOpen(true)}>登记已完成</Button>}
       {transfer.error && <Alert type="error" showIcon title={transfer.error.message} style={{ marginTop: 16 }} />}
       {manualResult.error && <Alert type="error" showIcon title={manualResult.error.message} style={{ marginTop: 16 }} />}
@@ -250,11 +251,11 @@ function RenewalDetailDrawer({ renewalId, onClose }: { renewalId: number; onClos
   </Drawer>;
 }
 
-export default function ContractRenewalsPage() {
+export default function ContractRenewalsPage({ canManage = true, canViewOriginal = true }: { canManage?: boolean; canViewOriginal?: boolean }) {
   return <EntityListPage title="续签管理">
     <Tabs defaultActiveKey="intern" destroyOnHidden items={[
-      { key: 'intern', label: '实习生续签', children: <RenewalList tab="intern" /> },
-      { key: 'full-time', label: '全职员工续签', children: <RenewalList tab="full-time" /> },
+      { key: 'intern', label: '实习生续签', children: <RenewalList tab="intern" canManage={canManage} canViewOriginal={canViewOriginal} /> },
+      { key: 'full-time', label: '全职员工续签', children: <RenewalList tab="full-time" canManage={canManage} canViewOriginal={canViewOriginal} /> },
     ]} />
   </EntityListPage>;
 }

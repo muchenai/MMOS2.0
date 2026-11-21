@@ -106,6 +106,17 @@ it('records completion from an archived person contract reference', async () => 
   }));
 });
 
+it('hides renewal mutation actions for a read-only viewer', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
+    ? ok({ ...row, stage: '人事办理中', missing_items: [] })
+    : ok({ items: [{ ...row, stage: '人事办理中' }], count: 1, source_state: 'AVAILABLE' })));
+  render(<AppProviders><ContractRenewalsPage canManage={false} canViewOriginal={false} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  expect(await screen.findByText('当前仅支持查看')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '登记不续签' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '登记已完成' })).not.toBeInTheDocument();
+});
+
 it('states that no records are available without inventing rows', async () => {
   get.mockResolvedValue(ok({ items: [], count: 0, source_state: 'NO_RECORDS' }));
   render(<AppProviders><ContractRenewalsPage /></AppProviders>);

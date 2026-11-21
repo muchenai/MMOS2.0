@@ -128,7 +128,9 @@ export function AppRoutes({
   }
   if (path === '/hr/renewals') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canOpenRenewalManagement(capabilities) ? <ContractRenewalsPage key={user.id} /> : <PageState state="forbidden" />;
+    return canOpenRenewalManagement(capabilities) ? <ContractRenewalsPage key={user.id}
+      canManage={hasBusinessAccess(capabilities, "hr.change_employmentcontract")}
+      canViewOriginal={hasBusinessAccess(capabilities, "hr.view_employmentcontract_original")} /> : <PageState state="forbidden" />;
   }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
