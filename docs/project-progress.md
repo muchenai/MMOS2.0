@@ -1324,3 +1324,11 @@
 - 已更新 OpenAPI 和生成客户端。Ruff、Django check、迁移静态检查和契约检查通过。
 - 当前提交 f9891a52 仅本地提交，未推送。管理端员工确认按钮尚未接入，下一步补充本人待办入口和 PM 确认底座。
 
+### 2026-11-21 2.11 续签员工与 PM 决定底座（技术负责人，本地提交）
+
+- 新增员工决定接口 POST /api/v1/hr/contract-renewals/{renewal_id}/employee-decision 的回归覆盖：只允许当前登录账号绑定的有效人员本人在“待员工确认”阶段提交；同意进入“待PM确认”，不续签进入“不续签”，重复提交返回当前结果。
+- 新增 PM 决定接口 POST /api/v1/hr/contract-renewals/{renewal_id}/pm-decision：只允许当前人员主库中该员工的现任 manager 对“待PM确认”记录提交；同意进入“待发放合同”，不续签进入“不续签”，范围外账号按不存在处理，重复提交幂等返回当前结果。
+- 两类决定均使用事务锁、当前人员绑定校验、状态校验和业务审计。补齐 contract_renewal 审计字段与动作白名单，避免状态已变更但审计失败。
+- 管理端 API 封装已补齐员工/PM决定的生成类型和调用入口。真实飞书卡片、MMOS 待办、合同发放、法大大签署和通知仍未接入，本轮只完成可本地验证的状态与权限底座。
+- 验证：续签后端回归 8/8（本地 PostgreSQL 15432），续签页面回归 7/7，Ruff、Django check、迁移漂移检查、TypeScript、pnpm contracts:check 和 git diff --check 通过。
+- 本地提交 d453da5b，未推送。远端 origin/codex/hr-changes 仍停留在 5f61876f。
