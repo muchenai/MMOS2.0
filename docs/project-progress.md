@@ -1338,3 +1338,10 @@
 - 重新生成并核对 OpenAPI 与 API Client，未新增数据库字段和迁移。
 - 验证：续签后端回归 8/8（本地 PostgreSQL 15432）、续签页面回归 7/7、Ruff、Django check、TypeScript、pnpm contracts:check、git diff --check 通过。
 - 本地提交 b5f18560，未推送。真实飞书待办/卡片、合同发放、法大大签署和通知仍未验证。
+### 2026-11-21 2.11 续签确认重新发起基础操作（技术负责人，本地提交）
+
+- 新增 POST /api/v1/hr/contract-renewals/{renewal_id}/restart。人事在待员工确认、待PM确认或待发放合同阶段填写原因，可建立下一轮员工确认。
+- 服务端使用当前人事权限、人员范围和事务锁，轮次加一，清空当前员工/PM决定，待处理人回到本人；上一轮阶段、决定、时间和原因保存到 round_history，旧审计记录继续保留。
+- 详情增加“重新发起确认”按钮和必填原因弹窗。该动作只重置本地续签确认状态，不发送飞书卡片、不创建 MMOS 待办，也不触发真实合同发放。
+- 验证：续签后端回归 9/9（本地 PostgreSQL 15432）、续签页面回归 8/8、Ruff、Django check、TypeScript、pnpm contracts:check 和 git diff --check 通过。
+- 本地提交 9da74952，未推送。真实飞书待办/卡片、合同发放、法大大签署和通知仍未验证。
