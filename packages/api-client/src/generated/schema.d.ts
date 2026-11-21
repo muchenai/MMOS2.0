@@ -6555,6 +6555,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/contract-renewals/{renewal_id}/employee-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Contract Renewal Employee Decision */
+        post: operations["modules_hr_api_record_contract_renewal_employee_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/contract-renewals/{renewal_id}/manual-complete": {
         parameters: {
             query?: never;
@@ -17322,6 +17339,14 @@ export interface components {
             stage: string;
             /** Work Location */
             work_location?: string | null;
+        };
+        /** ContractRenewalEmployeeDecisionInput */
+        ContractRenewalEmployeeDecisionInput: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "renew" | "not_renewed";
         };
         /** ContractRenewalHistoryEntry */
         ContractRenewalHistoryEntry: {
@@ -62877,6 +62902,77 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_record_contract_renewal_employee_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractRenewalEmployeeDecisionInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

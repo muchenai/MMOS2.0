@@ -16,6 +16,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object, record_business_operation
 from modules.iam import services as iam
+from modules.iam.use_cases.person_links import active_person_id
 
 from ..models import ContractRenewal, EmploymentContract, Person
 from .onboarding_access import permits_contract_action
@@ -343,6 +344,53 @@ def transfer_contract_renewal_to_hr(actor, renewal_id, reason):
             after={"stage": "人事办理中", "assignee_kind": "HR", "assignee_name": "人事"},
             reason=reason.strip(),
         )
+        return _detail_with_history(actor, record, person, today)
+
+
+def record_contract_renewal_employee_decision(actor, renewal_id, *, decision):
+    """Record the linked employee's decision for the current renewal round."""
+    person_id = active_person_id(actor)
+    if person_id is None:
+        raise PermissionDenied
+    if decision not in {"renew", "not_renewed"}:
+        raise HttpError(422, "续签决定无效")
+    today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
+    with transaction.atomic():
+        record = ContractRenewal.objects.select_for_update().filter(pk=renewal_id).first()
+        if record is None:
+            raise HttpError(404, "续签记录不存在")
+        details = record.details if isinstance(record.details, dict) else {}
+        record_person_id = _int_value(_fact(details, "person_id", "personId"))
+        if record_person_id != person_id:
+            raise HttpError(404, "续签记录不存在")
+        current_stage = _text_value(_fact(details, "stage", "renewal_status", "process_status"))
+        if current_stage == "待员工确认":
+            pass
+        elif _text_value(_fact(details, "employee_decision", "employee_opinion")):
+            person = Person.objects.only("person_id", "name", "employee_no").get(pk=person_id)
+            return _detail_with_history(actor, record, person, today)
+        else:
+            raise HttpError(409, "当前续签阶段不能提交员工决定")
+        value = "同意续签" if decision == "renew" else "不续签"
+        updated = {
+            **details,
+            "employee_decision": value,
+            "employee_decided_at": timezone.now().isoformat(),
+            "decision": value,
+            "stage": "待PM确认" if decision == "renew" else "不续签",
+        }
+        record.details = updated
+        record.save(update_fields=["details", "updated_at"])
+        record_business_operation(
+            actor=actor,
+            action="contract_renewal.employee_decision_recorded",
+            object_type="contract_renewal",
+            object_id=record.pk,
+            before={"stage": current_stage},
+            after={"stage": updated["stage"], "decision": value},
+            reason="员工提交续签决定",
+        )
+        person = Person.objects.only("person_id", "name", "employee_no").get(pk=person_id)
         return _detail_with_history(actor, record, person, today)
 
 

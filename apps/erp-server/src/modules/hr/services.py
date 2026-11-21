@@ -28,6 +28,7 @@ from .use_cases.contract_renewals import (
     complete_contract_renewal_from_contract,
     contract_renewal_detail,
     contract_renewals_page,
+    record_contract_renewal_employee_decision,
     record_contract_renewal_manual_result,
     transfer_contract_renewal_to_hr,
 )
@@ -110,6 +111,7 @@ __all__ = [
     "assignment_options",
     "contract_renewals_page",
     "contract_renewal_detail",
+    "record_contract_renewal_employee_decision",
     "complete_contract_renewal_from_contract",
     "record_contract_renewal_manual_result",
     "transfer_contract_renewal_to_hr",
