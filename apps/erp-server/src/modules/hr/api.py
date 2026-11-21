@@ -80,6 +80,7 @@ from .schemas import (
     ContractRenewalManualCompleteInput,
     ContractRenewalManualResultInput,
     ContractRenewalPage,
+    ContractRenewalPmDecisionInput,
     ContractRenewalTransferInput,
     HistoricalPersonCheck,
     HistoricalPersonInput,
@@ -595,6 +596,18 @@ def record_contract_renewal_employee_decision(
     request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalEmployeeDecisionInput
 ):
     return services.record_contract_renewal_employee_decision(
+        request.auth, renewal_id, decision=payload.decision
+    )
+
+
+@router.post(
+    "contract-renewals/{renewal_id}/pm-decision",
+    response={200: ContractRenewalDetail, **ERRORS},
+)
+def record_contract_renewal_pm_decision(
+    request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalPmDecisionInput
+):
+    return services.record_contract_renewal_pm_decision(
         request.auth, renewal_id, decision=payload.decision
     )
 

@@ -394,6 +394,53 @@ def record_contract_renewal_employee_decision(actor, renewal_id, *, decision):
         return _detail_with_history(actor, record, person, today)
 
 
+def record_contract_renewal_pm_decision(actor, renewal_id, *, decision):
+    """Record the current manager's decision for the employee-approved round."""
+    manager_id = active_person_id(actor)
+    if manager_id is None:
+        raise PermissionDenied
+    if decision not in {"approve", "not_renewed"}:
+        raise HttpError(422, "PM续签决定无效")
+    today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
+    with transaction.atomic():
+        record = ContractRenewal.objects.select_for_update().filter(pk=renewal_id).first()
+        if record is None:
+            raise HttpError(404, "续签记录不存在")
+        details = record.details if isinstance(record.details, dict) else {}
+        person_id = _int_value(_fact(details, "person_id", "personId"))
+        person = Person.objects.select_related("manager").filter(pk=person_id).first()
+        if person is None or person.manager_id != manager_id:
+            raise HttpError(404, "续签记录不存在")
+        current_stage = _text_value(_fact(details, "stage", "renewal_status", "process_status"))
+        if current_stage == "待PM确认":
+            pass
+        elif _text_value(_fact(details, "pm_decision", "manager_decision")):
+            return _detail_with_history(actor, record, person, today)
+        else:
+            raise HttpError(409, "当前续签阶段不能提交PM决定")
+        value = "同意" if decision == "approve" else "不续签"
+        updated = {
+            **details,
+            "pm_decision": value,
+            "pm_name": person.name,
+            "pm_decided_at": timezone.now().isoformat(),
+            "decision": value,
+            "stage": "待发放合同" if decision == "approve" else "不续签",
+        }
+        record.details = updated
+        record.save(update_fields=["details", "updated_at"])
+        record_business_operation(
+            actor=actor,
+            action="contract_renewal.pm_decision_recorded",
+            object_type="contract_renewal",
+            object_id=record.pk,
+            before={"stage": current_stage},
+            after={"stage": updated["stage"], "decision": value, "pm_person_id": manager_id},
+            reason="当前归属PM提交续签决定",
+        )
+        return _detail_with_history(actor, record, person, today)
+
+
 def record_contract_renewal_manual_result(actor, renewal_id, *, result, reason):
     if not permits_contract_action(actor, "hr.change_employmentcontract"):
         raise PermissionDenied

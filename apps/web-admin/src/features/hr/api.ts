@@ -40,6 +40,8 @@ export type ContractRenewalDetail = paths['/api/v1/hr/contract-renewals/{renewal
 export type ContractRenewalTransferInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/transfer-to-hr']['post']['requestBody']['content']['application/json'];
 export type ContractRenewalManualResultInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/manual-result']['post']['requestBody']['content']['application/json'];
 export type ContractRenewalManualCompleteInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/manual-complete']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalEmployeeDecisionInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/employee-decision']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalPmDecisionInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/pm-decision']['post']['requestBody']['content']['application/json'];
 
 export type LocalTrainingAction = paths['/api/v1/hr/candidate-samples/training/{candidate_id}']['post']['requestBody']['content']['application/json'];
 
@@ -118,6 +120,16 @@ export const hrApi = {
   ),
   completeContractRenewalFromContract: (renewal_id: number, body: ContractRenewalManualCompleteInput) => result(
     erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/manual-complete', {
+      params: { path: { renewal_id } }, body,
+    }),
+  ),
+  recordContractRenewalEmployeeDecision: (renewal_id: number, body: ContractRenewalEmployeeDecisionInput) => result(
+    erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/employee-decision', {
+      params: { path: { renewal_id } }, body,
+    }),
+  ),
+  recordContractRenewalPmDecision: (renewal_id: number, body: ContractRenewalPmDecisionInput) => result(
+    erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/pm-decision', {
       params: { path: { renewal_id } }, body,
     }),
   ),

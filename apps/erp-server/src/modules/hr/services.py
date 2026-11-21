@@ -30,6 +30,7 @@ from .use_cases.contract_renewals import (
     contract_renewals_page,
     record_contract_renewal_employee_decision,
     record_contract_renewal_manual_result,
+    record_contract_renewal_pm_decision,
     transfer_contract_renewal_to_hr,
 )
 from .use_cases.directory_person import import_directory_person
@@ -112,6 +113,7 @@ __all__ = [
     "contract_renewals_page",
     "contract_renewal_detail",
     "record_contract_renewal_employee_decision",
+    "record_contract_renewal_pm_decision",
     "complete_contract_renewal_from_contract",
     "record_contract_renewal_manual_result",
     "transfer_contract_renewal_to_hr",

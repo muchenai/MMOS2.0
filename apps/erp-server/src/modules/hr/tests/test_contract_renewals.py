@@ -4,6 +4,7 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
 from django.utils import timezone
+from ninja.errors import HttpError
 from tests.granular_helpers import (
     activate_granular_permissions,
     create_ready_actor,
@@ -154,6 +155,47 @@ def test_contract_renewal_can_be_transferred_to_hr_once(settings):
     assert record.details["manual_processing"]["reason"] == "特殊续签由人事线下办理"
     repeated = services.transfer_contract_renewal_to_hr(actor, record.pk, "重复点击")
     assert repeated["stage"] == "人事办理中"
+
+
+def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
+    actor, person = _actor(settings, suffix="renewal-employee-decision")
+    record = _renewal(person)
+
+    result = services.record_contract_renewal_employee_decision(
+        actor, record.pk, decision="renew"
+    )
+
+    assert result["stage"] == "待PM确认"
+    assert result["employee_decision"] == "同意续签"
+    record.refresh_from_db()
+    assert record.details["decision"] == "同意续签"
+    assert record.details["employee_decided_at"]
+    repeated = services.record_contract_renewal_employee_decision(
+        actor, record.pk, decision="renew"
+    )
+    assert repeated["stage"] == "待PM确认"
+
+
+def test_contract_renewal_pm_decision_requires_current_manager(settings):
+    employee_actor, employee = _actor(settings, suffix="renewal-pm-employee")
+    manager_actor, manager = _actor(settings, suffix="renewal-pm-manager")
+    Person.objects.filter(pk=employee.pk).update(manager=manager)
+    grant_operation(manager, "hr.view_people", "all")
+    record = _renewal(employee, stage="待PM确认", employee_decision="同意续签")
+
+    result = services.record_contract_renewal_pm_decision(
+        manager_actor, record.pk, decision="approve"
+    )
+
+    assert result["stage"] == "待发放合同"
+    assert result["pm_decision"] == "同意"
+    record.refresh_from_db()
+    assert record.details["pm_name"] == manager.name
+    with pytest.raises(HttpError) as error:
+        services.record_contract_renewal_pm_decision(
+            employee_actor, record.pk, decision="approve"
+        )
+    assert error.value.status_code == 404
 
 
 def test_contract_renewal_can_record_manual_non_renewal(settings):
