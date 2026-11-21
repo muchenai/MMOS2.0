@@ -32,7 +32,11 @@ export function PersonDossierPanel({ dossier }: { dossier: Schema['PersonDossier
     if (key === 'identity_number' && typeof value === 'string' && value.length > 4) return `${'*'.repeat(value.length - 4)}${value.slice(-4)}`;
     return typeof value === 'boolean' ? (value ? '是' : '否') : String(value);
   };
-  const attachmentLabels: Record<string, string> = { identity_file: '证件附件', education_file: '学历证明附件' };
+  const attachmentLabels: Record<string, string> = {
+    identity_file: '证件附件',
+    education_file: '学历证明附件',
+    bank_file: '银行卡附件',
+  };
   const attachmentFields = dossier.attachment_fields ?? [];
   return <div className="person-dossier">
     <Typography.Paragraph className="person-dossier__source" type="secondary">

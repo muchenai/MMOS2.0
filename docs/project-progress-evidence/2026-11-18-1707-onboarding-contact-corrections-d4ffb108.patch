@@ -1,0 +1,2230 @@
+diff --git a/apps/erp-server/src/modules/audit/services.py b/apps/erp-server/src/modules/audit/services.py
+--- a/apps/erp-server/src/modules/audit/services.py
++++ b/apps/erp-server/src/modules/audit/services.py
+@@ -41,7 +41,7 @@
+ 
+ # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
+ BUSINESS_FIELDS = {
+-    "onboarding_material_intake": {"candidate_id", "offer_source_id"},
++    "onboarding_material_intake": {"candidate_id", "offer_source_id", "version", "changed_fields"},
+     "onboarding_material_receipt": {"candidate_id", "onboarding_id", "match_status", "match_issue"},
+     "employment_contract_export": {"onboarding_ids", "document_versions", "missing_count"},
+     "employment_contract": {
+@@ -562,6 +562,7 @@
+     "candidate.training_scope_assigned",
+     "onboarding.material_match_changed",
+     "onboarding.material_link_issued",
++    "onboarding.material_contacts_corrected",
+     "onboarding.material_submitted",
+     "candidate.local_number_verified",
+     "onboarding.local_account_result",
+diff --git a/apps/erp-server/src/modules/hr/api.py b/apps/erp-server/src/modules/hr/api.py
+--- a/apps/erp-server/src/modules/hr/api.py
++++ b/apps/erp-server/src/modules/hr/api.py
+@@ -18,6 +18,9 @@
+     CandidateCopySupplementResult,
+     CandidateSampleConfirmationInput,
+     CandidateSampleConfirmations,
++    ContactCorrectionHistory,
++    ContactCorrectionInput,
++    ContactCorrectionReceipt,
+     LocalContractExportInput,
+     LocalContractLaunch,
+     LocalContractLaunchInput,
+@@ -650,6 +653,32 @@
+ 
+ 
+ @router.get(
++    "onboarding-materials/{intake_id}/corrections",
++    response={200: ContactCorrectionHistory, **ERRORS},
++    operation_id="listOnboardingMaterialContactCorrections",
++)
++@sensitive_variables()
++def material_contact_history(
++    request, intake_id: int, response: HttpResponse, offset: Annotated[int, Field(ge=0)] = 0
++):
++    response["Cache-Control"] = "private, no-store"
++    return services.contact_correction_history(request.auth, intake_id, offset=offset)
++
++
++@router.post(
++    "onboarding-materials/{intake_id}/corrections",
++    response={200: ContactCorrectionReceipt, **ERRORS},
++    operation_id="correctOnboardingMaterialContacts",
++)
++@sensitive_variables()
++def material_contact_correction(
++    request, intake_id: int, payload: ContactCorrectionInput, response: HttpResponse
++):
++    response["Cache-Control"] = "private, no-store"
++    return services.correct_material_contacts(request.auth, intake_id, payload)
++
++
++@router.get(
+     "onboarding-materials/{intake_id}/",
+     response={200: SubmittedMaterial, **ERRORS},
+     operation_id="readOnboardingMaterials",
+diff --git a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+--- a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
++++ b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+@@ -1,8 +1,11 @@
+ from datetime import date, datetime
+ from typing import Annotated, Any, Literal
++from uuid import UUID
+ 
+ from ninja import Schema
+ from pydantic import AwareDatetime, Field
++
++from erp_server.business import StrictSchema
+ 
+ 
+ class CandidateSampleConfirmationInput(Schema):
+@@ -266,12 +269,63 @@
+     training_department_id: int | None = None
+ 
+ 
++ContactFieldKey = Literal[
++    "phone", "address", "emergency_name", "emergency_relationship", "emergency_phone"
++]
++
++
++class ContactCorrectionInput(StrictSchema):
++    request_id: UUID
++    expected_version: int = Field(ge=0)
++    reason: str = Field(min_length=1, max_length=300)
++    changes: dict[ContactFieldKey, str] = Field(min_length=1, max_length=5)
++
++
++class ContactCorrectionField(Schema):
++    key: ContactFieldKey
++    label: str
++    value: str | None
++    max_length: int
++
++
++class ContactCorrectionAccess(Schema):
++    version: int
++    blocked_reason: str
++    fields: list[ContactCorrectionField]
++
++
++class ContactCorrectionReceipt(Schema):
++    version: int
++    material_check: OnboardingMaterialCheck
++
++
++class ContactCorrectionChange(Schema):
++    label: str
++    before: str | None
++    after: str
++
++
++class ContactCorrectionHistoryItem(Schema):
++    version: int
++    reason: str
++    created_at: datetime
++    actor_id: int
++    actor_name: str
++    changes: list[ContactCorrectionChange]
++
++
++class ContactCorrectionHistory(Schema):
++    count: int
++    items: list[ContactCorrectionHistoryItem]
++
++
+ class SubmittedMaterialField(Schema):
+     label: str
+     value: str | bool | None
+ 
+ 
+ class SubmittedMaterial(Schema):
++    contact_correction: ContactCorrectionAccess | None = None
+     recruitment_number: str
+     match_status: str
+     match_issue: str = ""
+diff --git a/apps/erp-server/src/modules/hr/material_intake_form.py b/apps/erp-server/src/modules/hr/material_intake_form.py
+--- a/apps/erp-server/src/modules/hr/material_intake_form.py
++++ b/apps/erp-server/src/modules/hr/material_intake_form.py
+@@ -115,10 +115,34 @@
+             )
+ 
+ 
++CONTACT_FIELDS = ("phone", "address", "emergency_name", "emergency_relationship", "emergency_phone")
++
++
++def contact_text(value):
++    if isinstance(value, str):
++        return value
++    # Old JSON submissions may hold a numeric telephone. Keep the original JSON as evidence.
++    if type(value) is int:
++        return str(value)
++    return None
++
++
++@sensitive_variables()
++def effective_material_fields(intake):
++    fields = dict(intake.materials) if isinstance(intake.materials, dict) else {}
++    overrides = intake.contact_overrides
++    if isinstance(overrides, dict):
++        fields.update({key: overrides[key] for key in CONTACT_FIELDS if key in overrides})
++    for key in CONTACT_FIELDS:
++        if key in fields:
++            fields[key] = contact_text(fields[key])
++    return fields
++
++
+ @sensitive_variables()
+ def saved_material_check(intake):
+     """Recheck the confirmed applicant rules against the saved form and upload receipts."""
+-    fields = dict(intake.materials) if isinstance(intake.materials, dict) else {}
++    fields = effective_material_fields(intake)
+     previous_name = fields.get("has_previous_name")
+     if isinstance(previous_name, bool):
+         fields["has_previous_name"] = "1" if previous_name else "0"
+diff --git a/apps/erp-server/src/modules/hr/models/__init__.py b/apps/erp-server/src/modules/hr/models/__init__.py
+--- a/apps/erp-server/src/modules/hr/models/__init__.py
++++ b/apps/erp-server/src/modules/hr/models/__init__.py
+@@ -33,6 +33,7 @@
+     CandidateApplication,
+     CandidateSkillTag,
+     InterviewRecord,
++    OnboardingMaterialCorrection,
+     OnboardingMaterialIntake,
+     OnboardingMaterialOfferSource,
+     OnboardingMaterialReceipt,
+@@ -65,6 +66,7 @@
+     "RecruitmentProfile",
+     "Candidate",
+     "PendingOnboarding",
++    "OnboardingMaterialCorrection",
+     "OnboardingMaterialIntake",
+     "OnboardingMaterialOfferSource",
+     "OnboardingMaterialReceipt",
+diff --git a/apps/erp-server/src/modules/hr/models/recruitment.py b/apps/erp-server/src/modules/hr/models/recruitment.py
+--- a/apps/erp-server/src/modules/hr/models/recruitment.py
++++ b/apps/erp-server/src/modules/hr/models/recruitment.py
+@@ -286,12 +286,18 @@
+         "hr.OnboardingMaterialReceipt", null=True, blank=True, on_delete=models.PROTECT
+     )
+     materials = models.JSONField(default=dict, blank=True)
++    # Applicant evidence stays in materials. Only the five permitted contact overrides live here.
++    contact_overrides = models.JSONField(default=dict, blank=True)
++    contact_version = models.PositiveIntegerField(default=0)
+     attachment_paths = models.JSONField(default=dict, blank=True)
+     submitted_at = models.DateTimeField(null=True, blank=True)
+     created_at = models.DateTimeField(auto_now_add=True)
+ 
+     class Meta:
+-        permissions = [("review_onboarding_materials", "核对已提交的入职资料")]
++        permissions = [
++            ("review_onboarding_materials", "核对已提交的入职资料"),
++            ("correct_onboarding_material_contacts", "更正未建档入职联系资料"),
++        ]
+         constraints = [
+             models.CheckConstraint(
+                 condition=(
+@@ -306,6 +312,35 @@
+         return f"OnboardingMaterialIntake:{self.pk}"
+ 
+ 
++class OnboardingMaterialCorrection(models.Model):
++    intake = models.ForeignKey(
++        OnboardingMaterialIntake, related_name="contact_corrections", on_delete=models.PROTECT
++    )
++    version = models.PositiveIntegerField()
++    request_id = models.UUIDField()
++    request_hash = models.CharField(max_length=64)
++    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
++    reason = models.CharField(max_length=300)
++    before = models.JSONField()
++    after = models.JSONField()
++    material_check = models.JSONField()
++    created_at = models.DateTimeField(auto_now_add=True)
++
++    class Meta:
++        default_permissions = ()
++        constraints = [
++            models.UniqueConstraint(
++                fields=["intake", "version"], name="hr_material_contact_version"
++            ),
++            models.UniqueConstraint(
++                fields=["intake", "request_id"], name="hr_material_contact_request"
++            ),
++        ]
++
++    def __str__(self):
++        return f"OnboardingMaterialCorrection:{self.pk}"
++
++
+ class CandidateApplication(models.Model):
+     id = models.BigAutoField(primary_key=True)
+     status = models.CharField(max_length=32, default="ACTIVE")
+diff --git a/apps/erp-server/src/modules/hr/services.py b/apps/erp-server/src/modules/hr/services.py
+--- a/apps/erp-server/src/modules/hr/services.py
++++ b/apps/erp-server/src/modules/hr/services.py
+@@ -360,6 +360,18 @@
+     return execute(actor, intake_id)
+ 
+ 
++def correct_material_contacts(actor, intake_id, payload):
++    from .use_cases.onboarding_material_corrections import correct_material_contacts as run
++
++    return run(actor, intake_id, payload)
++
++
++def contact_correction_history(actor, intake_id, *, offset):
++    from .use_cases.onboarding_material_corrections import contact_correction_history as run
++
++    return run(actor, intake_id, offset=offset)
++
++
+ def submitted_material_detail(actor, intake_id):
+     from .use_cases.onboarding_material_intake import submitted_material_detail as run
+ 
+diff --git a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+--- a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
++++ b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+@@ -330,7 +330,7 @@
+         receipt__onboarding_id__in=[row.pk for row in rows],
+     ).select_related("receipt")
+     if not can_view_material:
+-        intakes = intakes.defer("materials", "attachment_paths")
++        intakes = intakes.defer("materials", "contact_overrides", "attachment_paths")
+     for intake in intakes:
+         submitted[intake.receipt.onboarding_id].append(intake)
+     results = []
+diff --git a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
+@@ -17,7 +17,11 @@
+ 
+ from modules.audit.services import record_business_operation
+ 
+-from ..material_intake_form import MaterialIntakeForm, saved_material_check
++from ..material_intake_form import (
++    MaterialIntakeForm,
++    effective_material_fields,
++    saved_material_check,
++)
+ from ..models import Candidate, OnboardingMaterialIntake, OnboardingMaterialOfferSource
+ from .candidate_sample_supplement import _authorize, lock_local_candidate_updates
+ from .candidate_training import (
+@@ -27,6 +31,7 @@
+     recruitment_number_verified,
+ )
+ from .onboarding_access import permits_material_review, permits_offer_material_issuance
++from .onboarding_material_corrections import contact_correction_access
+ from .onboarding_material_matching import (
+     _save_match,
+     receive_verified_onboarding_material,
+@@ -320,7 +325,9 @@
+     intake = read_submitted_material(actor, intake_id)
+     if intake is None:
+         raise HttpError(404, "未找到已提交的入职资料")
++    fields = effective_material_fields(intake)
+     return {
++        "contact_correction": contact_correction_access(actor, intake),
+         "recruitment_number": intake.recruitment_number,
+         "match_status": intake.receipt.get_match_status_display(),
+         "match_issue": intake.receipt.match_issue,
+@@ -328,9 +335,9 @@
+         "material_check": saved_material_check(intake),
+         "submitted_at": intake.submitted_at,
+         "fields": [
+-            {"label": item.label, "value": intake.materials.get(key)}
++            {"label": item.label, "value": fields[key]}
+             for key, item in MaterialIntakeForm.base_fields.items()
+-            if key in intake.materials
++            if key in fields
+         ],
+         "attachments": list(intake.attachment_paths),
+     }
+diff --git a/apps/erp-server/src/modules/iam/permission_catalog.py b/apps/erp-server/src/modules/iam/permission_catalog.py
+--- a/apps/erp-server/src/modules/iam/permission_catalog.py
++++ b/apps/erp-server/src/modules/iam/permission_catalog.py
+@@ -303,6 +303,13 @@
+     ),
+     "hr.review_onboarding_materials": PermissionDefinition(
+         "核对已提交的入职资料", "onboarding_material", "review", ("all",), "integrated"
++    ),
++    "hr.correct_onboarding_material_contacts": PermissionDefinition(
++        "更正未建档入职联系资料",
++        "onboarding_material",
++        "correct_contacts",
++        ("department", "department_tree", "departments", "all"),
++        "integrated",
+     ),
+     "hr.edit_person": PermissionDefinition(
+         "编辑人员资料",
+diff --git a/apps/erp-server/src/modules/iam/use_cases/organization_scope.py b/apps/erp-server/src/modules/iam/use_cases/organization_scope.py
+--- a/apps/erp-server/src/modules/iam/use_cases/organization_scope.py
++++ b/apps/erp-server/src/modules/iam/use_cases/organization_scope.py
+@@ -19,6 +19,7 @@
+ WRITE_OPERATIONS = frozenset(
+     {
+         "hr.edit_person",
++        "hr.correct_onboarding_material_contacts",
+         "hr.set_person_status",
+         "hr.change_primary_assignment",
+         "organization.create_department",
+diff --git a/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py b/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
+--- a/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
++++ b/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
+@@ -203,7 +203,7 @@
+ # This version certifies the implemented legacy mappings AND domain comparisons,
+ # independently of the runtime callers' catalogue integration status. Extend only
+ # when both conversion paths really cover the additional operations.
+-CONVERTER_COVERAGE_VERSION = "organization-and-billing-grants.v20"
++CONVERTER_COVERAGE_VERSION = "onboarding-material-contact-grants.v21"
+ # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
+ MANUAL_ONLY_OPERATIONS = (
+     frozenset(code for code, *_ in REFINED_DEFINITIONS)
+@@ -211,6 +211,7 @@
+     | frozenset(
+         {
+             "iam.view_system_status",
++            "hr.correct_onboarding_material_contacts",
+             "annotation.confirm_bank_opening",
+             "annotation.view_project_incentive_plans",
+             "annotation.view_project_incentive_sensitive_attachments",
+diff --git a/apps/erp-server/tests/test_permission_converter_coverage.py b/apps/erp-server/tests/test_permission_converter_coverage.py
+--- a/apps/erp-server/tests/test_permission_converter_coverage.py
++++ b/apps/erp-server/tests/test_permission_converter_coverage.py
+@@ -37,13 +37,14 @@
+         "organization.delete_department",
+     }
+     coverage = conversion.converter_coverage()
+-    assert coverage["version"] == "organization-and-billing-grants.v20"
++    assert coverage["version"] == "onboarding-material-contact-grants.v21"
+     assert set(
+         coverage.get("manual_only_operations", [])
+     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
+         code for code, *_ in REFINED_DEFINITIONS
+     } | {
+         "iam.view_system_status",
++        "hr.correct_onboarding_material_contacts",
+         "annotation.view_project_incentive_plans",
+         "annotation.view_project_incentive_sensitive_attachments",
+         "annotation.link_project_incentive_plans",
+@@ -115,6 +116,17 @@
+     )
+ 
+ 
++def test_material_contact_correction_requires_an_explicit_new_grant():
++    operation = "hr.correct_onboarding_material_contacts"
++    coverage = conversion.converter_coverage()
++    assert operation in coverage["manual_only_operations"]
++    assert operation not in coverage["missing_operations"]
++    for old_permission in conversion.DJANGO_ACTIONS:
++        assert operation not in {
++            code for code, _ in conversion.mapped_operations(old_permission, "all", "allow")
++        }
++
++
+ def test_converting_old_structure_manager_does_not_grant_company_access(settings):
+     from django.contrib.auth.models import Group, Permission
+ 
+diff --git a/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx b/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
+@@ -484,7 +484,7 @@
+       </div>}
+     </Modal>}
+     {intakeOpen && selected?.material_intake_id &&
+-      <SubmittedMaterialDialog intakeId={selected.material_intake_id} close={() => setIntakeOpen(false)} />}
++      <SubmittedMaterialDialog intakeId={selected.material_intake_id} onSaved={state.reload} close={() => setIntakeOpen(false)} />}
+     {exitReason !== undefined && selected?.can_request_exit && <Modal open
+       title={selected.hiring_intent == null ? "确认不入职" : "确认退出办理"}
+       okText="保存退出处理" confirmLoading={pendingId === selected.id}
+diff --git a/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx b/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
+--- a/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
++++ b/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
+@@ -100,7 +100,7 @@
+           </Space> },
+         ]} />
+       <Pagination current={page} pageSize={pageSize} showSizeChanger={false} total={state.data?.count ?? 0} onChange={setPage} />
+-      {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} close={() => setSelected(undefined)} />}
++      {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} onSaved={state.reload} close={() => setSelected(undefined)} />}
+     </>}
+   </>;
+ }
+diff --git a/apps/web-admin/src/features/hr/SubmittedMaterialDialog.tsx b/apps/web-admin/src/features/hr/SubmittedMaterialDialog.tsx
+--- a/apps/web-admin/src/features/hr/SubmittedMaterialDialog.tsx
++++ b/apps/web-admin/src/features/hr/SubmittedMaterialDialog.tsx
+@@ -1,4 +1,5 @@
+-import { useCallback } from "react";
++import { useCallback, useState } from "react";
++import { MaterialContactCorrection } from "./MaterialContactCorrection";
+ import { Alert, Button, Descriptions, Modal, Space, Spin } from "antd";
+ import { ResourceState } from "../projects/ResourceState";
+ import { useResource } from "../projects/useResource";
+@@ -7,7 +8,10 @@
+ 
+ const attachmentLabels = { identity_file: "证件附件", education_file: "学历证明", bank_file: "银行卡附件" };
+ 
+-export function SubmittedMaterialDialog({ intakeId, close }: { intakeId: number; close: () => void }) {
++export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
++  intakeId: number; close: () => void; onSaved?: () => void;
++}) {
++  const [saved, setSaved] = useState(false);
+   const load = useCallback((signal: AbortSignal) => hrApi.submittedOnboardingMaterial(intakeId, signal), [intakeId]);
+   const state = useResource(load, { refreshOnPermissionsChanged: true });
+ 
+@@ -15,6 +19,7 @@
+     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !state.data ? <Spin /> : <>
+       {state.data.has_registered_binding && state.data.match_issue && <Alert type="warning"
+         title="已保留原建档关联。如需更正，请按人事信息变更流程处理。" />}
++      {saved && <Alert type="success" showIcon title="联系资料已更正" />}
+       <Descriptions column={1} size="small" items={[
+         { key: "recruitment", label: "招聘编号", children: state.data.recruitment_number || "待核对" },
+         { key: "match", label: "匹配状态", children: state.data.match_status },
+@@ -33,6 +38,10 @@
+       <Space wrap>{state.data.attachments.map(field => <Button key={field} href={
+         "/api/v1/hr/onboarding-materials/" + intakeId + "/attachments/" + field + "/"
+       }>{attachmentLabels[field]}</Button>)}</Space>
++      {state.data.contact_correction && <MaterialContactCorrection key={intakeId + "-" + state.data.contact_correction.version}
++        intakeId={intakeId} access={state.data.contact_correction} deny={state.deny}
++        reload={() => { setSaved(false); state.reload(); }}
++        onSaved={() => { setSaved(true); state.reload(); onSaved?.(); }} />}
+     </>}
+   </Modal>;
+ }
+diff --git a/apps/web-admin/src/features/hr/api.ts b/apps/web-admin/src/features/hr/api.ts
+--- a/apps/web-admin/src/features/hr/api.ts
++++ b/apps/web-admin/src/features/hr/api.ts
+@@ -13,6 +13,9 @@
+ export type LocalOnboardingRow = paths['/api/v1/hr/onboarding-samples']['get']['responses'][200]['content']['application/json'][number];
+ type LocalRegistrationOptionsQuery = paths['/api/v1/hr/onboarding-samples/{onboarding_id}/registration-options']['get']['parameters']['query'];
+ export type LocalRegistrationOptionKind = NonNullable<LocalRegistrationOptionsQuery>['kind'];
++type CorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/corrections"];
++export type MaterialContactInput = CorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
++export type SubmittedOnboardingMaterial = paths["/api/v1/hr/onboarding-materials/{intake_id}/"]["get"]["responses"][200]["content"]["application/json"];
+ type PreparationEndpoint = paths['/api/v1/hr/onboarding-cases/{onboarding_id}/preparation'];
+ export type OnboardingPreparation = PreparationEndpoint['get']['responses'][200]['content']['application/json'];
+ export type OnboardingPreparationInput = PreparationEndpoint['put']['requestBody']['content']['application/json'];
+@@ -125,6 +128,16 @@
+   submittedOnboardingMaterial: (intake_id: number, signal: AbortSignal) => result(
+     erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/', {
+       params: { path: { intake_id } }, signal,
++    }),
++  ),
++  correctMaterialContacts: (intake_id: number, body: MaterialContactInput) => result(
++    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/corrections', {
++      params: { path: { intake_id } }, body,
++    }),
++  ),
++  materialContactHistory: (intake_id: number, offset: number, signal: AbortSignal) => result(
++    erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/corrections', {
++      params: { path: { intake_id }, query: { offset } }, signal,
+     }),
+   ),
+   materialSubmissions: (status: "REVIEW" | "PENDING" | "MATCHED" | "all", search: string, offset: number, signal: AbortSignal) => result(
+diff --git a/contracts/openapi/schema.json b/contracts/openapi/schema.json
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -20040,6 +20040,231 @@
+           "scopes"
+         ],
+         "title": "ConsentInput",
++        "type": "object"
++      },
++      "ContactCorrectionAccess": {
++        "properties": {
++          "blocked_reason": {
++            "title": "Blocked Reason",
++            "type": "string"
++          },
++          "fields": {
++            "items": {
++              "$ref": "#/components/schemas/ContactCorrectionField"
++            },
++            "title": "Fields",
++            "type": "array"
++          },
++          "version": {
++            "title": "Version",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "version",
++          "blocked_reason",
++          "fields"
++        ],
++        "title": "ContactCorrectionAccess",
++        "type": "object"
++      },
++      "ContactCorrectionChange": {
++        "properties": {
++          "after": {
++            "title": "After",
++            "type": "string"
++          },
++          "before": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Before"
++          },
++          "label": {
++            "title": "Label",
++            "type": "string"
++          }
++        },
++        "required": [
++          "label",
++          "before",
++          "after"
++        ],
++        "title": "ContactCorrectionChange",
++        "type": "object"
++      },
++      "ContactCorrectionField": {
++        "properties": {
++          "key": {
++            "enum": [
++              "phone",
++              "address",
++              "emergency_name",
++              "emergency_relationship",
++              "emergency_phone"
++            ],
++            "title": "Key",
++            "type": "string"
++          },
++          "label": {
++            "title": "Label",
++            "type": "string"
++          },
++          "max_length": {
++            "title": "Max Length",
++            "type": "integer"
++          },
++          "value": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Value"
++          }
++        },
++        "required": [
++          "key",
++          "label",
++          "value",
++          "max_length"
++        ],
++        "title": "ContactCorrectionField",
++        "type": "object"
++      },
++      "ContactCorrectionHistory": {
++        "properties": {
++          "count": {
++            "title": "Count",
++            "type": "integer"
++          },
++          "items": {
++            "items": {
++              "$ref": "#/components/schemas/ContactCorrectionHistoryItem"
++            },
++            "title": "Items",
++            "type": "array"
++          }
++        },
++        "required": [
++          "count",
++          "items"
++        ],
++        "title": "ContactCorrectionHistory",
++        "type": "object"
++      },
++      "ContactCorrectionHistoryItem": {
++        "properties": {
++          "actor_id": {
++            "title": "Actor Id",
++            "type": "integer"
++          },
++          "actor_name": {
++            "title": "Actor Name",
++            "type": "string"
++          },
++          "changes": {
++            "items": {
++              "$ref": "#/components/schemas/ContactCorrectionChange"
++            },
++            "title": "Changes",
++            "type": "array"
++          },
++          "created_at": {
++            "format": "date-time",
++            "title": "Created At",
++            "type": "string"
++          },
++          "reason": {
++            "title": "Reason",
++            "type": "string"
++          },
++          "version": {
++            "title": "Version",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "version",
++          "reason",
++          "created_at",
++          "actor_id",
++          "actor_name",
++          "changes"
++        ],
++        "title": "ContactCorrectionHistoryItem",
++        "type": "object"
++      },
++      "ContactCorrectionInput": {
++        "additionalProperties": false,
++        "properties": {
++          "changes": {
++            "additionalProperties": {
++              "type": "string"
++            },
++            "maxProperties": 5,
++            "minProperties": 1,
++            "propertyNames": {
++              "enum": [
++                "phone",
++                "address",
++                "emergency_name",
++                "emergency_relationship",
++                "emergency_phone"
++              ]
++            },
++            "title": "Changes",
++            "type": "object"
++          },
++          "expected_version": {
++            "minimum": 0,
++            "title": "Expected Version",
++            "type": "integer"
++          },
++          "reason": {
++            "maxLength": 300,
++            "minLength": 1,
++            "title": "Reason",
++            "type": "string"
++          },
++          "request_id": {
++            "format": "uuid",
++            "title": "Request Id",
++            "type": "string"
++          }
++        },
++        "required": [
++          "request_id",
++          "expected_version",
++          "reason",
++          "changes"
++        ],
++        "title": "ContactCorrectionInput",
++        "type": "object"
++      },
++      "ContactCorrectionReceipt": {
++        "properties": {
++          "material_check": {
++            "$ref": "#/components/schemas/OnboardingMaterialCheck"
++          },
++          "version": {
++            "title": "Version",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "version",
++          "material_check"
++        ],
++        "title": "ContactCorrectionReceipt",
+         "type": "object"
+       },
+       "ContractArchivedAttachment": {
+@@ -57945,6 +58170,16 @@
+             },
+             "title": "Attachments",
+             "type": "array"
++          },
++          "contact_correction": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/ContactCorrectionAccess"
++              },
++              {
++                "type": "null"
++              }
++            ]
+           },
+           "fields": {
+             "items": {
+@@ -106463,6 +106698,199 @@
+         ]
+       }
+     },
++    "/api/v1/hr/onboarding-materials/{intake_id}/corrections": {
++      "get": {
++        "operationId": "listOnboardingMaterialContactCorrections",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "intake_id",
++            "required": true,
++            "schema": {
++              "title": "Intake Id",
++              "type": "integer"
++            }
++          },
++          {
++            "in": "query",
++            "name": "offset",
++            "required": false,
++            "schema": {
++              "default": 0,
++              "minimum": 0,
++              "title": "Offset",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ContactCorrectionHistory"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Material Contact History",
++        "tags": [
++          "hr"
++        ]
++      },
++      "post": {
++        "operationId": "correctOnboardingMaterialContacts",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "intake_id",
++            "required": true,
++            "schema": {
++              "title": "Intake Id",
++              "type": "integer"
++            }
++          }
++        ],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/ContactCorrectionInput"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ContactCorrectionReceipt"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Material Contact Correction",
++        "tags": [
++          "hr"
++        ]
++      }
++    },
+     "/api/v1/hr/onboarding-materials/{intake_id}/retry-match": {
+       "post": {
+         "operationId": "retryOnboardingMaterialMatch",
+diff --git a/packages/api-client/src/generated/schema.d.ts b/packages/api-client/src/generated/schema.d.ts
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -6481,6 +6481,24 @@
+         get: operations["readOnboardingMaterials"];
+         put?: never;
+         post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/hr/onboarding-materials/{intake_id}/corrections": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** Material Contact History */
++        get: operations["listOnboardingMaterialContactCorrections"];
++        put?: never;
++        /** Material Contact Correction */
++        post: operations["correctOnboardingMaterialContacts"];
+         delete?: never;
+         options?: never;
+         head?: never;
+@@ -15771,6 +15789,85 @@
+             approved: boolean;
+             /** Scopes */
+             scopes: string[];
++        };
++        /** ContactCorrectionAccess */
++        ContactCorrectionAccess: {
++            /** Blocked Reason */
++            blocked_reason: string;
++            /** Fields */
++            fields: components["schemas"]["ContactCorrectionField"][];
++            /** Version */
++            version: number;
++        };
++        /** ContactCorrectionChange */
++        ContactCorrectionChange: {
++            /** After */
++            after: string;
++            /** Before */
++            before: string | null;
++            /** Label */
++            label: string;
++        };
++        /** ContactCorrectionField */
++        ContactCorrectionField: {
++            /**
++             * Key
++             * @enum {string}
++             */
++            key: "phone" | "address" | "emergency_name" | "emergency_relationship" | "emergency_phone";
++            /** Label */
++            label: string;
++            /** Max Length */
++            max_length: number;
++            /** Value */
++            value: string | null;
++        };
++        /** ContactCorrectionHistory */
++        ContactCorrectionHistory: {
++            /** Count */
++            count: number;
++            /** Items */
++            items: components["schemas"]["ContactCorrectionHistoryItem"][];
++        };
++        /** ContactCorrectionHistoryItem */
++        ContactCorrectionHistoryItem: {
++            /** Actor Id */
++            actor_id: number;
++            /** Actor Name */
++            actor_name: string;
++            /** Changes */
++            changes: components["schemas"]["ContactCorrectionChange"][];
++            /**
++             * Created At
++             * Format: date-time
++             */
++            created_at: string;
++            /** Reason */
++            reason: string;
++            /** Version */
++            version: number;
++        };
++        /** ContactCorrectionInput */
++        ContactCorrectionInput: {
++            /** Changes */
++            changes: {
++                [key: string]: string;
++            };
++            /** Expected Version */
++            expected_version: number;
++            /** Reason */
++            reason: string;
++            /**
++             * Request Id
++             * Format: uuid
++             */
++            request_id: string;
++        };
++        /** ContactCorrectionReceipt */
++        ContactCorrectionReceipt: {
++            material_check: components["schemas"]["OnboardingMaterialCheck"];
++            /** Version */
++            version: number;
+         };
+         /** ContractArchivedAttachment */
+         ContractArchivedAttachment: {
+@@ -28320,6 +28417,7 @@
+         SubmittedMaterial: {
+             /** Attachments */
+             attachments: ("identity_file" | "education_file" | "bank_file")[];
++            contact_correction?: components["schemas"]["ContactCorrectionAccess"] | null;
+             /** Fields */
+             fields: components["schemas"]["SubmittedMaterialField"][];
+             /**
+@@ -59427,6 +59525,146 @@
+             };
+         };
+     };
++    listOnboardingMaterialContactCorrections: {
++        parameters: {
++            query?: {
++                offset?: number;
++            };
++            header?: never;
++            path: {
++                intake_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ContactCorrectionHistory"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    correctOnboardingMaterialContacts: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                intake_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": components["schemas"]["ContactCorrectionInput"];
++            };
++        };
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ContactCorrectionReceipt"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
+     retryOnboardingMaterialMatch: {
+         parameters: {
+             query?: never;
+diff --git a/apps/erp-server/src/modules/hr/migrations/0042_material_contact_corrections.py b/apps/erp-server/src/modules/hr/migrations/0042_material_contact_corrections.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/migrations/0042_material_contact_corrections.py
+@@ -0,0 +1,78 @@
++# Generated by Django 5.2.17 on 2026-11-18 08:25
++
++import django.db.models.deletion
++from django.conf import settings
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("hr", "0041_candidate_source_modified_time"),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.AlterModelOptions(
++            name="onboardingmaterialintake",
++            options={
++                "permissions": [
++                    ("review_onboarding_materials", "核对已提交的入职资料"),
++                    ("correct_onboarding_material_contacts", "更正未建档入职联系资料"),
++                ]
++            },
++        ),
++        migrations.AddField(
++            model_name="onboardingmaterialintake",
++            name="contact_overrides",
++            field=models.JSONField(blank=True, default=dict),
++        ),
++        migrations.AddField(
++            model_name="onboardingmaterialintake",
++            name="contact_version",
++            field=models.PositiveIntegerField(default=0),
++        ),
++        migrations.CreateModel(
++            name="OnboardingMaterialCorrection",
++            fields=[
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
++                    ),
++                ),
++                ("version", models.PositiveIntegerField()),
++                ("request_id", models.UUIDField()),
++                ("request_hash", models.CharField(max_length=64)),
++                ("reason", models.CharField(max_length=300)),
++                ("before", models.JSONField()),
++                ("after", models.JSONField()),
++                ("material_check", models.JSONField()),
++                ("created_at", models.DateTimeField(auto_now_add=True)),
++                (
++                    "actor",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL
++                    ),
++                ),
++                (
++                    "intake",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT,
++                        related_name="contact_corrections",
++                        to="hr.onboardingmaterialintake",
++                    ),
++                ),
++            ],
++            options={
++                "default_permissions": (),
++                "constraints": [
++                    models.UniqueConstraint(
++                        fields=("intake", "version"), name="hr_material_contact_version"
++                    ),
++                    models.UniqueConstraint(
++                        fields=("intake", "request_id"), name="hr_material_contact_request"
++                    ),
++                ],
++            },
++        ),
++    ]
+diff --git a/apps/erp-server/src/modules/hr/tests/test_material_contact_corrections.py b/apps/erp-server/src/modules/hr/tests/test_material_contact_corrections.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/tests/test_material_contact_corrections.py
+@@ -0,0 +1,418 @@
++from concurrent.futures import ThreadPoolExecutor
++from threading import Barrier, Event
++from uuid import uuid4
++
++import pytest
++from django.db import close_old_connections, connection, transaction
++from django.test import Client
++from django.utils import timezone
++from ninja.errors import HttpError
++from tests.granular_helpers import (
++    activate_granular_permissions,
++    attach_company_fixture,
++    create_ready_actor,
++    grant_operation,
++)
++
++from modules.audit.models import BusinessOperation
++from modules.hr import services
++from modules.hr.candidate_sample_schemas import ContactCorrectionInput
++from modules.hr.models import (
++    Candidate,
++    OnboardingMaterialCorrection,
++    OnboardingMaterialIntake,
++    OnboardingMaterialReceipt,
++    PendingOnboarding,
++)
++from modules.hr.use_cases import onboarding_material_corrections as corrections
++from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
++from modules.iam.models import FeishuIdentity
++
++READ = "hr.review_onboarding_materials"
++WRITE = "hr.correct_onboarding_material_contacts"
++
++
++def login(user):
++    client = Client()
++    client.force_login(user)
++    session = client.session
++    session["iam_identity_id"] = FeishuIdentity.objects.get(user=user).pk
++    session["iam_auth_version"] = user.auth_version
++    session.save()
++    return client
++
++
++@pytest.fixture
++def staff(settings):
++    settings.ONBOARDING_MATERIALS_ENABLED = True
++    settings.HR_ONBOARDING_ENABLED = True
++    activate_granular_permissions()
++    actor, person = create_ready_actor(settings, suffix="contact-editor")
++    attach_company_fixture(person)
++    grant_operation(person, READ)
++    grant_operation(person, WRITE, "department")
++    return actor, person
++
++
++@pytest.fixture
++def case_file(staff):
++    actor, person = staff
++    number = "QA-CONTACT-REF"
++    candidate = Candidate.objects.create(
++        source_key=f"{COPY_SOURCE_PREFIX}contacts",
++        training_department_id=person.organization_id,
++        details={"recruitment_number": number, "phone": "报名号-001", "recruitment_link": "ready"},
++    )
++    case = PendingOnboarding.objects.create(
++        details={"local_training_candidate_id": candidate.pk, "recruitment_number": number},
++    )
++    receipt = OnboardingMaterialReceipt.objects.create(
++        source_submission_key="qa:masked-intake",
++        recruitment_number=number,
++        candidate=candidate,
++        onboarding=case,
++        match_status="MATCHED",
++    )
++    now = timezone.now()
++    intake = OnboardingMaterialIntake.objects.create(
++        candidate=candidate,
++        recruitment_number=number,
++        issued_by=actor,
++        expires_at=now,
++        submitted_at=now,
++        token_digest="a" * 64,
++        receipt=receipt,
++        materials={
++            "name": "脱敏样本",
++            "identity_type": "中国大陆居民",
++            "gender": "女",
++            "has_previous_name": False,
++            "identity_number": "测试证件",
++            "address": "测试原地址",
++            "emergency_name": "测试联系人",
++            "emergency_relationship": "朋友",
++            "emergency_phone": "102",
++            "education": "本科",
++            "school": "测试学校",
++            "major": "测试专业",
++            "graduation": "2026年6月",
++            "english": "无",
++            "bank": "其他银行",
++            "bank_account": "测试账号",
++            "bank_branch": "测试开户行",
++        },
++    )
++    intake.attachment_paths = {
++        key: f"hr/onboarding-materials/{intake.pk}/{key}.pdf"
++        for key in ("identity_file", "bank_file")
++    }
++    intake.save(update_fields=["attachment_paths"])
++    return intake, candidate, case
++
++
++def request_data(**updates):
++    return {
++        "request_id": str(uuid4()),
++        "expected_version": 0,
++        "changes": {"phone": "当前号-002"},
++        "reason": "本人核实后的测试更正",
++        **updates,
++    }
++
++
++def url(intake):
++    return f"/api/v1/hr/onboarding-materials/{intake.pk}/"
++
++
++@pytest.mark.django_db
++def test_correct_one_contact_updates_both_views_and_replays_without_touching_evidence(
++    staff, case_file
++):
++    actor, person = staff
++    for operation in ("hr.view_onboarding_cases", "hr.manage_onboarding_candidate_scope"):
++        grant_operation(person, operation)
++    intake, candidate, _ = case_file
++    original = (intake.materials, intake.submitted_at, intake.attachment_paths)
++    client = login(actor)
++    endpoint = url(intake) + "corrections"
++    old = client.get(url(intake)).json()
++    assert old["contact_correction"]["version"] == 0
++    assert old["material_check"]["missing_fields"] == ["当前联系电话", "学历证明附件"]
++    assert len(old["contact_correction"]["fields"]) == 5
++    payload = request_data()
++
++    def send(body):
++        return client.post(endpoint, body, content_type="application/json")
++
++    saved = send(payload)
++    assert saved.status_code == 200, saved.content
++    check = {"state": "INCOMPLETE", "missing_fields": ["学历证明附件"]}
++    assert saved.json() == {"version": 1, "material_check": check}
++    assert saved["Cache-Control"] == "private, no-store"
++    assert send(payload).json() == saved.json()
++    assert send({**payload, "reason": "另一个请求"}).status_code == 409
++    assert send(request_data()).status_code == 409
++    assert send(request_data(expected_version=1)).status_code == 422
++    detail = client.get(url(intake)).json()
++    assert detail["material_check"] == check
++    assert {r["label"]: r["value"] for r in detail["fields"]}["当前联系电话"] == "当前号-002"
++    assert (
++        client.get("/api/v1/hr/onboarding-materials/submissions", {"status": "all"}).json()[
++            "items"
++        ][0]["material_check"]
++        == check
++    )
++    assert client.get("/api/v1/hr/onboarding-samples").json()[0]["material_check"] == check
++    intake.refresh_from_db()
++    candidate.refresh_from_db()
++    assert (intake.materials, intake.submitted_at, intake.attachment_paths) == original
++    assert candidate.details["phone"] == "报名号-001"
++    history = client.get(endpoint)
++    assert history["Cache-Control"] == "private, no-store"
++    event = history.json()["items"][0]
++    assert history.json()["count"] == 1 and event["actor_id"] == actor.pk and event["created_at"]
++    assert event["changes"] == [{"label": "当前联系电话", "before": None, "after": "当前号-002"}]
++    assert event["reason"] == payload["reason"]
++    second = request_data(expected_version=1, changes={"phone": "再次核实", "address": " 新地址 "})
++    assert send(second).json()["version"] == 2
++    events = client.get(endpoint).json()["items"]
++    assert events[0]["changes"] and events[1]["version"] == 1
++    assert {e["label"]: (e["before"], e["after"]) for e in events[0]["changes"]} == {
++        "当前联系电话": ("当前号-002", "再次核实"),
++        "当前联系地址": ("测试原地址", "新地址"),
++    }
++    assert send(payload).json() == saved.json()
++    audits = BusinessOperation.objects.filter(action="onboarding.material_contacts_corrected")
++    assert audits.count() == 2
++    assert audits.order_by("pk").first().after == {"version": 1, "changed_fields": ["phone"]}
++    assert not audits.exclude(reason="").exists()
++
++
++@pytest.mark.django_db
++def test_read_permission_and_out_of_scope_never_grant_correction_or_history(
++    settings, staff, case_file
++):
++    actor, person = staff
++    intake, candidate, _ = case_file
++    editor = login(actor)
++    endpoint = url(intake) + "corrections"
++    assert editor.post(endpoint, request_data(), content_type="application/json").status_code == 200
++    viewer, viewer_person = create_ready_actor(settings, suffix="read-only-contacts")
++    attach_company_fixture(viewer_person)
++    grant_operation(viewer_person, READ)
++    client = login(viewer)
++
++    def denied():
++        detail = client.get(url(intake))
++        assert detail.status_code == 200 and detail.json()["contact_correction"] is None
++        assert client.get(endpoint).status_code == 403
++        assert (
++            client.post(endpoint, request_data(), content_type="application/json").status_code
++            == 403
++        )
++
++    denied()
++    grant_operation(viewer_person, WRITE, "department")
++    denied()
++    grant_operation(person, WRITE, "all")
++    grant_operation(person, WRITE, "departments", effect="deny").departments.add(
++        person.organization_id
++    )
++    assert editor.get(endpoint).status_code == 403
++    assert (
++        editor.post(
++            endpoint, request_data(expected_version=1), content_type="application/json"
++        ).status_code
++        == 403
++    )
++    assert OnboardingMaterialCorrection.objects.count() == 1
++    assert candidate.training_department_id == person.organization_id
++
++
++@pytest.mark.django_db
++def test_legacy_numeric_contact_is_readable_and_original_value_survives_correction(
++    staff, case_file
++):
++    actor, _ = staff
++    intake, _, _ = case_file
++    intake.materials["phone"] = 10010
++    intake.save(update_fields=["materials"])
++    client = login(actor)
++    endpoint = url(intake) + "corrections"
++    original = client.get(url(intake)).json()
++    assert {row["label"]: row["value"] for row in original["fields"]}["当前联系电话"] == "10010"
++    assert client.post(endpoint, request_data(), content_type="application/json").status_code == 200
++    intake.refresh_from_db()
++    assert intake.materials["phone"] == 10010
++    assert intake.contact_corrections.get().before == {"phone": 10010}
++    assert client.get(endpoint).json()["items"][0]["changes"][0]["before"] == "10010"
++
++
++@pytest.mark.django_db
++def test_only_contact_fields_and_nonblank_reason_accepted(staff, case_file):
++    actor, _ = staff
++    intake, _, _ = case_file
++    client = login(actor)
++    for body in (
++        request_data(changes={}),
++        request_data(changes={"phone": " "}),
++        request_data(reason=" "),
++        request_data(changes={"phone": "1" * 41}),
++        request_data(changes={"identity_number": "x"}),
++        request_data(changes={"education_file": "new"}),
++        request_data(changes={"bank_account": "new"}),
++        request_data(fields={"recruitment_number": "new"}),
++    ):
++        response = client.post(url(intake) + "corrections", body, content_type="application/json")
++        assert response.status_code == 422, response.content
++    assert not OnboardingMaterialCorrection.objects.exists()
++    intake.refresh_from_db()
++    assert intake.contact_version == 0 and intake.contact_overrides == {}
++    assert (
++        client.post(
++            url(intake) + "corrections",
++            request_data(
++                changes={
++                    "emergency_name": "样本乙",
++                    "emergency_relationship": "朋友甲",
++                    "emergency_phone": "003",
++                }
++            ),
++            content_type="application/json",
++        ).json()["version"]
++        == 1
++    )
++
++
++@pytest.mark.django_db
++def test_verified_offer_before_candidate_requires_unrestricted_grant_and_active_source(staff):
++    from modules.hr.models import OnboardingMaterialOfferSource
++
++    actor, person = staff
++    source = services.record_verified_material_offer_source(
++        source_key="qa:offer", recruitment_number=None, issuer=actor
++    )
++    grant_operation(person, "hr.issue_onboarding_material_links")
++    link = services.issue_offer_material_link(actor, source)
++    pk = services.exchange_material_link(link["path"].split("#")[1])
++    services.submit_material_intake(pk, {"name": "旧资料"}, {})
++    intake = OnboardingMaterialIntake.objects.get(pk=pk)
++    endpoint = url(intake) + "corrections"
++    client = login(actor)
++    assert client.post(endpoint, request_data(), content_type="application/json").status_code == 403
++    grant_operation(person, WRITE)
++    assert client.post(endpoint, request_data(), content_type="application/json").status_code == 200
++    OnboardingMaterialOfferSource.objects.filter(pk=source).update(is_active=False)
++    assert (
++        client.post(
++            endpoint, request_data(expected_version=1), content_type="application/json"
++        ).status_code
++        == 409
++    )
++
++
++@pytest.mark.django_db
++def test_failed_audit_rolls_back_version_effective_value_and_history(staff, case_file, monkeypatch):
++    actor, _ = staff
++    intake, _, _ = case_file
++
++    def fail(**kwargs):
++        raise RuntimeError("test rollback")
++
++    monkeypatch.setattr(corrections, "record_business_operation", fail)
++    with pytest.raises(RuntimeError, match="test rollback"):
++        services.correct_material_contacts(
++            actor, intake.pk, ContactCorrectionInput(**request_data())
++        )
++    intake.refresh_from_db()
++    assert intake.contact_version == 0 and not intake.contact_overrides
++    assert not intake.contact_corrections.exists()
++
++
++@pytest.mark.parametrize("same_request", [False, True])
++@pytest.mark.django_db(transaction=True)
++def test_postgres_concurrent_edits_and_replays(settings, staff, case_file, same_request):
++    assert connection.vendor == "postgresql"
++    actor, _ = staff
++    intake, _, _ = case_file
++    other, other_person = create_ready_actor(settings, suffix="second-contact-editor")
++    grant_operation(other_person, READ)
++    grant_operation(other_person, WRITE)
++    gate = Barrier(2)
++    first = request_data()
++
++    def edit(pair):
++        close_old_connections()
++        try:
++            who, payload = pair
++            gate.wait(timeout=10)
++            services.correct_material_contacts(who, intake.pk, ContactCorrectionInput(**payload))
++            return 200
++        except HttpError as exc:
++            return exc.status_code
++        finally:
++            close_old_connections()
++
++    attempts = [
++        (actor, first),
++        (actor, first) if same_request else (other, request_data(changes={"phone": "另一个号码"})),
++    ]
++    with ThreadPoolExecutor(max_workers=2) as pool:
++        results = sorted(pool.map(edit, attempts))
++    assert results == ([200, 200] if same_request else [200, 409])
++    intake.refresh_from_db()
++    assert intake.contact_version == 1 and intake.contact_corrections.count() == 1
++
++
++@pytest.mark.parametrize("finish", ["register", "terminate"])
++@pytest.mark.django_db(transaction=True)
++def test_case_finishing_during_edit_rechecks_after_the_row_lock(
++    staff, case_file, monkeypatch, finish
++):
++    actor, person = staff
++    intake, _, case = case_file
++    reached = Event()
++    original = corrections._block_reason
++
++    def observed(*args, **kwargs):
++        if kwargs.get("lock"):
++            reached.set()
++        return original(*args, **kwargs)
++
++    monkeypatch.setattr(corrections, "_block_reason", observed)
++
++    def edit():
++        close_old_connections()
++        try:
++            with pytest.raises(HttpError) as denied:
++                services.correct_material_contacts(
++                    actor, intake.pk, ContactCorrectionInput(**request_data())
++                )
++            return denied.value.status_code, str(denied.value)
++        finally:
++            close_old_connections()
++
++    client = login(actor)
++    assert not client.get(url(intake)).json()["contact_correction"]["blocked_reason"]
++    with ThreadPoolExecutor(max_workers=1) as pool:
++        with transaction.atomic():
++            locked = PendingOnboarding.objects.select_for_update().get(pk=case.pk)
++            outcome = pool.submit(edit)
++            assert reached.wait(12)
++            if finish == "register":
++                locked.person = person
++            else:
++                locked.status = "TERMINATED"
++            locked.save(update_fields=["person", "status"])
++        code, reason = outcome.result(timeout=15)
++    assert code == 409 and ("飞书人员信息变更" if finish == "register" else "终止") in reason
++    # Even if later matching detaches the receipt, the stable candidate/case still closes writing.
++    OnboardingMaterialReceipt.objects.filter(pk=intake.receipt_id).update(onboarding=None)
++    assert (
++        client.post(
++            url(intake) + "corrections", request_data(), content_type="application/json"
++        ).status_code
++        == 409
++    )
++    intake.refresh_from_db()
++    assert intake.contact_version == 0 and not intake.contact_corrections.exists()
+diff --git a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py
+@@ -0,0 +1,288 @@
++"""Authorized HR corrections to applicant contact data. Originals and attachments are immutable."""
++
++import json
++from hashlib import sha256
++
++from django.core.exceptions import PermissionDenied, ValidationError
++from django.db import transaction
++from django.db.models import Q
++from django.db.models.fields.json import KeyTextTransform
++from django.views.decorators.debug import sensitive_variables
++from ninja.errors import HttpError
++
++from modules.audit.services import record_business_operation
++from modules.iam import services as iam
++from modules.organization import services as organization
++
++from ..material_intake_form import (
++    CONTACT_FIELDS,
++    MaterialIntakeForm,
++    contact_text,
++    effective_material_fields,
++    saved_material_check,
++)
++from ..models import (
++    Candidate,
++    OnboardingMaterialCorrection,
++    OnboardingMaterialIntake,
++    PendingOnboarding,
++    Person,
++)
++from ..onboarding_policy import ActivationTimeout
++from .candidate_sample_supplement import lock_local_candidate_updates
++from .candidate_training import _is_formal, _training_scope, _within_training_scope
++from .formal_candidate_intake import formal_training_scope_confirmed
++from .onboarding_access import permits_material_review
++
++PERMISSION = "hr.correct_onboarding_material_contacts"
++REGISTERED = "资料已建档，请通过飞书人员信息变更审批办理。"
++STOPPED = "本次入职办理已终止或已判定放弃，联系资料已停止更正。"
++UNVERIFIED = "资料来源或人员关联待核对，请先核实本次办理。"
++
++
++def _source_candidate(intake):
++    # A directly issued candidate link and the matched receipt must agree when both exist.
++    if intake.candidate_id and intake.receipt.candidate_id not in (None, intake.candidate_id):
++        return None
++    return intake.candidate or intake.receipt.candidate
++
++
++def _in_correction_scope(actor, intake, candidate):
++    if not permits_material_review(actor):
++        return False
++    offer = intake.offer_source
++    if not candidate and (intake.candidate_id or intake.receipt.candidate_id or not offer):
++        return False
++    if iam.business_permissions_enabled():
++        try:
++            scope = iam.business_object_scope(actor, PERMISSION)
++        except PermissionDenied:
++            return False
++        person_id = intake.receipt.bound_person_id
++        if intake.receipt.onboarding_id:
++            person_id = person_id or intake.receipt.onboarding.person_id
++        if (
++            person_id
++            and not Person.objects.filter(pk=person_id).filter(scope.people_filter()).exists()
++        ):
++            return False
++        if scope.allow_all and not scope.deny_departments:
++            return True
++        if intake.offer_source_id and (not offer.is_active or intake.receipt.match_issue):
++            return False
++        if candidate is None or not candidate.training_department_id:
++            return False
++        if _is_formal(candidate) and (
++            not hasattr(candidate, "formal_source")
++            or not formal_training_scope_confirmed(candidate)
++        ):
++            return False
++        return scope.department_allowed(candidate.training_department_id)
++    if not actor.has_perm(PERMISSION):
++        return False
++    scope = _training_scope(actor)
++    return scope is None or (
++        candidate is not None and _within_training_scope(actor, candidate, scope, write=True)
++    )
++
++
++def _block_reason(intake, candidate, *, lock=False):
++    receipt = intake.receipt
++    if receipt.bound_person_id:
++        return REGISTERED
++    cases = Q(pk=receipt.onboarding_id)
++    if candidate:
++        cases |= Q(training_candidate=str(candidate.pk))
++    rows = (
++        PendingOnboarding.objects.annotate(
++            training_candidate=KeyTextTransform("local_training_candidate_id", "details")
++        )
++        .filter(cases)
++        .order_by("pk")
++    )
++    if lock:
++        rows = rows.select_for_update()
++    matched = list(rows[:2])
++    if any(case.person_id or case.details.get("local_registered_at") for case in matched):
++        return REGISTERED
++    for case in matched:
++        facts = case.details
++        if (
++            case.status != "ACTIVE"
++            or facts.get("training_terminated_at")
++            or "local_exit" in facts
++            or facts.get("local_account", {}).get("abandoned_at")
++            or facts.get("feishu_account", {}).get("activation_timeout")
++            == ActivationTimeout.ABANDONED
++        ):
++            return STOPPED
++    if len(matched) > 1 or (
++        matched and (not candidate or matched[0].training_candidate != str(candidate.pk))
++    ):
++        return UNVERIFIED
++    if candidate:
++        training = candidate.details.get("local_training", {})
++        if candidate.status != "ACTIVE" or any(
++            training.get(day, {}).get("outcome") == "eliminated" for day in ("day_1", "day_2")
++        ):
++            return STOPPED
++    if receipt.match_issue not in ("", "missing_number"):
++        return UNVERIFIED
++    if intake.offer_source_id and not intake.offer_source.is_active:
++        return UNVERIFIED
++    if not candidate and intake.offer_source_id and intake.recruitment_number:
++        number = intake.recruitment_number
++        if (
++            Candidate.objects.filter(details__recruitment_number=number).exists()
++            or PendingOnboarding.objects.filter(details__recruitment_number=number).exists()
++        ):
++            return UNVERIFIED
++    return ""
++
++
++def _intake(actor, intake_id, *, lock=False):
++    if not permits_material_review(actor):
++        raise PermissionDenied
++    rows = OnboardingMaterialIntake.objects.filter(
++        pk=intake_id, submitted_at__isnull=False, receipt__isnull=False
++    ).select_related(
++        "receipt__candidate__formal_source", "candidate__formal_source", "offer_source"
++    )
++    if lock:
++        rows = rows.select_for_update(of=("self",))
++    intake = rows.first()
++    if intake is None:
++        raise HttpError(404, "未找到已提交的入职资料")
++    candidate = _source_candidate(intake)
++    if not _in_correction_scope(actor, intake, candidate):
++        raise PermissionDenied
++    return intake, candidate
++
++
++@sensitive_variables()
++def contact_correction_access(actor, intake):
++    candidate = _source_candidate(intake)
++    if not _in_correction_scope(actor, intake, candidate):
++        return None
++    reason = _block_reason(intake, candidate)
++    fields = effective_material_fields(intake)
++    return {
++        "version": intake.contact_version,
++        "blocked_reason": reason,
++        "fields": [
++            {
++                "key": key,
++                "label": MaterialIntakeForm.base_fields[key].label,
++                "value": fields.get(key),
++                "max_length": MaterialIntakeForm.base_fields[key].max_length,
++            }
++            for key in CONTACT_FIELDS
++        ]
++        if not reason
++        else [],
++    }
++
++
++@sensitive_variables()
++def contact_correction_history(actor, intake_id, *, offset):
++    intake, _ = _intake(actor, intake_id)
++    rows = intake.contact_corrections.select_related("actor").order_by("-version")
++    return {
++        "count": rows.count(),
++        "items": [
++            {
++                "version": entry.version,
++                "reason": entry.reason,
++                "created_at": entry.created_at,
++                "actor_id": entry.actor_id,
++                "actor_name": entry.actor.get_full_name() or entry.actor.get_username(),
++                "changes": [
++                    {
++                        "label": MaterialIntakeForm.base_fields[key].label,
++                        "before": contact_text(entry.before.get(key)),
++                        "after": entry.after[key],
++                    }
++                    for key in entry.after
++                ],
++            }
++            for entry in rows[offset : offset + 20]
++        ],
++    }
++
++
++@sensitive_variables()
++def _clean_changes(changes):
++    if not changes or not changes.keys() <= set(CONTACT_FIELDS):
++        raise HttpError(422, "请至少选择一项可更正的联系资料")
++    result = {}
++    for key, raw in changes.items():
++        field = MaterialIntakeForm.base_fields[key]
++        try:
++            result[key] = field.clean(raw)
++        except ValidationError as exc:
++            raise HttpError(
++                422, f"请核对{field.label}（必填，最多 {field.max_length} 字）"
++            ) from exc
++    return result
++
++
++def _receipt(entry):
++    return {"version": entry.version, "material_check": entry.material_check}
++
++
++@transaction.atomic
++@sensitive_variables()
++def correct_material_contacts(actor, intake_id, payload):
++    if not permits_material_review(actor):
++        raise PermissionDenied
++    lock_local_candidate_updates()
++    organization.lock_structure_mutation()
++    intake, candidate = _intake(actor, intake_id, lock=True)
++    blocked = _block_reason(intake, candidate, lock=True)
++    if blocked:
++        raise HttpError(409, blocked)
++    changes = _clean_changes(payload.changes)
++    reason = payload.reason.strip()
++    if not reason:
++        raise HttpError(422, "请填写更正原因")
++    fingerprint = sha256(
++        json.dumps(
++            [payload.expected_version, changes, reason], sort_keys=True, ensure_ascii=False
++        ).encode()
++    ).hexdigest()
++    previous = intake.contact_corrections.filter(request_id=payload.request_id).first()
++    if previous:
++        if previous.actor_id != actor.pk or previous.request_hash != fingerprint:
++            raise HttpError(409, "该请求编号已用于其他更正，请重新读取资料")
++        return _receipt(previous)
++    if intake.contact_version != payload.expected_version:
++        raise HttpError(409, "联系资料已被更正，请重新读取最新资料")
++    fields = effective_material_fields(intake)
++    after = {key: value for key, value in changes.items() if fields.get(key) != value}
++    if not after:
++        raise HttpError(422, "本次填写与当前联系资料相同")
++    originals = intake.materials if isinstance(intake.materials, dict) else {}
++    before = {key: intake.contact_overrides.get(key, originals.get(key)) for key in after}
++    intake.contact_overrides = {**intake.contact_overrides, **after}
++    intake.contact_version += 1
++    intake.save(update_fields=["contact_overrides", "contact_version"])
++    entry = OnboardingMaterialCorrection.objects.create(
++        intake=intake,
++        version=intake.contact_version,
++        request_id=payload.request_id,
++        request_hash=fingerprint,
++        actor=actor,
++        reason=reason,
++        before=before,
++        after=after,
++        material_check=saved_material_check(intake),
++    )
++    record_business_operation(
++        actor=actor,
++        action="onboarding.material_contacts_corrected",
++        object_type="onboarding_material_intake",
++        object_id=intake.pk,
++        before={"version": payload.expected_version},
++        after={"version": entry.version, "changed_fields": sorted(after)},
++    )
++    return _receipt(entry)
+diff --git a/apps/web-admin/src/features/hr/MaterialContactCorrection.tsx b/apps/web-admin/src/features/hr/MaterialContactCorrection.tsx
+new file mode 100644
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/MaterialContactCorrection.tsx
+@@ -0,0 +1,93 @@
++import { useCallback, useRef, useState } from "react";
++import { Alert, Button, Form, Input, Pagination, Space, Spin, Typography } from "antd";
++import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
++import { formatDateTime } from "../../shared/presentation/dateTime";
++import { ApiError } from "../projects/api";
++import { ResourceState } from "../projects/ResourceState";
++import { useMutation, useResource } from "../projects/useResource";
++import { hrApi, type SubmittedOnboardingMaterial } from "./api";
++
++type Access = NonNullable<SubmittedOnboardingMaterial["contact_correction"]>;
++type FormValues = Partial<Record<Access["fields"][number]["key"], string>> & { reason: string };
++
++export function MaterialContactCorrection({ intakeId, access, deny, reload, onSaved }: {
++  intakeId: number; access: Access; deny: (error: Error) => void; reload: () => void; onSaved: () => void;
++}) {
++  const [editing, setEditing] = useState(false);
++  const [history, setHistory] = useState(false);
++  const [validation, setValidation] = useState("");
++  const attempt = useRef<{ content: string; id: string } | null>(null);
++  const mutation = useMutation(deny);
++  const stale = mutation.error instanceof ApiError && mutation.error.status === 409;
++
++  function submit(values: FormValues) {
++    const changes: Record<string, string> = {};
++    for (const field of access.fields) {
++      const value = (values[field.key] ?? "").trim();
++      if (value === (field.value ?? "")) continue;
++      if (!value) {
++        setValidation("请填写" + field.label);
++        return;
++      }
++      changes[field.key] = value;
++    }
++    if (Object.keys(changes).length === 0) {
++      setValidation("请至少修改一项联系资料");
++      return;
++    }
++    setValidation("");
++    const reason = values.reason.trim();
++    const content = JSON.stringify([changes, reason, access.version]);
++    if (attempt.current?.content !== content) {
++      const id = createIdempotencyKey().replace(/^(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})$/, "$1-$2-$3-$4-$5");
++      attempt.current = { content, id };
++    }
++    const body = { changes, reason, expected_version: access.version, request_id: attempt.current.id };
++    void mutation.run(() => hrApi.correctMaterialContacts(intakeId, body), onSaved);
++  }
++
++  return <section aria-label="入职联系资料更正">
++    <Space wrap>
++      {!access.blocked_reason && !editing && <Button onClick={() => setEditing(true)}>更正联系资料</Button>}
++      {access.version > 0 && <Button type="link" onClick={() => setHistory(!history)}>
++        {history ? "收起更正记录" : "查看更正记录"}
++      </Button>}
++    </Space>
++    {access.blocked_reason && <Alert type="info" showIcon title={access.blocked_reason} />}
++    {editing && <Form<FormValues> layout="vertical" disabled={mutation.pending || stale}
++      initialValues={Object.fromEntries(access.fields.map(field => [field.key, field.value ?? ""]))} onFinish={submit}>
++      {access.fields.map(field => <Form.Item key={field.key} name={field.key} label={field.label}>
++        <Input maxLength={field.max_length} />
++      </Form.Item>)}
++      <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true, message: "请填写更正原因" }]}>
++        <Input.TextArea maxLength={300} />
++      </Form.Item>
++      {(validation || mutation.error) && <Alert type={stale ? "warning" : "error"} showIcon title={validation || mutation.error?.message} />}
++      <Space>
++        <Button type="primary" htmlType="submit" loading={mutation.pending}>保存更正</Button>
++        {stale ? <Button disabled={false} onClick={reload}>重新读取资料</Button> :
++          <Button onClick={() => { setEditing(false); setValidation(""); }}>取消</Button>}
++      </Space>
++    </Form>}
++    {history && <ContactHistory intakeId={intakeId} />}
++  </section>;
++}
++
++function ContactHistory({ intakeId }: { intakeId: number }) {
++  const [page, setPage] = useState(1);
++  const load = useCallback((signal: AbortSignal) => hrApi.materialContactHistory(intakeId, (page - 1) * 20, signal), [intakeId, page]);
++  const state = useResource(load, { refreshOnPermissionsChanged: true });
++  if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
++  if (!state.data) return <Spin />;
++  return <section aria-label="更正记录">
++    {state.data.items.map(row => <div key={row.version}>
++      <Typography.Text strong>{formatDateTime(row.created_at)} · {row.actor_name}</Typography.Text>
++      <ul>{row.changes.map(change => <li key={change.label}>
++        {change.label}：{change.before || "未填写"} → {change.after}
++      </li>)}</ul>
++      <Typography.Paragraph>更正原因：{row.reason}</Typography.Paragraph>
++    </div>)}
++    <Pagination hideOnSinglePage showSizeChanger={false} current={page} pageSize={20}
++      total={state.data.count} onChange={setPage} />
++  </section>;
++}
+diff --git a/apps/web-admin/src/features/hr/SubmittedMaterialDialog.test.tsx b/apps/web-admin/src/features/hr/SubmittedMaterialDialog.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/SubmittedMaterialDialog.test.tsx
+@@ -0,0 +1,85 @@
++import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
++import { beforeEach, expect, it, vi } from "vitest";
++import { ApiError } from "../projects/api";
++import { hrApi, type SubmittedOnboardingMaterial } from "./api";
++import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
++
++vi.mock("./api", () => ({ hrApi: {
++  submittedOnboardingMaterial: vi.fn(), correctMaterialContacts: vi.fn(), materialContactHistory: vi.fn(),
++} }));
++const check = { state: "INCOMPLETE", missing_fields: ["学历证明附件"] } as const;
++const access = {
++  version: 0, blocked_reason: "",
++  fields: [
++    { key: "phone", label: "当前联系电话", value: null, max_length: 40 },
++    { key: "address", label: "当前联系地址", value: "原地址", max_length: 300 },
++  ],
++} satisfies NonNullable<SubmittedOnboardingMaterial["contact_correction"]>;
++const detail: SubmittedOnboardingMaterial = {
++  recruitment_number: "QA-CONTACT", match_status: "已关联", match_issue: "", has_registered_binding: false,
++  material_check: { state: "INCOMPLETE", missing_fields: ["当前联系电话", "学历证明附件"] },
++  submitted_at: "2026-11-18T02:00:00Z", fields: [], attachments: [], contact_correction: access,
++};
++beforeEach(() => { vi.resetAllMocks(); });
++
++it("saves only changed contact fields, rereads missing items and opens restricted history", async () => {
++  const load = vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValueOnce(detail).mockResolvedValue({
++    ...detail, contact_correction: { ...access, version: 1 }, material_check: { ...check, missing_fields: [...check.missing_fields] },
++  });
++  const save = vi.mocked(hrApi.correctMaterialContacts).mockResolvedValue({
++    version: 1, material_check: { state: "INCOMPLETE", missing_fields: ["学历证明附件"] },
++  });
++  vi.mocked(hrApi.materialContactHistory).mockResolvedValue({ count: 1, items: [{
++    actor_name: "测试人事", actor_id: 29, created_at: "2026-11-18T10:00:00Z", version: 1,
++    reason: "本人核实", changes: [{ label: "当前联系电话", before: null, after: "0101" }],
++  }] });
++  const onSaved = vi.fn();
++  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} onSaved={onSaved} />);
++  fireEvent.click(await screen.findByRole("button", { name: "更正联系资料" }));
++  fireEvent.change(screen.getByLabelText("当前联系电话"), { target: { value: "0101" } });
++  fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "本人核实" } });
++  fireEvent.click(screen.getByRole("button", { name: "保存更正" }));
++  expect(await screen.findByText("联系资料已更正")).toBeInTheDocument();
++  expect(save).toHaveBeenCalledWith(9, {
++    expected_version: 0, changes: { phone: "0101" }, reason: "本人核实",
++    request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
++  });
++  expect(onSaved).toHaveBeenCalledOnce();
++  expect(load).toHaveBeenCalledTimes(2);
++  expect(await screen.findByText("学历证明附件")).toBeInTheDocument();
++  expect(hrApi.materialContactHistory).not.toHaveBeenCalled();
++  fireEvent.click(screen.getByRole("button", { name: "查看更正记录" }));
++  const history = await screen.findByRole("region", { name: "更正记录" });
++  expect(await within(history).findByText(/未填写 → 0101/)).toBeInTheDocument();
++  expect(within(history).getByText(/测试人事/)).toBeInTheDocument();
++});
++
++it("uses the same request on an uncertain retry and requires reloading after a conflict", async () => {
++  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValueOnce(detail).mockResolvedValue({
++    ...detail, contact_correction: { ...access, blocked_reason: "资料已建档，请通过飞书人员信息变更审批办理。", fields: [] },
++  });
++  const save = vi.mocked(hrApi.correctMaterialContacts).mockRejectedValueOnce(new Error("连接中断"))
++    .mockRejectedValueOnce(new ApiError(409, "请重新读取最新资料"));
++  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
++  fireEvent.click(await screen.findByRole("button", { name: "更正联系资料" }));
++  fireEvent.change(screen.getByLabelText("当前联系电话"), { target: { value: "021" } });
++  fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "核对" } });
++  fireEvent.click(screen.getByRole("button", { name: "保存更正" }));
++  expect(await screen.findByText("连接中断")).toBeInTheDocument();
++  fireEvent.click(screen.getByRole("button", { name: "保存更正" }));
++  const reload = await screen.findByRole("button", { name: "重新读取资料" });
++  expect(save.mock.calls[0]).toEqual(save.mock.calls[1]);
++  expect(screen.getByRole("button", { name: "保存更正" })).toBeDisabled();
++  fireEvent.click(reload);
++  expect(await screen.findByText(/资料已建档，请通过飞书/)).toBeInTheDocument();
++  expect(screen.queryByRole("button", { name: "更正联系资料" })).toBeNull();
++});
++
++it("shows a read-only user's details without loading correction history or offering a write", async () => {
++  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({ ...detail, contact_correction: null });
++  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
++  await waitFor(() => expect(screen.getByText("QA-CONTACT")).toBeInTheDocument());
++  expect(screen.queryByRole("button", { name: "更正联系资料" })).toBeNull();
++  expect(screen.queryByRole("button", { name: "查看更正记录" })).toBeNull();
++  expect(hrApi.materialContactHistory).not.toHaveBeenCalled();
++});

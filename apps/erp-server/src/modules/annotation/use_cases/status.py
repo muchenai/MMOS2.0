@@ -1,9 +1,11 @@
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 
 from ..models import ProjectStatusHistory
 from ..project_status import (
+    TERMINAL_PROJECT_STATUSES,
     ProjectStatus,
     can_transition_project_status,
     is_open_project_status_transition,
@@ -40,6 +42,15 @@ def transition_project_status(
         changed_by_id=actor.pk,
         reason=reason,
     )
+    if to_status in TERMINAL_PROJECT_STATUSES:
+        from ..services import end_project_members
+
+        end_project_members(
+            actor=actor,
+            project_id=project.pk,
+            effective_at=timezone.now(),
+            source=f"project_status:{from_status}->{to_status}",
+        )
     record_business_operation(
         actor=actor,
         action=action,

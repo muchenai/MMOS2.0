@@ -90,6 +90,64 @@ it('keeps an old person detail DTO with missing optional arrays usable', async (
   expect(screen.getByRole('tab', { name: '人员档案' })).toHaveAttribute('aria-selected', 'true');
 });
 
+it('keeps the personnel file tab when the detail has no dossier payload', async () => {
+  get.mockResolvedValue(ok({ ...person, dossier: undefined }));
+  page('/people/7');
+
+  expect(await screen.findByRole('tab', { name: '人员档案' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));
+  expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
+});
+
+it('shows recruitment sources with onboarding access without historical contract access', async () => {
+  const caps: Capabilities = {
+    ...capabilities,
+    operations: { ...capabilities.operations, 'hr.view_onboarding_cases': true },
+  };
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path === '/api/v1/hr/onboarding-samples' ? [] : person,
+  )));
+  page('/people/7', caps);
+
+  expect(await screen.findByRole('tab', { name: '招聘来源' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
+  expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
+});
+
+it('shows source states for benefits and an empty recruitment association without breaking the detail page', async () => {
+  const caps: Capabilities = {
+    ...capabilities,
+    operations: {
+      ...capabilities.operations,
+      'annotation.view_bank_accounts': true,
+      'payroll.view_current_position_costs': true,
+      'hr.view_onboarding_cases': true,
+    },
+  };
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path === '/api/v1/hr/onboarding-samples'
+      ? []
+      : {
+        ...person,
+        dossier: { state: 'NOT_CONNECTED' },
+        benefits: {
+          bank: {
+            bank_name: null, account_number: null, branch_name: null,
+            attachment: '已提交', attachment_url: '/api/v1/hr/onboarding-materials/12/attachments/bank_file/', source: '入职资料',
+          },
+          benefits: { source: '待接入或待核对', salary: '待接入或待核对' },
+        },
+      },
+  )));
+  page('/people/7', caps);
+  fireEvent.click(await screen.findByRole('tab', { name: '银行与薪资保障' }));
+  expect(await screen.findByText('资料来源：入职资料')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', '/api/v1/hr/onboarding-materials/12/attachments/bank_file/');
+  expect(screen.getByText('资料来源：待接入或待核对')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
+  expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
+});
+
 it('shows already matched onboarding submissions on first open', async () => {
   get.mockImplementation((_path, options) => Promise.resolve(ok({
     count: options.params.query.status === 'all' ? 1 : 0,
@@ -169,7 +227,7 @@ it('loads person tabs on demand with person-specific queries', async () => {
   page('/people/7');
   await screen.findByRole('heading', { name: '合成员工' });
   expect(screen.getByText('E007')).toBeInTheDocument();
-  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '任职记录', '关联审批', '人事变动', '出勤记录', '身份与登录']);
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '人员档案', '任职记录', '关联审批', '人事变动', '出勤记录', '身份与登录']);
   expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people/{person_id}')).toBe(true);
   fireEvent.click(screen.getByRole('tab', { name: '人事变动' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/hr/personnel-changes', expect.objectContaining({ params: { query: expect.objectContaining({ person_id: 7 }) } })));
@@ -181,7 +239,8 @@ it('loads person tabs on demand with person-specific queries', async () => {
 it('does not expose tabs or load sections for denied permissions', async () => {
   page('/people/7', { ...EMPTY_CAPABILITIES, operations: { 'hr.view_people': true } });
   await screen.findByRole('heading', { name: '合成员工' });
-  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '出勤记录']);
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['基本资料', '人员档案', '出勤记录']);
+  expect(screen.queryByRole('tab', { name: '招聘来源' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '出勤记录' }));
   fireEvent.click(screen.getByRole('tab', { name: '请假记录' }));
   expect(screen.getByText('当前账号没有人事审批读取权限')).toBeInTheDocument();
@@ -189,7 +248,7 @@ it('does not expose tabs or load sections for denied permissions', async () => {
 });
 it('shows the attendance framework and loads only the selected person’s recruitment records', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path === '/api/v1/hr/onboarding-samples'
-    ? [{ id: 77, recruitment_number: 'RC-007', project: '授权项目', training_passed_date: '2026-11-12' }]
+    ? [{ id: 77, recruitment_number: 'RC-007', project: '授权项目', recruiter: '联络员甲', role: '数据标注员', work_location: '线上', department: '交付部', arrival_date: '2026-11-08', training_passed_date: '2026-11-12' }]
     : person)));
   page('/people/7', { ...capabilities, operations: { ...capabilities.operations, 'hr.view_onboarding_cases': true } });
   fireEvent.click(await screen.findByRole('tab', { name: '出勤记录' }));
@@ -205,6 +264,7 @@ it('shows the attendance framework and loads only the selected person’s recrui
   expect(get).toHaveBeenCalledWith('/api/v1/hr/people/{person_id}/attendance', expect.objectContaining({ params: { path: { person_id: 7 }, query: { month: expect.any(String) } } }));
   fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
   expect(await screen.findByText('RC-007')).toBeInTheDocument();
+  expect(screen.getByText('联络员甲')).toBeInTheDocument();
   expect(get).toHaveBeenLastCalledWith('/api/v1/hr/onboarding-samples',
     expect.objectContaining({ params: { query: { person_id: 7 } } }));
   fireEvent.click(screen.getByRole('button', { name: '查看入职办理' }));
@@ -346,6 +406,14 @@ it.each([
   expect(get).toHaveBeenCalledExactlyOnceWith('/api/v1/integrations/feishu/approvals', expect.objectContaining({ params: { query: expect.objectContaining({ approval_type: approvalType, offset: 0, limit: 20 }) } }));
   expect(screen.queryByRole('combobox', { name: '审批类型' })).not.toBeInTheDocument();
   expect(screen.getByLabelText('待审批数量')).toHaveTextContent('40');
+});
+
+it('offers an explicit read-only sync for supported HR approval records', async () => {
+  post.mockResolvedValue(ok({ discovered: 1, created: 1, enriched: 1, failed: 0, read_only: true }));
+  page('/hr-approvals/transfer');
+  await screen.findByRole('cell', { name: '仅观察' });
+  fireEvent.click(screen.getByRole('button', { name: '同步飞书记录' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/integrations/feishu/approvals/sync', {}));
 });
 
 it('clears the previous category rows and filters while another standalone page loads', async () => {

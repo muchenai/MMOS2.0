@@ -156,6 +156,39 @@ class OnboardingMaterialCheck(Schema):
     missing_fields: list[str] | None = None
 
 
+class OnboardingAnomalyView(Schema):
+    id: int
+    kind: Literal["ACCOUNT_UNACTIVATED", "CONTRACT_UNSIGNED", "MATERIAL_INCOMPLETE"]
+    state: Literal["OPEN", "NEEDS_REVIEW", "RESOLVED"]
+    recipient_role: Literal["PROJECT_MANAGER", "DEPARTMENT_MANAGER", "HR"]
+    recipient_user_id: int | None = None
+    recipient_name: str | None = None
+    reminder_date: date
+    priority: bool
+    reason: str | None = None
+    handoff_basis: str | None = None
+    resolved_at: datetime | None = None
+
+
+class OnboardingHandoffView(Schema):
+    id: int
+    project_id: int
+    candidate_id: int
+    onboarding_id: int
+    item_kind: Literal["TRAINING", "ANOMALY"]
+    trigger: Literal["RESPONSIBLE_CHANGED", "PROJECT_ENDED"]
+    original_recipient_key: str | None = None
+    original_recipient_user_id: int | None = None
+    recipient_role: Literal["PROJECT_MANAGER", "HR"]
+    recipient_key: str
+    recipient_user_id: int | None = None
+    state: Literal["OPEN", "NEEDS_REVIEW", "RESOLVED"]
+    reason: str | None = None
+    handoff_basis: str
+    handed_off_at: datetime
+    resolved_at: datetime | None = None
+
+
 HiringIntent = Literal["PENDING", "CONFIRMED", "DECLINED"]
 RegistrationOptionKind = Literal["departments", "positions", "work_locations", "managers"]
 
@@ -214,6 +247,7 @@ class TrainingAccountExitView(Schema):
 
 
 class LocalOnboardingRow(LocalContractResult):
+    anomalies: list[OnboardingAnomalyView] | None = None
     training_account_exit: TrainingAccountExitView | None = None
     training_subsidy: TrainingSubsidyView | None = None
     signing_table_lookup_missing: bool | None = None
@@ -233,6 +267,13 @@ class LocalOnboardingRow(LocalContractResult):
     person_name: str | None
     employee_no: str | None
     project: str | None
+    # Optional fields copied from the authorized candidate snapshot. Older
+    # onboarding rows may not contain these source values.
+    recruiter: str | None = None
+    role: str | None = None
+    work_location: str | None = None
+    department: str | None = None
+    arrival_date: date | None = None
     hiring_confirmed: bool
     hiring_intent: HiringIntent | None = None
     can_prepare: bool | None = None

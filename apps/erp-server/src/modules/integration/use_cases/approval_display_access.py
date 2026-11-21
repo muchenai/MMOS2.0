@@ -61,7 +61,9 @@ def display_events(*, include_outing=False):
     types = Q(approval_code__in=[m.approval_code for m in MAPPINGS.values()])
     if include_outing:
         types |= Q(
-            approval_code=OUTING_CODE, config__in=outing_configs(), transport="SDK_WEBSOCKET"
+            approval_code=OUTING_CODE,
+            config__in=outing_configs(),
+            transport__in=["SDK_WEBSOCKET", "API_POLL"],
         )
     return IntegrationInboxEvent.objects.filter(
         types,
@@ -72,7 +74,7 @@ def display_events(*, include_outing=False):
         verified_at__isnull=False,
         event_version__isnull=False,
         instance_code__isnull=False,
-        transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED"],
+        transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED", "API_POLL"],
     ).exclude(instance_code="")
 
 

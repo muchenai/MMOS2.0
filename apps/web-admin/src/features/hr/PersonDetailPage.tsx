@@ -1,7 +1,7 @@
 import { Component, useCallback, useState, type ReactNode } from 'react';
 import { DetailPageHeader } from '@mmos/ui';
 import { Alert, Descriptions, Table, Tabs, Typography } from 'antd';
-import { api, type Capabilities } from '../projects/api';
+import { api, type Capabilities, type Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
@@ -45,11 +45,11 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const [identityRevision, setIdentityRevision] = useState(0);
   const row = state.data;
-  const dossier = state.loading ? null : row?.dossier;
+  const dossier: Schema['PersonDossier'] = row?.dossier ?? { state: 'NOT_CONNECTED', attachment_fields: [] };
   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
   const readHistoricalContracts = hasBusinessAccess(capabilities, 'hr.view_employmentcontract');
-  const readOnboardingContracts = hasBusinessAccess(capabilities, 'hr.view_onboarding_cases');
+  const readOnboardingCases = hasBusinessAccess(capabilities, 'hr.view_onboarding_cases');
   const readApprovalRecords = canReadApprovals(capabilities);
   const [selectedTab, setSelectedTab] = useState('basic');
   const tabs = [
@@ -59,6 +59,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         { key: 'phone', label: '联系电话', children: dossier.values.phone ?? '暂无资料' },
       ] : []),
       { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
+      { key: 'on-duty', label: '在岗时长', children: row.on_duty_days == null ? '待核实' : `${row.on_duty_days} 天` },
       { key: 'type', label: '用工类型', children: row.employment_type || '—' },
       { key: 'level', label: '职级', children: row.job_level || '—' },
       { key: 'stage', label: '人员阶段', children: <PersonnelStage value={row.personnel_stage} /> },
@@ -74,15 +75,15 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     ...(history ? [{ key: 'assignments', label: '任职记录', children: <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} /> }] : []),
     ...(readApprovalRecords ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
     ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事变动', children: <PersonnelChangesPage personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
-    ...(readOnboardingContracts || readHistoricalContracts ? [{
+    ...(readOnboardingCases || readHistoricalContracts ? [{
       key: 'contracts', label: '合同管理', children: <PersonContractsPanel key={id} personId={id}
-        readOnboarding={readOnboardingContracts} readHistorical={readHistoricalContracts} />,
+        readOnboarding={readOnboardingCases} readHistorical={readHistoricalContracts} />,
     }] : []),
     {
       key: 'attendance', label: '出勤记录',
       children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} />,
     },
-    ...(readOnboardingContracts ? [{
+    ...(readOnboardingCases ? [{
       key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} navigate={navigate} />,
     }] : []),
     ...(canReadLinks(capabilities) ? [{ key: 'identity', label: '身份与登录', children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} /> }] : []),

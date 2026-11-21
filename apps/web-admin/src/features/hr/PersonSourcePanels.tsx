@@ -20,6 +20,11 @@ export function PersonRecruitmentPanel({ personId, navigate }: {
     size="small" rowKey="id" loading={state.loading} dataSource={state.data}
     scroll={{ x: 620 }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
     expandable={{ expandedRowRender: row => <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+      { key: 'recruiter', label: '招聘联络人', children: row.recruiter || '待核对' },
+      { key: 'role', label: '应聘岗位', children: row.role || '待核对' },
+      { key: 'work-location', label: '工作地点', children: row.work_location || '待核对' },
+      { key: 'department', label: '部门', children: row.department || '待核对' },
+      { key: 'arrival-date', label: '开始培训日期', children: row.arrival_date || '待核对' },
       { key: 'day1', label: '培训第1天', children: '按候选记录查看' },
       { key: 'day2', label: '日历第2培训日', children: '按候选记录查看' },
       { key: 'day1status', label: '第一天状态', children: row.hiring_intent || '待接入' },
@@ -32,6 +37,7 @@ export function PersonRecruitmentPanel({ personId, navigate }: {
     columns={[
       { title: '招聘编号', dataIndex: 'recruitment_number', render: value => value || '待核对' },
       { title: '需求项目', dataIndex: 'project', render: value => value || '—' },
+      { title: '招聘联络人', dataIndex: 'recruiter', render: value => value || '待核对' },
       { title: '培训通过日期', dataIndex: 'training_passed_date', render: value => value || '—' },
       {
         title: '关联记录',
@@ -71,7 +77,7 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
       { key: 'daily', label: '每日出勤', children: <Flex vertical gap={16}>
         <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
           { key: 'days', label: '月度出勤天数', children: state.data?.state === 'AVAILABLE' ? state.data.total_days ?? '已读取但未汇总' : state.data?.state === 'NOT_CONNECTED' ? '待接入' : '未取得数据' },
-          { key: 'synced', label: '最近读取时间', children: '—' },
+          { key: 'source', label: '资料来源', children: state.data?.source ?? (state.data?.state === 'NOT_CONNECTED' ? '待接入' : '待核对') },
         ]} />
         <section aria-label="每日出勤明细">
           <Typography.Title level={5}>每日出勤明细</Typography.Title>

@@ -84,6 +84,14 @@ class ApprovalDisplayPage(StrictSchema):
     statistics: ApprovalDisplayStatistics
 
 
+class ApprovalSyncResult(StrictSchema):
+    discovered: int
+    created: int
+    enriched: int
+    failed: int
+    read_only: bool = True
+
+
 class ApprovalDisplayEvent(StrictSchema):
     id: int
     event_version: int

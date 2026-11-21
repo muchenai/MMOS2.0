@@ -76,6 +76,47 @@ def test_formal_onboarding_keeps_business_actions_without_mock_writes(settings, 
 
 
 @pytest.mark.django_db
+def test_person_recruitment_source_exposes_confirmed_candidate_snapshot_fields(
+    settings, django_user_model
+):
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.HR_ONBOARDING_SIMULATION_ENABLED = False
+    actor = django_user_model.objects.create_superuser(username="recruitment-source-fields")
+    candidate = Candidate.objects.create(
+        source_key=COPY_SOURCE_PREFIX + "source-fields",
+        details={
+            "name": "招聘来源人员",
+            "recruitment_number": "R-SOURCE-1",
+            "project": "数据标注项目",
+            "recruiter": "招聘联络员",
+            "role": "数据标注员",
+            "work_location": "线上",
+            "department": "交付部",
+            "arrival_date": "2026-11-19",
+        },
+    )
+    PendingOnboarding.objects.create(
+        details={
+            "local_training_candidate_id": candidate.pk,
+            "recruitment_number": "R-SOURCE-1",
+        }
+    )
+
+    row = services.list_local_onboarding_accounts(actor)[0]
+
+    assert {
+        key: row[key]
+        for key in ("recruiter", "role", "work_location", "department", "arrival_date")
+    } == {
+        "recruiter": "招聘联络员",
+        "role": "数据标注员",
+        "work_location": "线上",
+        "department": "交付部",
+        "arrival_date": "2026-11-19",
+    }
+
+
+@pytest.mark.django_db
 def test_part_time_sample_can_receive_missing_number_without_entering_training(
     settings, django_user_model
 ):
@@ -247,6 +288,11 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
             "person_name": "培训候选人",
             "employee_no": None,
             "project": "培训演示项目",
+            "recruiter": None,
+            "role": None,
+            "work_location": None,
+            "department": None,
+            "arrival_date": None,
             "hiring_confirmed": False,
             "hiring_intent": None,
             "can_prepare": False,

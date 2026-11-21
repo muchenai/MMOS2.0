@@ -6,6 +6,7 @@ from .attendance_benefits import (
     SocialInsuranceRecord,
     TimeOffRecord,
 )
+from .bank_accounts import PersonBankAccount, PersonBankAccountSource
 from .candidate_source import (
     CandidateNumberCounter,
     CandidateNumberReservation,
@@ -24,6 +25,8 @@ from .lifecycle import (
     Resignation,
     SalaryAdjustment,
 )
+from .onboarding_anomalies import OnboardingAnomaly
+from .onboarding_handoffs import OnboardingHandoff
 from .people import (
     EmploymentAssignment,
     Person,
@@ -76,6 +79,8 @@ __all__ = [
     "OnboardingMaterialReceipt",
     "OnboardingSigningReceipt",
     "TrainingAccountExit",
+    "OnboardingAnomaly",
+    "OnboardingHandoff",
     "CandidateApplication",
     "InterviewRecord",
     "CandidateSkillTag",
@@ -96,4 +101,6 @@ __all__ = [
     "InternInsurance",
     "Person",
     "EmploymentAssignment",
+    "PersonBankAccount",
+    "PersonBankAccountSource",
 ]

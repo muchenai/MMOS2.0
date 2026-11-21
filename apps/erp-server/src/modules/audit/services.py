@@ -41,9 +41,16 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "onboarding_anomaly": {"state", "kind", "recipient_key", "created"},
+    "onboarding_handoff": {"item_kind", "trigger", "recipient_key", "state", "created"},
     "onboarding_material_intake": {"candidate_id", "offer_source_id", "version", "changed_fields"},
     "onboarding_material_receipt": {"candidate_id", "onboarding_id", "match_status", "match_issue"},
-    "employment_contract_export": {"onboarding_ids", "document_versions", "missing_count"},
+    "employment_contract_export": {
+        "onboarding_ids",
+        "contract_ids",
+        "document_versions",
+        "missing_count",
+    },
     "employment_contract": {
         "revision",
         "term_type",
@@ -63,6 +70,15 @@ BUSINESS_FIELDS = {
         "launch_reference",
         "provider_evidence_id",
         "provider_confirmed_at",
+        "status",
+    },
+    "contract_renewal": {
+        "stage",
+        "assignee_kind",
+        "assignee_name",
+        "decision",
+        "result",
+        "contract_id",
     },
     "candidate": {
         "source_record_id",
@@ -586,13 +602,21 @@ BUSINESS_ACTIONS = {
     "onboarding.signing_table_applied",
     "onboarding.local_exit_requested",
     "onboarding.local_contract_launch",
+    "onboarding.anomaly_evaluated",
+    "onboarding.anomaly_rechecked",
+    "onboarding.anomaly_resolved",
+    "onboarding.handoff_recorded",
     "employment_contract.terms_recorded",
     "employment_contract.historical_added",
     "employment_contract.historical_updated",
+    "employment_contract.historical_deleted",
+    "employment_contract.historical_restored",
     "employment_contract.direct_task_recovered",
     "employment_contract.direct_retry_approved",
     "employment_contract.originals_exported",
     "employment_contract.termination_recorded",
+    "contract_renewal.transferred_to_hr",
+    "contract_renewal.manual_result_recorded",
     "onboarding.local_registered",
     "person.historical_imported",
     "feishu_mapping.saved",
@@ -787,6 +811,8 @@ def record_business_operation(
         ("onboarding.direct_signature_applied", "pending_onboarding"),
         ("onboarding.signing_table_observed", "pending_onboarding"),
         ("onboarding.signing_table_applied", "pending_onboarding"),
+        ("onboarding.anomaly_evaluated", "onboarding_anomaly"),
+        ("onboarding.handoff_recorded", "onboarding_handoff"),
         ("onboarding.training_account_exit_receipt_observed", "training_account_exit"),
         ("hr.recruitment_request.ended", "recruitment_request"),
         ("project.output_recovery", "project"),
@@ -1249,7 +1275,15 @@ BUSINESS_FIELDS["onboarding_account_request"] = {"onboarding_id", "state", "issu
 BUSINESS_FIELDS["training_account_exit"] = {"onboarding_id", "state"}
 
 BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
-BUSINESS_ACTIONS.add("project.external_member_inactivity_ended")
+BUSINESS_FIELDS["project_member"].add("source_change_id")
+BUSINESS_FIELDS["project_member"].add("source")
+BUSINESS_ACTIONS.update(
+    {
+        "project.external_member_inactivity_ended",
+        "project.resignation_members_ended",
+        "project.members_ended",
+    }
+)
 
 BUSINESS_FIELDS["personnel_schedule"] = {
     "handling_pm_id",

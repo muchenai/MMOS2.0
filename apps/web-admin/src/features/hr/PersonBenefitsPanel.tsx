@@ -1,4 +1,4 @@
-import { Alert, Descriptions, Typography } from 'antd';
+import { Alert, Button, Descriptions, Typography } from 'antd';
 import type { Capabilities, Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
 
@@ -10,12 +10,35 @@ const benefitFields = [
   ['social_end', '社保停止日期'], ['social_unit', '社保单位'], ['housing', '是否购买公积金'], ['insurance', '雇主责任险'], ['star_cost', '晨星计划结算岗位成本'],
 ] as const;
 
+type BankAccountView = {
+  account_id?: number | null;
+  bank_name?: string | null;
+  account_number?: string | null;
+  branch_name?: string | null;
+  attachment?: string | null;
+  attachment_url?: string | null;
+  source?: string | null;
+  state?: string | null;
+  reason?: string | null;
+};
+
+function bankDescriptions(account: BankAccountView) {
+  return <Descriptions bordered column={{ xs: 1, sm: 2 }} items={bankFields.map(([key, label]) => ({
+    key,
+    label,
+    children: key === 'attachment' && account.attachment_url
+      ? <Button type="link" href={account.attachment_url} target="_blank" rel="noopener noreferrer">查看银行卡附件</Button>
+      : account[key] ?? '待接入',
+  }))} />;
+}
+
 export function PersonBenefitsPanel({ capabilities, data }: { capabilities: Capabilities; data?: Schema['PersonBenefits'] | null }) {
   const canBank = hasBusinessAccess(capabilities, 'annotation.view_bank_accounts');
   const canBenefits = hasBusinessAccess(capabilities, 'payroll.view_current_position_costs');
   if (!canBank && !canBenefits) return <Alert type="warning" showIcon title="当前账号没有银行或薪资保障查看权限" />;
+  const accounts = (data?.bank_accounts ?? []) as BankAccountView[];
   return <div className="person-benefits">
-    {canBank && <section className="person-benefits__section" aria-label="银行资料"><Typography.Title level={5}>银行资料</Typography.Title><Descriptions bordered column={{ xs: 1, sm: 2 }} items={bankFields.map(([key, label]) => ({ key, label, children: data?.bank?.[key] ?? '待接入' }))} /></section>}
-    {canBenefits && <section className="person-benefits__section" aria-label="薪资与保障"><Typography.Title level={5}>薪资与保障</Typography.Title><Descriptions bordered column={{ xs: 1, sm: 2 }} items={benefitFields.map(([key, label]) => ({ key, label, children: data?.benefits?.[key] ?? '待接入或待核对' }))} /></section>}
+    {canBank && <section className="person-benefits__section" aria-label="银行资料"><Typography.Title level={5}>银行资料</Typography.Title>{accounts.length > 0 ? accounts.map((account, index) => <div className="person-benefits__bank-account" key={account.account_id ?? `legacy-${index}`}><Typography.Text type="secondary">资料来源：{account.source ?? '待接入'}{account.state === 'NEEDS_REVIEW' ? ' · 待核对' : ''}</Typography.Text>{bankDescriptions(account)}{account.reason && <Typography.Text type="warning">{account.reason}</Typography.Text>}</div>) : <><Typography.Text type="secondary">资料来源：{data?.bank?.source ?? '待接入'}</Typography.Text><Descriptions bordered column={{ xs: 1, sm: 2 }} items={bankFields.map(([key, label]) => ({ key, label, children: key === 'attachment' && data?.bank?.attachment_url ? <Button type="link" href={data.bank.attachment_url} target="_blank" rel="noopener noreferrer">查看银行卡附件</Button> : data?.bank?.[key] ?? '待接入' }))} /></>}</section>}
+    {canBenefits && <section className="person-benefits__section" aria-label="薪资与保障"><Typography.Title level={5}>薪资与保障</Typography.Title><Typography.Text type="secondary">资料来源：{data?.benefits?.source ?? '待接入或待核对'}</Typography.Text><Descriptions bordered column={{ xs: 1, sm: 2 }} items={benefitFields.map(([key, label]) => ({ key, label, children: data?.benefits?.[key] ?? '待接入或待核对' }))} /></section>}
   </div>;
 }

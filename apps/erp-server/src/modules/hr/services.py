@@ -24,6 +24,13 @@ from .use_cases.company_backfill import (
     company_backfill_inventory,
     lock_company_backfill,
 )
+from .use_cases.contract_renewals import (
+    complete_contract_renewal_from_contract,
+    contract_renewal_detail,
+    contract_renewals_page,
+    record_contract_renewal_manual_result,
+    transfer_contract_renewal_to_hr,
+)
 from .use_cases.directory_person import import_directory_person
 from .use_cases.display_names import person_display_names
 from .use_cases.employment_sync import (
@@ -40,6 +47,10 @@ from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.operating_positions import operating_position_projection
 from .use_cases.people import import_directory_people, save_person
 from .use_cases.people_queries import historical_person_check, people_page, people_projection
+from .use_cases.person_bank_accounts import (
+    person_bank_accounts,
+    sync_person_bank_account_from_intake,
+)
 from .use_cases.personnel_queries import (
     person_detail,
     personnel_change_detail,
@@ -74,6 +85,8 @@ __all__ = [
     "apply_directory_employment_states",
     "require_employment_sync_admin",
     "person_detail",
+    "person_bank_accounts",
+    "sync_person_bank_account_from_intake",
     "personnel_change_detail",
     "personnel_change_references",
     "personnel_change_status_projection",
@@ -95,6 +108,11 @@ __all__ = [
     "apply_assignment_approval",
     "assignment_history",
     "assignment_options",
+    "contract_renewals_page",
+    "contract_renewal_detail",
+    "complete_contract_renewal_from_contract",
+    "record_contract_renewal_manual_result",
+    "transfer_contract_renewal_to_hr",
     "change_primary_assignment",
     "apply_lifecycle_approval",
     "apply_probation_approval",
@@ -513,16 +531,80 @@ def list_local_onboarding_accounts(actor, *, person_id=None):
     return execute(actor, person_id=person_id)
 
 
+def refresh_onboarding_anomalies(actor, *, run_date=None):
+    from .use_cases.onboarding_anomalies import _view
+    from .use_cases.onboarding_anomalies import refresh_onboarding_anomalies as execute
+
+    return [_view(item) for item in execute(actor, run_date=run_date)]
+
+
+def list_onboarding_anomalies(actor, onboarding_id):
+    from .use_cases.onboarding_anomalies import list_onboarding_anomalies as execute
+
+    return execute(actor, onboarding_id)
+
+
+def recheck_onboarding_anomaly(actor, anomaly_id):
+    from .use_cases.onboarding_anomalies import recheck_onboarding_anomaly as execute
+
+    return execute(actor, anomaly_id, require_resolved=False)
+
+
+def resolve_onboarding_anomaly(actor, anomaly_id):
+    from .use_cases.onboarding_anomalies import recheck_onboarding_anomaly as execute
+
+    return execute(actor, anomaly_id, require_resolved=True)
+
+
+def handoff_project_onboarding_items(
+    actor, *, project_id, trigger, previous_pm_id=None, new_pm_id=None
+):
+    from .use_cases.onboarding_handoffs import handoff_project_onboarding_items as execute
+
+    return execute(
+        actor,
+        project_id=project_id,
+        trigger=trigger,
+        previous_pm_id=previous_pm_id,
+        new_pm_id=new_pm_id,
+    )
+
+
+def list_onboarding_handoffs(actor, *, project_id=None, onboarding_id=None):
+    from .use_cases.onboarding_handoffs import list_onboarding_handoffs as execute
+
+    return execute(actor, project_id=project_id, onboarding_id=onboarding_id)
+
+
 def historical_contract_people(actor, *, search):
     from .use_cases.historical_contracts import historical_contract_people as execute
 
     return execute(actor, search=search)
 
 
-def list_historical_contracts(actor, *, search, offset, person_id=None):
+def list_historical_contracts(
+    actor,
+    *,
+    search,
+    offset,
+    person_id=None,
+    include_deleted=False,
+    contract_type="",
+    signing_status="",
+    execution_state="",
+):
     from .use_cases.historical_contracts import list_historical_contracts as execute
 
-    return execute(actor, search=search, offset=offset, person_id=person_id)
+    return execute(
+        actor,
+        search=search,
+        offset=offset,
+        person_id=person_id,
+        include_deleted=include_deleted,
+        contract_type=contract_type,
+        signing_status=signing_status,
+        execution_state=execution_state,
+    )
 
 
 def add_historical_contract(actor, payload, upload):
@@ -535,6 +617,18 @@ def update_historical_contract(actor, contract_id, payload, upload):
     from .use_cases.historical_contracts import update_historical_contract as execute
 
     return execute(actor, contract_id, payload, upload)
+
+
+def set_historical_contract_deleted(actor, contract_id, *, deleted, reason):
+    from .use_cases.historical_contracts import set_historical_contract_deleted as execute
+
+    return execute(actor, contract_id, deleted=deleted, reason=reason)
+
+
+def export_historical_contracts(actor, contract_ids):
+    from .use_cases.historical_contracts import export_historical_contracts as execute
+
+    return execute(actor, contract_ids)
 
 
 def list_historical_contract_changes(actor, contract_id, *, offset):

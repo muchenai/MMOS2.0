@@ -1,0 +1,201 @@
+--- a/apps/web-admin/src/features/projects/ProjectDetail.layout.test.tsx
++++ b/apps/web-admin/src/features/projects/ProjectDetail.layout.test.tsx
+@@ -336,7 +336,7 @@
+ });
+ 
+ it("keeps every category and distinguishes unfilled current data from unconnected metrics", async () => {
+-  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
++  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"], sources: ["职责配置"] }, { key: "external:9", employee_no: "EXT0000000009", name: "外部在项样例", position: "", roles: ["作业人员"], sources: ["项目成员", "产出同步"], member_type: "EXTERNAL", current_member: true }, { key: "external:10", employee_no: "EXT0000000010", name: "外部历史样例", position: "", roles: [], sources: ["产出同步"], member_type: "EXTERNAL", current_member: false }] : path.endsWith("/metrics") ? projectMetricsFixture : path.endsWith("/output-records") ? { count: 0, items: [] } : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
+   const navigate = vi.fn();
+   render(<ProjectDetail id={42} manageAll navigate={navigate} />);
+   const fields = await screen.findByRole("region", { name: "按分类查看" });
+@@ -356,9 +356,13 @@
+   fireEvent.click(within(fields).getByRole("tab", { name: "项目人员" }));
+   const people = within(fields).getByRole("region", { name: "项目人员" });
+   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
+-  expect(await within(people).findByText("李明")).toBeInTheDocument();
+-  const configuredPeople = within(people).getByRole("group", { name: "配置人员" });
+-  const outputPeople = within(people).getByRole("group", { name: "项目成员" });
++  const configuredPeople = await within(people).findByRole("group", { name: "配置人员" });
++  const outputPeople = within(people).getByRole("group", { name: "在项人员" });
++  const historicalPeople = within(people).getByRole("group", { name: "历史参与人员" });
++  expect(within(configuredPeople).getByText("李明")).toBeVisible();
++  expect(within(outputPeople).getByText("外部在项样例")).toBeVisible();
++  expect(within(outputPeople).queryByText("外部历史样例")).not.toBeInTheDocument();
++  expect(within(historicalPeople).getByText("外部历史样例")).toBeVisible();
+   for (const title of ["人员编号", "姓名", "公司职位", "项目角色", "来源"])
+     expect(within(configuredPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
+   for (const title of ["首次参与日期", "最近参与日期"])
+--- a/apps/web-admin/src/features/projects/ProjectDetail.personnel.test.tsx
++++ b/apps/web-admin/src/features/projects/ProjectDetail.personnel.test.tsx
+@@ -18,7 +18,7 @@
+   current = { ...initial };
+   get.mockImplementation(async (path: string) => ok(path.endsWith("/quotation-amendment-context") ? { capabilities: { can_apply: true } } : path.endsWith("/people-options")
+     ? { count: 2, items: [{ id: 77, label: "人员甲 · E077" }, { id: 78, label: "人员乙 · E078" }] }
+-    : path.endsWith("/personnel") ? [{ key: "pm", employee_no: "E001", name: current.pm_name, position: "经理", roles: ["PM"] }, ...(current.pa_people ?? []).map(person => ({ key: String(person.id), employee_no: person.employee_no, name: person.name, position: "助理", roles: ["PA", ...((current.qa_lead_ids ?? []).includes(person.id) ? ["QA"] : [])] }))] : current));
++    : path.endsWith("/personnel") ? [{ key: "pm", employee_no: "E001", name: current.pm_name, position: "经理", roles: ["PM"], sources: ["职责配置"] }, ...(current.pa_people ?? []).map(person => ({ key: String(person.id), employee_no: person.employee_no, name: person.name, position: "助理", sources: ["职责配置"], roles: ["PA", ...((current.qa_lead_ids ?? []).includes(person.id) ? ["QA"] : [])] }))] : current));
+   patch.mockImplementation(async (_path: string, options: { body: Record<string, unknown> }) => {
+     const people = (ids: unknown) => (Array.isArray(ids) ? ids : []).map(id => ({ id: Number(id), name: id === 77 ? "人员甲" : "人员乙", employee_no: `E0${id}`, status: "ACTIVE", employment_status: "EMPLOYED" }));
+     current = { ...current, ...options.body, ...(options.body.pa_ids ? { pa_people: people(options.body.pa_ids) } : {}), ...(options.body.qa_lead_ids ? { qa_lead_people: people(options.body.qa_lead_ids) } : {}), version: current.version + 1 };
+--- a/apps/web-admin/src/features/projects/ProjectMetrics.tsx
++++ b/apps/web-admin/src/features/projects/ProjectMetrics.tsx
+@@ -37,7 +37,7 @@
+       params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation, person_scope: scope } },
+       signal,
+     })),
+-  }), [key, projectId, month, confirmation, scope]), { refreshOnPermissionsChanged: true });
++  }), [key, projectId, month, confirmation, scope]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
+   useEffect(() => { const close = () => { setOpen(false); setIssuesOpen(false); setDataIssuesOpen(false); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
+   const data = state.data?.key === key ? state.data.metrics : undefined;
+   useOutputPolling(Boolean(active && data?.output?.active_job && ["QUEUED", "RUNNING"].includes(data.output.last_sync_status)), data, state.reload);
+@@ -55,10 +55,10 @@
+   const currentTab = tab === "output" && output ? "output" : data.attendance ? "attendance" : "output";
+   const reload = () => { setIssuesOpen(false); setDataIssuesOpen(false); setRefresh(value => value + 1); state.reload(); };
+   const items = [
+-    ...(output ? [{ key: "output", label: "产出明细", children: output.logical_source_id ? <ProjectOutputRows key={`${month}:${confirmation}:${scope}:${refresh}:${output.last_sync_at}`} projectId={projectId} source={output.logical_source_id} from={data.date_from} to={data.date_to} confirmation={confirmation} scope={scope} /> : <Alert type="info" title="尚未配置产出来源" /> }] : []),
++    ...(output ? [{ key: "output", label: "产出明细", children: output.logical_source_id ? <ProjectOutputRows key={`${month}:${confirmation}:${scope}:${output.logical_source_id}`} projectId={projectId} source={output.logical_source_id} from={data.date_from} to={data.date_to} confirmation={confirmation} scope={scope} refreshToken={`${refresh}:${output.last_sync_at}`} /> : <Alert type="info" title="尚未配置产出来源" /> }] : []),
+     ...(data.attendance ? [{ key: "attendance", label: "月度出勤", children: <><Typography.Paragraph type="secondary">当前生效记录 {data.attendance.row_count} 条，涉及 {data.attendance.people_count} 人 · 合计 {data.attendance.total_days.value ?? "—"} 天。</Typography.Paragraph>
+       {Boolean(data.attendance.unknown_type_rows) && <Alert type="warning" title={data.attendance.unknown_type_rows + " 条出勤记录的人员类型待核对"} />}
+-      <ProjectAttendanceRows key={`${month}:${scope}:${refresh}`} projectId={projectId} month={month} scope={scope} /><Button type="link" onClick={() => navigate(`/attendance/projects/${projectId}/month/${month}`)}>查看出勤提报与审核记录</Button></> }] : []),
++      <ProjectAttendanceRows key={`${month}:${scope}`} projectId={projectId} month={month} scope={scope} refreshToken={refresh} /><Button type="link" onClick={() => navigate(`/attendance/projects/${projectId}/month/${month}`)}>查看出勤提报与审核记录</Button></> }] : []),
+   ];
+   return <section aria-label="项目产量与出勤"><Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+     <Space wrap>{scopeControl}<DatePicker aria-label="统计月份" picker="month" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) { setMonth(value.format("YYYY-MM")); setConfirmation(""); setIssuesOpen(false); setDataIssuesOpen(false); } }} />
+@@ -67,6 +67,7 @@
+       {output?.can_sync && output.source_status === "CONFIGURED" && <Button disabled={output.active_job} onClick={() => setOpen(true)}>手动同步产出</Button>}
+       {output && <Button onClick={onDocuments}>维护文档</Button>}
+     </Space>
++    {state.error && <Alert type="warning" showIcon title="统计刷新失败，显示此筛选条件下的上次结果" />}
+     {output ? <>
+       <Alert type={output.last_sync_status === "FAILED" || output.last_sync_status === "PARTIAL" ? "warning" : "info"} showIcon title={output.source_status === "UNCONFIGURED" ? "未配置产出表" : output.source_status === "DISABLED" ? "产出来源已停用" : output.source_status === "NEEDS_VALIDATION" ? "产出来源待校验" : jobs[output.last_sync_status] || output.last_sync_status} description={`仅统计本项目当前产出来源，选定月份的数据覆盖：${output.coverage_from || "—"} 至 ${output.coverage_to || "—"}。最近任务：${formatDateTime(output.last_sync_at)}；最近成功/部分成功：${formatDateTime(output.last_success_at)}${output.error_count ? `；异常记录 ${output.error_count} 条` : ""}。`} />
+       {output.warnings.includes("SUMMARY_MISMATCH") && <Alert type="warning" title="汇总与明细产量不一致；总量按源表去重汇总，内外部产量按人员明细。" />}
+--- a/apps/web-admin/src/features/projects/ProjectMetricTables.tsx
++++ b/apps/web-admin/src/features/projects/ProjectMetricTables.tsx
+@@ -1,5 +1,5 @@
+-import { useCallback, useState } from "react";
+-import { Table, Tag } from "antd";
++import { useCallback, useEffect, useRef, useState } from "react";
++import { Alert, Button, Table, Tag } from "antd";
+ import { outputApi, type MetricPersonScope } from "../output/api";
+ import { attendanceApi } from "../attendance/api";
+ import { formatDateTime } from "../../shared/presentation/dateTime";
+@@ -14,13 +14,32 @@
+   return <Tag color="warning" title={reason ?? undefined}>待核对</Tag>;
+ }
+ 
+-export function ProjectOutputRows({ projectId, source, from, to, confirmation, scope }: {
+-  projectId: number; source: string; from: string; to: string; confirmation: string; scope: MetricPersonScope;
++function useMetricRows<T>(load: (signal: AbortSignal) => Promise<T>, refreshToken: string | number) {
++  const state = useResource(load, {
++    refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true,
++  });
++  const { reload } = state;
++  const previousRefresh = useRef(refreshToken);
++  useEffect(() => {
++    if (previousRefresh.current === refreshToken) return;
++    previousRefresh.current = refreshToken;
++    reload();
++  }, [refreshToken, reload]);
++  return state;
++}
++
++function StaleMetricsNotice({ reload }: { reload: () => void }) {
++  return <Alert type="warning" showIcon title="明细刷新失败，显示此筛选条件下的上次结果"
++    action={<Button onClick={reload}>重试明细</Button>} />;
++}
++
++export function ProjectOutputRows({ projectId, source, from, to, confirmation, scope, refreshToken }: {
++  projectId: number; source: string; from: string; to: string; confirmation: string; scope: MetricPersonScope; refreshToken: string;
+ }) {
+   const [page, setPage] = useState(1);
+-  const state = useResource(useCallback((signal: AbortSignal) => outputApi.records(projectId, { offset: (page - 1) * 20, limit: 20, logical_source_id: source, date_from: from, date_to: to, confirmation_status: confirmation, person_scope: scope }, signal), [projectId, page, source, from, to, confirmation, scope]), { refreshOnPermissionsChanged: true });
++  const state = useMetricRows(useCallback((signal: AbortSignal) => outputApi.records(projectId, { offset: (page - 1) * 20, limit: 20, logical_source_id: source, date_from: from, date_to: to, confirmation_status: confirmation, person_scope: scope }, signal), [projectId, page, source, from, to, confirmation, scope]), refreshToken);
+   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+-  return <Table<Schema["OutputFactOut"]> size="small" rowKey="id" scroll={{ x: 1050 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
++  return <>{state.error && <StaleMetricsNotice reload={state.reload} />}<Table<Schema["OutputFactOut"]> size="small" rowKey="id" scroll={{ x: 1050 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+     { title: "日期", dataIndex: "work_date" },
+     { title: "姓名", render: (_, row) => row.record_kind === "SUMMARY" ? <Tag>项目汇总</Tag> : value(row.person_name) },
+     { title: "人员类型", render: (_, row) => row.record_kind === "SUMMARY" ? "—" :
+@@ -31,20 +50,20 @@
+     { title: "产出单位", dataIndex: "quantity_unit", render: value },
+     { title: "产出表工时", render: (_, row) => value(row.normalized_fields["出勤工时"]) },
+     { title: "确认状态", dataIndex: "confirmation_status", render: value },
+-  ]} />;
++  ]} /></>;
+ }
+ 
+-export function ProjectAttendanceRows({ projectId, month, scope }: {
+-  projectId: number; month: string; scope: MetricPersonScope;
++export function ProjectAttendanceRows({ projectId, month, scope, refreshToken }: {
++  projectId: number; month: string; scope: MetricPersonScope; refreshToken: number;
+ }) {
+   const [page, setPage] = useState(1);
+-  const state = useResource(useCallback((signal: AbortSignal) => attendanceApi.effective(projectId, month, (page - 1) * 20, signal, scope), [projectId, month, page, scope]), { refreshOnPermissionsChanged: true });
++  const state = useMetricRows(useCallback((signal: AbortSignal) => attendanceApi.effective(projectId, month, (page - 1) * 20, signal, scope), [projectId, month, page, scope]), refreshToken);
+   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+-  return <Table size="small" rowKey="id" scroll={{ x: 700 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
++  return <>{state.error && <StaleMetricsNotice reload={state.reload} />}<Table size="small" rowKey="id" scroll={{ x: 700 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+     { title: "月份", render: () => month }, { title: "姓名", dataIndex: "name" },
+     { title: "人员类型", render: (_, row) => categoryTag(row.person_category, row.person_category_reason) },
+     { title: "岗位", dataIndex: "role", render: value },
+     { title: "出勤天数", render: (_, row) => value(row.values.attendance_days) },
+     { title: "生效时间", dataIndex: "effective_at", render: formatDateTime },
+-  ]} />;
++  ]} /></>;
+ }
+--- a/apps/web-admin/src/features/projects/ProjectMetrics.test.tsx
++++ b/apps/web-admin/src/features/projects/ProjectMetrics.test.tsx
+@@ -46,6 +46,53 @@
+   get.mockResolvedValue(ok({ ...projectMetricsFixture, output: null, attendance: null }));
+   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+   await screen.findByText("无权查看产出数据");
++  expect(screen.queryByText("内部产量")).not.toBeInTheDocument();
++});
++
++it.each(["产出明细", "月度出勤"])("keeps the last result for the same filter after a transient failure in %s", async tab => {
++  let responseStatus = 200;
++  let name = "上次成功查询的人员";
++  get.mockImplementation(async (path: string) => {
++    if (responseStatus !== 200) return { error: { detail: "本次请求未完成" }, response: new Response(null, { status: responseStatus }) };
++    if (path.endsWith("/metrics")) return ok(projectMetricsFixture);
++    return ok({ count: 1, items: [{
++      id: 1, name, person_name: name, person_category: "internal", values: { attendance_days: "2" }, normalized_fields: { "产出量": "3" },
++    }] });
++  });
++  mount();
++  fireEvent.click(await screen.findByRole("tab", { name: tab }));
++  expect(await screen.findByText(name)).toBeVisible();
++
++  responseStatus = 503;
++  fireEvent.click(screen.getByRole("button", { name: "刷新数据" }));
++  expect(await screen.findByText("统计刷新失败，显示此筛选条件下的上次结果")).toBeVisible();
++  expect(await screen.findByText("明细刷新失败，显示此筛选条件下的上次结果")).toBeVisible();
++  expect(screen.getByText(name)).toBeVisible();
++
++  responseStatus = 200;
++  name = "重试返回的人员";
++  fireEvent.click(screen.getByRole("button", { name: "刷新数据" }));
++  expect(await screen.findByText(name)).toBeVisible();
++  expect(screen.queryByText(/刷新失败/)).not.toBeInTheDocument();
++
++  responseStatus = 503;
++  fireEvent.mouseDown(screen.getByRole("combobox", { name: "人员范围" }));
++  fireEvent.click(await screen.findByText("外部人员", { selector: ".ant-select-item-option-content" }));
++  expect(await screen.findByText(/本次请求未完成/)).toBeVisible();
++  expect(screen.queryByText(name)).not.toBeInTheDocument();
++  expect(screen.queryByText("内部产量")).not.toBeInTheDocument();
++});
++
++it("clears saved summary and detail on denied refresh", async () => {
++  get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics")
++    ? projectMetricsFixture
++    : { count: 1, items: [{ id: 1, person_name: "已失去权限的记录", normalized_fields: {} }] }));
++  mount();
++  await screen.findByText("已失去权限的记录");
++  get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
++  fireEvent.click(screen.getByRole("button", { name: "刷新数据" }));
++  expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
++  expect(screen.queryByText("已失去权限的记录")).not.toBeInTheDocument();
+   expect(screen.queryByText("内部产量")).not.toBeInTheDocument();
+ });
+ 

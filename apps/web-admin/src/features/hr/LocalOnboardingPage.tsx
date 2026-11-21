@@ -1,6 +1,6 @@
 import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
 import { RightOutlined } from "@ant-design/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
@@ -26,6 +26,13 @@ function accountLabel(row: LocalOnboardingRow) {
   return labels[row.account.status];
 }
 const processingOptions = ["办理中", "待签合同", "已完成", "退出待审批", "已终止"];
+const anomalyLabels = {
+  ACCOUNT_UNACTIVATED: "企业账号未激活",
+  CONTRACT_UNSIGNED: "合同未签",
+  MATERIAL_INCOMPLETE: "入职资料不全",
+} as const;
+const anomalyStateLabels = { OPEN: "待处理", NEEDS_REVIEW: "待核对", RESOLVED: "已解决" } as const;
+const anomalyRoleLabels = { PROJECT_MANAGER: "项目经理", DEPARTMENT_MANAGER: "部门经理", HR: "人事" } as const;
 
 function processingStatus(row: LocalOnboardingRow) {
   if (row.training_terminated_at || row.exit?.state === "terminated") return "已终止";
@@ -59,34 +66,61 @@ const blockerLabels: Record<string, string> = {
   manager: "直属经理待确认",
 };
 
-function nextStep(row: LocalOnboardingRow) {
+type OnboardingStepAction = "confirm_hiring" | "request_account" | "simulate_account" | "recruitment_review";
+type OnboardingStep = { message: string; action?: OnboardingStepAction; label?: string };
+
+function canAdvanceRow(row: LocalOnboardingRow) {
+  const canManage = row.can_manage ?? row.can_simulate;
+  return canManage && !row.account.abandoned_at && row.account.activation_check !== "abandoned" &&
+    !row.registration_completed && !row.training_terminated_at && row.hiring_intent !== "DECLINED";
+}
+
+function accountActionLabel(row: LocalOnboardingRow) {
+  if (row.account_request?.state === "unknown") return "核对原创建请求";
+  if (row.account.evidence_source) return "重新核对激活";
+  return "办理企业飞书账号";
+}
+
+function currentStep(row: LocalOnboardingRow): OnboardingStep {
   if (row.training_terminated_at) return row.training_account_followup_required
-    ? "培训结果已更正为淘汰，入职已终止。请跟进飞书账号退出。"
-    : "培训结果已更正为淘汰，入职已终止。";
-  if (row.exit?.state === "requires_approval") return "账号已激活，请跟进离职审批。审批生效前保留账号和补贴待核对状态。";
-  if (row.exit?.state === "terminated") return row.exit.account_cleanup === "pending"
+    ? { message: "培训结果已更正为淘汰，入职已终止。请跟进飞书账号退出。" }
+    : { message: "培训结果已更正为淘汰，入职已终止。" };
+  if (row.exit?.state === "requires_approval") return { message: "账号已激活，请跟进离职审批。审批生效前保留账号和补贴待核对状态。" };
+  if (row.exit?.state === "terminated") return { message: row.exit.account_cleanup === "pending"
     ? "入职已终止，请跟进账号清理。"
-    : "入职已终止。";
-  if (row.account.abandoned_at || row.account.activation_check === "abandoned") return "请核对放弃入职记录及后续退出处理。";
+    : "入职已终止。" };
+  if (row.account.abandoned_at || row.account.activation_check === "abandoned") return { message: "请核对放弃入职记录及后续退出处理。" };
   if (row.registration_completed) {
-    if (row.contract_status === "signed") return "入职办理已完成，可到人员主库查看档案。";
-    if (row.contract_launch.status === "needs_review") return "人员已建档，合同发起结果待核对。请先确认签署任务是否已生成。";
-    if (row.contract_launch.status === "retry_ready") return "已核实原请求未创建任务，等待后台重新发起。";
-    return "人员已建档，请在下方合同区跟进签署。";
+    if (row.contract_status === "signed") return { message: "入职办理已完成，可到人员主库查看档案。" };
+    if (row.contract_launch.status === "needs_review") return { message: "人员已建档，合同发起结果待核对。请先确认签署任务是否已生成。" };
+    if (row.contract_launch.status === "retry_ready") return { message: "已核实原请求未创建任务，等待后台重新发起。" };
+    return { message: "人员已建档，请在下方合同区跟进签署。" };
   }
-  if (row.hiring_intent === "DECLINED") return "已记录不入职意愿，请跟进入职退出办理。";
-  if (!row.hiring_confirmed) return "请先确认入职意愿。";
-  if (row.account_request?.state === "unknown") return "请展开飞书账号，核对原创建请求。";
-  if (row.account_request?.state === "checking" || row.account_request?.state === "queued") return "企业账号正在办理，可刷新查看结果。";
-  if (row.account_request?.state === "review") return row.account_request.reason || "请核对企业账号办理依据。";
-  if (row.account.activation_state === "review") return "企业账号已关联，激活状态待核对。";
-  if (row.account.status === "pending") return "请开通企业飞书账号。";
-  if (row.account.status === "created") return "请确认企业飞书账号已激活。";
-  if (!row.recruitment_link_verified) return "请核对招聘编号关联。";
-  if (row.formal_registration?.state === "failed") return "上次建档保存失败，请核对下方条件后重新建档。";
-  if (row.formal_registration?.state === "ready") return "建档条件已齐全，可刷新查看自动办理结果。";
-  if (row.formal_registration) return "请核对下方待办项。条件补齐后，系统会按原员工编号建档。";
-  return "请在下方核对本人资料和任职信息，再添加进人员主库。";
+  if (row.hiring_intent === "DECLINED") return { message: "已记录不入职意愿，请跟进入职退出办理。" };
+  if (!row.hiring_confirmed) return { message: "请先确认入职意愿。",
+    action: canAdvanceRow(row) && row.hiring_intent == null ? "confirm_hiring" : undefined,
+    label: canAdvanceRow(row) && row.hiring_intent == null ? "确认入职意愿" : undefined };
+  if (row.account_request?.state === "unknown") return { message: "请展开飞书账号，核对原创建请求。",
+    action: row.can_request_account ? "request_account" : undefined, label: row.can_request_account ? accountActionLabel(row) : undefined };
+  if (row.account_request?.state === "checking" || row.account_request?.state === "queued") return { message: "企业账号正在办理，可刷新查看结果。" };
+  if (row.account_request?.state === "review") return { message: row.account_request.reason || "请核对企业账号办理依据。",
+    action: row.can_request_account ? "request_account" : undefined, label: row.can_request_account ? accountActionLabel(row) : undefined };
+  if (row.account.activation_state === "review") return { message: "企业账号已关联，激活状态待核对。",
+    action: row.can_request_account ? "request_account" : undefined, label: row.can_request_account ? accountActionLabel(row) : undefined };
+  if (row.account.status === "pending") {
+    return { message: "请开通企业飞书账号。",
+      action: row.can_simulate && canAdvanceRow(row) ? "simulate_account" : row.can_request_account ? "request_account" : undefined,
+      label: row.can_simulate && canAdvanceRow(row) ? "模拟开通" : row.can_request_account ? "办理企业飞书账号" : undefined };
+  }
+  if (row.account.status === "created") return { message: "请确认企业飞书账号已激活。",
+    action: row.can_simulate && canAdvanceRow(row) ? "simulate_account" : undefined,
+    label: row.can_simulate && canAdvanceRow(row) ? "模拟激活" : undefined };
+  if (!row.recruitment_link_verified) return { message: "请核对招聘编号关联。",
+    action: canAdvanceRow(row) ? "recruitment_review" : undefined, label: canAdvanceRow(row) ? "核对招聘编号关联" : undefined };
+  if (row.formal_registration?.state === "failed") return { message: "上次建档保存失败，请核对下方条件后重新建档。" };
+  if (row.formal_registration?.state === "ready") return { message: "建档条件已齐全，可刷新查看自动办理结果。" };
+  if (row.formal_registration) return { message: "请核对下方待办项。条件补齐后，系统会按原员工编号建档。" };
+  return { message: "请在下方核对本人资料和任职信息，再添加进人员主库。" };
 }
 const contractMaterialsMissing = "合同资料未准备";
 
@@ -111,6 +145,45 @@ function contractGuidance(row: LocalOnboardingRow) {
   return "合同资料已就绪，可以发起签约。";
 }
 
+function OnboardingAnomalySection({
+  row,
+  busy,
+  canManage,
+  onRecheck,
+  onResolve,
+}: {
+  row: LocalOnboardingRow;
+  busy?: number;
+  canManage: boolean;
+  onRecheck: (id: number) => void;
+  onResolve: (id: number) => void;
+}) {
+  const anomalies = row.anomalies ?? [];
+  return <section className="onboarding-dialog__panel" aria-label="入职异常提醒">
+    <h3 className="onboarding-dialog__heading">入职异常提醒</h3>
+    {!anomalies.length && <Typography.Text type="secondary">暂无异常提醒</Typography.Text>}
+    {anomalies.length > 0 && <Descriptions size="small" column={1} items={anomalies.map(anomaly => ({
+      key: anomaly.id,
+      label: anomalyLabels[anomaly.kind],
+      children: <Space wrap size={[8, 4]}>
+        <Tag color={anomaly.state === "RESOLVED" ? "green" : anomaly.state === "NEEDS_REVIEW" ? "orange" : "red"}>
+          {anomalyStateLabels[anomaly.state]}
+        </Tag>
+        <Tag>{anomaly.priority ? "重点提醒" : "常规提醒"}</Tag>
+        <Typography.Text>提醒日期：{anomaly.reminder_date}</Typography.Text>
+        <Typography.Text>接收人：{anomalyRoleLabels[anomaly.recipient_role]}{anomaly.recipient_name ? `（${anomaly.recipient_name}）` : ""}</Typography.Text>
+        {anomaly.reason && <Typography.Text type="warning">原因：{anomaly.reason}</Typography.Text>}
+        {anomaly.handoff_basis && <Typography.Text type="secondary">交接依据：{anomaly.handoff_basis === "project_ended" ? "项目已结束，转交人事" : anomaly.handoff_basis}</Typography.Text>}
+        {canManage && <Button size="small" loading={busy === anomaly.id} disabled={busy !== undefined}
+          onClick={() => onRecheck(anomaly.id)}>重新核对</Button>}
+        {canManage && anomaly.state !== "RESOLVED" && <Button size="small" type="link"
+          loading={busy === anomaly.id} disabled={busy !== undefined}
+          onClick={() => onResolve(anomaly.id)}>确认已解决</Button>}
+      </Space>,
+    }))} />}
+  </section>;
+}
+
 const formatTime = new Intl.DateTimeFormat("zh-CN", {
   dateStyle: "short", timeStyle: "medium", timeZone: "Asia/Shanghai",
 });
@@ -121,6 +194,35 @@ const blockerGroups = [
 ];
 const materialCodes = new Set(blockerGroups.slice(0, 2).flatMap(group => group.codes));
 const materialStatuses = [...Object.values(materialCheckLabels), "有待核验项"];
+
+type RegistrationCondition = { key: string; label: string; pending: boolean; detail?: string };
+const accountBlockerCodes = new Set(["account_activation", "activation_unverified", "account_identity", "account_directory", "existing_binding"]);
+const recruitmentBlockerCodes = new Set(["recruitment_number", "number_owner", "historical_name"]);
+const employmentBlockerCodes = new Set(["department", "position", "work_location", "manager"]);
+const materialBlockerCodes = new Set(["personal_data", "identity", "material_binding", "material_identity"]);
+
+function registrationConditions(row: LocalOnboardingRow): RegistrationCondition[] {
+  const blockers = new Set(row.registration_blockers);
+  const accountPending = row.account.status !== "activated" || [...accountBlockerCodes].some(code => blockers.has(code));
+  const recruitmentPending = !row.recruitment_link_verified || [...recruitmentBlockerCodes].some(code => blockers.has(code));
+  const employmentPending = [...employmentBlockerCodes].some(code => blockers.has(code));
+  const materialPending = (row.material_check != null && row.material_check.state !== "COMPLETE") ||
+    [...materialBlockerCodes].some(code => blockers.has(code));
+  const contractPending = row.contract_status !== "signed";
+  const knownCodes = new Set([...accountBlockerCodes, ...recruitmentBlockerCodes, ...employmentBlockerCodes, ...materialBlockerCodes]);
+  const other = row.registration_blockers.filter(code => !knownCodes.has(code));
+  return [
+    { key: "account", label: "企业飞书账号", pending: accountPending, detail: accountLabel(row) },
+    { key: "recruitment", label: "招聘编号关联", pending: recruitmentPending,
+      detail: row.recruitment_link_verified ? "已核对" : "待核对" },
+    { key: "employment", label: "任职信息", pending: employmentPending,
+      detail: employmentPending ? [...employmentBlockerCodes].filter(code => blockers.has(code)).map(code => blockerLabels[code]).join("、") : "已填写" },
+    { key: "materials", label: "入职材料", pending: materialPending, detail: materialsStatus(row) },
+    { key: "contract", label: "合同", pending: contractPending, detail: contractLabels[row.contract_status] },
+    ...(other.length ? [{ key: "other", label: "其他前置条件", pending: true,
+      detail: other.map(code => blockerLabels[code] ?? code).join("、") }] : []),
+  ];
+}
 
 function materialsStatus(row: LocalOnboardingRow) {
   if (row.material_check) return materialCheckLabels[row.material_check.state];
@@ -184,6 +286,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
     onboarding_id: String(selected.id),
   });
   const [pendingId, setPendingId] = useState<number>();
+  const [anomalyPendingId, setAnomalyPendingId] = useState<number>();
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [preparationOpen, setPreparationOpen] = useState(false);
   const [exitReason, setExitReason] = useState<string>();
@@ -191,17 +294,17 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
   const [recruitmentReviewOpen, setRecruitmentReviewOpen] = useState(false);
   const [error, setError] = useState("");
   const canManage = selected?.can_manage ?? selected?.can_simulate;
-  const canAdvance = Boolean(selected && canManage && !selected.account.abandoned_at &&
-    selected.account.activation_check !== "abandoned" && !selected.registration_completed &&
-    !selected.training_terminated_at &&
-    selected.hiring_intent !== "DECLINED");
-  const accountIsNext = Boolean(selected?.hiring_confirmed && selected.account.status !== "activated");
-  const numberIsNext = Boolean(selected?.hiring_confirmed && selected.account.status === "activated" && !selected.recruitment_link_verified);
+  const canAdvance = Boolean(selected && canAdvanceRow(selected));
+  const accountDetailsRef = useRef<HTMLDetailsElement>(null);
   const candidateUrl = `/hr/candidates?${candidateQuery}`;
 
   function openRecruitmentReview() {
     setError("");
     setRecruitmentReviewOpen(true);
+  }
+
+  function openAccountDetails() {
+    if (accountDetailsRef.current) accountDetailsRef.current.open = true;
   }
 
   const [accountNotice, setAccountNotice] = useState<{ id: number; text: string; prior?: string; checked?: string | null }>();
@@ -233,6 +336,21 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
       setError(failure instanceof ApiError ? failure.message : "退出申请保存失败，请重试。");
     } finally {
       setPendingId(undefined);
+    }
+  }
+
+  async function processAnomaly(anomalyId: number, action: "recheck" | "resolve") {
+    if (anomalyPendingId !== undefined) return;
+    setAnomalyPendingId(anomalyId);
+    setError("");
+    try {
+      if (action === "resolve") await hrApi.resolveOnboardingAnomaly(anomalyId);
+      else await hrApi.recheckOnboardingAnomaly(anomalyId);
+      state.reload();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "异常提醒处理失败，请重试。");
+    } finally {
+      setAnomalyPendingId(undefined);
     }
   }
 
@@ -290,6 +408,16 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
     }
   }
 
+  function executeCurrentStep(row: LocalOnboardingRow, action: OnboardingStepAction) {
+    if (action === "confirm_hiring") return void simulate(row, action);
+    if (action === "simulate_account") return void simulate(row);
+    if (action === "request_account") {
+      openAccountDetails();
+      return void requestAccount(row);
+    }
+    openRecruitmentReview();
+  }
+
   const disabled = state.loading || pendingId !== undefined;
   const checks = { continue: "可继续办理", review: "账号信息待核对", abandoned: "已判定放弃入职" };
   const time = (value?: string | null) => value ? formatTime.format(new Date(value)) : "—";
@@ -307,6 +435,8 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
     (!materialsFilter || materialsStatus(row) === materialsFilter ||
       ((row.material_check || row.recruitment_link_verified) && row.registration_blockers.includes(materialsFilter))));
   const hasFilters = Boolean(search || contractFilter || projectFilter || processingFilter || materialsFilter);
+  const step = selected ? currentStep(selected) : undefined;
+  const conditionItems = selected ? registrationConditions(selected) : [];
 
   return <EntityListPage title="入职清单" filters={<FilterPanel
     onClear={hasFilters ? () => {
@@ -375,17 +505,10 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
         <Alert className="onboarding-dialog__next" showIcon
           type={selected.account.abandoned_at || selected.training_terminated_at ? "warning" : processingStatus(selected) === "已完成" ? "success" : "info"}
           title={processingStatus(selected)} description={<div className="onboarding-dialog__next-content">
-            {nextStep(selected)}
-            {canAdvance && !selected.hiring_confirmed && selected.hiring_intent == null &&
-              <div><Button type="primary" disabled={disabled}
-                onClick={() => void simulate(selected, "confirm_hiring")}>确认入职意愿</Button></div>}
-            {selected.can_simulate && canAdvance && accountIsNext &&
-              <div><Button type="primary" disabled={disabled} onClick={() => void simulate(selected)}>
-                {selected.account.status === "pending" ? "模拟开通" : "模拟激活"}
-              </Button></div>}
-            {canAdvance && numberIsNext && !recruitmentReviewOpen &&
-              <div><Button type="primary" disabled={disabled}
-                onClick={openRecruitmentReview}>核对招聘编号关联</Button></div>}
+            {step?.message}
+            {step?.action && step.label && <div><Button type="primary" loading={pendingId === selected.id}
+              disabled={disabled || (step.action === "recruitment_review" && recruitmentReviewOpen)}
+              onClick={() => executeCurrentStep(selected, step.action!)}>{step.label}</Button></div>}
           </div>} />
         {recruitmentReviewOpen && canManage && !selected.account.abandoned_at &&
           !selected.registration_completed && !selected.recruitment_link_verified &&
@@ -400,10 +523,13 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
           { key: "intent", label: "入职意愿", children: selected.hiring_intent === "DECLINED"
             ? "已记录不入职" : selected.hiring_confirmed ? "已确认入职" : "待确认" },
         ]} />
+        <OnboardingAnomalySection row={selected} busy={anomalyPendingId} canManage={Boolean(selected.can_manage)}
+          onRecheck={id => void processAnomaly(id, "recheck")}
+          onResolve={id => void processAnomaly(id, "resolve")} />
         {selected.can_prepare && (preparationOpen
           ? <OnboardingPreparationPanel key={selected.id} onboardingId={selected.id} busy={disabled} onSaved={state.reload} />
           : <Button onClick={() => setPreparationOpen(true)}>维护入职意愿和任职信息</Button>)}
-        <details className="onboarding-account">
+        <details ref={accountDetailsRef} className="onboarding-account">
           <summary className="onboarding-account__toggle">
             <span className="onboarding-account__heading">
               <strong>飞书账号</strong>
@@ -445,7 +571,7 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
                 {selected.account_request?.state === "unknown" ? "核对原创建请求" : selected.account.evidence_source ? "重新核对激活" : "办理企业账号"}
               </Button>}
               {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => state.reload()}>刷新账号结果</Button>}
-              {selected.can_simulate && canAdvance && !accountIsNext && selected.account.status !== "activated" &&
+              {selected.can_simulate && canAdvance && step?.action === "simulate_account" && selected.account.status !== "activated" &&
                 <Button disabled={disabled} onClick={() => void simulate(selected)}>
                   {selected.account.status === "pending" ? "模拟开通" : "模拟激活"}
                 </Button>}
@@ -457,41 +583,32 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
         <section className="onboarding-dialog__panel" aria-label="建档条件">
           <h3 className="onboarding-dialog__heading">建档条件</h3>
           <div className="onboarding-dialog__checks">
-            <div className="onboarding-dialog__check">
-              <Typography.Text type="secondary">招聘编号关联</Typography.Text>
-              <Space size={[6, 4]} wrap>
-                <Tag color={selected.recruitment_link_verified ? "green" : "orange"}>
-                  {selected.recruitment_link_verified ? "已核对" : "待核对"}
-                </Tag>
-                {canAdvance && !selected.recruitment_link_verified && !recruitmentReviewOpen && <>
-                  {!numberIsNext && <Button type="link" size="small" disabled={disabled}
-                    onClick={openRecruitmentReview}>核对招聘编号关联</Button>}
-                  <Button type="link" size="small" disabled={disabled} href={candidateUrl}>去候选人库</Button>
-                </>}
-              </Space>
-            </div>
-            {blockerGroups.map(({ label, codes }) => {
-              const pending = selected.registration_blockers.filter(code => codes.includes(code) &&
-                (code !== "personal_data" || !selected.material_check || selected.material_check.state === "SUBMITTED"));
-              return pending.length > 0 && <div className="onboarding-dialog__check" key={label}>
-                <Typography.Text type="secondary">{label}</Typography.Text>
-                <Space size={[6, 4]} wrap>
-                  {pending.map(code => <Tag key={code}>{blockerLabels[code] ?? code}</Tag>)}
-                </Space>
-              </div>;
-            })}
-            {selected.registration_blockers.filter(code => !blockerGroups.some(group => group.codes.includes(code)))
-              .map(code => <Tag key={code}>{blockerLabels[code] ?? code}</Tag>)}
-            {selected.formal_registration?.can_retry && <Button type="primary" disabled={disabled}
-              onClick={() => void retryRegistration(selected)}>重新建档</Button>}
-            {selected.formal_registration?.person_id && <Button
-              href={`/people/${selected.formal_registration.person_id}`}>查看人员档案</Button>}
-            {selected.can_simulate && !selected.account.abandoned_at &&
-              !selected.registration_completed && selected.hiring_confirmed &&
-              selected.account.status === "activated" && selected.recruitment_link_verified &&
-              <div><Button type="primary" disabled={disabled}
-                onClick={() => { setError(""); setRegistrationOpen(true); }}>补充入职资料</Button></div>}
-            {registrationOpen && !selected.registration_completed && <Form<LocalRegistrationInput>
+            <Typography.Text strong>已完成</Typography.Text>
+            {conditionItems.filter(item => !item.pending).map(item => <div className="onboarding-dialog__check" key={item.key}>
+              <Typography.Text type="secondary">{item.label}</Typography.Text>
+              <Tag color="green">{item.detail || "已完成"}</Tag>
+            </div>)}
+            {!conditionItems.some(item => !item.pending) && <Typography.Text type="secondary">暂无</Typography.Text>}
+            <Typography.Text strong>待处理</Typography.Text>
+            {conditionItems.filter(item => item.pending).map(item => <div className="onboarding-dialog__check" key={item.key}>
+              <Typography.Text type="secondary">{item.label}</Typography.Text>
+              <Tag color="orange">{item.detail || "待处理"}</Tag>
+            </div>)}
+            {!conditionItems.some(item => item.pending) && <Typography.Text type="secondary">暂无</Typography.Text>}
+          </div>
+        </section>
+        <Space wrap>
+          {selected.formal_registration?.can_retry && <Button type="primary" disabled={disabled}
+            onClick={() => void retryRegistration(selected)}>重新建档</Button>}
+          {selected.formal_registration?.person_id && <Button
+            href={`/people/${selected.formal_registration.person_id}`}>查看人员档案</Button>}
+          {selected.can_simulate && !selected.account.abandoned_at &&
+            !selected.registration_completed && selected.hiring_confirmed &&
+            selected.account.status === "activated" && selected.recruitment_link_verified &&
+            <Button type="primary" disabled={disabled}
+              onClick={() => { setError(""); setRegistrationOpen(true); }}>补充入职资料</Button>}
+        </Space>
+        {registrationOpen && !selected.registration_completed && <Form<LocalRegistrationInput>
               layout="vertical" onFinish={values => void register(selected, values)} disabled={disabled}>
               <Form.Item name="employee_no" label="员工编号" rules={[{ required: true, pattern: /^MCE[0-9]+$/, message: "请输入 MCE 开头的员工编号" }]}>
                 <Input maxLength={64} />
@@ -511,8 +628,6 @@ export function LocalOnboardingPage({ initialId, onCloseInitial }: { initialId?:
                 <Button onClick={() => { setRegistrationOpen(false); setError(""); }}>取消</Button>
               </Space>
             </Form>}
-          </div>
-        </section>
         {selected.training_account_exit && <Alert type="warning" showIcon
           title={"账号退出待办 #" + selected.training_account_exit.id}
           description={{

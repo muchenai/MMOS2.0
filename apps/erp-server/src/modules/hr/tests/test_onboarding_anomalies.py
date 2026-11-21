@@ -1,0 +1,152 @@
+from datetime import date
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from ninja.errors import HttpError
+
+from modules.hr.models import OnboardingAnomaly, PendingOnboarding
+from modules.hr.tasks import refresh_onboarding_anomalies_task
+from modules.hr.use_cases.onboarding_anomalies import (
+    _fact,
+    _priority,
+    _write_anomaly,
+    recheck_onboarding_anomaly,
+    reminder_dates,
+)
+from modules.iam.models import User
+
+
+def test_reminder_dates_and_priority_follow_beijing_calendar():
+    assert reminder_dates(2026, 2) == {
+        date(2026, 2, 5),
+        date(2026, 2, 10),
+        date(2026, 2, 15),
+        date(2026, 2, 20),
+        date(2026, 2, 28),
+    }
+
+
+def test_anomaly_schedule_task_skips_without_configured_owner(settings):
+    settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = None
+
+    assert refresh_onboarding_anomalies_task.run() == {
+        "state": "SKIPPED",
+        "reason": "未配置有效的人事业务负责人",
+    }
+    assert _priority(date(2026, 11, 10), OnboardingAnomaly.Kind.CONTRACT_UNSIGNED)
+    assert _priority(date(2026, 11, 15), OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE)
+    assert not _priority(date(2026, 11, 20), OnboardingAnomaly.Kind.CONTRACT_UNSIGNED)
+    assert not _priority(date(2026, 11, 10), OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED)
+
+
+def test_anomaly_fact_distinguishes_resolved_open_and_unknown():
+    assert _fact(
+        OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED,
+        {"account": {"status": "activated"}},
+    ) == (OnboardingAnomaly.State.RESOLVED, "")
+    assert _fact(
+        OnboardingAnomaly.Kind.CONTRACT_UNSIGNED,
+        {"contract_status": "unknown"},
+    ) == (OnboardingAnomaly.State.NEEDS_REVIEW, "合同签署结果待核对")
+    assert _fact(
+        OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE,
+        {"material_check": {"state": "INCOMPLETE"}},
+    ) == (OnboardingAnomaly.State.OPEN, "入职资料存在缺失项")
+
+
+@pytest.mark.django_db
+def test_anomaly_write_is_idempotent_for_same_case_kind_recipient_and_day():
+    row = PendingOnboarding.objects.create(details={"local_training_candidate_id": "21"})
+    recipient = (
+        OnboardingAnomaly.RecipientRole.HR,
+        "hr:unconfigured",
+        None,
+        "未配置人事业务负责人",
+    )
+    first = _write_anomaly(
+        row,
+        OnboardingAnomaly.Kind.CONTRACT_UNSIGNED,
+        recipient,
+        OnboardingAnomaly.State.NEEDS_REVIEW,
+        "合同签署结果待核对",
+        date(2026, 11, 10),
+        True,
+        "",
+    )
+    second = _write_anomaly(
+        row,
+        OnboardingAnomaly.Kind.CONTRACT_UNSIGNED,
+        recipient,
+        OnboardingAnomaly.State.RESOLVED,
+        "",
+        date(2026, 11, 10),
+        True,
+        "",
+    )
+    assert first.pk == second.pk
+    assert OnboardingAnomaly.objects.count() == 1
+    assert OnboardingAnomaly.objects.get(pk=first.pk).state == OnboardingAnomaly.State.RESOLVED
+
+
+@pytest.mark.django_db
+def test_recheck_requires_current_fact_before_resolve(settings, monkeypatch):
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = User.objects.create_superuser(username="anomaly-processor")
+    from modules.hr.models import Candidate
+
+    candidate = Candidate.objects.create(
+        source_key="local-candidate-sample:anomaly-processor",
+        details={"name": "异常处理测试"},
+    )
+    onboarding = PendingOnboarding.objects.create(
+        details={"local_training_candidate_id": str(candidate.pk)}
+    )
+    anomaly = OnboardingAnomaly.objects.create(
+        onboarding=onboarding,
+        kind=OnboardingAnomaly.Kind.CONTRACT_UNSIGNED,
+        state=OnboardingAnomaly.State.OPEN,
+        recipient_role=OnboardingAnomaly.RecipientRole.HR,
+        recipient_key=f"user:{actor.pk}",
+        recipient_user=actor,
+        reminder_date=date(2026, 11, 20),
+    )
+    row = {
+        "id": onboarding.pk,
+        "account": {"status": "activated"},
+        "contract_status": "unsigned",
+        "material_check": {"state": "COMPLETE"},
+    }
+    monkeypatch.setattr(
+        "modules.hr.use_cases.local_onboarding_account.list_local_onboarding_accounts",
+        lambda _actor: [row],
+    )
+
+    with pytest.raises(HttpError) as error:
+        recheck_onboarding_anomaly(actor, anomaly.pk, require_resolved=True)
+    assert error.value.status_code == 409
+    anomaly.refresh_from_db()
+    assert anomaly.state == OnboardingAnomaly.State.OPEN
+
+    row["contract_status"] = "signed"
+    result = recheck_onboarding_anomaly(actor, anomaly.pk, require_resolved=True)
+    assert result["state"] == OnboardingAnomaly.State.RESOLVED
+    anomaly.refresh_from_db()
+    assert anomaly.resolved_at is not None
+
+
+@pytest.mark.django_db
+def test_recheck_scope_denies_anomaly_outside_visible_onboarding(settings):
+    settings.HR_ONBOARDING_ENABLED = True
+    actor = User.objects.create_user(username="anomaly-viewer")
+    row = PendingOnboarding.objects.create(details={"local_training_candidate_id": "999999"})
+    anomaly = OnboardingAnomaly.objects.create(
+        onboarding=row,
+        kind=OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE,
+        recipient_role=OnboardingAnomaly.RecipientRole.HR,
+        recipient_key="hr:unconfigured",
+        reminder_date=date(2026, 11, 20),
+    )
+
+    with pytest.raises(PermissionDenied):
+        recheck_onboarding_anomaly(actor, anomaly.pk)

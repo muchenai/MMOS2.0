@@ -38,6 +38,11 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-development-key-change-befor
 PART_TIME_IDENTITY_ENCRYPTION_KEYS = env_object("PART_TIME_IDENTITY_ENCRYPTION_KEYS")
 PART_TIME_IDENTITY_ACTIVE_KEY = os.getenv("PART_TIME_IDENTITY_ACTIVE_KEY", "")
 PART_TIME_IDENTITY_LOOKUP_KEY = os.getenv("PART_TIME_IDENTITY_LOOKUP_KEY", "")
+# Person bank accounts use a separate purpose key. Missing keys keep legacy
+# source projection available but prevent writing a structured account record.
+HR_BANK_ACCOUNT_ENCRYPTION_KEYS = env_object("HR_BANK_ACCOUNT_ENCRYPTION_KEYS")
+HR_BANK_ACCOUNT_ACTIVE_KEY = os.getenv("HR_BANK_ACCOUNT_ACTIVE_KEY", "")
+HR_BANK_ACCOUNT_LOOKUP_KEY = os.getenv("HR_BANK_ACCOUNT_LOOKUP_KEY", "")
 DEBUG = env_bool("DJANGO_DEBUG")
 HR_ONBOARDING_ENABLED = env_bool("HR_ONBOARDING_ENABLED")
 HR_ONBOARDING_SIMULATION_ENABLED = False
@@ -531,6 +536,10 @@ if HR_ONBOARDING_ENABLED:
     CELERY_BEAT_SCHEDULE["recover-formal-onboarding-registrations"] = {
         "task": "modules.hr.tasks.recover_formal_onboarding_registrations_task",
         "schedule": 60.0,
+    }
+    CELERY_BEAT_SCHEDULE["refresh-onboarding-anomalies"] = {
+        "task": "modules.hr.tasks.refresh_onboarding_anomalies_task",
+        "schedule": crontab(hour=10, minute=0),
     }
 
 

@@ -36,7 +36,11 @@ class CandidateJobSummary(CandidateJobReceipt):
     kind: CandidateJobKind
     business_date: date
     read_complete: bool
+    cursor: str
     page_count: int
+    expected_total: int | None
+    attempt_count: int
+    next_attempt_at: datetime | None
     mapping_version: int
     error_code: str
     created_at: datetime

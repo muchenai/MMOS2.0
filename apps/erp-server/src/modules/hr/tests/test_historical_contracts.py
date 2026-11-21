@@ -47,6 +47,7 @@ def test_historical_contract_multipart_replays_and_lists_original(
     data = {
         "person_id": person.pk,
         "request_key": str(uuid4()),
+        "contract_type": "Labor",
         "contract_number": "ORIGINAL-1",
         "term_type": "fixed",
         "starts_on": "2025-01-01",
@@ -72,6 +73,10 @@ def test_historical_contract_multipart_replays_and_lists_original(
     assert EmploymentContract.objects.count() == 1
     listing = client.get(base, {"search": "MCE100"}).json()
     assert listing["count"] == 1
+    assert client.get(base, {"contract_type": "Labor"}).json()["count"] == 1
+    assert client.get(base, {"contract_type": "不存在"}).json()["count"] == 0
+    assert client.get(base, {"signing_status": "signed"}).json()["count"] == 1
+    assert client.get(base, {"signing_status": "unsigned"}).json()["count"] == 0
     other = Person.objects.create(name="Other", employee_no="MCE101")
     assert client.get(base, {"person_id": person.pk}).json()["count"] == 1
     assert client.get(base, {"person_id": other.pk}).json()["count"] == 0
@@ -135,7 +140,7 @@ def test_historical_contract_multipart_replays_and_lists_original(
     assert history["items"][1]["revision"] == 1
     assert history["items"][1]["changes"] == [
         {"field": "contract_number", "before": "ORIGINAL-1", "after": "CORRECTED-1"},
-        {"field": "contract_type", "before": "", "after": "已补齐"},
+        {"field": "contract_type", "before": "Labor", "after": "已补齐"},
         {"field": "ends_on", "before": "2025-12-31", "after": "2026-01-31"},
     ]
     assert history["items"][0]["changes"][0]["field"] == "original_digest"

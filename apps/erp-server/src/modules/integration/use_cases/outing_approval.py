@@ -12,6 +12,7 @@ from ninja.errors import HttpError
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity
 
+from ..feishu.approval_client import ApprovalReadError
 from ..feishu.apps import business_app, login_app
 from ..feishu.outing import OUTING_CODE, draft_outing_form
 from ..models import ApprovalDisplayMetadata, FeishuPersonMapping, FeishuSyncConfig
@@ -23,10 +24,20 @@ from .approval_display_access import (
     full_scope,
     outing_configs,
 )
+from .approval_display_sync import sync_outing_approval_instances as read_outing_instances
 from .approval_inbox import scoped_digest
 
 LOCAL_APP = "mmos-local-outing"
 RETRY = "integration.configure_hr_approvals"
+
+
+def sync_outing_approvals(actor):
+    """Explicit read refresh for official outing records, without submit/write authority."""
+    _scope(actor)
+    try:
+        return read_outing_instances()
+    except ApprovalReadError as exc:
+        raise HttpError(503, "飞书外出审批读取暂不可用，请检查应用、租户和同步配置。") from exc
 
 
 def local_configs():
@@ -196,8 +207,7 @@ def _feishu_readiness():
     if (
         not outing_configs()
         .filter(
-            approval_enabled=True,
-            authority_mode="ERP",
+            read_enabled=True,
             tenant__status="ACTIVE",
         )
         .exists()

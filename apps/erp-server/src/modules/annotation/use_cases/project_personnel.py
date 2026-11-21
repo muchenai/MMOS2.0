@@ -87,27 +87,33 @@ def project_personnel(actor, project_id):
             internal(people[pk], role, "职责配置")
     now = timezone.now()
     members = (
-        ProjectMember.objects.filter(project=project, status="ACTIVE", joined_at__lte=now)
-        .filter(Q(exited_at__isnull=True) | Q(exited_at__gt=now))
+        ProjectMember.objects.filter(project=project)
+        .filter(Q(joined_at__lte=now) | Q(exited_at__lte=now))
         .select_related("person__position", "external_subject", "secondment_request")
         .order_by("pk")
     )
-    if project.status in TERMINAL_PROJECT_STATUSES:
-        members = members.none()
     for member in members:
         secondment = getattr(member, "secondment_request", None)
         if secondment is not None and secondment.status != "APPROVED":
             continue
         if member.person_id:
-            if (
-                member.person.status == "ACTIVE"
+            current = (
+                project.status not in TERMINAL_PROJECT_STATUSES
+                and member.status == "ACTIVE"
+                and member.joined_at <= now
+                and (member.exited_at is None or member.exited_at > now)
+                and member.person.status == "ACTIVE"
                 and member.person.employment_status != Person.EmploymentStatus.LEFT
-            ):
-                internal(member.person, member.project_role, "项目成员")["current_member"] = True
+            )
+            internal(member.person, member.project_role, "项目成员")["current_member"] |= current
         elif member.external_subject_id:
             row = external(member.external_subject, member.project_role, "项目成员")
-            row["current_member"] = (
-                member.external_subject.is_active
+            row["current_member"] |= (
+                project.status not in TERMINAL_PROJECT_STATUSES
+                and member.status == "ACTIVE"
+                and member.joined_at <= now
+                and (member.exited_at is None or member.exited_at > now)
+                and member.external_subject.is_active
                 and member.external_subject.identity_status != "MERGED"
             )
     participation = (

@@ -118,8 +118,10 @@ class FeishuApprovalClient:
             and (not isinstance(page_token, str) or not page_token or len(page_token) > 4096)
         ):
             raise ApprovalReadError("approval_scan_bounds_invalid")
+        is_hr_outing = approval_code == OUTING_CODE and self.app.app_id == business_app("hr").app_id
         if (
-            not any(m.approval_code == approval_code for m in MAPPINGS.values())
+            not is_hr_outing
+            and not any(m.approval_code == approval_code for m in MAPPINGS.values())
             or not self.app.app_id
             or not self.app.app_secret
         ):

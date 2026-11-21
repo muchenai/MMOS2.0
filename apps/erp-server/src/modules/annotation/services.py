@@ -577,6 +577,28 @@ def project_personnel(actor, project_id):
     return execute(actor, project_id)
 
 
+def end_person_project_members(*, actor, person_id, effective_at, source_change_id):
+    from .use_cases.person_lifecycle import end_person_project_members as execute
+
+    return execute(
+        actor=actor,
+        person_id=person_id,
+        effective_at=effective_at,
+        source_change_id=source_change_id,
+    )
+
+
+def end_project_members(*, actor, project_id, effective_at, source):
+    from .use_cases.person_lifecycle import end_project_members as execute
+
+    return execute(
+        actor=actor,
+        project_id=project_id,
+        effective_at=effective_at,
+        source=source,
+    )
+
+
 def person_project_associations(actor, person_id):
     from .use_cases.person_projects import person_project_associations as execute
 

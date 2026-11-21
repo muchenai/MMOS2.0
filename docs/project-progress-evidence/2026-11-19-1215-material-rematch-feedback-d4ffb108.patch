@@ -1,0 +1,796 @@
+--- a/apps/erp-server/src/modules/hr/api.py
++++ b/apps/erp-server/src/modules/hr/api.py
+@@ -46,6 +46,7 @@
+     LocalTrainingRow,
+     LocalTrainingScopeInput,
+     MaterialIntakeLink,
++    MaterialMatchResult,
+     MaterialOfferSource,
+     MaterialReviewPage,
+     OnboardingPreparation,
+@@ -675,6 +676,16 @@
+ )
+ def retry_material_match(request, intake_id: int):
+     return services.retry_material_match(request.auth, intake_id)
++
++
++@router.post(
++    "onboarding-materials/{intake_id}/retry-match-result",
++    response={200: MaterialMatchResult, **ERRORS},
++    operation_id="retryOnboardingMaterialMatchResult",
++)
++def retry_material_match_result(request, intake_id: int, response: HttpResponse):
++    response["Cache-Control"] = "private, no-store"
++    return services.retry_material_match_result(request.auth, intake_id)
+ 
+ 
+ @router.get(
+--- a/apps/erp-server/src/modules/hr/services.py
++++ b/apps/erp-server/src/modules/hr/services.py
+@@ -349,7 +349,12 @@
+ 
+ 
+ def retry_material_match(actor, intake_id):
+-    from .use_cases.onboarding_material_intake import retry_material_match as execute
++    retry_material_match_result(actor, intake_id)
++    return True
++
++
++def retry_material_match_result(actor, intake_id):
++    from .use_cases.onboarding_material_intake import retry_material_match_result as execute
+ 
+     return execute(actor, intake_id)
+ 
+--- a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
++++ b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+@@ -379,6 +379,14 @@
+     material_check: OnboardingMaterialCheck | None = None
+ 
+ 
++class MaterialMatchResult(Schema):
++    intake_id: int
++    match_status: Literal["PENDING", "REVIEW", "MATCHED"]
++    match_issue: str
++    reason: str
++    changed: bool
++
++
+ class MaterialReviewPage(Schema):
+     count: int
+     items: list[MaterialReviewRow]
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py
+@@ -44,7 +44,7 @@
+     return receipt
+ 
+ 
+-def reconcile_onboarding_material(number, *, preserve_existing=False):
++def reconcile_onboarding_material(number, *, preserve_existing=False, schedule_registration=True):
+     """Re-evaluate when a submission, candidate or checklist changes under the candidate lock."""
+     if not number:
+         return
+@@ -54,7 +54,9 @@
+         return
+     if len(first_receipts) > 1:
+         for receipt in receipts.iterator():
+-            _save_match(receipt, issue="multiple_submissions")
++            _save_match(
++                receipt, issue="multiple_submissions", schedule_registration=schedule_registration
++            )
+         return
+ 
+     receipt = first_receipts[0]
+@@ -76,7 +78,7 @@
+                 "onboarding_id": receipt.onboarding_id,
+                 "issue": match.get("issue") or "candidate_conflict",
+             }
+-        _save_match(receipt, **match)
++        _save_match(receipt, schedule_registration=schedule_registration, **match)
+ 
+     if (
+         OnboardingMaterialIntake.objects.filter(receipt=receipt, offer_source__is_active=False)
+@@ -104,7 +106,7 @@
+         return
+     if not candidates or not recruitment_number_verified(candidates[0]):
+         save()
+-        return
++        return "candidate_number_unverified" if candidates else "awaiting_candidate"
+ 
+     candidate_id = candidates[0].pk
+     if (
+@@ -132,7 +134,9 @@
+     ).update(bound_person_id=onboarding.person_id)
+ 
+ 
+-def _save_match(receipt, *, candidate_id=None, onboarding_id=None, issue=""):
++def _save_match(
++    receipt, *, candidate_id=None, onboarding_id=None, issue="", schedule_registration=True
++):
+     if receipt.bound_person_id is None and receipt.onboarding_id:
+         current = (
+             PendingOnboarding.objects.filter(pk=receipt.onboarding_id)
+@@ -177,5 +181,6 @@
+         before=before,
+         after=after,
+     )
+-    for case_id in {before["onboarding_id"], after["onboarding_id"]} - {None}:
+-        schedule_formal_onboarding_registration(case_id)
++    if schedule_registration:
++        for case_id in {before["onboarding_id"], after["onboarding_id"]} - {None}:
++            schedule_formal_onboarding_registration(case_id)
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
+@@ -346,14 +346,45 @@
+     }
+ 
+ 
+-@transaction.atomic
+-def retry_material_match(actor, intake_id):
++def _match_facts(receipt):
++    return (
++        receipt.match_status,
++        receipt.match_issue,
++        receipt.candidate_id,
++        receipt.onboarding_id,
++        receipt.bound_person_id,
++    )
++
++
++@transaction.atomic
++def retry_material_match_result(actor, intake_id):
+     if not permits_material_review(actor):
+         raise PermissionDenied
+     lock_local_candidate_updates()
+     intake = read_submitted_material(actor, intake_id)
+     if intake is None:
+         raise HttpError(404, "未找到已提交的入职资料")
+-    if intake.receipt.recruitment_number:
+-        reconcile_onboarding_material(intake.receipt.recruitment_number)
+-    return True
++    receipt = intake.receipt
++    previous = _match_facts(receipt)
++    if receipt.recruitment_number:
++        pending_reason = reconcile_onboarding_material(
++            receipt.recruitment_number, preserve_existing=True, schedule_registration=False
++        )
++    else:
++        _save_match(receipt, issue="missing_number", schedule_registration=False)
++        pending_reason = None
++    receipt.refresh_from_db()
++    return {
++        "intake_id": intake.pk,
++        "match_status": receipt.match_status,
++        "match_issue": receipt.match_issue,
++        "reason": receipt.match_issue
++        or (
++            "matched"
++            if receipt.onboarding_id
++            else "awaiting_onboarding"
++            if receipt.candidate_id
++            else pending_reason or "needs_review"
++        ),
++        "changed": previous != _match_facts(receipt),
++    }
+--- a/apps/erp-server/src/modules/hr/tests/test_onboarding_material_intake.py
++++ b/apps/erp-server/src/modules/hr/tests/test_onboarding_material_intake.py
+@@ -225,7 +225,9 @@
+     retry = f"/api/v1/hr/onboarding-materials/{intake.pk}/retry-match"
+     assert client.get(submissions).status_code == 403
+     assert client.get(details).status_code == 403
++    result_url = retry + "-result"
+     assert client.post(retry).status_code == 403
++    assert client.post(result_url).status_code == 403
+     grant_operation(other_person, "hr.review_onboarding_materials")
+     rows = client.get(submissions, {"status": "REVIEW", "search": "offer-123"}).json()
+     assert rows["count"] == 1
+@@ -233,6 +235,17 @@
+     assert rows["items"][0]["material_check"]["state"] == "INCOMPLETE"
+     assert client.get(details).json()["match_issue"] == "missing_number"
+     assert client.post(retry).json() is True
++    missing = client.post(result_url)
++    assert missing.status_code == 200
++    assert missing.headers["Cache-Control"] == "private, no-store"
++    assert missing.json() == {
++        "intake_id": intake.pk,
++        "match_status": "REVIEW",
++        "match_issue": "missing_number",
++        "reason": "missing_number",
++        "changed": False,
++    }
++    assert client.post(result_url.replace(f"/{intake.pk}/", "/999999/")).status_code == 404
+ 
+     number = "OFFER-NUM-123"
+     assert (
+@@ -248,10 +261,32 @@
+     assert intake.receipt.recruitment_number == number
+     assert client.get(submissions, {"status": "REVIEW"}).json()["count"] == 0
+     assert client.get(submissions, {"status": "PENDING"}).json()["count"] == 1
++    assert client.post(result_url).json() == {
++        "intake_id": intake.pk,
++        "match_status": "PENDING",
++        "match_issue": "",
++        "reason": "awaiting_candidate",
++        "changed": False,
++    }
++    assert not Candidate.objects.exists() and not PendingOnboarding.objects.exists()
+     candidate = Candidate.objects.create(
+         source_key=f"{COPY_SOURCE_PREFIX}offer-applicant",
+         details={"recruitment_number": number, "recruitment_link": "ready"},
+     )
++    candidate.details["recruitment_link"] = "review"
++    candidate.save(update_fields=["details"])
++    assert client.post(result_url).json()["reason"] == "candidate_number_unverified"
++    candidate.details["recruitment_link"] = "ready"
++    candidate.save(update_fields=["details"])
++    assert client.post(result_url).json() == {
++        "intake_id": intake.pk,
++        "match_status": "PENDING",
++        "match_issue": "",
++        "reason": "awaiting_onboarding",
++        "changed": True,
++    }
++    assert client.post(result_url).json()["changed"] is False
++    assert not PendingOnboarding.objects.exists()
+     for permission in (
+         "hr.assess_onboarding_candidates",
+         "hr.manage_onboarding_candidate_scope",
+@@ -263,6 +298,21 @@
+     intake.receipt.refresh_from_db()
+     assert intake.receipt.match_status == "MATCHED"
+     assert intake.receipt.onboarding_id == result["onboarding_id"]
++    # Recover an interrupted match after the verified candidate and case have both arrived.
++    intake.receipt.onboarding_id = None
++    intake.receipt.match_status = "PENDING"
++    intake.receipt.save(update_fields=["onboarding", "match_status"])
++    people = Person.objects.count()
++    assert client.post(result_url).json() == {
++        "intake_id": intake.pk,
++        "match_status": "MATCHED",
++        "match_issue": "",
++        "reason": "matched",
++        "changed": True,
++    }
++    assert client.post(result_url).json()["changed"] is False
++    assert client.get(submissions, {"status": "PENDING"}).json()["count"] == 0
++    assert PendingOnboarding.objects.count() == 1 and Person.objects.count() == people
+ 
+ 
+ @pytest.mark.django_db
+@@ -292,6 +342,13 @@
+     )
+     intake = OnboardingMaterialIntake.objects.get(pk=intake_id)
+     assert intake.receipt.match_issue == "multiple_submissions"
++    assert services.retry_material_match_result(hr, intake_id) == {
++        "intake_id": intake_id,
++        "match_status": "REVIEW",
++        "match_issue": "multiple_submissions",
++        "reason": "multiple_submissions",
++        "changed": False,
++    }
+     assert intake.receipt.bound_person_id == person.pk
+     assert intake.receipt.candidate_id == candidate.pk
+     assert intake.receipt.onboarding_id == case_id
+--- a/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
++++ b/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
+@@ -7,6 +7,7 @@
+ import { hrApi } from "./api";
+ import { materialCheckLabels, materialMatchIssues } from "./materialMatchIssues";
+ import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
++import { useMaterialRematch } from "./useMaterialRematch";
+ 
+ export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean; canReview: boolean }) {
+   return <EntityListPage title="入职资料表">
+@@ -61,11 +62,14 @@
+   const [search, setSearch] = useState("");
+   const [page, setPage] = useState(1);
+   const [selected, setSelected] = useState<number>();
+-  const [confirmed, setConfirmed] = useState(false);
+   const load = useCallback((signal: AbortSignal) =>
+     hrApi.materialSubmissions(status, search, (page - 1) * pageSize, signal), [status, search, page]);
+-  const state = useResource(load, { refreshOnPermissionsChanged: true });
+-  const retry = useMutation(state.deny);
++  const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
++  const retry = useMaterialRematch(state.reload, state.deny);
++  const items = state.data?.items ?? [];
++  const feedback = retry.feedback;
++  const notice = feedback && <Alert type={feedback.type} showIcon role="status"
++    title={`资料 #${feedback.id} · ${feedback.text}`} />;
+ 
+   return <>
+     <FilterPanel>
+@@ -76,9 +80,10 @@
+       <Button onClick={state.reload}>刷新</Button>
+     </FilterPanel>
+     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
+-      {retry.error && <Alert type="error" title={retry.error.message} />}
+-      {confirmed && <Alert type="success" title="已重新核对，请查看最新关联状态" closable onClose={() => setConfirmed(false)} />}
+-      <Table rowKey="id" size="small" loading={state.loading} dataSource={state.data?.items ?? []} pagination={false}
++      {feedback && !items.some(row => row.id === feedback.id) && notice}
++      <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false}
++        expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
++          expandedRowRender: row => row.id === feedback?.id ? notice : null }}
+         locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
+           { title: "资料编号", dataIndex: "id" },
+           { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },
+@@ -92,11 +97,8 @@
+           </Space> },
+           { title: "操作", render: (_, row) => <Space wrap>
+             <Button type="link" onClick={() => setSelected(row.id)}>查看资料</Button>
+-            {row.match_status !== "MATCHED" && <Button type="link" disabled={retry.pending}
+-              onClick={() => {
+-                setConfirmed(false);
+-                void retry.run(() => hrApi.retryMaterialMatch(row.id), () => { setConfirmed(true); state.reload(); });
+-              }}>重新核对关联</Button>}
++            {row.match_status !== "MATCHED" && <Button type="link" loading={retry.pending.has(row.id)}
++              onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
+           </Space> },
+         ]} />
+       <Pagination current={page} pageSize={pageSize} showSizeChanger={false} total={state.data?.count ?? 0} onChange={setPage} />
+--- a/apps/web-admin/src/features/hr/api.ts
++++ b/apps/web-admin/src/features/hr/api.ts
+@@ -148,6 +148,11 @@
+   retryMaterialMatch: (intake_id: number) => result(
+     erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/retry-match', {
+       params: { path: { intake_id } },
++    }),
++  ),
++  retryMaterialMatchResult: (intake_id: number, signal: AbortSignal) => result(
++    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/retry-match-result', {
++      params: { path: { intake_id } }, signal,
+     }),
+   ),
+   materialOfferSources: (search: string, signal: AbortSignal) => result(
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/useMaterialRematch.ts
+@@ -0,0 +1,93 @@
++import { useCallback, useEffect, useRef, useState } from "react";
++import { ApiError, type Schema } from "../projects/api";
++import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
++import { hrApi } from "./api";
++import { materialMatchIssues } from "./materialMatchIssues";
++
++type Feedback = { id: number; type: "info" | "success" | "warning" | "error"; text: string };
++type Result = Schema["MaterialMatchResult"];
++
++function describe(result: Result): Feedback {
++  const guidance: Record<string, string> = {
++    missing_number: "Offer 来源缺少招聘编号。请联系招聘核对并补齐来源编号，同步后再核对。",
++    awaiting_candidate: "暂未找到同招聘编号的候选人。候选人进入系统后会自动匹配。",
++    candidate_number_unverified: "已有同号候选记录，招聘编号的唯一性尚待核验。请核对来源并完成同步。",
++    awaiting_onboarding: "已找到同编号候选人，入职清单尚未生成。待第二天培训通过并生成清单后会自动关联。",
++    matched: "资料已按招聘编号关联到入职清单。",
++    multiple_submissions: "同一编号收到多份资料。请人事核对原始提交和 Offer 来源。",
++    onboarding_conflict: "入职清单与候选关联存在冲突。请人事核对清单和培训记录。",
++    registered_binding_conflict: materialMatchIssues.registered_binding_conflict,
++    needs_review: "关联依据尚待核对，请人事复核来源。",
++  };
++  const detail = guidance[result.reason] ?? (materialMatchIssues[result.reason]
++    ? `${materialMatchIssues[result.reason]}。请联系招聘或人事核对来源，同步后再核对。`
++    : guidance.needs_review);
++  return {
++    id: result.intake_id,
++    type: result.match_status === "MATCHED" ? "success" : result.match_status === "REVIEW" ? "warning" : "info",
++    text: (result.changed ? "关联已更新。" : "关联结果无变化。") + detail,
++  };
++}
++
++export function useMaterialRematch(reload: () => void, deny: (error: Error) => void) {
++  const requests = useRef(new Map<number, AbortController>());
++  const selected = useRef<AbortController | null>(null);
++  const [pending, setPending] = useState<ReadonlySet<number>>(new Set());
++  const [feedback, setFeedback] = useState<Feedback>();
++
++  const reset = useCallback(() => {
++    for (const request of requests.current.values()) request.abort();
++    requests.current.clear();
++    selected.current = null;
++  }, []);
++  useEffect(() => {
++    const clear = () => {
++      reset();
++      setPending(new Set());
++      setFeedback(undefined);
++    };
++    window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
++    return () => {
++      window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
++      reset();
++    };
++  }, [reset]);
++
++  async function run(row: Schema["MaterialReviewRow"]) {
++    if (requests.current.has(row.id)) return;
++    const request = new AbortController();
++    requests.current.set(row.id, request);
++    selected.current = request;
++    setPending(new Set(requests.current.keys()));
++    setFeedback({ id: row.id, type: "info", text: "正在核对招聘编号及关联记录…" });
++    try {
++      const result = await hrApi.retryMaterialMatchResult(row.id, request.signal);
++      if (request.signal.aborted) return;
++      if (result.intake_id !== row.id) throw new Error("资料编号不一致");
++      if (selected.current === request) setFeedback(describe(result));
++      if (result.changed || row.match_status !== result.match_status || row.match_issue !== result.match_issue) reload();
++    } catch (error) {
++      if (request.signal.aborted) return;
++      if (error instanceof ApiError && [401, 403].includes(error.status)) {
++        reset();
++        setFeedback(undefined);
++        setPending(new Set());
++        deny(error);
++        return;
++      }
++      if (selected.current === request) {
++        const missing = error instanceof ApiError && error.status === 404;
++        setFeedback({ id: row.id, type: "error", text: missing
++          ? "该资料当前不可访问。请刷新列表确认可见范围。"
++          : "本次核对未能确认结果。请重新核对关联。" });
++        if (missing) reload();
++      }
++    } finally {
++      if (requests.current.get(row.id) === request) {
++        requests.current.delete(row.id);
++        setPending(new Set(requests.current.keys()));
++      }
++    }
++  }
++  return { run, pending, feedback };
++}
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/OfferMaterialsRematch.test.tsx
+@@ -0,0 +1,91 @@
++import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
++import { beforeEach, expect, it, vi } from "vitest";
++import { AppProviders } from "../../app/AppProviders";
++import { ApiError, type Schema } from "../projects/api";
++import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
++import { OfferMaterialsPage } from "./OfferMaterialsPage";
++import { hrApi } from "./api";
++
++const load = vi.spyOn(hrApi, "materialSubmissions");
++const retry = vi.spyOn(hrApi, "retryMaterialMatchResult");
++const row = (id: number, missing = false): Schema["MaterialReviewRow"] => ({
++  id, source_key: "测试资料-" + id, recruitment_number: missing ? "" : "R-" + id,
++  submitted_at: "2026-11-19T01:00:00Z", match_status: missing ? "REVIEW" : "PENDING",
++  match_issue: missing ? "missing_number" : "", has_registered_binding: false,
++});
++const result = (id: number, reason: string, changed = false): Schema["MaterialMatchResult"] => ({
++  intake_id: id, reason, changed, match_status: reason === "matched" ? "MATCHED" :
++    reason === "missing_number" ? "REVIEW" : "PENDING", match_issue: reason === "missing_number" ? reason : "",
++});
++const rows = [row(2), row(3, true)];
++function open() { return render(<AppProviders><OfferMaterialsPage canReview canIssue={false} /></AppProviders>); }
++function button(id: number) {
++  return within(screen.getByText("测试资料-" + id).closest("tr")!).getByRole("button", { name: /重新核对关联/ });
++}
++function deferred() {
++  let resolve!: (value: Schema["MaterialMatchResult"]) => void;
++  const promise = new Promise<Schema["MaterialMatchResult"]>(yes => { resolve = yes; });
++  return { promise, resolve };
++}
++beforeEach(() => {
++  load.mockReset().mockResolvedValue({ count: 2, items: rows });
++  retry.mockReset();
++});
++it.each([
++  [2, "awaiting_candidate", "暂未找到同招聘编号的候选人"],
++  [2, "awaiting_onboarding", "入职清单尚未生成"],
++  [3, "missing_number", "请联系招聘核对并补齐来源编号"],
++] as const)("shows the reason for submission %s (%s) in place", async (id, reason, expected) => {
++  retry.mockResolvedValue(result(id, reason));
++  open(); await screen.findByText("测试资料-2");
++  fireEvent.click(button(id));
++  const feedback = await screen.findByRole("status");
++  await waitFor(() => expect(feedback).toHaveTextContent(expected));
++  expect(feedback).toHaveTextContent("关联结果无变化");
++  expect(feedback.closest("tr")?.previousElementSibling).toHaveTextContent("测试资料-" + id);
++  expect(load).toHaveBeenCalledTimes(1);
++});
++it("deduplicates clicks and a later row keeps its own reply", async () => {
++  const slow = deferred();
++  retry.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(result(3, "missing_number"));
++  open(); await screen.findByText("测试资料-2");
++  const second = button(2);
++  fireEvent.click(second); fireEvent.click(second);
++  expect(screen.getByRole("button", { name: /核对中/ })).toBeInTheDocument();
++  expect(retry).toHaveBeenCalledTimes(1);
++  fireEvent.click(button(3));
++  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("来源缺少招聘编号"));
++  await act(async () => slow.resolve(result(2, "awaiting_candidate")));
++  expect(screen.getByRole("status")).toHaveTextContent("资料 #3");
++});
++it("keeps the receipt visible after the record leaves a searched, paged pending view", async () => {
++  let matched = false;
++  load.mockImplementation(async (status, search, offset) => ({
++    count: matched ? 25 : 26, items: offset === 25 && status === "PENDING" && search === "R" ?
++      (matched ? [] : [row(2)]) : [row(1)],
++  }));
++  retry.mockImplementation(async () => { matched = true; return result(2, "matched", true); });
++  open(); await screen.findByText("测试资料-1");
++  fireEvent.mouseDown(screen.getByRole("combobox", { name: "关联状态" }));
++  fireEvent.click((await screen.findAllByText("待关联")).find(el => el.classList.contains("ant-select-item-option-content"))!);
++  const search = screen.getByPlaceholderText("招聘编号或 Offer 来源");
++  fireEvent.change(search, { target: { value: "R" } });
++  fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
++  fireEvent.click(await screen.findByTitle("2"));
++  await screen.findByText("测试资料-2"); fireEvent.click(button(2));
++  await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
++  expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新。资料已按招聘编号关联到入职清单");
++  expect(load).toHaveBeenLastCalledWith("PENDING", "R", 25, expect.any(AbortSignal));
++});
++it("lets a failed request be retried and clears in-flight results on a permission change", async () => {
++  const slow = deferred();
++  retry.mockRejectedValueOnce(new Error("network")).mockReturnValueOnce(slow.promise);
++  open(); await screen.findByText("测试资料-2"); fireEvent.click(button(2));
++  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("未能确认结果"));
++  fireEvent.click(button(2));
++  load.mockRejectedValueOnce(new ApiError(403, "权限已变更"));
++  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
++  await act(async () => { slow.resolve(result(2, "awaiting_candidate")); });
++  await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
++  expect(screen.queryByText(/未能确认结果|暂未找到同招聘编号/)).not.toBeInTheDocument();
++});
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -33272,6 +33272,44 @@
+           "expires_at"
+         ],
+         "title": "MaterialIntakeLink",
++        "type": "object"
++      },
++      "MaterialMatchResult": {
++        "properties": {
++          "changed": {
++            "title": "Changed",
++            "type": "boolean"
++          },
++          "intake_id": {
++            "title": "Intake Id",
++            "type": "integer"
++          },
++          "match_issue": {
++            "title": "Match Issue",
++            "type": "string"
++          },
++          "match_status": {
++            "enum": [
++              "PENDING",
++              "REVIEW",
++              "MATCHED"
++            ],
++            "title": "Match Status",
++            "type": "string"
++          },
++          "reason": {
++            "title": "Reason",
++            "type": "string"
++          }
++        },
++        "required": [
++          "intake_id",
++          "match_status",
++          "match_issue",
++          "reason",
++          "changed"
++        ],
++        "title": "MaterialMatchResult",
+         "type": "object"
+       },
+       "MaterialOfferSource": {
+@@ -107382,6 +107420,93 @@
+         ]
+       }
+     },
++    "/api/v1/hr/onboarding-materials/{intake_id}/retry-match-result": {
++      "post": {
++        "operationId": "retryOnboardingMaterialMatchResult",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "intake_id",
++            "required": true,
++            "schema": {
++              "title": "Intake Id",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/MaterialMatchResult"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Retry Material Match Result",
++        "tags": [
++          "hr"
++        ]
++      }
++    },
+     "/api/v1/hr/onboarding-samples": {
+       "get": {
+         "operationId": "localOnboardingAccounts",
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -6550,6 +6550,23 @@
+         put?: never;
+         /** Retry Material Match */
+         post: operations["retryOnboardingMaterialMatch"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/hr/onboarding-materials/{intake_id}/retry-match-result": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** Retry Material Match Result */
++        post: operations["retryOnboardingMaterialMatchResult"];
+         delete?: never;
+         options?: never;
+         head?: never;
+@@ -19922,6 +19939,22 @@
+             /** Path */
+             path: string;
+         };
++        /** MaterialMatchResult */
++        MaterialMatchResult: {
++            /** Changed */
++            changed: boolean;
++            /** Intake Id */
++            intake_id: number;
++            /** Match Issue */
++            match_issue: string;
++            /**
++             * Match Status
++             * @enum {string}
++             */
++            match_status: "PENDING" | "REVIEW" | "MATCHED";
++            /** Reason */
++            reason: string;
++        };
+         /** MaterialOfferSource */
+         MaterialOfferSource: {
+             /** Id */
+@@ -59962,6 +59995,73 @@
+             };
+         };
+     };
++    retryOnboardingMaterialMatchResult: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                intake_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["MaterialMatchResult"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
+     localOnboardingAccounts: {
+         parameters: {
+             query?: {

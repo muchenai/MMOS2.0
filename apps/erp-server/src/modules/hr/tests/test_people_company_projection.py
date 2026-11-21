@@ -1,6 +1,6 @@
 """人员目录查询契约：明确公司任职、异常提示，不猜测或修补事实。"""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
@@ -12,7 +12,13 @@ from tests.granular_helpers import create_ready_actor, grant_operation
 
 from modules.audit.models import BusinessOperation
 from modules.hr import services
-from modules.hr.models import EmploymentAssignment, Person, PersonnelChange
+from modules.hr.models import (
+    Candidate,
+    EmploymentAssignment,
+    PendingOnboarding,
+    Person,
+    PersonnelChange,
+)
 from modules.iam.models import LoginGrant
 from modules.organization.models import WorkLocation
 
@@ -124,6 +130,41 @@ def test_people_projection_uses_current_names_not_historical_snapshots(_admin_cl
     assert row["current_department"]["name"] == "新的部门名称"
     assignment.refresh_from_db()
     assert assignment.department_name_snapshot == "数据部"
+
+
+def test_people_projection_includes_verified_onboarding_contract_status(_admin_client, roster):
+    onboarding = PendingOnboarding.objects.create(
+        person=roster.person,
+        details={"local_contract_status": "signed"},
+    )
+    assert directory_row(_admin_client, roster.person)["onboarding_contract_status"] == "SIGNED"
+    onboarding.details = {"local_contract_status": "unsigned"}
+    onboarding.save(update_fields=["details", "updated_at"])
+    assert directory_row(_admin_client, roster.person)["onboarding_contract_status"] == "UNSIGNED"
+
+
+def test_people_projection_calculates_on_duty_days_from_training_start(_admin_client, roster):
+    candidate = Candidate.objects.create(
+        source_key=f"on-duty-{roster.person.pk}",
+        details={
+            "arrival_date": "2026-11-01",
+            "local_training": {"schedule": {"day_one": "2026-11-03"}},
+        },
+    )
+    PendingOnboarding.objects.create(
+        person=roster.person,
+        details={"local_training_candidate_id": str(candidate.pk)},
+    )
+    row = directory_row(_admin_client, roster.person)
+    assert row["on_duty_days"] == (timezone.localdate() - date(2026, 11, 3)).days + 1
+
+
+def test_people_projection_does_not_guess_left_duration_without_last_working_date(
+    _admin_client, roster
+):
+    Person.objects.filter(pk=roster.person.pk).update(employment_status="LEFT")
+    row = directory_row(_admin_client, roster.person)
+    assert row["on_duty_days"] is None
 
 
 def test_people_projection_accepts_company_position_without_old_department(_admin_client, roster):
