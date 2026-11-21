@@ -3,7 +3,7 @@ import { projectStages } from "../features/projects/projectStages";
 import { normalizePath } from "./router";
 import { requirementSection } from "../features/projects/requirementSections";
 import { financeApprovalNavigationSection, financeApprovalSectionPath } from "../features/finance-approvals/presentation";
-import { HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
+import { canonicalApprovalPath, HR_APPROVAL_ROOT, HR_APPROVAL_TYPES, isApprovalCategoryPath, LEGACY_ONBOARDING_APPROVAL } from '../features/hr/approvalSections';
 
 const detailLabels: Record<string, string> = {
   projects: "项目详情", requirements: "需求详情", applications: "立项申请详情",
@@ -25,14 +25,17 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     }
   };
   collect(navigation);
+  const rawPath = path.replace(/\/$/, "") || "/";
   const currentPath = normalizePath(path);
   if (currentPath === "/workbench/cash") return labels.has(currentPath) ? [root, { label: "财务" }, { label: "日记账" }] : [root, { label: "页面不存在或无权访问" }];
   if (currentPath.startsWith('/workbench')) return [root, { label: '工作台', href: '/' }, ...(currentPath === '/workbench/sources' ? [{ label: '经营数据配置' }] : currentPath.startsWith('/workbench/reports/') ? [{ label: '经营周报详情' }] : /^\/workbench\/projects\/\d+\/weeks\//.test(currentPath) ? [{ label: '未提交周报预览' }] : [])];
-  const currentLabel = labels.get(currentPath);
+  const currentLabel = labels.get(currentPath) ?? labels.get(rawPath);
   if (currentPath === '/company-calendar' && currentLabel) return [root, { label: '组织管理' }, { label: currentLabel }];
   if (currentPath === '/position-costs' && currentLabel) return [root, { label: '财务' }, { label: currentLabel }];
-  const approvalLabel = currentPath === LEGACY_ONBOARDING_APPROVAL ? '入职办理'
-    : isApprovalCategoryPath(currentPath) ? currentLabel : undefined;
+  const canonicalApproval = canonicalApprovalPath(currentPath);
+  const approvalLabel = currentPath === LEGACY_ONBOARDING_APPROVAL ? (currentLabel ?? '入职办理')
+    : isApprovalCategoryPath(currentPath) ? currentLabel
+    : canonicalApproval !== currentPath ? currentLabel : undefined;
   if (approvalLabel && labels.has(HR_APPROVAL_ROOT)) {
     return [root, { label: '人事审批', href: HR_APPROVAL_ROOT }, { label: approvalLabel }];
   }
