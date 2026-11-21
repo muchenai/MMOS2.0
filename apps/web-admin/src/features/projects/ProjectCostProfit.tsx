@@ -8,6 +8,7 @@ import { operatingAmount } from '../operations/amountDisplay';
 import { operatingIssueLabel } from '../operations/issueLabels';
 import { reportLink } from '../operations/reportLink';
 import { CostMethod, CostQuantity, CostQuantitySource, CostUnitPrice } from '../operations/costBasisPresentation';
+import { ProjectMetricSync } from './ProjectMetricSync';
 import { result, type Schema } from './api';
 import { useResource } from './useResource';
 import { ResourceState } from './ResourceState';
@@ -16,7 +17,19 @@ import './project-cost-profit.css';
 type Range = { date_from: string; date_to: string };
 type Props = { projectId: number; navigate: (path: string) => void };
 type Metric = Schema['ProjectCostMetric'];
+type OutputReadiness = Schema['ProjectOutputReadinessOut'];
 const labels = { value: '产值', cost: '理论成本', profit: '利润', margin: '利润率' };
+const syncStatusLabels: Record<string, string> = {
+  NOT_SYNCED: '待同步',
+  QUEUED: '排队中',
+  RUNNING: '同步中',
+  PENDING_APPROVAL: '待补采审核',
+  SUCCEEDED: '同步成功',
+  PARTIAL: '部分成功',
+  FAILED: '同步失败',
+  REJECTED: '补采被退回',
+  CANCELED: '已取消',
+};
 const components = [
   ['internal_cost', '内部出勤成本', '岗位结算成本与内部培训人天成本'],
   ['external_cost', '外部成本', '外部产出对应的计时或计件成本'],
@@ -33,9 +46,39 @@ function percent(value: string | null | undefined) {
   return `${operatingAmount(`${match[1]}${BigInt(match[2]) * 100n + BigInt(decimals.slice(0, 2))}.${decimals.slice(2) || '0'}`)}%`;
 }
 
-function Quality({ metric }: { metric?: Metric }) {
+function Quality({ metric, suppressed = false }: { metric?: Metric; suppressed?: boolean }) {
+  if (suppressed) return null;
   if (!metricPermitted(metric)) return null;
   return <Space size={4} wrap>{!metric?.complete && <Tag color="warning">{metric?.issues.includes('zero:value') ? '产值为0，无法计算' : '数据不完整'}</Tag>}{metric && !metric.confirmed && <Tag>含未确认数据</Tag>}</Space>;
+}
+
+function readinessMetricStatus(readiness: OutputReadiness) {
+  if (readiness.source_status === 'UNCONFIGURED') return '待配置';
+  if (readiness.source_status === 'NEEDS_VALIDATION') return '待校验';
+  if (readiness.source_status === 'DISABLED') return '来源已停用';
+  if (readiness.sync_status !== 'SUCCEEDED') return syncStatusLabels[readiness.sync_status] ?? '待同步';
+  return null;
+}
+
+function readinessNotice(readiness: OutputReadiness) {
+  if (readiness.source_status === 'UNCONFIGURED') return { title: '未配置产出表', description: '请先配置产出表，再同步数据。', type: 'info' as const };
+  if (readiness.source_status === 'NEEDS_VALIDATION') return { title: '产出表待校验', description: '请完成产出表校验后再同步。', type: 'warning' as const };
+  if (readiness.source_status === 'DISABLED') return { title: '产出来源已停用', description: '请维护产出表后再同步。', type: 'warning' as const };
+  const descriptions: Record<string, string> = {
+    NOT_SYNCED: '产出表已配置，请先同步数据。',
+    QUEUED: '产出同步任务正在排队。',
+    RUNNING: '产出同步任务正在处理。',
+    PENDING_APPROVAL: '产出补采申请待审核。',
+    PARTIAL: '同步已部分完成，请核对异常记录。',
+    FAILED: '最近一次同步失败，请修复后重试。',
+    REJECTED: '同步补采申请未通过，请检查后重试。',
+    CANCELED: '同步任务已取消，请重新同步。',
+  };
+  return readiness.sync_status === 'SUCCEEDED' ? null : {
+    title: syncStatusLabels[readiness.sync_status] ?? '产出数据待核对',
+    description: descriptions[readiness.sync_status] ?? '请核对产出来源后再计算成本与利润。',
+    type: 'warning' as const,
+  };
 }
 
 function settlementStatus(settlement: Schema['ApprovedSettlementCostOut']) {
@@ -71,19 +114,46 @@ function CostFilters({ projectId, navigate }: Props) {
 }
 
 function CostResults({ projectId, query, navigate, onPage }: Props & { query: Partial<Range> & { offset: number; limit: number }; onPage: (offset: number) => void }) {
+  const [syncOpen, setSyncOpen] = useState(false);
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/projects/{project_id}/cost-profit', { params: { path: { project_id: projectId }, query }, signal })), [projectId, query]), { refreshOnPermissionsChanged: true });
   const data = state.data;
   if (!data) return <ResourceState error={state.error} reload={state.reload} />;
+  const readiness: OutputReadiness = data.output_readiness ?? {
+    source_status: 'CONFIGURED',
+    sync_status: 'SUCCEEDED',
+    latest_job_id: null,
+    latest_sync_at: null,
+    can_manage: false,
+    can_sync: false,
+  };
+  const hasCalculatedData = data.row_count > 0
+    || [...Object.values(data.totals), ...Object.values(data.components)].some(metric => metric?.value != null);
+  const suppressQuality = !hasCalculatedData
+    && (readiness.source_status !== 'CONFIGURED' || readiness.sync_status !== 'SUCCEEDED');
+  const notice = readinessNotice(readiness);
+  const syncDates = data.date_from && data.date_to ? { from: data.date_from, to: data.date_to } : null;
+  const openConfiguration = () => navigate(`/projects/${projectId}/startup/OUTPUT`);
+  const action = notice && (
+    readiness.source_status === 'UNCONFIGURED' && readiness.can_manage
+      ? <Button onClick={openConfiguration}>配置产出表</Button>
+      : readiness.source_status !== 'CONFIGURED' && readiness.can_manage
+        ? <Button onClick={openConfiguration}>维护产出表</Button>
+        : readiness.source_status === 'CONFIGURED' && readiness.can_sync && syncDates
+          ? <Button onClick={() => setSyncOpen(true)}>{readiness.sync_status === 'NOT_SYNCED' ? '同步产出' : '重新同步'}</Button>
+          : null
+  );
+  const visibleIssues = suppressQuality ? data.issues.filter(issue => issue.code !== 'no_records') : data.issues;
   const entries = components.filter(([key]) => key !== 'external_trial_cost' || Boolean(Number(data.components[key]?.value))).map(([key, label, basis]) => ({ key, label, basis, metric: data.components[key] }));
   const reportsPath = data.date_from && data.date_to ? reportLink({}, { start: data.date_from, end: data.date_to }, projectId) : null;
   const longPeriod = Boolean(data.date_from && data.date_to && dayjs(data.date_to).diff(dayjs(data.date_from), 'day') > 366);
   return <>
     <div className="project-cost-context"><Typography.Text>{data.scope === 'all' ? '项目全部期间' : '当前查询期间'}：{data.date_from && data.date_to ? `${data.date_from} 至 ${data.date_to}` : '暂无可统计期间'}</Typography.Text><Typography.Text type="secondary">本次查询：{formatDateTime(data.computed_at)}</Typography.Text></div>
+    {notice && <Alert type={notice.type} showIcon title={notice.title} description={notice.description} action={action} />}
     <div className="project-cost-totals">{Object.entries(labels).map(([key, label]) => {
       const permitted = metricPermitted(data.totals[key]) && (key !== 'margin' || marginAllowed(data));
-      return <div key={key} className="project-cost-total"><Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text><strong>{!permitted ? '无权限' : key === 'margin' ? percent(data.totals[key]?.value) : operatingAmount(data.totals[key]?.value)}</strong>{permitted && <Quality metric={data.totals[key]} />}</div>;
+      return <div key={key} className="project-cost-total"><Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text><strong>{!permitted ? '无权限' : key === 'margin' ? percent(data.totals[key]?.value) : operatingAmount(data.totals[key]?.value)}</strong>{permitted && <Quality metric={data.totals[key]} suppressed={suppressQuality} />}</div>;
     })}</div>
-    {data.issues.length > 0 && <Alert type="warning" showIcon title={`${new Set(data.issues.map(issue => issue.message)).size} 项经营数据需核对`} description={<><ul>{[...new Set(data.issues.map(issue => issue.message))].map(message => <li key={message}>{message}</li>)}</ul>{data.missing_week_count > 0 && <span>{data.missing_week_count} 周缺少产出来源，未按零计入。</span>}</>} />}
+    {visibleIssues.length > 0 && <Alert type="warning" showIcon title={`${new Set(visibleIssues.map(issue => issue.message)).size} 项经营数据需核对`} description={<><ul>{[...new Set(visibleIssues.map(issue => issue.message))].map(message => <li key={message}>{message}</li>)}</ul>{data.missing_week_count > 0 && <span>{data.missing_week_count} 周缺少产出来源，未按零计入。</span>}</>} />}
     {data.approved_settlement?.permitted === true && <section aria-label="项目付款"><h3>财务结算成本</h3><Descriptions bordered size="small" items={[
       { key: 'amount', label: '已归集金额', children: operatingAmount(data.approved_settlement.value) },
       { key: 'subtotal', label: '已知小计', children: operatingAmount(data.approved_settlement.subtotal) },
@@ -97,7 +167,7 @@ function CostResults({ projectId, query, navigate, onPage }: Props & { query: Pa
     <section aria-label="成本构成"><h3>成本构成</h3>{!amountAllowed(data, 'cost') ? <Typography.Text type="secondary">无成本查看权限</Typography.Text> : <Table bordered size="small" rowKey="key" pagination={false} dataSource={entries} scroll={{ x: 620 }} columns={[
       { title: '成本项目', dataIndex: 'label', width: 150 },
       { title: '金额（元）', key: 'amount', width: 145, align: 'right', render: (_, row) => metricPermitted(row.metric) ? operatingAmount(row.metric?.value) : '无权限' },
-      { title: '数据状态', key: 'quality', width: 150, render: (_, row) => row.metric?.complete && row.metric.confirmed ? '已核对' : <Quality metric={row.metric} /> },
+      { title: '数据状态', key: 'quality', width: 150, render: (_, row) => suppressQuality ? readinessMetricStatus(readiness) : row.metric?.complete && row.metric.confirmed ? '已核对' : <Quality metric={row.metric} /> },
       { title: '计算口径', dataIndex: 'basis' },
     ]} />}</section>
     {data.can_view_details ? <section aria-label="人员成本明细"><h3>人员成本明细</h3><Table<Schema['ProjectCostLine']> bordered size="small" rowKey="id" dataSource={data.rows} scroll={{ x: 1250 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无当前版本的人员成本明细" /> }} pagination={{ current: Math.floor(data.offset / data.limit) + 1, pageSize: data.limit, total: data.row_count, showSizeChanger: false, onChange: page => onPage((page - 1) * data.limit) }} columns={[
@@ -117,5 +187,6 @@ function CostResults({ projectId, query, navigate, onPage }: Props & { query: Pa
       { title: '核对情况', dataIndex: 'issues', width: 180, render: (issues: string[]) => issues.length ? issues.map(operatingIssueLabel).join('；') : '无缺项' },
     ]} /></section> : <Typography.Text type="secondary">{!amountAllowed(data, 'cost') ? '无人员成本明细查看权限。' : '人员成本明细需成本管理权限。'}</Typography.Text>}
     <Space wrap>{reportsPath && <Button onClick={() => navigate(longPeriod ? `${reportsPath}&reportStatus=CONFIRMED` : reportsPath)}>{longPeriod ? '查看已提交周报' : '查看经营周报'}</Button>}{longPeriod && <Typography.Text type="secondary">跨年范围查看全部已提交周报；未提交周请按月核对。</Typography.Text>}</Space>
+    {syncOpen && syncDates && <ProjectMetricSync projectId={projectId} from={syncDates.from} to={syncDates.to} onClose={() => setSyncOpen(false)} onSaved={() => { setSyncOpen(false); state.reload(); }} onDenied={error => { setSyncOpen(false); state.deny(error); }} />}
   </>;
 }

@@ -29,6 +29,15 @@ class ProjectCostIssue(Schema):
     message: str
 
 
+class ProjectOutputReadinessOut(Schema):
+    source_status: str
+    sync_status: str
+    latest_job_id: int | None
+    latest_sync_at: datetime | None
+    can_manage: bool
+    can_sync: bool
+
+
 class ProjectCostLine(Schema):
     id: int
     work_date: date
@@ -71,6 +80,7 @@ class ProjectCostProfitOut(Schema):
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )
+    output_readiness: ProjectOutputReadinessOut
     project_id: int
     scope: Literal["all", "custom"]
     date_from: date | None

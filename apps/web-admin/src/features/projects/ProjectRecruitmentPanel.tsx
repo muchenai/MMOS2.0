@@ -3,21 +3,17 @@ import { Button, Collapse, Drawer, Input, Select, Space, Table, Tag } from "antd
 import { RecruitmentEntry } from "../recruitment/RecruitmentEntry";
 import { RecruitmentRequestDetail } from "../recruitment/RecruitmentRequestDetail";
 import { recruitmentApi, type RecruitmentRequest } from "../recruitment/api";
-import { statuses } from "../recruitment/recruitmentLabels";
+import { statuses, statusColors } from "../recruitment/recruitmentLabels";
 import { ProjectRecruitment } from "./ProjectRecruitment";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
-import { ProjectMemberProgress } from "./ProjectMemberProgress";
 
-export function ProjectRecruitmentPanel({ projectId, memberRead = false, memberSubmit = false, legacyRead = true }: { projectId: number; memberRead?: boolean; memberSubmit?: boolean; legacyRead?: boolean }) {
+export function ProjectRecruitmentPanel({ projectId }: { projectId: number }) {
   // Remount all project-scoped state when the parent switches projects.
-  return <>
-    {memberRead && <ProjectMemberProgress projectId={projectId} section="recruitment" />}
-    {(legacyRead || memberSubmit) && <ProjectRecruitmentContent key={projectId} projectId={projectId} historyAllowed={legacyRead} />}
-  </>;
+  return <ProjectRecruitmentContent key={projectId} projectId={projectId} />;
 }
 
-function ProjectRecruitmentContent({ projectId, historyAllowed }: { projectId: number; historyAllowed: boolean }) {
+function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>();
   const [page, setPage] = useState(1);
@@ -40,13 +36,13 @@ function ProjectRecruitmentContent({ projectId, historyAllowed }: { projectId: n
         { title: "岗位", dataIndex: "position_name" }, { title: "需求人数", dataIndex: "headcount" },
         { title: "对接HR", dataIndex: "hr_name", render: value => value || "待分配" },
         { title: "截止日期", dataIndex: "deadline" },
-        { title: "状态", dataIndex: "status", render: value => <Tag>{statuses[value] ?? value}</Tag> },
+        { title: "状态", dataIndex: "status", render: value => <Tag color={statusColors[value]}>{statuses[value] ?? value}</Tag> },
         { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetailId(row.id)}>查看</Button> },
       ]}
     />}
-    {historyAllowed && <Collapse activeKey={history ? ["history"] : []} onChange={keys => setHistory(keys.includes("history"))} items={[
+    <Collapse activeKey={history ? ["history"] : []} onChange={keys => setHistory(keys.includes("history"))} items={[
       { key: "history", label: "历史记录", children: history && <ProjectRecruitment projectId={projectId} canEdit={false} operating={false} historyOnly /> },
-    ]} />}
+    ]} />
     <Drawer title="招聘详情" open={detailId !== undefined} onClose={() => setDetailId(undefined)} size={960} destroyOnHidden>
       {detailId !== undefined && <RecruitmentRequestDetail key={detailId} id={detailId} projectId={projectId} onChanged={state.reload} />}
     </Drawer>

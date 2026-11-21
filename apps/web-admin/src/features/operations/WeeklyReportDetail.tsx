@@ -106,7 +106,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       { key: 'deviation', label: '关键偏差', children: report.deviation }, { key: 'measures', label: '应对措施', children: report.measures },
       { key: 'plan', label: '下周计划完成量', children: display(report.plan_quantity) }, { key: 'staffing', label: '下周上人计划', children: display(report.staffing_plan) },
       { key: 'remarks', label: '补充备注', children: display(report.remarks) },
-    ]} />{report.can_comment ? <PmoComment key={`${report.id}-${report.comment_version}`} report={report} onChanged={setCommentDirty} onSaved={() => { setCommentDirty(false); state.reload(); }} onDenied={state.deny} /> : <Descriptions column={1} items={[{ key: 'comment', label: 'PMO批注', children: display(report.pmo_comment) }]} />}</section>
+    ]} />{report.can_comment ? <PmoComment key={report.id} report={report} onChanged={setCommentDirty} onSaved={() => { setCommentDirty(false); state.reload(); }} onDenied={state.deny} /> : <Descriptions column={1} items={[{ key: 'comment', label: 'PMO批注', children: display(report.pmo_comment) }]} />}</section>
 
         </aside>
       </div> },

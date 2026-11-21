@@ -13,6 +13,9 @@
 .operating-heading { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
 .operating-heading h2.ant-typography { margin: 0; font-size: 24px; line-height: 1.35; letter-spacing: -.4px; }
 .operating-primary-tabs > .ant-tabs-nav {
+  position: sticky;
+  top: var(--mmos-header-height, 64px);
+  z-index: 8;
   margin-bottom: 24px;
   background: var(--mmos-surface);
 }

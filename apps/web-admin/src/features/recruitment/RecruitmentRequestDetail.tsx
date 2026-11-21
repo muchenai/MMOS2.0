@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Card, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography } from "antd";
+import { Alert, Button, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography } from "antd";
 import { recruitmentApi, type RecruitmentBatch, type RecruitmentRequest } from "./api";
 import { RecruitmentEditor } from "./RecruitmentEntry";
 import { formFields } from "./fields";
@@ -9,7 +9,8 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 
-import { statuses, deliveries, actions } from "./recruitmentLabels";
+import { DetailPageHeader } from "@mmos/ui";
+import { statuses, statusColors, deliveries, actions } from "./recruitmentLabels";
 export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: { id: number; projectId?: number; onChanged?: () => void; onBack?: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => recruitmentApi.detail(id, signal, projectId), [id, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
   const mutation = useMutation(state.deny);
@@ -27,9 +28,9 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
     if (!command.current || command.current.content !== content) command.current = { content, key: createIdempotencyKey() };
     void mutation.run(() => recruitmentApi.review(id, { version: request.version, decision, reason, idempotency_key: command.current!.key }), () => { setReject(false); changed(); });
   };
-  return <Card title={`招聘提报 #${id}`} extra={onBack && <Button onClick={onBack}>返回列表</Button>}>
-    <Space wrap style={{ marginBottom: 20 }}>
-      <Tag color="blue">{statuses[request.status] ?? request.status}</Tag><Typography.Text type="secondary">第 {request.version} 版</Typography.Text>
+  return <section className="erp-workspace recruitment-detail"><DetailPageHeader headingLevel={onBack ? 1 : 2} title={`招聘提报 #${id}`} back={onBack ? { label: "返回列表", onClick: onBack } : undefined} />
+    <Space wrap>
+      <Tag color={statusColors[request.status]}>{statuses[request.status] ?? request.status}</Tag><Typography.Text type="secondary">第 {request.version} 版</Typography.Text>
       {request.capabilities.can_review && <><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVED")}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
       {request.capabilities.can_resubmit && <Button onClick={() => setEditing(true)}>修改并重提</Button>}
       {(request.capabilities.can_assign || request.capabilities.can_reassign) && <Button onClick={() => setAssignment(true)}>{request.capabilities.can_reassign ? "更换HR" : "分配HR"}</Button>}
@@ -39,7 +40,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} action={<Button onClick={state.reload}>刷新状态</Button>} />}
     {request.rejection_reason && <Alert type="warning" showIcon title="驳回原因" description={request.rejection_reason} />}
     {request.end_reason && <Alert type="info" title="结束原因" description={`${valueLabels[request.end_reason] ?? request.end_reason} · ${formatDateTime(request.ended_at)}`} />}
-    <Descriptions column={{ xs: 1, md: 3 }} style={{ marginTop: 16 }} items={[
+    <Descriptions column={{ xs: 1, md: 3 }} items={[
       { key: "applicant", label: "申请人", children: request.applicant_name }, { key: "department", label: "申请部门", children: request.department_name },
       { key: "ownership", label: "需求归属", children: request.ownership_name }, { key: "position", label: "岗位", children: request.position_name },
       { key: "hr", label: "对接招聘HR", children: request.hr_name || "待分配" }, { key: "submitted", label: "申请时间", children: formatDateTime(request.submitted_at) },
@@ -53,14 +54,14 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
       ]} /> },
       { key: "operations", label: "操作记录", children: <Collapse items={[{ key: "versions", label: "历次提交", children: request.revisions?.length ? <Collapse items={request.revisions.map(revision => ({
         key: revision.version,
-        label: `提交于 ${formatDateTime(revision.submitted_at)}`,
+        label: `第 ${revision.version} 版 · ${formatDateTime(revision.submitted_at)}`,
         children: <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
           ...(["applicant", "department", "position", "ownership", "work_locations", "test_reviewers"] as const).map(name => ({ key: name, label: ({ applicant: "申请人", department: "申请部门", position: "岗位", ownership: "需求归属", work_locations: "工作地点", test_reviewers: "测试题审核人" })[name], children: displayValue(revision.snapshot[name]) })),
           ...formFields.filter(([name]) => name !== "test_reviewer_ids").map(([name, label]) => ({ key: name, label, children: displayValue(recordValue(revision.snapshot.form, name)) })),
         ]} />,
       }))} /> : <Empty description="暂无提交记录" /> },
       { key: "delivery", label: "回写记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" pagination={false} dataSource={request.deliveries} columns={[
-        { title: "操作", dataIndex: "operation" }, { title: "进度", dataIndex: "status", render: value => deliveries[value] ?? value },
+        { title: "操作", dataIndex: "operation" }, { title: "版本", dataIndex: "version" }, { title: "进度", dataIndex: "status", render: value => deliveries[value] ?? value },
         { title: "说明", dataIndex: "error_message" }, { title: "外部记录", dataIndex: "record_id" },
       ]} /></> },
     ]} /> },
@@ -70,7 +71,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
     </Modal>
     <Modal title="修改并重提" open={editing} width={960} footer={null} destroyOnHidden onCancel={() => setEditing(false)}>{editing && <RecruitmentEditor projectId={projectId} request={request} onSaved={() => { setEditing(false); changed(); }} />}</Modal>
     {assignment && <AssignmentDialog requests={[request]} reassign={request.capabilities.can_reassign} onClose={() => setAssignment(false)} onChanged={changed} />}
-  </Card>;
+  </section>;
 }
 
 function recordValue(value: unknown, key: string): unknown {
@@ -78,7 +79,7 @@ function recordValue(value: unknown, key: string): unknown {
 }
 
 const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "回写任务", previous_status: "结束前状态", name: "名称", id: "编号" };
-const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "已确认结束" };
+const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "历史迁移已确认结束" };
 
 function displayValue(value: unknown): string {
   if (value === undefined || value === null || value === "") return "—";

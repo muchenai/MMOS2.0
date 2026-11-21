@@ -26,6 +26,55 @@ it('defaults to all project history and does not send a hidden one-year date cap
   expect(screen.getByText(/已包含在外部成本中/)).toBeInTheDocument();
 });
 
+it('explains an unconfigured output source without labeling empty costs as incomplete data', async () => {
+  const emptyMetric = { value: null, complete: false, issues: ['no_records'], confirmed: false };
+  const navigate = vi.fn();
+  get.mockResolvedValue(ok({
+    ...data,
+    output_readiness: { source_status: 'UNCONFIGURED', sync_status: 'NOT_SYNCED', latest_job_id: null, latest_sync_at: null, can_manage: true, can_sync: true },
+    totals: { value: emptyMetric, cost: emptyMetric, profit: emptyMetric, margin: emptyMetric },
+    components: { internal_cost: emptyMetric, external_cost: emptyMetric, subsidy: emptyMetric, extra_cost: emptyMetric },
+    rows: [], row_count: 0,
+    issues: [{ code: 'no_records', message: '暂无可计算数据，请先配置并同步产出表' }],
+  }));
+  render(<ProjectCostProfit projectId={3} navigate={navigate} />);
+  expect(await screen.findByText('未配置产出表')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '配置产出表' }));
+  expect(navigate).toHaveBeenCalledWith('/projects/3/startup/OUTPUT');
+  expect(screen.getAllByText('待配置').length).toBeGreaterThan(0);
+  expect(screen.queryByText('数据不完整')).not.toBeInTheDocument();
+  expect(screen.queryByText('含未确认数据')).not.toBeInTheDocument();
+});
+
+it('shows a configured output source waiting for its first sync', async () => {
+  const emptyMetric = { value: null, complete: false, issues: ['no_records'], confirmed: false };
+  get.mockResolvedValue(ok({
+    ...data,
+    output_readiness: { source_status: 'CONFIGURED', sync_status: 'NOT_SYNCED', latest_job_id: null, latest_sync_at: null, can_manage: true, can_sync: true },
+    totals: { value: emptyMetric, cost: emptyMetric, profit: emptyMetric, margin: emptyMetric },
+    components: { internal_cost: emptyMetric, external_cost: emptyMetric, subsidy: emptyMetric, extra_cost: emptyMetric },
+    rows: [], row_count: 0,
+    issues: [{ code: 'no_records', message: '暂无可计算数据，请先配置并同步产出表' }],
+  }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  expect((await screen.findAllByText('待同步')).length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: '同步产出' })).toBeVisible();
+  expect(screen.queryByText('数据不完整')).not.toBeInTheDocument();
+  expect(screen.queryByText('含未确认数据')).not.toBeInTheDocument();
+});
+
+it('keeps data quality tags after a successful output sync', async () => {
+  get.mockResolvedValue(ok({
+    ...data,
+    output_readiness: { source_status: 'CONFIGURED', sync_status: 'SUCCEEDED', latest_job_id: 9, latest_sync_at: '2026-10-28T01:00:00Z', can_manage: true, can_sync: true },
+    components: { ...data.components, internal_cost: { value: null, complete: false, issues: ['incomplete:internal_cost'], confirmed: true } },
+    issues: [{ code: 'incomplete:internal_cost', message: '内部出勤成本不完整，请核对工时和岗位成本标准' }],
+  }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  expect(await screen.findByText('数据不完整')).toBeVisible();
+  expect(screen.getByText('内部出勤成本不完整，请核对工时和岗位成本标准')).toBeVisible();
+});
+
 it('keeps complete components while total cost and profit are unknown', async () => {
   get.mockResolvedValue(ok({ ...data, totals: { ...data.totals, cost: metric(null), profit: metric(null), margin: metric(null) }, issues: [{ code: 'missing:subsidy', message: '缺少本周项目补贴' }] }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);

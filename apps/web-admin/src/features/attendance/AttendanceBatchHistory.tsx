@@ -1,23 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Drawer, Table } from "antd";
+import { Button, Table } from "antd";
+import { DetailPageHeader } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { attendanceApi } from "./api";
-import { AttendanceBatchDetail } from "./AttendanceBatchDetail";
 import { batchStatus } from "./presentation";
-export function AttendanceBatchHistory({
-  revision,
+export function AttendanceBatchListPage({
   navigate,
-  confirmed,
 }: {
-  revision: number;
   navigate: (path: string) => void;
-  confirmed: () => void;
 }) {
-  const [page, setPage] = useState(1),
-    [selected, setSelected] = useState<number>();
+  const [page, setPage] = useState(1);
   const state = useResource(
     useCallback(
       (signal: AbortSignal) => attendanceApi.batches((page - 1) * 20, signal),
@@ -27,16 +22,16 @@ export function AttendanceBatchHistory({
   );
   const reload = state.reload;
   useEffect(() => {
-    if (revision) reload();
-  }, [revision, reload]);
-  useEffect(() => {
-    const clear = () => setSelected(undefined);
+    const clear = () => reload();
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
-  }, []);
+  }, [reload]);
   return (
-    <section className="attendance-batch-history">
-      <h3>我的整表批次</h3>
+    <section className="attendance-batch-history erp-workspace">
+      <DetailPageHeader
+        title="整表批次"
+        back={{ label: "返回出勤提报", onClick: () => navigate("/attendance") }}
+      />
       {!state.data ? (
         <ResourceState error={state.error} reload={reload} />
       ) : (
@@ -46,7 +41,7 @@ export function AttendanceBatchHistory({
           rowKey="id"
           dataSource={state.data.items}
           scroll={{ x: 850 }}
-          locale={{ emptyText: "暂无整表批次，可从提交出勤开始解析" }}
+          locale={{ emptyText: "暂无整表批次" }}
           pagination={{
             current: page,
             pageSize: 20,
@@ -72,36 +67,16 @@ export function AttendanceBatchHistory({
             {
               title: "操作",
               render: (_, row) => (
-                <Button onClick={() => setSelected(row.id)}>查看批次</Button>
+                <Button onClick={() => navigate(`/attendance/batches/${row.id}`)}>
+                  查看批次
+                </Button>
               ),
             },
           ]}
         />
       )}
-      {selected !== undefined && (
-        <Drawer
-          title="整表批次详情"
-          open
-          width={1150}
-          styles={{ wrapper: { maxWidth: "100vw" } }}
-          destroyOnHidden
-          onClose={() => setSelected(undefined)}
-        >
-          <AttendanceBatchDetail
-            key={selected}
-            id={selected}
-            navigate={navigate}
-            onConfirmed={() => {
-              reload();
-              confirmed();
-            }}
-            onDenied={(error) => {
-              setSelected(undefined);
-              state.deny(error);
-            }}
-          />
-        </Drawer>
-      )}
     </section>
   );
 }
+
+export const AttendanceBatchHistory = AttendanceBatchListPage;

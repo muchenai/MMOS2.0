@@ -202,6 +202,24 @@ it('keeps a saved comment and its new version when the follow-up refresh fails',
   await waitFor(() => expect(mocks.comment).toHaveBeenLastCalledWith(1, { version: 4, comment: '继续修改' }));
 });
 
+it('keeps a second comment draft when the first save refresh returns after editing resumes', async () => {
+  let releaseRefresh!: (value: typeof report) => void;
+  const refresh = new Promise<typeof report>(resolve => { releaseRefresh = resolve; });
+  mocks.detail.mockResolvedValueOnce({ ...report, can_comment: true, comment_version: 0 })
+    .mockImplementationOnce(() => refresh);
+  mocks.comment.mockResolvedValue({ ...report, can_comment: true, pmo_comment: 'A', comment_version: 1 });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '编辑批注' }));
+  fireEvent.change(screen.getByLabelText('PMO批注'), { target: { value: 'A' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存批注' }));
+  await waitFor(() => expect(mocks.detail).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole('button', { name: '编辑批注' }));
+  fireEvent.change(screen.getByLabelText('PMO批注'), { target: { value: 'B' } });
+  releaseRefresh({ ...report, project_name: '刷新后的项目', can_comment: true, pmo_comment: 'A', comment_version: 1 });
+  await screen.findByText('刷新后的项目');
+  expect(screen.getByLabelText('PMO批注')).toHaveValue('B');
+});
+
 it('requests server pagination and project filters and hides unauthorized editing', async () => {
   mocks.list.mockResolvedValue({ items: [{ ...report, can_edit: false }], total: 21 });
   const countChanged = vi.fn();
