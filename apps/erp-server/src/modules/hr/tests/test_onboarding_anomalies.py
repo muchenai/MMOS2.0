@@ -216,3 +216,37 @@ def test_recheck_scope_denies_anomaly_outside_visible_onboarding(settings):
 
     with pytest.raises(PermissionDenied):
         recheck_onboarding_anomaly(actor, anomaly.pk)
+
+
+@pytest.mark.django_db
+def test_recheck_requires_assigned_recipient_for_scoped_processor(settings):
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    from tests.granular_helpers import activate_granular_permissions, grant_operation
+
+    from modules.hr.models import Candidate
+
+    activate_granular_permissions()
+    actor = User.objects.create_user(username="anomaly-scoped-processor")
+    owner = User.objects.create_user(username="anomaly-assigned-owner")
+    grant_operation(actor, "hr.view_onboarding_cases", "all")
+    grant_operation(actor, "hr.manage_onboarding_cases", "all_except_self")
+    candidate = Candidate.objects.create(
+        source_key="local-candidate-sample:scoped-anomaly",
+        details={"name": "范围异常测试"},
+    )
+    onboarding = PendingOnboarding.objects.create(
+        details={"local_training_candidate_id": str(candidate.pk)}
+    )
+    anomaly = OnboardingAnomaly.objects.create(
+        onboarding=onboarding,
+        kind=OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE,
+        state=OnboardingAnomaly.State.OPEN,
+        recipient_role=OnboardingAnomaly.RecipientRole.HR,
+        recipient_key=f"user:{owner.pk}",
+        recipient_user=owner,
+        reminder_date=date(2026, 11, 20),
+    )
+
+    with pytest.raises(PermissionDenied):
+        recheck_onboarding_anomaly(actor, anomaly.pk)

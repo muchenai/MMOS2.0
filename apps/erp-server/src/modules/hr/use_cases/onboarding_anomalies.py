@@ -5,6 +5,7 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -266,6 +267,8 @@ def list_onboarding_anomalies(actor, onboarding_id: int) -> list[dict]:
 def _lock_visible_anomaly(actor, anomaly_id: int):
     """Lock one anomaly only after applying the existing onboarding scope."""
     authorize_onboarding_action(actor, "hr.change_pendingonboarding")
+    from modules.iam import services as iam
+
     visible, _ = _visible_local_onboarding(actor, write=True)
     anomaly = (
         OnboardingAnomaly.objects.select_for_update(of=("self",))
@@ -275,6 +278,15 @@ def _lock_visible_anomaly(actor, anomaly_id: int):
     )
     if anomaly is None:
         raise HttpError(404, "异常提醒不存在或不在当前办理范围")
+    if anomaly.recipient_user_id != actor.pk and iam.business_permissions_enabled():
+        try:
+            can_process_all = (
+                iam.business_permission_scope(actor, "hr.manage_onboarding_cases") == "all"
+            )
+        except PermissionDenied:
+            can_process_all = False
+        if not can_process_all:
+            raise PermissionDenied
     return anomaly
 
 
