@@ -283,6 +283,7 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
     assert services.list_local_onboarding_accounts(actor) == [
         {
             "id": onboarding_id,
+                "anomalies": [],
             "candidate_id": candidate.pk,
             "recruitment_number": "DEMO-TRAINING",
             "person_name": "培训候选人",
