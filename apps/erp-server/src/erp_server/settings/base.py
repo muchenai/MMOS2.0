@@ -544,6 +544,10 @@ if HR_ONBOARDING_ENABLED:
     }
 
 if HR_CONTRACT_RENEWALS_ENABLED:
+    CELERY_BEAT_SCHEDULE["sync-contract-renewal-pm-tasks"] = {
+        "task": "modules.hr.tasks.sync_contract_renewal_pm_tasks_task",
+        "schedule": crontab(minute="*/10"),
+    }
     CELERY_BEAT_SCHEDULE["refresh-contract-renewal-reminders"] = {
         "task": "modules.hr.tasks.refresh_contract_renewal_reminders_task",
         "schedule": crontab(hour=10, minute=0),

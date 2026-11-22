@@ -64,6 +64,7 @@ from .use_cases.personnel_queries import (
 )
 from .use_cases.probation import apply_probation_approval
 from .use_cases.renewal_reminders import refresh_contract_renewal_reminders
+from .use_cases.renewal_tasks import sync_contract_renewal_pm_tasks
 from .use_cases.trial_recruitment import (
     confirm_trial_recruitment_person,
     create_trial_recruitment,
@@ -123,6 +124,7 @@ __all__ = [
     "record_contract_renewal_manual_result",
     "transfer_contract_renewal_to_hr",
     "refresh_contract_renewal_reminders",
+    "sync_contract_renewal_pm_tasks",
     "change_primary_assignment",
     "apply_lifecycle_approval",
     "apply_probation_approval",

@@ -84,6 +84,8 @@ BUSINESS_FIELDS = {
         "reminder_key",
         "due_days",
         "recipient_kind",
+        "previous_manager_person_id",
+        "current_manager_person_id",
         "result",
         "contract_id",
     },
@@ -628,6 +630,7 @@ BUSINESS_ACTIONS = {
     "contract_renewal.pm_decision_recorded",
     "contract_renewal.restarted",
     "contract_renewal.reminder_scheduled",
+    "contract_renewal.pm_task_reassigned",
     "onboarding.local_registered",
     "person.historical_imported",
     "feishu_mapping.saved",
@@ -840,6 +843,7 @@ def record_business_operation(
         ("personnel_schedule.rest_resumed", "personnel_schedule"),
         ("personnel_schedule.rest_corrected", "personnel_schedule"),
         ("contract_renewal.reminder_scheduled", "contract_renewal"),
+        ("contract_renewal.pm_task_reassigned", "contract_renewal"),
     }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())

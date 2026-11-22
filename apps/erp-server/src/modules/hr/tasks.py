@@ -88,3 +88,10 @@ def refresh_contract_renewal_reminders_task():
     from .services import refresh_contract_renewal_reminders
 
     return refresh_contract_renewal_reminders()
+
+
+@shared_task(ignore_result=True)
+def sync_contract_renewal_pm_tasks_task():
+    from .services import sync_contract_renewal_pm_tasks
+
+    return sync_contract_renewal_pm_tasks()

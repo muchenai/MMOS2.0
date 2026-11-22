@@ -10,6 +10,7 @@ from .use_cases.business_tasks import (
     current_business_task,
     finish_business_task,
     open_business_task,
+    reassign_business_task,
     record_business_review,
 )
 
@@ -17,6 +18,7 @@ __all__ = [
     "current_business_task",
     "finish_business_task",
     "open_business_task",
+    "reassign_business_task",
     "record_business_review",
     "record_approval_instance",
     "record_project_review",

@@ -209,6 +209,30 @@ def test_contract_renewal_employee_decision_opens_pm_todo(settings):
     assert task.status == "APPROVED"
 
 
+def test_contract_renewal_pm_todo_follows_current_manager(settings):
+    employee_actor, employee = _actor(settings, suffix="renewal-reassign-employee")
+    old_manager_actor, old_manager = _actor(settings, suffix="renewal-reassign-old")
+    new_manager_actor, new_manager = _actor(settings, suffix="renewal-reassign-new")
+    Person.objects.filter(pk=employee.pk).update(manager=old_manager)
+    grant_operation(old_manager, "hr.view_people", "all")
+    grant_operation(new_manager, "hr.view_people", "all")
+    record = _renewal(employee)
+    services.record_contract_renewal_employee_decision(
+        employee_actor, record.pk, decision="renew"
+    )
+    Person.objects.filter(pk=employee.pk).update(manager=new_manager)
+
+    result = services.sync_contract_renewal_pm_tasks()
+
+    assert result["reassigned"] == 1
+    from modules.approval import services as approval_services
+
+    old_items = approval_services.todos(old_manager_actor)["items"]
+    new_items = approval_services.todos(new_manager_actor)["items"]
+    assert not any(item["renewal_id"] == record.pk for item in old_items)
+    assert any(item["renewal_id"] == record.pk for item in new_items)
+
+
 def test_contract_renewal_pm_decision_requires_current_manager(settings):
     employee_actor, employee = _actor(settings, suffix="renewal-pm-employee")
     manager_actor, manager = _actor(settings, suffix="renewal-pm-manager")

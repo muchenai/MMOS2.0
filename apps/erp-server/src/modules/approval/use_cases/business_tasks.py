@@ -79,6 +79,28 @@ def current_business_task(*, approval_type, object_id, lock=False):
     return rows.first()
 
 
+@transaction.atomic
+def reassign_business_task(*, approval_type, object_id, snapshot):
+    """Update the current task snapshot while preserving its business round."""
+    _type(approval_type)
+    task = (
+        ApprovalTask.objects.select_for_update()
+        .filter(
+            instance__approval_type=approval_type,
+            instance__object_id=object_id,
+            status="PENDING",
+        )
+        .order_by("-round")
+        .first()
+    )
+    if task is None:
+        return None
+    details = task.details if isinstance(task.details, dict) else {}
+    task.details = {**details, "snapshot": {**details.get("snapshot", {}), **snapshot}}
+    task.save(update_fields=["details", "updated_at"])
+    return task
+
+
 def business_task_ids(*, approval_type, object_ids):
     _type(approval_type)
     return dict(
