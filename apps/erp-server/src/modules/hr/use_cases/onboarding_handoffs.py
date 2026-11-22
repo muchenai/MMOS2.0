@@ -13,7 +13,7 @@ from ..models import (
     PendingOnboarding,
 )
 from .local_onboarding_account import _visible_local_onboarding
-from .onboarding_access import authorize_onboarding_action
+from .onboarding_access import authorize_onboarding_action, onboarding_enabled
 from .onboarding_anomalies import _hr_target, _sync_dispatch, _target_user
 
 
@@ -126,6 +126,8 @@ def handoff_project_onboarding_items(
     new_pm_id=None,
 ):
     """Create or refresh idempotent handoff records for one project."""
+    if onboarding_enabled():
+        authorize_onboarding_action(actor, "hr.change_pendingonboarding")
     candidates = list(
         Candidate.objects.select_for_update()
         .filter(training_project_id=project_id, status="ACTIVE")
