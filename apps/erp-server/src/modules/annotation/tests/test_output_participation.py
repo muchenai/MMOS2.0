@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from django.contrib.auth.models import Permission
@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from modules.annotation import models, services
-from modules.hr.models import Candidate, Person
+from modules.hr.models import Candidate, Person, PersonnelChange, Resignation
 
 
 @pytest.fixture(autouse=True)
@@ -53,6 +53,32 @@ def test_sync_adds_output_people_and_creates_current_internal_membership(sync_fi
     # An absent person is historical participation, not an automatic exit.
     f.sync([f.row()])
     assert links.exists()
+
+
+def test_late_output_before_resignation_creates_historical_membership(sync_fixture):
+    f = sync_fixture
+    person = Person.objects.create(
+        employee_no="OUTPUT-LEFT-PERSON",
+        name="离职后补录人员",
+        employment_status=Person.EmploymentStatus.LEFT,
+    )
+    effective_at = timezone.make_aware(datetime(2026, 10, 20, 0, 0))
+    change = PersonnelChange.objects.create(
+        person=person,
+        change_type="RESIGNATION",
+        effective_at=effective_at,
+        status="APPLIED",
+    )
+    Resignation.objects.create(
+        person=person,
+        change=change,
+        status="APPLIED",
+        last_working_date=date(2026, 10, 19),
+    )
+    f.sync([f.row(工号=person.employee_no, 日期="2026-10-10")])
+    member = models.ProjectMember.objects.get(project=f.project, person=person)
+    assert member.status == "EXITED"
+    assert member.exited_at == effective_at
 
 
 def test_training_candidates_are_shown_until_their_project_work_ends(output_fixture):

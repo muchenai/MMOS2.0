@@ -755,7 +755,9 @@ BUSINESS_FIELDS["project_output_sync_job"] = {
     "version",
 }
 BUSINESS_FIELDS["project"].update({"source_kind", "error_code", "missing_columns"})
-BUSINESS_ACTIONS.add("project.output_personnel_reconciled")
+BUSINESS_ACTIONS.update(
+    {"project.output_personnel_reconciled", "project.output_membership_reconciled"}
+)
 BUSINESS_FIELDS["project_output_personnel"] = {"project_id", "created", "updated", "skipped"}
 BUSINESS_ACTIONS.update(
     {
@@ -838,6 +840,7 @@ def record_business_operation(
         ("onboarding.training_account_exit_receipt_observed", "training_account_exit"),
         ("hr.recruitment_request.ended", "recruitment_request"),
         ("project.output_recovery", "project"),
+        ("project.output_membership_reconciled", "project_member"),
         ("project.external_member_inactivity_ended", "project_member"),
         ("lifecycle.processing_blocked", "personnel_change"),
         ("finance_approval.queued", "finance_approval_record"),

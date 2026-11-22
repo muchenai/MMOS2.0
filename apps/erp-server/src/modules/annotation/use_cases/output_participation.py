@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from modules.audit.services import record_business_operation
-from modules.hr.models import Person
+from modules.hr.models import Person, Resignation
 from modules.iam.models import User
 
 from ..models import (
@@ -41,7 +41,7 @@ def _output_work_type(work_types):
     return values[0] if values else "产出"
 
 
-def _ensure_internal_project_members(project, candidates):
+def _ensure_internal_project_members(project, candidates, *, actor=None):
     """ProjectMember is created only from accepted internal output facts.
 
     Candidate/onboarding records remain projections and do not create memberships. A
@@ -59,30 +59,43 @@ def _ensure_internal_project_members(project, candidates):
             "pk", "name", "employee_no", "person_type", "employment_status"
         )
     }
+    existing = {
+        member.person_id: member
+        for member in ProjectMember.objects.filter(
+            project=project, person_id__in=person_ids, member_type=ProjectMember.MemberType.INTERNAL
+        ).order_by("person_id", "-pk")
+    }
+    effective_dates = {}
+    for person_id, effective_at in (
+        Resignation.objects.filter(
+            person_id__in=person_ids,
+            status="APPLIED",
+            change__effective_at__isnull=False,
+        )
+        .order_by("person_id", "-change__effective_at")
+        .values_list("person_id", "change__effective_at")
+    ):
+        effective_dates.setdefault(person_id, effective_at)
     created = []
     now = timezone.now()
     for (person_id, _source), item in candidates.items():
         person = people.get(person_id)
         if person is None or person.person_type != "INTERNAL":
             continue
-        if person.employment_status == Person.EmploymentStatus.LEFT:
-            continue
-        current = (
-            ProjectMember.objects.select_for_update()
-            .filter(
-                project=project,
-                person=person,
-                member_type=ProjectMember.MemberType.INTERNAL,
-                status="ACTIVE",
-                exited_at__isnull=True,
-            )
-            .first()
-        )
-        if current is not None:
+        if person_id in existing:
             continue
         joined_at = timezone.make_aware(
             datetime.combine(item["first"], time.min), timezone.get_current_timezone()
         )
+        exited_at = (
+            effective_dates.get(person_id)
+            if person.employment_status == Person.EmploymentStatus.LEFT
+            else None
+        )
+        if person.employment_status == Person.EmploymentStatus.LEFT and (
+            exited_at is None or joined_at >= exited_at
+        ):
+            continue
         member = ProjectMember.objects.create(
             project=project,
             person=person,
@@ -90,9 +103,26 @@ def _ensure_internal_project_members(project, candidates):
             project_role=_output_role(item["types"]),
             work_type=_output_work_type(item["types"]),
             joined_at=min(joined_at, now),
-            status="ACTIVE",
+            status="EXITED" if exited_at else "ACTIVE",
             name_snapshot=person.name,
             employee_no_snapshot=person.employee_no or "",
+            exited_at=exited_at,
+        )
+        record_business_operation(
+            actor=actor,
+            action="project.output_membership_reconciled",
+            object_type="project_member",
+            object_id=member.pk,
+            after={
+                "status": member.status,
+                "exited_at": exited_at,
+                "job_id": item["last_job"][1],
+                "last_work_date": item["last"],
+                "source": "accepted_output",
+            },
+            reason="有效产出补齐项目人员关系"
+            if not exited_at
+            else "离职后的历史产出补齐历史项目关系",
         )
         created.append(member)
     return created
@@ -142,7 +172,7 @@ def _ensure_external_project_members(project, candidates):
     return created
 
 
-def merge_output_participation(project, *, job=None, apply=False):
+def merge_output_participation(project, *, job=None, apply=False, actor=None):
     """Caller holds the project lock for writes. Never changes membership or identity."""
     facts = ProjectOutputFact.objects.filter(
         project=project, record_kind="DETAIL", last_job__status__in=["SUCCEEDED", "PARTIAL"]
@@ -199,13 +229,13 @@ def merge_output_participation(project, *, job=None, apply=False):
             item["types"].add(fact["work_type"])
 
     result = merge_participation_candidates(
-        project, candidates, identity_field="person", apply=apply
+        project, candidates, identity_field="person", apply=apply, actor=actor
     )
     result["skipped"] = skipped
     return result
 
 
-def merge_participation_candidates(project, candidates, *, identity_field, apply):
+def merge_participation_candidates(project, candidates, *, identity_field, apply, actor=None):
     identity_key = f"{identity_field}_id"
     existing = {
         (getattr(row, identity_key), row.logical_source_id): row
@@ -261,7 +291,7 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
             batch_size=500,
         )
         if identity_field == "person":
-            members = _ensure_internal_project_members(project, candidates)
+            members = _ensure_internal_project_members(project, candidates, actor=actor)
         elif identity_field == "external_subject":
             members = _ensure_external_project_members(project, candidates)
         else:
@@ -288,7 +318,7 @@ def reconcile_output_personnel(*, actor, project_id, apply=False):
         raise PermissionDenied
     project_for_actor(actor, project_id)
     project = output_fact_project(actor, project_id, sync=True, lock=apply)
-    result = merge_output_participation(project, apply=apply)
+    result = merge_output_participation(project, apply=apply, actor=actor)
     if apply and (result["created"] or result["updated"]):
         record_business_operation(
             actor=actor,
