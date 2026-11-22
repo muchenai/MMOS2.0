@@ -27,6 +27,17 @@ ASSIGNMENT_ISSUES = {
     "READ_CHANGED": "读取期间任职资料发生变化，请重新查询",
 }
 
+_INTERNSHIP_TYPES = {
+    "INTERN",
+    "INTERNSHIP",
+    "STUDENT_INTERN",
+    "FORMER_INTERN",
+    "实习生",
+    "在校实习生",
+    "往届实习生",
+}
+_REEMPLOYED_TYPES = {"REEMPLOYED", "REHIRED", "LABOR_REHIRED", "返聘", "劳务返聘"}
+
 
 def _resource(row, prefix):
     if row is None:
@@ -70,6 +81,26 @@ def _people_filter_options(rows):
             .distinct()
         ),
     }
+
+
+def _personnel_stage(person):
+    """Use explicit employment-type codes before probation facts.
+
+    Unknown or empty source values remain unclassified. The directory must not
+    infer an internship or rehire stage from a job title or a person's name.
+    """
+    employment_type = (person.employment_type or "").strip()
+    normalized = employment_type.upper()
+    if employment_type in _INTERNSHIP_TYPES or normalized in _INTERNSHIP_TYPES:
+        return "INTERNSHIP"
+    if employment_type in _REEMPLOYED_TYPES or normalized in _REEMPLOYED_TYPES:
+        return "REEMPLOYED"
+    if person.probation_status in (
+        Person.ProbationStatus.PROBATION,
+        Person.ProbationStatus.REGULAR,
+    ):
+        return person.probation_status
+    return None
 
 
 def people_page(
@@ -208,13 +239,8 @@ def directory_entries(page):
             "status": person.status,
             "employment_status": person.employment_status,
             "probation_status": person.probation_status,
-            # 试用和转正已有结构化结果。实习、返聘要等独立的人员阶段来源。
-            "personnel_stage": (
-                person.probation_status
-                if person.probation_status
-                in (Person.ProbationStatus.PROBATION, Person.ProbationStatus.REGULAR)
-                else None
-            ),
+            # 试用、转正、实习和返聘只接受明确的阶段来源编码。
+            "personnel_stage": _personnel_stage(person),
             "onboarding_contract_status": onboarding_contract_statuses.get(person.pk),
             "on_duty_days": on_duty_days.get(person.pk),
             "conversion_date": conversions.get(person.pk),

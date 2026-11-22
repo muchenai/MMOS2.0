@@ -315,6 +315,31 @@ def test_people_list_filters_before_pagination_and_rejects_reversed_dates(_admin
     assert response.status_code == 422, response.content
 
 
+@pytest.mark.parametrize(
+    ("employment_type", "probation_status", "expected"),
+    [
+        ("INTERN", "UNKNOWN", "INTERNSHIP"),
+        ("劳务返聘", "UNKNOWN", "REEMPLOYED"),
+        ("unconfirmed-source-value", "UNKNOWN", None),
+    ],
+)
+def test_people_stage_uses_explicit_employment_type_without_guessing(
+    _admin_client, employment_type, probation_status, expected
+):
+    person = Person.objects.create(
+        employee_no=f"STAGE-{employment_type[:4]}",
+        name="阶段人员",
+        employment_type=employment_type,
+        probation_status=probation_status,
+        employment_status="EMPLOYED",
+    )
+    response = _admin_client.get(
+        "/api/v1/hr/people", {"search": person.employee_no, "limit": 1}
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["items"][0]["personnel_stage"] == expected
+
+
 def test_people_filters_use_assignment_ids_and_keep_options_when_no_row_matches(
     _admin_client, roster
 ):

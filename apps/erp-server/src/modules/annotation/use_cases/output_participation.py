@@ -1,5 +1,7 @@
 """Idempotent participation projection from accepted, employee-identified facts."""
 
+from datetime import datetime, time
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
@@ -8,10 +10,136 @@ from modules.audit.services import record_business_operation
 from modules.hr.models import Person
 from modules.iam.models import User
 
-from ..models import ProjectOutputFact, ProjectOutputParticipation
+from ..models import (
+    ExternalWorkSubject,
+    ProjectMember,
+    ProjectOutputFact,
+    ProjectOutputParticipation,
+)
+from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor
 from .output_access import output_fact_project
 from .output_trial_scope import trial_output_filter
+
+
+def _output_role(work_types):
+    """Map an observed output type to a stable project-member role."""
+    values = {value.strip() for value in work_types if isinstance(value, str) and value.strip()}
+    if "试标" in values:
+        return "TRIAL_PARTICIPANT"
+    if values & {"质检", "审核"}:
+        return "QA"
+    if "标注" in values:
+        return "ANNOTATOR"
+    return "MEMBER"
+
+
+def _output_work_type(work_types):
+    values = sorted(
+        {value.strip() for value in work_types if isinstance(value, str) and value.strip()}
+    )
+    return values[0] if values else "产出"
+
+
+def _ensure_internal_project_members(project, candidates):
+    """ProjectMember is created only from accepted internal output facts.
+
+    Candidate/onboarding records remain projections and do not create memberships. A
+    verified output fact is a separate, explicit project-work signal. Existing active
+    memberships keep their manually assigned role and work type.
+    """
+    if project.status in TERMINAL_PROJECT_STATUSES:
+        return []
+    person_ids = {identity_id for (identity_id, _source) in candidates}
+    if not person_ids:
+        return []
+    people = {
+        person.pk: person
+        for person in Person.objects.filter(pk__in=person_ids).only(
+            "pk", "name", "employee_no", "person_type", "employment_status"
+        )
+    }
+    created = []
+    now = timezone.now()
+    for (person_id, _source), item in candidates.items():
+        person = people.get(person_id)
+        if person is None or person.person_type != "INTERNAL":
+            continue
+        if person.employment_status == Person.EmploymentStatus.LEFT:
+            continue
+        current = (
+            ProjectMember.objects.select_for_update()
+            .filter(
+                project=project,
+                person=person,
+                member_type=ProjectMember.MemberType.INTERNAL,
+                status="ACTIVE",
+                exited_at__isnull=True,
+            )
+            .first()
+        )
+        if current is not None:
+            continue
+        joined_at = timezone.make_aware(
+            datetime.combine(item["first"], time.min), timezone.get_current_timezone()
+        )
+        member = ProjectMember.objects.create(
+            project=project,
+            person=person,
+            member_type=ProjectMember.MemberType.INTERNAL,
+            project_role=_output_role(item["types"]),
+            work_type=_output_work_type(item["types"]),
+            joined_at=min(joined_at, now),
+            status="ACTIVE",
+            name_snapshot=person.name,
+            employee_no_snapshot=person.employee_no or "",
+        )
+        created.append(member)
+    return created
+
+
+def _ensure_external_project_members(project, candidates):
+    """Create an external current relation only when the identity is unambiguous."""
+    if project.status in TERMINAL_PROJECT_STATUSES:
+        return []
+    subject_ids = {identity_id for (identity_id, _source) in candidates}
+    subjects = {
+        subject.pk: subject
+        for subject in ExternalWorkSubject.objects.filter(pk__in=subject_ids).only(
+            "pk", "display_name", "identity_status", "is_active"
+        )
+    }
+    created = []
+    now = timezone.now()
+    for (subject_id, _source), item in candidates.items():
+        subject = subjects.get(subject_id)
+        if subject is None or not subject.is_active or subject.identity_status != "VERIFIED":
+            continue
+        if ProjectMember.objects.filter(
+            external_subject=subject,
+            member_type=ProjectMember.MemberType.EXTERNAL,
+            status="ACTIVE",
+            exited_at__isnull=True,
+        ).exists():
+            # An external identity may be current in only one project. Keep the
+            # participation history and wait for explicit identity reconciliation.
+            continue
+        joined_at = timezone.make_aware(
+            datetime.combine(item["first"], time.min), timezone.get_current_timezone()
+        )
+        created.append(
+            ProjectMember.objects.create(
+                project=project,
+                external_subject=subject,
+                member_type=ProjectMember.MemberType.EXTERNAL,
+                project_role=_output_role(item["types"]),
+                work_type=_output_work_type(item["types"]),
+                joined_at=min(joined_at, now),
+                status="ACTIVE",
+                name_snapshot=subject.display_name,
+            )
+        )
+    return created
 
 
 def merge_output_participation(project, *, job=None, apply=False):
@@ -132,6 +260,14 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
             ],
             batch_size=500,
         )
+        if identity_field == "person":
+            members = _ensure_internal_project_members(project, candidates)
+        elif identity_field == "external_subject":
+            members = _ensure_external_project_members(project, candidates)
+        else:
+            members = []
+    else:
+        members = []
     return {
         "project_id": project.pk,
         "created": len(created),
@@ -139,6 +275,7 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
         "unchanged": unchanged,
         "skipped": 0,
         "applied": apply,
+        "members_created": len(members),
     }
 
 

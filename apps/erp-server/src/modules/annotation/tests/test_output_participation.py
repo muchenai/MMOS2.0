@@ -20,7 +20,7 @@ def roster_access(output_fixture):
     )
 
 
-def test_sync_adds_output_people_without_creating_active_members(sync_fixture):
+def test_sync_adds_output_people_and_creates_current_internal_membership(sync_fixture):
     f = sync_fixture
     person = Person.objects.create(employee_no="OUTPUT-PERSON", name="产出人员")
     row = f.row(工号=person.employee_no, 姓名="表格旧名字", 产出量="0")
@@ -32,14 +32,17 @@ def test_sync_adds_output_people_without_creating_active_members(sync_fixture):
     assert output["name"] == person.name
     assert output["roles"] == []
     assert output["sources"] == ["产出同步"]
-    assert output["current_member"] is False
+    assert output["current_member"] is True
     assert output["work_types"] == ["标注"]
     assert output["first_work_date"] == date(2026, 10, 10)
     assert output["last_work_date"] == date(2026, 10, 10)
     owner = next(r for r in roster if r["employee_no"] == f.person.employee_no)
     assert owner["roles"] == ["PM"]
     assert owner["sources"] == ["职责配置", "产出同步"]
-    assert not models.ProjectMember.objects.filter(project=f.project).exists()
+    member = models.ProjectMember.objects.get(project=f.project, person=person)
+    assert member.status == "ACTIVE"
+    assert member.project_role == "ANNOTATOR"
+    assert member.work_type == "标注"
 
     repeated = f.sync([row, f.row()])
     assert repeated.updated_count == 0
