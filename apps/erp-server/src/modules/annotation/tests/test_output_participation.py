@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from modules.annotation import models, services
-from modules.hr.models import Person
+from modules.hr.models import Candidate, Person
 
 
 @pytest.fixture(autouse=True)
@@ -50,6 +50,41 @@ def test_sync_adds_output_people_without_creating_active_members(sync_fixture):
     # An absent person is historical participation, not an automatic exit.
     f.sync([f.row()])
     assert links.exists()
+
+
+def test_training_candidates_are_shown_until_their_project_work_ends(output_fixture):
+    f = output_fixture
+    candidate = Candidate.objects.create(
+        source_key="candidate-project-personnel",
+        training_project=f.project,
+        details={
+            "name": "培训候选人",
+            "role": "数据标注员",
+            "arrival_date": "2026-11-20",
+            "local_training": {"day_1": {"outcome": "passed"}},
+        },
+    )
+
+    row = next(
+        item
+        for item in services.project_personnel(f.actor, f.project.pk)
+        if item["key"] == f"candidate:{candidate.pk}"
+    )
+    assert row["member_type"] == "INTERNAL"
+    assert row["name"] == "培训候选人"
+    assert row["position"] == "数据标注员"
+    assert row["current_member"] is True
+    assert row["sources"] == ["候选人培训"]
+    assert row["first_work_date"] == date(2026, 11, 20)
+
+    candidate.details["local_training"]["day_2"] = {"outcome": "eliminated"}
+    candidate.save(update_fields=["details", "updated_at"])
+    ended = next(
+        item
+        for item in services.project_personnel(f.actor, f.project.pk)
+        if item["key"] == f"candidate:{candidate.pk}"
+    )
+    assert ended["current_member"] is False
 
 
 def test_only_accepted_project_trial_detail_rows_link_people(sync_fixture):
@@ -799,4 +834,4 @@ def test_ended_project_member_remains_available_as_output_history(sync_fixture):
     member.status, member.exited_at = "INACTIVE", timezone.now()
     member.save(update_fields=["status", "exited_at"])
     assert roster_entry()["current_member"] is False
-    assert roster_entry()["sources"] == ["产出同步"]
+    assert roster_entry()["sources"] == ["项目成员", "产出同步"]

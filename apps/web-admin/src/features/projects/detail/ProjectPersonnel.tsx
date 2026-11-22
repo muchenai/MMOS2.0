@@ -55,7 +55,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   const matches = (person: Person) => (memberType === "ALL" || person.member_type === memberType)
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const current = state.data.filter(person => person.current_member && matches(person));
-  const past = state.data.filter(person => !person.current_member && person.sources?.some(source => ["产出同步", "项目成员"].includes(source)) && matches(person));
+  const past = state.data.filter(person => !person.current_member && person.sources?.some(source => ["产出同步", "项目成员", "候选人培训"].includes(source)) && matches(person));
   return <Flex vertical gap={28}>
     <PersonnelSection title="配置人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={840} />
     <PersonnelSection title="在项人员" rows={current} columns={outputColumns} width={1480} actions={navigate && <ProjectExternalPeopleTools projectId={projectId} navigate={navigate} onDenied={onDenied} onApplied={state.reload} />} filters={<Flex wrap gap={12}>

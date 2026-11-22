@@ -1,9 +1,11 @@
 """Current responsibilities and observed participation, merged by person identity."""
 
+from datetime import date
+
 from django.db.models import Q
 from django.utils import timezone
 
-from modules.hr.models import Person
+from modules.hr.models import Candidate, Person
 
 from ..models import ProjectMember, ProjectOutputParticipation
 from ..project_roles import role_owners
@@ -17,6 +19,62 @@ ROLE_LABELS = {
     "PA": "PA",
     "QA": "QA",
 }
+
+
+def _candidate_date(value):
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
+def _candidate_text(value):
+    return value.strip() if isinstance(value, str) and value.strip() else ""
+
+
+def _training_candidate_row(candidate, *, project_is_current):
+    details = candidate.details if isinstance(candidate.details, dict) else {}
+    training = details.get("local_training") or {}
+    day_one = training.get("day_1") or {}
+    day_two = training.get("day_2") or {}
+    outcomes = {day_one.get("outcome"), day_two.get("outcome")}
+    terminated = bool(details.get("training_terminated_at"))
+    current_member = (
+        project_is_current
+        and candidate.status == "ACTIVE"
+        and not terminated
+        and not outcomes.intersection({"eliminated", "reserve"})
+    )
+    name = (
+        _candidate_text(details.get("name"))
+        or _candidate_text(details.get("姓名"))
+        or "待核对候选人"
+    )
+    role = (
+        _candidate_text(details.get("role"))
+        or _candidate_text(details.get("position"))
+        or _candidate_text(details.get("应聘岗位"))
+    )
+    arrival = _candidate_date(details.get("arrival_date"))
+    return {
+        "key": f"candidate:{candidate.pk}",
+        "employee_no": _candidate_text(details.get("employee_no")),
+        "name": name,
+        "position": role,
+        "member_type": "INTERNAL",
+        "external_subject_id": None,
+        "identity_status": None,
+        "roles": ["培训人员"],
+        "sources": ["候选人培训"],
+        "current_member": current_member,
+        "work_types": [],
+        "first_work_date": arrival,
+        "last_work_date": None,
+    }
 
 
 def project_personnel(actor, project_id):
@@ -136,4 +194,12 @@ def project_personnel(actor, project_id):
         row["last_work_date"] = max(
             row["last_work_date"] or link.last_work_date, link.last_work_date
         )
+    candidates = Candidate.objects.filter(training_project_id=project.pk).only(
+        "pk", "details", "status"
+    )
+    for candidate in candidates:
+        candidate_row = _training_candidate_row(
+            candidate, project_is_current=project.status not in TERMINAL_PROJECT_STATUSES
+        )
+        rows.setdefault(candidate_row["key"], candidate_row)
     return list(rows.values())
