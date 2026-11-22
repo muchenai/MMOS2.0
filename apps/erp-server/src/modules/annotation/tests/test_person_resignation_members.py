@@ -5,7 +5,7 @@ import pytest
 from django.contrib.auth.models import Permission
 
 from modules.annotation import models, services
-from modules.hr.models import Person
+from modules.hr.models import Candidate, PendingOnboarding, Person
 
 pytestmark = pytest.mark.django_db
 
@@ -163,4 +163,33 @@ def test_terminal_project_owner_is_historical(output_fixture):
         if item["project_id"] == fixture.project.pk
     )
     assert row["roles"] == ["项目负责人"]
+    assert row["membership_status"] == "HISTORICAL"
+
+
+def test_person_project_associations_include_training_candidate_history(output_fixture):
+    fixture = output_fixture
+    fixture.project.is_legacy = False
+    fixture.project.project_origin = "HISTORICAL_IMPORT"
+    fixture.actor.user_permissions.add(
+        Permission.objects.get(codename="view_project", content_type__app_label="annotation")
+    )
+    candidate = Candidate.objects.create(
+        source_key="person-association-candidate",
+        training_project=fixture.project,
+        details={
+            "name": "已建档培训人员",
+            "local_training": {"day_2": {"outcome": "eliminated"}},
+        },
+    )
+    PendingOnboarding.objects.create(
+        person=fixture.person,
+        details={"local_training_candidate_id": str(candidate.pk)},
+    )
+
+    row = next(
+        item
+        for item in services.person_project_associations(fixture.actor, fixture.person.pk)
+        if item["project_id"] == fixture.project.pk
+    )
+    assert row["roles"] == ["培训人员"]
     assert row["membership_status"] == "HISTORICAL"
