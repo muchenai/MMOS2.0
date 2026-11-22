@@ -30,15 +30,15 @@ def test_sync_adds_output_people_and_creates_current_internal_membership(sync_fi
     output = next((r for r in roster if r["employee_no"] == person.employee_no), None)
     assert output is not None, "persisted output employee must appear in project personnel"
     assert output["name"] == person.name
-    assert output["roles"] == []
-    assert output["sources"] == ["产出同步"]
+    assert output["roles"] == ["标注员"]
+    assert output["sources"] == ["项目成员", "产出同步"]
     assert output["current_member"] is True
     assert output["work_types"] == ["标注"]
     assert output["first_work_date"] == date(2026, 10, 10)
     assert output["last_work_date"] == date(2026, 10, 10)
     owner = next(r for r in roster if r["employee_no"] == f.person.employee_no)
-    assert owner["roles"] == ["PM"]
-    assert owner["sources"] == ["职责配置", "产出同步"]
+    assert owner["roles"] == ["PM", "标注员"]
+    assert owner["sources"] == ["职责配置", "项目成员", "产出同步"]
     member = models.ProjectMember.objects.get(project=f.project, person=person)
     assert member.status == "ACTIVE"
     assert member.project_role == "ANNOTATOR"
@@ -841,16 +841,7 @@ def test_ended_project_member_remains_available_as_output_history(sync_fixture):
     f = sync_fixture
     person = Person.objects.create(employee_no="ROSTER-ENDED", name="退项员工")
     f.sync([f.row(工号=person.employee_no, 姓名=person.name)])
-    member = models.ProjectMember.objects.create(
-        project=f.project,
-        person=person,
-        member_type="INTERNAL",
-        project_role="ANNOTATOR",
-        work_type="标注",
-        status="ACTIVE",
-        joined_at=timezone.now(),
-        name_snapshot=person.name,
-    )
+    member = models.ProjectMember.objects.get(project=f.project, person=person)
 
     def roster_entry():
         return next(

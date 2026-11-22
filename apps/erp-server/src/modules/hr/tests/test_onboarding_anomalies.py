@@ -222,15 +222,19 @@ def test_recheck_scope_denies_anomaly_outside_visible_onboarding(settings):
 def test_recheck_requires_assigned_recipient_for_scoped_processor(settings):
     settings.HR_ONBOARDING_ENABLED = True
     settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
-    from tests.granular_helpers import activate_granular_permissions, grant_operation
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
 
     from modules.hr.models import Candidate
 
     activate_granular_permissions()
-    actor = User.objects.create_user(username="anomaly-scoped-processor")
+    actor, actor_person = create_ready_actor(settings, suffix="anomaly-scoped-processor")
     owner = User.objects.create_user(username="anomaly-assigned-owner")
-    grant_operation(actor, "hr.view_onboarding_cases", "all")
-    grant_operation(actor, "hr.manage_onboarding_cases", "all_except_self")
+    grant_operation(actor_person, "hr.view_onboarding_cases", "all")
+    grant_operation(actor_person, "hr.manage_onboarding_cases", "department")
     candidate = Candidate.objects.create(
         source_key="local-candidate-sample:scoped-anomaly",
         details={"name": "范围异常测试"},

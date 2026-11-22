@@ -126,7 +126,6 @@ def handoff_project_onboarding_items(
     new_pm_id=None,
 ):
     """Create or refresh idempotent handoff records for one project."""
-    authorize_onboarding_action(actor, "hr.change_pendingonboarding")
     candidates = list(
         Candidate.objects.select_for_update()
         .filter(training_project_id=project_id, status="ACTIVE")

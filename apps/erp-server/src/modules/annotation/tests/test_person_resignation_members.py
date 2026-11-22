@@ -170,25 +170,24 @@ def test_person_project_associations_include_training_candidate_history(output_f
     fixture = output_fixture
     fixture.project.is_legacy = False
     fixture.project.project_origin = "HISTORICAL_IMPORT"
+    fixture.project.save(update_fields=["is_legacy", "project_origin"])
     fixture.actor.user_permissions.add(
         Permission.objects.get(codename="view_project", content_type__app_label="annotation")
     )
+    worker = Person.objects.create(employee_no="TRAINING-HISTORY", name="已建档培训人员")
     candidate = Candidate.objects.create(
         source_key="person-association-candidate",
         training_project=fixture.project,
-        details={
-            "name": "已建档培训人员",
-            "local_training": {"day_2": {"outcome": "eliminated"}},
-        },
+        details={"name": worker.name, "local_training": {"day_2": {"outcome": "eliminated"}}},
     )
     PendingOnboarding.objects.create(
-        person=fixture.person,
+        person=worker,
         details={"local_training_candidate_id": str(candidate.pk)},
     )
 
     row = next(
         item
-        for item in services.person_project_associations(fixture.actor, fixture.person.pk)
+        for item in services.person_project_associations(fixture.actor, worker.pk)
         if item["project_id"] == fixture.project.pk
     )
     assert row["roles"] == ["培训人员"]
