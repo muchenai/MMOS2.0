@@ -26,6 +26,7 @@ from .lifecycle import (
     SalaryAdjustment,
 )
 from .onboarding_anomalies import OnboardingAnomaly
+from .onboarding_anomaly_dispatches import OnboardingAnomalyDispatch
 from .onboarding_handoffs import OnboardingHandoff
 from .people import (
     EmploymentAssignment,
@@ -37,8 +38,8 @@ from .recruitment import (
     CandidateSkillTag,
     InterviewRecord,
     OnboardingAccountRequest,
-    OnboardingMaterialCorrection,
     OnboardingMaterialAttachmentVersion,
+    OnboardingMaterialCorrection,
     OnboardingMaterialIntake,
     OnboardingMaterialOfferSource,
     OnboardingMaterialReceipt,
@@ -82,6 +83,7 @@ __all__ = [
     "OnboardingSigningReceipt",
     "TrainingAccountExit",
     "OnboardingAnomaly",
+    "OnboardingAnomalyDispatch",
     "OnboardingHandoff",
     "CandidateApplication",
     "InterviewRecord",

@@ -41,7 +41,15 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
-    "onboarding_anomaly": {"state", "kind", "recipient_key", "created"},
+    "onboarding_anomaly": {
+        "state",
+        "kind",
+        "recipient_key",
+        "recipient_role",
+        "recipient_user_id",
+        "handoff_basis",
+        "created",
+    },
     "onboarding_handoff": {"item_kind", "trigger", "recipient_key", "state", "created"},
     "onboarding_material_intake": {"candidate_id", "offer_source_id", "version", "changed_fields"},
     "onboarding_material_receipt": {"candidate_id", "onboarding_id", "match_status", "match_issue"},
@@ -789,7 +797,7 @@ BUSINESS_FIELDS["permission_diagnosis"] = {
     "outcome",
     "reason_codes",
 }
-BUSINESS_ACTIONS.add("authorization.diagnosed")
+BUSINESS_ACTIONS.update({"authorization.diagnosed", "onboarding.anomaly_recipient_changed"})
 
 
 BUSINESS_FIELDS["company_history"] = {"source_model", "source_id", "company_id", "digest", "status"}

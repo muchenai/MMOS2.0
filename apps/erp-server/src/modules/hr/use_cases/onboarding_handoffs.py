@@ -5,10 +5,16 @@ from django.db import IntegrityError, transaction
 from modules.audit.services import record_business_operation
 from modules.iam.models import UserPersonLink
 
-from ..models import Candidate, OnboardingAnomaly, OnboardingHandoff, PendingOnboarding
+from ..models import (
+    Candidate,
+    OnboardingAnomaly,
+    OnboardingAnomalyDispatch,
+    OnboardingHandoff,
+    PendingOnboarding,
+)
 from .local_onboarding_account import _visible_local_onboarding
 from .onboarding_access import authorize_onboarding_action
-from .onboarding_anomalies import _hr_target, _target_user
+from .onboarding_anomalies import _hr_target, _sync_dispatch, _target_user
 
 
 def _candidate_onboardings(candidate):
@@ -120,6 +126,7 @@ def handoff_project_onboarding_items(
     new_pm_id=None,
 ):
     """Create or refresh idempotent handoff records for one project."""
+    authorize_onboarding_action(actor, "hr.change_pendingonboarding")
     candidates = list(
         Candidate.objects.select_for_update()
         .filter(training_project_id=project_id, status="ACTIVE")
@@ -155,21 +162,77 @@ def handoff_project_onboarding_items(
                     )
                 )
             for anomaly in anomalies:
-                result.append(
-                    _create_handoff(
-                        actor=actor,
-                        candidate=candidate,
-                        onboarding=onboarding,
-                        anomaly=anomaly,
-                        item_kind=OnboardingHandoff.ItemKind.ANOMALY,
-                        trigger=trigger,
-                        trigger_key=f"{trigger.lower()}:{project_id}:anomaly:{anomaly.pk}",
-                        original_key=anomaly.recipient_key,
-                        original_user=anomaly.recipient_user,
-                        recipient=recipient,
-                    )
+                handoff = _create_handoff(
+                    actor=actor,
+                    candidate=candidate,
+                    onboarding=onboarding,
+                    anomaly=anomaly,
+                    item_kind=OnboardingHandoff.ItemKind.ANOMALY,
+                    trigger=trigger,
+                    trigger_key=f"{trigger.lower()}:{project_id}:anomaly:{anomaly.pk}",
+                    original_key=anomaly.recipient_key,
+                    original_user=anomaly.recipient_user,
+                    recipient=recipient,
                 )
+                result.append(handoff)
+                _retarget_anomaly(anomaly, recipient=recipient, actor=actor)
     return result
+
+
+def _retarget_anomaly(anomaly, *, recipient, actor):
+    """Move an open anomaly to the new owner while retaining its history."""
+    role, key, user, recipient_reason = recipient
+    before = {
+        "recipient_role": anomaly.recipient_role,
+        "recipient_key": anomaly.recipient_key,
+        "recipient_user_id": anomaly.recipient_user_id,
+    }
+    anomaly.recipient_role = role
+    anomaly.recipient_key = key
+    anomaly.recipient_user = user
+    anomaly.handoff_basis = (
+        "project_ended" if role == OnboardingHandoff.RecipientRole.HR else "responsible_changed"
+    )
+    if recipient_reason:
+        anomaly.reason = "; ".join(item for item in (anomaly.reason, recipient_reason) if item)
+    OnboardingAnomalyDispatch.objects.filter(
+        anomaly=anomaly,
+        channel=OnboardingAnomalyDispatch.Channel.INTERNAL_TODO,
+        state=OnboardingAnomalyDispatch.State.QUEUED,
+    ).exclude(recipient_key=key).update(
+        state=OnboardingAnomalyDispatch.State.NOT_REQUIRED,
+        failure_reason="已交接给新的负责人，无需继续发送给原接收人",
+    )
+    anomaly.save(
+        update_fields=[
+            "recipient_role",
+            "recipient_key",
+            "recipient_user",
+            "handoff_basis",
+            "reason",
+            "evaluated_at",
+        ]
+    )
+    _sync_dispatch(
+        anomaly,
+        recipient_key=key,
+        recipient_user=user,
+        state=anomaly.state,
+    )
+    record_business_operation(
+        actor=actor,
+        action="onboarding.anomaly_recipient_changed",
+        object_type="onboarding_anomaly",
+        object_id=anomaly.pk,
+        before=before,
+        after={
+            "recipient_role": role,
+            "recipient_key": key,
+            "recipient_user_id": user.pk if user else None,
+            "handoff_basis": anomaly.handoff_basis,
+        },
+        reason="负责人变更或项目结束后交接入职异常",
+    )
 
 
 def list_onboarding_handoffs(actor, *, project_id=None, onboarding_id=None):

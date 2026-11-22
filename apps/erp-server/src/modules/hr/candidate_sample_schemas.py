@@ -156,6 +156,20 @@ class OnboardingMaterialCheck(Schema):
     missing_fields: list[str] | None = None
 
 
+class OnboardingAnomalyDispatchView(Schema):
+    id: int
+    channel: Literal["INTERNAL_TODO"]
+    recipient_key: str
+    recipient_user_id: int | None = None
+    state: Literal["QUEUED", "SENT", "FAILED", "BLOCKED", "NOT_REQUIRED"]
+    attempt_count: int
+    queued_at: datetime
+    last_attempt_at: datetime | None = None
+    sent_at: datetime | None = None
+    provider_reference: str | None = None
+    failure_reason: str | None = None
+
+
 class OnboardingAnomalyView(Schema):
     id: int
     kind: Literal["ACCOUNT_UNACTIVATED", "CONTRACT_UNSIGNED", "MATERIAL_INCOMPLETE"]
@@ -168,6 +182,7 @@ class OnboardingAnomalyView(Schema):
     reason: str | None = None
     handoff_basis: str | None = None
     resolved_at: datetime | None = None
+    dispatches: list[OnboardingAnomalyDispatchView] = Field(default_factory=list)
 
 
 class OnboardingHandoffView(Schema):

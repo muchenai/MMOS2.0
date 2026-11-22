@@ -4,7 +4,7 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
 
-from modules.hr.models import OnboardingAnomaly, PendingOnboarding
+from modules.hr.models import OnboardingAnomaly, OnboardingAnomalyDispatch, PendingOnboarding
 from modules.hr.tasks import refresh_onboarding_anomalies_task
 from modules.hr.use_cases.onboarding_anomalies import (
     _fact,
@@ -86,6 +86,72 @@ def test_anomaly_write_is_idempotent_for_same_case_kind_recipient_and_day():
     assert first.pk == second.pk
     assert OnboardingAnomaly.objects.count() == 1
     assert OnboardingAnomaly.objects.get(pk=first.pk).state == OnboardingAnomaly.State.RESOLVED
+    dispatch = OnboardingAnomalyDispatch.objects.get(anomaly=first)
+    assert dispatch.state == OnboardingAnomalyDispatch.State.NOT_REQUIRED
+    assert dispatch.recipient_key == "hr:unconfigured"
+
+
+@pytest.mark.django_db
+def test_anomaly_write_queues_one_local_dispatch_and_blocks_missing_recipient():
+    row = PendingOnboarding.objects.create(details={"local_training_candidate_id": "22"})
+    recipient = (
+        OnboardingAnomaly.RecipientRole.PROJECT_MANAGER,
+        "project-manager:22",
+        None,
+        "项目经理账号缺失或存在多值冲突",
+    )
+    anomaly = _write_anomaly(
+        row,
+        OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED,
+        recipient,
+        OnboardingAnomaly.State.OPEN,
+        "企业账号尚未激活",
+        date(2026, 11, 20),
+        False,
+        "",
+    )
+    dispatch = OnboardingAnomalyDispatch.objects.get(anomaly=anomaly)
+    assert dispatch.channel == OnboardingAnomalyDispatch.Channel.INTERNAL_TODO
+    assert dispatch.state == OnboardingAnomalyDispatch.State.BLOCKED
+    assert dispatch.failure_reason
+
+
+@pytest.mark.django_db
+def test_anomaly_write_reuses_dispatch_for_same_recipient_and_day(settings):
+    recipient = User.objects.create_user(username="anomaly-recipient")
+    row = PendingOnboarding.objects.create(details={"local_training_candidate_id": "23"})
+    target = (
+        OnboardingAnomaly.RecipientRole.HR,
+        f"user:{recipient.pk}",
+        recipient,
+        "",
+    )
+    first = _write_anomaly(
+        row,
+        OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE,
+        target,
+        OnboardingAnomaly.State.OPEN,
+        "入职资料存在缺失项",
+        date(2026, 11, 20),
+        False,
+        "",
+    )
+    second = _write_anomaly(
+        row,
+        OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE,
+        target,
+        OnboardingAnomaly.State.OPEN,
+        "入职资料存在缺失项",
+        date(2026, 11, 20),
+        False,
+        "",
+    )
+    assert first.pk == second.pk
+    assert OnboardingAnomalyDispatch.objects.filter(anomaly=first).count() == 1
+    assert (
+        OnboardingAnomalyDispatch.objects.get(anomaly=first).state
+        == OnboardingAnomalyDispatch.State.QUEUED
+    )
 
 
 @pytest.mark.django_db

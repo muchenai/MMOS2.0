@@ -48,7 +48,8 @@ it("shows all onboarding anomalies with handoff and review reasons", async () =>
       { id: 2, kind: "CONTRACT_UNSIGNED", state: "NEEDS_REVIEW", recipient_role: "HR", recipient_user_id: null,
         recipient_name: null, reminder_date: "2026-11-10", priority: true, reason: "合同签署结果待核对", handoff_basis: "project_ended", resolved_at: null },
       { id: 3, kind: "MATERIAL_INCOMPLETE", state: "RESOLVED", recipient_role: "HR", recipient_user_id: null,
-        recipient_name: null, reminder_date: "2026-11-10", priority: true, reason: null, handoff_basis: "project_ended", resolved_at: "2026-11-11T00:00:00Z" },
+        recipient_name: null, reminder_date: "2026-11-10", priority: true, reason: null, handoff_basis: "project_ended", resolved_at: "2026-11-11T00:00:00Z",
+        dispatches: [{ id: 301, channel: "INTERNAL_TODO", recipient_key: "hr:1", recipient_user_id: null, state: "NOT_REQUIRED", attempt_count: 0, queued_at: "2026-11-10T00:00:00Z", last_attempt_at: null, sent_at: null, provider_reference: null, failure_reason: "异常已解决，无需发送提醒" }] },
     ],
   };
   vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
@@ -61,6 +62,7 @@ it("shows all onboarding anomalies with handoff and review reasons", async () =>
   expect(panel.getAllByText(/项目已结束，转交人事/)).toHaveLength(3);
   expect(panel.getByText(/合同签署结果待核对/)).toBeInTheDocument();
   expect(panel.getAllByText("重点提醒")).toHaveLength(2);
+  expect(panel.getByText("无需发送")).toBeInTheDocument();
 });
 
 it("keeps an empty anomaly section for rows from older API responses", async () => {

@@ -12,7 +12,7 @@ from ninja.errors import HttpError
 from modules.audit.services import record_business_operation
 from modules.iam.models import User, UserPersonLink
 
-from ..models import Candidate, OnboardingAnomaly, PendingOnboarding
+from ..models import Candidate, OnboardingAnomaly, OnboardingAnomalyDispatch, PendingOnboarding
 from .local_onboarding_account import _visible_local_onboarding
 from .onboarding_access import authorize_onboarding_action
 
@@ -153,6 +153,7 @@ def _write_anomaly(row, kind, recipient, state, reason, run_date, priority, hand
                 for field, value in defaults.items():
                     setattr(anomaly, field, value)
                 anomaly.save(update_fields=[*defaults, "evaluated_at"])
+            _sync_dispatch(anomaly, recipient_key=key, recipient_user=user, state=state)
     except IntegrityError:
         anomaly = OnboardingAnomaly.objects.get(
             onboarding=row, kind=kind, recipient_key=key, reminder_date=run_date
@@ -166,6 +167,42 @@ def _write_anomaly(row, kind, recipient, state, reason, run_date, priority, hand
         after={"state": state, "kind": kind, "recipient_key": key, "created": created},
     )
     return anomaly
+
+
+def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
+    """Keep the local reminder outbox aligned without claiming external delivery."""
+    if state == OnboardingAnomaly.State.RESOLVED:
+        dispatch_state = OnboardingAnomalyDispatch.State.NOT_REQUIRED
+        failure_reason = "异常已解决，无需发送提醒"
+        sent_at = None
+    elif recipient_user is None:
+        dispatch_state = OnboardingAnomalyDispatch.State.BLOCKED
+        failure_reason = "接收人缺失、停用或没有办理权限"
+        sent_at = None
+    else:
+        dispatch_state = OnboardingAnomalyDispatch.State.QUEUED
+        failure_reason = ""
+        sent_at = None
+    dispatch, created = OnboardingAnomalyDispatch.objects.get_or_create(
+        anomaly=anomaly,
+        channel=OnboardingAnomalyDispatch.Channel.INTERNAL_TODO,
+        recipient_key=recipient_key,
+        defaults={
+            "recipient_user": recipient_user,
+            "state": dispatch_state,
+            "sent_at": sent_at,
+            "failure_reason": failure_reason,
+        },
+    )
+    if not created:
+        dispatch.recipient_user = recipient_user
+        dispatch.state = dispatch_state
+        dispatch.sent_at = sent_at
+        dispatch.failure_reason = failure_reason
+        dispatch.save(
+            update_fields=["recipient_user", "state", "sent_at", "failure_reason", "updated_at"]
+        )
+    return dispatch
 
 
 def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list[OnboardingAnomaly]:
@@ -220,6 +257,7 @@ def list_onboarding_anomalies(actor, onboarding_id: int) -> list[dict]:
     rows = (
         OnboardingAnomaly.objects.filter(onboarding_id=onboarding_id)
         .select_related("recipient_user")
+        .prefetch_related("dispatches")
         .order_by("-reminder_date", "kind", "recipient_key")
     )
     return [_view(item) for item in rows]
@@ -279,6 +317,12 @@ def recheck_onboarding_anomaly(actor, anomaly_id: int, *, require_resolved: bool
     anomaly.recipient_user = recipient_user
     anomaly.resolved_at = timezone.now() if state == OnboardingAnomaly.State.RESOLVED else None
     anomaly.save(update_fields=["state", "reason", "recipient_user", "resolved_at", "evaluated_at"])
+    _sync_dispatch(
+        anomaly,
+        recipient_key=anomaly.recipient_key,
+        recipient_user=recipient_user,
+        state=state,
+    )
     action = "onboarding.anomaly_resolved" if require_resolved else "onboarding.anomaly_rechecked"
     record_business_operation(
         actor=actor,
@@ -297,6 +341,7 @@ def recheck_onboarding_anomaly(actor, anomaly_id: int, *, require_resolved: bool
 
 
 def _view(item: OnboardingAnomaly) -> dict:
+    dispatches = item.dispatches.order_by("-updated_at", "-pk")
     return {
         "id": item.pk,
         "kind": item.kind,
@@ -309,4 +354,20 @@ def _view(item: OnboardingAnomaly) -> dict:
         "reason": item.reason or None,
         "handoff_basis": item.handoff_basis or None,
         "resolved_at": item.resolved_at,
+        "dispatches": [
+            {
+                "id": dispatch.pk,
+                "channel": dispatch.channel,
+                "recipient_key": dispatch.recipient_key,
+                "recipient_user_id": dispatch.recipient_user_id,
+                "state": dispatch.state,
+                "attempt_count": dispatch.attempt_count,
+                "queued_at": dispatch.queued_at,
+                "last_attempt_at": dispatch.last_attempt_at,
+                "sent_at": dispatch.sent_at,
+                "provider_reference": dispatch.provider_reference or None,
+                "failure_reason": dispatch.failure_reason or None,
+            }
+            for dispatch in dispatches
+        ],
     }

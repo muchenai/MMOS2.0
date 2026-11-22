@@ -1,5 +1,5 @@
-from django.db import migrations, models
 import django.db.models.deletion
+from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
@@ -20,7 +20,12 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="OnboardingMaterialAttachmentVersion",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
                 ("field", models.CharField(max_length=32)),
                 ("version", models.PositiveIntegerField()),
                 ("storage_path", models.CharField(max_length=500)),
@@ -53,6 +58,8 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="onboardingmaterialattachmentversion",
-            index=models.Index(fields=["intake", "field", "-version"], name="hr_onboardi_intake__99e641_idx"),
+            index=models.Index(
+                fields=["intake", "field", "-version"], name="hr_onboardi_intake__99e641_idx"
+            ),
         ),
     ]

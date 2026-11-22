@@ -33,6 +33,13 @@ const anomalyLabels = {
 } as const;
 const anomalyStateLabels = { OPEN: "待处理", NEEDS_REVIEW: "待核对", RESOLVED: "已解决" } as const;
 const anomalyRoleLabels = { PROJECT_MANAGER: "项目经理", DEPARTMENT_MANAGER: "部门经理", HR: "人事" } as const;
+const anomalyDispatchStateLabels = {
+  QUEUED: "提醒待发送",
+  SENT: "提醒已发送",
+  FAILED: "提醒发送失败",
+  BLOCKED: "接收人待配置",
+  NOT_REQUIRED: "无需发送",
+} as const;
 
 function processingStatus(row: LocalOnboardingRow) {
   if (row.training_terminated_at || row.exit?.state === "terminated") return "已终止";
@@ -172,6 +179,9 @@ function OnboardingAnomalySection({
         <Tag>{anomaly.priority ? "重点提醒" : "常规提醒"}</Tag>
         <Typography.Text>提醒日期：{anomaly.reminder_date}</Typography.Text>
         <Typography.Text>接收人：{anomalyRoleLabels[anomaly.recipient_role]}{anomaly.recipient_name ? `（${anomaly.recipient_name}）` : ""}</Typography.Text>
+        {(anomaly.dispatches ?? []).map(dispatch => <Tag key={dispatch.id} color={dispatch.state === "BLOCKED" || dispatch.state === "FAILED" ? "orange" : undefined}>
+          {anomalyDispatchStateLabels[dispatch.state] ?? dispatch.state}
+        </Tag>)}
         {anomaly.reason && <Typography.Text type="warning">原因：{anomaly.reason}</Typography.Text>}
         {anomaly.handoff_basis && <Typography.Text type="secondary">交接依据：{anomaly.handoff_basis === "project_ended" ? "项目已结束，转交人事" : anomaly.handoff_basis}</Typography.Text>}
         {canManage && <Button size="small" loading={busy === anomaly.id} disabled={busy !== undefined}

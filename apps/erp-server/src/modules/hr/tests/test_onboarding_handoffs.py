@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from django.core.exceptions import PermissionDenied
 from tests.granular_helpers import (
@@ -7,7 +9,14 @@ from tests.granular_helpers import (
 )
 
 from modules.annotation.models import Customer, Project
-from modules.hr.models import Candidate, OnboardingHandoff, PendingOnboarding, Person
+from modules.hr.models import (
+    Candidate,
+    OnboardingAnomaly,
+    OnboardingAnomalyDispatch,
+    OnboardingHandoff,
+    PendingOnboarding,
+    Person,
+)
 from modules.hr.services import handoff_project_onboarding_items
 from modules.hr.use_cases.onboarding_handoffs import list_onboarding_handoffs
 from modules.iam.models import User, UserPersonLink
@@ -91,6 +100,57 @@ def test_responsible_change_without_authorized_recipient_keeps_reason(settings):
     assert row.state == OnboardingHandoff.State.NEEDS_REVIEW
     assert "账号" in row.reason
     assert row.original_recipient_key == f"user:{actor.pk}"
+
+
+@pytest.mark.django_db
+def test_project_end_retargets_open_anomaly_and_queues_new_recipient(settings):
+    actor = User.objects.create_superuser(username="handoff-anomaly-actor")
+    hr_owner = User.objects.create_superuser(username="handoff-anomaly-hr")
+    settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = hr_owner.pk
+    project = Project.objects.create(
+        project_code="HANDOFF-ANOMALY-PROJECT",
+        project_name="异常交接测试项目",
+        customer=Customer.objects.create(customer_name="异常交接客户"),
+        status="CLOSED",
+    )
+    candidate = Candidate.objects.create(
+        source_key="handoff-anomaly-candidate", training_project=project, details={}
+    )
+    onboarding = PendingOnboarding.objects.create(
+        details={"local_training_candidate_id": str(candidate.pk)}
+    )
+    anomaly = OnboardingAnomaly.objects.create(
+        onboarding=onboarding,
+        kind=OnboardingAnomaly.Kind.CONTRACT_UNSIGNED,
+        state=OnboardingAnomaly.State.OPEN,
+        recipient_role=OnboardingAnomaly.RecipientRole.PROJECT_MANAGER,
+        recipient_key="project-manager:old",
+        reminder_date=date(2026, 11, 20),
+        reason="合同尚未取得有效签署结果",
+    )
+    old_dispatch = OnboardingAnomalyDispatch.objects.create(
+        anomaly=anomaly,
+        channel=OnboardingAnomalyDispatch.Channel.INTERNAL_TODO,
+        recipient_key="project-manager:old",
+        state=OnboardingAnomalyDispatch.State.QUEUED,
+    )
+
+    rows = handoff_project_onboarding_items(
+        actor,
+        project_id=project.pk,
+        trigger="PROJECT_ENDED",
+    )
+
+    assert len(rows) == 2
+    anomaly.refresh_from_db()
+    assert anomaly.recipient_role == OnboardingAnomaly.RecipientRole.HR
+    assert anomaly.recipient_user_id == hr_owner.pk
+    dispatch = OnboardingAnomalyDispatch.objects.get(
+        anomaly=anomaly, recipient_key=f"hr:{hr_owner.pk}"
+    )
+    assert dispatch.state == OnboardingAnomalyDispatch.State.QUEUED
+    old_dispatch.refresh_from_db()
+    assert old_dispatch.state == OnboardingAnomalyDispatch.State.NOT_REQUIRED
 
 
 @pytest.mark.django_db

@@ -36281,8 +36281,119 @@
         "title": "OfficialOutingSubmit",
         "type": "object"
       },
+      "OnboardingAnomalyDispatchView": {
+        "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "channel": {
+            "const": "INTERNAL_TODO",
+            "title": "Channel",
+            "type": "string"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "provider_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Reference"
+          },
+          "queued_at": {
+            "format": "date-time",
+            "title": "Queued At",
+            "type": "string"
+          },
+          "recipient_key": {
+            "title": "Recipient Key",
+            "type": "string"
+          },
+          "recipient_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient User Id"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "state": {
+            "enum": [
+              "QUEUED",
+              "SENT",
+              "FAILED",
+              "BLOCKED",
+              "NOT_REQUIRED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "recipient_key",
+          "state",
+          "attempt_count",
+          "queued_at"
+        ],
+        "title": "OnboardingAnomalyDispatchView",
+        "type": "object"
+      },
       "OnboardingAnomalyView": {
         "properties": {
+          "dispatches": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingAnomalyDispatchView"
+            },
+            "title": "Dispatches",
+            "type": "array"
+          },
           "handoff_basis": {
             "anyOf": [
               {

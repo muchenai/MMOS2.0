@@ -21822,8 +21822,44 @@ export interface components {
              */
             unit: "HOUR";
         };
+        /** OnboardingAnomalyDispatchView */
+        OnboardingAnomalyDispatchView: {
+            /** Attempt Count */
+            attempt_count: number;
+            /**
+             * Channel
+             * @constant
+             */
+            channel: "INTERNAL_TODO";
+            /** Failure Reason */
+            failure_reason?: string | null;
+            /** Id */
+            id: number;
+            /** Last Attempt At */
+            last_attempt_at?: string | null;
+            /** Provider Reference */
+            provider_reference?: string | null;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            /** Recipient Key */
+            recipient_key: string;
+            /** Recipient User Id */
+            recipient_user_id?: number | null;
+            /** Sent At */
+            sent_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "QUEUED" | "SENT" | "FAILED" | "BLOCKED" | "NOT_REQUIRED";
+        };
         /** OnboardingAnomalyView */
         OnboardingAnomalyView: {
+            /** Dispatches */
+            dispatches?: components["schemas"]["OnboardingAnomalyDispatchView"][];
             /** Handoff Basis */
             handoff_basis?: string | null;
             /** Id */
