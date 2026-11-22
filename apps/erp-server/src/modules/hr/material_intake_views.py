@@ -145,7 +145,10 @@ def submitted_material_attachment(request, intake_id, field):
             return HttpResponse(status=403)
     attachments = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
     path = attachments.get(field)
-    pattern = rf"hr/onboarding-materials/{intake.pk}/[0-9a-f]{{32}}\.(?:pdf|png|jpg)"
+    pattern = (
+        rf"hr/onboarding-materials/{intake.pk}/"
+        rf"(?:corrections/{field}/)?[0-9a-f]{{32}}\.(?:pdf|png|jpg)"
+    )
     if not isinstance(path, str) or not re.fullmatch(pattern, path):
         raise Http404
     try:

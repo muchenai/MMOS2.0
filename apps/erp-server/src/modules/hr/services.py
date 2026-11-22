@@ -425,6 +425,18 @@ def education_correction_history(actor, intake_id, *, offset):
     return correction_history(actor, intake_id, offset=offset, category=EDUCATION)
 
 
+def correct_material_attachment(actor, intake_id, **kwargs):
+    from .use_cases.onboarding_material_attachments import correct_material_attachment as execute
+
+    return execute(actor, intake_id, **kwargs)
+
+
+def attachment_history(actor, intake_id, *, field):
+    from .use_cases.onboarding_material_attachments import attachment_history as execute
+
+    return execute(actor, intake_id, field=field)
+
+
 def submitted_material_detail(actor, intake_id):
     from .use_cases.onboarding_material_intake import submitted_material_detail as run
 

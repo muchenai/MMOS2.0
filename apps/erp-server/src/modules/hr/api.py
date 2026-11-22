@@ -1,5 +1,6 @@
 from datetime import date
 from typing import Annotated, Literal
+from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
@@ -14,6 +15,7 @@ from modules.iam.services import business_permissions_enabled
 
 from . import services
 from .candidate_sample_schemas import (
+    AttachmentCorrectionReceipt,
     CandidateCopySupplementInput,
     CandidateCopySupplementResult,
     CandidateSampleConfirmationInput,
@@ -998,6 +1000,45 @@ def material_education_correction(
 ):
     response["Cache-Control"] = "private, no-store"
     return services.correct_material_education(request.auth, intake_id, payload)
+
+
+@router.get(
+    "onboarding-materials/{intake_id}/attachment-corrections",
+    response={200: ContactCorrectionHistory, **ERRORS},
+    operation_id="listOnboardingMaterialAttachmentCorrections",
+)
+@sensitive_variables()
+def material_attachment_history(request, intake_id: int, field: str, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
+    return services.attachment_history(request.auth, intake_id, field=field)
+
+
+@router.post(
+    "onboarding-materials/{intake_id}/attachment-corrections",
+    response={200: AttachmentCorrectionReceipt, **ERRORS},
+    operation_id="correctOnboardingMaterialAttachment",
+)
+@sensitive_variables()
+def material_attachment_correction(
+    request,
+    intake_id: int,
+    field: Form[str],
+    expected_version: Form[int],
+    reason: Form[str],
+    request_id: Form[UUID],
+    file: File[UploadedFile],
+    response: HttpResponse,
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.correct_material_attachment(
+        request.auth,
+        intake_id,
+        field=field,
+        expected_version=expected_version,
+        reason=reason,
+        request_id=request_id,
+        uploaded=file,
+    )
 
 
 @router.get(

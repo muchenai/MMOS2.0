@@ -396,6 +396,7 @@ class OnboardingMaterialIntake(models.Model):
             ("review_onboarding_materials", "核对已提交的入职资料"),
             ("correct_onboarding_material_contacts", "更正未建档入职联系资料"),
             ("correct_onboarding_material_education", "更正未建档入职学历与能力资料"),
+            ("correct_onboarding_material_attachments", "更正未建档入职资料附件"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -439,6 +440,38 @@ class OnboardingMaterialCorrection(models.Model):
 
     def __str__(self):
         return f"OnboardingMaterialCorrection:{self.pk}"
+
+
+class OnboardingMaterialAttachmentVersion(models.Model):
+    """Immutable pointer for each HR replacement of an intake attachment."""
+
+    intake = models.ForeignKey(
+        OnboardingMaterialIntake,
+        related_name="attachment_versions",
+        on_delete=models.PROTECT,
+    )
+    field = models.CharField(max_length=32)
+    version = models.PositiveIntegerField()
+    storage_path = models.CharField(max_length=500)
+    original_name = models.CharField(max_length=255, blank=True)
+    content_type = models.CharField(max_length=128, blank=True)
+    size = models.PositiveBigIntegerField(default=0)
+    actor = models.ForeignKey("iam.User", on_delete=models.PROTECT)
+    reason = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["intake", "field", "version"],
+                name="hr_material_attachment_version_uq",
+            )
+        ]
+        indexes = [models.Index(fields=["intake", "field", "-version"])]
+
+    def __str__(self):
+        return f"OnboardingMaterialAttachmentVersion:{self.pk}"
 
 
 class CandidateApplication(models.Model):

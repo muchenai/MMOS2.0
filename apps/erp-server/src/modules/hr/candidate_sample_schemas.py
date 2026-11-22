@@ -439,6 +439,12 @@ class ContactCorrectionReceipt(Schema):
     material_check: OnboardingMaterialCheck
 
 
+class AttachmentCorrectionReceipt(Schema):
+    field: Literal["identity_file", "education_file", "bank_file"]
+    version: int
+    material_check: OnboardingMaterialCheck
+
+
 class ContactCorrectionChange(Schema):
     label: str
     before: str | None
