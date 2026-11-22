@@ -588,6 +588,21 @@ def end_person_project_members(*, actor, person_id, effective_at, source_change_
     )
 
 
+def ensure_person_project_member(*, actor, person_id, project_id, effective_at, source):
+    from .use_cases.person_lifecycle import ensure_person_project_member as execute
+
+    return execute(
+        actor=actor,
+        person_id=person_id,
+        project_id=project_id,
+        effective_at=effective_at,
+        source=source,
+    )
+
+
+__all__ += ["ensure_person_project_member"]
+
+
 def end_project_members(*, actor, project_id, effective_at, source):
     from .use_cases.person_lifecycle import end_project_members as execute
 

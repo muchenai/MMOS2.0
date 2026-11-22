@@ -404,6 +404,15 @@ def _create_profile(row, actor, facts):
         date=timezone.localdate(timezone=SHANGHAI),
         reason="正式入职清单建档",
     )
+    from modules.annotation import services as annotation_services
+
+    annotation_services.ensure_person_project_member(
+        actor=actor,
+        person_id=person.pk,
+        project_id=facts.candidate.training_project_id,
+        effective_at=timezone.now(),
+        source="onboarding.formal_registration",
+    )
     if actor is not None and not _visible_onboarding_people(actor).filter(pk=person.pk).exists():
         raise PermissionDenied
     receipt = facts.submission.receipt

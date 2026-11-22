@@ -1219,6 +1219,15 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
     row.work_location_id = payload.work_location_id
     row.details = {**row.details, "local_registered_at": timezone.now().isoformat()}
     row.save(update_fields=["person", "work_location", "details", "updated_at"])
+    from modules.annotation import services as annotation_services
+
+    annotation_services.ensure_person_project_member(
+        actor=actor,
+        person_id=person.pk,
+        project_id=candidate.training_project_id,
+        effective_at=timezone.now(),
+        source="onboarding.local_registration",
+    )
     preserve_registered_material_binding(row)
     record_business_operation(
         actor=actor,

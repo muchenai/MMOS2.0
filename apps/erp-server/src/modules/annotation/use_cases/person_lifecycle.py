@@ -8,7 +8,68 @@ from django.utils import timezone
 
 from modules.audit.services import record_business_operation
 
-from ..models import ProjectMember
+from ..models import Project, ProjectMember
+from ..project_status import TERMINAL_PROJECT_STATUSES
+
+
+@transaction.atomic
+def ensure_person_project_member(
+    *, actor, person_id: int, project_id: int | None, effective_at: datetime, source: str
+):
+    """Create one idempotent internal project relation from a verified HR handoff."""
+    if project_id is None:
+        return None
+    project = Project.objects.select_for_update().filter(pk=project_id).first()
+    if project is None:
+        return None
+    if effective_at.tzinfo is None:
+        effective_at = timezone.make_aware(effective_at, timezone.get_current_timezone())
+    person_member = (
+        ProjectMember.objects.select_for_update()
+        .filter(
+            project_id=project_id,
+            person_id=person_id,
+            member_type=ProjectMember.MemberType.INTERNAL,
+        )
+        .order_by("-status", "-pk")
+        .first()
+    )
+    if person_member and person_member.status == "ACTIVE" and person_member.exited_at is None:
+        return person_member
+    person = person_member.person if person_member else None
+    if person is None:
+        from modules.hr.models import Person
+
+        person = Person.objects.get(pk=person_id)
+    terminal = project.status in TERMINAL_PROJECT_STATUSES
+    member = ProjectMember.objects.create(
+        project=project,
+        member_type=ProjectMember.MemberType.INTERNAL,
+        person=person,
+        project_role="",
+        work_type="",
+        joined_at=effective_at,
+        exited_at=effective_at if terminal else None,
+        status="EXITED" if terminal else "ACTIVE",
+        name_snapshot=person.name,
+        employee_no_snapshot=person.employee_no or "",
+    )
+    record_business_operation(
+        actor=actor,
+        action="project.training_member_linked",
+        object_type="project_member",
+        object_id=member.pk,
+        after={
+            "person_id": person_id,
+            "project_id": project_id,
+            "status": member.status,
+            "joined_at": effective_at,
+            "exited_at": member.exited_at,
+            "source": source,
+        },
+        reason="培训通过后建档，衔接需求项目人员关系",
+    )
+    return member
 
 
 @transaction.atomic

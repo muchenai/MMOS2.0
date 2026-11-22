@@ -5,7 +5,7 @@ from datetime import date
 from django.db.models import Q
 from django.utils import timezone
 
-from modules.hr.models import Candidate, Person
+from modules.hr.models import Candidate, PendingOnboarding, Person
 
 from ..models import ProjectMember, ProjectOutputParticipation
 from ..project_roles import role_owners
@@ -197,7 +197,27 @@ def project_personnel(actor, project_id):
     candidates = Candidate.objects.filter(training_project_id=project.pk).only(
         "pk", "details", "status"
     )
+    candidate_ids = list(candidates.values_list("pk", flat=True))
+    candidate_links = PendingOnboarding.objects.filter(
+        person_id__isnull=False,
+        details__local_training_candidate_id__in=[str(pk) for pk in candidate_ids],
+    ).values_list("details__local_training_candidate_id", "person_id")
+    linked_person_ids = {person_id for _, person_id in candidate_links}
+    project_person_ids = set(
+        ProjectMember.objects.filter(
+            project=project,
+            person_id__in=linked_person_ids,
+            member_type=ProjectMember.MemberType.INTERNAL,
+        ).values_list("person_id", flat=True)
+    )
+    linked_candidate_ids = {
+        int(candidate_id)
+        for candidate_id, person_id in candidate_links
+        if person_id in project_person_ids and str(candidate_id).isdigit()
+    }
     for candidate in candidates:
+        if candidate.pk in linked_candidate_ids:
+            continue
         candidate_row = _training_candidate_row(
             candidate, project_is_current=project.status not in TERMINAL_PROJECT_STATUSES
         )
