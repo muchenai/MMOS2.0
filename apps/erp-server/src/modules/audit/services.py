@@ -1290,15 +1290,7 @@ BUSINESS_ACTIONS.update(
 BUSINESS_FIELDS["onboarding_account_request"] = {"onboarding_id", "state", "issue"}
 BUSINESS_FIELDS["training_account_exit"] = {"onboarding_id", "state"}
 
-BUSINESS_FIELDS["project_member"] = {
-    "status",
-    "exited_at",
-    "job_id",
-    "last_work_date",
-    "person_id",
-    "project_id",
-    "joined_at",
-}
+BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
 BUSINESS_FIELDS["project_member"].add("source_change_id")
 BUSINESS_FIELDS["project_member"].add("source")
 BUSINESS_ACTIONS.update(
@@ -1306,7 +1298,6 @@ BUSINESS_ACTIONS.update(
         "project.external_member_inactivity_ended",
         "project.resignation_members_ended",
         "project.members_ended",
-        "project.training_member_linked",
     }
 )
 

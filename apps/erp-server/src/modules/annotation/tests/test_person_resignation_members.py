@@ -3,7 +3,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.contrib.auth.models import Permission
-from django.utils import timezone
 
 from modules.annotation import models, services
 from modules.hr.models import Person
@@ -146,52 +145,6 @@ def test_project_end_closes_current_members_and_keeps_history(output_fixture):
         if row["project_id"] == fixture.project.pk
     )
     assert association["membership_status"] == "HISTORICAL"
-
-
-def test_training_registration_creates_one_project_member_and_handles_terminal_project(
-    output_fixture,
-):
-    fixture = output_fixture
-    fixture.project.is_legacy = False
-    fixture.project.project_origin = "HISTORICAL_IMPORT"
-    fixture.project.save(update_fields=["is_legacy", "project_origin"])
-    fixture.actor.user_permissions.add(
-        Permission.objects.get(codename="view_project", content_type__app_label="annotation")
-    )
-    joined_at = timezone.now()
-
-    member = services.ensure_person_project_member(
-        actor=fixture.actor,
-        person_id=fixture.person.pk,
-        project_id=fixture.project.pk,
-        effective_at=joined_at,
-        source="test.training_registration",
-    )
-    repeated = services.ensure_person_project_member(
-        actor=fixture.actor,
-        person_id=fixture.person.pk,
-        project_id=fixture.project.pk,
-        effective_at=joined_at,
-        source="test.training_registration",
-    )
-
-    assert member.pk == repeated.pk
-    assert models.ProjectMember.objects.filter(
-        project=fixture.project, person=fixture.person, status="ACTIVE"
-    ).count() == 1
-
-    fixture.project.status = "CLOSED"
-    fixture.project.save(update_fields=["status"])
-    other = Person.objects.create(employee_no="TERMINAL-TRAINING", name="终态培训人员")
-    terminal = services.ensure_person_project_member(
-        actor=fixture.actor,
-        person_id=other.pk,
-        project_id=fixture.project.pk,
-        effective_at=joined_at,
-        source="test.training_registration",
-    )
-    assert terminal.status == "EXITED"
-    assert terminal.exited_at == joined_at
 
 
 def test_terminal_project_owner_is_historical(output_fixture):
