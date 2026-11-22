@@ -24876,6 +24876,8 @@ export interface components {
             daily: components["schemas"]["PersonAttendanceDay"][];
             /** Month */
             month: string;
+            /** Read At */
+            read_at?: string | null;
             /** Source */
             source: string;
             /**
@@ -24884,7 +24886,9 @@ export interface components {
              */
             state: "AVAILABLE" | "NOT_CONNECTED";
             /** Total Days */
-            total_days?: number | null;
+            total_days?: string | null;
+            /** Total Hours */
+            total_hours?: string | null;
         };
         /** PersonAttendanceDay */
         PersonAttendanceDay: {

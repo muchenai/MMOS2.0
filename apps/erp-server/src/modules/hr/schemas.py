@@ -190,7 +190,9 @@ class PersonAttendanceDay(StrictSchema):
 class PersonAttendance(StrictSchema):
     state: Literal["AVAILABLE", "NOT_CONNECTED"]
     month: str
-    total_days: int | None = None
+    total_hours: str | None = None
+    total_days: str | None = None
+    read_at: datetime | None = None
     daily: list[PersonAttendanceDay] = []
     source: str
 

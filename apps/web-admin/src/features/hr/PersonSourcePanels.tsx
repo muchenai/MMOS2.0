@@ -3,6 +3,7 @@ import { Alert, Button, DatePicker, Descriptions, Empty, Flex, Space, Table, Tab
 import dayjs from 'dayjs';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi, type LocalOnboardingRow } from './api';
 
 export function PersonRecruitmentPanel({ personId, navigate }: {
@@ -77,7 +78,9 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
       { key: 'daily', label: '每日出勤', children: <Flex vertical gap={16}>
         <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
           { key: 'days', label: '月度出勤天数', children: state.data?.state === 'AVAILABLE' ? state.data.total_days ?? '已读取但未汇总' : state.data?.state === 'NOT_CONNECTED' ? '待接入' : '未取得数据' },
+          { key: 'hours', label: '月度总工时', children: state.data?.state === 'AVAILABLE' ? state.data.total_hours ?? '已读取但未汇总' : state.data?.state === 'NOT_CONNECTED' ? '待接入' : '未取得工时' },
           { key: 'source', label: '资料来源', children: state.data?.source ?? (state.data?.state === 'NOT_CONNECTED' ? '待接入' : '待核对') },
+          { key: 'read-at', label: '最近读取时间', children: formatDateTime(state.data?.read_at) },
         ]} />
         <section aria-label="每日出勤明细">
           <Typography.Title level={5}>每日出勤明细</Typography.Title>
