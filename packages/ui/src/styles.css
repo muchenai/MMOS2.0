@@ -24,7 +24,7 @@
 }
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: 0;
   background: var(--mmos-bg);
   font-family: var(--mmos-font);
   color: var(--mmos-text);
@@ -108,6 +108,7 @@ body {
   isolation: isolate;
   padding: 24px;
   background: var(--mmos-bg);
+  overflow-x: clip;
   scroll-margin-top: var(--mmos-header-height);
 }
 .erp-breadcrumbs {

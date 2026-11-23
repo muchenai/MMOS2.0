@@ -13,6 +13,7 @@ const signing: Schema["ProjectSigningSummary"] = {
   signing_confirmed_at: "2026-10-14T01:00:00Z", signing_file_id: 23,
   signing_file_name: "客户签单.pdf", signing_file_content_type: "application/pdf",
 };
+const notRequired: Schema["ProjectSigningSummary"] = { ...signing, required: false, state: "NOT_REQUIRED", signing_confirmed_at: null, signing_file_id: null, signing_file_name: "", signing_file_content_type: "", aidp_project_id: "", aidp_subproject_id: "", signing_confirmation_result: "" };
 
 beforeEach(() => { get.mockReset(); localStorage.clear(); });
 
@@ -24,6 +25,13 @@ it("opens signing directly from the master list without also triggering row navi
   expect(screen.getByRole("columnheader", { name: "签单情况" })).toBeVisible();
   fireEvent.click(link);
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects/1/signing");
+});
+
+it("shows no-signing projects without a signing detail link", async () => {
+  get.mockResolvedValue({ data: { count: 1, items: [{ ...projectFixture, signing_summary: notRequired }] }, response: new Response() });
+  render(<ProjectList manageAll={false} navigate={vi.fn()} userId={7} />);
+  expect(await screen.findByText("无需签单")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "查看签单情况" })).not.toBeInTheDocument();
 });
 
 it("clears signing list content immediately on a permission event and reloads denied scope", async () => {

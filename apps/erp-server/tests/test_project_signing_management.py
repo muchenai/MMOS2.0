@@ -47,6 +47,20 @@ def test_signing_service_available_without_any_quote():
     assert callable(getattr(services, "project_signing", None))
 
 
+def test_non_required_project_rejects_signing_save(signing):
+    ctx = signing
+    ctx.customer.requires_quotation_signing = False
+    ctx.customer.save(update_fields=["requires_quotation_signing"])
+    row = services.ensure_project_signing(ctx.project)
+    assert row.required is False and row.state == "NOT_REQUIRED"
+    data = payload(ctx)
+    with pytest.raises(HttpError) as exc:
+        services.update_project_signing(ctx.other, ctx.project.pk, data)
+    assert exc.value.status_code == 422
+    assert services.project_signing(ctx.other, ctx.project.pk)["state"] == "NOT_REQUIRED"
+    assert services.project_signing(ctx.other, ctx.project.pk)["history"] == []
+
+
 def test_without_quote_pmo_confirms_and_pm_reads_frozen_requirement(signing):
     ctx = signing
     services.ensure_project_signing(ctx.project)

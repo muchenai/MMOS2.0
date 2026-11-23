@@ -21,6 +21,7 @@ export function ProjectSigningCell({ projectId, summary, navigate }: {
   projectId: number; summary: Summary | null | undefined; navigate: (path: string) => void;
 }) {
   if (!summary) return <>—</>;
+  if (!summary.required) return <ProjectSigningStatus summary={summary} />;
   return <Button type="link" className="project-signing-cell" aria-label="查看签单情况" onClick={() => navigate(`/projects/${projectId}/signing`)}><span>
     <ProjectSigningStatus summary={summary} />
     {summary.signing_confirmed_at && <small>{formatDateTime(summary.signing_confirmed_at)}</small>}
@@ -30,6 +31,7 @@ export function ProjectSigningCell({ projectId, summary, navigate }: {
 type Props = { projectId: number; summary: Summary | null | undefined; navigate: (path: string) => void; onDenied: (e: Error) => void; onChanged: () => void; canManage?: boolean };
 export function ProjectSigningDetails(props: Props) {
   if (!props.summary) return <p className="pd-empty">暂无签单查看权限，签单资料不可见。</p>;
+  if (!props.summary.required) return null;
   return <SigningResource {...props} />;
 }
 function SigningResource({ projectId, navigate, onDenied, onChanged, canManage = true }: Props) {

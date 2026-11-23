@@ -20,15 +20,26 @@ it("separates configuration and output participation, retaining a person in both
   const output = within(screen.getByRole("group", { name: "在项人员" }));
   expect(configured.getByText("参与人员")).toBeVisible();
   expect(configured.queryByText("历史参与人员")).not.toBeInTheDocument();
-  expect(configured.getByText("职责配置")).toBeVisible();
+  expect(configured.queryByText("职责配置")).not.toBeInTheDocument();
   expect(configured.queryByText("产出同步")).not.toBeInTheDocument();
   expect(output.getByText("参与人员")).toBeVisible();
-  expect(output.queryByText("历史参与人员")).not.toBeInTheDocument();
-  expect(within(screen.getByRole("group", { name: "历史参与人员" })).getByText("历史参与人员", { selector: "td" })).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "历史参与人员" })).not.toBeInTheDocument();
+  fireEvent.click(output.getByRole("button", { name: /查看历史参与人员/ }));
+  expect(within(await screen.findByRole("dialog", { name: /历史参与人员/ })).getByText("历史参与人员")).toBeInTheDocument();
   expect(output.getByText("2026-10-01")).toBeVisible();
   expect(output.getByText("2026-10-12")).toBeVisible();
   expect(output.getByText("试标、质检")).toBeVisible();
   expect(screen.queryByText("标注员")).not.toBeInTheDocument();
+});
+
+it("keeps the current roster beside configuration and opens history on demand", async () => {
+  render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
+  const configured = await screen.findByRole("group", { name: "配置人员" });
+  const current = screen.getByRole("group", { name: "在项人员" });
+  expect(configured).toHaveClass("project-personnel-config");
+  expect(current).toHaveClass("project-personnel-current");
+  expect(screen.getByRole("button", { name: /查看历史参与人员/ })).toHaveTextContent("1");
+  expect(screen.queryByRole("group", { name: "历史参与人员" })).not.toBeInTheDocument();
 });
 
 it("paginates each section independently with ten people per page", async () => {

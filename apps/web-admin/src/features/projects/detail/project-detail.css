@@ -140,3 +140,18 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.project-personnel-layout { width: 100%; align-items: stretch; }
+.project-personnel-config, .project-personnel-current {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--pd-border);
+  border-radius: var(--mmos-radius);
+  background: var(--mmos-surface);
+}
+.project-personnel-config { flex: 0 0 300px; }
+.project-personnel-current { flex: 1 1 auto; }
+.project-personnel-layout .ant-table-wrapper { min-width: 0; }
+@media (max-width: 900px) {
+  .project-personnel-layout { flex-direction: column; }
+  .project-personnel-config, .project-personnel-current { width: 100%; flex-basis: auto; }
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Flex, Input, Select, Table, Tag, Typography, type TableColumnsType } from "antd";
+import { Button, Flex, Input, Modal, Select, Table, Tag, Typography, type TableColumnsType } from "antd";
 import { api, ApiError, type Schema } from "../api";
 import { useResource } from "../useResource";
 import { ResourceState } from "../ResourceState";
@@ -14,7 +14,6 @@ const identityColumns: TableColumnsType<Person> = [
 const configuredColumns: TableColumnsType<Person> = [
   ...identityColumns,
   { title: "项目角色", dataIndex: "roles", width: 160, render: (roles: string[]) => roles.length ? roles.map(role => <Tag key={role}>{role}</Tag>) : "—" },
-  { title: "来源", dataIndex: "sources", width: 160, render: (sources?: string[]) => sources?.filter(source => source !== "产出同步").map(source => <Tag key={source}>{source}</Tag>) },
 ];
 const outputColumns: TableColumnsType<Person> = [
   ...identityColumns,
@@ -27,8 +26,8 @@ const outputColumns: TableColumnsType<Person> = [
   { title: "最近参与日期", dataIndex: "last_work_date", width: 130, render: (value?: string | null) => value || "—" },
 ];
 
-function PersonnelSection({ title, rows, columns, actions, width, filters }: { title: string; rows: Person[]; columns: TableColumnsType<Person>; actions?: ReactNode; width: number; filters?: ReactNode }) {
-  return <Flex vertical gap={12} role="group" aria-label={title}>
+function PersonnelSection({ title, rows, columns, actions, width, filters, className }: { title: string; rows: Person[]; columns: TableColumnsType<Person>; actions?: ReactNode; width: number; filters?: ReactNode; className?: string }) {
+  return <Flex vertical gap={12} role="group" aria-label={title} className={className}>
     <Flex align="center" justify="space-between" wrap gap={12}>
       <Flex align="center" gap={8}>
         <Typography.Title level={5} style={{ margin: 0 }}>{title}</Typography.Title>
@@ -46,6 +45,9 @@ function PersonnelSection({ title, rows, columns, actions, width, filters }: { t
 export function ProjectPersonnel({ projectId, onDenied, configuredActions, navigate }: { projectId: number; onDenied: (error: Error) => void; configuredActions?: ReactNode; navigate?: (path: string) => void }) {
   const [search, setSearch] = useState("");
   const [memberType, setMemberType] = useState("ALL");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyMemberType, setHistoryMemberType] = useState("ALL");
   const state = useResource(useCallback((signal: AbortSignal) => api.projectPersonnel(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   useEffect(() => {
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
@@ -55,13 +57,30 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   const matches = (person: Person) => (memberType === "ALL" || person.member_type === memberType)
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const current = state.data.filter(person => person.current_member && matches(person));
-  const past = state.data.filter(person => !person.current_member && person.sources?.includes("产出同步") && matches(person));
-  return <Flex vertical gap={28}>
-    <PersonnelSection title="配置人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={840} />
-    <PersonnelSection title="在项人员" rows={current} columns={outputColumns} width={1480} actions={navigate && <ProjectExternalPeopleTools projectId={projectId} navigate={navigate} onDenied={onDenied} onApplied={state.reload} />} filters={<Flex wrap gap={12}>
+  const past = state.data.filter(person => !person.current_member && person.sources?.includes("产出同步"));
+  const historyRows = past.filter(person => (historyMemberType === "ALL" || person.member_type === historyMemberType)
+    && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()));
+  return <>
+    <Flex className="project-personnel-layout" gap={16}>
+    <PersonnelSection className="project-personnel-config" title="配置人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={840} />
+    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={outputColumns} width={1480} actions={<Flex wrap gap={8}>
+      <Button onClick={() => setHistoryOpen(true)}>查看历史参与人员（{past.length}）</Button>
+      {navigate && <ProjectExternalPeopleTools projectId={projectId} navigate={navigate} onDenied={onDenied} onApplied={state.reload} />}
+    </Flex>} filters={<Flex wrap gap={12}>
       <Input aria-label="搜索项目成员" placeholder="搜索人员编号或姓名" allowClear value={search} onChange={event => setSearch(event.target.value)} style={{ maxWidth: 300 }} />
       <Select id={`project-personnel-type-${projectId}`} aria-label="人员性质" value={memberType} onChange={setMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
     </Flex>} />
-    <PersonnelSection title="历史参与人员" rows={past} columns={outputColumns} width={1480} />
-  </Flex>;
+    </Flex>
+    <Modal title={`历史参与人员（${past.length}）`} open={historyOpen} width={1100} footer={null} destroyOnHidden onCancel={() => setHistoryOpen(false)}>
+      <Flex vertical gap={12}>
+        <Flex wrap gap={12}>
+          <Input aria-label="搜索历史参与人员" placeholder="搜索人员编号或姓名" allowClear value={historySearch} onChange={event => setHistorySearch(event.target.value)} style={{ maxWidth: 300 }} />
+          <Select aria-label="历史人员性质" value={historyMemberType} onChange={setHistoryMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
+        </Flex>
+        <Table<Person> bordered rowKey="key" size="small" dataSource={historyRows} columns={outputColumns}
+          scroll={{ x: 1480 }} locale={{ emptyText: "暂无历史参与人员" }}
+          pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: historyRows.length <= 10, showTotal: total => `共 ${total} 人` }} />
+      </Flex>
+    </Modal>
+  </>;
 }
