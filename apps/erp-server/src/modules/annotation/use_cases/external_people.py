@@ -384,6 +384,14 @@ def verify_external_person(actor, subject_id, data):
         after=dict(version=subject.version, identity_status=subject.identity_status),
         reason=reason,
     )
+    # A verified external identity can now be projected into the current project
+    # roster from its accepted output history. Unverified identities remain history
+    # only and never become current members.
+    from .external_output_identity import refresh_external_participation
+
+    for project_id in _subject_projects([subject.pk]):
+        project = Project.objects.get(pk=project_id)
+        refresh_external_participation(project)
     return external_person_detail(actor, subject.pk)
 
 

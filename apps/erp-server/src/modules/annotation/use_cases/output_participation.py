@@ -1,20 +1,199 @@
 """Idempotent participation projection from accepted, employee-identified facts."""
 
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
 from modules.audit.services import record_business_operation
-from modules.hr.models import Person
+from modules.hr.models import Person, Resignation
 from modules.iam.models import User
 
-from ..models import ProjectOutputFact, ProjectOutputParticipation
+from ..models import (
+    ExternalWorkSubject,
+    ProjectMember,
+    ProjectOutputFact,
+    ProjectOutputParticipation,
+)
+from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor
 from .output_access import output_fact_project
 from .output_trial_scope import trial_output_filter
 
+BJ = ZoneInfo("Asia/Shanghai")
 
-def merge_output_participation(project, *, job=None, apply=False):
+
+def _output_role(work_types):
+    """Map an observed output type to a stable project-member role."""
+    values = {value.strip() for value in work_types if isinstance(value, str) and value.strip()}
+    if "试标" in values:
+        return "TRIAL_PARTICIPANT"
+    if values & {"质检", "审核"}:
+        return "QA"
+    if "标注" in values:
+        return "ANNOTATOR"
+    return "MEMBER"
+
+
+def _output_work_type(work_types):
+    values = sorted(
+        {value.strip() for value in work_types if isinstance(value, str) and value.strip()}
+    )
+    return values[0] if values else "产出"
+
+
+def _relation_review_state(*, effective_at, last_work_date):
+    if effective_at is None:
+        return ProjectOutputParticipation.RelationReviewState.NORMAL
+    effective_date = effective_at.astimezone(BJ).date()
+    if last_work_date < effective_date:
+        return ProjectOutputParticipation.RelationReviewState.HISTORICAL
+    return ProjectOutputParticipation.RelationReviewState.PENDING_REVIEW
+
+
+def _combine_review_states(current, incoming):
+    states = {current, incoming}
+    if ProjectOutputParticipation.RelationReviewState.PENDING_REVIEW in states:
+        return ProjectOutputParticipation.RelationReviewState.PENDING_REVIEW
+    if ProjectOutputParticipation.RelationReviewState.HISTORICAL in states:
+        return ProjectOutputParticipation.RelationReviewState.HISTORICAL
+    return ProjectOutputParticipation.RelationReviewState.NORMAL
+
+
+def _ensure_internal_project_members(project, candidates, *, actor=None):
+    """ProjectMember is created only from accepted internal output facts.
+
+    Candidate/onboarding records remain projections and do not create memberships. A
+    verified output fact is a separate, explicit project-work signal. Existing active
+    memberships keep their manually assigned role and work type.
+    """
+    if project.status in TERMINAL_PROJECT_STATUSES:
+        return []
+    person_ids = {identity_id for (identity_id, _source) in candidates}
+    if not person_ids:
+        return []
+    people = {
+        person.pk: person
+        for person in Person.objects.filter(pk__in=person_ids).only(
+            "pk", "name", "employee_no", "person_type", "employment_status"
+        )
+    }
+    existing = {
+        member.person_id: member
+        for member in ProjectMember.objects.filter(
+            project=project, person_id__in=person_ids, member_type=ProjectMember.MemberType.INTERNAL
+        ).order_by("person_id", "-pk")
+    }
+    effective_dates = {}
+    for person_id, effective_at in (
+        Resignation.objects.filter(
+            person_id__in=person_ids,
+            status="APPLIED",
+            change__effective_at__isnull=False,
+        )
+        .order_by("person_id", "-change__effective_at")
+        .values_list("person_id", "change__effective_at")
+    ):
+        effective_dates.setdefault(person_id, effective_at)
+    created = []
+    now = timezone.now()
+    for (person_id, _source), item in candidates.items():
+        person = people.get(person_id)
+        if person is None or person.person_type != "INTERNAL":
+            continue
+        if person_id in existing:
+            continue
+        joined_at = timezone.make_aware(
+            datetime.combine(item["first"], time.min), timezone.get_current_timezone()
+        )
+        exited_at = (
+            effective_dates.get(person_id)
+            if person.employment_status == Person.EmploymentStatus.LEFT
+            else None
+        )
+        if person.employment_status == Person.EmploymentStatus.LEFT and (
+            exited_at is None or joined_at >= exited_at
+        ):
+            continue
+        member = ProjectMember.objects.create(
+            project=project,
+            person=person,
+            member_type=ProjectMember.MemberType.INTERNAL,
+            project_role=_output_role(item["types"]),
+            work_type=_output_work_type(item["types"]),
+            joined_at=min(joined_at, now),
+            status="EXITED" if exited_at else "ACTIVE",
+            name_snapshot=person.name,
+            employee_no_snapshot=person.employee_no or "",
+            exited_at=exited_at,
+        )
+        record_business_operation(
+            actor=actor,
+            action="project.output_membership_reconciled",
+            object_type="project_member",
+            object_id=member.pk,
+            after={
+                "status": member.status,
+                "exited_at": exited_at,
+                "job_id": item["last_job"][1],
+                "last_work_date": item["last"],
+                "source": "accepted_output",
+            },
+            reason="有效产出补齐项目人员关系"
+            if not exited_at
+            else "离职后的历史产出补齐历史项目关系",
+        )
+        created.append(member)
+    return created
+
+
+def _ensure_external_project_members(project, candidates):
+    """Create an external current relation only when the identity is unambiguous."""
+    if project.status in TERMINAL_PROJECT_STATUSES:
+        return []
+    subject_ids = {identity_id for (identity_id, _source) in candidates}
+    subjects = {
+        subject.pk: subject
+        for subject in ExternalWorkSubject.objects.filter(pk__in=subject_ids).only(
+            "pk", "display_name", "identity_status", "is_active"
+        )
+    }
+    created = []
+    now = timezone.now()
+    for (subject_id, _source), item in candidates.items():
+        subject = subjects.get(subject_id)
+        if subject is None or not subject.is_active or subject.identity_status != "VERIFIED":
+            continue
+        if ProjectMember.objects.filter(
+            external_subject=subject,
+            member_type=ProjectMember.MemberType.EXTERNAL,
+            status="ACTIVE",
+            exited_at__isnull=True,
+        ).exists():
+            # An external identity may be current in only one project. Keep the
+            # participation history and wait for explicit identity reconciliation.
+            continue
+        joined_at = timezone.make_aware(
+            datetime.combine(item["first"], time.min), timezone.get_current_timezone()
+        )
+        created.append(
+            ProjectMember.objects.create(
+                project=project,
+                external_subject=subject,
+                member_type=ProjectMember.MemberType.EXTERNAL,
+                project_role=_output_role(item["types"]),
+                work_type=_output_work_type(item["types"]),
+                joined_at=min(joined_at, now),
+                status="ACTIVE",
+                name_snapshot=subject.display_name,
+            )
+        )
+    return created
+
+
+def merge_output_participation(project, *, job=None, apply=False, actor=None):
     """Caller holds the project lock for writes. Never changes membership or identity."""
     facts = ProjectOutputFact.objects.filter(
         project=project, record_kind="DETAIL", last_job__status__in=["SUCCEEDED", "PARTIAL"]
@@ -71,13 +250,13 @@ def merge_output_participation(project, *, job=None, apply=False):
             item["types"].add(fact["work_type"])
 
     result = merge_participation_candidates(
-        project, candidates, identity_field="person", apply=apply
+        project, candidates, identity_field="person", apply=apply, actor=actor
     )
     result["skipped"] = skipped
     return result
 
 
-def merge_participation_candidates(project, candidates, *, identity_field, apply):
+def merge_participation_candidates(project, candidates, *, identity_field, apply, actor=None):
     identity_key = f"{identity_field}_id"
     existing = {
         (getattr(row, identity_key), row.logical_source_id): row
@@ -85,8 +264,24 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
             project=project, **{f"{identity_field}__isnull": False}
         ).select_related("first_job", "last_job")
     }
+    effective_dates = {}
+    if identity_field == "person":
+        for person_id, effective_at in (
+            Resignation.objects.filter(
+                person_id__in={identity_id for identity_id, _ in candidates},
+                status="APPLIED",
+                change__effective_at__isnull=False,
+            )
+            .order_by("person_id", "-change__effective_at")
+            .values_list("person_id", "change__effective_at")
+        ):
+            effective_dates.setdefault(person_id, effective_at)
     created, updated, unchanged = [], [], 0
     for (identity_id, source), item in candidates.items():
+        relation_review_state = _relation_review_state(
+            effective_at=effective_dates.get(identity_id),
+            last_work_date=item["last"],
+        )
         row = existing.get((identity_id, source))
         if row is None:
             created.append(
@@ -97,6 +292,7 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
                     first_work_date=item["first"],
                     last_work_date=item["last"],
                     work_types=sorted(item["types"]),
+                    relation_review_state=relation_review_state,
                     first_job_id=item["first_job"][1],
                     last_job_id=item["last_job"][1],
                 )
@@ -106,6 +302,9 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
             "first_work_date": min(row.first_work_date, item["first"]),
             "last_work_date": max(row.last_work_date, item["last"]),
             "work_types": sorted(set(row.work_types) | item["types"]),
+            "relation_review_state": _combine_review_states(
+                row.relation_review_state, relation_review_state
+            ),
             "last_job_id": max((row.last_job.requested_at, row.last_job_id), item["last_job"])[1],
             "first_job_id": min((row.first_job.requested_at, row.first_job_id), item["first_job"])[
                 1
@@ -126,12 +325,21 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
                 "first_work_date",
                 "last_work_date",
                 "work_types",
+                "relation_review_state",
                 "first_job",
                 "last_job",
                 "updated_at",
             ],
             batch_size=500,
         )
+        if identity_field == "person":
+            members = _ensure_internal_project_members(project, candidates, actor=actor)
+        elif identity_field == "external_subject":
+            members = _ensure_external_project_members(project, candidates)
+        else:
+            members = []
+    else:
+        members = []
     return {
         "project_id": project.pk,
         "created": len(created),
@@ -139,6 +347,7 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
         "unchanged": unchanged,
         "skipped": 0,
         "applied": apply,
+        "members_created": len(members),
     }
 
 
@@ -151,7 +360,7 @@ def reconcile_output_personnel(*, actor, project_id, apply=False):
         raise PermissionDenied
     project_for_actor(actor, project_id)
     project = output_fact_project(actor, project_id, sync=True, lock=apply)
-    result = merge_output_participation(project, apply=apply)
+    result = merge_output_participation(project, apply=apply, actor=actor)
     if apply and (result["created"] or result["updated"]):
         record_business_operation(
             actor=actor,

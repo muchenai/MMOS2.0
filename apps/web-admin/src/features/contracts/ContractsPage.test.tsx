@@ -104,6 +104,51 @@ it('records a historical contract termination with its current revision and evid
   })));
 });
 
+it('deletes a historical contract with a reason and keeps the restore path available', async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path === '/api/v1/hr/historical-contracts' ? {
+      count: 1, can_add: false, items: [{
+        id: 15, person_name: '历史合同人员', execution: { state: 'needs_review' },
+        contract_number: 'H-15', has_original: false, can_edit: true, can_restore: false,
+        deleted: false, revision: 0,
+      }],
+    } : [], response: new Response(),
+  }));
+  post.mockResolvedValue({ data: { id: 15 }, response: new Response() });
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+  fireEvent.click(await screen.findByRole('button', { name: '删除' }));
+  const dialog = within((await screen.findByText('删除历史合同', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
+  fireEvent.change(dialog.getByLabelText('处理依据'), { target: { value: '重复补录' } });
+  fireEvent.click(dialog.getByRole('button', { name: '确认删除' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/historical-contracts/{contract_id}/delete', {
+    params: { path: { contract_id: 15 } }, body: { reason: '重复补录' },
+  }));
+});
+
+it('exports selected historical contract originals through the protected endpoint', async () => {
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path === '/api/v1/hr/historical-contracts' ? {
+      count: 1, can_add: false, items: [{
+        id: 15, person_name: '可导出人员', execution: { state: 'in_effect' },
+        contract_number: 'H-15', has_original: true, can_view_original: true,
+        can_download_original: true, can_edit: false, can_restore: false, deleted: false,
+      }],
+    } : [], response: new Response(),
+  }));
+  post.mockResolvedValue({ data: new Blob(['zip']), response: new Response() });
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} canReadHistory /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '历史合同' }));
+  const person = await screen.findByText('可导出人员');
+  const row = person.closest('tr');
+  expect(row).not.toBeNull();
+  fireEvent.click(row!.querySelector('input[type="checkbox"]')!);
+  fireEvent.click(screen.getByRole('button', { name: '导出所选原件' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/historical-contracts/export', {
+    body: { contract_ids: [15] }, parseAs: 'blob',
+  }));
+});
+
 it('recovers the existing provider task from the original reference', async () => {
   get.mockResolvedValue({ data: [{
     id: 12, onboarding_id: 42, recruitment_number: 'DEMO-042', person_name: '待核对人员',

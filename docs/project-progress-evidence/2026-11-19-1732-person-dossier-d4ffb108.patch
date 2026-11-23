@@ -1,0 +1,766 @@
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/use_cases/person_dossier.py
+@@ -0,0 +1,89 @@
++"""Read the minimum fields allowed from the employee's verified admission receipt."""
++
++from typing import NamedTuple
++
++from django.views.decorators.debug import sensitive_variables
++
++from modules.iam import services as iam
++
++from ..material_intake_form import CONTACT_FIELDS, EDUCATION_FIELDS, effective_material_fields
++from ..models import OnboardingMaterialIntake, OnboardingMaterialReceipt, PendingOnboarding
++from .onboarding_registration_receipts import RECEIPT, original_registered_person
++
++
++class DossierResult(NamedTuple):
++    state: str
++    intake: OnboardingMaterialIntake | None = None
++
++
++def _verified_intake(person_id):
++    cases = list(
++        PendingOnboarding.objects.filter(person_id=person_id, details__has_key=RECEIPT)
++        .only("id", "person_id", "details")
++        .order_by("pk")[:2]
++    )
++    if not cases:
++        return DossierResult("NOT_CONNECTED")
++    if len(cases) != 1:
++        return DossierResult("NEEDS_REVIEW")
++    case = cases[0]
++    registration = case.details[RECEIPT]
++    if (
++        not isinstance(registration, dict)
++        or registration.get("state") != "registered"
++        or type(registration.get("receipt_id")) is not int
++        or not case.details.get("recruitment_number")
++        or not case.details.get("formal_candidate_source")
++        or original_registered_person(case) != person_id
++    ):
++        return DossierResult("NEEDS_REVIEW")
++
++    intake = (
++        OnboardingMaterialIntake.objects.filter(
++            receipt_id=registration["receipt_id"],
++            receipt__onboarding_id=case.pk,
++            receipt__bound_person_id=person_id,
++            receipt__candidate__source_key=case.details["formal_candidate_source"],
++            receipt__match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
++            receipt__match_issue="",
++            receipt__recruitment_number=case.details["recruitment_number"],
++            recruitment_number=case.details["recruitment_number"],
++            submitted_at__isnull=False,
++        )
++        .select_related("receipt")
++        .only(
++            "id",
++            "candidate_id",
++            "submitted_at",
++            "materials",
++            "contact_overrides",
++            "education_overrides",
++            "receipt__candidate_id",
++            "receipt__source_submission_key",
++        )
++        .first()
++    )
++    if (
++        intake is None
++        or intake.candidate_id not in (None, intake.receipt.candidate_id)
++        or intake.receipt.source_submission_key != f"public-form:{intake.pk}"
++        or not isinstance(intake.materials, dict)
++    ):
++        return DossierResult("NEEDS_REVIEW")
++    return DossierResult("AVAILABLE", intake)
++
++
++@sensitive_variables()
++def person_dossier(actor, person_id):
++    # The caller already checked the employee's scope. Directory access alone never grants PII.
++    if iam.business_permission_scope(actor, "hr.review_onboarding_materials") != "all":
++        return None
++    state, intake = _verified_intake(person_id)
++    if intake is None:
++        return {"state": state}
++    fields = effective_material_fields(intake)
++    values = {}
++    for key in ("gender", *CONTACT_FIELDS, *EDUCATION_FIELDS):
++        value = fields.get(key)
++        values[key] = (value.strip() or None) if isinstance(value, str) else None
++    return {"state": state, "submitted_at": intake.submitted_at, "values": values}
+--- a/apps/erp-server/src/modules/hr/use_cases/personnel_queries.py
++++ b/apps/erp-server/src/modules/hr/use_cases/personnel_queries.py
+@@ -3,6 +3,7 @@
+ from django.core.exceptions import PermissionDenied
+ from django.db.models import Q
+ from django.shortcuts import get_object_or_404
++from django.views.decorators.debug import sensitive_variables
+ 
+ from ..models import (
+     EmploymentAssignment,
+@@ -12,8 +13,10 @@
+     ProbationConversion,
+ )
+ from .people_queries import directory_entries
+-
+-
++from .person_dossier import person_dossier
++
++
++@sensitive_variables()
+ def person_detail(actor, person_id):
+     from modules.iam.services import business_read_scope
+ 
+@@ -28,6 +31,7 @@
+         **directory_entries([person])[0],
+         job_level=person.job_level,
+         created_at=person.created_at,
++        dossier=person_dossier(actor, person.pk),
+     )
+ 
+ 
+--- a/apps/erp-server/src/modules/hr/schemas.py
++++ b/apps/erp-server/src/modules/hr/schemas.py
+@@ -113,7 +113,28 @@
+     filter_options: PeopleFilterOptions | None = None
+ 
+ 
++class PersonDossierFields(StrictSchema):
++    gender: str | None
++    phone: str | None
++    address: str | None
++    emergency_name: str | None
++    emergency_relationship: str | None
++    emergency_phone: str | None
++    education: str | None
++    school: str | None
++    major: str | None
++    graduation: str | None
++    english: str | None
++
++
++class PersonDossier(StrictSchema):
++    state: Literal["AVAILABLE", "NOT_CONNECTED", "NEEDS_REVIEW"]
++    submitted_at: datetime | None = None
++    values: PersonDossierFields | None = None
++
++
+ class PersonDetail(PersonnelDirectoryEntry):
++    dossier: PersonDossier | None = None
+     hire_date: date | None
+     employment_type: str
+     job_level: str
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/PersonDossierPanel.tsx
+@@ -0,0 +1,37 @@
++import { Alert, Descriptions, Typography } from 'antd';
++import type { Schema } from '../projects/api';
++import { formatDateTime } from '../../shared/presentation/dateTime';
++
++const personal = [
++  ['gender', '性别'], ['phone', '联系电话'], ['address', '联系地址'],
++] as const;
++const emergency = [
++  ['emergency_name', '紧急联系人'], ['emergency_relationship', '紧急联系人关系'], ['emergency_phone', '紧急联系人电话'],
++] as const;
++const education = [
++  ['education', '学历'], ['school', '学校'], ['major', '专业'], ['graduation', '毕业年月'], ['english', '英语水平'],
++] as const;
++
++export function PersonDossierPanel({ dossier }: { dossier: Schema['PersonDossier'] }) {
++  if (dossier.state === 'NOT_CONNECTED') {
++    return <Alert type="info" showIcon title="人员档案来源待接入"
++      description="该人员暂无核验通过的入职资料关联。" />;
++  }
++  const values = dossier.values;
++  if (dossier.state === 'NEEDS_REVIEW' || !values) {
++    return <Alert type="warning" showIcon title="入职资料关联待核对"
++      description="建档回执与入职资料关联未能核对，请联系人事查验原入职清单。" />;
++  }
++  return <>
++    <Typography.Paragraph type="secondary">
++      来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}
++    </Typography.Paragraph>
++    {[
++      { title: '个人资料', fields: personal },
++      { title: '紧急联系', fields: emergency },
++      { title: '教育与能力', fields: education },
++    ].map(({ title, fields }) => <Descriptions key={title} title={title}
++      column={{ xs: 1, sm: 2, lg: 3 }} layout="vertical"
++      items={fields.map(([key, label]) => ({ key, label, children: values[key] ?? '暂无资料' }))} />)}
++  </>;
++}
+--- a/apps/web-admin/src/features/hr/PersonDetailPage.tsx
++++ b/apps/web-admin/src/features/hr/PersonDetailPage.tsx
+@@ -18,6 +18,7 @@
+ import './person-detail.css';
+ import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
+ import { PersonContractsPanel } from './PersonContractsPanel';
++import { PersonDossierPanel } from './PersonDossierPanel';
+ import { PersonAttendancePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
+ 
+ function AssignmentHistory({ personId }: { personId: number }) {
+@@ -31,6 +32,7 @@
+   const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+   const [identityRevision, setIdentityRevision] = useState(0);
+   const row = state.data;
++  const dossier = state.loading ? null : row?.dossier;
+   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
+   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
+   const readHistoricalContracts = hasBusinessAccess(capabilities, 'hr.view_employmentcontract');
+@@ -39,6 +41,10 @@
+   const [selectedTab, setSelectedTab] = useState('basic');
+   const tabs = [
+     { key: 'basic', label: '基本资料', children: <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} layout="vertical" items={row ? [
++      ...(dossier?.values ? [
++        { key: 'gender', label: '性别', children: dossier.values.gender ?? '暂无资料' },
++        { key: 'phone', label: '联系电话', children: dossier.values.phone ?? '暂无资料' },
++      ] : []),
+       { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
+       { key: 'type', label: '用工类型', children: row.employment_type || '—' },
+       { key: 'level', label: '职级', children: row.job_level || '—' },
+@@ -48,6 +54,7 @@
+       { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> },
+       { key: 'created', label: '建档时间', children: <Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text> },
+     ] : []} /> },
++    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier} /> }] : []),
+     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} /> }] : []),
+     ...(history ? [{ key: 'assignments', label: '任职记录', children: <AssignmentHistory key={row?.assignment_version} personId={id} /> }] : []),
+     ...(readApprovalRecords ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -42037,6 +42037,16 @@
+               }
+             ]
+           },
++          "dossier": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/PersonDossier"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
+           "employee_no": {
+             "anyOf": [
+               {
+@@ -42212,6 +42222,188 @@
+           "created_at"
+         ],
+         "title": "PersonDetail",
++        "type": "object"
++      },
++      "PersonDossier": {
++        "additionalProperties": false,
++        "properties": {
++          "state": {
++            "enum": [
++              "AVAILABLE",
++              "NOT_CONNECTED",
++              "NEEDS_REVIEW"
++            ],
++            "title": "State",
++            "type": "string"
++          },
++          "submitted_at": {
++            "anyOf": [
++              {
++                "format": "date-time",
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Submitted At"
++          },
++          "values": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/PersonDossierFields"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          }
++        },
++        "required": [
++          "state"
++        ],
++        "title": "PersonDossier",
++        "type": "object"
++      },
++      "PersonDossierFields": {
++        "additionalProperties": false,
++        "properties": {
++          "address": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Address"
++          },
++          "education": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Education"
++          },
++          "emergency_name": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Emergency Name"
++          },
++          "emergency_phone": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Emergency Phone"
++          },
++          "emergency_relationship": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Emergency Relationship"
++          },
++          "english": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "English"
++          },
++          "gender": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Gender"
++          },
++          "graduation": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Graduation"
++          },
++          "major": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Major"
++          },
++          "phone": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Phone"
++          },
++          "school": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "School"
++          }
++        },
++        "required": [
++          "gender",
++          "phone",
++          "address",
++          "emergency_name",
++          "emergency_relationship",
++          "emergency_phone",
++          "education",
++          "school",
++          "major",
++          "graduation",
++          "english"
++        ],
++        "title": "PersonDossierFields",
+         "type": "object"
+       },
+       "PersonInput": {
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -23297,6 +23297,7 @@
+             current_manager?: components["schemas"]["MinimalOption"] | null;
+             current_position: components["schemas"]["CurrentAssignmentResource"] | null;
+             current_work_location?: components["schemas"]["CurrentAssignmentResource"] | null;
++            dossier?: components["schemas"]["PersonDossier"] | null;
+             /** Employee No */
+             employee_no: string | null;
+             /** Employment Status */
+@@ -23333,6 +23334,42 @@
+             probation_status: "UNKNOWN" | "PROBATION" | "REGULAR";
+             /** Status */
+             status: string;
++        };
++        /** PersonDossier */
++        PersonDossier: {
++            /**
++             * State
++             * @enum {string}
++             */
++            state: "AVAILABLE" | "NOT_CONNECTED" | "NEEDS_REVIEW";
++            /** Submitted At */
++            submitted_at?: string | null;
++            values?: components["schemas"]["PersonDossierFields"] | null;
++        };
++        /** PersonDossierFields */
++        PersonDossierFields: {
++            /** Address */
++            address: string | null;
++            /** Education */
++            education: string | null;
++            /** Emergency Name */
++            emergency_name: string | null;
++            /** Emergency Phone */
++            emergency_phone: string | null;
++            /** Emergency Relationship */
++            emergency_relationship: string | null;
++            /** English */
++            english: string | null;
++            /** Gender */
++            gender: string | null;
++            /** Graduation */
++            graduation: string | null;
++            /** Major */
++            major: string | null;
++            /** Phone */
++            phone: string | null;
++            /** School */
++            school: string | null;
+         };
+         /** PersonInput */
+         PersonInput: {
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_registration_receipts.py
+@@ -0,0 +1,28 @@
++"""Verified local admission links shared by the registration and directory reads."""
++
++from ..models import CandidateNumberReservation, OnboardingMaterialReceipt
++
++RECEIPT = "formal_registration"
++
++
++def original_registered_person(row):
++    original = row.details.get(RECEIPT, {})
++    if (
++        row.person_id
++        and row.person_id == original.get("person_id")
++        and CandidateNumberReservation.objects.filter(
++            person_id=row.person_id,
++            employee_no=row.details.get("employee_no"),
++            source_key=row.details.get("formal_candidate_source"),
++            person__employee_no=row.details.get("employee_no"),
++        ).exists()
++        and OnboardingMaterialReceipt.objects.filter(
++            pk=original.get("receipt_id"),
++            candidate__source_key=row.details.get("formal_candidate_source"),
++            recruitment_number=row.details.get("recruitment_number"),
++            bound_person_id=row.person_id,
++            onboarding=row,
++        ).exists()
++    ):
++        return row.person_id
++    return None
+--- a/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py
++++ b/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py
+@@ -47,8 +47,8 @@
+     _visible_onboarding_people,
+ )
+ from .onboarding_access import _permits_configured_action, authorize_onboarding_action
+-
+-RECEIPT = "formal_registration"
++from .onboarding_registration_receipts import RECEIPT, original_registered_person
++
+ SHANGHAI = ZoneInfo("Asia/Shanghai")
+ 
+ 
+@@ -316,32 +316,9 @@
+     return actor.is_active and _permits_configured_action(actor, "hr.create_person")
+ 
+ 
+-def _original_person(row):
+-    original = row.details.get(RECEIPT, {})
+-    if (
+-        row.person_id
+-        and row.person_id == original.get("person_id")
+-        and CandidateNumberReservation.objects.filter(
+-            person_id=row.person_id,
+-            employee_no=row.details.get("employee_no"),
+-            source_key=row.details.get("formal_candidate_source"),
+-            person__employee_no=row.details.get("employee_no"),
+-        ).exists()
+-        and OnboardingMaterialReceipt.objects.filter(
+-            pk=original.get("receipt_id"),
+-            candidate__source_key=row.details.get("formal_candidate_source"),
+-            recruitment_number=row.details.get("recruitment_number"),
+-            bound_person_id=row.person_id,
+-            onboarding=row,
+-        ).exists()
+-    ):
+-        return row.person_id
+-    return None
+-
+-
+ def registration_projection(row, *, candidate_details, may_retry, can_open_person):
+     receipt = row.details.get(RECEIPT, {})
+-    person_id = _original_person(row) if row.person_id else None
++    person_id = original_registered_person(row) if row.person_id else None
+     stopped = _stopped(row)
+     if row.person_id:
+         blockers = [stopped] if stopped else [] if person_id else ["existing_binding"]
+@@ -485,7 +462,7 @@
+         if actor is None:
+             PendingOnboarding.objects.filter(pk=row.pk).update(registration_due_at=None)
+             return None
+-        if person_id := _original_person(row):
++        if person_id := original_registered_person(row):
+             return {"state": "registered", "blockers": [], "person_id": person_id}
+         raise HttpError(409, "已有人员关联与本次建档凭据不符，请核对原清单")
+     if actor is not None and expected_version != row.updated_at:
+--- a/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_signing.py
++++ b/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_signing.py
+@@ -26,7 +26,8 @@
+ from .candidate_sample_supplement import lock_local_candidate_updates
+ from .candidate_training import recruitment_number_verified
+ from .formal_candidate_intake import formal_training_scope_confirmed
+-from .formal_onboarding_registration import _candidate, _original_person, _stopped
++from .formal_onboarding_registration import _candidate, _stopped
++from .onboarding_registration_receipts import original_registered_person
+ 
+ 
+ def _identity(row, source=None):
+@@ -70,7 +71,7 @@
+         .exists()
+         or row.person_id
+         and (
+-            not _original_person(row)
++            not original_registered_person(row)
+             or PendingOnboarding.objects.exclude(pk=row.pk)
+             .filter(person_id=row.person_id, status="ACTIVE", pk__gt=row.pk)
+             .exists()
+--- /dev/null
++++ b/apps/erp-server/tests/test_person_dossier.py
+@@ -0,0 +1,119 @@
++import pytest
++from django.utils import timezone
++
++from granular_helpers import grant_operation
++from modules.hr.models import (
++    Candidate,
++    CandidateNumberReservation,
++    OnboardingMaterialIntake,
++    OnboardingMaterialReceipt,
++    PendingOnboarding,
++)
++
++pytest_plugins = ("test_organization_scope",)
++pytestmark = pytest.mark.django_db
++
++
++def bound_intake(person, issuer):
++    source = f"feishu-candidate:{'a' * 64}:test-dossier-{person.pk}"
++    number = f"TEST-DOSSIER-{person.pk}"
++    candidate = Candidate.objects.create(source_key=source)
++    CandidateNumberReservation.objects.create(
++        employee_no=person.employee_no, sequence=700001, source_key=source, person=person
++    )
++    case = PendingOnboarding.objects.create(person=person)
++    receipt = OnboardingMaterialReceipt.objects.create(
++        source_submission_key=number,
++        recruitment_number=number,
++        candidate=candidate,
++        onboarding=case,
++        bound_person=person,
++        match_status=OnboardingMaterialReceipt.MatchStatus.MATCHED,
++    )
++    intake = OnboardingMaterialIntake.objects.create(
++        candidate=candidate,
++        recruitment_number=number,
++        token_digest=f"{person.pk:064x}",
++        issued_by=issuer,
++        expires_at=timezone.now(),
++        receipt=receipt,
++        submitted_at=timezone.now(),
++        materials={
++            "gender": "女",
++            "phone": "000-1001",
++            "emergency_name": "测试联系人",
++            "emergency_relationship": "朋友",
++            "emergency_phone": "000-1002",
++            "education": "本科",
++            "school": "测试大学",
++            "identity_number": "TEST-ID",
++            "bank_account": "TEST-BANK",
++        },
++        contact_overrides={"phone": "000-2001"},
++        education_overrides={"school": "核对后测试大学"},
++        attachment_paths={"education_file": "private/test.pdf"},
++    )
++    receipt.source_submission_key = f"public-form:{intake.pk}"
++    receipt.save(update_fields=["source_submission_key"])
++    case.details = {
++        "formal_candidate_source": source,
++        "recruitment_number": number,
++        "employee_no": person.employee_no,
++        "formal_registration": {
++            "state": "registered",
++            "person_id": person.pk,
++            "receipt_id": receipt.pk,
++        },
++    }
++    case.save(update_fields=["details"])
++    return intake
++
++
++def test_scoped_person_detail_reads_only_allowed_verified_material(roster):
++    r = roster
++    grant_operation(r.person, "hr.view_people", "department_tree")
++    bound_intake(r.peer, r.actor)
++    path = f"/api/v1/hr/people/{r.peer.pk}"
++    response = r.client.get(path)
++    assert response.status_code == 200
++    assert response.json()["dossier"] is None
++    grant = grant_operation(r.person, "hr.review_onboarding_materials")
++    response = r.client.get(path)
++    assert response.status_code == 200
++    assert response["Cache-Control"] == "private, no-store"
++    dossier = response.json()["dossier"]
++    assert dossier["state"] == "AVAILABLE"
++    assert dossier["submitted_at"]
++    assert dossier["values"] == {
++        "gender": "女",
++        "phone": "000-2001",
++        "address": None,
++        "emergency_name": "测试联系人",
++        "emergency_relationship": "朋友",
++        "emergency_phone": "000-1002",
++        "education": "本科",
++        "school": "核对后测试大学",
++        "major": None,
++        "graduation": None,
++        "english": None,
++    }
++    directory = r.client.get("/api/v1/hr/people").json()
++    assert all("dossier" not in row for row in directory["items"])
++    assert r.client.get(f"/api/v1/hr/people/{r.outsider.pk}").status_code == 404
++    grant.delete()
++    assert r.client.get(path).json()["dossier"] is None
++
++
++def test_detail_separates_unconnected_legacy_from_conflicting_receipt(roster):
++    r = roster
++    grant_operation(r.person, "hr.view_people", "department")
++    grant_operation(r.person, "hr.review_onboarding_materials")
++    path = f"/api/v1/hr/people/{r.peer.pk}"
++    PendingOnboarding.objects.create(person=r.peer, details={"phone": "legacy-unknown"})
++    assert r.client.get(path).json()["dossier"]["state"] == "NOT_CONNECTED"
++    intake = bound_intake(r.peer, r.actor)
++    receipt = intake.receipt
++    receipt.bound_person = r.outsider
++    receipt.save(update_fields=["bound_person"])
++    result = r.client.get(path).json()["dossier"]
++    assert result == {"state": "NEEDS_REVIEW", "submitted_at": None, "values": None}
+--- a/apps/web-admin/src/features/hr/HrPages.test.tsx
++++ b/apps/web-admin/src/features/hr/HrPages.test.tsx
+@@ -54,6 +54,28 @@
+ function page(path: string, caps: Capabilities = capabilities, approvalDirectory = directory) { return render(<AppProviders><BusinessPages path={path} capabilities={caps} navigate={navigate} userId={1} approvalDirectory={approvalDirectory} /></AppProviders>); }
+ beforeEach(() => { vi.clearAllMocks(); get.mockReset(); get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/approvals') ? { items: [approval], count: 41, summary: { OBSERVED: 41 }, statistics: { pending: 40, approved: 1, waiting: 0, needs_attention: 0, observed: 41 } } : path.endsWith('/assignments') ? { items: [], count: 0 } : path.endsWith('/personnel-changes') ? { items: [change], count: 1 } : path.endsWith('/personnel-changes/{change_id}') ? { ...change, before: { ...summary, department_name: '原部门', work_location_name: '历史办公点' }, after: { ...summary, department_name: '新部门', work_location_name: '新办公点' }, result_available: true, unprocessed_reason: null } : path.includes('/approvals/') ? { ...approval, target: {}, timeline: [{ id: 1, event_version: 1, feishu_status: 'PENDING', erp_status: 'OBSERVED', transport: 'SDK', occurred_at: null, received_at: approval.received_at }], unprocessed_reason: 'observed_only' } : path.includes('/person-links/') ? identity : person))); });
+ 
++it('displays verified personnel file values and distinguishes empty and unconnected sources', async () => {
++  const dossier: Schema['PersonDossier'] = {
++    state: 'AVAILABLE', submitted_at: '2026-11-19T01:00:00Z',
++    values: { gender: '女', phone: '000-2001', address: null, emergency_name: '测试联系人',
++      emergency_relationship: '朋友', emergency_phone: '000-1002', education: '本科',
++      school: '核对后测试大学', major: null, graduation: null, english: null },
++  };
++  get.mockResolvedValue(ok({ ...person, dossier }));
++  const view = page('/people/7');
++  expect(await screen.findByText('000-2001')).toBeInTheDocument();
++  fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));
++  expect(await screen.findByText('测试联系人')).toBeInTheDocument();
++  expect(screen.getByText('核对后测试大学')).toBeInTheDocument();
++  expect(screen.getAllByText('暂无资料').length).toBeGreaterThan(0);
++  view.unmount();
++  get.mockResolvedValue(ok({ ...person, dossier: { state: 'NOT_CONNECTED' } }));
++  page('/people/7');
++  fireEvent.click(await screen.findByRole('tab', { name: '人员档案' }));
++  expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
++  expect(screen.queryByText('测试联系人')).not.toBeInTheDocument();
++});
++
+ it('shows already matched onboarding submissions on first open', async () => {
+   get.mockImplementation((_path, options) => Promise.resolve(ok({
+     count: options.params.query.status === 'all' ? 1 : 0,
+--- a/apps/erp-server/src/modules/hr/api.py
++++ b/apps/erp-server/src/modules/hr/api.py
+@@ -150,7 +150,9 @@
+ 
+ 
+ @router.get("people/{person_id}", response={200: PersonDetail, **ERRORS})
+-def person_detail(request, person_id: int):
++@sensitive_variables()
++def person_detail(request, person_id: int, response: HttpResponse):
++    response["Cache-Control"] = "private, no-store"
+     return services.person_detail(request.auth, person_id)
+ 
+ 

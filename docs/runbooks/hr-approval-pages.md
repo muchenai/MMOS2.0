@@ -6,11 +6,11 @@
 | --- | --- | --- |
 | 外出申请 | `OUTING_REQUEST` | 待接入 |
 | 主库个人信息变更申请/提交 | `PERSONAL_INFO_CHANGE` | 暂缓 |
-| 出差申请 | `BUSINESS_TRIP` | 待接入 |
-| 薪资变动审批 | `SALARY_ADJUSTMENT` | 待接入 |
+| 出差申请 | `BUSINESS_TRIP` | 只读查询 |
+| 薪资变动审批 | `SALARY_ADJUSTMENT` | 只读查询 |
 | 岗位变动申请 | `POSITION_TRANSFER` | 复用原查询 |
 | 转正申请 | `PROBATION_CONVERSION` | 复用原查询 |
-| 居家办公申请 | `REMOTE_WORK` | 待接入 |
+| 居家办公申请 | `REMOTE_WORK` | 只读查询 |
 | 离职申请 | `RESIGNATION` | 复用原查询 |
 
 旧地址 `/hr-approvals/probation`、`/hr-approvals/transfer` 和 `/hr-approvals/resignation` 仍可打开对应分类。`/hr-approvals/onboarding` 显示入职办理说明，并向有权限的用户提供入职清单入口。旧审批详情链接仍可使用，返回时进入审批所属分类。

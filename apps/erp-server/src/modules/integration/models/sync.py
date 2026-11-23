@@ -30,6 +30,7 @@ class IntegrationInboxEvent(models.Model):
         HTTP_SIGNED = "HTTP_SIGNED", "HTTP 签名"
         SDK_WEBSOCKET = "SDK_WEBSOCKET", "SDK 长连接"
         API_CONFIRMED = "API_CONFIRMED", "官方详情核验"
+        API_POLL = "API_POLL", "官方列表轮询"
 
     id = models.BigAutoField(primary_key=True)
     config = models.ForeignKey(
@@ -88,7 +89,9 @@ class IntegrationInboxEvent(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(transport__isnull=True)
-                | models.Q(transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED"]),
+                | models.Q(
+                    transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED", "API_POLL"]
+                ),
                 name="inbox_transport_valid",
             ),
             models.CheckConstraint(
@@ -100,7 +103,7 @@ class IntegrationInboxEvent(models.Model):
             ),
             models.CheckConstraint(
                 condition=~models.Q(status="OBSERVED")
-                | models.Q(transport="SDK_WEBSOCKET", transport__isnull=False),
+                | models.Q(transport__in=["SDK_WEBSOCKET", "API_POLL"], transport__isnull=False),
                 name="inbox_observation_transport",
             ),
             models.CheckConstraint(

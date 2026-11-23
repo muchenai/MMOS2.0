@@ -254,6 +254,7 @@ export function OutingApprovalPage() {
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(base, {
     params: { query: { offset, limit: 20 } }, signal,
   })), [offset]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const sync = useMutation(state.deny);
   useEffect(() => {
     const close = () => { setDraftOpen(false); setDetail(undefined); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
@@ -263,8 +264,13 @@ export function OutingApprovalPage() {
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
       <Space wrap>
         <Button onClick={state.reload}>刷新记录</Button>
+        <Button loading={sync.pending} onClick={() => void sync.run(
+          () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
+          () => { state.reload(); },
+        )}>同步飞书记录</Button>
         {state.data.local_status === "READY" && <Button type="primary" onClick={() => setDraftOpen(true)}>填写外出申请</Button>}
       </Space>
+      {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
       {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" description={feishuReadinessMessages[state.data.feishu_readiness]} />}
       {state.data.feishu_configured && !state.data.observation_enabled && <Alert type="info" showIcon title="飞书审批事件监听尚未启用" description="页面可以读取已保存记录，审批状态由受控刷新补偿。" />}
       {state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}

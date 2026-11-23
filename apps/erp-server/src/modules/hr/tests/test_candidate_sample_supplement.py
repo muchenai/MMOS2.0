@@ -3,6 +3,11 @@ from datetime import UTC, date, datetime
 import pytest
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
+from tests.granular_helpers import (
+    activate_granular_permissions,
+    create_ready_actor,
+    grant_operation,
+)
 
 from modules.hr import services
 from modules.hr.models import Candidate
@@ -72,3 +77,23 @@ def test_copy_supplement_maps_filters_and_saves_samples_once(settings, django_us
     ]
     assert Candidate.objects.get().details["arrival_date"] == "2026-11-12"
     assert Candidate.objects.get().details["recruitment_number"] == "DEMO-101"
+
+
+@pytest.mark.django_db
+def test_project_visible_actor_cannot_write_candidate_supplement_without_hr_scope(settings):
+    """项目可见性不能替代候选补采的 HR 业务权限。"""
+    settings.HR_ONBOARDING_ENABLED = True
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="candidate-scope")
+    grant_operation(person, "annotation.view_project", "self")
+    criteria = CandidateSupplementCriteria(
+        arrival_from=date(2026, 11, 12), arrival_through=date(2026, 11, 12)
+    )
+
+    with pytest.raises(PermissionDenied):
+        services.supplement_candidate_copy(
+            actor,
+            [],
+            criteria=criteria,
+            apply=True,
+        )

@@ -14,6 +14,7 @@ const identityColumns: TableColumnsType<Person> = [
 const configuredColumns: TableColumnsType<Person> = [
   ...identityColumns,
   { title: "项目角色", dataIndex: "roles", width: 160, render: (roles: string[]) => roles.length ? roles.map(role => <Tag key={role}>{role}</Tag>) : "—" },
+  { title: "来源", dataIndex: "sources", width: 160, render: (sources?: string[]) => sources?.filter(source => source !== "产出同步").map(source => <Tag key={source}>{source}</Tag>) },
 ];
 const outputColumns: TableColumnsType<Person> = [
   ...identityColumns,
@@ -22,6 +23,7 @@ const outputColumns: TableColumnsType<Person> = [
   { title: "项目岗位", dataIndex: "roles", width: 140, render: (values: string[]) => values.join("、") || "—" },
   { title: "产出工作类型", dataIndex: "work_types", width: 170, render: (values?: string[]) => values?.join("、") || "—" },
   { title: "来源", dataIndex: "sources", width: 130, render: (values?: string[]) => values?.join("、") || "—" },
+  { title: "关系状态", dataIndex: "relation_review_state", width: 110, render: (value?: string) => value === "PENDING_REVIEW" ? <Tag color="orange">待核对</Tag> : value === "HISTORICAL" ? <Tag>历史关系</Tag> : "正常" },
   { title: "首次参与日期", dataIndex: "first_work_date", width: 130, render: (value?: string | null) => value || "—" },
   { title: "最近参与日期", dataIndex: "last_work_date", width: 130, render: (value?: string | null) => value || "—" },
 ];
@@ -57,7 +59,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   const matches = (person: Person) => (memberType === "ALL" || person.member_type === memberType)
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const current = state.data.filter(person => person.current_member && matches(person));
-  const past = state.data.filter(person => !person.current_member && person.sources?.includes("产出同步"));
+  const past = state.data.filter(person => !person.current_member && person.sources?.some(source => ["产出同步", "项目成员", "候选人培训"].includes(source)));
   const historyRows = past.filter(person => (historyMemberType === "ALL" || person.member_type === historyMemberType)
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()));
   return <>

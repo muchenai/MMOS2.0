@@ -7,6 +7,7 @@ import pytest
 from modules.integration.feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 
 CODE = "852C591F-D3AB-44A3-B5ED-411136B5E9C7"
+OUTING_CODE = "F6171FB8-444A-48F9-9064-691D17B25975"
 
 
 def test_creation_time_is_official_milliseconds_and_missing_stays_unknown(settings):
@@ -54,6 +55,70 @@ def test_list_instances_is_paged_read_with_bounded_creation_window(settings):
             CODE, start_time=start, end_time=start + timedelta(hours=10, seconds=1)
         )
     assert len(requests) == 2
+
+
+def test_hr_outing_definition_can_be_scanned_without_a_static_mapping(settings):
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = "hr-app"
+    settings.FEISHU_HR_APP_SECRET = "hr-secret"
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        if request.url.path.endswith("tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "hr-token"})
+        return httpx.Response(
+            200,
+            json={"code": 0, "data": {"instance_code_list": [], "has_more": False}},
+        )
+
+    client = FeishuApprovalClient(httpx.MockTransport(handle))
+    end = datetime(2026, 10, 19, 10, tzinfo=UTC)
+    page = client.list_instances(
+        OUTING_CODE,
+        start_time=end - timedelta(hours=9),
+        end_time=end,
+        page_size=20,
+    )
+    assert page.instance_codes == ()
+    assert len(requests) == 2
+
+
+def test_hr_outing_display_reads_feishu_compact_out_group(settings):
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = "hr-app"
+    settings.FEISHU_HR_APP_SECRET = "hr-secret"
+    payload = detail()
+    payload.update(
+        approval_code=OUTING_CODE,
+        form=json.dumps(
+            [
+                {
+                    "id": "widgetOutGroup",
+                    "type": "outGroup",
+                    "value": {
+                        "name": "因公外出",
+                        "unit": "HOUR",
+                        "start": "2026-10-19T09:00:00+08:00",
+                        "end": "2026-10-19T10:30:00+08:00",
+                        "interval": "1.5",
+                        "reason": "外出拜访",
+                        "image": None,
+                        "timezoneOffset": -480,
+                    },
+                }
+            ]
+        ),
+    )
+    client = adapter(settings, httpx.Response(200, json={"code": 0, "data": payload}), [])
+    result = client.fetch_display_metadata("synthetic-instance", OUTING_CODE)
+    assert result.outing_fields == {
+        "start_at": "2026-10-19T09:00:00+08:00",
+        "end_at": "2026-10-19T10:30:00+08:00",
+        "duration_hours": "1.5",
+        "reason": "外出拜访",
+        "image_count": 0,
+    }
 
 
 def detail(**override):

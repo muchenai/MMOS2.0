@@ -1,0 +1,337 @@
+from datetime import date, timedelta
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.core.files.storage import default_storage
+from django.utils import timezone
+from ninja.errors import HttpError
+from tests.granular_helpers import (
+    activate_granular_permissions,
+    create_ready_actor,
+    grant_operation,
+)
+
+from modules.hr import services
+from modules.hr.models import ContractRenewal, EmploymentContract, Person
+
+pytestmark = pytest.mark.django_db
+
+
+def _renewal(person, **overrides):
+    details = {
+        "person_id": person.pk,
+        "employee_type": "在校实习生",
+        "original_contract": {
+            "id": 31,
+            "number": "OLD-31",
+            "starts_on": "2026-01-01",
+            "ends_on": "2026-12-15",
+        },
+        "renewal_type": "实习生协议",
+        "renewal_starts_on": "2026-12-16",
+        "renewal_ends_on": "2027-03-15",
+        "stage": "待员工确认",
+        "assignee": {"name": "林经理", "kind": "PM"},
+        "round_no": 1,
+        "decision": None,
+        "source_status": "LOCAL_SOURCE",
+        **overrides,
+    }
+    return ContractRenewal.objects.create(details=details)
+
+
+def _actor(settings, suffix="renewal", view_scope="all"):
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix=suffix)
+    grant_operation(person, "hr.view_people", view_scope)
+    grant_operation(person, "hr.view_employmentcontract")
+    return actor, person
+
+
+def test_contract_renewals_projects_confirmed_fields_and_filters(settings):
+    actor, person = _actor(settings)
+    record = _renewal(
+        person,
+        department_name="测试部门",
+        position_name="测试岗位",
+        manager_name="测试经理",
+        employee_decision="同意续签",
+        pm_decision="同意",
+        signing_task_status="未发起",
+    )
+    result = services.contract_renewals_page(actor)
+
+    assert result["count"] == 1
+    assert result["source_state"] == "AVAILABLE"
+    assert result["items"][0] == {
+        "id": result["items"][0]["id"],
+        "person_id": person.pk,
+        "person_name": person.name,
+        "employee_no": person.employee_no,
+        "employee_type": "在校实习生",
+        "original_contract_id": 31,
+        "original_contract_number": "OLD-31",
+        "original_starts_on": date(2026, 1, 1),
+        "original_ends_on": date(2026, 12, 15),
+        "expiry_delta_days": result["items"][0]["expiry_delta_days"],
+        "renewal_type": "实习生协议",
+        "renewal_starts_on": date(2026, 12, 16),
+        "renewal_ends_on": date(2027, 3, 15),
+        "stage": "待员工确认",
+        "assignee_name": "林经理",
+        "assignee_kind": "PM",
+        "round_no": 1,
+        "decision": None,
+        "source_status": "LOCAL_SOURCE",
+    }
+    assert services.contract_renewals_page(actor, stage="待PM确认")["count"] == 0
+    assert (
+        services.contract_renewals_page(
+            actor, original_ends_from=date(2026, 12, 1), original_ends_to=date(2026, 12, 31)
+        )["count"]
+        == 1
+    )
+    assert services.contract_renewals_page(actor, employee_type="FULL_TIME")["count"] == 0
+    detail = services.contract_renewal_detail(actor, record.pk)
+    assert detail["department_name"] == "测试部门"
+    assert detail["position_name"] == "测试岗位"
+    assert detail["employee_decision"] == "同意续签"
+    assert detail["pm_decision"] == "同意"
+    assert detail["signing_task_status"] == "未发起"
+    assert detail["missing_items"] == []
+
+
+def test_contract_renewals_scope_and_empty_state(settings):
+    actor, person = _actor(settings, suffix="renewal-empty", view_scope="self")
+    other = Person.objects.create(employee_no="OTHER-RENEWAL", name="范围外人员")
+    _renewal(other, stage="已完成")
+
+    result = services.contract_renewals_page(actor)
+    assert result["count"] == 0
+    assert result["source_state"] == "NO_RECORDS"
+
+    grant_operation(person, "hr.view_employmentcontract", effect="deny")
+    with pytest.raises(PermissionDenied):
+        services.contract_renewals_page(actor)
+
+
+def test_contract_renewals_prioritize_due_unfinished_rows(settings):
+    actor, person = _actor(settings, suffix="renewal-priority")
+    today = timezone.localdate()
+    overdue = _renewal(
+        person,
+        original_contract={"ends_on": str(today - timedelta(days=2))},
+        stage="待人事办理",
+    )
+    soon = _renewal(
+        person,
+        original_contract={"ends_on": str(today + timedelta(days=2))},
+        stage="待员工确认",
+    )
+    completed = _renewal(
+        person,
+        original_contract={"ends_on": str(today - timedelta(days=5))},
+        stage="已完成",
+    )
+
+    rows = services.contract_renewals_page(actor)["items"]
+    assert [row["id"] for row in rows[:3]] == [overdue.pk, soon.pk, completed.pk]
+
+
+def test_contract_renewal_can_be_transferred_to_hr_once(settings):
+    actor, person = _actor(settings, suffix="renewal-transfer")
+    grant_operation(person, "hr.change_employmentcontract")
+    record = _renewal(person, stage="待PM确认", manager_name="原PM")
+
+    result = services.transfer_contract_renewal_to_hr(actor, record.pk, "特殊续签由人事线下办理")
+
+    assert result["stage"] == "人事办理中"
+    assert result["assignee_kind"] == "HR"
+    assert result["assignee_name"] == "人事"
+    assert len(result["history"]) == 1
+    assert result["history"][0]["after_stage"] == "人事办理中"
+    record.refresh_from_db()
+    assert record.details["manual_processing"]["previous_stage"] == "待PM确认"
+    assert record.details["manual_processing"]["reason"] == "特殊续签由人事线下办理"
+    repeated = services.transfer_contract_renewal_to_hr(actor, record.pk, "重复点击")
+    assert repeated["stage"] == "人事办理中"
+
+
+def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
+    actor, person = _actor(settings, suffix="renewal-employee-decision")
+    record = _renewal(person)
+
+    result = services.record_contract_renewal_employee_decision(
+        actor, record.pk, decision="renew"
+    )
+
+    assert result["stage"] == "待PM确认"
+    assert result["employee_decision"] == "同意续签"
+    record.refresh_from_db()
+    assert record.details["decision"] == "同意续签"
+    assert record.details["employee_decided_at"]
+    repeated = services.record_contract_renewal_employee_decision(
+        actor, record.pk, decision="renew"
+    )
+    assert repeated["stage"] == "待PM确认"
+
+
+def test_contract_renewal_employee_decision_opens_pm_todo(settings):
+    employee_actor, employee = _actor(settings, suffix="renewal-todo-employee")
+    manager_actor, manager = _actor(settings, suffix="renewal-todo-manager")
+    Person.objects.filter(pk=employee.pk).update(manager=manager)
+    grant_operation(manager, "hr.view_people", "all")
+    record = _renewal(employee)
+
+    services.record_contract_renewal_employee_decision(
+        employee_actor, record.pk, decision="renew"
+    )
+
+    from modules.approval import services as approval_services
+    from modules.approval.models import ApprovalTask
+
+    task = ApprovalTask.objects.get(
+        instance__approval_type="HR_CONTRACT_RENEWAL", instance__object_id=record.pk
+    )
+    pending = approval_services.todos(manager_actor)
+    assert any(
+        item["id"] == task.pk and item["renewal_id"] == record.pk for item in pending["items"]
+    )
+    detail = approval_services.todo_detail(manager_actor, task.pk)
+    assert detail["can_review"] is True
+    result = approval_services.review_todo(
+        manager_actor,
+        task.pk,
+        {"version": 1, "decision": "APPROVE", "reason": "同意续签"},
+    )
+    assert result["stage"] == "待发放合同"
+    task.refresh_from_db()
+    assert task.status == "APPROVED"
+
+
+def test_contract_renewal_pm_todo_follows_current_manager(settings):
+    employee_actor, employee = _actor(settings, suffix="renewal-reassign-employee")
+    old_manager_actor, old_manager = _actor(settings, suffix="renewal-reassign-old")
+    new_manager_actor, new_manager = _actor(settings, suffix="renewal-reassign-new")
+    Person.objects.filter(pk=employee.pk).update(manager=old_manager)
+    grant_operation(old_manager, "hr.view_people", "all")
+    grant_operation(new_manager, "hr.view_people", "all")
+    record = _renewal(employee)
+    services.record_contract_renewal_employee_decision(
+        employee_actor, record.pk, decision="renew"
+    )
+    Person.objects.filter(pk=employee.pk).update(manager=new_manager)
+
+    result = services.sync_contract_renewal_pm_tasks()
+
+    assert result["reassigned"] == 1
+    from modules.approval import services as approval_services
+
+    old_items = approval_services.todos(old_manager_actor)["items"]
+    new_items = approval_services.todos(new_manager_actor)["items"]
+    assert not any(item["renewal_id"] == record.pk for item in old_items)
+    assert any(item["renewal_id"] == record.pk for item in new_items)
+
+
+def test_contract_renewal_pm_decision_requires_current_manager(settings):
+    employee_actor, employee = _actor(settings, suffix="renewal-pm-employee")
+    manager_actor, manager = _actor(settings, suffix="renewal-pm-manager")
+    Person.objects.filter(pk=employee.pk).update(manager=manager)
+    grant_operation(manager, "hr.view_people", "all")
+    record = _renewal(employee, stage="待PM确认", employee_decision="同意续签")
+
+    result = services.record_contract_renewal_pm_decision(
+        manager_actor, record.pk, decision="approve"
+    )
+
+    assert result["stage"] == "待发放合同"
+    assert result["pm_decision"] == "同意"
+    record.refresh_from_db()
+    assert record.details["pm_name"] == manager.name
+    with pytest.raises(HttpError) as error:
+        services.record_contract_renewal_pm_decision(
+            employee_actor, record.pk, decision="approve"
+        )
+    assert error.value.status_code == 404
+
+
+def test_contract_renewal_restart_preserves_previous_round(settings):
+    actor, person = _actor(settings, suffix="renewal-restart")
+    grant_operation(person, "hr.change_employmentcontract")
+    record = _renewal(
+        person,
+        stage="待PM确认",
+        employee_decision="同意续签",
+        employee_decided_at="2026-11-20T10:00:00+08:00",
+        pm_decision=None,
+        round_no=2,
+    )
+
+    result = services.restart_contract_renewal(actor, record.pk, "续签条件已调整")
+
+    assert result["stage"] == "待员工确认"
+    assert result["round_no"] == 3
+    assert result["assignee_kind"] == "EMPLOYEE"
+    assert result["employee_decision"] is None
+    record.refresh_from_db()
+    assert record.details["round_history"][-1] == {
+        "round_no": 2,
+        "stage": "待PM确认",
+        "employee_decision": "同意续签",
+        "pm_decision": None,
+        "restarted_at": record.details["restarted_at"],
+        "reason": "续签条件已调整",
+    }
+    assert result["history"][0]["action"] == "contract_renewal.restarted"
+
+
+def test_contract_renewal_can_record_manual_non_renewal(settings):
+    actor, person = _actor(settings, suffix="renewal-non-renewal")
+    grant_operation(person, "hr.change_employmentcontract")
+    record = _renewal(person, stage="人事办理中")
+
+    result = services.record_contract_renewal_manual_result(
+        actor, record.pk, result="not_renewed", reason="人员已确定不再续签"
+    )
+
+    assert result["stage"] == "不续签"
+    assert result["decision"] == "不续签"
+    assert len(result["history"]) == 1
+    assert result["history"][0]["result"] == "not_renewed"
+    record.refresh_from_db()
+    assert record.details["manual_processing"]["result"] == "not_renewed"
+    assert record.details["manual_processing"]["reason"] == "人员已确定不再续签"
+    repeated = services.record_contract_renewal_manual_result(
+        actor, record.pk, result="not_renewed", reason="重复点击"
+    )
+    assert repeated["stage"] == "不续签"
+
+
+def test_contract_renewal_can_complete_from_archived_person_contract(settings, monkeypatch):
+    actor, person = _actor(settings, suffix="renewal-complete")
+    grant_operation(person, "hr.change_employmentcontract")
+    grant_operation(person, "hr.view_employmentcontract_original")
+    record = _renewal(person, stage="人事办理中")
+    contract = EmploymentContract.objects.create(
+        details={
+            "source": "hr_historical_material",
+            "person_id": person.pk,
+            "contract_number": "NEW-RENEWAL-1",
+            "contract_type": "劳动合同",
+            "signed_at": "2026-11-21T10:00:00+08:00",
+            "starts_on": "2026-11-20",
+            "ends_on": "2027-11-19",
+            "pdf_path": "hr/direct-contracts/renewal-complete.pdf",
+        }
+    )
+    archived_path = contract.details["pdf_path"]
+    monkeypatch.setattr(default_storage, "exists", lambda path: path == archived_path)
+
+    result = services.complete_contract_renewal_from_contract(
+        actor, record.pk, contract_id=contract.pk, reason="已核验人员合同原件"
+    )
+
+    assert result["stage"] == "已完成"
+    assert result["contract_number"] == "NEW-RENEWAL-1"
+    assert result["file_state"] == "已归档"
+    assert result["history"][0]["result"] == "completed"

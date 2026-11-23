@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Pagination, Select, Space, Table, Tag } from "antd";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { hrApi, type HistoricalContractDraft, type HistoricalContractRow } from "../hr/api";
 import { ResourceState } from "../projects/ResourceState";
@@ -14,26 +14,72 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<number>();
   const [historyId, setHistoryId] = useState<number>();
+  const [includeDeleted, setIncludeDeleted] = useState(false);
+  const [stateAction, setStateAction] = useState<{ id: number; deleted: boolean }>();
+  const [contractType, setContractType] = useState("");
+  const [signingStatus, setSigningStatus] = useState<"unknown" | "unsigned" | "signed">();
+  const [executionState, setExecutionState] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const exporting = useMutation();
   const load = useCallback(
-    (signal: AbortSignal) => hrApi.historicalContracts(search.trim(), (page - 1) * pageSize, signal),
-    [search, page],
+    (signal: AbortSignal) => hrApi.historicalContractsWithDeleted({
+      search: search.trim(), offset: (page - 1) * pageSize, include_deleted: includeDeleted,
+      contract_type: contractType.trim(), signing_status: signingStatus, execution_state: executionState,
+    }, signal),
+    [contractType, executionState, includeDeleted, page, search, signingStatus],
   );
   const state = useResource(load, { refreshOnPermissionsChanged: true });
 
   const editing = state.data?.items.find(row => row.id === editingId && row.can_edit);
   const history = state.data?.items.find(row => row.id === historyId && row.can_edit);
 
+  function downloadExport(blob: Blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "historical-employment-contracts.zip";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const exportableIds = (state.data?.items ?? []).filter(row => row.can_download_original).map(row => row.id);
+  const selectedForExport = selectedIds.filter(id => exportableIds.includes(id));
   return <Drawer open title="历史合同" size="large" onClose={close}
-    extra={state.data?.can_add && <Button type="primary" onClick={() => setAdding(true)}>补录合同</Button>}>
-    <Input.Search aria-label="搜索姓名或员工编号" placeholder="姓名或员工编号" allowClear
-      onSearch={value => { setPage(1); setSearch(value); }} />
+    extra={<Space>
+      {selectedForExport.length > 0 && <Button loading={exporting.pending}
+        disabled={selectedForExport.length > 30} onClick={() => void exporting.run(
+          () => hrApi.exportHistoricalContracts(selectedForExport), downloadExport
+        )}>导出所选原件</Button>}
+      {state.data?.can_add && <Button type="primary" onClick={() => setAdding(true)}>补录合同</Button>}
+    </Space>}>
+    <Space wrap>
+      <Input.Search aria-label="姓名或员工编号" placeholder="姓名或员工编号" allowClear
+        onSearch={value => { setPage(1); setSearch(value); }} />
+      <Checkbox checked={includeDeleted} onChange={event => { setPage(1); setIncludeDeleted(event.target.checked); }}>
+        显示已删除
+      </Checkbox>
+      <Input aria-label="合同类型" placeholder="合同类型" value={contractType}
+        onChange={event => { setPage(1); setContractType(event.target.value); }} />
+      <Select aria-label="签署状态" placeholder="签署状态" allowClear value={signingStatus}
+        onChange={value => { setPage(1); setSigningStatus(value); }} style={{ width: 130 }}
+        options={[{ value: "unknown", label: "待确认" }, { value: "unsigned", label: "未签署" }, { value: "signed", label: "已签署" }]} />
+      <Select aria-label="执行状态" placeholder="执行状态" allowClear value={executionState || undefined}
+        onChange={value => { setPage(1); setExecutionState(value || ""); }} style={{ width: 150 }}
+        options={Object.entries(executionLabels).map(([value, label]) => ({ value, label }))} />
+    </Space>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
+      {exporting.error && <Alert type="error" title={exporting.error.message} />}
       <Table rowKey="id" size="small" pagination={false} loading={state.loading}
+        rowSelection={exportableIds.length ? {
+          selectedRowKeys: selectedForExport,
+          onChange: keys => setSelectedIds(keys.map(Number)),
+          getCheckboxProps: row => ({ disabled: !row.can_download_original }),
+        } : undefined}
         dataSource={state.data?.items ?? []} columns={[
           { title: "姓名", dataIndex: "person_name" },
           { title: "员工编号", dataIndex: "employee_no", render: value => value || "—" },
           { title: "合同编号", dataIndex: "contract_number", render: value => value || "待核对" },
           { title: "类型", dataIndex: "contract_type", render: value => value || "待核对" },
+          { title: "状态", render: (_, row) => row.deleted ? <Tag>已删除</Tag> : <Tag color="green">正常</Tag> },
           { title: "执行状态", render: (_, row) => <Space orientation="vertical" size={0}>
             <Tag color={row.execution.state === "in_effect" ? "green" : undefined}>{executionLabels[row.execution.state]}</Tag>
             {row.execution.termination_effective_on && <span>终止生效日 {row.execution.termination_effective_on}</span>}
@@ -44,11 +90,13 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
               {row.can_download_original && <Button type="link" href={"/api/v1/hr/historical-contracts/" + row.id + "/pdf"}>下载原件</Button>}
             </Space>
             : row.has_original ? "已归档" : "待补齐" },
-          ...(state.data?.items.some(row => row.can_edit) ? [{
-            title: "操作", render: (_: unknown, row: HistoricalContractRow) => row.can_edit &&
-              <Space size={0} wrap>
+          ...(state.data?.items.some(row => row.can_edit || row.can_restore) ? [{
+            title: "操作", render: (_: unknown, row: HistoricalContractRow) => row.deleted && row.can_restore
+              ? <Button type="link" onClick={() => setStateAction({ id: row.id, deleted: false })}>恢复</Button>
+              : row.can_edit && <Space size={0} wrap>
                 <Button type="link" onClick={() => setEditingId(row.id)}>补齐或更正</Button>
                 {(row.revision ?? 0) > 0 && <Button type="link" onClick={() => setHistoryId(row.id)}>更正记录</Button>}
+                <Button type="link" danger onClick={() => setStateAction({ id: row.id, deleted: true })}>删除</Button>
               </Space>,
           }] : []),
         ]} />
@@ -60,6 +108,8 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
     {editing && <HistoricalContractForm key={editing.id} editing={editing} close={() => setEditingId(undefined)}
       saved={() => { setEditingId(undefined); state.reload(); }} />}
     {history && <HistoricalChangesDialog key={history.id} contractId={history.id} close={() => setHistoryId(undefined)} />}
+    {stateAction && <HistoricalContractStateDialog action={stateAction} close={() => setStateAction(undefined)}
+      saved={() => { setStateAction(undefined); state.reload(); }} />}
   </Drawer>;
 }
 
@@ -67,6 +117,7 @@ const changeLabels: Record<string, string> = {
   contract_number: "合同编号", contract_type: "合同类型", contract_form: "合同形式",
   affiliation: "归属", signed_at: "实际签署时间", term_type: "期限类型", starts_on: "开始日期",
   ends_on: "截止日期", termination_effective_on: "终止生效日", original_digest: "原件版本摘要",
+  status: "台账状态",
 };
 
 function changeValue(field: string, value: string | null) {
@@ -98,6 +149,27 @@ function HistoricalChangesDialog({ contractId, close }: { contractId: number; cl
       {(state.data?.count ?? 0) > pageSize && <Pagination current={page} pageSize={pageSize}
         total={state.data?.count ?? 0} showSizeChanger={false} onChange={setPage} />}
     </>}
+  </Modal>;
+}
+
+function HistoricalContractStateDialog({ action, close, saved }: {
+  action: { id: number; deleted: boolean }; close: () => void; saved: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const mutation = useMutation();
+  return <Modal open title={action.deleted ? "删除历史合同" : "恢复历史合同"}
+    okText={action.deleted ? "确认删除" : "确认恢复"} confirmLoading={mutation.pending}
+    okButtonProps={{ danger: action.deleted, disabled: !reason.trim() }}
+    onCancel={() => { if (!mutation.pending) close(); }}
+    onOk={() => void mutation.run(
+      () => action.deleted
+        ? hrApi.deleteHistoricalContract(action.id, { reason: reason.trim() })
+        : hrApi.restoreHistoricalContract(action.id, { reason: reason.trim() }),
+      saved,
+    )}>
+    {mutation.error && <Alert type="error" title={mutation.error.message} />}
+    <Input.TextArea aria-label="处理依据" maxLength={200} value={reason}
+      onChange={event => setReason(event.target.value)} placeholder="请填写处理依据" />
   </Modal>;
 }
 

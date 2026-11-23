@@ -1,0 +1,143 @@
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py
+@@ -53,9 +53,17 @@
+     if not first_receipts:
+         return
+     if len(first_receipts) > 1:
+-        for receipt in receipts.iterator():
++        for receipt in receipts.select_related("candidate").iterator():
++            keep = bool(
++                receipt.candidate_id
++                and FORMAL_SOURCE_KEY.fullmatch(receipt.candidate.source_key or "")
++            )
+             _save_match(
+-                receipt, issue="multiple_submissions", schedule_registration=schedule_registration
++                receipt,
++                candidate_id=receipt.candidate_id if keep else None,
++                onboarding_id=receipt.onboarding_id if keep else None,
++                issue="multiple_submissions",
++                schedule_registration=schedule_registration,
+             )
+         return
+ 
+@@ -105,8 +113,19 @@
+         save(issue="duplicate_recruitment_number")
+         return
+     if not candidates or not recruitment_number_verified(candidates[0]):
+-        save()
+-        return "candidate_number_unverified" if candidates else "awaiting_candidate"
++        pending = "candidate_number_unverified" if candidates else "awaiting_candidate"
++        if preserve_binding:
++            issue = "prior_candidate_missing"
++            if candidates:
++                issue = (
++                    pending if candidates[0].pk == receipt.candidate_id else "candidate_conflict"
++                )
++            save(
++                candidate_id=receipt.candidate_id, onboarding_id=receipt.onboarding_id, issue=issue
++            )
++        else:
++            save()
++        return pending
+ 
+     candidate_id = candidates[0].pk
+     if (
+--- a/apps/erp-server/src/modules/hr/tests/test_onboarding_material_intake.py
++++ b/apps/erp-server/src/modules/hr/tests/test_onboarding_material_intake.py
+@@ -316,6 +316,46 @@
+ 
+ 
+ @pytest.mark.django_db
++def test_missing_or_unverified_formal_candidate_retains_its_association_and_precise_reason(
++    settings, django_user_model, monkeypatch
++):
++    from modules.hr.tests.test_formal_candidates import initialize, submit
++    from modules.integration import services as integration
++
++    settings.HR_ONBOARDING_ENABLED = True
++    settings.ONBOARDING_MATERIALS_ENABLED = True
++    monkeypatch.setattr(integration, "active_candidate_number_scope_digest", lambda: "b" * 64)
++    initialize()
++    submit("qaRematch", number="QA-REMATCH", number_status="ready")
++    candidate = Candidate.objects.get()
++    hr = django_user_model.objects.create_superuser(username="qa-retained-match")
++    offer = services.record_verified_material_offer_source(
++        source_key="qa:precise-match", recruitment_number="QA-REMATCH", issuer=hr
++    )
++    link = services.issue_offer_material_link(hr, offer)
++    intake_id = services.exchange_material_link(link["path"].split("#")[1])
++    services.submit_material_intake(intake_id, {"name": "合成资料"}, {})
++    intake = OnboardingMaterialIntake.objects.get(pk=intake_id)
++    assert intake.receipt.candidate_id == candidate.pk
++
++    candidate.details["recruitment_link"] = "review"
++    candidate.save(update_fields=["details"])
++    result = services.retry_material_match_result(hr, intake_id)
++    assert result["reason"] == "candidate_number_unverified" and result["match_status"] == "REVIEW"
++    candidate.details["recruitment_number"] = "ANOTHER"
++    candidate.save(update_fields=["details"])
++    assert (
++        services.retry_material_match_result(hr, intake_id)["reason"] == "prior_candidate_missing"
++    )
++    services.receive_verified_onboarding_material(
++        source_submission_key="qa:duplicate", recruitment_number="QA-REMATCH"
++    )
++    assert services.retry_material_match_result(hr, intake_id)["reason"] == "multiple_submissions"
++    intake.receipt.refresh_from_db()
++    assert intake.receipt.candidate_id == candidate.pk and intake.receipt.onboarding_id is None
++
++
++@pytest.mark.django_db
+ def test_registered_material_cannot_be_rebound_after_duplicate_receipt(settings, django_user_model):
+     settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+     hr = django_user_model.objects.create_superuser(username="registered-material")
+--- a/apps/web-admin/src/features/hr/materialMatchIssues.ts
++++ b/apps/web-admin/src/features/hr/materialMatchIssues.ts
+@@ -13,6 +13,8 @@
+   duplicate_recruitment_number: "多个候选人使用同一招聘编号",
+   offer_source_unavailable: "Offer 已退出来源视图或发放人待核对",
+   registered_binding_conflict: "已建档资料的原关联已保留，请按人事更正流程处理",
+-  candidate_conflict: "招聘编号已关联到其他候选人",
++  candidate_conflict: "招聘编号与原候选关联不一致",
++  prior_candidate_missing: "本次未找到原先关联的同号候选，已保留原关联",
++  candidate_number_unverified: "原候选招聘编号的唯一性待核验，已保留原关联",
+   onboarding_conflict: "入职清单关联待核对",
+ };
+--- a/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
++++ b/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
+@@ -2,6 +2,7 @@
+ import { Alert, Button, Input, Pagination, Select, Space, Table, Tabs, Typography } from "antd";
+ import { EntityListPage, FilterPanel } from "@mmos/ui";
+ import { formatDateTime } from "../../shared/presentation/dateTime";
++import { ApiError } from "../projects/api";
+ import { ResourceState } from "../projects/ResourceState";
+ import { useMutation, useResource } from "../projects/useResource";
+ import { hrApi } from "./api";
+@@ -79,7 +80,10 @@
+         options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
+       <Button onClick={state.reload}>刷新</Button>
+     </FilterPanel>
+-    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
++    {state.error ? <>
++      {!(state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) && notice}
++      <ResourceState error={state.error} reload={state.reload} />
++    </> : <>
+       {feedback && !items.some(row => row.id === feedback.id) && notice}
+       <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false}
+         expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
+--- a/apps/web-admin/src/features/hr/OfferMaterialsRematch.test.tsx
++++ b/apps/web-admin/src/features/hr/OfferMaterialsRematch.test.tsx
+@@ -77,6 +77,13 @@
+   expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新。资料已按招聘编号关联到入职清单");
+   expect(load).toHaveBeenLastCalledWith("PENDING", "R", 25, expect.any(AbortSignal));
+ });
++it("keeps the confirmed row result if refreshing its list is temporarily unavailable", async () => {
++  load.mockResolvedValueOnce({ count: 2, items: rows }).mockRejectedValueOnce(new Error("列表暂不可用"));
++  retry.mockResolvedValue(result(2, "matched", true));
++  open(); await screen.findByText("测试资料-2"); fireEvent.click(button(2));
++  await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
++  expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新");
++});
+ it("lets a failed request be retried and clears in-flight results on a permission change", async () => {
+   const slow = deferred();
+   retry.mockRejectedValueOnce(new Error("network")).mockReturnValueOnce(slow.promise);

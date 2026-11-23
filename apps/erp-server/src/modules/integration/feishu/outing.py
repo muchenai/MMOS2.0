@@ -25,7 +25,23 @@ def _form_values(controls):
         if group[0].get("type") != "outGroup":
             raise ValueError("approval_display_invalid")
         controls = group[0].get("value")
-        if not isinstance(controls, list) or len(controls) > 32:
+        if isinstance(controls, dict):
+            # The official template returns a compact object from the API,
+            # while local/test submissions use the widget list shape.
+            controls = [
+                {"id": "widgetOutGroupType", "type": "radioV2", "value": controls.get("name")},
+                {"id": "widgetOutGroupUnit", "type": "radioV2", "value": controls.get("unit")},
+                {"id": "widgetOutGroupStartTime", "type": "date", "value": controls.get("start")},
+                {"id": "widgetOutGroupEndTime", "type": "date", "value": controls.get("end")},
+                {
+                    "id": "widgetOutGroupInterval",
+                    "type": "radioV2",
+                    "value": controls.get("interval"),
+                },
+                {"id": "widgetOutGroupReason", "type": "textarea", "value": controls.get("reason")},
+                {"id": "widgetOutGroupImage", "type": "image", "value": controls.get("image")},
+            ]
+        elif not isinstance(controls, list) or len(controls) > 32:
             raise ValueError("approval_display_invalid")
     fields = {}
     for control in controls:
@@ -54,7 +70,8 @@ def read_outing_form(controls):
         if start.utcoffset() is None or end.utcoffset() is None:
             raise ValueError
         if (
-            values["outing_type"] != OUTING_TYPE
+            not isinstance(values["outing_type"], str)
+            or not values["outing_type"].strip()
             or values["unit"] != "HOUR"
             or end <= start
             or not hours.is_finite()

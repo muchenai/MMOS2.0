@@ -3,6 +3,7 @@ from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection, transaction
 from django.test import Client
 from django.utils import timezone
@@ -19,6 +20,7 @@ from modules.hr import services
 from modules.hr.candidate_sample_schemas import ContactCorrectionInput, EducationCorrectionInput
 from modules.hr.models import (
     Candidate,
+    OnboardingMaterialAttachmentVersion,
     OnboardingMaterialCorrection,
     OnboardingMaterialIntake,
     OnboardingMaterialReceipt,
@@ -31,6 +33,7 @@ from modules.iam.models import FeishuIdentity
 READ = "hr.review_onboarding_materials"
 WRITE = "hr.correct_onboarding_material_contacts"
 EDUCATION = "hr.correct_onboarding_material_education"
+ATTACHMENT = "hr.correct_onboarding_material_attachments"
 
 
 def login(user):
@@ -187,6 +190,49 @@ def test_correct_one_contact_updates_both_views_and_replays_without_touching_evi
     assert audits.count() == 2
     assert audits.order_by("pk").first().after == {"version": 1, "changed_fields": ["phone"]}
     assert not audits.exclude(reason="").exists()
+
+
+@pytest.mark.django_db
+def test_attachment_correction_keeps_versioned_pointer_and_is_idempotent(staff, case_file):
+    actor, person = staff
+    grant_operation(person, ATTACHMENT, "department")
+    intake, _, _ = case_file
+    request_id = uuid4()
+    upload = SimpleUploadedFile(
+        "identity.png",
+        bytes.fromhex("89504e470d0a1a0a") + b"synthetic",
+        content_type="image/png",
+    )
+    result = services.correct_material_attachment(
+        actor,
+        intake.pk,
+        field="identity_file",
+        expected_version=0,
+        reason="人事核对后替换证件附件",
+        request_id=request_id,
+        uploaded=upload,
+    )
+    assert result["field"] == "identity_file" and result["version"] == 1
+    intake.refresh_from_db()
+    assert intake.attachment_paths["identity_file"].startswith(
+        f"hr/onboarding-materials/{intake.pk}/corrections/identity_file/"
+    )
+    assert OnboardingMaterialAttachmentVersion.objects.filter(
+        intake=intake, field="identity_file", version=1
+    ).exists()
+    replay = services.correct_material_attachment(
+        actor,
+        intake.pk,
+        field="identity_file",
+        expected_version=0,
+        reason="不同文案不会覆盖原请求",
+        request_id=request_id,
+        uploaded=SimpleUploadedFile(
+            "ignored.png", bytes.fromhex("89504e470d0a1a0a") + b"ignored", content_type="image/png"
+        ),
+    )
+    assert replay == result
+    assert OnboardingMaterialAttachmentVersion.objects.filter(intake=intake).count() == 1
 
 
 @pytest.mark.django_db

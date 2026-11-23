@@ -523,6 +523,15 @@ def reassign_project(actor, project_id, data):
     project.pm = pm
     project.version += 1
     project.save()
+    from modules.hr.services import handoff_project_onboarding_items
+
+    handoff_project_onboarding_items(
+        actor,
+        project_id=project.pk,
+        trigger="RESPONSIBLE_CHANGED",
+        previous_pm_id=before["pm_id"],
+        new_pm_id=project.pm_id,
+    )
     from .personnel_reconciliation import record_project_pm_change
 
     record_project_pm_change(project, before, actor)

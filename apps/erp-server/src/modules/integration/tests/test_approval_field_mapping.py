@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.integration.feishu.approval_field_mapping import get_approval_mapping
+from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS, get_approval_mapping
 from modules.integration.feishu.approval_subject import ApprovalSubjectError
 from modules.integration.use_cases.approval_evidence import effective_time
 
@@ -22,6 +22,20 @@ def test_approval_mapping_contains_required_field(approval_type, field):
     mapping = get_approval_mapping(approval_type)
     assert mapping.fields[field]
     assert mapping.approval_code
+
+
+@pytest.mark.parametrize(
+    ("approval_type", "fields"),
+    [
+        ("BUSINESS_TRIP", ("reason", "date_interval", "destination_city")),
+        ("SALARY_ADJUSTMENT", ("employee", "after_base", "effective_date")),
+        ("REMOTE_WORK", ("outing_type", "start_at", "end_at", "reason")),
+    ],
+)
+def test_read_only_display_mapping_contains_verified_fields(approval_type, fields):
+    mapping = DISPLAY_MAPPINGS[approval_type]
+    assert mapping.approval_code
+    assert all(mapping.fields[field] for field in fields)
 
 
 @pytest.mark.parametrize(

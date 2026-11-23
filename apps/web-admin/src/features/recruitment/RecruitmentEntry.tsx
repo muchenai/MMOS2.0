@@ -11,7 +11,7 @@ export function RecruitmentEntry({ projectId, source, onSaved, label = "招聘�
   const [open, setOpen] = useState(false);
   const permissions = useResource(useCallback((signal: AbortSignal) => recruitmentApi.options(signal, source === "PROJECT" ? projectId : undefined, false), [projectId, source]), { refreshOnPermissionsChanged: true });
   if (permissions.error instanceof ApiError && permissions.error.status === 403) return null;
-  if (!permissions.data?.capabilities.can_submit) return permissions.error ? <Alert type="error" title={permissions.error.message} action={<Button onClick={permissions.reload}>重新加载招聘入口</Button>} /> : null;
+  if (!permissions.data?.capabilities?.can_submit) return permissions.error ? <Alert type="error" title={permissions.error.message} action={<Button onClick={permissions.reload}>重新加载招聘入口</Button>} /> : null;
   return <><Button type="primary" onClick={() => setOpen(true)}>{label}</Button>
     <Modal title="招聘提报" open={open} width={960} footer={null} destroyOnHidden onCancel={() => setOpen(false)}>
       {open && <RecruitmentEditor projectId={projectId} source={source} onSaved={onSaved ? request => { setOpen(false); onSaved(request); } : undefined} />}
@@ -28,7 +28,7 @@ export function RecruitmentEditor({ projectId, source = "RECRUITMENT", request, 
   const [saved, setSaved] = useState<RecruitmentRequest>();
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   if (saved) return <Result status="success" title={`招聘提报 #${saved.id} 已保存`} subTitle="待招聘经理审批" extra={<Button href={`/recruitment-requests/${saved.id}`}>查看提报详情</Button>} />;
-  if (!(request ? request.capabilities.can_resubmit : state.data.capabilities.can_submit)) return <Alert type="warning" title="当前无招聘提报权限" />;
+  if (!(request ? request.capabilities?.can_resubmit : state.data.capabilities?.can_submit)) return <Alert type="warning" title="当前无招聘提报权限" />;
   return <>
     {request && state.data.department_id !== request.form.department_id && <Alert type="warning" showIcon title="申请部门已变更，请复核当前部门适用字段" />}
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}

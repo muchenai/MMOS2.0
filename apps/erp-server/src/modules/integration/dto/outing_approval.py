@@ -96,6 +96,14 @@ class OutingPage(Schema):
     local_status: Literal["READY", "DISABLED", "IDENTITY_REQUIRED", "NOT_CONFIGURED"]
 
 
+class OutingSyncResult(Schema):
+    discovered: int
+    created: int
+    enriched: int
+    failed: int
+    read_only: Literal[True]
+
+
 class OutingQuery(Schema):
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=20, ge=1, le=100)

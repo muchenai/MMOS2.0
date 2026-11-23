@@ -1567,6 +1567,17 @@
             ],
             "title": "Recruitment Request Id"
           },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -2788,7 +2799,10 @@
             "enum": [
               "RESIGNATION",
               "PROBATION_CONVERSION",
-              "POSITION_TRANSFER"
+              "POSITION_TRANSFER",
+              "BUSINESS_TRIP",
+              "SALARY_ADJUSTMENT",
+              "REMOTE_WORK"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3047,7 +3061,10 @@
             "enum": [
               "RESIGNATION",
               "PROBATION_CONVERSION",
-              "POSITION_TRANSFER"
+              "POSITION_TRANSFER",
+              "BUSINESS_TRIP",
+              "SALARY_ADJUSTMENT",
+              "REMOTE_WORK"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3339,7 +3356,10 @@
                 "enum": [
                   "RESIGNATION",
                   "PROBATION_CONVERSION",
-                  "POSITION_TRANSFER"
+                  "POSITION_TRANSFER",
+                  "BUSINESS_TRIP",
+                  "SALARY_ADJUSTMENT",
+                  "REMOTE_WORK"
                 ],
                 "type": "string"
               },
@@ -4029,6 +4049,40 @@
         "title": "ApprovalSafeTarget",
         "type": "object"
       },
+      "ApprovalSyncResult": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "discovered": {
+            "title": "Discovered",
+            "type": "integer"
+          },
+          "enriched": {
+            "title": "Enriched",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "discovered",
+          "created",
+          "enriched",
+          "failed"
+        ],
+        "title": "ApprovalSyncResult",
+        "type": "object"
+      },
       "ApprovalTargetMappingInput": {
         "additionalProperties": false,
         "properties": {
@@ -4386,6 +4440,33 @@
           "actor_id"
         ],
         "title": "AssistantHealthSchema",
+        "type": "object"
+      },
+      "AttachmentCorrectionReceipt": {
+        "properties": {
+          "field": {
+            "enum": [
+              "identity_file",
+              "education_file",
+              "bank_file"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "material_check": {
+            "$ref": "#/components/schemas/OnboardingMaterialCheck"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field",
+          "version",
+          "material_check"
+        ],
+        "title": "AttachmentCorrectionReceipt",
         "type": "object"
       },
       "AttendanceBatchConfirmInput": {
@@ -6978,6 +7059,17 @@
             ],
             "title": "Recruitment Request Id"
           },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -8203,6 +8295,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
           },
           "round": {
             "title": "Round",
@@ -15138,6 +15241,10 @@
       },
       "CandidateJobDetail": {
         "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
           "business_date": {
             "format": "date",
             "title": "Business Date",
@@ -15171,9 +15278,24 @@
             "title": "Created At",
             "type": "string"
           },
+          "cursor": {
+            "title": "Cursor",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
             "type": "string"
+          },
+          "expected_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Total"
           },
           "id": {
             "format": "uuid",
@@ -15192,6 +15314,18 @@
           "mapping_version": {
             "title": "Mapping Version",
             "type": "integer"
+          },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
           },
           "page_count": {
             "title": "Page Count",
@@ -15230,7 +15364,11 @@
           "kind",
           "business_date",
           "read_complete",
+          "cursor",
           "page_count",
+          "expected_total",
+          "attempt_count",
+          "next_attempt_at",
           "mapping_version",
           "error_code",
           "created_at",
@@ -15422,6 +15560,10 @@
       },
       "CandidateJobSummary": {
         "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
           "business_date": {
             "format": "date",
             "title": "Business Date",
@@ -15444,9 +15586,24 @@
             "title": "Created At",
             "type": "string"
           },
+          "cursor": {
+            "title": "Cursor",
+            "type": "string"
+          },
           "error_code": {
             "title": "Error Code",
             "type": "string"
+          },
+          "expected_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Total"
           },
           "id": {
             "format": "uuid",
@@ -15465,6 +15622,18 @@
           "mapping_version": {
             "title": "Mapping Version",
             "type": "integer"
+          },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
           },
           "page_count": {
             "title": "Page Count",
@@ -15492,7 +15661,11 @@
           "kind",
           "business_date",
           "read_complete",
+          "cursor",
           "page_count",
+          "expected_total",
+          "attempt_count",
+          "next_attempt_at",
           "mapping_version",
           "error_code",
           "created_at",
@@ -21633,6 +21806,1064 @@
           "state"
         ],
         "title": "ContractQueued",
+        "type": "object"
+      },
+      "ContractRenewalDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "assignee_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Kind"
+          },
+          "assignee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Name"
+          },
+          "contract_affiliation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Affiliation"
+          },
+          "contract_completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Completed At"
+          },
+          "contract_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Number"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "employee_decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Decided At"
+          },
+          "employee_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Decision"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "employee_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Type"
+          },
+          "expiry_delta_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Delta Days"
+          },
+          "file_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File State"
+          },
+          "history": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContractRenewalHistoryEntry"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "manager_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Name"
+          },
+          "missing_items": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Items",
+            "type": "array"
+          },
+          "original_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Contract Id"
+          },
+          "original_contract_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Contract Number"
+          },
+          "original_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Ends On"
+          },
+          "original_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Starts On"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "pm_decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Decided At"
+          },
+          "pm_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Decision"
+          },
+          "pm_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Name"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "renewal_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Ends On"
+          },
+          "renewal_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Starts On"
+          },
+          "renewal_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Type"
+          },
+          "round_no": {
+            "title": "Round No",
+            "type": "integer"
+          },
+          "signing_company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Company"
+          },
+          "signing_task_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Task Status"
+          },
+          "source_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Status"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "work_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Location"
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "round_no"
+        ],
+        "title": "ContractRenewalDetail",
+        "type": "object"
+      },
+      "ContractRenewalEmployeeDecisionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "renew",
+              "not_renewed"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ContractRenewalEmployeeDecisionInput",
+        "type": "object"
+      },
+      "ContractRenewalHistoryEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "after_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Stage"
+          },
+          "before_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Stage"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "created_at",
+          "reason"
+        ],
+        "title": "ContractRenewalHistoryEntry",
+        "type": "object"
+      },
+      "ContractRenewalManualCompleteInput": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_id": {
+            "exclusiveMinimum": 0,
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id",
+          "reason"
+        ],
+        "title": "ContractRenewalManualCompleteInput",
+        "type": "object"
+      },
+      "ContractRenewalManualResultInput": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "result": {
+            "const": "not_renewed",
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "reason"
+        ],
+        "title": "ContractRenewalManualResultInput",
+        "type": "object"
+      },
+      "ContractRenewalPage": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractRenewalRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "source_state": {
+            "enum": [
+              "AVAILABLE",
+              "NO_RECORDS"
+            ],
+            "title": "Source State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "source_state"
+        ],
+        "title": "ContractRenewalPage",
+        "type": "object"
+      },
+      "ContractRenewalPmDecisionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "approve",
+              "not_renewed"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ContractRenewalPmDecisionInput",
+        "type": "object"
+      },
+      "ContractRenewalRestartInput": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ContractRenewalRestartInput",
+        "type": "object"
+      },
+      "ContractRenewalRow": {
+        "additionalProperties": false,
+        "properties": {
+          "assignee_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Kind"
+          },
+          "assignee_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Name"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "employee_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Type"
+          },
+          "expiry_delta_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Delta Days"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "original_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Contract Id"
+          },
+          "original_contract_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Contract Number"
+          },
+          "original_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Ends On"
+          },
+          "original_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Starts On"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Name"
+          },
+          "renewal_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Ends On"
+          },
+          "renewal_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Starts On"
+          },
+          "renewal_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Type"
+          },
+          "round_no": {
+            "title": "Round No",
+            "type": "integer"
+          },
+          "source_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Status"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "round_no"
+        ],
+        "title": "ContractRenewalRow",
+        "type": "object"
+      },
+      "ContractRenewalTodoDetail": {
+        "properties": {
+          "acceptance_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Id"
+          },
+          "amendment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amendment Id"
+          },
+          "application_id": {
+            "title": "Application Id",
+            "type": "integer"
+          },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "attendance_month_change_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Month Change Id"
+          },
+          "attendance_submission_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Submission Id"
+          },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "handled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "initiator_department_name": {
+            "title": "Initiator Department Name",
+            "type": "string"
+          },
+          "initiator_id": {
+            "title": "Initiator Id",
+            "type": "integer"
+          },
+          "initiator_name": {
+            "title": "Initiator Name",
+            "type": "string"
+          },
+          "output_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Request Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
+          },
+          "renewal": {
+            "$ref": "#/components/schemas/ContractRenewalDetail"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED",
+              "QUOTATION_POLICY"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_snapshot": {
+            "additionalProperties": true,
+            "title": "Submitted Snapshot",
+            "type": "object"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "customer_name",
+          "initiator_name",
+          "initiator_department_name",
+          "id",
+          "application_id",
+          "status",
+          "round",
+          "title",
+          "initiator_id",
+          "created_at",
+          "handled_at",
+          "can_review",
+          "renewal",
+          "submitted_snapshot"
+        ],
+        "title": "ContractRenewalTodoDetail",
+        "type": "object"
+      },
+      "ContractRenewalTransferInput": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ContractRenewalTransferInput",
         "type": "object"
       },
       "ContractRetryOption": {
@@ -29631,7 +30862,10 @@
                 "enum": [
                   "RESIGNATION",
                   "PROBATION_CONVERSION",
-                  "POSITION_TRANSFER"
+                  "POSITION_TRANSFER",
+                  "BUSINESS_TRIP",
+                  "SALARY_ADJUSTMENT",
+                  "REMOTE_WORK"
                 ],
                 "type": "string"
               },
@@ -29808,6 +31042,24 @@
         "title": "HistoricalContractCreated",
         "type": "object"
       },
+      "HistoricalContractExportInput": {
+        "properties": {
+          "contract_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Contract Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contract_ids"
+        ],
+        "title": "HistoricalContractExportInput",
+        "type": "object"
+      },
       "HistoricalContractInput": {
         "properties": {
           "affiliation": {
@@ -29974,6 +31226,11 @@
             "title": "Can Replace Original",
             "type": "boolean"
           },
+          "can_restore": {
+            "default": false,
+            "title": "Can Restore",
+            "type": "boolean"
+          },
           "can_view_original": {
             "title": "Can View Original",
             "type": "boolean"
@@ -29996,6 +31253,11 @@
           "contract_type": {
             "title": "Contract Type",
             "type": "string"
+          },
+          "deleted": {
+            "default": false,
+            "title": "Deleted",
+            "type": "boolean"
           },
           "employee_no": {
             "anyOf": [
@@ -30056,6 +31318,21 @@
           "can_download_original"
         ],
         "title": "HistoricalContractRow",
+        "type": "object"
+      },
+      "HistoricalContractStateInput": {
+        "properties": {
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "HistoricalContractStateInput",
         "type": "object"
       },
       "HistoricalContractUpdateInput": {
@@ -33141,6 +34418,32 @@
               }
             ]
           },
+          "anomalies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OnboardingAnomalyView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anomalies"
+          },
+          "arrival_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Date"
+          },
           "can_confirm_signature": {
             "anyOf": [
               {
@@ -33216,6 +34519,17 @@
             ],
             "title": "Contract Status",
             "type": "string"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
           },
           "employee_no": {
             "anyOf": [
@@ -33326,6 +34640,17 @@
             ],
             "title": "Project"
           },
+          "recruiter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruiter"
+          },
           "recruitment_link_verified": {
             "title": "Recruitment Link Verified",
             "type": "boolean"
@@ -33351,6 +34676,17 @@
           "registration_completed": {
             "title": "Registration Completed",
             "type": "boolean"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
           },
           "signing_table_lookup_missing": {
             "anyOf": [
@@ -33411,6 +34747,17 @@
               }
             ],
             "title": "Training Terminated At"
+          },
+          "work_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Location"
           }
         },
         "required": [
@@ -34944,6 +36291,364 @@
           "preview_token"
         ],
         "title": "OfficialOutingSubmit",
+        "type": "object"
+      },
+      "OnboardingAnomalyDispatchView": {
+        "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "channel": {
+            "const": "INTERNAL_TODO",
+            "title": "Channel",
+            "type": "string"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "provider_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Reference"
+          },
+          "queued_at": {
+            "format": "date-time",
+            "title": "Queued At",
+            "type": "string"
+          },
+          "recipient_key": {
+            "title": "Recipient Key",
+            "type": "string"
+          },
+          "recipient_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient User Id"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "state": {
+            "enum": [
+              "QUEUED",
+              "SENT",
+              "FAILED",
+              "BLOCKED",
+              "NOT_REQUIRED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "recipient_key",
+          "state",
+          "attempt_count",
+          "queued_at"
+        ],
+        "title": "OnboardingAnomalyDispatchView",
+        "type": "object"
+      },
+      "OnboardingAnomalyView": {
+        "properties": {
+          "dispatches": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingAnomalyDispatchView"
+            },
+            "title": "Dispatches",
+            "type": "array"
+          },
+          "handoff_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handoff Basis"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "ACCOUNT_UNACTIVATED",
+              "CONTRACT_UNSIGNED",
+              "MATERIAL_INCOMPLETE"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "recipient_role": {
+            "enum": [
+              "PROJECT_MANAGER",
+              "DEPARTMENT_MANAGER",
+              "HR"
+            ],
+            "title": "Recipient Role",
+            "type": "string"
+          },
+          "recipient_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient User Id"
+          },
+          "reminder_date": {
+            "format": "date",
+            "title": "Reminder Date",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "state": {
+            "enum": [
+              "OPEN",
+              "NEEDS_REVIEW",
+              "RESOLVED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "recipient_role",
+          "reminder_date",
+          "priority"
+        ],
+        "title": "OnboardingAnomalyView",
+        "type": "object"
+      },
+      "OnboardingHandoffView": {
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "integer"
+          },
+          "handed_off_at": {
+            "format": "date-time",
+            "title": "Handed Off At",
+            "type": "string"
+          },
+          "handoff_basis": {
+            "title": "Handoff Basis",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "item_kind": {
+            "enum": [
+              "TRAINING",
+              "ANOMALY"
+            ],
+            "title": "Item Kind",
+            "type": "string"
+          },
+          "onboarding_id": {
+            "title": "Onboarding Id",
+            "type": "integer"
+          },
+          "original_recipient_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Recipient Key"
+          },
+          "original_recipient_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Recipient User Id"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "recipient_key": {
+            "title": "Recipient Key",
+            "type": "string"
+          },
+          "recipient_role": {
+            "enum": [
+              "PROJECT_MANAGER",
+              "HR"
+            ],
+            "title": "Recipient Role",
+            "type": "string"
+          },
+          "recipient_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient User Id"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "state": {
+            "enum": [
+              "OPEN",
+              "NEEDS_REVIEW",
+              "RESOLVED"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "RESPONSIBLE_CHANGED",
+              "PROJECT_ENDED"
+            ],
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "candidate_id",
+          "onboarding_id",
+          "item_kind",
+          "trigger",
+          "recipient_role",
+          "recipient_key",
+          "state",
+          "handoff_basis",
+          "handed_off_at"
+        ],
+        "title": "OnboardingHandoffView",
         "type": "object"
       },
       "OnboardingMaterialCheck": {
@@ -39472,6 +41177,40 @@
         "title": "OutingSubmit",
         "type": "object"
       },
+      "OutingSyncResult": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "discovered": {
+            "title": "Discovered",
+            "type": "integer"
+          },
+          "enriched": {
+            "title": "Enriched",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "read_only": {
+            "const": true,
+            "title": "Read Only",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "discovered",
+          "created",
+          "enriched",
+          "failed",
+          "read_only"
+        ],
+        "title": "OutingSyncResult",
+        "type": "object"
+      },
       "OutingTestRequest": {
         "properties": {
           "approver_seen": {
@@ -39760,6 +41499,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
           },
           "round": {
             "title": "Round",
@@ -43464,6 +45214,18 @@
             "title": "Month",
             "type": "string"
           },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
           "source": {
             "title": "Source",
             "type": "string"
@@ -43479,13 +45241,24 @@
           "total_days": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Total Days"
+          },
+          "total_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Hours"
           }
         },
         "required": [
@@ -43527,6 +45300,114 @@
         "title": "PersonAttendanceDay",
         "type": "object"
       },
+      "PersonBankAccountView": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Number"
+          },
+          "attachment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachment"
+          },
+          "attachment_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachment Url"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "branch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_records": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Records",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "VERIFIED",
+              "NEEDS_REVIEW"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "state"
+        ],
+        "title": "PersonBankAccountView",
+        "type": "object"
+      },
       "PersonBenefits": {
         "additionalProperties": false,
         "properties": {
@@ -43550,6 +45431,20 @@
               }
             ],
             "title": "Bank"
+          },
+          "bank_accounts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PersonBankAccountView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Accounts"
           },
           "benefits": {
             "anyOf": [
@@ -43752,6 +45647,17 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "on_duty_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Duty Days"
           },
           "onboarding_contract_status": {
             "anyOf": [
@@ -45339,6 +47245,15 @@
             ],
             "title": "Delivery Line"
           },
+          "membership_status": {
+            "default": "CURRENT",
+            "enum": [
+              "CURRENT",
+              "HISTORICAL"
+            ],
+            "title": "Membership Status",
+            "type": "string"
+          },
           "project_code": {
             "title": "Project Code",
             "type": "string"
@@ -46073,6 +47988,17 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "on_duty_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Duty Days"
           },
           "onboarding_contract_status": {
             "anyOf": [
@@ -51662,6 +53588,16 @@
             "title": "Position",
             "type": "string"
           },
+          "relation_review_state": {
+            "default": "NORMAL",
+            "enum": [
+              "NORMAL",
+              "HISTORICAL",
+              "PENDING_REVIEW"
+            ],
+            "title": "Relation Review State",
+            "type": "string"
+          },
           "roles": {
             "items": {
               "type": "string"
@@ -54027,6 +55963,17 @@
             ],
             "title": "Recruitment Request Id"
           },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -56071,6 +58018,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
           },
           "round": {
             "title": "Round",
@@ -65265,6 +67223,17 @@
             ],
             "title": "Recruitment Request Id"
           },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
           "review_history": {
             "items": {
               "$ref": "#/components/schemas/TodoReviewRecord"
@@ -65506,6 +67475,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
           },
           "round": {
             "title": "Round",
@@ -109922,6 +111902,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuotationAmendmentTodoDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ContractRenewalTodoDetail"
                     }
                   ],
                   "title": "Response"
@@ -110236,6 +112219,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuotationAmendmentOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ContractRenewalDetail"
                     },
                     {
                       "$ref": "#/components/schemas/RecruitmentRequestOut"
@@ -113088,6 +115074,847 @@
         ]
       }
     },
+    "/api/v1/hr/contract-renewals": {
+      "get": {
+        "operationId": "listContractRenewals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Stage",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "employee_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Employee Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "original_ends_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Original Ends From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "original_ends_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Original Ends To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Renewals",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/{renewal_id}": {
+      "get": {
+        "operationId": "getContractRenewal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Renewal",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/{renewal_id}/employee-decision": {
+      "post": {
+        "operationId": "modules_hr_api_record_contract_renewal_employee_decision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractRenewalEmployeeDecisionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Record Contract Renewal Employee Decision",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/{renewal_id}/manual-complete": {
+      "post": {
+        "operationId": "completeContractRenewalFromContract",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractRenewalManualCompleteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Complete Contract Renewal From Contract",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/{renewal_id}/manual-result": {
+      "post": {
+        "operationId": "recordContractRenewalManualResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractRenewalManualResultInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Record Contract Renewal Manual Result",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/{renewal_id}/pm-decision": {
+      "post": {
+        "operationId": "modules_hr_api_record_contract_renewal_pm_decision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractRenewalPmDecisionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Record Contract Renewal Pm Decision",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/{renewal_id}/restart": {
+      "post": {
+        "operationId": "modules_hr_api_restart_contract_renewal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractRenewalRestartInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Restart Contract Renewal",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/{renewal_id}/transfer-to-hr": {
+      "post": {
+        "operationId": "transferContractRenewalToHr",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractRenewalTransferInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Transfer Contract Renewal To Hr",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/historical-contracts": {
       "get": {
         "operationId": "listHistoricalEmploymentContracts",
@@ -113128,6 +115955,57 @@
                 }
               ],
               "title": "Person Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Deleted",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contract_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Contract Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "signing_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unknown",
+                    "unsigned",
+                    "signed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Signing Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "execution_state",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Execution State",
+              "type": "string"
             }
           }
         ],
@@ -113400,6 +116278,94 @@
         ]
       }
     },
+    "/api/v1/hr/historical-contracts/export": {
+      "post": {
+        "operationId": "exportHistoricalEmploymentContracts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoricalContractExportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Export Historical Contracts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/historical-contracts/people": {
       "get": {
         "operationId": "historicalEmploymentContractPeople",
@@ -113590,6 +116556,103 @@
         ]
       }
     },
+    "/api/v1/hr/historical-contracts/{contract_id}/delete": {
+      "post": {
+        "operationId": "deleteHistoricalEmploymentContract",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contract_id",
+            "required": true,
+            "schema": {
+              "title": "Contract Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoricalContractStateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalContractCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Delete Historical Contract",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/historical-contracts/{contract_id}/pdf": {
       "get": {
         "operationId": "viewHistoricalEmploymentContractPdf",
@@ -113683,6 +116746,103 @@
           }
         ],
         "summary": "View Historical Contract Pdf",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/historical-contracts/{contract_id}/restore": {
+      "post": {
+        "operationId": "restoreHistoricalEmploymentContract",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contract_id",
+            "required": true,
+            "schema": {
+              "title": "Contract Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoricalContractStateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalContractCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Restore Historical Contract",
         "tags": [
           "hr"
         ]
@@ -114160,6 +117320,372 @@
           }
         ],
         "summary": "Historical Person Check",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-anomalies/refresh": {
+      "post": {
+        "operationId": "refreshOnboardingAnomalies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "run_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OnboardingAnomalyView"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Refresh Onboarding Anomalies",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-anomalies/{anomaly_id}/recheck": {
+      "post": {
+        "operationId": "recheckOnboardingAnomaly",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "anomaly_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Anomaly Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingAnomalyView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Recheck Onboarding Anomaly",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-anomalies/{anomaly_id}/resolve": {
+      "post": {
+        "operationId": "resolveOnboardingAnomaly",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "anomaly_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Anomaly Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingAnomalyView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Resolve Onboarding Anomaly",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-cases/{onboarding_id}/anomalies": {
+      "get": {
+        "operationId": "listOnboardingAnomalies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "onboarding_id",
+            "required": true,
+            "schema": {
+              "title": "Onboarding Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OnboardingAnomalyView"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Onboarding Anomalies",
         "tags": [
           "hr"
         ]
@@ -115332,6 +118858,122 @@
         ]
       }
     },
+    "/api/v1/hr/onboarding-handoffs": {
+      "get": {
+        "operationId": "listOnboardingHandoffs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "onboarding_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Onboarding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OnboardingHandoffView"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "List Onboarding Handoffs",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/onboarding-materials/offer-sources": {
       "get": {
         "operationId": "listOnboardingMaterialOfferSources",
@@ -115708,6 +119350,229 @@
           }
         ],
         "summary": "Onboarding Materials",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-materials/{intake_id}/attachment-corrections": {
+      "get": {
+        "operationId": "listOnboardingMaterialAttachmentCorrections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intake_id",
+            "required": true,
+            "schema": {
+              "title": "Intake Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "title": "Field",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactCorrectionHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Material Attachment History",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "correctOnboardingMaterialAttachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intake_id",
+            "required": true,
+            "schema": {
+              "title": "Intake Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "expected_version": {
+                    "title": "Expected Version",
+                    "type": "integer"
+                  },
+                  "field": {
+                    "title": "Field",
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "title": "Reason",
+                    "type": "string"
+                  },
+                  "request_id": {
+                    "format": "uuid",
+                    "title": "Request Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "field",
+                  "expected_version",
+                  "reason",
+                  "request_id",
+                  "file"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentCorrectionReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Material Attachment Correction",
         "tags": [
           "hr"
         ]
@@ -118175,6 +122040,97 @@
           }
         ],
         "summary": "Person Attendance",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/bank-accounts": {
+      "get": {
+        "operationId": "listPersonBankAccounts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonBankAccountView"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Person Bank Accounts",
         "tags": [
           "hr"
         ]
@@ -125211,7 +129167,10 @@
                   "enum": [
                     "RESIGNATION",
                     "PROBATION_CONVERSION",
-                    "POSITION_TRANSFER"
+                    "POSITION_TRANSFER",
+                    "BUSINESS_TRIP",
+                    "SALARY_ADJUSTMENT",
+                    "REMOTE_WORK"
                   ],
                   "type": "string"
                 },
@@ -125382,6 +129341,94 @@
           }
         ],
         "summary": "Feishu Approvals",
+        "tags": [
+          "integration",
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/approvals/sync": {
+      "post": {
+        "operationId": "modules_integration_approval_display_api_sync_feishu_approvals",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSyncResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Sync Feishu Approvals",
         "tags": [
           "integration",
           "integration"
@@ -128253,6 +132300,93 @@
           }
         ],
         "summary": "Refresh Official Outing",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/feishu/outing-approvals/sync": {
+      "post": {
+        "operationId": "syncOutingApprovals",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutingSyncResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Sync Outing Approvals",
         "tags": [
           "integration"
         ]

@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from django.contrib.auth.models import Permission
@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from modules.annotation import models, services
-from modules.hr.models import Person
+from modules.hr.models import Candidate, Person, PersonnelChange, Resignation
 
 
 @pytest.fixture(autouse=True)
@@ -20,7 +20,7 @@ def roster_access(output_fixture):
     )
 
 
-def test_sync_adds_output_people_without_creating_active_members(sync_fixture):
+def test_sync_adds_output_people_and_creates_current_internal_membership(sync_fixture):
     f = sync_fixture
     person = Person.objects.create(employee_no="OUTPUT-PERSON", name="产出人员")
     row = f.row(工号=person.employee_no, 姓名="表格旧名字", 产出量="0")
@@ -30,16 +30,19 @@ def test_sync_adds_output_people_without_creating_active_members(sync_fixture):
     output = next((r for r in roster if r["employee_no"] == person.employee_no), None)
     assert output is not None, "persisted output employee must appear in project personnel"
     assert output["name"] == person.name
-    assert output["roles"] == []
-    assert output["sources"] == ["产出同步"]
-    assert output["current_member"] is False
+    assert output["roles"] == ["标注员"]
+    assert output["sources"] == ["项目成员", "产出同步"]
+    assert output["current_member"] is True
     assert output["work_types"] == ["标注"]
     assert output["first_work_date"] == date(2026, 10, 10)
     assert output["last_work_date"] == date(2026, 10, 10)
     owner = next(r for r in roster if r["employee_no"] == f.person.employee_no)
-    assert owner["roles"] == ["PM"]
-    assert owner["sources"] == ["职责配置", "产出同步"]
-    assert not models.ProjectMember.objects.filter(project=f.project).exists()
+    assert owner["roles"] == ["PM", "标注员"]
+    assert owner["sources"] == ["职责配置", "项目成员", "产出同步"]
+    member = models.ProjectMember.objects.get(project=f.project, person=person)
+    assert member.status == "ACTIVE"
+    assert member.project_role == "ANNOTATOR"
+    assert member.work_type == "标注"
 
     repeated = f.sync([row, f.row()])
     assert repeated.updated_count == 0
@@ -50,6 +53,97 @@ def test_sync_adds_output_people_without_creating_active_members(sync_fixture):
     # An absent person is historical participation, not an automatic exit.
     f.sync([f.row()])
     assert links.exists()
+
+
+def test_late_output_before_resignation_creates_historical_membership(sync_fixture):
+    f = sync_fixture
+    person = Person.objects.create(
+        employee_no="OUTPUT-LEFT-PERSON",
+        name="离职后补录人员",
+        employment_status=Person.EmploymentStatus.LEFT,
+    )
+    effective_at = timezone.make_aware(datetime(2026, 10, 20, 0, 0))
+    change = PersonnelChange.objects.create(
+        person=person,
+        change_type="RESIGNATION",
+        effective_at=effective_at,
+        status="APPLIED",
+    )
+    Resignation.objects.create(
+        person=person,
+        change=change,
+        status="APPLIED",
+        last_working_date=date(2026, 10, 19),
+    )
+    f.sync([f.row(工号=person.employee_no, 日期="2026-10-10")])
+    member = models.ProjectMember.objects.get(project=f.project, person=person)
+    assert member.status == "EXITED"
+    assert member.exited_at == effective_at
+    link = models.ProjectOutputParticipation.objects.get(project=f.project, person=person)
+    assert link.relation_review_state == "HISTORICAL"
+
+
+def test_output_on_or_after_resignation_is_pending_review_without_membership(sync_fixture):
+    f = sync_fixture
+    person = Person.objects.create(
+        employee_no="OUTPUT-POST-EXIT",
+        name="离职后产出待核对人员",
+        employment_status=Person.EmploymentStatus.LEFT,
+    )
+    effective_at = timezone.make_aware(datetime(2026, 10, 14, 0, 0))
+    change = PersonnelChange.objects.create(
+        person=person,
+        change_type="RESIGNATION",
+        effective_at=effective_at,
+        status="APPLIED",
+    )
+    Resignation.objects.create(
+        person=person,
+        change=change,
+        status="APPLIED",
+        last_working_date=date(2026, 10, 13),
+    )
+
+    f.sync([f.row(工号=person.employee_no, 日期="2026-10-14")])
+
+    link = models.ProjectOutputParticipation.objects.get(project=f.project, person=person)
+    assert link.relation_review_state == "PENDING_REVIEW"
+    assert not models.ProjectMember.objects.filter(project=f.project, person=person).exists()
+
+
+def test_training_candidates_are_shown_until_their_project_work_ends(output_fixture):
+    f = output_fixture
+    candidate = Candidate.objects.create(
+        source_key="candidate-project-personnel",
+        training_project=f.project,
+        details={
+            "name": "培训候选人",
+            "role": "数据标注员",
+            "arrival_date": "2026-11-20",
+            "local_training": {"day_1": {"outcome": "passed"}},
+        },
+    )
+
+    row = next(
+        item
+        for item in services.project_personnel(f.actor, f.project.pk)
+        if item["key"] == f"candidate:{candidate.pk}"
+    )
+    assert row["member_type"] == "INTERNAL"
+    assert row["name"] == "培训候选人"
+    assert row["position"] == "数据标注员"
+    assert row["current_member"] is True
+    assert row["sources"] == ["候选人培训"]
+    assert row["first_work_date"] == date(2026, 11, 20)
+
+    candidate.details["local_training"]["day_2"] = {"outcome": "eliminated"}
+    candidate.save(update_fields=["details", "updated_at"])
+    ended = next(
+        item
+        for item in services.project_personnel(f.actor, f.project.pk)
+        if item["key"] == f"candidate:{candidate.pk}"
+    )
+    assert ended["current_member"] is False
 
 
 def test_only_accepted_project_trial_detail_rows_link_people(sync_fixture):
@@ -777,16 +871,7 @@ def test_ended_project_member_remains_available_as_output_history(sync_fixture):
     f = sync_fixture
     person = Person.objects.create(employee_no="ROSTER-ENDED", name="退项员工")
     f.sync([f.row(工号=person.employee_no, 姓名=person.name)])
-    member = models.ProjectMember.objects.create(
-        project=f.project,
-        person=person,
-        member_type="INTERNAL",
-        project_role="ANNOTATOR",
-        work_type="标注",
-        status="ACTIVE",
-        joined_at=timezone.now(),
-        name_snapshot=person.name,
-    )
+    member = models.ProjectMember.objects.get(project=f.project, person=person)
 
     def roster_entry():
         return next(
@@ -799,4 +884,4 @@ def test_ended_project_member_remains_available_as_output_history(sync_fixture):
     member.status, member.exited_at = "INACTIVE", timezone.now()
     member.save(update_fields=["status", "exited_at"])
     assert roster_entry()["current_member"] is False
-    assert roster_entry()["sources"] == ["产出同步"]
+    assert roster_entry()["sources"] == ["项目成员", "产出同步"]

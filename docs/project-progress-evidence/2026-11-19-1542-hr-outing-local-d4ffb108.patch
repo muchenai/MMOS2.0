@@ -1,0 +1,3333 @@
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/feishu/outing.py
+@@ -0,0 +1,107 @@
++"""Read and draft the verified outing definition without enabling HR execution."""
++
++import re
++from datetime import datetime, timedelta
++from decimal import Decimal, InvalidOperation
++from zoneinfo import ZoneInfo
++
++OUTING_CODE = "F6171FB8-444A-48F9-9064-691D17B25975"
++OUTING_TYPE = "mj104t6k-bowbzbxfzrs-0"
++BEIJING = ZoneInfo("Asia/Shanghai")
++WIDGETS = {
++    "outing_type": ("Type", "radioV2"),
++    "unit": ("Unit", "radioV2"),
++    "start_at": ("StartTime", "date"),
++    "end_at": ("EndTime", "date"),
++    "duration_hours": ("Interval", "radioV2"),
++    "reason": ("Reason", "textarea"),
++    "image": ("Image", "image"),
++}
++
++
++def _form_values(controls):
++    group = [item for item in controls if item.get("id") == "widgetOutGroup"]
++    if group:
++        if group[0].get("type") != "outGroup":
++            raise ValueError("approval_display_invalid")
++        controls = group[0].get("value")
++        if not isinstance(controls, list) or len(controls) > 32:
++            raise ValueError("approval_display_invalid")
++    fields = {}
++    for control in controls:
++        if not isinstance(control, dict):
++            raise ValueError("approval_display_invalid")
++        for key, (suffix, widget_type) in WIDGETS.items():
++            if control.get("id") == "widgetOutGroup" + suffix:
++                if key in fields or control.get("type") != widget_type:
++                    raise ValueError("approval_display_invalid")
++                fields[key] = control.get("value")
++                break
++    return fields
++
++
++def read_outing_form(controls):
++    values = _form_values(controls)
++    try:
++        start = datetime.fromisoformat(values["start_at"])
++        end = datetime.fromisoformat(values["end_at"])
++        duration = str(values["duration_hours"])
++        if not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,9})?", duration):
++            raise ValueError
++        hours = Decimal(duration)
++        reason = values["reason"]
++        images = values.get("image") or []
++        if start.utcoffset() is None or end.utcoffset() is None:
++            raise ValueError
++        if (
++            values["outing_type"] != OUTING_TYPE
++            or values["unit"] != "HOUR"
++            or end <= start
++            or not hours.is_finite()
++            or not 0 < hours <= 8760
++            or not isinstance(reason, str)
++            or not reason.strip()
++            or len(reason) > 4000
++            or not isinstance(images, list)
++            or len(images) > 100
++        ):
++            raise ValueError
++    except (KeyError, TypeError, ValueError, InvalidOperation, OverflowError):
++        raise ValueError("approval_display_invalid") from None
++    return {
++        "start_at": start.astimezone(BEIJING).isoformat(),
++        "end_at": end.astimezone(BEIJING).isoformat(),
++        "duration_hours": format(hours.normalize(), "f"),
++        "reason": reason,
++        "image_count": len(images),
++    }
++
++
++def draft_outing_form(data):
++    start, end = (data[key].astimezone(BEIJING) for key in ("start_at", "end_at"))
++    if end <= start or any(value.second or value.microsecond for value in (start, end)):
++        raise ValueError("请填写有效的开始与结束时间，精确到分钟。")
++    start_floor = start - timedelta(minutes=start.minute % 30)
++    end_remainder = end.minute % 30
++    end_ceil = end + timedelta(minutes=30 - end_remainder) if end_remainder else end
++    hours = Decimal((end_ceil - start_floor) // timedelta(minutes=30)) / 2
++    if hours > 8760:
++        raise ValueError("外出时长超过校验上限。")
++    values = dict(
++        outing_type=OUTING_TYPE,
++        start_at=start.isoformat(),
++        end_at=end.isoformat(),
++        reason=data["reason"].strip(),
++    )
++    form = (
++        {
++            "id": "widgetOutGroup",
++            "type": "outGroup",
++            "value": [
++                {"id": "widgetOutGroup" + suffix, "type": widget_type, "value": values[key]}
++                for key, (suffix, widget_type) in WIDGETS.items()
++                if key in values
++            ],
++        },
++    )
++    return form, {**values, "duration_hours": format(hours, "f"), "image_count": 0}
+--- a/apps/erp-server/src/modules/integration/models/approval_display.py
++++ b/apps/erp-server/src/modules/integration/models/approval_display.py
+@@ -12,6 +12,7 @@
+         "integration.IntegrationInboxEvent", null=True, blank=True, on_delete=models.PROTECT
+     )
+     source_event_version = models.PositiveBigIntegerField(default=0)
++    outing_fields = models.JSONField(default=dict, blank=True)
+     serial_number = models.CharField(max_length=64, null=True, blank=True)
+     person_mapping = models.ForeignKey(
+         "integration.FeishuPersonMapping", null=True, blank=True, on_delete=models.SET_NULL
+--- a/apps/erp-server/src/modules/integration/feishu/approval_client.py
++++ b/apps/erp-server/src/modules/integration/feishu/approval_client.py
+@@ -11,8 +11,9 @@
+ 
+ from .approval_controls import project_approval_controls
+ from .approval_field_mapping import MAPPINGS
+-from .apps import approval_app, approval_app_for_id
++from .apps import approval_app, approval_app_for_id, business_app
+ from .oauth_client import TENANT_TOKEN_URL
++from .outing import OUTING_CODE, read_outing_form
+ 
+ INSTANCE_URL = "https://open.feishu.cn/open-apis/approval/v4/instances/"
+ 
+@@ -43,6 +44,7 @@
+ class ApprovalDisplayDetail:
+     instance: ApprovalInstanceDetail = field(repr=False)
+     serial_number: str | None
++    outing_fields: dict | None = field(default=None, repr=False)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -95,8 +97,8 @@
+ 
+     @sensitive_variables()
+     def fetch_display_metadata(self, instance_code, approval_code) -> ApprovalDisplayDetail:
+-        detail, serial = self._fetch_instance(instance_code, approval_code, display=True)
+-        return ApprovalDisplayDetail(detail, serial)
++        detail, serial, outing = self._fetch_instance(instance_code, approval_code, display=True)
++        return ApprovalDisplayDetail(detail, serial, outing)
+ 
+     @sensitive_variables()
+     def list_instances(
+@@ -163,7 +165,8 @@
+     def _fetch_instance(self, instance_code, approval_code, *, display=False):
+         instance_code, approval_code = _identifier(instance_code), _identifier(approval_code)
+         mapping = next((m for m in MAPPINGS.values() if m.approval_code == approval_code), None)
+-        if mapping is None or not self.app.app_id or not self.app.app_secret:
++        outing = display and approval_code == OUTING_CODE and self.app == business_app("hr")
++        if (mapping is None and not outing) or not self.app.app_id or not self.app.app_secret:
+             raise ApprovalReadError("approval_read_not_configured")
+         with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+             token = self._json(
+@@ -223,7 +226,7 @@
+             raise ApprovalReadError()
+         try:
+             projection = mapping
+-            if display:
++            if display and not outing:
+                 # Only identifiers, dates and explicit target option values survive;
+                 # resignation reason and narrative probation fields never leave the adapter.
+                 keys = {
+@@ -237,7 +240,8 @@
+                 projection = replace(
+                     mapping, fields={k: v for k, v in mapping.fields.items() if k in keys}
+                 )
+-            safe = project_approval_controls(controls, projection)
++            safe = () if outing else project_approval_controls(controls, projection)
++            outing_fields = read_outing_form(controls) if outing else None
+         except ValueError:
+             raise ApprovalReadError() from None
+         serial = data.get("serial_number") if display else None
+@@ -264,4 +268,5 @@
+                 start_time,
+             ),
+             serial,
++            outing_fields,
+         )
+--- a/apps/erp-server/src/modules/integration/feishu/event_verifier.py
++++ b/apps/erp-server/src/modules/integration/feishu/event_verifier.py
+@@ -9,9 +9,11 @@
+ 
+ from cryptography.hazmat.primitives import padding
+ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
++from django.conf import settings
+ from django.views.decorators.debug import sensitive_variables
+ 
+ from .approval_field_mapping import MAPPINGS
++from .outing import OUTING_CODE
+ 
+ MAX_BODY = 262144
+ MAX_SKEW = 300
+@@ -162,6 +164,15 @@
+     )
+ 
+ 
++def approval_observation_codes():
++    from .apps import approval_app
++
++    codes = {mapping.approval_code for mapping in MAPPINGS.values()}
++    if settings.FEISHU_APPROVAL_APP_PROFILE == "hr" and approval_app().app_id:
++        codes.add(OUTING_CODE)
++    return codes
++
++
+ def parse_approval_notification(body: bytes, *, app_id, allowed_tenants, now, approval_codes=None):
+     """只解析 SDK 可信通道的最小事件摘要；该函数不授予业务执行许可。"""
+     if not isinstance(body, bytes) or not body or len(body) > MAX_BODY:
+--- a/apps/erp-server/src/modules/integration/use_cases/approval_observation.py
++++ b/apps/erp-server/src/modules/integration/use_cases/approval_observation.py
+@@ -11,7 +11,12 @@
+ from django.views.decorators.debug import sensitive_variables
+ 
+ from ..feishu.apps import approval_app
+-from ..feishu.event_verifier import VerificationError, parse_approval_notification
++from ..feishu.event_verifier import (
++    VerificationError,
++    approval_observation_codes,
++    parse_approval_notification,
++)
++from ..feishu.outing import OUTING_CODE
+ from ..models import FeishuSyncConfig, IntegrationInboxEvent
+ from .approval_inbox import PROVIDER, scoped_digest
+ 
+@@ -73,6 +78,7 @@
+         app_id=approval_app().app_id,
+         allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
+         now=time.time(),
++        approval_codes=approval_observation_codes(),
+     )
+     with transaction.atomic():
+         # 在 SDK 三秒响应预算内快速失败；不能让数据库锁占满接收线程。
+@@ -106,6 +112,10 @@
+         )
+         if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
+             raise VerificationError("approval_observation_conflict")
+-        if created and getattr(settings, "FEISHU_APPROVAL_EXECUTION_ENABLED", False):
++        if (
++            created
++            and event.approval_code != OUTING_CODE
++            and settings.FEISHU_APPROVAL_EXECUTION_ENABLED
++        ):
+             transaction.on_commit(lambda: _dispatch_execution_observation(row.pk), robust=True)
+         return row
+--- a/apps/erp-server/src/modules/integration/feishu/approval_websocket.py
++++ b/apps/erp-server/src/modules/integration/feishu/approval_websocket.py
+@@ -14,7 +14,11 @@
+ from django.views.decorators.debug import sensitive_variables
+ 
+ from .apps import approval_app
+-from .event_verifier import VerificationError, parse_approval_notification
++from .event_verifier import (
++    VerificationError,
++    approval_observation_codes,
++    parse_approval_notification,
++)
+ from .onboarding_contact_event import dispatch_onboarding_contact_change
+ 
+ logger = logging.getLogger(__name__)
+@@ -109,6 +113,7 @@
+                 app_id=app_id,
+                 allowed_tenants=settings.FEISHU_ALLOWED_TENANT_KEYS,
+                 now=time.time(),
++                approval_codes=approval_observation_codes(),
+             )
+         else:
+             self._parser(body)
+--- a/apps/erp-server/src/modules/integration/use_cases/approval_display_access.py
++++ b/apps/erp-server/src/modules/integration/use_cases/approval_display_access.py
+@@ -2,10 +2,11 @@
+ 
+ from django.conf import settings
+ from django.core.exceptions import ValidationError
+-from django.db.models import F
++from django.db.models import F, Q
+ 
+ from ..feishu.approval_field_mapping import MAPPINGS
+-from ..feishu.apps import approval_app_ids
++from ..feishu.apps import approval_app, approval_app_ids, business_app
++from ..feishu.outing import OUTING_CODE
+ from ..models import ApprovalDisplayMetadata, FeishuSyncConfig, IntegrationInboxEvent
+ 
+ 
+@@ -34,8 +35,26 @@
+     )
+ 
+ 
+-def display_events():
++def outing_configs():
++    app = business_app("hr")
++    if (
++        settings.FEISHU_APPROVAL_APP_PROFILE != "hr"
++        or not app.app_id
++        or not app.app_secret
++        or approval_app() != app
++    ):
++        return FeishuSyncConfig.objects.none()
++    return display_configs().filter(app_id=app.app_id)
++
++
++def display_events(*, include_outing=False):
++    types = Q(approval_code__in=[m.approval_code for m in MAPPINGS.values()])
++    if include_outing:
++        types |= Q(
++            approval_code=OUTING_CODE, config__in=outing_configs(), transport="SDK_WEBSOCKET"
++        )
+     return IntegrationInboxEvent.objects.filter(
++        types,
+         config__in=display_configs(),
+         app_id=F("config__app_id"),
+         tenant_id=F("config__tenant_id"),
+@@ -43,7 +62,6 @@
+         verified_at__isnull=False,
+         event_version__isnull=False,
+         instance_code__isnull=False,
+-        approval_code__in=[m.approval_code for m in MAPPINGS.values()],
+         transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED"],
+     ).exclude(instance_code="")
+ 
+@@ -67,8 +85,10 @@
+     )
+ 
+ 
+-def current_event(event_id, *, lock=False):
+-    query = display_events().select_related("config__tenant", "config__company")
++def current_event(event_id, *, lock=False, include_outing=False):
++    query = display_events(include_outing=include_outing).select_related(
++        "config__tenant", "config__company"
++    )
+     if lock:
+         query = query.filter(
+             config__isnull=False, config__tenant__isnull=False, config__company__isnull=False
+@@ -76,7 +96,7 @@
+     row = query.filter(pk=event_id).first()
+     if row:
+         latest = (
+-            display_events()
++            display_events(include_outing=include_outing)
+             .filter(config_id=row.config_id, instance_code=row.instance_code)
+             .order_by("-event_version", "-pk")
+             .values_list("pk", flat=True)
+--- a/apps/erp-server/src/modules/integration/use_cases/approval_display_metadata.py
++++ b/apps/erp-server/src/modules/integration/use_cases/approval_display_metadata.py
+@@ -11,6 +11,7 @@
+ 
+ from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
+ from ..feishu.approval_field_mapping import MAPPINGS
++from ..feishu.outing import OUTING_CODE
+ from ..models import ApprovalDisplayMetadata, ApprovalTargetMapping, FeishuPersonMapping
+ from .approval_display_access import current_event, display_events, display_metadata
+ 
+@@ -122,7 +123,7 @@
+ @sensitive_variables()
+ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_receipt=None):
+     with transaction.atomic():
+-        event = current_event(event_id, lock=True)
++        event = current_event(event_id, lock=True, include_outing=_payload is None)
+         if event is None:
+             return None
+         if _expected_receipt is not None and not _expected_subject(
+@@ -145,6 +146,7 @@
+             projection.person_mapping = projection.mapping_version = None
+             projection.serial_number = projection.effective_at = projection.read_at = None
+             projection.target_department = projection.target_position = None
++            projection.outing_fields = {}
+         projection.source_event = event
+         projection.source_event_version = event.event_version
+         if projection.attempt_count >= 4 and _payload is None:
+@@ -161,10 +163,19 @@
+             client or FeishuApprovalClient(app_id=event.app_id)
+         ).fetch_display_metadata(event.instance_code, event.approval_code)
+         detail = payload.instance
+-        mapping = next(m for m in MAPPINGS.values() if m.approval_code == event.approval_code)
+-        effective_at = _effective(detail, mapping)
++        outing = event.approval_code == OUTING_CODE
++        mapping = next(
++            (m for m in MAPPINGS.values() if m.approval_code == event.approval_code), None
++        )
++        effective_at = None if outing else _effective(detail, mapping)
++        if outing and (
++            detail.instance_code != event.instance_code
++            or detail.approval_code != OUTING_CODE
++            or not payload.outing_fields
++        ):
++            raise ApprovalReadError("approval_display_invalid")
+         with transaction.atomic():
+-            current = current_event(event_id, lock=True)
++            current = current_event(event_id, lock=True, include_outing=_payload is None)
+             projection = ApprovalDisplayMetadata.objects.select_for_update().get(pk=projection.pk)
+             if current is None or current.config.version != config_version:
+                 if projection.lease_until == lease:
+@@ -183,7 +194,9 @@
+                 or projection.source_event_id != event.pk
+             ):
+                 return None
+-            open_id, user_id = _subject(detail, mapping)
++            open_id, user_id = (
++                (detail.initiator_open_id, None) if outing else _subject(detail, mapping)
++            )
+             person_mapping = (
+                 FeishuPersonMapping.objects.select_related("person")
+                 .filter(
+@@ -207,10 +220,16 @@
+             projection.mapping_version = person_mapping.version if person_mapping else None
+             projection.serial_number = payload.serial_number
+             projection.effective_at = effective_at
+-            projection.target_department = _target(
+-                event, detail, mapping, "department", "DEPARTMENT"
+-            )
+-            projection.target_position = _target(event, detail, mapping, "position", "POSITION")
++            if outing:
++                projection.outing_fields = {
++                    **payload.outing_fields,
++                    "feishu_status": "REVERTED" if detail.reverted else detail.status,
++                }
++            else:
++                projection.target_department = _target(
++                    event, detail, mapping, "department", "DEPARTMENT"
++                )
++                projection.target_position = _target(event, detail, mapping, "position", "POSITION")
+             projection.status, projection.error_code = "READ", ""
+             projection.read_at = timezone.now()
+             projection.lease_until = None
+@@ -242,11 +261,15 @@
+     from ..tasks import enrich_approval_display_task
+ 
+     latest = (
+-        display_events()
++        display_events(include_outing=True)
+         .order_by("config_id", "instance_code", "-event_version", "-pk")
+         .distinct("config_id", "instance_code")
+     )
+-    ids = display_events().filter(pk__in=Subquery(latest.values("pk"))).order_by("created_at", "pk")
++    ids = (
++        display_events(include_outing=True)
++        .filter(pk__in=Subquery(latest.values("pk")))
++        .order_by("created_at", "pk")
++    )
+     metadata = display_metadata().filter(
+         config_id=OuterRef("config_id"),
+         instance_code=OuterRef("instance_code"),
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/dto/outing_approval.py
+@@ -0,0 +1,69 @@
++from datetime import datetime
++from typing import Annotated, Literal
++from uuid import UUID
++
++from ninja import Schema
++from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints
++
++
++class OutingDraft(Schema):
++    model_config = ConfigDict(extra="forbid")
++
++    outing_type: Literal["BUSINESS_OUTING"]
++    unit: Literal["HOUR"]
++    start_at: AwareDatetime
++    end_at: AwareDatetime
++    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
++
++
++class OutingSubmit(OutingDraft):
++    request_id: UUID
++
++
++class OutingForm(Schema):
++    start_at: datetime
++    end_at: datetime
++    duration_hours: str
++    reason: str
++    image_count: int
++
++
++class OutingPreview(OutingForm):
++    applicant: str
++
++
++class OutingReceipt(Schema):
++    id: int
++    status: Literal["LOCAL_RECORDED", "LOCAL_FAILED"]
++    retryable: bool
++
++
++class OutingRecord(Schema):
++    id: int
++    source: Literal["FEISHU", "LOCAL_TEST"]
++    status: Literal["READ", "FAILED", "NOT_READ", "LOCAL_RECORDED", "LOCAL_FAILED"]
++    feishu_status: str | None
++    serial_number: str | None
++    applicant: str | None
++    updated_at: datetime
++    start_at: datetime | None
++    end_at: datetime | None
++    duration_hours: str | None
++    can_retry: bool = False
++
++
++class OutingDetail(OutingRecord):
++    form: OutingForm | None
++
++
++class OutingPage(Schema):
++    items: list[OutingRecord]
++    count: int
++    feishu_configured: bool
++    feishu_pending_reads: bool = False
++    local_status: Literal["READY", "DISABLED", "IDENTITY_REQUIRED", "NOT_CONFIGURED"]
++
++
++class OutingQuery(Schema):
++    offset: int = Field(default=0, ge=0)
++    limit: int = Field(default=20, ge=1, le=100)
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/use_cases/outing_approval.py
+@@ -0,0 +1,349 @@
++"""The external read projection and local draft acceptance share no HR execution authority."""
++
++from django.conf import settings
++from django.core.exceptions import PermissionDenied
++from django.db import DEFAULT_DB_ALIAS, transaction
++from django.db.models import Exists, F, OuterRef, Q
++from django.http import Http404
++from django.utils import timezone
++from django.views.decorators.debug import sensitive_variables
++from ninja.errors import HttpError
++
++from modules.hr.models import Person
++from modules.iam.models import FeishuIdentity
++
++from ..feishu.apps import login_app
++from ..feishu.outing import OUTING_CODE, draft_outing_form
++from ..models import ApprovalDisplayMetadata, FeishuPersonMapping, FeishuSyncConfig
++from .approval_display_access import (
++    approval_read_scopes,
++    bound_metadata,
++    current_event,
++    display_events,
++    full_scope,
++    outing_configs,
++)
++from .approval_inbox import scoped_digest
++
++LOCAL_APP = "mmos-local-outing"
++RETRY = "integration.configure_hr_approvals"
++
++
++def local_configs():
++    # Local-only, opt-in, and with a reserved app ID this profile cannot send to Feishu.
++    db = settings.DATABASES[DEFAULT_DB_ALIAS]
++    if (
++        not getattr(settings, "FEISHU_OUTING_LOCAL_ENABLED", False)
++        or not settings.DEBUG
++        or db.get("HOST") not in {"localhost", "127.0.0.1", "::1"}
++        or len(settings.FEISHU_ALLOWED_TENANT_KEYS) != 1
++    ):
++        return FeishuSyncConfig.objects.none()
++    return FeishuSyncConfig.objects.filter(
++        app_id=LOCAL_APP,
++        tenant__tenant_key=LOCAL_APP,
++        tenant__status="ACTIVE",
++        read_enabled=True,
++        approval_enabled=False,
++        writeback_enabled=False,
++        company__organization_type="COMPANY",
++        company__status="ACTIVE",
++        company__company_id__isnull=True,
++        company__parent_id__isnull=True,
++    )
++
++
++def _scope(actor):
++    approvals, people = approval_read_scopes(actor)
++    if not approvals.has_grant or not people.has_grant:
++        raise PermissionDenied
++    return Person.objects.filter(approvals.people_filter(), people.people_filter()), (
++        full_scope(approvals) and full_scope(people)
++    )
++
++
++def _can_retry(actor, full, *, enforce=False):
++    from modules.iam.services import require_sync_operation
++
++    if full:
++        try:
++            require_sync_operation(actor, RETRY)
++            return True
++        except PermissionDenied:
++            pass
++    if enforce:
++        raise PermissionDenied
++    return False
++
++
++def _events():
++    return display_events(include_outing=True).filter(approval_code=OUTING_CODE)
++
++
++def _records(people, full):
++    latest = _events().filter(
++        config_id=OuterRef("config_id"), instance_code=OuterRef("instance_code")
++    )
++    # Match the exact latest source event and revocable config version. Unbound
++    # records may be monitored by full-scope HR but have no readable form until bound.
++    official = ApprovalDisplayMetadata.objects.filter(
++        config__in=outing_configs(),
++        config_version=F("config__version"),
++        approval_code=OUTING_CODE,
++        source_event_id=latest.order_by("-event_version", "-pk").values("pk")[:1],
++    )
++    in_scope = bound_metadata().filter(person_mapping__person_id__in=people.values("pk"))
++    officials = Q(pk__in=official.values("pk"))
++    if not full:
++        officials &= Q(pk__in=in_scope.values("pk"))
++    local = (
++        Q(person_mapping__person__company_id=F("config__company_id"))
++        | Q(person_mapping__person__company_id__isnull=True)
++    ) & Q(
++        config__in=local_configs(),
++        config_version=F("config__version"),
++        approval_code=OUTING_CODE,
++        source_event__isnull=True,
++        status__in=["LOCAL_RECORDED", "LOCAL_FAILED"],
++        person_mapping__person_id__in=people.values("pk"),
++        person_mapping__version=F("mapping_version"),
++        person_mapping__tenant_id=F("config__tenant_id"),
++        person_mapping__app_id=LOCAL_APP,
++        person_mapping__person__person_type="INTERNAL",
++        person_mapping__employee_no_snapshot=F("person_mapping__person__employee_no"),
++    )
++    return (
++        ApprovalDisplayMetadata.objects.filter(officials | local)
++        .annotate(readable=Exists(in_scope.filter(pk=OuterRef("pk"))))
++        .select_related("config", "person_mapping__person")
++    )
++
++
++def _record(row, can_retry, *, detail=False):
++    local = row.config.app_id == LOCAL_APP
++    readable = local or row.readable
++    form = row.outing_fields if readable and row.status in {"READ", "LOCAL_RECORDED"} else {}
++    result = dict(
++        id=row.pk,
++        source="LOCAL_TEST" if local else "FEISHU",
++        status=row.status,
++        feishu_status=form.get("feishu_status"),
++        serial_number=row.serial_number if readable else None,
++        applicant=row.person_mapping.person.name if readable else None,
++        updated_at=row.updated_at,
++        start_at=form.get("start_at"),
++        end_at=form.get("end_at"),
++        duration_hours=form.get("duration_hours"),
++        can_retry=can_retry and not local and row.status == "FAILED",
++    )
++    if detail:
++        result["form"] = form or None
++    return result
++
++
++def _local_identity(actor, people):
++    from modules.iam.services import active_person_id
++
++    if not local_configs().exists():
++        enabled = getattr(settings, "FEISHU_OUTING_LOCAL_ENABLED", False) and settings.DEBUG
++        return ("NOT_CONFIGURED" if enabled else "DISABLED"), None, None
++    person = people.filter(
++        pk=active_person_id(actor), person_type="INTERNAL", status="ACTIVE"
++    ).first()
++    if not person:
++        return "IDENTITY_REQUIRED", None, None
++    configs = (
++        local_configs()
++        if person.company_id is None
++        else local_configs().filter(company_id=person.company_id)
++    )
++    config = configs.select_related("tenant").first()
++    if not config:
++        return "NOT_CONFIGURED", None, None
++    logged_in = FeishuIdentity.objects.filter(
++        user=actor,
++        app_id=login_app().app_id,
++        tenant_key=settings.FEISHU_ALLOWED_TENANT_KEYS[0],
++        employee_no=person.employee_no,
++        is_active=True,
++        open_id__regex=r"^ou_[a-zA-Z0-9_-]{1,125}$",
++    ).exists()
++    mapping = (
++        FeishuPersonMapping.objects.filter(
++            app_id=LOCAL_APP,
++            tenant=config.tenant,
++            person=person,
++            employee_no_snapshot=person.employee_no,
++            open_id__regex=r"^ou_local_[a-zA-Z0-9_-]{1,119}$",
++        )
++        .select_related("person")
++        .first()
++    )
++    if not logged_in or not mapping:
++        return "IDENTITY_REQUIRED", None, None
++    return "READY", config, mapping
++
++
++def outing_page(actor, *, offset, limit):
++    people, full = _scope(actor)
++    rows = _records(people, full).order_by("-updated_at", "-pk")
++    config = outing_configs().exists()
++    # Only full-scope HR may learn about yet-unbound receipts.
++    pending = (
++        config
++        and full
++        and _events()
++        .filter(
++            ~Exists(
++                ApprovalDisplayMetadata.objects.filter(
++                    source_event_id=OuterRef("pk"),
++                    config_version=OuterRef("config__version"),
++                )
++            ),
++            ~Exists(
++                _events()
++                .filter(
++                    config_id=OuterRef("config_id"),
++                    instance_code=OuterRef("instance_code"),
++                )
++                .filter(
++                    Q(event_version__gt=OuterRef("event_version"))
++                    | Q(
++                        event_version=OuterRef("event_version"),
++                        pk__gt=OuterRef("pk"),
++                    )
++                )
++            ),
++        )
++        .exists()
++    )
++    can_retry = _can_retry(actor, full)
++    return dict(
++        items=[_record(row, can_retry) for row in rows[offset : offset + limit]],
++        count=rows.count(),
++        feishu_configured=config,
++        feishu_pending_reads=pending,
++        local_status=_local_identity(actor, people)[0],
++    )
++
++
++def outing_detail(actor, record_id):
++    people, full = _scope(actor)
++    row = _records(people, full).filter(pk=record_id).first()
++    if not row:
++        raise Http404
++    return _record(row, _can_retry(actor, full), detail=True)
++
++
++def retry_outing_read(actor, record_id):
++    people, full = _scope(actor)
++    _can_retry(actor, full, enforce=True)
++    row = _records(people, full).exclude(config__app_id=LOCAL_APP).filter(pk=record_id).first()
++    if not row:
++        raise Http404
++    from ..tasks import enrich_approval_display_task
++
++    with transaction.atomic():
++        # Same lock order as projection enrichment.
++        event = current_event(row.source_event_id, lock=True, include_outing=True)
++        if not event or event.approval_code != OUTING_CODE:
++            raise Http404
++        row = ApprovalDisplayMetadata.objects.select_for_update().get(pk=record_id)
++        if (
++            row.source_event_id != event.pk
++            or row.config_version != event.config.version
++            or row.status != "FAILED"
++            or (row.lease_until and row.lease_until > timezone.now())
++        ):
++            raise HttpError(409, "读取状态已变化，请刷新后再试。")
++        _can_retry(actor, _scope(actor)[1], enforce=True)
++        row.attempt_count, row.error_code, row.status = 0, "", "NOT_READ"
++        row.save(update_fields=["attempt_count", "error_code", "status", "updated_at"])
++        transaction.on_commit(lambda: enrich_approval_display_task.delay(event.pk), robust=True)
++    return {"accepted": True}
++
++
++@sensitive_variables()
++def _draft(actor, data):
++    people, _ = _scope(actor)
++    status, config, mapping = _local_identity(actor, people)
++    if status != "READY":
++        raise HttpError(409, "需要启用本地测试配置，并核对当前账号的人事与飞书身份绑定。")
++    try:
++        form, fields = draft_outing_form(data)
++        fields.pop("outing_type")
++    except (ValueError, OverflowError):
++        raise HttpError(422, "请填写有效的起止时间、外出事由，时长按小时计算。") from None
++    return config, mapping, form, fields
++
++
++def preview_outing(actor, data):
++    _, mapping, _, fields = _draft(actor, data)
++    return dict(applicant=mapping.person.name, **fields)
++
++
++class LocalOutingUnavailable(Exception):
++    """A retryable rejection from the isolated adapter before acceptance."""
++
++
++@sensitive_variables()
++def _accept_local(config, request):
++    """Pure local validation; no network client, token, or queued external write."""
++    if config.app_id != LOCAL_APP or request["approval_code"] != OUTING_CODE:
++        raise LocalOutingUnavailable
++    if not request["open_id"].startswith("ou_local_") or not request["uuid"]:
++        raise LocalOutingUnavailable
++    if request["form"][0]["type"] != "outGroup":
++        raise LocalOutingUnavailable
++
++
++@sensitive_variables()
++def submit_outing(actor, data):
++    config, mapping, form, fields = _draft(actor, data)
++    instance_code = "local-outing:" + scoped_digest(actor.pk, str(data["request_id"]))
++    with transaction.atomic():
++        # Config first, then fresh rights and binding, then the idempotent local receipt.
++        FeishuSyncConfig.objects.select_for_update().get(pk=config.pk)
++        current, mapping, form, fields = _draft(actor, data)
++        if current.pk != config.pk:
++            raise HttpError(409, "本地申请配置已变化，请重新核对。")
++        row, created = ApprovalDisplayMetadata.objects.select_for_update().get_or_create(
++            config=current,
++            instance_code=instance_code,
++            defaults=dict(
++                config_version=current.version,
++                approval_code=OUTING_CODE,
++                person_mapping=mapping,
++                mapping_version=mapping.version,
++                status="LOCAL_FAILED",
++                outing_fields=fields,
++            ),
++        )
++        if not created and (
++            row.approval_code != OUTING_CODE
++            or row.source_event_id is not None
++            or row.config_version != current.version
++            or row.person_mapping_id != mapping.pk
++            or row.mapping_version != mapping.version
++            or row.outing_fields != fields
++        ):
++            raise HttpError(409, "本次提交编号已绑定另一份申请或旧配置，请重新核对。")
++        if row.status != "LOCAL_RECORDED" and row.attempt_count < 4:
++            request = dict(
++                approval_code=OUTING_CODE,
++                open_id=mapping.open_id,
++                uuid=str(data["request_id"]),
++                form=form,
++            )
++            try:
++                _accept_local(current, request)
++            except LocalOutingUnavailable:
++                row.attempt_count += 1
++            else:
++                row.status, row.read_at = "LOCAL_RECORDED", timezone.now()
++            row.save(update_fields=["attempt_count", "status", "read_at", "updated_at"])
++        return {
++            "id": row.pk,
++            "status": row.status,
++            "retryable": row.status == "LOCAL_FAILED" and row.attempt_count < 4,
++        }
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/outing_approval_api.py
+@@ -0,0 +1,59 @@
++from typing import Literal
++
++from ninja import Query, Router, Schema
++
++from erp_server.business import ERRORS
++
++from . import services
++from .dto.outing_approval import (
++    OutingDetail,
++    OutingDraft,
++    OutingPage,
++    OutingPreview,
++    OutingQuery,
++    OutingReceipt,
++    OutingSubmit,
++)
++
++router = Router()
++
++
++class ReadRequestAccepted(Schema):
++    accepted: Literal[True]
++
++
++@router.get("", response={200: OutingPage, **ERRORS}, operation_id="outingApprovals")
++def list_outing_approvals(request, query: Query[OutingQuery]):
++    return services.outing_page(request.auth, **query.model_dump())
++
++
++@router.post(
++    "/preview", response={200: OutingPreview, **ERRORS}, operation_id="previewOutingApproval"
++)
++def preview_outing_approval(request, payload: OutingDraft):
++    return services.preview_outing(request.auth, payload.model_dump())
++
++
++@router.post(
++    "/local-submissions",
++    response={200: OutingReceipt, **ERRORS},
++    operation_id="submitLocalOutingApproval",
++)
++def submit_local_outing_approval(request, payload: OutingSubmit):
++    return services.submit_outing(request.auth, payload.model_dump())
++
++
++@router.get(
++    "/{record_id}", response={200: OutingDetail, **ERRORS}, operation_id="outingApprovalDetail"
++)
++def outing_approval_detail(request, record_id: int):
++    return services.outing_detail(request.auth, record_id)
++
++
++@router.post(
++    "/{record_id}/retry-read",
++    response={200: ReadRequestAccepted, **ERRORS},
++    operation_id="retryOutingApprovalRead",
++)
++def retry_outing_approval_read(request, record_id: int):
++    return services.retry_outing_read(request.auth, record_id)
+--- a/apps/erp-server/src/modules/integration/services.py
++++ b/apps/erp-server/src/modules/integration/services.py
+@@ -85,6 +85,13 @@
+ )
+ from .use_cases.hr_app_migration import prepare_hr_application
+ from .use_cases.hr_approval_definitions import hr_approval_definitions
++from .use_cases.outing_approval import (
++    outing_detail,
++    outing_page,
++    preview_outing,
++    retry_outing_read,
++    submit_outing,
++)
+ from .use_cases.person_link_access import person_link_people, person_link_status
+ from .use_cases.sync_configuration import directory_configs
+ from .use_cases.sync_initialization import initialize_directory_config
+@@ -118,6 +125,11 @@
+     "approval_display_page",
+     "approval_display_references",
+     "hr_approval_definitions",
++    "outing_detail",
++    "outing_page",
++    "preview_outing",
++    "retry_outing_read",
++    "submit_outing",
+     "enrich_approval_display",
+     "queue_approval_display_reads",
+     "approval_target_mappings",
+--- a/apps/erp-server/src/modules/integration/api.py
++++ b/apps/erp-server/src/modules/integration/api.py
+@@ -38,6 +38,7 @@
+ from .dto.sync_configuration import SyncConfigurationOut
+ from .file_api import router as file_router
+ from .finance_approval_api import router as finance_approval_router
++from .outing_approval_api import router as outing_approval_router
+ from .person_link_api import router as person_link_router
+ from .project_group_api import router as project_group_router
+ from .project_incentive_api import router as project_incentive_router
+@@ -50,6 +51,7 @@
+ router.add_router("finance-approvals", finance_approval_router)
+ router.add_router("project-groups", project_group_router)
+ router.add_router("feishu/approvals", approval_display_router)
++router.add_router("feishu/outing-approvals", outing_approval_router)
+ router.add_router("feishu/approval-execution", approval_execution_router)
+ router.add_router("files", file_router)
+ router.add_router("feishu/configs", approval_mapping_router)
+--- a/apps/erp-server/src/modules/integration/use_cases/hr_approval_definitions.py
++++ b/apps/erp-server/src/modules/integration/use_cases/hr_approval_definitions.py
+@@ -11,7 +11,9 @@
+     HRApprovalDefinitions,
+ )
+ from ..feishu.approval_field_mapping import MAPPINGS
+-from .approval_display_access import approval_read_scopes, display_configs
++from ..feishu.outing import OUTING_CODE
++from .approval_display_access import approval_read_scopes, display_configs, outing_configs
++from .outing_approval import local_configs
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -29,7 +31,7 @@
+     Definition(
+         "OUTING_REQUEST",
+         "外出申请",
+-        approval_code="F6171FB8-444A-48F9-9064-691D17B25975",
++        approval_code=OUTING_CODE,
+         schema_sha256="2de1a1926dd08a71e4d64c51fb43130d0aa870b9ecd374e8533fd312a32fce5b",
+         verified_at=datetime.fromisoformat("2026-11-18T11:45:51.078206+08:00"),
+     ),
+@@ -113,7 +115,14 @@
+     source_available = display_configs().exists()
+     items = []
+     for definition in DEFINITIONS:
+-        records_status = _records_status(definition, source_available)
++        if definition.category == "OUTING_REQUEST":
++            records_status = (
++                "SUPPORTED"
++                if outing_configs().exists() or local_configs().exists()
++                else "UNAVAILABLE"
++            )
++        else:
++            records_status = _records_status(definition, source_available)
+         reason_code, reason_text = _REASONS[records_status]
+         items.append(
+             HRApprovalDefinition(
+--- a/apps/erp-server/src/erp_server/settings/local.py
++++ b/apps/erp-server/src/erp_server/settings/local.py
+@@ -4,3 +4,4 @@
+ 
+ CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+ HR_ONBOARDING_SIMULATION_ENABLED = True
++FEISHU_OUTING_LOCAL_ENABLED = os.getenv("FEISHU_OUTING_LOCAL_ENABLED", "") == "1"  # noqa: F405
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/OutingApprovalPage.tsx
+@@ -0,0 +1,182 @@
++import { useCallback, useEffect, useState } from "react";
++import { Alert, Button, DatePicker, Descriptions, Form, Input, Modal, Space, Table, Tag } from "antd";
++import type { Dayjs } from "dayjs";
++import { EntityListPage } from "@mmos/ui";
++import { erpApi } from "../../shared/api/client";
++import { formatDateTime } from "../../shared/presentation/dateTime";
++import { ApiError, result, type Schema } from "../projects/api";
++import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
++import { ResourceState } from "../projects/ResourceState";
++import { useMutation, useResource } from "../projects/useResource";
++
++const base = "/api/v1/integrations/feishu/outing-approvals";
++const labels: Record<string, string> = {
++  PENDING: "审批中", APPROVED: "已通过", REJECTED: "已驳回", CANCELED: "已撤销",
++  REVERTED: "已撤销", DELETED: "已删除", READ: "已读取", NOT_READ: "待读取",
++  FAILED: "读取失败", LOCAL_RECORDED: "已记录本地试提交", LOCAL_FAILED: "本地试提交失败",
++};
++const localMessages = {
++  DISABLED: "真实飞书提交尚未启用。",
++  NOT_CONFIGURED: "本地试提交配置缺失，真实飞书提交尚未启用。",
++  IDENTITY_REQUIRED: "本地试提交需要核对当前账号的人事和飞书身份绑定。",
++  READY: "试提交仅保存到本地。飞书不会收到申请或生成审批待办。",
++};
++const stamp = (value: string | null) => value ? formatDateTime(value) : "—";
++
++function Source({ value }: { value: Schema["OutingRecord"]["source"] }) {
++  return value === "LOCAL_TEST" ? <Tag color="blue">测试 · 本地</Tag> : <Tag>飞书</Tag>;
++}
++
++function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClose: () => void; onChanged: () => void; onDenied: (error: Error) => void }) {
++  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(
++    "/api/v1/integrations/feishu/outing-approvals/{record_id}",
++    { params: { path: { record_id: id } }, signal },
++  )), [id]), { refreshOnPermissionsChanged: true });
++  const action = useMutation(state.deny);
++  useEffect(() => {
++    if (!(state.error instanceof ApiError)) return;
++    if ([401, 403].includes(state.error.status)) onDenied(state.error);
++    if (state.error.status === 404) { onClose(); onChanged(); }
++  }, [state.error, onClose, onChanged, onDenied]);
++  const [queued, setQueued] = useState(false);
++  const row = state.data;
++  async function retry() {
++    await action.run(() => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/{record_id}/retry-read", {
++      params: { path: { record_id: id } },
++    })), () => {
++      setQueued(true);
++      state.reload();
++      onChanged();
++    });
++  }
++  return <Modal open title="外出申请详情" footer={null} onCancel={onClose}>
++    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
++      {queued && <Alert type="info" showIcon title="重试已受理，请刷新查看读取结果" action={<Button onClick={() => { state.reload(); onChanged(); }}>刷新</Button>} />}
++      {row.status === "FAILED" && <Alert type="warning" showIcon title="飞书详情读取失败"
++        action={row.can_retry && <Button loading={action.pending} onClick={() => void retry()}>重试读取</Button>} />}
++      {action.error && <Alert type="error" title={action.error.message} />}
++      <Descriptions column={1} bordered size="small" items={[
++        { key: "source", label: "来源", children: <Source value={row.source} /> },
++        { key: "serial", label: "飞书单号", children: row.serial_number ?? "—" },
++        { key: "state", label: "飞书审批状态", children: row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
++        { key: "read", label: "MMOS 记录状态", children: labels[row.status] },
++        { key: "person", label: "申请人", children: row.applicant ?? "—" },
++        ...(row.form ? [
++          { key: "type", label: "外出类型", children: "因公外出" },
++          { key: "start", label: "开始时间（北京时间）", children: stamp(row.form.start_at) },
++          { key: "end", label: "结束时间（北京时间）", children: stamp(row.form.end_at) },
++          { key: "hours", label: "时长", children: row.form.duration_hours + " 小时" },
++          { key: "reason", label: "外出事由", children: <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{row.form.reason}</span> },
++          { key: "photos", label: "外出拍照", children: row.form.image_count + " 张" },
++        ] : []),
++      ]} />
++    </Space>}
++  </Modal>;
++}
++
++type FormValues = { start: Dayjs; end: Dayjs; reason: string };
++const beijingTime = (value: Dayjs) => value.format("YYYY-MM-DDTHH:mm") + ":00+08:00";
++
++function LocalOutingDraft({ onClose, onRecorded, onDenied }: {
++  onClose: () => void; onRecorded: (id: number) => void; onDenied: (error: Error) => void;
++}) {
++  const [form] = Form.useForm<FormValues>();
++  const [review, setReview] = useState<{ payload: Schema["OutingSubmit"]; preview: Schema["OutingPreview"] }>();
++  const previewAction = useMutation(onDenied);
++  const submitAction = useMutation(onDenied);
++  const [failed, setFailed] = useState<"retryable" | "exhausted">();
++  async function check(values: FormValues) {
++    const draft = {
++      outing_type: "BUSINESS_OUTING", unit: "HOUR", start_at: beijingTime(values.start),
++      end_at: beijingTime(values.end), reason: values.reason,
++    } as const;
++    await previewAction.run(
++      () => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/preview", { body: draft })),
++      preview => setReview({ payload: { ...draft, request_id: crypto.randomUUID() }, preview }),
++    );
++  }
++  async function submit() {
++    if (!review) return;
++    await submitAction.run(
++      () => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/local-submissions", { body: review.payload })),
++      receipt => {
++        if (receipt.status === "LOCAL_RECORDED") onRecorded(receipt.id);
++        else setFailed(receipt.retryable ? "retryable" : "exhausted");
++      },
++    );
++  }
++  return <Modal open title={review ? "核对外出申请" : "填写外出申请"} onCancel={() => { if (!submitAction.pending) onClose(); }}
++    footer={review ? [
++      <Button key="edit" disabled={submitAction.pending || Boolean(failed || submitAction.error)} onClick={() => setReview(undefined)}>返回修改</Button>,
++      <Button key="submit" type="primary" loading={submitAction.pending} disabled={failed === "exhausted"} onClick={() => void submit()}>{failed || submitAction.error ? "重试本地提交" : "确认本地试提交"}</Button>,
++    ] : <Button type="primary" loading={previewAction.pending} onClick={form.submit}>下一步，核对申请</Button>}>
++    <Alert type="info" showIcon title={localMessages.READY} />
++    {review ? <Space orientation="vertical" style={{ marginTop: 16, width: "100%" }}>
++      {failed && <Alert type="error" title="本地试提交失败" description={failed === "retryable" ? "可用同一个提交编号重试。" : "本次试提交的重试次数已用尽。"} />}
++      {submitAction.error && <Alert type="error" title={submitAction.error.message} />}
++      <Descriptions column={1} bordered size="small" items={[
++        { key: "person", label: "申请人", children: review.preview.applicant },
++        { key: "type", label: "外出类型", children: "因公外出" },
++        { key: "start", label: "开始时间（北京时间）", children: stamp(review.preview.start_at) },
++        { key: "end", label: "结束时间（北京时间）", children: stamp(review.preview.end_at) },
++        { key: "hours", label: "预计时长", children: review.preview.duration_hours + " 小时（按半小时计）" },
++        { key: "reason", label: "外出事由", children: <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{review.preview.reason}</span> },
++      ]} />
++    </Space> : <Form form={form} onFinish={values => void check(values)} layout="vertical" style={{ marginTop: 16 }}>
++      {previewAction.error && <Alert type="error" title={previewAction.error.message} />}
++      <Form.Item label="外出类型">因公外出（小时）</Form.Item>
++      <Form.Item name="start" label="开始时间（北京时间）" rules={[{ required: true, message: "请选择开始时间" }]}>
++        <DatePicker format="YYYY-MM-DD HH:mm" showTime={{ format: "HH:mm" }} />
++      </Form.Item>
++      <Form.Item name="end" label="结束时间（北京时间）" rules={[{ required: true, message: "请选择结束时间" }]}>
++        <DatePicker format="YYYY-MM-DD HH:mm" showTime={{ format: "HH:mm" }} />
++      </Form.Item>
++      <Form.Item name="reason" label="外出事由" rules={[{ required: true, whitespace: true, message: "请填写外出事由" }]}>
++        <Input.TextArea rows={3} maxLength={4000} />
++      </Form.Item>
++      <Form.Item label="外出拍照">选填。当前试提交仅验证文字和时间。</Form.Item>
++    </Form>}
++  </Modal>;
++}
++
++export function OutingApprovalPage() {
++  const [offset, setOffset] = useState(0);
++  const [draftOpen, setDraftOpen] = useState(false);
++  const [detail, setDetail] = useState<number>();
++  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(base, {
++    params: { query: { offset, limit: 20 } }, signal,
++  })), [offset]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
++  useEffect(() => {
++    const close = () => { setDraftOpen(false); setDetail(undefined); };
++    window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
++    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
++  }, []);
++  return <EntityListPage title="外出申请">
++    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
++      <Space wrap>
++        <Button onClick={state.reload}>刷新记录</Button>
++        {state.data.local_status === "READY" && <Button type="primary" onClick={() => setDraftOpen(true)}>填写外出申请</Button>}
++      </Space>
++      {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" />}
++      {state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
++      <Alert type="info" showIcon title={localMessages[state.data.local_status]} />
++      <Table<Schema["OutingRecord"]> rowKey="id" dataSource={state.data.items} scroll={{ x: 900 }}
++        locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
++        pagination={{ current: 1 + offset / 20, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }}
++        columns={[
++          { title: "来源", render: (_, row) => <Source value={row.source} /> },
++          { title: "飞书单号", render: (_, row) => row.serial_number ?? "—" },
++          { title: "申请人", render: (_, row) => row.applicant ?? "—" },
++          { title: "开始时间", render: (_, row) => stamp(row.start_at) },
++          { title: "结束时间", render: (_, row) => stamp(row.end_at) },
++          { title: "时长（小时）", render: (_, row) => row.duration_hours ?? "—" },
++          { title: "飞书审批状态", render: (_, row) => row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
++          { title: "MMOS 记录状态", render: (_, row) => labels[row.status] },
++          { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetail(row.id)}>查看详情</Button> },
++        ]} />
++      {draftOpen && <LocalOutingDraft onClose={() => setDraftOpen(false)} onDenied={state.deny}
++        onRecorded={id => { setDraftOpen(false); setOffset(0); state.reload(); setDetail(id); }} />}
++      {detail !== undefined && <OutingDetail key={detail} id={detail} onClose={() => setDetail(undefined)} onChanged={state.reload} onDenied={state.deny} />}
++    </Space>}
++  </EntityListPage>;
++}
+--- a/apps/web-admin/src/features/hr/ApprovalSectionPage.tsx
++++ b/apps/web-admin/src/features/hr/ApprovalSectionPage.tsx
+@@ -2,6 +2,7 @@
+ import { EntityListPage, PageState } from '@mmos/ui';
+ import { ResourceState } from '../projects/ResourceState';
+ import { ApprovalListPage } from './ApprovalListPage';
++import { OutingApprovalPage } from './OutingApprovalPage';
+ import { HR_APPROVAL_ROOT, type ApprovalDefinition, type ApprovalDirectory } from './approvalSections';
+ import './approval-list.css';
+ 
+@@ -34,6 +35,7 @@
+ 
+   const item = directory.data.items.find(definition => definition.route === path);
+   if (!item) return <PageState state="forbidden" />;
++  if (item.category === 'OUTING_REQUEST') return <OutingApprovalPage />;
+   if (item.can_read_records && item.records_query_type) {
+     return <ApprovalListPage title={item.name} description={recordsLabels.SUPPORTED}
+       approvalType={item.records_query_type} navigate={navigate} />;
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/migrations/0045_approvaldisplaymetadata_outing_fields.py
+@@ -0,0 +1,13 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [("integration", "0044_candidate_source_modified_time")]
++
++    operations = [
++        migrations.AddField(
++            model_name="approvaldisplaymetadata",
++            name="outing_fields",
++            field=models.JSONField(blank=True, default=dict),
++        ),
++    ]
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -37981,6 +37981,504 @@
+         "title": "OrganizationUpdateInput",
+         "type": "object"
+       },
++      "OutingDetail": {
++        "properties": {
++          "applicant": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Applicant"
++          },
++          "can_retry": {
++            "default": false,
++            "title": "Can Retry",
++            "type": "boolean"
++          },
++          "duration_hours": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Duration Hours"
++          },
++          "end_at": {
++            "anyOf": [
++              {
++                "format": "date-time",
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "End At"
++          },
++          "feishu_status": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Feishu Status"
++          },
++          "form": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/OutingForm"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
++          "id": {
++            "title": "Id",
++            "type": "integer"
++          },
++          "serial_number": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Serial Number"
++          },
++          "source": {
++            "enum": [
++              "FEISHU",
++              "LOCAL_TEST"
++            ],
++            "title": "Source",
++            "type": "string"
++          },
++          "start_at": {
++            "anyOf": [
++              {
++                "format": "date-time",
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Start At"
++          },
++          "status": {
++            "enum": [
++              "READ",
++              "FAILED",
++              "NOT_READ",
++              "LOCAL_RECORDED",
++              "LOCAL_FAILED"
++            ],
++            "title": "Status",
++            "type": "string"
++          },
++          "updated_at": {
++            "format": "date-time",
++            "title": "Updated At",
++            "type": "string"
++          }
++        },
++        "required": [
++          "id",
++          "source",
++          "status",
++          "feishu_status",
++          "serial_number",
++          "applicant",
++          "updated_at",
++          "start_at",
++          "end_at",
++          "duration_hours",
++          "form"
++        ],
++        "title": "OutingDetail",
++        "type": "object"
++      },
++      "OutingDraft": {
++        "additionalProperties": false,
++        "properties": {
++          "end_at": {
++            "format": "date-time",
++            "title": "End At",
++            "type": "string"
++          },
++          "outing_type": {
++            "const": "BUSINESS_OUTING",
++            "title": "Outing Type",
++            "type": "string"
++          },
++          "reason": {
++            "maxLength": 4000,
++            "minLength": 1,
++            "title": "Reason",
++            "type": "string"
++          },
++          "start_at": {
++            "format": "date-time",
++            "title": "Start At",
++            "type": "string"
++          },
++          "unit": {
++            "const": "HOUR",
++            "title": "Unit",
++            "type": "string"
++          }
++        },
++        "required": [
++          "outing_type",
++          "unit",
++          "start_at",
++          "end_at",
++          "reason"
++        ],
++        "title": "OutingDraft",
++        "type": "object"
++      },
++      "OutingForm": {
++        "properties": {
++          "duration_hours": {
++            "title": "Duration Hours",
++            "type": "string"
++          },
++          "end_at": {
++            "format": "date-time",
++            "title": "End At",
++            "type": "string"
++          },
++          "image_count": {
++            "title": "Image Count",
++            "type": "integer"
++          },
++          "reason": {
++            "title": "Reason",
++            "type": "string"
++          },
++          "start_at": {
++            "format": "date-time",
++            "title": "Start At",
++            "type": "string"
++          }
++        },
++        "required": [
++          "start_at",
++          "end_at",
++          "duration_hours",
++          "reason",
++          "image_count"
++        ],
++        "title": "OutingForm",
++        "type": "object"
++      },
++      "OutingPage": {
++        "properties": {
++          "count": {
++            "title": "Count",
++            "type": "integer"
++          },
++          "feishu_configured": {
++            "title": "Feishu Configured",
++            "type": "boolean"
++          },
++          "feishu_pending_reads": {
++            "default": false,
++            "title": "Feishu Pending Reads",
++            "type": "boolean"
++          },
++          "items": {
++            "items": {
++              "$ref": "#/components/schemas/OutingRecord"
++            },
++            "title": "Items",
++            "type": "array"
++          },
++          "local_status": {
++            "enum": [
++              "READY",
++              "DISABLED",
++              "IDENTITY_REQUIRED",
++              "NOT_CONFIGURED"
++            ],
++            "title": "Local Status",
++            "type": "string"
++          }
++        },
++        "required": [
++          "items",
++          "count",
++          "feishu_configured",
++          "local_status"
++        ],
++        "title": "OutingPage",
++        "type": "object"
++      },
++      "OutingPreview": {
++        "properties": {
++          "applicant": {
++            "title": "Applicant",
++            "type": "string"
++          },
++          "duration_hours": {
++            "title": "Duration Hours",
++            "type": "string"
++          },
++          "end_at": {
++            "format": "date-time",
++            "title": "End At",
++            "type": "string"
++          },
++          "image_count": {
++            "title": "Image Count",
++            "type": "integer"
++          },
++          "reason": {
++            "title": "Reason",
++            "type": "string"
++          },
++          "start_at": {
++            "format": "date-time",
++            "title": "Start At",
++            "type": "string"
++          }
++        },
++        "required": [
++          "start_at",
++          "end_at",
++          "duration_hours",
++          "reason",
++          "image_count",
++          "applicant"
++        ],
++        "title": "OutingPreview",
++        "type": "object"
++      },
++      "OutingQuery": {
++        "properties": {
++          "limit": {
++            "default": 20,
++            "maximum": 100,
++            "minimum": 1,
++            "title": "Limit",
++            "type": "integer"
++          },
++          "offset": {
++            "default": 0,
++            "minimum": 0,
++            "title": "Offset",
++            "type": "integer"
++          }
++        },
++        "title": "OutingQuery",
++        "type": "object"
++      },
++      "OutingReceipt": {
++        "properties": {
++          "id": {
++            "title": "Id",
++            "type": "integer"
++          },
++          "retryable": {
++            "title": "Retryable",
++            "type": "boolean"
++          },
++          "status": {
++            "enum": [
++              "LOCAL_RECORDED",
++              "LOCAL_FAILED"
++            ],
++            "title": "Status",
++            "type": "string"
++          }
++        },
++        "required": [
++          "id",
++          "status",
++          "retryable"
++        ],
++        "title": "OutingReceipt",
++        "type": "object"
++      },
++      "OutingRecord": {
++        "properties": {
++          "applicant": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Applicant"
++          },
++          "can_retry": {
++            "default": false,
++            "title": "Can Retry",
++            "type": "boolean"
++          },
++          "duration_hours": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Duration Hours"
++          },
++          "end_at": {
++            "anyOf": [
++              {
++                "format": "date-time",
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "End At"
++          },
++          "feishu_status": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Feishu Status"
++          },
++          "id": {
++            "title": "Id",
++            "type": "integer"
++          },
++          "serial_number": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Serial Number"
++          },
++          "source": {
++            "enum": [
++              "FEISHU",
++              "LOCAL_TEST"
++            ],
++            "title": "Source",
++            "type": "string"
++          },
++          "start_at": {
++            "anyOf": [
++              {
++                "format": "date-time",
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Start At"
++          },
++          "status": {
++            "enum": [
++              "READ",
++              "FAILED",
++              "NOT_READ",
++              "LOCAL_RECORDED",
++              "LOCAL_FAILED"
++            ],
++            "title": "Status",
++            "type": "string"
++          },
++          "updated_at": {
++            "format": "date-time",
++            "title": "Updated At",
++            "type": "string"
++          }
++        },
++        "required": [
++          "id",
++          "source",
++          "status",
++          "feishu_status",
++          "serial_number",
++          "applicant",
++          "updated_at",
++          "start_at",
++          "end_at",
++          "duration_hours"
++        ],
++        "title": "OutingRecord",
++        "type": "object"
++      },
++      "OutingSubmit": {
++        "additionalProperties": false,
++        "properties": {
++          "end_at": {
++            "format": "date-time",
++            "title": "End At",
++            "type": "string"
++          },
++          "outing_type": {
++            "const": "BUSINESS_OUTING",
++            "title": "Outing Type",
++            "type": "string"
++          },
++          "reason": {
++            "maxLength": 4000,
++            "minLength": 1,
++            "title": "Reason",
++            "type": "string"
++          },
++          "request_id": {
++            "format": "uuid",
++            "title": "Request Id",
++            "type": "string"
++          },
++          "start_at": {
++            "format": "date-time",
++            "title": "Start At",
++            "type": "string"
++          },
++          "unit": {
++            "const": "HOUR",
++            "title": "Unit",
++            "type": "string"
++          }
++        },
++        "required": [
++          "outing_type",
++          "unit",
++          "start_at",
++          "end_at",
++          "reason",
++          "request_id"
++        ],
++        "title": "OutingSubmit",
++        "type": "object"
++      },
+       "OutputBackfillTodoDetail": {
+         "properties": {
+           "acceptance_id": {
+@@ -53031,6 +53529,20 @@
+           "version"
+         ],
+         "title": "QuotationUpdate",
++        "type": "object"
++      },
++      "ReadRequestAccepted": {
++        "properties": {
++          "accepted": {
++            "const": true,
++            "title": "Accepted",
++            "type": "boolean"
++          }
++        },
++        "required": [
++          "accepted"
++        ],
++        "title": "ReadRequestAccepted",
+         "type": "object"
+       },
+       "ReassignInput": {
+@@ -119511,6 +120023,455 @@
+         ]
+       }
+     },
++    "/api/v1/integrations/feishu/outing-approvals": {
++      "get": {
++        "operationId": "outingApprovals",
++        "parameters": [
++          {
++            "in": "query",
++            "name": "offset",
++            "required": false,
++            "schema": {
++              "default": 0,
++              "minimum": 0,
++              "title": "Offset",
++              "type": "integer"
++            }
++          },
++          {
++            "in": "query",
++            "name": "limit",
++            "required": false,
++            "schema": {
++              "default": 20,
++              "maximum": 100,
++              "minimum": 1,
++              "title": "Limit",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/OutingPage"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "List Outing Approvals",
++        "tags": [
++          "integration"
++        ]
++      }
++    },
++    "/api/v1/integrations/feishu/outing-approvals/local-submissions": {
++      "post": {
++        "operationId": "submitLocalOutingApproval",
++        "parameters": [],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/OutingSubmit"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/OutingReceipt"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Submit Local Outing Approval",
++        "tags": [
++          "integration"
++        ]
++      }
++    },
++    "/api/v1/integrations/feishu/outing-approvals/preview": {
++      "post": {
++        "operationId": "previewOutingApproval",
++        "parameters": [],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/OutingDraft"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/OutingPreview"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Preview Outing Approval",
++        "tags": [
++          "integration"
++        ]
++      }
++    },
++    "/api/v1/integrations/feishu/outing-approvals/{record_id}": {
++      "get": {
++        "operationId": "outingApprovalDetail",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "record_id",
++            "required": true,
++            "schema": {
++              "title": "Record Id",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/OutingDetail"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Outing Approval Detail",
++        "tags": [
++          "integration"
++        ]
++      }
++    },
++    "/api/v1/integrations/feishu/outing-approvals/{record_id}/retry-read": {
++      "post": {
++        "operationId": "retryOutingApprovalRead",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "record_id",
++            "required": true,
++            "schema": {
++              "title": "Record Id",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ReadRequestAccepted"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Retry Outing Approval Read",
++        "tags": [
++          "integration"
++        ]
++      }
++    },
+     "/api/v1/integrations/feishu/person-links/people": {
+       "get": {
+         "operationId": "modules_integration_person_link_api_person_link_people",
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -8287,6 +8287,91 @@
+         get: operations["hrApprovalDefinitions"];
+         put?: never;
+         post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/integrations/feishu/outing-approvals": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** List Outing Approvals */
++        get: operations["outingApprovals"];
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/integrations/feishu/outing-approvals/local-submissions": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** Submit Local Outing Approval */
++        post: operations["submitLocalOutingApproval"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/integrations/feishu/outing-approvals/preview": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** Preview Outing Approval */
++        post: operations["previewOutingApproval"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/integrations/feishu/outing-approvals/{record_id}": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** Outing Approval Detail */
++        get: operations["outingApprovalDetail"];
++        put?: never;
++        post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/integrations/feishu/outing-approvals/{record_id}/retry-read": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** Retry Outing Approval Read */
++        post: operations["retryOutingApprovalRead"];
+         delete?: never;
+         options?: never;
+         head?: never;
+@@ -21522,6 +21607,220 @@
+              */
+             status?: "ACTIVE" | "INACTIVE";
+         };
++        /** OutingDetail */
++        OutingDetail: {
++            /** Applicant */
++            applicant: string | null;
++            /**
++             * Can Retry
++             * @default false
++             */
++            can_retry: boolean;
++            /** Duration Hours */
++            duration_hours: string | null;
++            /** End At */
++            end_at: string | null;
++            /** Feishu Status */
++            feishu_status: string | null;
++            form: components["schemas"]["OutingForm"] | null;
++            /** Id */
++            id: number;
++            /** Serial Number */
++            serial_number: string | null;
++            /**
++             * Source
++             * @enum {string}
++             */
++            source: "FEISHU" | "LOCAL_TEST";
++            /** Start At */
++            start_at: string | null;
++            /**
++             * Status
++             * @enum {string}
++             */
++            status: "READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED";
++            /**
++             * Updated At
++             * Format: date-time
++             */
++            updated_at: string;
++        };
++        /** OutingDraft */
++        OutingDraft: {
++            /**
++             * End At
++             * Format: date-time
++             */
++            end_at: string;
++            /**
++             * Outing Type
++             * @constant
++             */
++            outing_type: "BUSINESS_OUTING";
++            /** Reason */
++            reason: string;
++            /**
++             * Start At
++             * Format: date-time
++             */
++            start_at: string;
++            /**
++             * Unit
++             * @constant
++             */
++            unit: "HOUR";
++        };
++        /** OutingForm */
++        OutingForm: {
++            /** Duration Hours */
++            duration_hours: string;
++            /**
++             * End At
++             * Format: date-time
++             */
++            end_at: string;
++            /** Image Count */
++            image_count: number;
++            /** Reason */
++            reason: string;
++            /**
++             * Start At
++             * Format: date-time
++             */
++            start_at: string;
++        };
++        /** OutingPage */
++        OutingPage: {
++            /** Count */
++            count: number;
++            /** Feishu Configured */
++            feishu_configured: boolean;
++            /**
++             * Feishu Pending Reads
++             * @default false
++             */
++            feishu_pending_reads: boolean;
++            /** Items */
++            items: components["schemas"]["OutingRecord"][];
++            /**
++             * Local Status
++             * @enum {string}
++             */
++            local_status: "READY" | "DISABLED" | "IDENTITY_REQUIRED" | "NOT_CONFIGURED";
++        };
++        /** OutingPreview */
++        OutingPreview: {
++            /** Applicant */
++            applicant: string;
++            /** Duration Hours */
++            duration_hours: string;
++            /**
++             * End At
++             * Format: date-time
++             */
++            end_at: string;
++            /** Image Count */
++            image_count: number;
++            /** Reason */
++            reason: string;
++            /**
++             * Start At
++             * Format: date-time
++             */
++            start_at: string;
++        };
++        /** OutingQuery */
++        OutingQuery: {
++            /**
++             * Limit
++             * @default 20
++             */
++            limit: number;
++            /**
++             * Offset
++             * @default 0
++             */
++            offset: number;
++        };
++        /** OutingReceipt */
++        OutingReceipt: {
++            /** Id */
++            id: number;
++            /** Retryable */
++            retryable: boolean;
++            /**
++             * Status
++             * @enum {string}
++             */
++            status: "LOCAL_RECORDED" | "LOCAL_FAILED";
++        };
++        /** OutingRecord */
++        OutingRecord: {
++            /** Applicant */
++            applicant: string | null;
++            /**
++             * Can Retry
++             * @default false
++             */
++            can_retry: boolean;
++            /** Duration Hours */
++            duration_hours: string | null;
++            /** End At */
++            end_at: string | null;
++            /** Feishu Status */
++            feishu_status: string | null;
++            /** Id */
++            id: number;
++            /** Serial Number */
++            serial_number: string | null;
++            /**
++             * Source
++             * @enum {string}
++             */
++            source: "FEISHU" | "LOCAL_TEST";
++            /** Start At */
++            start_at: string | null;
++            /**
++             * Status
++             * @enum {string}
++             */
++            status: "READ" | "FAILED" | "NOT_READ" | "LOCAL_RECORDED" | "LOCAL_FAILED";
++            /**
++             * Updated At
++             * Format: date-time
++             */
++            updated_at: string;
++        };
++        /** OutingSubmit */
++        OutingSubmit: {
++            /**
++             * End At
++             * Format: date-time
++             */
++            end_at: string;
++            /**
++             * Outing Type
++             * @constant
++             */
++            outing_type: "BUSINESS_OUTING";
++            /** Reason */
++            reason: string;
++            /**
++             * Request Id
++             * Format: uuid
++             */
++            request_id: string;
++            /**
++             * Start At
++             * Format: date-time
++             */
++            start_at: string;
++            /**
++             * Unit
++             * @constant
++             */
++            unit: "HOUR";
++        };
+         /** OutputBackfillTodoDetail */
+         OutputBackfillTodoDetail: {
+             /** Acceptance Id */
+@@ -26675,6 +26974,14 @@
+             unit_price?: number | string | null;
+             /** Version */
+             version: number;
++        };
++        /** ReadRequestAccepted */
++        ReadRequestAccepted: {
++            /**
++             * Accepted
++             * @constant
++             */
++            accepted: true;
+         };
+         /** ReassignInput */
+         ReassignInput: {
+@@ -68163,6 +68470,346 @@
+             };
+         };
+     };
++    outingApprovals: {
++        parameters: {
++            query?: {
++                offset?: number;
++                limit?: number;
++            };
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["OutingPage"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    submitLocalOutingApproval: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": components["schemas"]["OutingSubmit"];
++            };
++        };
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["OutingReceipt"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    previewOutingApproval: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": components["schemas"]["OutingDraft"];
++            };
++        };
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["OutingPreview"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    outingApprovalDetail: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                record_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["OutingDetail"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    retryOutingApprovalRead: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                record_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ReadRequestAccepted"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
+     modules_integration_person_link_api_person_link_people: {
+         parameters: {
+             query?: {
+--- /dev/null
++++ b/apps/erp-server/tests/test_outing_approval.py
+@@ -0,0 +1,279 @@
++"""Test the outing read projection and the isolated local submission boundary."""
++
++import json
++from datetime import datetime
++from uuid import uuid4
++
++import httpx
++import pytest
++
++from modules.hr.models import PersonnelChange
++from modules.iam.models import FeishuIdentity
++from modules.integration import services
++from modules.integration.feishu.approval_client import FeishuApprovalClient
++from modules.integration.feishu.approval_field_mapping import MAPPINGS
++from modules.integration.feishu.outing import OUTING_CODE, OUTING_TYPE, draft_outing_form
++from modules.integration.models import (
++    ApprovalDisplayMetadata,
++    ApprovalExecutionJob,
++    FeishuPersonMapping,
++    FeishuSyncConfig,
++    FeishuTenant,
++)
++from modules.integration.use_cases import outing_approval
++from test_hr_display import allow, event, roster  # noqa: F401 -- fixture
++from test_sync_queries import sync_roster  # noqa: F401 -- fixture dependency
++
++pytestmark = pytest.mark.django_db
++BASE = "/api/v1/integrations/feishu/outing-approvals"
++DRAFT = {
++    "outing_type": "BUSINESS_OUTING",
++    "unit": "HOUR",
++    "start_at": "2026-11-19T01:00:00Z",
++    "end_at": "2026-11-19T02:30:00Z",
++    "reason": "测试外出事由",
++}
++
++
++@pytest.fixture
++def outing_roster(request):
++    return request.getfixturevalue("roster")
++
++
++@pytest.fixture
++def official(outing_roster, settings):
++    r = outing_roster
++    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
++    settings.FEISHU_HR_APP_ID = "cli_outing_hr"
++    settings.FEISHU_HR_APP_SECRET = "isolated-test"
++    config = FeishuSyncConfig.objects.create(
++        app_id=settings.FEISHU_HR_APP_ID, company=r.company, tenant=r.tenant, read_enabled=True
++    )
++    return r, config
++
++
++def _mapping(r, config, person, open_id):
++    return FeishuPersonMapping.objects.create(
++        app_id=config.app_id,
++        tenant=config.tenant,
++        person=person,
++        open_id=open_id,
++        employee_no_snapshot=person.employee_no,
++    )
++
++
++def _event(r, config, instance, *, code=OUTING_CODE, version=100):
++    return event(
++        r,
++        config=config,
++        app_id=config.app_id,
++        approval_code=code,
++        instance=instance,
++        version=version,
++    )
++
++
++def _adapter(
++    config, instance, *, initiator="ou_visible", status="PENDING", form=None, http_status=200
++):
++    if form is None:
++        fields, _ = draft_outing_form(
++            {
++                **DRAFT,
++                "start_at": datetime.fromisoformat(DRAFT["start_at"]),
++                "end_at": datetime.fromisoformat(DRAFT["end_at"]),
++            }
++        )
++        fields[0]["value"].extend(
++            [
++                {"id": "widgetOutGroupUnit", "type": "radioV2", "value": "HOUR"},
++                {"id": "widgetOutGroupInterval", "type": "radioV2", "value": "1.5"},
++                {
++                    "id": "widgetOutGroupImage",
++                    "type": "image",
++                    "value": ["do-not-expose-file-code"],
++                },
++                {"id": "otherPrivateWidget", "type": "input", "value": "do-not-expose-unknown"},
++            ]
++        )
++        form = json.dumps(fields)
++
++    def respond(request):
++        if request.method == "POST":
++            assert request.url.path.endswith("/tenant_access_token/internal")
++            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic-token"})
++        assert request.url.path.endswith("/" + instance)
++        return httpx.Response(
++            http_status,
++            json={
++                "code": 0,
++                "data": {
++                    "approval_code": OUTING_CODE,
++                    "instance_code": instance,
++                    "open_id": initiator,
++                    "status": status,
++                    "reverted": False,
++                    "serial_number": "TEST001",
++                    "form": form,
++                },
++            },
++        )
++
++    return FeishuApprovalClient(httpx.MockTransport(respond), app_id=config.app_id)
++
++
++def test_reads_deduplicates_and_limits_the_new_definition_to_authorized_people(official):
++    r, config = official
++    allow(r, approval_scope="department", people_scope="department")
++    _mapping(r, config, r.person, "ou_visible")
++    _mapping(r, config, r.outsider, "ou_other")
++    one = _event(r, config, "visible")
++    assert services.enrich_approval_display(one.pk, client=_adapter(config, "visible"))
++    hidden = _event(r, config, "hidden")
++    hidden_id = services.enrich_approval_display(
++        hidden.pk, client=_adapter(config, "hidden", initiator="ou_other")
++    )
++    assert r.client.get(f"{BASE}/{hidden_id}").status_code == 404
++    recent = _event(r, config, "visible", version=200)
++    assert services.enrich_approval_display(one.pk, client=_adapter(config, "visible")) is None
++    result_id = services.enrich_approval_display(
++        recent.pk, client=_adapter(config, "visible", status="APPROVED")
++    )
++    assert (
++        services.enrich_approval_display(recent.pk, client=_adapter(config, "visible")) == result_id
++    )
++    remote = _event(r, config, "remote", code="DB1DF768-960A-4931-8AD7-9B33C330B5CC")
++    wrong = _event(r, r.config, "wrong-app")
++    assert services.enrich_approval_display(remote.pk, client=_adapter(config, "remote")) is None
++    assert services.enrich_approval_display(wrong.pk, client=_adapter(config, "wrong-app")) is None
++    response = r.client.get(BASE)
++    assert response.status_code == 200
++    data = response.json()
++    assert data["count"] == 1 and data["items"][0]["id"] == result_id
++    assert data["items"][0]["source"] == "FEISHU"
++    # A repeated read preserves one projection and its latest verified detail.
++    assert (
++        ApprovalDisplayMetadata.objects.filter(config=config, instance_code="visible").count() == 1
++    )
++    services.enrich_approval_display(
++        recent.pk, client=_adapter(config, "visible", status="APPROVED")
++    )
++    detail = r.client.get(f"{BASE}/{result_id}")
++    assert detail.json()["feishu_status"] == "APPROVED"
++    assert detail.json()["form"]["duration_hours"] == "1.5"
++    assert detail.json()["form"]["image_count"] == 1
++    assert b"do-not-expose" not in detail.content
++    assert not PersonnelChange.objects.exists() and not ApprovalExecutionJob.objects.exists()
++    assert OUTING_CODE not in {mapping.approval_code for mapping in MAPPINGS.values()}
++    config.read_enabled = False
++    config.save(update_fields=["read_enabled"])
++    assert r.client.get(BASE).json()["feishu_configured"] is False
++    assert r.client.get(f"{BASE}/{result_id}").status_code == 404
++
++
++def test_pending_and_failed_read_never_appear_as_approval_success(official, monkeypatch):
++    from granular_helpers import grant_operation
++    from modules.integration.tasks import enrich_approval_display_task
++
++    r, config = official
++    allow(r)
++    source = _event(r, config, "failure")
++    assert r.client.get(BASE).json()["feishu_pending_reads"] is True
++    # Malformed required form opts out of presenting any external status.
++    services.enrich_approval_display(source.pk, client=_adapter(config, "failure", form="[]"))
++    failed = r.client.get(BASE).json()["items"][0]
++    assert (failed["status"], failed["feishu_status"]) == ("FAILED", None)
++    assert r.client.post(f"{BASE}/{failed['id']}/retry-read").status_code == 403
++    grant_operation(r.person, "integration.configure_hr_approvals")
++    monkeypatch.setattr(enrich_approval_display_task, "delay", lambda _id: None)
++    from django.db import transaction
++
++    monkeypatch.setattr(transaction, "on_commit", lambda fn, **_: fn())
++    assert r.client.post(f"{BASE}/{failed['id']}/retry-read").json() == {"accepted": True}
++    assert r.client.get(f"{BASE}/{failed['id']}").json()["status"] == "NOT_READ"
++
++
++@pytest.fixture
++def local(outing_roster, settings):
++    r = outing_roster
++    settings.DEBUG = True
++    settings.FEISHU_OUTING_LOCAL_ENABLED = True
++    FeishuIdentity.objects.filter(user=r.actor).update(open_id="ou_test_login")
++    sandbox = FeishuTenant.objects.create(tenant_key=outing_approval.LOCAL_APP, name="测试")
++    config = FeishuSyncConfig.objects.create(
++        app_id=outing_approval.LOCAL_APP, company=r.company, tenant=sandbox, read_enabled=True
++    )
++    return r, config
++
++
++def test_local_preview_and_retry_use_bound_applicant_and_durable_key(local, monkeypatch):
++    r, config = local
++    allow(r, approval_scope="department", people_scope="department")
++    assert r.client.get(BASE).json()["local_status"] == "IDENTITY_REQUIRED"
++    payload = {**DRAFT, "request_id": str(uuid4())}
++    path = f"{BASE}/local-submissions"
++    assert r.client.post(path, payload, content_type="application/json").status_code == 409
++    _mapping(r, config, r.person, "ou_local_visible")
++    assert r.client.get(BASE).json()["local_status"] == "READY"
++
++    def post(url, data):
++        return r.client.post(url, data, content_type="application/json")
++
++    preview = post(f"{BASE}/preview", DRAFT)
++    assert preview.status_code == 200
++    assert preview.json()["applicant"] == r.person.name
++    assert preview.json()["duration_hours"] == "1.5"
++    between = post(
++        f"{BASE}/preview",
++        {
++            **DRAFT,
++            "start_at": "2026-11-19T09:05:00+08:00",
++            "end_at": "2026-11-19T10:31:00+08:00",
++        },
++    )
++    assert between.json()["duration_hours"] == "2"
++    assert post(path, {**payload, "start_at": "2026-11-19T09:01:00"}).status_code == 422
++    assert post(f"{BASE}/preview", {**DRAFT, "unit": "DAY"}).status_code == 422
++    assert post(f"{BASE}/preview", {**DRAFT, "end_at": DRAFT["start_at"]}).status_code == 422
++    assert post(path, {**payload, "open_id": "ou_other"}).status_code == 422
++    real_adapter = outing_approval._accept_local
++    calls = []
++
++    def flaky(config, request):
++        calls.append(request)
++        if len(calls) == 1:
++            raise outing_approval.LocalOutingUnavailable
++        real_adapter(config, request)
++
++    monkeypatch.setattr(outing_approval, "_accept_local", flaky)
++    failed = post(path, payload).json()
++    assert failed["status"] == "LOCAL_FAILED" and failed["retryable"]
++    ready = post(path, payload).json()
++    assert ready["status"] == "LOCAL_RECORDED" and ready["id"] == failed["id"]
++    assert post(path, payload).json() == ready and len(calls) == 2
++    assert calls[0] == calls[1] and calls[0]["open_id"] == "ou_local_visible"
++    subcontrols = calls[0]["form"][0]["value"]
++    assert subcontrols[0]["value"] == OUTING_TYPE
++    assert {widget["id"] for widget in subcontrols} == {
++        "widgetOutGroupType",
++        "widgetOutGroupStartTime",
++        "widgetOutGroupEndTime",
++        "widgetOutGroupReason",
++    }
++    assert post(path, {**payload, "reason": "不同事由"}).status_code == 409
++    row = r.client.get(f"{BASE}/{ready['id']}").json()
++    assert row["source"] == "LOCAL_TEST" and row["feishu_status"] is None
++    assert row["form"]["reason"] == DRAFT["reason"]
++    assert r.client.get(BASE).json()["count"] == 1
++
++
++def test_without_grants_cannot_list_read_or_submit(outing_roster, client):
++    assert client.get(BASE).status_code == 401
++    assert outing_roster.client.get(BASE).status_code == 403
++    assert outing_roster.client.get(f"{BASE}/1").status_code == 403
++    assert (
++        outing_roster.client.post(
++            f"{BASE}/preview", DRAFT, content_type="application/json"
++        ).status_code
++        == 403
++    )
+--- a/apps/erp-server/tests/test_hr_approval_definitions.py
++++ b/apps/erp-server/tests/test_hr_approval_definitions.py
+@@ -13,7 +13,7 @@
+ 
+ CATALOG = "/api/v1/integrations/feishu/hr-approval-definitions"
+ EXPECTED = [
+-    ("OUTING_REQUEST", "外出申请", "F6171FB8-444A-48F9-9064-691D17B25975", "PENDING"),
++    ("OUTING_REQUEST", "外出申请", "F6171FB8-444A-48F9-9064-691D17B25975", "SUPPORTED"),
+     ("PERSONAL_INFO_CHANGE", "主库个人信息变更申请/提交", None, "PAUSED"),
+     ("BUSINESS_TRIP", "出差申请", "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119", "PENDING"),
+     ("SALARY_ADJUSTMENT", "薪资变动审批", "0E7CBCF2-DDE3-4E99-BF95-0349160D0920", "PENDING"),
+@@ -81,7 +81,9 @@
+         assert row["definition_status"] == ("VERIFIED" if code else "PENDING")
+         assert bool(row["verified_at"]) == bool(code)
+         assert row["can_read_records"] is (status == "SUPPORTED")
+-        assert row["records_query_type"] == (category if status == "SUPPORTED" else None)
++        assert row["records_query_type"] == (
++            category if category in QUERY_TYPES and status == "SUPPORTED" else None
++        )
+         assert not row["can_create"] and not row["can_handle"]
+         assert row["reason_code"] and row["reason_text"]
+         assert not {"approval_code", "app_id", "tenant_key", "schema_sha256", "fields"} & row.keys()
+--- a/apps/web-admin/src/features/hr/HrPages.test.tsx
++++ b/apps/web-admin/src/features/hr/HrPages.test.tsx
+@@ -255,7 +255,7 @@
+   expect(get).not.toHaveBeenCalled();
+ });
+ 
+-it.each(directoryItems.filter(item => !item.can_read_records))('shows the declared state of $category without fetching a list', async item => {
++it.each(directoryItems.filter(item => !item.can_read_records && item.category !== 'OUTING_REQUEST'))('shows the declared state of $category without fetching a list', async item => {
+   page(item.route);
+   expect(await screen.findByRole('heading', { name: item.name })).toBeInTheDocument();
+   expect(screen.getByText(item.records_status === 'PAUSED' ? '接入暂缓' : '审批记录待接入')).toBeInTheDocument();
+--- a/apps/web-admin/src/app/App.test.tsx
++++ b/apps/web-admin/src/app/App.test.tsx
+@@ -115,14 +115,14 @@
+         definition_status: "VERIFIED", records_status: "PENDING", records_query_type: null,
+         can_read_records: false, can_create: false, can_handle: false,
+         reason_code: "records_not_connected", reason_text: "飞书表单定义及字段已核实。", verified_at: "2026-11-18T03:45:51Z",
+-      }] } : { count: 0, items: [] },
++      }] } : { count: 0, items: [], feishu_configured: false, feishu_pending_reads: false, local_status: "DISABLED" },
+     response: new Response(),
+   }));
+ 
+   renderApp();
+   if (allowed) {
+     expect(await screen.findByRole("heading", { name: "外出申请" })).toBeInTheDocument();
+-    expect(screen.getByText("审批记录待接入")).toBeInTheDocument();
++    expect(await screen.findByText("飞书外出审批读取未配置")).toBeInTheDocument();
+     const navigation = within(screen.getByRole("navigation", { name: "主要导航" }));
+     expect(navigation.getByRole("menuitem", { name: "外出申请" })).toHaveClass("ant-menu-item-selected");
+   } else {
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/OutingApprovalPage.test.tsx
+@@ -0,0 +1,89 @@
++import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
++import { expect, it, vi, beforeEach } from "vitest";
++import { ConfigProvider } from "antd";
++import { OutingApprovalPage } from "./OutingApprovalPage";
++import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
++import type { Schema } from "../projects/api";
++import { fillDateInput } from "../../test/dateInput";
++
++const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
++vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
++const ok = (data: unknown) => ({ data, response: new Response() });
++const testRecord = {
++  id: 17, source: "LOCAL_TEST", applicant: "测试申请人", status: "LOCAL_RECORDED", can_retry: false,
++  feishu_status: null, serial_number: null, start_at: "2026-11-19T09:00:00+08:00",
++  end_at: "2026-11-19T10:30:00+08:00", duration_hours: "1.5", updated_at: "2026-11-19T10:00:00+08:00",
++} satisfies Schema["OutingRecord"];
++const page = {
++  count: 1, items: [testRecord], local_status: "READY", feishu_configured: false, feishu_pending_reads: false,
++} satisfies Schema["OutingPage"];
++const mount = () => render(<ConfigProvider theme={{ token: { motion: false } }}><OutingApprovalPage /></ConfigProvider>);
++
++beforeEach(() => { get.mockReset(); post.mockReset(); });
++
++it("labels the local test record and fetches its allowed detail without a Feishu status", async () => {
++  get.mockImplementation(async (path: string) => ok(path.endsWith("/{record_id}") ? {
++    ...testRecord, form: { start_at: testRecord.start_at, end_at: testRecord.end_at, duration_hours: "1.5", reason: "测试事由", image_count: 0 },
++  } : page));
++  mount();
++  expect(await screen.findByText("测试 · 本地")).toBeVisible();
++  expect(screen.getByText("飞书外出审批读取未配置")).toBeVisible();
++  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
++  const dialog = within(await screen.findByRole("dialog", { name: "外出申请详情" }));
++  await waitFor(() => expect(dialog.getByText("测试事由")).toBeVisible());
++  expect(dialog.getByText("1.5 小时")).toBeVisible();
++  expect(dialog.queryByText(/审批中|已通过/)).not.toBeInTheDocument();
++});
++
++it("clears visible details and hides the submission entry on permission loss", async () => {
++  get.mockImplementation(async (path: string) => ok(path.endsWith("/{record_id}") ? {
++    ...testRecord, form: { ...testRecord, reason: "只能授权访问的事由", image_count: 0 },
++  } : page));
++  mount();
++  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
++  await waitFor(() => expect(screen.getByText("只能授权访问的事由")).toBeVisible());
++  get.mockResolvedValue({ error: { detail: "权限已回收" }, response: new Response(null, { status: 403 }) });
++  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
++  expect(await screen.findByText(/当前无权访问或记录不存在/)).toBeVisible();
++  expect(screen.queryByText("只能授权访问的事由")).not.toBeInTheDocument();
++  expect(screen.queryByRole("button", { name: "填写外出申请" })).not.toBeInTheDocument();
++});
++
++it("shows the current applicant in preview and retries a failed local submission with the same key", async () => {
++  get.mockResolvedValue(ok(page));
++  post.mockImplementation(async (path: string) => {
++    if (path.endsWith("/preview")) return ok({
++      applicant: "已绑定申请人", start_at: testRecord.start_at, end_at: testRecord.end_at,
++      duration_hours: "1.5", reason: "本地测试外出", image_count: 0,
++    });
++    return ok({ id: 18, status: "LOCAL_FAILED", retryable: true });
++  });
++  mount();
++  fireEvent.click(await screen.findByRole("button", { name: "填写外出申请" }));
++  const draft = within(screen.getByRole("dialog", { name: "填写外出申请" }));
++  fillDateInput(draft.getByLabelText("开始时间（北京时间）"), "2026-11-19 09:00");
++  fillDateInput(draft.getByLabelText("结束时间（北京时间）"), "2026-11-19 10:30");
++  fireEvent.change(draft.getByLabelText("外出事由"), { target: { value: "本地测试外出" } });
++  fireEvent.click(draft.getByRole("button", { name: "下一步，核对申请" }));
++  const review = within(await screen.findByRole("dialog", { name: "核对外出申请" }));
++  await waitFor(() => expect(review.getByText("已绑定申请人")).toBeVisible());
++  expect(post.mock.calls[0][1].body).toMatchObject({
++    start_at: "2026-11-19T09:00:00+08:00", end_at: "2026-11-19T10:30:00+08:00",
++  });
++  expect(post.mock.calls[0][1].body).not.toHaveProperty("open_id");
++  fireEvent.click(review.getByRole("button", { name: "确认本地试提交" }));
++  expect(await review.findByText("本地试提交失败")).toBeVisible();
++  fireEvent.click(review.getByRole("button", { name: "重试本地提交" }));
++  await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
++  expect(post.mock.calls[1][1].body).toEqual(post.mock.calls[2][1].body);
++});
++
++it("shows a query failure with retry before a true empty result", async () => {
++  get.mockResolvedValueOnce({ error: { detail: "读取列表失败" }, response: new Response(null, { status: 503 }) })
++    .mockResolvedValue(ok({ ...page, count: 0, items: [], feishu_configured: true, local_status: "DISABLED" }));
++  mount();
++  expect(await screen.findByText("读取列表失败")).toBeVisible();
++  expect(screen.queryByText(/暂无已读取/)).not.toBeInTheDocument();
++  fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
++  expect(await screen.findByText(/暂无已读取/)).toBeVisible();
++});

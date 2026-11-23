@@ -6,7 +6,8 @@ import { LocalOnboardingPage } from "./LocalOnboardingPage";
 
 vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), simulateLocalContractLaunch: vi.fn(),
   localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn(),
-  retryFormalRegistration: vi.fn(), requestCompanyAccount: vi.fn(), onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn() } }));
+  retryFormalRegistration: vi.fn(), requestCompanyAccount: vi.fn(), onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn(),
+  recheckOnboardingAnomaly: vi.fn(), resolveOnboardingAnomaly: vi.fn() } }));
 
 it.each([
   ["review", "created", "激活待核对"],
@@ -25,13 +26,104 @@ it.each([
   vi.mocked(hrApi.requestCompanyAccount).mockClear();
   vi.mocked(hrApi.simulateLocalOnboardingAccount).mockClear();
   render(<LocalOnboardingPage initialId={row.id} />);
-  const table = within(await screen.findByRole("table"));
+  const table = within(await screen.findByRole("region", { name: "入职清单表格区" }));
   expect(await table.findByRole("cell", { name: label })).toBeInTheDocument();
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText("展开详情").closest("summary")).toHaveTextContent(label);
   expect(dialog.queryByRole("button", { name: "办理企业账号" })).not.toBeInTheDocument();
   expect(hrApi.requestCompanyAccount).not.toHaveBeenCalled();
   expect(hrApi.simulateLocalOnboardingAccount).not.toHaveBeenCalled();
+});
+
+it("shows all onboarding anomalies with handoff and review reasons", async () => {
+  const row: LocalOnboardingRow = {
+    id: 29, recruitment_number: "QA-29", person_name: "异常提醒人员", employee_no: "MCE00000029",
+    project: "已结束项目", training_passed_date: null, hiring_confirmed: true, registration_completed: false,
+    account: { status: "pending" }, contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: [] }, registration_blockers: [],
+    recruitment_link_verified: true, training_account_followup_required: false, can_manage: false, can_simulate: false,
+    anomalies: [
+      { id: 1, kind: "ACCOUNT_UNACTIVATED", state: "OPEN", recipient_role: "HR", recipient_user_id: null,
+        recipient_name: null, reminder_date: "2026-11-10", priority: false, reason: "企业账号尚未激活", handoff_basis: "project_ended", resolved_at: null },
+      { id: 2, kind: "CONTRACT_UNSIGNED", state: "NEEDS_REVIEW", recipient_role: "HR", recipient_user_id: null,
+        recipient_name: null, reminder_date: "2026-11-10", priority: true, reason: "合同签署结果待核对", handoff_basis: "project_ended", resolved_at: null },
+      { id: 3, kind: "MATERIAL_INCOMPLETE", state: "RESOLVED", recipient_role: "HR", recipient_user_id: null,
+        recipient_name: null, reminder_date: "2026-11-10", priority: true, reason: null, handoff_basis: "project_ended", resolved_at: "2026-11-11T00:00:00Z",
+        dispatches: [{ id: 301, channel: "INTERNAL_TODO", recipient_key: "hr:1", recipient_user_id: null, state: "NOT_REQUIRED", attempt_count: 0, queued_at: "2026-11-10T00:00:00Z", last_attempt_at: null, sent_at: null, provider_reference: null, failure_reason: "异常已解决，无需发送提醒" }] },
+    ],
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  render(<LocalOnboardingPage initialId={row.id} />);
+  const dialog = within(await screen.findByRole("dialog"));
+  const panel = within(dialog.getByRole("region", { name: "入职异常提醒" }));
+  expect(panel.getByText("企业账号未激活")).toBeInTheDocument();
+  expect(panel.getByText("合同未签")).toBeInTheDocument();
+  expect(panel.getByText("入职资料不全")).toBeInTheDocument();
+  expect(panel.getAllByText(/项目已结束，转交人事/)).toHaveLength(3);
+  expect(panel.getByText(/合同签署结果待核对/)).toBeInTheDocument();
+  expect(panel.getAllByText("重点提醒")).toHaveLength(2);
+  expect(panel.getByText("无需发送")).toBeInTheDocument();
+});
+
+it("keeps an empty anomaly section for rows from older API responses", async () => {
+  const row: LocalOnboardingRow = {
+    id: 30, recruitment_number: "QA-30", person_name: "旧数据人员", employee_no: null,
+    project: null, training_passed_date: null, hiring_confirmed: false, registration_completed: false,
+    account: { status: "pending" }, contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: [] }, registration_blockers: [],
+    recruitment_link_verified: false, training_account_followup_required: false, can_manage: false, can_simulate: false,
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  render(<LocalOnboardingPage initialId={row.id} />);
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(within(dialog.getByRole("region", { name: "入职异常提醒" })).getByText("暂无异常提醒")).toBeInTheDocument();
+});
+
+it("rechecks anomalies and only offers resolve to a user who can process onboarding", async () => {
+  const row: LocalOnboardingRow = {
+    id: 31, recruitment_number: "QA-31", person_name: "异常办理人员", employee_no: null,
+    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
+    account: { status: "activated" }, contract_status: "signed",
+    contract_launch: { status: "pending", task_id: null, missing: [] }, registration_blockers: [],
+    recruitment_link_verified: true, training_account_followup_required: false, can_manage: true, can_simulate: false,
+    anomalies: [{ id: 31, kind: "CONTRACT_UNSIGNED", state: "OPEN", recipient_role: "HR", recipient_user_id: 1,
+      recipient_name: "人事", reminder_date: "2026-11-20", priority: false, reason: "合同尚未取得有效签署结果",
+      handoff_basis: null, resolved_at: null }],
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  vi.mocked(hrApi.recheckOnboardingAnomaly).mockResolvedValue({ ...row.anomalies![0], state: "RESOLVED", reason: null });
+  vi.mocked(hrApi.resolveOnboardingAnomaly).mockResolvedValue({ ...row.anomalies![0], state: "RESOLVED", reason: null });
+  render(<LocalOnboardingPage initialId={row.id} />);
+  const panel = within(await screen.findByRole("region", { name: "入职异常提醒" }));
+  fireEvent.click(panel.getByRole("button", { name: "重新核对" }));
+  await waitFor(() => expect(hrApi.recheckOnboardingAnomaly).toHaveBeenCalledWith(31));
+  const resolve = await panel.findByRole("button", { name: /确认已解决/ });
+  await waitFor(() => expect(resolve).not.toBeDisabled());
+  fireEvent.click(resolve);
+  await waitFor(() => expect(hrApi.resolveOnboardingAnomaly).toHaveBeenCalledWith(31));
+});
+
+it("puts account handling on the top step when simulation is unavailable", async () => {
+  const row: LocalOnboardingRow = {
+    id: 81, recruitment_number: "QA-81", person_name: "账号办理人员", employee_no: "MCE00000081",
+    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
+    account: { status: "pending" }, contract_status: "unknown", contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: ["account_activation"], recruitment_link_verified: true, training_account_followup_required: false,
+    can_manage: true, can_simulate: false, can_request_account: true,
+  };
+  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
+  let resolveRequest!: (value: { state: "queued"; reference: string }) => void;
+  vi.mocked(hrApi.requestCompanyAccount).mockReturnValue(new Promise(resolve => { resolveRequest = resolve; }));
+  render(<LocalOnboardingPage initialId={row.id} />);
+  const dialog = await screen.findByRole("dialog");
+  const primary = within(dialog).getAllByRole("button", { name: "办理企业飞书账号" })[0];
+  expect(primary).toBeInTheDocument();
+  fireEvent.click(primary);
+  expect(primary).toBeDisabled();
+  expect(within(dialog).getByText("展开详情").closest("details")).toHaveAttribute("open");
+  expect(hrApi.requestCompanyAccount).toHaveBeenCalledWith(row.id);
+  resolveRequest({ state: "queued", reference: "request-81" });
+  await waitFor(() => expect(primary).not.toBeDisabled());
 });
 
 it("shows unknown creation separately, retries the original request and lets a reader see the evidence", async () => {
@@ -48,8 +140,8 @@ it("shows unknown creation separately, retries the original request and lets a r
   render(<LocalOnboardingPage initialId={82} />);
   const dialog = await screen.findByRole("dialog");
   const details = within(dialog).getByText("展开详情").closest("details");
-  details?.setAttribute("open", "");
-  fireEvent.click(within(dialog).getByRole("button", { name: "核对原创建请求" }));
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "核对原创建请求" })[0]);
+  expect(details).toHaveAttribute("open");
   expect(await within(dialog).findByText("已受理，请刷新查看办理结果。")).toBeInTheDocument();
   expect(hrApi.requestCompanyAccount).toHaveBeenCalledWith(82);
   vi.mocked(hrApi.localOnboardingAccounts).mockResolvedValue([{ ...row, can_request_account: false,
@@ -102,7 +194,7 @@ it("shows a verified company task on the completed case and identifies missing s
   vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
   render(<LocalOnboardingPage initialId={27} />);
   const dialog = within(await screen.findByRole("dialog"));
-  expect(await dialog.findByText("已完成")).toBeInTheDocument();
+  expect(within(dialog.getByRole("region", { name: "建档条件" })).getByText("已完成", { exact: true })).toBeInTheDocument();
   expect(dialog.getByText("QA-company-task")).toBeInTheDocument();
   expect(dialog.getByText(/已按原员工编号和本次签署任务核对/)).toBeInTheDocument();
   expect(dialog.queryByRole("button", { name: /模拟.*签署/ })).not.toBeInTheDocument();
@@ -164,9 +256,7 @@ it("keeps the dialog and list visible while reloading after a contract launch", 
   render(<LocalOnboardingPage />);
   fireEvent.click(await screen.findByRole("button", { name: "办理入职清单 7" }));
   const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByRole("link", { name: "去候选人库" })).toHaveAttribute(
-    "href", "/hr/candidates?recruitment_number=DEMO-107&onboarding_id=7",
-  );
+  expect(within(dialog).queryByRole("link", { name: "去候选人库" })).not.toBeInTheDocument();
   const account = within(dialog).getByText("展开详情").closest("details");
   account?.setAttribute("open", "");
   fireEvent.click(within(dialog).getByRole("button", { name: "模拟发起签约" }));

@@ -33,7 +33,7 @@ def command_data(actor, person_id, command):
     return data
 
 
-def current_for_change(person, today):
+def current_for_change(person, today, *, allow_leaving=False):
     rows = list(
         EmploymentAssignment.objects.select_for_update().filter(
             person=person, is_primary=True, effective_to__isnull=True
@@ -42,7 +42,7 @@ def current_for_change(person, today):
     if len(rows) > 1:
         raise HttpError(409, "当前主任职记录冲突，请先核实")
     current = rows[0] if rows else None
-    check_projection(person, current, today)
+    check_projection(person, current, today, allow_leaving=allow_leaving)
     return current
 
 

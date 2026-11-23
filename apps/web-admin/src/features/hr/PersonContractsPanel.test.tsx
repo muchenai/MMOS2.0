@@ -20,6 +20,7 @@ it("requests only the selected person's permitted contract history", async () =>
       contract_type: "劳动合同", contract_number: "HR-101", contract_form: "", affiliation: "",
       signed_at: null, has_original: true, can_view_original: false, can_download_original: false,
       can_edit: false, can_replace_original: false, revision: 0,
+      deleted: false, can_restore: false,
       execution: { state: "in_effect", term_type: "fixed", starts_on: "2026-11-01", ends_on: "2027-11-01", revision: 0, issue: null },
     }],
   });

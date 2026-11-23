@@ -1,0 +1,1953 @@
+--- a/apps/erp-server/src/modules/hr/models/recruitment.py
++++ b/apps/erp-server/src/modules/hr/models/recruitment.py
+@@ -225,6 +225,7 @@
+     )
+     work_location_version = models.PositiveIntegerField(default=0)
+     next_contract_launch_at = models.DateTimeField(null=True, blank=True, db_index=True)
++    registration_due_at = models.DateTimeField(null=True, blank=True, db_index=True)
+     work_location_applied_at = models.DateTimeField(null=True, blank=True, editable=False)
+     details = models.JSONField(default=dict, blank=True)
+     created_at = models.DateTimeField(auto_now_add=True)
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/migrations/0045_formal_registration_due.py
+@@ -0,0 +1,21 @@
++from django.db import migrations, models
++from django.utils import timezone
++
++
++def queue_existing_formal_cases(apps, schema_editor):
++    case = apps.get_model("hr", "PendingOnboarding")
++    case.objects.using(schema_editor.connection.alias).filter(
++        status="ACTIVE", person__isnull=True, details__has_key="formal_candidate_source"
++    ).update(registration_due_at=timezone.now())
++
++
++class Migration(migrations.Migration):
++    dependencies = [("hr", "0044_onboarding_account_creation_receipt")]
++    operations = [
++        migrations.AddField(
++            model_name="pendingonboarding",
++            name="registration_due_at",
++            field=models.DateTimeField(blank=True, db_index=True, null=True),
++        ),
++        migrations.RunPython(queue_existing_formal_cases, migrations.RunPython.noop),
++    ]
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py
+@@ -0,0 +1,541 @@
++"""Formal onboarding admission uses only the facts attached to this specific case."""
++
++import re
++from dataclasses import dataclass, field
++from zoneinfo import ZoneInfo
++
++from django.conf import settings
++from django.core.exceptions import PermissionDenied
++from django.db import DatabaseError, transaction
++from django.db.models import Q
++from django.utils import timezone
++from django.utils.dateparse import parse_datetime
++from django.views.decorators.debug import sensitive_variables
++from ninja.errors import HttpError
++
++from modules.audit.services import record_business_operation
++from modules.iam.models import FeishuIdentity
++from modules.integration import services as integration
++from modules.organization import services as organization
++
++from ..material_intake_form import saved_material_check
++from ..models import (
++    Candidate,
++    CandidateNumberReservation,
++    OnboardingAccountRequest,
++    OnboardingMaterialIntake,
++    OnboardingMaterialOfferSource,
++    OnboardingMaterialReceipt,
++    PendingOnboarding,
++    Person,
++)
++from .assignment_write import replace_assignment
++from .candidate_numbers import (
++    FORMAL_SOURCE_KEY,
++    NumberOwnershipConflict,
++    lock_number_counter,
++    mce_sequence,
++    transfer_formal_number,
++)
++from .candidate_sample_supplement import lock_local_candidate_updates
++from .candidate_training import _training_scope, _within_training_scope, recruitment_number_verified
++from .formal_candidate_intake import formal_training_scope_confirmed
++from .local_onboarding_account import (
++    _preparation_facts,
++    _preparation_targets,
++    _visible_local_onboarding,
++    _visible_onboarding_people,
++)
++from .onboarding_access import _permits_configured_action, authorize_onboarding_action
++
++RECEIPT = "formal_registration"
++SHANGHAI = ZoneInfo("Asia/Shanghai")
++
++
++@dataclass
++class Admission:
++    blockers: list[str] = field(default_factory=list)
++    candidate: Candidate | None = None
++    reservation: CandidateNumberReservation | None = None
++    submission: OnboardingMaterialIntake | None = None
++    targets: dict = field(default_factory=dict)
++    number_verified: bool = False
++
++
++def _candidate(row):
++    source_key = row.details.get("formal_candidate_source")
++    if not isinstance(source_key, str) or not FORMAL_SOURCE_KEY.fullmatch(source_key):
++        return None
++    return (
++        Candidate.objects.select_related("formal_source", "training_project")
++        .filter(source_key=source_key)
++        .first()
++    )
++
++
++def _stopped(row):
++    if row.details.get("training_terminated_at"):
++        return "training_terminated"
++    if (
++        row.details.get("local_exit")
++        or row.status != "ACTIVE"
++        or row.person_id
++        and (row.person.status != "ACTIVE" or row.person.employment_status in ("LEFT", "LEAVING"))
++    ):
++        return "exited"
++    account = row.details.get("feishu_account", {})
++    if (
++        row.details.get("local_account", {}).get("abandoned_at")
++        or account.get("activation_timeout") == "abandoned"
++        or account.get("abandonment_evidence")
++    ):
++        return "abandoned"
++    if _preparation_facts(row)["hiring_intent"] == "DECLINED":
++        return "hiring_declined"
++    return None
++
++
++def _confirmed_activation(row, source):
++    account = row.details.get("feishu_account", {})
++    if account.get("activation_status") != "activated":
++        return "account_activation"
++    # The verified directory reader writes both ends of the observation.
++    try:
++        started = parse_datetime(account.get("read_started_at") or "")
++        checked = parse_datetime(account.get("checked_at") or "")
++    except (TypeError, ValueError):
++        return "activation_unverified"
++    if (
++        not started
++        or not checked
++        or timezone.is_naive(started)
++        or timezone.is_naive(checked)
++        or not started <= checked <= timezone.now()
++    ):
++        return "activation_unverified"
++    if source is None:
++        return "account_identity"
++    try:
++        app, tenant = integration.onboarding_provisioning_directory(source.source)
++    except integration.FeishuError:
++        return "account_directory"
++    open_id = account.get("open_id")
++    identity = {"app_id": app, "tenant_key": tenant, "employee_no": row.details.get("employee_no")}
++    if (
++        not isinstance(open_id, str)
++        or not re.fullmatch(r"ou_[A-Za-z0-9_-]{1,125}", open_id)
++        or not identity["employee_no"]
++        or any(account.get(k) != value for k, value in identity.items())
++    ):
++        return "account_identity"
++    known_identities = FeishuIdentity.objects.filter(app_id=app, tenant_key=tenant)
++    if (
++        known_identities.filter(open_id=open_id)
++        .filter(
++            ~Q(employee_no=identity["employee_no"])
++            | Q(is_active=False)
++            | Q(user__userpersonlink__isnull=False)
++        )
++        .exists()
++        or known_identities.filter(employee_no=identity["employee_no"])
++        .exclude(open_id=open_id)
++        .exists()
++    ):
++        return "account_identity"
++    job = getattr(row, "account_request", None)
++    if job and any(
++        getattr(job, k) and getattr(job, k) != value
++        for k, value in {**identity, "open_id": open_id}.items()
++    ):
++        return "account_identity"
++    if (
++        PendingOnboarding.objects.exclude(pk=row.pk)
++        .filter(
++            details__feishu_account__app_id=app,
++            details__feishu_account__tenant_key=tenant,
++            details__feishu_account__open_id=open_id,
++        )
++        .exists()
++        or OnboardingAccountRequest.objects.exclude(onboarding=row)
++        .filter(
++            app_id=app,
++            tenant_key=tenant,
++            open_id=open_id,
++        )
++        .exists()
++    ):
++        return "account_identity"
++    return None
++
++
++def _source_facts(row, result):
++    candidate = result.candidate
++    source = getattr(candidate, "formal_source", None)
++    number = row.details.get("recruitment_number")
++    mce = row.details.get("employee_no")
++    if (
++        source is None
++        or candidate.status != "ACTIVE"
++        or str(candidate.pk) != str(row.details.get("local_training_candidate_id"))
++        or candidate.source_key != f"feishu-candidate:{source.source}:{source.record_id}"
++        or not source.last_success_at
++        or source.issues
++        or source.read_issue
++        or not formal_training_scope_confirmed(candidate)
++    ):
++        result.blockers.append("identity")
++    day = candidate.details.get("local_training", {}).get("day_2", {}) if candidate else {}
++    if (
++        not day.get("passed_date")
++        or day.get("passed_date") != row.details.get("training_passed_date")
++        or day.get("outcome", "passed") != "passed"
++        or day.get("onboarding_id") != row.pk
++        or day.get("onboarding_link_issue")
++    ):
++        result.blockers.append("training")
++    if (
++        source is not None
++        and number
++        and (
++            number
++            == candidate.details.get("recruitment_number")
++            == source.snapshot.get("recruitment_number")
++            and recruitment_number_verified(candidate)
++            and not Candidate.objects.exclude(pk=candidate.pk)
++            .filter(status="ACTIVE", details__recruitment_number=number)
++            .exists()
++            and not PendingOnboarding.objects.exclude(pk=row.pk)
++            .filter(status="ACTIVE", details__recruitment_number=number)
++            .exists()
++        )
++    ):
++        result.number_verified = True
++    else:
++        result.blockers.append("recruitment_number")
++    if candidate and mce and mce == candidate.details.get("employee_no"):
++        result.reservation = CandidateNumberReservation.objects.filter(
++            source_key=candidate.source_key, employee_no=mce, sequence=mce_sequence(mce)
++        ).first()
++    if (
++        result.reservation is None
++        or result.reservation.person_id is not None
++        or (mce and Person.objects.filter(employee_no=mce).exists())
++    ):
++        result.blockers.append("number_owner")
++    name = source.snapshot.get("name") if source else None
++    if not isinstance(name, str) or not name.strip():
++        if "identity" not in result.blockers:
++            result.blockers.append("identity")
++    elif Person.objects.filter(name=name.strip()).exists():
++        result.blockers.append("historical_name")
++    return source, name
++
++
++@sensitive_variables()
++def _submission_facts(row, result, name, *, lock):
++    number = row.details.get("recruitment_number")
++    intakes = (
++        OnboardingMaterialIntake.objects.filter(
++            receipt__onboarding=row,
++            submitted_at__isnull=False,
++        )
++        .select_related("receipt", "offer_source")
++        .order_by("pk")
++    )
++    if lock:
++        intakes = intakes.select_for_update(of=("self", "receipt"))
++    matches = list(intakes[:2])
++    if not matches:
++        result.blockers.append("personal_data")
++        return
++    if len(matches) != 1:
++        result.blockers.append("material_binding")
++        return
++    intake = matches[0]
++    receipt = intake.receipt
++    candidate = result.candidate
++    if (
++        not number
++        or candidate is None
++        or receipt.candidate_id != candidate.pk
++        or receipt.match_status != OnboardingMaterialReceipt.MatchStatus.MATCHED
++        or receipt.match_issue
++        or receipt.bound_person_id is not None
++        or number != receipt.recruitment_number
++        or number != intake.recruitment_number
++        or intake.candidate_id not in (None, candidate.pk)
++        or receipt.source_submission_key != f"public-form:{intake.pk}"
++        or (
++            intake.offer_source_id
++            and (
++                not intake.offer_source.is_active
++                or intake.offer_source.recruitment_number != number
++            )
++        )
++        or OnboardingMaterialReceipt.objects.exclude(pk=receipt.pk)
++        .filter(recruitment_number=number)
++        .exists()
++        or OnboardingMaterialOfferSource.objects.filter(
++            recruitment_number=number, is_active=True
++        ).count()
++        > 1
++    ):
++        result.blockers.append("material_binding")
++        return
++    result.submission = intake
++    if saved_material_check(intake)["state"] != "COMPLETE":
++        result.blockers.append("personal_data")
++    submitted_name = intake.materials.get("name") if isinstance(intake.materials, dict) else None
++    if (
++        isinstance(name, str)
++        and isinstance(submitted_name, str)
++        and submitted_name.strip() != name.strip()
++    ):
++        result.blockers.append("material_identity")
++
++
++def _assessment(row, *, lock=False):
++    result = Admission(candidate=_candidate(row))
++    stop = _stopped(row)
++    if stop:
++        result.blockers.append(stop)
++    facts = _preparation_facts(row)
++    if facts["hiring_intent"] != "CONFIRMED" and stop != "hiring_declined":
++        result.blockers.append("hiring_intent")
++    source, name = _source_facts(row, result)
++    account_issue = _confirmed_activation(row, source)
++    if account_issue:
++        result.blockers.append(account_issue)
++    _submission_facts(row, result, name, lock=lock)
++    result.targets = _preparation_targets(facts)
++    result.blockers.extend(key for key, value in result.targets.items() if value is None)
++    return result
++
++
++def may_retry_registration(actor):
++    return actor.is_active and _permits_configured_action(actor, "hr.create_person")
++
++
++def _original_person(row):
++    original = row.details.get(RECEIPT, {})
++    if (
++        row.person_id
++        and row.person_id == original.get("person_id")
++        and CandidateNumberReservation.objects.filter(
++            person_id=row.person_id,
++            employee_no=row.details.get("employee_no"),
++            source_key=row.details.get("formal_candidate_source"),
++            person__employee_no=row.details.get("employee_no"),
++        ).exists()
++        and OnboardingMaterialReceipt.objects.filter(
++            pk=original.get("receipt_id"),
++            candidate__source_key=row.details.get("formal_candidate_source"),
++            recruitment_number=row.details.get("recruitment_number"),
++            bound_person_id=row.person_id,
++            onboarding=row,
++        ).exists()
++    ):
++        return row.person_id
++    return None
++
++
++def registration_projection(row, *, candidate_details, may_retry, can_open_person):
++    receipt = row.details.get(RECEIPT, {})
++    person_id = _original_person(row) if row.person_id else None
++    stopped = _stopped(row)
++    if row.person_id:
++        blockers = [stopped] if stopped else [] if person_id else ["existing_binding"]
++        verified = bool(person_id)
++    else:
++        assessment = _assessment(row)
++        blockers, verified = assessment.blockers, assessment.number_verified
++    failed = receipt.get("state") == "failed" and not person_id
++    if failed:
++        blockers = [*blockers, "save_failed"]
++    return {
++        "registration_completed": bool(person_id),
++        **(
++            {
++                "person_name": candidate_details.get("name"),
++                "employee_no": candidate_details.get("employee_no"),
++            }
++            if row.person_id and not person_id
++            else {}
++        ),
++        "registration_blockers": blockers,
++        "recruitment_link_verified": verified,
++        "formal_registration": {
++            "version": row.updated_at.isoformat(timespec="microseconds"),
++            "state": "registered"
++            if person_id
++            else "failed"
++            if failed
++            else "waiting"
++            if blockers
++            else "ready",
++            "can_retry": bool(
++                may_retry
++                and not row.person_id
++                and not stopped
++                and not set(blockers) - {"save_failed"}
++            ),
++            "person_id": person_id if can_open_person else None,
++        },
++    }
++
++
++def _store(row, *, state, blockers=(), person=None, receipt=None):
++    previous = row.details.get(RECEIPT, {})
++    outcome = {"state": state, "blockers": list(blockers)}
++    if person:
++        outcome.update(person_id=person.pk, receipt_id=receipt.pk)
++    changed = outcome != previous
++    fields = ["registration_due_at"]
++    row.registration_due_at = None
++    if changed:
++        row.details = {**row.details, RECEIPT: outcome}
++        fields.extend(["details", "updated_at"])
++    if person:
++        row.person = person
++        fields.append("person")
++    row.save(update_fields=fields)
++    return changed
++
++
++def _create_profile(row, actor, facts):
++    targets = facts.targets
++    department = targets["department"]
++    person = Person.objects.create(
++        employee_no=facts.reservation.employee_no,
++        name=facts.candidate.formal_source.snapshot["name"].strip(),
++        person_type="INTERNAL",
++        company_id=department.company_id,
++        work_location_ref=targets["work_location"],
++        # The source has no verified hire date or employment type for this form.
++        employment_type="",
++        employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
++    )
++    transfer_formal_number(facts.reservation, source_key=facts.candidate.source_key, person=person)
++    replace_assignment(
++        actor=actor,
++        person=person,
++        current=None,
++        company=department.company,
++        department=department,
++        position=targets["position"],
++        manager=targets["manager"],
++        date=timezone.localdate(timezone=SHANGHAI),
++        reason="正式入职清单建档",
++    )
++    if actor is not None and not _visible_onboarding_people(actor).filter(pk=person.pk).exists():
++        raise PermissionDenied
++    receipt = facts.submission.receipt
++    receipt.bound_person = person
++    receipt.save(update_fields=["bound_person", "updated_at"])
++    _store(row, state="registered", person=person, receipt=receipt)
++    return person.pk
++
++
++def _audit(row, actor, result):
++    record_business_operation(
++        actor=actor,
++        action="onboarding.formal_registration_" + result["state"],
++        object_type="pending_onboarding",
++        object_id=row.pk,
++        after={**result, "trigger": "manual" if actor is not None else "automatic"},
++    )
++
++
++@transaction.atomic
++def process_registration(onboarding_id, *, actor=None, expected_version=None):
++    if not settings.HR_ONBOARDING_ENABLED:
++        if actor is None:
++            return None
++        raise HttpError(404, "正式入职办理尚未启用")
++    if actor is not None:
++        authorize_onboarding_action(actor, "hr.view_pendingonboarding")
++        if not may_retry_registration(actor):
++            raise PermissionDenied
++    lock_local_candidate_updates()
++    organization.lock_structure_mutation()
++    lock_number_counter()
++    rows = PendingOnboarding.objects.filter(details__has_key="formal_candidate_source")
++    if actor is not None:
++        visible, _ = _visible_local_onboarding(actor, write=True)
++        rows = rows.filter(pk__in=visible.values("pk"))
++    row = rows.select_for_update().filter(pk=onboarding_id).first()
++    if row is None:
++        if actor is None:
++            return None
++        raise HttpError(404, "未找到可办理的正式入职清单")
++    if actor is None and row.registration_due_at is None:
++        return None
++    if actor is not None:
++        candidate = _candidate(row)
++        if candidate is None or not _within_training_scope(
++            actor, candidate, _training_scope(actor), write=True, lock=True
++        ):
++            raise HttpError(404, "未找到可办理的正式入职清单")
++        if _stopped(row):
++            raise HttpError(409, "本次入职已停止，请核对清单记录")
++    if row.person_id:
++        if actor is None:
++            PendingOnboarding.objects.filter(pk=row.pk).update(registration_due_at=None)
++            return None
++        if person_id := _original_person(row):
++            return {"state": "registered", "blockers": [], "person_id": person_id}
++        raise HttpError(409, "已有人员关联与本次建档凭据不符，请核对原清单")
++    if actor is not None and expected_version != row.updated_at:
++        raise HttpError(409, "办理记录已变化，请刷新入职清单后重试")
++    try:
++        with transaction.atomic():
++            facts = _assessment(row, lock=True)
++            if not facts.blockers:
++                person_id = _create_profile(row, actor, facts)
++                result = {"state": "registered", "blockers": [], "person_id": person_id}
++                _audit(row, actor, result)
++                return result
++    except (DatabaseError, NumberOwnershipConflict) as exc:
++        row.refresh_from_db()
++        conflict = isinstance(exc, NumberOwnershipConflict)
++        result = {
++            "state": "waiting" if conflict else "failed",
++            "blockers": ["number_owner" if conflict else "save_failed"],
++        }
++    else:
++        result = {"state": "waiting", "blockers": facts.blockers}
++    changed = _store(row, **result)
++    if changed or actor is not None:
++        _audit(row, actor, result)
++    return result
++
++
++def schedule_registration(onboarding_id):
++    """Save the work alongside the triggering fact; a sweeper recovers lost commit callbacks."""
++    if not onboarding_id or not settings.HR_ONBOARDING_ENABLED:
++        return
++    if PendingOnboarding.objects.filter(
++        pk=onboarding_id,
++        person__isnull=True,
++        details__has_key="formal_candidate_source",
++    ).update(registration_due_at=timezone.now()):
++        from ..services import process_formal_onboarding_registration
++
++        transaction.on_commit(
++            lambda: process_formal_onboarding_registration(onboarding_id), robust=True
++        )
++
++
++def recover_registrations():
++    if not settings.HR_ONBOARDING_ENABLED:
++        return 0
++    from ..services import process_formal_onboarding_registration
++
++    ids = list(
++        PendingOnboarding.objects.filter(registration_due_at__lte=timezone.now())
++        .order_by("registration_due_at", "pk")
++        .values_list("pk", flat=True)[:100]
++    )
++    for pk in ids:
++        process_formal_onboarding_registration(pk)
++    return len(ids)
+--- a/apps/erp-server/src/modules/hr/use_cases/candidate_numbers.py
++++ b/apps/erp-server/src/modules/hr/use_cases/candidate_numbers.py
+@@ -66,6 +66,26 @@
+     if not created and (number.employee_no != employee_no or number.person_id != person_id):
+         raise ValueError("number_already_reserved")
+     _raise_high_water(counter, sequence)
++
++
++class NumberOwnershipConflict(ValueError):
++    pass
++
++
++def transfer_formal_number(reservation, *, source_key, person):
++    """Only a newly registered person from this exact locked source can consume its number."""
++    if (
++        not FORMAL_SOURCE_KEY.fullmatch(source_key)
++        or reservation.employee_no != person.employee_no
++        or reservation.sequence != mce_sequence(person.employee_no)
++        or not CandidateNumberReservation.objects.filter(
++            pk=reservation.pk,
++            employee_no=person.employee_no,
++            source_key=source_key,
++            person__isnull=True,
++        ).update(person=person)
++    ):
++        raise NumberOwnershipConflict("number_already_reserved")
+ 
+ 
+ def _inventory(entries):
+--- a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
++++ b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+@@ -187,10 +187,14 @@
+ 
+ 
+ def _preparation_facts(row):
+-    saved = row.details.get("hr_preparation", {})
++    saved = row.details.get("hr_preparation")
++    saved = saved if isinstance(saved, dict) else {}
+     intent = saved.get("hiring_intent")
+     if intent not in ("PENDING", "CONFIRMED", "DECLINED"):
+-        intent = "CONFIRMED" if row.details.get("local_hiring_confirmed_at") else "PENDING"
++        sample_confirmed = not row.details.get("formal_candidate_source") and row.details.get(
++            "local_hiring_confirmed_at"
++        )
++        intent = "CONFIRMED" if sample_confirmed else "PENDING"
+     return {
+         "hiring_intent": intent,
+         "department_id": saved.get("department_id"),
+@@ -310,7 +314,13 @@
+     has_hr_scope = _training_scope(actor) is None
+     can_request_exit = can_manage and has_hr_scope
+     can_view_material = has_hr_scope and permits_material_review(actor)
++    from modules.iam.services import business_permissions_enabled
++
++    from .formal_onboarding_registration import may_retry_registration, registration_projection
+     from .onboarding_company_account import account_request_view, can_request_account
++
++    may_register = settings.HR_ONBOARDING_ENABLED and may_retry_registration(actor)
++    can_open_person = business_permissions_enabled()
+ 
+     rows = list(rows.select_related("account_request"))
+     may_request_account = (
+@@ -318,7 +328,7 @@
+     )
+     writable_candidates = candidates
+     if (
+-        can_manage
++        (can_manage or may_register)
+         and not has_hr_scope
+         and any(_preparation_open(row, candidates[row.training_candidate]) for row in rows)
+     ):
+@@ -422,14 +432,25 @@
+                     and not row.details.get("training_terminated_at")
+                     else {}
+                 ),
+-                "registration_completed": row.person_id is not None,
+                 "account": _onboarding_account(row),
+                 "contract_status": contract_status,
+                 "contract_launch": contract_launch,
+-                "registration_blockers": _local_registration_blockers(
+-                    row, material_complete=formal and material_check["state"] == "COMPLETE"
++                **(
++                    registration_projection(
++                        row,
++                        candidate_details=candidate,
++                        may_retry=may_register and row.training_candidate in writable_candidates,
++                        can_open_person=can_open_person,
++                    )
++                    if formal
++                    else {
++                        "registration_completed": row.person_id is not None,
++                        "registration_blockers": _local_registration_blockers(row),
++                        "recruitment_link_verified": bool(
++                            row.details.get("local_materials_verified_at")
++                        ),
++                    }
+                 ),
+-                "recruitment_link_verified": bool(row.details.get("local_materials_verified_at")),
+                 "material_check": material_check,
+                 **({"material_submitted": True} if intake is not None else {}),
+                 **({"material_intake_id": intake.pk} if can_view_material and intake else {}),
+@@ -682,7 +703,16 @@
+ }
+ 
+ 
+-def _preparation_options_for_facts(actor, facts):
++def _saved_reference(value):
++    text = str(value) if isinstance(value, (str, int)) else ""
++    if not re.fullmatch(r"[0-9]{1,19}", text):
++        return None
++    key = int(text)
++    return key if 0 < key < 2**63 else None
++
++
++def _preparation_targets(facts, *, viewer=None):
++    facts = {key: _saved_reference(value) for key, value in facts.items() if key.endswith("_id")}
+     business_day = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
+     department = _registration_departments().filter(pk=facts["department_id"]).first()
+     context = {"departments": Organization.objects.in_bulk()} if department else None
+@@ -697,11 +727,10 @@
+             ):
+                 position = None
+         if facts["manager_id"]:
+-            manager = (
+-                _registration_managers(department)
+-                .filter(pk=facts["manager_id"], pk__in=_visible_onboarding_people(actor))
+-                .first()
+-            )
++            managers = _registration_managers(department).filter(pk=facts["manager_id"])
++            if viewer is not None:
++                managers = managers.filter(pk__in=_visible_onboarding_people(viewer))
++            manager = managers.first()
+     if facts["work_location_id"]:
+         try:
+             location = organization_services.selectable_work_location(
+@@ -713,6 +742,13 @@
+             if exc.status_code != 422:
+                 raise
+ 
++    return dict(department=department, position=position, manager=manager, work_location=location)
++
++
++def _preparation_options_for_facts(actor, facts):
++    targets = _preparation_targets(facts, viewer=actor)
++    department, position = targets["department"], targets["position"]
++    manager, location = targets["manager"], targets["work_location"]
+     return {
+         "department": {"id": department.pk, "label": department.organization_name}
+         if department
+@@ -791,6 +827,9 @@
+             reason=reason,
+         )
+ 
++    from ..services import schedule_formal_onboarding_registration
++
++    schedule_formal_onboarding_registration(row.pk)
+     return {
+         "version": row.updated_at.isoformat(timespec="microseconds"),
+         "hiring_intent": after["hiring_intent"],
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py
+@@ -239,6 +239,9 @@
+     if launch_requested:
+         row.next_contract_launch_at = now + FOLLOWUP_INTERVAL
+     row.save(update_fields=["details", "updated_at", "next_contract_launch_at"])
++    from ..services import schedule_formal_onboarding_registration
++
++    schedule_formal_onboarding_registration(row.pk)
+     if launch_requested:
+         request_direct_onboarding_contract(row.pk)
+     return status
+--- a/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
++++ b/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
+@@ -205,6 +205,10 @@
+                 ),
+             }
+         )
++    if _is_formal(candidate):
++        from ..services import schedule_formal_onboarding_registration
++
++        schedule_formal_onboarding_registration(onboarding.pk)
+     if _is_formal(candidate) and settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:
+         from .onboarding_company_account import ensure_account_request
+ 
+@@ -707,6 +711,12 @@
+     if before != after or reviewed:
+         candidate.training_project_id, candidate.training_department_id = project_id, department_id
+         candidate.save(update_fields=update_fields)
++        if _is_formal(candidate):
++            from ..services import schedule_formal_onboarding_registration
++
++            schedule_formal_onboarding_registration(
++                candidate.details.get("local_training", {}).get("day_2", {}).get("onboarding_id")
++            )
+         record_business_operation(
+             actor=actor,
+             action="candidate.training_scope_assigned",
+--- a/apps/erp-server/src/modules/hr/use_cases/formal_candidate_intake.py
++++ b/apps/erp-server/src/modules/hr/use_cases/formal_candidate_intake.py
+@@ -431,6 +431,10 @@
+         if case and not case.details.get("feishu_account") and not case.details.get("local_exit"):
+             case.details = {**case.details, "employee_no": details["employee_no"]}
+             case.save(update_fields=["details", "updated_at"])
++    if case_id:
++        from ..services import schedule_formal_onboarding_registration
++
++        schedule_formal_onboarding_registration(case_id)
+     if status == "ready":
+         recover_formal_training_link(candidate, actor=actor)
+     if old_number and old_number != number:
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_matching.py
+@@ -164,6 +164,8 @@
+     before = {field: getattr(receipt, field) for field in after}
+     if before == after:
+         return
++    from ..services import schedule_formal_onboarding_registration
++
+     for field, value in after.items():
+         setattr(receipt, field, value)
+     receipt.save(update_fields=[*after, "updated_at"])
+@@ -175,3 +177,5 @@
+         before=before,
+         after=after,
+     )
++    for case_id in {before["onboarding_id"], after["onboarding_id"]} - {None}:
++        schedule_formal_onboarding_registration(case_id)
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py
+@@ -285,4 +285,7 @@
+         before={"version": payload.expected_version},
+         after={"version": entry.version, "changed_fields": sorted(after)},
+     )
++    from ..services import schedule_formal_onboarding_registration
++
++    schedule_formal_onboarding_registration(intake.receipt.onboarding_id)
+     return _receipt(entry)
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
+@@ -263,6 +263,9 @@
+             intake.attachment_paths = saved_files
+             intake.submitted_at = timezone.now()
+             intake.save(update_fields=["receipt", "materials", "attachment_paths", "submitted_at"])
++            from ..services import schedule_formal_onboarding_registration
++
++            schedule_formal_onboarding_registration(intake.receipt.onboarding_id)
+             record_business_operation(
+                 actor=None,
+                 action="onboarding.material_submitted",
+--- a/apps/erp-server/src/modules/hr/services.py
++++ b/apps/erp-server/src/modules/hr/services.py
+@@ -578,6 +578,24 @@
+     return execute(actor, onboarding_id)
+ 
+ 
++def schedule_formal_onboarding_registration(onboarding_id):
++    from .use_cases.formal_onboarding_registration import schedule_registration
++
++    return schedule_registration(onboarding_id)
++
++
++def process_formal_onboarding_registration(onboarding_id, *, actor=None, expected_version=None):
++    from .use_cases.formal_onboarding_registration import process_registration
++
++    return process_registration(onboarding_id, actor=actor, expected_version=expected_version)
++
++
++def recover_formal_onboarding_registrations():
++    from .use_cases.formal_onboarding_registration import recover_registrations
++
++    return recover_registrations()
++
++
+ def register_local_onboarding_person(actor, onboarding_id, payload):
+     from .use_cases.local_onboarding_account import register_local_onboarding_person as execute
+ 
+--- a/apps/erp-server/src/modules/hr/tasks.py
++++ b/apps/erp-server/src/modules/hr/tasks.py
+@@ -1,6 +1,13 @@
+ """Bounded recruitment maintenance through the HR public service boundary."""
+ 
+ from celery import shared_task
++
++
++@shared_task(ignore_result=True)
++def recover_formal_onboarding_registrations_task():
++    from .services import recover_formal_onboarding_registrations
++
++    return recover_formal_onboarding_registrations()
+ 
+ 
+ @shared_task(ignore_result=True)
+--- a/apps/erp-server/src/modules/hr/api.py
++++ b/apps/erp-server/src/modules/hr/api.py
+@@ -22,6 +22,8 @@
+     ContactCorrectionHistory,
+     ContactCorrectionInput,
+     ContactCorrectionReceipt,
++    FormalRegistrationResult,
++    FormalRegistrationRetry,
+     LocalContractExportInput,
+     LocalContractLaunch,
+     LocalContractLaunchInput,
+@@ -345,6 +347,19 @@
+     return Status(202, services.request_onboarding_company_account(request.auth, onboarding_id))
+ 
+ 
++@router.post(
++    "onboarding-cases/{onboarding_id}/registration/retry",
++    response={200: FormalRegistrationResult, **ERRORS},
++    operation_id="retryFormalOnboardingRegistration",
++)
++def retry_formal_onboarding_registration(
++    request, onboarding_id: int, payload: FormalRegistrationRetry
++):
++    return services.process_formal_onboarding_registration(
++        onboarding_id, actor=request.auth, expected_version=payload.expected_version
++    )
++
++
+ @router.get(
+     "onboarding-cases/{onboarding_id}/preparation",
+     response={200: OnboardingPreparation, **ERRORS},
+--- a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
++++ b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+@@ -160,7 +160,25 @@
+ RegistrationOptionKind = Literal["departments", "positions", "work_locations", "managers"]
+ 
+ 
++class FormalRegistrationRetry(StrictSchema):
++    expected_version: AwareDatetime
++
++
++class FormalRegistrationResult(Schema):
++    state: Literal["registered", "waiting", "failed"]
++    blockers: list[str]
++    person_id: int | None = None
++
++
++class FormalRegistrationInfo(Schema):
++    state: Literal["registered", "waiting", "ready", "failed"]
++    version: str
++    can_retry: bool
++    person_id: int | None = None
++
++
+ class LocalOnboardingRow(LocalContractResult):
++    formal_registration: FormalRegistrationInfo | None = None
+     exit: LocalOnboardingExit | None = None
+     can_request_exit: bool | None = None
+     can_confirm_signature: bool | None = None
+--- a/apps/erp-server/src/erp_server/settings/base.py
++++ b/apps/erp-server/src/erp_server/settings/base.py
+@@ -514,6 +514,13 @@
+     }
+ 
+ 
++if HR_ONBOARDING_ENABLED:
++    CELERY_BEAT_SCHEDULE["recover-formal-onboarding-registrations"] = {
++        "task": "modules.hr.tasks.recover_formal_onboarding_registrations_task",
++        "schedule": 60.0,
++    }
++
++
+ FEISHU_ONBOARDING_ACTIVATION_ENABLED = env_bool("FEISHU_ONBOARDING_ACTIVATION_ENABLED")
+ FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = env_bool("FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED")
+ if FEISHU_ONBOARDING_ACTIVATION_ENABLED:
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
+@@ -39,7 +39,19 @@
+   hiring_intent: "入职意愿待确认",
+   account_activation: "企业飞书账号未激活",
+   personal_data: "入职资料待核验",
+-  identity: "身份待核验",
++  identity: "正式候选身份或归属待核对",
++  recruitment_number: "招聘编号尚未通过唯一性核验",
++  number_owner: "原员工编号的预留归属待核对",
++  historical_name: "主库已有同名人员，请核对历史档案",
++  material_binding: "本人资料与本次清单的关联待核对",
++  material_identity: "本人资料与候选身份信息不一致",
++  activation_unverified: "缺少本次企业账号的可信激活记录",
++  account_identity: "激活的企业账号与本次办理身份不一致",
++  account_directory: "企业通讯录与候选来源的对应关系待核对",
++  existing_binding: "现有人员关联与原建档凭据不一致",
++  training_terminated: "培训已终止",
++  hiring_declined: "人事已登记不入职",
++  save_failed: "上次建档保存失败，可从本清单重新建档",
+   department: "部门待确认",
+   position: "岗位待确认",
+   work_location: "工作地点待确认",
+@@ -70,6 +82,9 @@
+   if (row.account.status === "pending") return "请开通企业飞书账号。";
+   if (row.account.status === "created") return "请确认企业飞书账号已激活。";
+   if (!row.recruitment_link_verified) return "请核对招聘编号关联。";
++  if (row.formal_registration?.state === "failed") return "上次建档保存失败，请核对下方条件后重新建档。";
++  if (row.formal_registration?.state === "ready") return "建档条件已齐全，可刷新查看自动办理结果。";
++  if (row.formal_registration) return "请核对下方待办项。条件补齐后，系统会按原员工编号建档。";
+   return "请在下方核对本人资料和任职信息，再添加进人员主库。";
+ }
+ const contractMaterialsMissing = "合同资料未准备";
+@@ -215,6 +230,23 @@
+     } catch (failure) {
+       setError(failure instanceof ApiError ? failure.message : "退出申请保存失败，请重试。");
+     } finally {
++      setPendingId(undefined);
++    }
++  }
++
++  async function retryRegistration(row: LocalOnboardingRow) {
++    if (pendingId !== undefined || !row.formal_registration?.can_retry) return;
++    setPendingId(row.id);
++    setError("");
++    try {
++      const outcome = await hrApi.retryFormalRegistration(row.id, row.formal_registration.version);
++      if (outcome.state !== "registered") {
++        setError(outcome.blockers.map(code => blockerLabels[code] ?? code).join("、"));
++      }
++    } catch (failure) {
++      setError(failure instanceof ApiError ? failure.message : "未取得建档结果，请刷新原清单后核对。");
++    } finally {
++      state.reload();
+       setPendingId(undefined);
+     }
+   }
+@@ -438,7 +470,7 @@
+             </div>
+             {blockerGroups.map(({ label, codes }) => {
+               const pending = selected.registration_blockers.filter(code => codes.includes(code) &&
+-                (code !== "personal_data" || !selected.material_check));
++                (code !== "personal_data" || !selected.material_check || selected.material_check.state === "SUBMITTED"));
+               return pending.length > 0 && <div className="onboarding-dialog__check" key={label}>
+                 <Typography.Text type="secondary">{label}</Typography.Text>
+                 <Space size={[6, 4]} wrap>
+@@ -447,7 +479,11 @@
+               </div>;
+             })}
+             {selected.registration_blockers.filter(code => !blockerGroups.some(group => group.codes.includes(code)))
+-              .map(code => <Tag key={code}>{code}</Tag>)}
++              .map(code => <Tag key={code}>{blockerLabels[code] ?? code}</Tag>)}
++            {selected.formal_registration?.can_retry && <Button type="primary" disabled={disabled}
++              onClick={() => void retryRegistration(selected)}>重新建档</Button>}
++            {selected.formal_registration?.person_id && <Button
++              href={`/people/${selected.formal_registration.person_id}`}>查看人员档案</Button>}
+             {selected.can_simulate && !selected.account.abandoned_at &&
+               !selected.registration_completed && selected.hiring_confirmed &&
+               selected.account.status === "activated" && selected.recruitment_link_verified &&
+--- a/apps/web-admin/src/features/hr/api.ts
++++ b/apps/web-admin/src/features/hr/api.ts
+@@ -220,6 +220,10 @@
+   ) => result(erpApi.GET('/api/v1/hr/onboarding-cases/{onboarding_id}/preparation/options', {
+     params: { path: { onboarding_id }, query: { kind, department_id, search } }, signal,
+   })),
++  retryFormalRegistration: (onboarding_id: number, expected_version: string) =>
++    result(erpApi.POST('/api/v1/hr/onboarding-cases/{onboarding_id}/registration/retry', {
++      params: { path: { onboarding_id } }, body: { expected_version },
++    })),
+   registerLocalOnboardingPerson: (onboarding_id: number, body: LocalRegistrationInput) =>
+     result(erpApi.POST('/api/v1/hr/onboarding-samples/{onboarding_id}/register', {
+       params: { path: { onboarding_id } }, body,
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
+@@ -6,7 +6,7 @@
+ 
+ vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), simulateLocalContractLaunch: vi.fn(),
+   localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn(),
+-  requestCompanyAccount: vi.fn(), onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn() } }));
++  retryFormalRegistration: vi.fn(), requestCompanyAccount: vi.fn(), onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn() } }));
+ 
+ it.each([
+   ["review", "created", "激活待核对"],
+@@ -69,6 +69,28 @@
+   expect(within(dialog).queryByRole("button", { name: "重新核对激活" })).not.toBeInTheDocument();
+ });
+ 
++it("retries the original formal case and opens the same waiting employee", async () => {
++  const row: LocalOnboardingRow = {
++    id: 62, recruitment_number: "QA-62", person_name: "验证人员", employee_no: "MCE00000062",
++    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
++    account: { status: "activated" }, contract_status: "unknown", contract_launch: { status: "pending", task_id: null, missing: [] },
++    registration_blockers: ["save_failed"], recruitment_link_verified: true, training_account_followup_required: false, can_manage: true, can_simulate: false,
++    formal_registration: { state: "failed", version: "case-version", can_retry: true },
++  };
++  vi.mocked(hrApi.retryFormalRegistration).mockResolvedValue({ state: "registered", person_id: 84, blockers: [] });
++  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValueOnce([row]).mockResolvedValue([{
++    ...row, registration_completed: true, registration_blockers: [],
++    formal_registration: {state: "registered", version: "new-version", can_retry: false, person_id: 84},
++  }]);
++  render(<LocalOnboardingPage initialId={row.id} />);
++  const dialog = within(await screen.findByRole("dialog"));
++  fireEvent.click(await dialog.findByRole("button", {name: "重新建档"}));
++  await waitFor(() => expect(hrApi.retryFormalRegistration).toHaveBeenCalledWith(62, "case-version"));
++  expect(await dialog.findByRole("link", {name: "查看人员档案"})).toHaveAttribute("href", "/people/84");
++  expect(dialog.getByText("待签合同")).toBeInTheDocument();
++  expect(dialog.queryByRole("button", {name: "重新建档"})).not.toBeInTheDocument();
++});
++
+ it("combines a specific missing item with search and signing status without treating unverified records as complete", async () => {
+   const base: LocalOnboardingRow = {
+     id: 1, recruitment_number: "DEMO-101", person_name: null, employee_no: null,
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/tests/test_formal_onboarding_registration.py
+@@ -0,0 +1,455 @@
++from concurrent.futures import ThreadPoolExecutor
++from datetime import timedelta
++from threading import Barrier
++from unittest.mock import Mock
++from uuid import uuid4
++
++import pytest
++from django.core.files.uploadedfile import SimpleUploadedFile
++from django.db import DatabaseError, close_old_connections, connection
++from django.utils import timezone
++from ninja.errors import HttpError
++from tests.granular_helpers import (
++    activate_granular_permissions,
++    create_ready_actor,
++    grant_operation,
++)
++
++from modules.audit.models import BusinessOperation
++from modules.hr import services
++from modules.hr.candidate_sample_schemas import OnboardingPreparationInput
++from modules.hr.models import (
++    CandidateNumberReservation,
++    CandidateSourceRecord,
++    EmploymentAssignment,
++    OnboardingMaterialIntake,
++    OnboardingMaterialReceipt,
++    PendingOnboarding,
++    Person,
++)
++from modules.hr.tests.test_formal_candidates import initialize, submit, user_with
++from modules.hr.use_cases import formal_onboarding_registration as registration
++from modules.iam.models import FeishuIdentity
++from modules.integration import services as integration
++from modules.organization.models import Organization, Position, WorkLocation
++
++
++@pytest.fixture
++def formal_case(settings, django_user_model, monkeypatch):
++    settings.HR_ONBOARDING_ENABLED = True
++    settings.HR_ONBOARDING_SIMULATION_ENABLED = False
++    settings.ONBOARDING_MATERIALS_ENABLED = True
++    settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED = True
++    settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = False
++    settings.STORAGES = {
++        **settings.STORAGES,
++        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
++    }
++    monkeypatch.setattr(integration, "active_candidate_number_scope_digest", lambda: "b" * 64)
++    monkeypatch.setattr(
++        integration, "onboarding_provisioning_directory", lambda _: ("cli_isolated", "isolated")
++    )
++    monkeypatch.setattr(integration, "onboarding_directory_app_id", lambda _: "cli_isolated")
++    monkeypatch.setattr(integration, "read_onboarding_account_activation", lambda **_: "activated")
++    monkeypatch.setattr("modules.hr.tasks.verify_onboarding_feishu_activation_task.delay", Mock())
++    monkeypatch.setattr("modules.hr.tasks.process_direct_onboarding_contract_task.delay", Mock())
++    hr = user_with(
++        django_user_model,
++        "registration-hr",
++        "manage_people",
++        "create_person",
++        "issue_onboarding_material_links",
++        "view_onboardingmaterialintake",
++        "review_onboarding_materials",
++    )
++    company = Organization.objects.create(
++        organization_code="QA-CO", organization_name="验证公司", organization_type="COMPANY"
++    )
++    dept = Organization.objects.create(
++        organization_code="QA-DEPT", organization_name="验证部门", parent=company, company=company
++    )
++    pos = Position.objects.create(
++        position_code="QA-POS",
++        position_name="验证岗位",
++        department=dept,
++        company=company,
++        validity_mode="ALWAYS_ENABLED",
++    )
++    loc = WorkLocation.objects.create(
++        code="QA-SITE",
++        name="验证地点",
++        status="IN_USE",
++        validity_mode="ALWAYS_ENABLED",
++        creation_key=uuid4(),
++        created_by=hr,
++    )
++    manager = Person.objects.create(
++        employee_no="QA-LEAD", name="验证经理", company=company, employment_status="EMPLOYED"
++    )
++    initialize()
++    submit(
++        "onbRegistration",
++        number="ONB-TEST",
++        number_status="ready",
++        name="入职验证人员",
++        department=dept.organization_name,
++        scope={"projects": {}, "departments": {dept.organization_name: dept.pk}},
++    )
++    candidate = CandidateSourceRecord.objects.get(record_id="onbRegistration").candidate
++    services.record_local_training_pass(hr, candidate.pk, day=1)
++    services.record_local_training_pass(hr, candidate.pk, day=2)
++    row = PendingOnboarding.objects.get()
++    preparation = dict(
++        hiring_intent="CONFIRMED",
++        department_id=dept.pk,
++        position_id=pos.pk,
++        work_location_id=loc.pk,
++        manager_id=manager.pk,
++    )
++    return hr, row, candidate, preparation
++
++
++def prepare(case):
++    hr, row, _, facts = case
++    row.refresh_from_db()
++    return services.save_onboarding_preparation(
++        hr,
++        row.pk,
++        OnboardingPreparationInput(
++            expected_version=row.updated_at, reason="核对隔离样本任职资料", **facts
++        ),
++    )
++
++
++def activate(case):
++    _, row, candidate, _ = case
++    services.bind_onboarding_feishu_account(
++        row.pk,
++        tenant_key="isolated",
++        open_id="ou_isolated",
++        employee_no=candidate.details["employee_no"],
++        created_at=timezone.now() - timedelta(hours=1),
++    )
++    assert services.verify_onboarding_feishu_activation(row.pk) == "activated"
++
++
++def materials(case):
++    hr, _, candidate, _ = case
++    link = services.issue_material_link(hr, candidate.pk)
++    intake = OnboardingMaterialIntake.objects.get(expires_at=link["expires_at"])
++    fields = dict(
++        name="入职验证人员",
++        phone="13000000000",
++        identity_type="中国大陆居民",
++        gender="女",
++        has_previous_name=False,
++        identity_number="QA-IDENTITY",
++        address="隔离地址",
++        emergency_name="验证联系人",
++        emergency_relationship="家人",
++        emergency_phone="102",
++        education="本科",
++        school="测试学校",
++        major="测试专业",
++        graduation="2026年6月",
++        english="无",
++        bank="其他银行",
++        bank_account="0000",
++        bank_branch="验证网点",
++    )
++    files = {
++        key: SimpleUploadedFile(f"{key}.pdf", b"%PDF-1.4 synthetic", content_type="application/pdf")
++        for key in ("identity_file", "education_file", "bank_file")
++    }
++    services.submit_material_intake(intake.pk, fields, files)
++    intake.refresh_from_db()
++    return intake
++
++
++def retry(actor, row):
++    row.refresh_from_db()
++    return services.process_formal_onboarding_registration(
++        row.pk, actor=actor, expected_version=row.updated_at
++    )
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize("last", ["preparation", "materials", "activation"])
++def test_last_normal_fact_registers_once_and_uses_current_reserved_identity(
++    formal_case, last, django_capture_on_commit_callbacks
++):
++    hr, row, candidate, prep = formal_case
++    view = services.list_local_onboarding_accounts(hr)[0]
++    assert {
++        "personal_data",
++        "hiring_intent",
++        "account_activation",
++        "department",
++        "position",
++        "work_location",
++        "manager",
++    } <= set(view["registration_blockers"])
++    assert not view["formal_registration"]["can_retry"]
++    actions = {"preparation": prepare, "materials": materials, "activation": activate}
++    with django_capture_on_commit_callbacks(execute=True):
++        for name, act in actions.items():
++            if name != last:
++                act(formal_case)
++    row.refresh_from_db()
++    assert row.person_id is None
++    with django_capture_on_commit_callbacks(execute=True):
++        actions[last](formal_case)
++    row.refresh_from_db()
++    number = candidate.details["employee_no"]
++    assert row.person_id is not None
++    person = Person.objects.get(employee_no=number)
++    assert row.person == person and person.employment_status == "PENDING_ONBOARDING"
++    assert person.hire_date is None and not person.employment_type
++    assert person.work_location_ref_id == prep["work_location_id"]
++    assert EmploymentAssignment.objects.get(person=person).manager_id == prep["manager_id"]
++    assert CandidateNumberReservation.objects.get(employee_no=number).person == person
++    assert OnboardingMaterialReceipt.objects.get(onboarding=row).bound_person == person
++    assert retry(hr, row)["person_id"] == person.pk
++    assert not services.list_local_onboarding_accounts(hr)[0]["can_simulate"]
++    assert (
++        BusinessOperation.objects.filter(
++            action="onboarding.formal_registration_registered", object_id=str(row.pk)
++        ).count()
++        == 1
++    )
++
++
++@pytest.mark.django_db
++def test_save_failure_rolls_back_every_profile_write_and_retry_recovers(
++    formal_case, django_capture_on_commit_callbacks, monkeypatch
++):
++    hr, row, candidate, _ = formal_case
++    with monkeypatch.context() as patch:
++        patch.setattr(
++            registration, "replace_assignment", Mock(side_effect=DatabaseError("synthetic failure"))
++        )
++        with django_capture_on_commit_callbacks(execute=True):
++            prepare(formal_case)
++            activate(formal_case)
++            intake = materials(formal_case)
++    row.refresh_from_db()
++    intake.receipt.refresh_from_db()
++    assert row.person_id is None and intake.receipt.bound_person_id is None
++    assert not Person.objects.filter(employee_no=candidate.details["employee_no"]).exists()
++    assert CandidateNumberReservation.objects.get(source_key=candidate.source_key).person_id is None
++    assert not EmploymentAssignment.objects.filter(
++        organization_id=formal_case[3]["department_id"]
++    ).exists()
++    assert services.list_local_onboarding_accounts(hr)[0]["formal_registration"]["can_retry"]
++    assert row.details["formal_registration"]["blockers"] == ["save_failed"]
++    candidate.refresh_from_db()
++    assert candidate.details["local_training"]["day_2"]["onboarding_id"] == row.pk
++    done = retry(hr, row)
++    assert done["person_id"] == retry(hr, row)["person_id"]
++    assert EmploymentAssignment.objects.filter(person_id=done["person_id"]).count() == 1
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize(
++    ("problem", "blocker"),
++    [
++        ("abandoned", "abandoned"),
++        ("exited", "exited"),
++        ("eliminated", "training_terminated"),
++        ("declined", "hiring_declined"),
++        ("number", "number_owner"),
++        ("account-in-use", "account_identity"),
++        ("account-format", "account_identity"),
++        ("observation-missing", "activation_unverified"),
++        ("name", "historical_name"),
++        ("account", "account_identity"),
++        ("receipt", "material_binding"),
++        ("signature-name", "material_identity"),
++        ("expired-position", "position"),
++        ("missing-file", "personal_data"),
++        ("source", "identity"),
++    ],
++)
++def test_conflicts_and_terminal_facts_stop_automatic_and_manual_registration(
++    formal_case, problem, blocker
++):
++    hr, row, candidate, prep = formal_case
++    prepare(formal_case)
++    activate(formal_case)
++    intake = materials(formal_case)
++    row.refresh_from_db()
++    if problem == "abandoned":
++        row.details["local_account"]["abandoned_at"] = timezone.now().isoformat()
++    elif problem == "eliminated":
++        row.details["training_terminated_at"] = timezone.now().isoformat()
++    elif problem == "exited":
++        row.details["local_exit"] = {"state": "terminated"}
++    elif problem == "declined":
++        row.details["hr_preparation"]["hiring_intent"] = "DECLINED"
++    elif problem == "account":
++        row.details["feishu_account"]["employee_no"] = "MCE00009999"
++    elif problem == "account-format":
++        row.details["feishu_account"]["open_id"] = "unknown"
++    elif problem == "observation-missing":
++        row.details["feishu_account"].pop("read_started_at")
++    elif problem == "account-in-use":
++        FeishuIdentity.objects.create(
++            app_id="cli_isolated",
++            tenant_key="isolated",
++            open_id="ou_isolated",
++            user=hr,
++            employee_no="OTHER",
++        )
++    elif problem == "number":
++        CandidateNumberReservation.objects.filter(source_key=candidate.source_key).update(
++            source_key=None
++        )
++    elif problem == "name":
++        Person.objects.create(
++            name=candidate.details["name"], employee_no="QA-HISTORY", employment_status="LEFT"
++        )
++    elif problem == "receipt":
++        intake.receipt.bound_person_id = prep["manager_id"]
++        intake.receipt.save(update_fields=["bound_person"])
++    elif problem == "signature-name":
++        intake.materials["name"] = "另一份资料"
++        intake.save(update_fields=["materials"])
++    elif problem == "expired-position":
++        Position.objects.filter(pk=prep["position_id"]).update(validity_mode="ALWAYS_DISABLED")
++    elif problem == "missing-file":
++        intake.attachment_paths.pop("identity_file")
++        intake.save(update_fields=["attachment_paths"])
++    else:
++        CandidateSourceRecord.objects.filter(candidate=candidate).update(
++            issues=["candidate_identity_conflict"]
++        )
++    row.save(update_fields=["details", "updated_at"])
++    assert services.recover_formal_onboarding_registrations() == 1
++    row.refresh_from_db()
++    assert blocker in row.details["formal_registration"]["blockers"]
++    if problem in {"abandoned", "eliminated", "exited", "declined"}:
++        with pytest.raises(HttpError) as denied:
++            retry(hr, row)
++        assert denied.value.status_code == 409
++    else:
++        assert blocker in retry(hr, row)["blockers"]
++    assert not Person.objects.filter(employee_no=candidate.details["employee_no"]).exists()
++
++
++@pytest.mark.django_db
++def test_existing_unrelated_person_is_reviewed_without_claiming_or_showing_their_profile(
++    formal_case,
++):
++    hr, row, candidate, facts = formal_case
++    row.person_id = facts["manager_id"]
++    row.save(update_fields=["person", "updated_at"])
++    shown = services.list_local_onboarding_accounts(hr)[0]
++    assert (
++        not shown["registration_completed"] and "existing_binding" in shown["registration_blockers"]
++    )
++    assert (
++        not shown["formal_registration"]["person_id"]
++        and shown["person_name"] == candidate.details["name"]
++    )
++    with pytest.raises(HttpError) as error:
++        retry(hr, row)
++    assert error.value.status_code == 409
++    assert CandidateNumberReservation.objects.get(source_key=candidate.source_key).person_id is None
++
++
++@pytest.mark.django_db
++def test_granular_hr_can_open_original_person_and_unprivileged_requests_are_rejected(
++    formal_case,
++    client,
++    settings,
++):
++    _, row, candidate, _ = formal_case
++    prepare(formal_case)
++    activate(formal_case)
++    materials(formal_case)
++    activate_granular_permissions()
++    hr, operator = create_ready_actor(settings, suffix="registration")
++    outsider, outsider_person = create_ready_actor(settings, suffix="other-registration")
++    for code in (
++        "hr.view_people",
++        "hr.view_onboarding_cases",
++        "hr.manage_onboarding_candidate_scope",
++    ):
++        grant_operation(operator, code)
++    for code in ("hr.view_people", "hr.view_onboarding_cases", "hr.create_person"):
++        grant_operation(outsider_person, code)
++
++    def use_actor(user):
++        # This HTTP test client and both identities exist only inside the isolated test database.
++        client.force_login(user)
++        session = client.session
++        session["iam_identity_id"] = FeishuIdentity.objects.get(user=user).pk
++        session["iam_auth_version"] = user.auth_version
++        session.save()
++
++    url = f"/api/v1/hr/onboarding-cases/{row.pk}/registration/retry"
++    row.refresh_from_db()
++    body = {"expected_version": row.updated_at.isoformat()}
++    assert client.post(url, body, content_type="application/json").status_code == 401
++    use_actor(outsider)
++    assert client.post(url, body, content_type="application/json").status_code == 404
++    use_actor(hr)
++    assert client.post(url, body, content_type="application/json").status_code == 403
++    grant_operation(operator, "hr.create_person")
++    assert (
++        client.post(
++            url, {**body, "employee_no": "MCE00009999"}, content_type="application/json"
++        ).status_code
++        == 422
++    )
++    stale = {"expected_version": (row.updated_at - timedelta(seconds=1)).isoformat()}
++    assert client.post(url, stale, content_type="application/json").status_code == 409
++    result = client.post(url, body, content_type="application/json")
++    assert result.status_code == 200, result.content
++    person_id = result.json()["person_id"]
++    checklist = client.get("/api/v1/hr/onboarding-samples", {"person_id": person_id})
++    assert checklist.status_code == 200
++    [row_view] = checklist.json()
++    assert row_view["id"] == row.pk and row_view["formal_registration"]["person_id"] == person_id
++    assert row_view["registration_completed"] and row_view["contract_status"] == "unknown"
++    response = client.get(f"/api/v1/hr/people/{person_id}")
++    assert response.status_code == 200
++    detail = response.json()
++    assert row_view["employee_no"] == detail["employee_no"] == candidate.details["employee_no"]
++    assert row_view["person_name"] == detail["name"]
++    assert detail["name"] == "入职验证人员" and detail["employment_status"] == "PENDING_ONBOARDING"
++
++
++@pytest.mark.django_db(transaction=True)
++def test_postgres_concurrent_manual_and_recovery_create_one_person(formal_case, monkeypatch):
++    hr, row, candidate, _ = formal_case
++    assert connection.vendor == "postgresql"
++    # Simulate a process stopping after the facts and durable due marker were committed.
++    with monkeypatch.context() as patch:
++        patch.setattr(services, "process_formal_onboarding_registration", Mock())
++        prepare(formal_case)
++        activate(formal_case)
++        materials(formal_case)
++    row.refresh_from_db()
++    assert row.registration_due_at and row.person_id is None
++    version = row.updated_at
++    gate = Barrier(3)
++
++    def run(manual):
++        close_old_connections()
++        try:
++            gate.wait(timeout=15)
++            return services.process_formal_onboarding_registration(
++                row.pk,
++                actor=hr if manual else None,
++                expected_version=version if manual else None,
++            )
++        finally:
++            close_old_connections()
++
++    with ThreadPoolExecutor(max_workers=3) as pool:
++        results = list(pool.map(run, [True, False, True]))
++    person = Person.objects.get(employee_no=candidate.details["employee_no"])
++    assert results[0]["person_id"] == results[2]["person_id"] == person.pk
++    assert EmploymentAssignment.objects.filter(person=person).count() == 1
++    assert not services.recover_formal_onboarding_registrations()
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -28427,6 +28427,98 @@
+         "title": "FinanceQuotationAdjustmentResolutionOut",
+         "type": "object"
+       },
++      "FormalRegistrationInfo": {
++        "properties": {
++          "can_retry": {
++            "title": "Can Retry",
++            "type": "boolean"
++          },
++          "person_id": {
++            "anyOf": [
++              {
++                "type": "integer"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Person Id"
++          },
++          "state": {
++            "enum": [
++              "registered",
++              "waiting",
++              "ready",
++              "failed"
++            ],
++            "title": "State",
++            "type": "string"
++          },
++          "version": {
++            "title": "Version",
++            "type": "string"
++          }
++        },
++        "required": [
++          "state",
++          "version",
++          "can_retry"
++        ],
++        "title": "FormalRegistrationInfo",
++        "type": "object"
++      },
++      "FormalRegistrationResult": {
++        "properties": {
++          "blockers": {
++            "items": {
++              "type": "string"
++            },
++            "title": "Blockers",
++            "type": "array"
++          },
++          "person_id": {
++            "anyOf": [
++              {
++                "type": "integer"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Person Id"
++          },
++          "state": {
++            "enum": [
++              "registered",
++              "waiting",
++              "failed"
++            ],
++            "title": "State",
++            "type": "string"
++          }
++        },
++        "required": [
++          "state",
++          "blockers"
++        ],
++        "title": "FormalRegistrationResult",
++        "type": "object"
++      },
++      "FormalRegistrationRetry": {
++        "additionalProperties": false,
++        "properties": {
++          "expected_version": {
++            "format": "date-time",
++            "title": "Expected Version",
++            "type": "string"
++          }
++        },
++        "required": [
++          "expected_version"
++        ],
++        "title": "FormalRegistrationRetry",
++        "type": "object"
++      },
+       "GrantInfo": {
+         "properties": {
+           "device_name": {
+@@ -32315,6 +32407,16 @@
+             "anyOf": [
+               {
+                 "$ref": "#/components/schemas/LocalOnboardingExit"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
++          "formal_registration": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/FormalRegistrationInfo"
+               },
+               {
+                 "type": "null"
+@@ -105854,6 +105956,103 @@
+         ]
+       }
+     },
++    "/api/v1/hr/onboarding-cases/{onboarding_id}/registration/retry": {
++      "post": {
++        "operationId": "retryFormalOnboardingRegistration",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "onboarding_id",
++            "required": true,
++            "schema": {
++              "title": "Onboarding Id",
++              "type": "integer"
++            }
++          }
++        ],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/FormalRegistrationRetry"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/FormalRegistrationResult"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Retry Formal Onboarding Registration",
++        "tags": [
++          "hr"
++        ]
++      }
++    },
+     "/api/v1/hr/onboarding-contract-samples": {
+       "get": {
+         "operationId": "localOnboardingContracts",
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -6311,6 +6311,23 @@
+         get: operations["onboardingPreparationOptions"];
+         put?: never;
+         post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/hr/onboarding-cases/{onboarding_id}/registration/retry": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** Retry Formal Onboarding Registration */
++        post: operations["retryFormalOnboardingRegistration"];
+         delete?: never;
+         options?: never;
+         head?: never;
+@@ -18394,6 +18411,40 @@
+             /** Target Receipt Id */
+             target_receipt_id: number | null;
+         };
++        /** FormalRegistrationInfo */
++        FormalRegistrationInfo: {
++            /** Can Retry */
++            can_retry: boolean;
++            /** Person Id */
++            person_id?: number | null;
++            /**
++             * State
++             * @enum {string}
++             */
++            state: "registered" | "waiting" | "ready" | "failed";
++            /** Version */
++            version: string;
++        };
++        /** FormalRegistrationResult */
++        FormalRegistrationResult: {
++            /** Blockers */
++            blockers: string[];
++            /** Person Id */
++            person_id?: number | null;
++            /**
++             * State
++             * @enum {string}
++             */
++            state: "registered" | "waiting" | "failed";
++        };
++        /** FormalRegistrationRetry */
++        FormalRegistrationRetry: {
++            /**
++             * Expected Version
++             * Format: date-time
++             */
++            expected_version: string;
++        };
+         /** GrantInfo */
+         GrantInfo: {
+             /** Device Name */
+@@ -19657,6 +19708,7 @@
+             /** Employee No */
+             employee_no: string | null;
+             exit?: components["schemas"]["LocalOnboardingExit"] | null;
++            formal_registration?: components["schemas"]["FormalRegistrationInfo"] | null;
+             /** Hiring Confirmed */
+             hiring_confirmed: boolean;
+             /** Hiring Intent */
+@@ -58875,6 +58927,77 @@
+             };
+         };
+     };
++    retryFormalOnboardingRegistration: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                onboarding_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": components["schemas"]["FormalRegistrationRetry"];
++            };
++        };
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["FormalRegistrationResult"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
+     localOnboardingContracts: {
+         parameters: {
+             query?: {
+--- a/apps/erp-server/src/modules/audit/services.py
++++ b/apps/erp-server/src/modules/audit/services.py
+@@ -565,6 +565,9 @@
+     "onboarding.material_contacts_corrected",
+     "onboarding.account_requested",
+     "onboarding.account_result",
++    "onboarding.formal_registration_waiting",
++    "onboarding.formal_registration_failed",
++    "onboarding.formal_registration_registered",
+     "onboarding.material_submitted",
+     "candidate.local_number_verified",
+     "onboarding.local_account_result",
+@@ -765,6 +768,9 @@
+         ("candidate.employee_number_assigned", "candidate"),
+         ("onboarding.account_requested", "onboarding_account_request"),
+         ("onboarding.account_result", "onboarding_account_request"),
++        ("onboarding.formal_registration_waiting", "pending_onboarding"),
++        ("onboarding.formal_registration_failed", "pending_onboarding"),
++        ("onboarding.formal_registration_registered", "pending_onboarding"),
+         ("candidate.training_onboarding_linked", "candidate"),
+         ("onboarding.material_match_changed", "onboarding_material_receipt"),
+         ("onboarding.material_submitted", "onboarding_material_intake"),
+@@ -1185,6 +1191,8 @@
+ BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})
+ 
+ BUSINESS_FIELDS["pending_onboarding"] = {
++    "trigger",
++    "blockers",
+     "employment_status",
+     "contract_id",
+     "state",
+--- a/apps/erp-server/src/modules/hr/use_cases/work_locations.py
++++ b/apps/erp-server/src/modules/hr/use_cases/work_locations.py
+@@ -132,6 +132,9 @@
+         before=before,
+         after=after,
+     )
++    from ..services import schedule_formal_onboarding_registration
++
++    schedule_formal_onboarding_registration(row.pk)
+     return after
+ 
+ 

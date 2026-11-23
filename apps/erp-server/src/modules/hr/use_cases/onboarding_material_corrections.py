@@ -37,6 +37,7 @@ from .onboarding_access import permits_material_review
 
 CONTACT = "contact"
 EDUCATION = "education"
+ATTACHMENT = "attachment"
 FIELDS = {CONTACT: CONTACT_FIELDS, EDUCATION: EDUCATION_FIELDS}
 LABELS = {CONTACT: "联系资料", EDUCATION: "学历与能力资料"}
 REGISTERED = "资料已建档，请通过飞书人员信息变更审批办理。"
@@ -52,9 +53,11 @@ def _source_candidate(intake):
 
 
 def _in_correction_scope(actor, intake, candidate, category):
-    permission = (
-        f"hr.correct_onboarding_material_{'contacts' if category == CONTACT else 'education'}"
-    )
+    permission = {
+        CONTACT: "hr.correct_onboarding_material_contacts",
+        EDUCATION: "hr.correct_onboarding_material_education",
+        ATTACHMENT: "hr.correct_onboarding_material_attachments",
+    }[category]
     if not permits_material_review(actor):
         return False
     offer = intake.offer_source

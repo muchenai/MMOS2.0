@@ -5,7 +5,7 @@ import pytest
 from celery.app.task import Task
 
 from granular_helpers import grant_operation
-from modules.integration.feishu.approval_field_mapping import MAPPINGS
+from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from modules.integration.models import FeishuSyncConfig, FeishuTenant, IntegrationInboxEvent
 from modules.integration.use_cases.hr_approval_definitions import DEFINITIONS
 from test_hr_display import BASE, allow, event, roster  # noqa: F401 -- roster fixture
@@ -15,14 +15,15 @@ CATALOG = "/api/v1/integrations/feishu/hr-approval-definitions"
 EXPECTED = [
     ("OUTING_REQUEST", "外出申请", "F6171FB8-444A-48F9-9064-691D17B25975", "SUPPORTED"),
     ("PERSONAL_INFO_CHANGE", "主库个人信息变更申请/提交", None, "PAUSED"),
-    ("BUSINESS_TRIP", "出差申请", "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119", "PENDING"),
-    ("SALARY_ADJUSTMENT", "薪资变动审批", "0E7CBCF2-DDE3-4E99-BF95-0349160D0920", "PENDING"),
+    ("BUSINESS_TRIP", "出差申请", "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119", "SUPPORTED"),
+    ("SALARY_ADJUSTMENT", "薪资变动审批", "0E7CBCF2-DDE3-4E99-BF95-0349160D0920", "SUPPORTED"),
     ("POSITION_TRANSFER", "岗位变动申请", "BAAD6E8C-6B51-4F1A-A32D-A91499D2AC4F", "SUPPORTED"),
     ("PROBATION_CONVERSION", "转正申请", "0A06E29E-2F0D-4BB0-9C5C-95308D9AAF32", "SUPPORTED"),
-    ("REMOTE_WORK", "居家办公申请", "DB1DF768-960A-4931-8AD7-9B33C330B5CC", "PENDING"),
+    ("REMOTE_WORK", "居家办公申请", "DB1DF768-960A-4931-8AD7-9B33C330B5CC", "SUPPORTED"),
     ("RESIGNATION", "离职申请", "852C591F-D3AB-44A3-B5ED-411136B5E9C7", "SUPPORTED"),
 ]
-QUERY_TYPES = {"POSITION_TRANSFER", "PROBATION_CONVERSION", "RESIGNATION"}
+EXECUTION_TYPES = {"POSITION_TRANSFER", "PROBATION_CONVERSION", "RESIGNATION"}
+QUERY_TYPES = EXECUTION_TYPES | {"BUSINESS_TRIP", "SALARY_ADJUSTMENT", "REMOTE_WORK"}
 
 
 def test_verified_catalog_metadata_does_not_expand_execution_mappings():
@@ -32,7 +33,8 @@ def test_verified_catalog_metadata_does_not_expand_execution_mappings():
     verified = [row for row in DEFINITIONS if row.approval_code]
     assert all(row.verified_at and len(row.schema_sha256) == 64 for row in verified)
     assert {row.query_type for row in DEFINITIONS if row.query_type} == QUERY_TYPES
-    assert set(MAPPINGS) == QUERY_TYPES
+    assert set(MAPPINGS) == EXECUTION_TYPES
+    assert set(DISPLAY_MAPPINGS) == QUERY_TYPES
 
 
 @pytest.fixture

@@ -8,11 +8,14 @@ from modules.organization.models import Organization, Position
 from ..models import Person
 
 
-def valid_employee(person):
+def valid_employee(person, *, allow_leaving=False):
+    allowed_statuses = {None, "EMPLOYED"}
+    if allow_leaving:
+        allowed_statuses.add("LEAVING")
     return (
         person.status == "ACTIVE"
         and person.person_type == "INTERNAL"
-        and person.employment_status in {None, "EMPLOYED"}
+        and person.employment_status in allowed_statuses
     )
 
 
@@ -25,8 +28,8 @@ def assignment_ids(assignment):
     }
 
 
-def check_projection(person, current, today):
-    if not valid_employee(person) or person.company_id is None:
+def check_projection(person, current, today, *, allow_leaving=False):
+    if not valid_employee(person, allow_leaving=allow_leaving) or person.company_id is None:
         raise HttpError(409, "人员必须为有效内部员工且公司归属已确认")
     if current is None:
         if any([person.organization_id, person.position_id, person.manager_id]):

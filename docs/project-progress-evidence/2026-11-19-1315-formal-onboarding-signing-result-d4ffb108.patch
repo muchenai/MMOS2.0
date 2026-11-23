@@ -1,0 +1,1387 @@
+--- a/apps/erp-server/src/modules/hr/models/recruitment.py
++++ b/apps/erp-server/src/modules/hr/models/recruitment.py
+@@ -242,6 +242,29 @@
+         return f"PendingOnboarding:{self.pk}"
+ 
+ 
++class OnboardingSigningReceipt(models.Model):
++    """The verified signing-table task for one admission, including before person creation."""
++
++    onboarding = models.OneToOneField(
++        PendingOnboarding, on_delete=models.PROTECT, related_name="signing_receipt"
++    )
++    source_record_key = models.CharField(max_length=192, unique=True)
++    task_id = models.CharField(max_length=128, unique=True)
++    candidate_source_key = models.CharField(max_length=255)
++    employee_no = models.CharField(max_length=64)
++    recruitment_number = models.CharField(max_length=128)
++    state = models.CharField(max_length=12, choices=[("unsigned", "签署中"), ("signed", "已签署")])
++    lookup_missing = models.BooleanField(default=False)
++    observed_at = models.DateTimeField()
++    applied_at = models.DateTimeField(null=True)
++
++    class Meta:
++        default_permissions = ()
++
++    def __str__(self):
++        return f"OnboardingSigningReceipt:{self.pk}"
++
++
+ class OnboardingAccountRequest(models.Model):
+     """One recoverable enterprise-account operation for the lifetime of this case."""
+ 
+--- a/apps/erp-server/src/modules/hr/models/__init__.py
++++ b/apps/erp-server/src/modules/hr/models/__init__.py
+@@ -38,6 +38,7 @@
+     OnboardingMaterialIntake,
+     OnboardingMaterialOfferSource,
+     OnboardingMaterialReceipt,
++    OnboardingSigningReceipt,
+     PendingOnboarding,
+     RecruitmentDemand,
+     RecruitmentDemandPerson,
+@@ -72,6 +73,7 @@
+     "OnboardingMaterialIntake",
+     "OnboardingMaterialOfferSource",
+     "OnboardingMaterialReceipt",
++    "OnboardingSigningReceipt",
+     "CandidateApplication",
+     "InterviewRecord",
+     "CandidateSkillTag",
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/migrations/0046_onboarding_signing_receipt.py
+@@ -0,0 +1,42 @@
++import django.db.models.deletion
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [("hr", "0045_formal_registration_due")]
++    operations = [
++        migrations.CreateModel(
++            name="OnboardingSigningReceipt",
++            fields=[
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
++                    ),
++                ),
++                ("source_record_key", models.CharField(max_length=192, unique=True)),
++                ("task_id", models.CharField(max_length=128, unique=True)),
++                ("candidate_source_key", models.CharField(max_length=255)),
++                ("employee_no", models.CharField(max_length=64)),
++                ("recruitment_number", models.CharField(max_length=128)),
++                (
++                    "state",
++                    models.CharField(
++                        max_length=12, choices=[("unsigned", "签署中"), ("signed", "已签署")]
++                    ),
++                ),
++                ("lookup_missing", models.BooleanField(default=False)),
++                ("observed_at", models.DateTimeField()),
++                ("applied_at", models.DateTimeField(null=True)),
++                (
++                    "onboarding",
++                    models.OneToOneField(
++                        on_delete=django.db.models.deletion.PROTECT,
++                        related_name="signing_receipt",
++                        to="hr.pendingonboarding",
++                    ),
++                ),
++            ],
++            options={"default_permissions": ()},
++        ),
++    ]
+--- a/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py
++++ b/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py
+@@ -433,6 +433,9 @@
+     receipt.bound_person = person
+     receipt.save(update_fields=["bound_person", "updated_at"])
+     _store(row, state="registered", person=person, receipt=receipt)
++    from .formal_onboarding_signing import consume_stored_signature
++
++    consume_stored_signature(row)
+     return person.pk
+ 
+ 
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_signing.py
+@@ -0,0 +1,308 @@
++"""Apply a verified company task to its original admission. Never launch a contract here."""
++
++from datetime import datetime
++
++from django.conf import settings
++from django.db import transaction
++from django.db.models import Q
++from django.utils import timezone
++
++from modules.audit.services import record_business_operation
++
++from ..models import (
++    Candidate,
++    CandidateNumberReservation,
++    EmploymentContract,
++    OnboardingSigningReceipt,
++    PendingOnboarding,
++    Person,
++)
++from ..onboarding_policy import (
++    ContractSigningEvidence,
++    ContractSigningStatus,
++    resolve_contract_signing_status,
++)
++from .candidate_numbers import mce_sequence
++from .candidate_sample_supplement import lock_local_candidate_updates
++from .candidate_training import recruitment_number_verified
++from .formal_candidate_intake import formal_training_scope_confirmed
++from .formal_onboarding_registration import _candidate, _original_person, _stopped
++
++
++def _identity(row, source=None):
++    if _stopped(row):
++        return False
++    candidate = _candidate(row)
++    facts = getattr(candidate, "formal_source", None)
++    if (
++        not facts
++        or source is not None
++        and facts.source != source
++        or candidate.source_key != f"feishu-candidate:{facts.source}:{facts.record_id}"
++        or candidate.status != "ACTIVE"
++        or facts.issues
++        or facts.read_issue
++        or not facts.last_success_at
++        or not formal_training_scope_confirmed(candidate)
++        or str(row.details.get("local_training_candidate_id")) != str(candidate.pk)
++    ):
++        return False
++    number = row.details.get("recruitment_number")
++    mce = row.details.get("employee_no")
++    training = candidate.details.get("local_training", {}).get("day_2", {})
++    if (
++        not number
++        or number != candidate.details.get("recruitment_number")
++        or number != facts.snapshot.get("recruitment_number")
++        or not recruitment_number_verified(candidate)
++        or Candidate.objects.exclude(pk=candidate.pk)
++        .filter(status="ACTIVE", details__recruitment_number=number)
++        .exists()
++        or not mce_sequence(mce)
++        or mce != candidate.details.get("employee_no")
++        or not training.get("passed_date")
++        or training.get("passed_date") != row.details.get("training_passed_date")
++        or training.get("outcome", "passed") != "passed"
++        or training.get("onboarding_id") != row.pk
++        or training.get("onboarding_link_issue")
++        or PendingOnboarding.objects.exclude(pk=row.pk)
++        .filter(details__recruitment_number=number)
++        .exists()
++        or row.person_id
++        and (
++            not _original_person(row)
++            or PendingOnboarding.objects.exclude(pk=row.pk)
++            .filter(person_id=row.person_id, status="ACTIVE", pk__gt=row.pk)
++            .exists()
++        )
++    ):
++        return False
++    return CandidateNumberReservation.objects.filter(
++        source_key=candidate.source_key,
++        employee_no=mce,
++        sequence=mce_sequence(mce),
++        person_id=row.person_id,
++    ).exists()
++
++
++def _direct_task_agrees(row, task_id):
++    contract_id = row.details.get("direct_contract_id")
++    tasks = EmploymentContract.objects.filter(
++        details__source="fadada_direct", details__task_id=task_id
++    )
++    if tasks.exclude(pk=contract_id).exists():
++        return False
++    if contract_id is None:
++        return True
++    contract = EmploymentContract.objects.filter(
++        pk=contract_id,
++        status="ACTIVE",
++        details__source="fadada_direct",
++        details__onboarding_id=row.pk,
++        details__person_id=row.person_id,
++    ).first()
++    return bool(contract and contract.details.get("task_id") == task_id)
++
++
++def eligible_direct_result(row, task_id):
++    if not row.details.get("formal_candidate_source"):
++        return True
++    receipt = OnboardingSigningReceipt.objects.filter(onboarding=row).first()
++    return bool(
++        _identity(row)
++        and _direct_task_agrees(row, task_id)
++        and (receipt is None or receipt.task_id == task_id)
++        and not OnboardingSigningReceipt.objects.exclude(onboarding=row)
++        .filter(task_id=task_id)
++        .exists()
++    )
++
++
++def apply_verified_person_signature(row, *, action, proof):
++    """Caller has locked the case and checked the source-specific evidence in this transaction."""
++    person = Person.objects.select_for_update().filter(pk=row.person_id, status="ACTIVE").first()
++    if person is None or person.employment_status not in (
++        Person.EmploymentStatus.PENDING_ONBOARDING,
++        Person.EmploymentStatus.EMPLOYED,
++    ):
++        return False
++    if person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING:
++        person.employment_status = Person.EmploymentStatus.EMPLOYED
++        person.save(update_fields=["employment_status", "updated_at"])
++        record_business_operation(
++            actor=None,
++            action=action,
++            object_type="pending_onboarding",
++            object_id=row.pk,
++            before={"employment_status": Person.EmploymentStatus.PENDING_ONBOARDING},
++            after={"employment_status": Person.EmploymentStatus.EMPLOYED, **proof},
++        )
++    return True
++
++
++def consume_stored_signature(row):
++    receipt = (
++        OnboardingSigningReceipt.objects.select_for_update()
++        .filter(onboarding=row, state="signed", applied_at__isnull=True)
++        .first()
++    )
++    if not receipt or not row.person_id:
++        return
++    if (
++        receipt.candidate_source_key != row.details.get("formal_candidate_source")
++        or receipt.employee_no != row.details.get("employee_no")
++        or receipt.recruitment_number != row.details.get("recruitment_number")
++        or not _identity(row)
++        or not _direct_task_agrees(row, receipt.task_id)
++    ):
++        return
++    if apply_verified_person_signature(
++        row, action="onboarding.signing_table_applied", proof={"signing_receipt_id": receipt.pk}
++    ):
++        receipt.applied_at = timezone.now()
++        receipt.save(update_fields=["applied_at"])
++
++
++def _locate_case(existing, evidence):
++    if existing:
++        return existing.onboarding_id
++    if evidence.recruitment_number:
++        ids = list(
++            PendingOnboarding.objects.filter(
++                details__recruitment_number=evidence.recruitment_number
++            ).values_list("pk", flat=True)[:2]
++        )
++    elif evidence.verified_mce:
++        # A first missing lookup needs an independently established link to this very task.
++        ids = list(
++            EmploymentContract.objects.filter(
++                status="ACTIVE", details__source="fadada_direct", details__task_id=evidence.task_id
++            ).values_list("details__onboarding_id", flat=True)[:2]
++        )
++    else:
++        ids = []
++    return ids[0] if len(ids) == 1 and type(ids[0]) is int else None
++
++
++@transaction.atomic
++def apply_signing_result(
++    *,
++    source_record_key,
++    candidate_source,
++    task_id,
++    flow_status,
++    recruitment_number,
++    employee_no,
++    observed_at,
++):
++    if not settings.HR_ONBOARDING_ENABLED:
++        return "disabled"
++    if (
++        not source_record_key
++        or not candidate_source
++        or not isinstance(task_id, str)
++        or not (0 < len(task_id) <= 128)
++        or not any(ch.isalnum() for ch in task_id)
++        or not isinstance(observed_at, datetime)
++        or timezone.is_naive(observed_at)
++        or observed_at > timezone.now()
++    ):
++        return "review"
++    lock_local_candidate_updates()
++    evidence = ContractSigningEvidence(
++        task_id, flow_status, recruitment_number or None, employee_no or None
++    )
++    matches = list(
++        OnboardingSigningReceipt.objects.filter(
++            Q(source_record_key=source_record_key) | Q(task_id=task_id)
++        )[:2]
++    )
++    existing = matches[0] if matches else None
++    if (
++        len(matches) > 1
++        or existing
++        and (existing.source_record_key != source_record_key or existing.task_id != task_id)
++    ):
++        return "review"
++    case_id = _locate_case(existing, evidence)
++    if not case_id:
++        return "review"
++    row = (
++        PendingOnboarding.objects.select_for_update()
++        .filter(pk=case_id, details__has_key="formal_candidate_source")
++        .first()
++    )
++    if row and row.person_id:
++        row.person = Person.objects.select_for_update().get(pk=row.person_id)
++    if not row or not _identity(row, candidate_source) or not _direct_task_agrees(row, task_id):
++        return "review"
++    if not existing and OnboardingSigningReceipt.objects.filter(onboarding=row).exists():
++        return "review"
++    mce = row.details["employee_no"]
++    number = row.details["recruitment_number"]
++    if (
++        employee_no
++        and employee_no != mce
++        or recruitment_number
++        and recruitment_number != number
++        or not recruitment_number
++        and employee_no != mce
++        or existing
++        and (
++            existing.employee_no != mce
++            or existing.recruitment_number != number
++            or existing.candidate_source_key != row.details["formal_candidate_source"]
++        )
++    ):
++        return "review"
++    if existing and observed_at < existing.observed_at:
++        return "stale"
++    # Resolve from UNKNOWN so an unrecognized status cannot update even the observation watermark.
++    status = resolve_contract_signing_status(
++        evidence,
++        expected_task_id=existing.task_id if existing else task_id,
++        recruitment_number=number,
++        expected_mce=mce,
++    )
++    if status == ContractSigningStatus.UNKNOWN:
++        return "unknown"
++    if existing and existing.state == "signed" and status != ContractSigningStatus.SIGNED:
++        return "unchanged"
++    if existing and existing.observed_at == observed_at and existing.state != status:
++        return "review"
++    if existing is None:
++        existing = OnboardingSigningReceipt.objects.create(
++            onboarding=row,
++            source_record_key=source_record_key,
++            task_id=task_id,
++            candidate_source_key=row.details["formal_candidate_source"],
++            employee_no=mce,
++            recruitment_number=number,
++            state=status.value,
++            lookup_missing=not recruitment_number,
++            observed_at=observed_at,
++        )
++        changed = True
++    else:
++        changed = existing.state != status.value or existing.lookup_missing != (
++            not recruitment_number
++        )
++        existing.state = status.value
++        existing.lookup_missing = not recruitment_number
++        existing.observed_at = observed_at
++        existing.save(update_fields=["state", "lookup_missing", "observed_at"])
++    if changed:
++        record_business_operation(
++            actor=None,
++            action="onboarding.signing_table_observed",
++            object_type="pending_onboarding",
++            object_id=row.pk,
++            after={
++                "state": status.value,
++                "signing_receipt_id": existing.pk,
++                "signing_lookup_missing": not recruitment_number,
++            },
++        )
++    if row.person_id and status == ContractSigningStatus.SIGNED:
++        consume_stored_signature(row)
++    return status.value if changed else "unchanged"
+--- a/apps/erp-server/src/modules/hr/use_cases/direct_onboarding_contract.py
++++ b/apps/erp-server/src/modules/hr/use_cases/direct_onboarding_contract.py
+@@ -28,6 +28,7 @@
+ 
+ from ..models import EmploymentContract, PendingOnboarding, Person
+ from ..onboarding_policy import ContractLaunchDecision, decide_contract_launch
++from .candidate_sample_supplement import lock_local_candidate_updates
+ from .onboarding_access import permits_contract_action, permits_onboarding_action
+ 
+ SOURCE = "fadada_direct"
+@@ -196,24 +197,19 @@
+ 
+ 
+ def _apply_verified_signature(row, contract):
+-    if row.details.get("direct_contract_status") != "signed":
++    from .formal_onboarding_signing import apply_verified_person_signature, eligible_direct_result
++
++    if row.details.get("formal_candidate_source") and (
++        contract.details.get("formal_task_completed") is not True
++        or not eligible_direct_result(row, contract.details.get("task_id"))
++    ):
++        return
++    applied = apply_verified_person_signature(
++        row, action="onboarding.direct_signature_applied", proof={"contract_id": contract.pk}
++    )
++    if applied and row.details.get("direct_contract_status") != "signed":
+         row.details = {**row.details, "direct_contract_status": "signed"}
+         row.save(update_fields=["details", "updated_at"])
+-    person = row.person
+-    if person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING:
+-        person.employment_status = Person.EmploymentStatus.EMPLOYED
+-        person.save(update_fields=["employment_status", "updated_at"])
+-        record_business_operation(
+-            actor=None,
+-            action="onboarding.direct_signature_applied",
+-            object_type="pending_onboarding",
+-            object_id=row.pk,
+-            before={"employment_status": Person.EmploymentStatus.PENDING_ONBOARDING},
+-            after={
+-                "employment_status": Person.EmploymentStatus.EMPLOYED,
+-                "contract_id": contract.pk,
+-            },
+-        )
+ 
+ 
+ def _matches_onboarding_contract(contract, row):
+@@ -228,6 +224,7 @@
+ 
+ @transaction.atomic
+ def _claim(onboarding_id, preparation):
++    lock_local_candidate_updates()
+     row = _lock_current_onboarding(onboarding_id)
+     if row is None:
+         return "stopped", None, None
+@@ -250,6 +247,12 @@
+                 signed_at = None
+             if signed_at is not None and timezone.is_aware(signed_at):
+                 _apply_verified_signature(row, contract)
++        if (
++            row.details.get("formal_candidate_source")
++            and contract.details["state"] in {"signed", "archived"}
++            and contract.details.get("formal_task_completed") is not True
++        ):
++            return "launched", contract.pk, contract.details
+         if contract.details["state"] != RETRY_READY:
+             return contract.details["state"], contract.pk, contract.details
+         if contract.details.get("task_id") or not any(
+@@ -539,6 +542,7 @@
+ 
+ @transaction.atomic
+ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
++    lock_local_candidate_updates()
+     row = _lock_current_onboarding(onboarding_id)
+     if row is None or row.details.get("direct_contract_id") != contract_id:
+         return "stopped"
+@@ -556,17 +560,45 @@
+     if result.completed_at is not None and timezone.is_naive(result.completed_at):
+         return "needs_review"
+ 
+-    if details.get("signed_at"):
++    formal = bool(row.details.get("formal_candidate_source"))
++    if formal:
++        from .formal_onboarding_signing import eligible_direct_result
++
++        if not eligible_direct_result(row, result.task_id):
++            return "needs_review"
++    if details.get("signed_at") and (not formal or details.get("formal_task_completed") is True):
++        if formal:
++            _apply_verified_signature(row, contract)
+         if result.completed_at and result.contract_number and not details.get("contract_number"):
+             contract.details = {**details, "contract_number": result.contract_number}
+             contract.save(update_fields=["details", "updated_at"])
+         return details["state"]
+ 
++    if formal:
++        task_complete = result.task_completed is not False and (
++            result.raw_status == "已完成"
++            or result.task_completed is True
++            and result.raw_status
++            not in {"任务已创建", "填写中", "签署中", "待企业审批", "审批中", "部分签署"}
++        )
++        if result.completed_at and (not task_complete or result.completed_at > timezone.now()):
++            return "needs_review"
++        if not result.completed_at and (task_complete or details.get("signed_at")):
++            return "needs_review"
++
+     state = "signed" if result.completed_at else "launched"
++    if (
++        formal
++        and result.completed_at
++        and details.get("state") == "archived"
++        and details.get("pdf_path")
++    ):
++        state = "archived"
+     next_details = {
+         **details,
+         "state": state,
+         "provider_status": result.raw_status,
++        **({"formal_task_completed": True} if formal and result.completed_at else {}),
+         "signed_at": result.completed_at.isoformat() if result.completed_at else None,
+         "contract_number": result.contract_number,
+     }
+--- a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
++++ b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+@@ -159,6 +159,11 @@
+     facts = contract.details
+     task_id = facts.get("task_id")
+     signed_at = facts.get("signed_at") if task_id else None
++    if (
++        row.details.get("formal_candidate_source")
++        and facts.get("formal_task_completed") is not True
++    ):
++        signed_at = None
+     return {
+         "id": contract.pk,
+         "task_id": task_id,
+@@ -322,7 +327,7 @@
+     may_register = settings.HR_ONBOARDING_ENABLED and may_retry_registration(actor)
+     can_open_person = business_permissions_enabled()
+ 
+-    rows = list(rows.select_related("account_request"))
++    rows = list(rows.select_related("account_request", "signing_receipt"))
+     may_request_account = (
+         can_manage and settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED and can_request_account(actor)
+     )
+@@ -395,6 +400,35 @@
+         elif row_simulation:
+             contract_status = row.details.get("local_contract_status", "unknown")
+             contract_launch = _contract_launch_summary(row)
++        signing_receipt = getattr(row, "signing_receipt", None) if formal else None
++        if (
++            signing_receipt
++            and signing_receipt.candidate_source_key == row.details.get("formal_candidate_source")
++            and signing_receipt.employee_no == row.details.get("employee_no")
++            and signing_receipt.recruitment_number == row.details.get("recruitment_number")
++            and (
++                not direct
++                or direct["task_id"] == signing_receipt.task_id
++                or signing_receipt.applied_at
++            )
++        ):
++            if contract_status != "signed":
++                contract_status = (
++                    signing_receipt.state
++                    if (
++                        not row.person_id
++                        or signing_receipt.state != "signed"
++                        or signing_receipt.applied_at
++                    )
++                    else "unknown"
++                )
++            contract_launch = {
++                "status": "launched",
++                "task_id": signing_receipt.task_id,
++                "missing": [],
++            }
++        else:
++            signing_receipt = None
+         results.append(
+             {
+                 "id": row.pk,
+@@ -435,6 +469,11 @@
+                 "account": _onboarding_account(row),
+                 "contract_status": contract_status,
+                 "contract_launch": contract_launch,
++                **(
++                    {"signing_table_lookup_missing": signing_receipt.lookup_missing}
++                    if signing_receipt
++                    else {}
++                ),
+                 **(
+                     registration_projection(
+                         row,
+--- a/apps/erp-server/src/modules/hr/services.py
++++ b/apps/erp-server/src/modules/hr/services.py
+@@ -595,6 +595,13 @@
+     return process_registration(onboarding_id, actor=actor, expected_version=expected_version)
+ 
+ 
++def apply_formal_onboarding_signing_result(**observation):
++    """Consume a normalized result from the trusted integration reader."""
++    from .use_cases.formal_onboarding_signing import apply_signing_result
++
++    return apply_signing_result(**observation)
++
++
+ def recover_formal_onboarding_registrations():
+     from .use_cases.formal_onboarding_registration import recover_registrations
+ 
+--- a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
++++ b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+@@ -178,6 +178,7 @@
+ 
+ 
+ class LocalOnboardingRow(LocalContractResult):
++    signing_table_lookup_missing: bool | None = None
+     formal_registration: FormalRegistrationInfo | None = None
+     exit: LocalOnboardingExit | None = None
+     can_request_exit: bool | None = None
+--- a/apps/erp-server/src/modules/hr/tests/test_formal_onboarding_registration.py
++++ b/apps/erp-server/src/modules/hr/tests/test_formal_onboarding_registration.py
+@@ -22,8 +22,10 @@
+     CandidateNumberReservation,
+     CandidateSourceRecord,
+     EmploymentAssignment,
++    EmploymentContract,
+     OnboardingMaterialIntake,
+     OnboardingMaterialReceipt,
++    OnboardingSigningReceipt,
+     PendingOnboarding,
+     Person,
+ )
+@@ -453,3 +455,251 @@
+     assert results[0]["person_id"] == results[2]["person_id"] == person.pk
+     assert EmploymentAssignment.objects.filter(person=person).count() == 1
+     assert not services.recover_formal_onboarding_registrations()
++
++
++def signing_observation(case, **overrides):
++    _, row, candidate, _ = case
++    values = dict(
++        source_record_key="feishu-signing:isolated:rec1",
++        candidate_source=candidate.formal_source.source,
++        task_id="muchen-task-current",
++        flow_status="已完成",
++        recruitment_number=row.details["recruitment_number"],
++        employee_no=candidate.details["employee_no"],
++        observed_at=timezone.now(),
++    )
++    return services.apply_formal_onboarding_signing_result(**{**values, **overrides})
++
++
++def register_facts(case):
++    prepare(case)
++    activate(case)
++    materials(case)
++    hr, row, _, _ = case
++    assert retry(hr, row)["state"] == "registered"
++    row.refresh_from_db()
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize("sign_first", [True, False])
++def test_signing_table_and_registration_complete_in_either_order(formal_case, sign_first):
++    hr, row, _, _ = formal_case
++    if sign_first:
++        assert signing_observation(formal_case) == "signed"
++        view = services.list_local_onboarding_accounts(hr)[0]
++        assert view["contract_status"] == "signed" and not view["registration_completed"]
++        assert not PendingOnboarding.objects.filter(pk=row.pk, person__isnull=False).exists()
++    register_facts(formal_case)
++    if not sign_first:
++        assert row.person.employment_status == "PENDING_ONBOARDING"
++        assert signing_observation(formal_case) == "signed"
++    assert signing_observation(formal_case) == "unchanged"
++    row.refresh_from_db()
++    receipt = OnboardingSigningReceipt.objects.get(onboarding=row)
++    assert row.person.employment_status == "EMPLOYED" and receipt.applied_at
++    view = services.list_local_onboarding_accounts(hr)[0]
++    assert view["registration_completed"] and view["contract_status"] == "signed"
++    assert (
++        view["contract_launch"]["task_id"] == receipt.task_id
++        and view["signing_table_lookup_missing"] is False
++    )
++    assert (
++        BusinessOperation.objects.filter(
++            action="onboarding.signing_table_applied", object_id=str(row.pk)
++        ).count()
++        == 1
++    )
++    assert not EmploymentContract.objects.exists()
++
++
++@pytest.mark.django_db
++def test_missing_lookup_requires_original_task_and_mce_and_conflicts_preserve_trusted_result(
++    formal_case,
++):
++    hr, row, candidate, _ = formal_case
++    assert signing_observation(formal_case, recruitment_number="") == "review"
++    assert signing_observation(formal_case, candidate_source="other-company") == "review"
++    assert signing_observation(formal_case, employee_no="MCE00009999") == "review"
++    assert signing_observation(formal_case, flow_status="个人已签署") == "unknown"
++    assert not OnboardingSigningReceipt.objects.exists()
++    first = timezone.now()
++    assert signing_observation(formal_case, flow_status="签署中", observed_at=first) == "unsigned"
++    assert signing_observation(formal_case, recruitment_number="", task_id="other-task") == "review"
++    assert (
++        signing_observation(
++            formal_case, recruitment_number="", source_record_key="feishu-signing:other:row"
++        )
++        == "review"
++    )
++    assert (
++        signing_observation(formal_case, recruitment_number="", employee_no="MCE00009999")
++        == "review"
++    )
++    assert signing_observation(formal_case, observed_at=first - timedelta(minutes=1)) == "stale"
++    assert signing_observation(formal_case, recruitment_number="") == "signed"
++    assert signing_observation(formal_case, flow_status="签署中") == "unchanged"
++    assert signing_observation(formal_case, flow_status="未知状态") == "unknown"
++    view = services.list_local_onboarding_accounts(hr)[0]
++    assert view["signing_table_lookup_missing"] is True and view["contract_status"] == "signed"
++    assert view["employee_no"] == candidate.details["employee_no"]
++    assert not row.person_id
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize(
++    "stop", ["abandoned", "terminated", "declined", "leaving", "left", "superseded"]
++)
++def test_late_receipt_does_not_reinstate_a_stopped_case(formal_case, stop):
++    _, row, _, _ = formal_case
++    register_facts(formal_case)
++    assert signing_observation(formal_case, flow_status="签署中") == "unsigned"
++    if stop in {"leaving", "left"}:
++        Person.objects.filter(pk=row.person_id).update(employment_status=stop.upper())
++    elif stop == "superseded":
++        PendingOnboarding.objects.create(person_id=row.person_id)
++    else:
++        if stop == "abandoned":
++            row.details["feishu_account"]["activation_timeout"] = "abandoned"
++        elif stop == "terminated":
++            row.details["training_terminated_at"] = timezone.now().isoformat()
++        else:
++            row.details["hr_preparation"]["hiring_intent"] = "DECLINED"
++        row.save(update_fields=["details"])
++    assert signing_observation(formal_case) == "review"
++    row.refresh_from_db()
++    assert row.signing_receipt.state == "unsigned" and row.signing_receipt.applied_at is None
++    assert row.person.employment_status == (
++        stop.upper() if stop in {"leaving", "left"} else "PENDING_ONBOARDING"
++    )
++
++
++@pytest.mark.django_db
++def test_direct_formal_result_requires_company_task_completion_and_resumes_archive(
++    formal_case, monkeypatch
++):
++    from io import BytesIO
++
++    from pypdf import PdfWriter
++
++    from modules.integration.direct_contract_types import DirectContractResult
++
++    hr, row, _, _ = formal_case
++    register_facts(formal_case)
++    task = "formal-direct-task"
++    ref = "formal-direct-reference"
++    contract = EmploymentContract.objects.create(
++        details={
++            "source": "fadada_direct",
++            "state": "launched",
++            "task_id": task,
++            "reference": ref,
++            "onboarding_id": row.pk,
++            "person_id": row.person_id,
++        }
++    )
++    row.details = {**row.details, "direct_contract_id": contract.pk}
++    row.save(update_fields=["details"])
++    provider = Mock()
++    monkeypatch.setattr(integration, "get_direct_contract_provider", lambda: provider)
++
++    def run(status, *, task_id=task, owner=None, complete=None):
++        provider.read_result.return_value = DirectContractResult(
++            task_id,
++            row.person_id if owner is None else owner,
++            ref,
++            status,
++            timezone.now(),
++            task_completed=complete,
++        )
++        return services.process_direct_onboarding_contract(row.pk, followup_only=True)
++
++    assert run("部分签署") == "needs_review"
++    assert run("已完成", task_id="wrong") == "needs_review"
++    assert run("已完成", owner=row.person_id + 1) == "needs_review"
++    assert run("已完成", complete=False) == "needs_review"
++    row.refresh_from_db()
++    assert row.person.employment_status == "PENDING_ONBOARDING"
++    provider.read_signed_pdf.return_value = None
++    assert run("已完成") == "signed"
++    row.refresh_from_db()
++    contract.refresh_from_db()
++    assert (
++        row.person.employment_status == "EMPLOYED"
++        and contract.details["archive_issue"] == "file_missing"
++    )
++    assert services.list_local_onboarding_accounts(hr)[0]["contract_status"] == "signed"
++    stream = BytesIO()
++    writer = PdfWriter()
++    writer.add_blank_page(width=80, height=100)
++    writer.write(stream)
++    provider.read_signed_pdf.return_value = stream.getvalue()
++    assert run("部分签署") == "archived"
++    contract.refresh_from_db()
++    assert contract.details["pdf_path"]
++    provider.launch.assert_not_called()
++
++
++@pytest.mark.django_db
++def test_application_failure_rolls_back_signature_and_person_and_can_retry(
++    formal_case, monkeypatch
++):
++    from modules.hr.use_cases import formal_onboarding_signing
++
++    register_facts(formal_case)
++    _, row, _, _ = formal_case
++    actual = formal_onboarding_signing.record_business_operation
++
++    def fail_applied(**kwargs):
++        if kwargs["action"] == "onboarding.signing_table_applied":
++            raise DatabaseError("isolated transaction failure")
++        return actual(**kwargs)
++
++    with monkeypatch.context() as patch:
++        patch.setattr(formal_onboarding_signing, "record_business_operation", fail_applied)
++        with pytest.raises(DatabaseError):
++            signing_observation(formal_case)
++    row.refresh_from_db()
++    assert (
++        row.person.employment_status == "PENDING_ONBOARDING"
++        and not OnboardingSigningReceipt.objects.exists()
++    )
++    assert signing_observation(formal_case) == "signed"
++    row.refresh_from_db()
++    assert row.person.employment_status == "EMPLOYED" and row.signing_receipt.applied_at
++
++
++@pytest.mark.django_db(transaction=True)
++def test_concurrent_signature_and_registration_apply_once(formal_case, monkeypatch):
++    hr, row, candidate, _ = formal_case
++    with monkeypatch.context() as patch:
++        patch.setattr(services, "process_formal_onboarding_registration", Mock())
++        prepare(formal_case)
++        activate(formal_case)
++        materials(formal_case)
++    row.refresh_from_db()
++    gate = Barrier(2)
++
++    def run(sign):
++        close_old_connections()
++        try:
++            gate.wait(timeout=15)
++            if sign:
++                return signing_observation(formal_case)
++            return services.process_formal_onboarding_registration(
++                row.pk, actor=hr, expected_version=row.updated_at
++            )
++        finally:
++            close_old_connections()
++
++    with ThreadPoolExecutor(max_workers=2) as pool:
++        outputs = list(pool.map(run, [True, False]))
++    assert outputs[0] == "signed" and outputs[1]["state"] == "registered"
++    row.refresh_from_db()
++    assert row.person.employment_status == "EMPLOYED" and row.signing_receipt.applied_at
++    assert Person.objects.filter(employee_no=candidate.details["employee_no"]).count() == 1
++    assert (
++        BusinessOperation.objects.filter(
++            action="onboarding.signing_table_applied", object_id=str(row.pk)
++        ).count()
++        == 1
++    )
+--- a/apps/erp-server/src/modules/integration/services.py
++++ b/apps/erp-server/src/modules/integration/services.py
+@@ -1119,6 +1119,12 @@
+ ]
+ 
+ 
++def sync_onboarding_signatures(*, check_only=False, transport=None):
++    from .use_cases.onboarding_signing_sync import sync_onboarding_signatures as execute
++
++    return execute(check_only=check_only, transport=transport)
++
++
+ def get_direct_contract_provider():
+     from django.conf import settings
+     from django.utils.module_loading import import_string
+--- a/apps/erp-server/src/modules/integration/tasks.py
++++ b/apps/erp-server/src/modules/integration/tasks.py
+@@ -42,6 +42,11 @@
+         return services.enrich_approval_display(event_id)
+     except ApprovalReadError as exc:
+         raise self.retry(exc=exc, countdown=min(30 * (self.request.retries + 1), 120)) from None
++
++
++@shared_task(max_retries=0)
++def sync_onboarding_signatures_task():
++    return services.sync_onboarding_signatures()
+ 
+ 
+ @shared_task(max_retries=0)
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/feishu/onboarding_signing_reader.py
+@@ -0,0 +1,99 @@
++"""Read only the confirmed employer-level columns of the approved signing view."""
++
++from hashlib import sha256
++from types import SimpleNamespace
++
++from .apps import business_app
++from .candidate_reader import field_metadata
++from .contract_client import BitableViewReader, ContractClientError
++from .onboarding_offer_client import IDENTIFIER
++
++_SUPPORTED = {
++    "task_id": {1},
++    "flow_status": {1, 3},
++    "recruitment_number": {1, 19},
++    "employee_no": {1, 19},
++}
++_COMPANY_COLUMNS = {"task_id": "沐晨法大大任务ID", "flow_status": "沐晨流程状态"}
++
++
++def _cell(value):
++    if value is None or value == []:
++        return ""
++    if isinstance(value, str):
++        if len(value.strip()) <= 128:
++            return value.strip()
++    elif (
++        isinstance(value, dict)
++        and value.get("type") in (1, 3)
++        and isinstance(value.get("value"), list)
++    ):
++        return _cell(value["value"])
++    elif isinstance(value, list) and len(value) == 1:
++        item = value[0]
++        if isinstance(item, str):
++            return _cell(item)
++        if (
++            isinstance(item, dict)
++            and item.get("type") == "text"
++            and isinstance(item.get("text"), str)
++        ):
++            return _cell(item["text"])
++    raise ContractClientError("signing_cell_ambiguous")
++
++
++def read_signing_view(config, *, transport=None):
++    location = ("tenant_key", "base_id", "table_id", "view_id")
++    if (
++        not isinstance(config, dict)
++        or set(config) != {*location, "fields"}
++        or any(
++            not isinstance(config[k], str) or not IDENTIFIER.fullmatch(config[k]) for k in location
++        )
++    ):
++        raise ContractClientError("signing_configuration_invalid")
++    fields = config["fields"]
++    if (
++        not isinstance(fields, dict)
++        or not {"task_id", "flow_status", "recruitment_number"}
++        <= fields.keys()
++        <= _SUPPORTED.keys()
++    ):
++        raise ContractClientError("signing_mapping_invalid")
++    for key, bound in fields.items():
++        if (
++            not isinstance(bound, dict)
++            or set(bound) != {"id", "type"}
++            or not isinstance(bound["id"], str)
++            or not IDENTIFIER.fullmatch(bound["id"])
++            or type(bound["type"]) is not int
++            or bound["type"] not in _SUPPORTED[key]
++        ):
++            raise ContractClientError("signing_mapping_invalid")
++    ids = {k: v["id"] for k, v in fields.items()}
++    if len(set(ids.values())) != len(ids):
++        raise ContractClientError("signing_mapping_invalid")
++    source = SimpleNamespace(**{k: config[k] for k in location}, app_id=business_app("hr").app_id)
++    reader = BitableViewReader(source, app_profile="hr", transport=transport)
++    metadata = field_metadata(reader.fields(), ids, {k: v["type"] for k, v in fields.items()})
++    names = {k: v["field_name"] for k, v in metadata.items()}
++    if any(names[key] != label for key, label in _COMPANY_COLUMNS.items()):
++        raise ContractClientError("signing_employer_fields_unconfirmed")
++    namespace = ":".join((source.tenant_key, source.base_id, source.table_id))
++    prefix = "feishu-signing:" + sha256(namespace.encode()).hexdigest()[:24] + ":"
++    rows = {}
++    for page in reader.record_pages(list(names.values())):
++        for record in page:
++            record_id = record.get("record_id") if isinstance(record, dict) else None
++            values = record.get("fields") if isinstance(record, dict) else None
++            if (
++                not isinstance(record_id, str)
++                or not IDENTIFIER.fullmatch(record_id)
++                or record_id in rows
++                or not isinstance(values, dict)
++            ):
++                raise ContractClientError("signing_record_invalid")
++            row = {k: _cell(values.get(name)) for k, name in names.items()}
++            row.setdefault("employee_no", "")
++            rows[record_id] = dict(source_record_key=prefix + record_id, **row)
++    return list(rows.values())
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/use_cases/onboarding_signing_sync.py
+@@ -0,0 +1,53 @@
++"""Publish only a complete, tenant-verified signing view; external reads precede HR transactions."""
++
++from collections import Counter
++
++from django.conf import settings
++from django.utils import timezone
++
++from modules.hr import services as hr
++
++from ..feishu.contract_client import ContractClientError
++from ..feishu.onboarding_signing_reader import read_signing_view
++from .candidate_sync_config import current_candidate_sync_config
++from .onboarding_offer_sync import _sync_lock
++
++SIGNING_LOCK = 245745862
++
++
++def sync_onboarding_signatures(*, check_only=False, transport=None):
++    config = settings.FEISHU_ONBOARDING_SIGNING_SOURCE
++    if not settings.HR_ONBOARDING_ENABLED or not config:
++        return {"state": "unconfigured"}
++    with _sync_lock(SIGNING_LOCK) as acquired:
++        if not acquired:
++            return {"state": "busy"}
++        candidate_config = current_candidate_sync_config()
++        if config.get("tenant_key") != candidate_config.table["tenant_key"]:
++            raise ContractClientError("signing_tenant_mismatch")
++        observed_at = timezone.now()
++        rows = read_signing_view(config, transport=transport)
++        if (
++            config != settings.FEISHU_ONBOARDING_SIGNING_SOURCE
++            or candidate_config.digest != current_candidate_sync_config().digest
++        ):
++            raise ContractClientError("signing_configuration_changed")
++        counts = {
++            k: Counter(r[k] for r in rows if r[k])
++            for k in ("task_id", "recruitment_number", "employee_no")
++        }
++        results = Counter()
++        for row in rows:
++            if not row["task_id"] or any(counts[k][row[k]] > 1 for k in counts):
++                results["review"] += 1
++            elif not check_only:
++                outcome = hr.apply_formal_onboarding_signing_result(
++                    candidate_source=candidate_config.source, observed_at=observed_at, **row
++                )
++                results[outcome] += 1
++        return {
++            "state": "validated" if check_only else "completed",
++            "records": len(rows),
++            "missing_recruitment_lookup": sum(not row["recruitment_number"] for row in rows),
++            "results": dict(results),
++        }
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/tests/test_onboarding_signing_sync.py
+@@ -0,0 +1,142 @@
++import json
++from types import SimpleNamespace
++
++import httpx
++import pytest
++
++from modules.hr import services as hr
++from modules.hr.models import OnboardingSigningReceipt
++from modules.hr.tests.test_formal_onboarding_registration import formal_case as formal_case
++from modules.hr.tests.test_formal_onboarding_registration import register_facts
++from modules.integration import services
++from modules.integration.feishu.contract_client import ContractClientError
++from modules.integration.use_cases import onboarding_signing_sync as sync
++
++
++@pytest.fixture
++def signing_view(formal_case, settings, monkeypatch):
++    hr_user, row, candidate, _ = formal_case
++    settings.FEISHU_HR_APP_ID = "qa-signing-app"
++    settings.FEISHU_HR_APP_SECRET = "qa-isolated"
++    settings.FEISHU_ALLOWED_TENANT_KEYS = ["isolated"]
++    config = {
++        "tenant_key": "isolated",
++        "base_id": "testbase",
++        "table_id": "testtable",
++        "view_id": "testview",
++        "fields": {
++            "task_id": {"id": "fldTask", "type": 1},
++            "flow_status": {"id": "fldState", "type": 3},
++            "recruitment_number": {"id": "fldNumber", "type": 19},
++            "employee_no": {"id": "fldMCE", "type": 1},
++        },
++    }
++    settings.FEISHU_ONBOARDING_SIGNING_SOURCE = config
++    candidate_config = SimpleNamespace(
++        source=candidate.formal_source.source, table={"tenant_key": "isolated"}, digest="test"
++    )
++    monkeypatch.setattr(sync, "current_candidate_sync_config", lambda: candidate_config)
++    fields = [
++        {"field_name": name, "type": v["type"], "field_id": v["id"]}
++        for name, v in zip(
++            ["沐晨法大大任务ID", "沐晨流程状态", "招聘编号 lookup", "员工编号"],
++            config["fields"].values(),
++            strict=True,
++        )
++    ]
++    values = {
++        "沐晨法大大任务ID": "qa-muchen-task",
++        "沐晨流程状态": "已完成",
++        "招聘编号 lookup": {"type": 1, "value": [row.details["recruitment_number"]]},
++        "员工编号": candidate.details["employee_no"],
++    }
++    state = {
++        "rows": [{"record_id": "rec1", "fields": values}],
++        "extra": [],
++        "fail_second": False,
++        "tenant": "isolated",
++    }
++
++    def fake(request):
++        path = request.url.path
++        if path.endswith("/tenant_access_token/internal"):
++            return httpx.Response(200, json={"code": 0, "tenant_access_token": "qa-only"})
++        if path.endswith("/tenant/query"):
++            data = {"tenant": {"tenant_key": state["tenant"]}}
++        elif path.endswith("/fields"):
++            assert request.url.params["view_id"] == "testview"
++            data = {"items": fields, "has_more": False}
++        else:
++            assert path.endswith("/testtable/records/search")
++            body = json.loads(request.content)
++            assert body["view_id"] == "testview" and len(body["field_names"]) == 4
++            second = "page_token" in request.url.params
++            if second and state["fail_second"]:
++                return httpx.Response(503)
++            data = {
++                "items": state["extra"] if second else state["rows"],
++                "has_more": not second,
++                "page_token": "next",
++            }
++        return httpx.Response(200, json={"code": 0, "data": data})
++
++    transport = httpx.MockTransport(fake)
++
++    def run(**kwargs):
++        return services.sync_onboarding_signatures(transport=transport, **kwargs)
++
++    return run, state, fields, values
++
++
++@pytest.mark.django_db
++def test_full_signing_view_through_registration_and_checklist(signing_view, formal_case):
++    run, state, _, values = signing_view
++    assert (
++        run(check_only=True)["state"] == "validated"
++        and not OnboardingSigningReceipt.objects.exists()
++    )
++    assert run()["results"] == {"signed": 1}
++    register_facts(formal_case)
++    hr_user, row, _, _ = formal_case
++    assert row.person.employment_status == "EMPLOYED"
++    del values["招聘编号 lookup"]
++    assert run()["missing_recruitment_lookup"] == 1
++    visible = hr.list_local_onboarding_accounts(hr_user)[0]
++    assert visible["contract_status"] == "signed" and visible["signing_table_lookup_missing"]
++    values["沐晨流程状态"] = "个人填写"
++    assert run()["results"] == {"unknown": 1}
++    state["fail_second"] = True
++    with pytest.raises(ContractClientError):
++        run()
++    assert OnboardingSigningReceipt.objects.get().state == "signed"
++
++
++@pytest.mark.django_db
++def test_no_publication_from_partial_or_conflicting_pages(signing_view):
++    run, state, _, values = signing_view
++    state["fail_second"] = True
++    with pytest.raises(ContractClientError):
++        run()
++    assert not OnboardingSigningReceipt.objects.exists()
++    state["fail_second"] = False
++    state["extra"] = [{"record_id": "rec2", "fields": {**values, "沐晨法大大任务ID": "other-task"}}]
++    assert run()["results"] == {"review": 2}
++    assert not OnboardingSigningReceipt.objects.exists()
++    state["extra"] = [
++        {"record_id": "rec2", "fields": {**values, "招聘编号 lookup": "", "员工编号": ""}}
++    ]
++    assert run()["results"] == {"review": 2}
++    assert not OnboardingSigningReceipt.objects.exists()
++
++
++@pytest.mark.django_db
++def test_personal_status_column_or_wrong_tenant_cannot_authorize_completion(signing_view):
++    run, state, fields, _ = signing_view
++    fields[1]["field_name"] = "个人流程状态"
++    with pytest.raises(ContractClientError, match="employer_fields"):
++        run()
++    fields[1]["field_name"] = "沐晨流程状态"
++    state["tenant"] = "wrong"
++    with pytest.raises(ContractClientError, match="tenant"):
++        run()
++    assert not OnboardingSigningReceipt.objects.exists()
+--- a/apps/erp-server/src/modules/integration/direct_contract_types.py
++++ b/apps/erp-server/src/modules/integration/direct_contract_types.py
+@@ -23,6 +23,8 @@
+     raw_status: str
+     completed_at: datetime | None = None
+     contract_number: str | None = None
++    # A provider may explicitly normalize its verified task-level completion flag.
++    task_completed: bool | None = None
+ 
+ 
+ @dataclass(frozen=True)
+--- a/apps/erp-server/src/erp_server/settings/base.py
++++ b/apps/erp-server/src/erp_server/settings/base.py
+@@ -554,6 +554,17 @@
+     if os.getenv("FEISHU_ONBOARDING_CANDIDATE_SOURCE")
+     else {}
+ )
++FEISHU_ONBOARDING_SIGNING_SOURCE = (
++    env_object("FEISHU_ONBOARDING_SIGNING_SOURCE")
++    if os.getenv("FEISHU_ONBOARDING_SIGNING_SOURCE")
++    else {}
++)
++if HR_ONBOARDING_ENABLED and FEISHU_ONBOARDING_SIGNING_SOURCE:
++    CELERY_BEAT_SCHEDULE["sync-onboarding-signatures"] = {
++        "task": "modules.integration.tasks.sync_onboarding_signatures_task",
++        "schedule": 300.0,
++    }
++
+ FEISHU_ONBOARDING_OFFER_SOURCE = (
+     env_object("FEISHU_ONBOARDING_OFFER_SOURCE")
+     if os.getenv("FEISHU_ONBOARDING_OFFER_SOURCE")
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
+@@ -530,6 +530,11 @@
+                 selected.contract_status === "unsigned" ? "blue" : undefined}>
+                 {contractLabels[selected.contract_status]}
+               </Tag> },
++            ...(selected.signing_table_lookup_missing != null ? [{
++              key: "signing-source", label: "签署依据", children: selected.signing_table_lookup_missing
++                ? "沐晨签署表的招聘编号缺失，已按原员工编号和本次签署任务核对。"
++                : "沐晨签署表的本次任务状态",
++            }] : []),
+             { key: "launch", label: "发起状态", children:
+               selected.contract_launch.status === "needs_review" ? "待核对" :
+                 selected.contract_launch.status === "retry_ready" ? "待重新发起" :
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
+@@ -91,6 +91,23 @@
+   expect(dialog.queryByRole("button", {name: "重新建档"})).not.toBeInTheDocument();
+ });
+ 
++it("shows a verified company task on the completed case and identifies missing signing-table lookup", async () => {
++  const row: LocalOnboardingRow = {
++    id: 27, recruitment_number: "QA-27", person_name: "签署验证人员", employee_no: "MCE00000027",
++    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: true,
++    account: { status: "activated" }, contract_status: "signed", signing_table_lookup_missing: true,
++    contract_launch: {status: "launched", task_id: "QA-company-task", missing: []},
++    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false, can_manage: false, can_simulate: false,
++  };
++  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
++  render(<LocalOnboardingPage initialId={27} />);
++  const dialog = within(await screen.findByRole("dialog"));
++  expect(await dialog.findByText("已完成")).toBeInTheDocument();
++  expect(dialog.getByText("QA-company-task")).toBeInTheDocument();
++  expect(dialog.getByText(/已按原员工编号和本次签署任务核对/)).toBeInTheDocument();
++  expect(dialog.queryByRole("button", { name: /模拟.*签署/ })).not.toBeInTheDocument();
++});
++
+ it("combines a specific missing item with search and signing status without treating unverified records as complete", async () => {
+   const base: LocalOnboardingRow = {
+     id: 1, recruitment_number: "DEMO-101", person_name: null, employee_no: null,
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -32526,6 +32526,17 @@
+           "registration_completed": {
+             "title": "Registration Completed",
+             "type": "boolean"
++          },
++          "signing_table_lookup_missing": {
++            "anyOf": [
++              {
++                "type": "boolean"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Signing Table Lookup Missing"
+           },
+           "training_account_followup_required": {
+             "default": false,
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -19749,6 +19749,8 @@
+             registration_blockers: string[];
+             /** Registration Completed */
+             registration_completed: boolean;
++            /** Signing Table Lookup Missing */
++            signing_table_lookup_missing?: boolean | null;
+             /**
+              * Training Account Followup Required
+              * @default false
+--- a/apps/erp-server/src/modules/integration/use_cases/onboarding_offer_sync.py
++++ b/apps/erp-server/src/modules/integration/use_cases/onboarding_offer_sync.py
+@@ -16,16 +16,16 @@
+ 
+ 
+ @contextmanager
+-def _sync_lock():
++def _sync_lock(key=SYNC_LOCK):
+     with connection.cursor() as cursor:
+-        cursor.execute("SELECT pg_try_advisory_lock(%s)", [SYNC_LOCK])
++        cursor.execute("SELECT pg_try_advisory_lock(%s)", [key])
+         acquired = cursor.fetchone()[0]
+     try:
+         yield acquired
+     finally:
+         if acquired:
+             with connection.cursor() as cursor:
+-                cursor.execute("SELECT pg_advisory_unlock(%s)", [SYNC_LOCK])
++                cursor.execute("SELECT pg_advisory_unlock(%s)", [key])
+ 
+ 
+ def sync_onboarding_offer_sources(*, check_only=False, transport=None):
+--- a/apps/erp-server/src/modules/audit/services.py
++++ b/apps/erp-server/src/modules/audit/services.py
+@@ -576,6 +576,8 @@
+     "onboarding.local_materials_verified",
+     "onboarding.local_contract_receipt",
+     "onboarding.direct_signature_applied",
++    "onboarding.signing_table_observed",
++    "onboarding.signing_table_applied",
+     "onboarding.local_exit_requested",
+     "onboarding.local_contract_launch",
+     "employment_contract.terms_recorded",
+@@ -775,6 +777,8 @@
+         ("onboarding.material_match_changed", "onboarding_material_receipt"),
+         ("onboarding.material_submitted", "onboarding_material_intake"),
+         ("onboarding.direct_signature_applied", "pending_onboarding"),
++        ("onboarding.signing_table_observed", "pending_onboarding"),
++        ("onboarding.signing_table_applied", "pending_onboarding"),
+         ("hr.recruitment_request.ended", "recruitment_request"),
+         ("project.output_recovery", "project"),
+         ("project.external_member_inactivity_ended", "project_member"),
+@@ -1191,6 +1195,8 @@
+ BUSINESS_FIELDS["customer_company"].update({"target_type", "target_id", "error"})
+ 
+ BUSINESS_FIELDS["pending_onboarding"] = {
++    "signing_receipt_id",
++    "signing_lookup_missing",
+     "trigger",
+     "blockers",
+     "employment_status",

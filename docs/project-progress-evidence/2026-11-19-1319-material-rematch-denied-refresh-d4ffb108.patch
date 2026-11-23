@@ -1,0 +1,130 @@
+--- a/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
++++ b/apps/web-admin/src/features/hr/OfferMaterialsPage.tsx
+@@ -57,21 +57,17 @@
+ 
+ const statuses = { REVIEW: "关联异常", PENDING: "待关联", MATCHED: "已关联" } as const;
+ const pageSize = 25;
++type ReviewStatus = keyof typeof statuses | "all";
++type MaterialSubmissions = Awaited<ReturnType<typeof hrApi.materialSubmissions>>;
+ 
+ function MaterialReview() {
+-  const [status, setStatus] = useState<keyof typeof statuses | "all">("all");
++  const [status, setStatus] = useState<ReviewStatus>("all");
+   const [search, setSearch] = useState("");
+   const [page, setPage] = useState(1);
+-  const [selected, setSelected] = useState<number>();
+   const load = useCallback((signal: AbortSignal) =>
+     hrApi.materialSubmissions(status, search, (page - 1) * pageSize, signal), [status, search, page]);
+   const state = useResource(load, { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+-  const retry = useMaterialRematch(state.reload, state.deny);
+-  const items = state.data?.items ?? [];
+-  const feedback = retry.feedback;
+-  const notice = feedback && <Alert type={feedback.type} showIcon role="status"
+-    title={`资料 #${feedback.id} · ${feedback.text}`} />;
+-
++  const accessDenied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
+   return <>
+     <FilterPanel>
+       <Input.Search aria-label="搜索招聘编号或 Offer 来源" placeholder="招聘编号或 Offer 来源" allowClear
+@@ -80,33 +76,51 @@
+         options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
+       <Button onClick={state.reload}>刷新</Button>
+     </FilterPanel>
+-    {state.error ? <>
+-      {!(state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) && notice}
+-      <ResourceState error={state.error} reload={state.reload} />
+-    </> : <>
+-      {feedback && !items.some(row => row.id === feedback.id) && notice}
+-      <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false}
+-        expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
+-          expandedRowRender: row => row.id === feedback?.id ? notice : null }}
+-        locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
+-          { title: "资料编号", dataIndex: "id" },
+-          { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },
+-          { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
+-          { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
+-          { title: "本人资料", render: (_, row) => row.material_check ? materialCheckLabels[row.material_check.state] : "—" },
+-          { title: "关联状态", render: (_, row) => statuses[row.match_status] },
+-          { title: "关联异常", render: (_, row) => <Space orientation="vertical" size={0}>
+-            <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
+-            {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
+-          </Space> },
+-          { title: "操作", render: (_, row) => <Space wrap>
+-            <Button type="link" onClick={() => setSelected(row.id)}>查看资料</Button>
+-            {row.match_status !== "MATCHED" && <Button type="link" loading={retry.pending.has(row.id)}
+-              onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
+-          </Space> },
+-        ]} />
+-      <Pagination current={page} pageSize={pageSize} showSizeChanger={false} total={state.data?.count ?? 0} onChange={setPage} />
+-      {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} onSaved={state.reload} close={() => setSelected(undefined)} />}
+-    </>}
++    {accessDenied ? <ResourceState error={state.error} reload={state.reload} /> :
++      <MaterialReviewRows state={state} status={status} page={page} onPageChange={setPage} />}
+   </>;
+ }
++
++function MaterialReviewRows({ state, status, page, onPageChange }: {
++  state: ReturnType<typeof useResource<MaterialSubmissions>>;
++  status: ReviewStatus;
++  page: number;
++  onPageChange: (nextPage: number) => void;
++}) {
++  const [selected, setSelected] = useState<number>();
++  const retry = useMaterialRematch(state.reload, state.deny);
++  const items = state.data?.items ?? [];
++  const feedback = retry.feedback;
++  const notice = feedback && <Alert type={feedback.type} showIcon role="status"
++    title={`资料 #${feedback.id} · ${feedback.text}`} />;
++
++  if (state.error) return <>
++    {notice}
++    <ResourceState error={state.error} reload={state.reload} />
++  </>;
++  return <>
++    {feedback && !items.some(row => row.id === feedback.id) && notice}
++    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false}
++      expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
++        expandedRowRender: row => row.id === feedback?.id ? notice : null }}
++      locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
++        { title: "资料编号", dataIndex: "id" },
++        { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },
++        { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
++        { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
++        { title: "本人资料", render: (_, row) => row.material_check ? materialCheckLabels[row.material_check.state] : "—" },
++        { title: "关联状态", render: (_, row) => statuses[row.match_status] },
++        { title: "关联异常", render: (_, row) => <Space orientation="vertical" size={0}>
++          <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
++          {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
++        </Space> },
++        { title: "操作", render: (_, row) => <Space wrap>
++          <Button type="link" onClick={() => setSelected(row.id)}>查看资料</Button>
++          {row.match_status !== "MATCHED" && <Button type="link" loading={retry.pending.has(row.id)}
++            onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
++        </Space> },
++      ]} />
++    <Pagination current={page} pageSize={pageSize} showSizeChanger={false} total={state.data?.count ?? 0} onChange={onPageChange} />
++    {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} onSaved={state.reload} close={() => setSelected(undefined)} />}
++  </>;
++}
+--- a/apps/web-admin/src/features/hr/OfferMaterialsRematch.test.tsx
++++ b/apps/web-admin/src/features/hr/OfferMaterialsRematch.test.tsx
+@@ -84,6 +84,19 @@
+   await waitFor(() => expect(screen.queryByText("测试资料-2")).not.toBeInTheDocument());
+   expect(screen.getByRole("status")).toHaveTextContent("资料 #2 · 关联已更新");
+ });
++it.each([403, 404])("forgets previous feedback after list access is denied (%i)", async status => {
++  load.mockResolvedValueOnce({ count: 2, items: rows })
++    .mockRejectedValueOnce(new ApiError(status, "资料不可访问"))
++    .mockRejectedValueOnce(new Error("列表暂不可用"));
++  retry.mockResolvedValue(result(2, "matched", true));
++  open(); await screen.findByText("测试资料-2"); fireEvent.click(button(2));
++  await screen.findByText("当前无权访问或记录不存在，已清除页面资料。");
++  expect(screen.queryByRole("status")).not.toBeInTheDocument();
++  fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
++  await screen.findByText("列表暂不可用");
++  expect(screen.queryByRole("status")).not.toBeInTheDocument();
++  expect(retry).toHaveBeenCalledTimes(1);
++});
+ it("lets a failed request be retried and clears in-flight results on a permission change", async () => {
+   const slow = deferred();
+   retry.mockRejectedValueOnce(new Error("network")).mockReturnValueOnce(slow.promise);

@@ -16,11 +16,21 @@ from .dto.outing_approval import (
     OutingQuery,
     OutingReceipt,
     OutingSubmit,
+    OutingSyncResult,
     OutingTestRequest,
     OutingTestRequests,
 )
 
 router = Router()
+
+
+@router.post(
+    "/sync",
+    response={200: OutingSyncResult, 503: Error, **ERRORS},
+    operation_id="syncOutingApprovals",
+)
+def sync_outing_approvals(request):
+    return services.sync_outing_approvals(request.auth)
 
 
 class ReadRequestAccepted(Schema):

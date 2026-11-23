@@ -160,3 +160,15 @@ it("shows a query failure with retry before a true empty result", async () => {
   fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
   expect(await screen.findByText(/暂无已读取/)).toBeVisible();
 });
+
+it("explicitly syncs official Feishu records before reloading the list", async () => {
+  const configured = { ...page, count: 0, items: [], feishu_configured: true, local_status: "DISABLED" } satisfies Schema["OutingPage"];
+  get.mockResolvedValue(ok(configured));
+  post.mockResolvedValue(ok({ discovered: 2, created: 2, enriched: 2, failed: 0, read_only: true }));
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "同步飞书记录" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/integrations/feishu/outing-approvals/sync", {},
+  ));
+  expect(get.mock.calls.length).toBeGreaterThanOrEqual(2);
+});

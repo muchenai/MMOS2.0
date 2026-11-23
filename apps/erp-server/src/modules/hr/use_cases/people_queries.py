@@ -1,10 +1,19 @@
 """人员目录的只读投影；任职资格经 IAM 公开服务统一计算。"""
 
+from datetime import date
+
 from django.core.exceptions import PermissionDenied
 from django.db.models import F, Q
+from django.utils import timezone
 from ninja.errors import HttpError
 
-from ..models import Person, ProbationConversion
+from ..models import (
+    Candidate,
+    PendingOnboarding,
+    Person,
+    PersonnelChange,
+    ProbationConversion,
+)
 from .people import require_people_admin
 
 ASSIGNMENT_ISSUES = {
@@ -17,6 +26,17 @@ ASSIGNMENT_ISSUES = {
     "STRUCTURE_INVALID": "公司、部门、职位或主管关系无效",
     "READ_CHANGED": "读取期间任职资料发生变化，请重新查询",
 }
+
+_INTERNSHIP_TYPES = {
+    "INTERN",
+    "INTERNSHIP",
+    "STUDENT_INTERN",
+    "FORMER_INTERN",
+    "实习生",
+    "在校实习生",
+    "往届实习生",
+}
+_REEMPLOYED_TYPES = {"REEMPLOYED", "REHIRED", "LABOR_REHIRED", "返聘", "劳务返聘"}
 
 
 def _resource(row, prefix):
@@ -61,6 +81,26 @@ def _people_filter_options(rows):
             .distinct()
         ),
     }
+
+
+def _personnel_stage(person):
+    """Use explicit employment-type codes before probation facts.
+
+    Unknown or empty source values remain unclassified. The directory must not
+    infer an internship or rehire stage from a job title or a person's name.
+    """
+    employment_type = (person.employment_type or "").strip()
+    normalized = employment_type.upper()
+    if employment_type in _INTERNSHIP_TYPES or normalized in _INTERNSHIP_TYPES:
+        return "INTERNSHIP"
+    if employment_type in _REEMPLOYED_TYPES or normalized in _REEMPLOYED_TYPES:
+        return "REEMPLOYED"
+    if person.probation_status in (
+        Person.ProbationStatus.PROBATION,
+        Person.ProbationStatus.REGULAR,
+    ):
+        return person.probation_status
+    return None
 
 
 def people_page(
@@ -168,6 +208,8 @@ def people_projection(actor, person_ids):
 def directory_entries(page):
     from modules.iam.services import company_assignment_qualifications
 
+    onboarding_contract_statuses = _onboarding_contract_statuses(page)
+    on_duty_days = _on_duty_days(page)
     statuses = company_assignment_qualifications(
         (person.pk for person in page),
         expected_versions={person.pk: person.assignment_version for person in page},
@@ -197,15 +239,10 @@ def directory_entries(page):
             "status": person.status,
             "employment_status": person.employment_status,
             "probation_status": person.probation_status,
-            # 试用和转正已有结构化结果。实习、返聘要等独立的人员阶段来源。
-            "personnel_stage": (
-                person.probation_status
-                if person.probation_status
-                in (Person.ProbationStatus.PROBATION, Person.ProbationStatus.REGULAR)
-                else None
-            ),
-            # 只有本次有效入职办理的真实签署结果才能填入此处。
-            "onboarding_contract_status": None,
+            # 试用、转正、实习和返聘只接受明确的阶段来源编码。
+            "personnel_stage": _personnel_stage(person),
+            "onboarding_contract_status": onboarding_contract_statuses.get(person.pk),
+            "on_duty_days": on_duty_days.get(person.pk),
             "conversion_date": conversions.get(person.pk),
             "organization_id": person.organization_id,
             "position_id": person.position_id,
@@ -234,3 +271,115 @@ def directory_entries(page):
         }
         for person in page
     ]
+
+
+def _onboarding_contract_statuses(page):
+    """Project a locally verified onboarding contract state onto the directory."""
+    person_ids = [person.pk for person in page]
+    if not person_ids:
+        return {}
+    rows = (
+        PendingOnboarding.objects.filter(person_id__in=person_ids, status="ACTIVE")
+        .select_related("signing_receipt")
+        .order_by("person_id", "-updated_at", "-pk")
+    )
+    statuses = {}
+    for row in rows:
+        if row.person_id in statuses:
+            continue
+        details = row.details if isinstance(row.details, dict) else {}
+        status = details.get("direct_contract_status") or details.get("local_contract_status")
+        receipt = getattr(row, "signing_receipt", None)
+        status = status or (receipt.state if receipt is not None else None)
+        statuses[row.person_id] = {
+            "signed": "SIGNED",
+            "unsigned": "UNSIGNED",
+        }.get(status)
+    return statuses
+
+
+def _parse_source_date(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed
+
+
+def _candidate_training_start(candidate):
+    if candidate is None:
+        return None
+    details = candidate.details if isinstance(candidate.details, dict) else {}
+    training = details.get("local_training")
+    if isinstance(training, dict):
+        schedule = training.get("schedule")
+        if isinstance(schedule, dict):
+            start = _parse_source_date(schedule.get("day_one"))
+            if start is not None:
+                return start
+    return _parse_source_date(details.get("arrival_date"))
+
+
+def _on_duty_days(page):
+    """Calculate the documented inclusive natural-day duration from verified dates."""
+    if not page:
+        return {}
+    person_ids = [person.pk for person in page]
+    starts = {person.pk: person.hire_date for person in page if person.hire_date is not None}
+    onboarding_rows = list(
+        PendingOnboarding.objects.filter(person_id__in=person_ids)
+        .order_by("person_id", "-updated_at", "-pk")
+        .values_list("person_id", "details")
+    )
+    candidate_ids = {
+        int(details["local_training_candidate_id"])
+        for _, details in onboarding_rows
+        if isinstance(details, dict)
+        and str(details.get("local_training_candidate_id", "")).isdigit()
+    }
+    candidates = Candidate.objects.filter(pk__in=candidate_ids).only("pk", "details").in_bulk()
+    for person_id, details in onboarding_rows:
+        if person_id in starts or not isinstance(details, dict):
+            continue
+        candidate_key = details.get("local_training_candidate_id")
+        if not str(candidate_key).isdigit():
+            continue
+        start = _candidate_training_start(candidates.get(int(candidate_key)))
+        if start is not None:
+            starts[person_id] = start
+
+    left_ids = [
+        person.pk for person in page if person.employment_status == Person.EmploymentStatus.LEFT
+    ]
+    end_dates = {}
+    if left_ids:
+        changes = (
+            PersonnelChange.objects.filter(
+                person_id__in=left_ids,
+                change_type="RESIGNATION",
+                status__in=["APPLIED", "COMPENSATION_REQUIRED"],
+                resignation__last_working_date__isnull=False,
+            )
+            .order_by("person_id", "-resignation__last_working_date", "-applied_at", "-pk")
+            .values_list("person_id", "resignation__last_working_date")
+        )
+        for person_id, last_working_date in changes:
+            end_dates.setdefault(person_id, last_working_date)
+
+    today = timezone.localdate()
+    result = {}
+    for person in page:
+        start = starts.get(person.pk)
+        end = (
+            end_dates.get(person.pk)
+            if person.employment_status == Person.EmploymentStatus.LEFT
+            else today
+        )
+        if start is not None and end is not None and end >= start:
+            result[person.pk] = (end - start).days + 1
+        else:
+            # 缺少已核实起日或已离职人员缺少获批最后工作日时，交给人事核对。
+            result[person.pk] = None
+    return result

@@ -10,7 +10,7 @@ import httpx
 from django.views.decorators.debug import sensitive_variables
 
 from .approval_controls import project_approval_controls
-from .approval_field_mapping import MAPPINGS
+from .approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from .apps import approval_app, approval_app_for_id, business_app
 from .oauth_client import TENANT_TOKEN_URL
 from .outing import OUTING_CODE, read_outing_form
@@ -118,8 +118,10 @@ class FeishuApprovalClient:
             and (not isinstance(page_token, str) or not page_token or len(page_token) > 4096)
         ):
             raise ApprovalReadError("approval_scan_bounds_invalid")
+        is_hr_outing = approval_code == OUTING_CODE and self.app.app_id == business_app("hr").app_id
         if (
-            not any(m.approval_code == approval_code for m in MAPPINGS.values())
+            not is_hr_outing
+            and not any(m.approval_code == approval_code for m in DISPLAY_MAPPINGS.values())
             or not self.app.app_id
             or not self.app.app_secret
         ):
@@ -164,9 +166,19 @@ class FeishuApprovalClient:
     @sensitive_variables()
     def _fetch_instance(self, instance_code, approval_code, *, display=False):
         instance_code, approval_code = _identifier(instance_code), _identifier(approval_code)
-        mapping = next((m for m in MAPPINGS.values() if m.approval_code == approval_code), None)
+        execution_mapping = next(
+            (m for m in MAPPINGS.values() if m.approval_code == approval_code), None
+        )
+        mapping = next(
+            (m for m in DISPLAY_MAPPINGS.values() if m.approval_code == approval_code), None
+        )
         outing = display and approval_code == OUTING_CODE and self.app == business_app("hr")
-        if (mapping is None and not outing) or not self.app.app_id or not self.app.app_secret:
+        if (
+            (execution_mapping is None and not display and not outing)
+            or (mapping is None and display and not outing)
+            or not self.app.app_id
+            or not self.app.app_secret
+        ):
             raise ApprovalReadError("approval_read_not_configured")
         with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
             token = self._json(
@@ -225,7 +237,7 @@ class FeishuApprovalClient:
         if any(not isinstance(i, str) for i in ids) or len(ids) != len(set(ids)):
             raise ApprovalReadError()
         try:
-            projection = mapping
+            projection = mapping if display else execution_mapping
             if display and not outing:
                 # Only identifiers, dates and explicit target option values survive;
                 # resignation reason and narrative probation fields never leave the adapter.

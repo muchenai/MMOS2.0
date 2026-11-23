@@ -10,7 +10,7 @@ from ..dto.hr_approval_definitions import (
     HRApprovalDefinition,
     HRApprovalDefinitions,
 )
-from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.outing import OUTING_CODE
 from .approval_display_access import approval_read_scopes, display_configs, outing_configs
 from .outing_approval import local_configs
@@ -42,6 +42,7 @@ DEFINITIONS = (
         approval_code="983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119",
         schema_sha256="35b85f28267c0bd1e505e4eaf6cf8363ffc2a803d2f04d82713bd6b74e9847a0",
         verified_at=datetime.fromisoformat("2026-11-18T11:49:10.767100+08:00"),
+        query_type="BUSINESS_TRIP",
     ),
     Definition(
         "SALARY_ADJUSTMENT",
@@ -49,6 +50,7 @@ DEFINITIONS = (
         approval_code="0E7CBCF2-DDE3-4E99-BF95-0349160D0920",
         schema_sha256="81776f9e3664f4868a77f8155a1b55483b78a63e21b2f39e1e174008fcde0fa5",
         verified_at=datetime.fromisoformat("2026-11-18T11:45:51.078206+08:00"),
+        query_type="SALARY_ADJUSTMENT",
     ),
     Definition(
         "POSITION_TRANSFER",
@@ -72,6 +74,7 @@ DEFINITIONS = (
         approval_code="DB1DF768-960A-4931-8AD7-9B33C330B5CC",
         schema_sha256="4578539cc39d4017b566741c74e935ba2631845d70fa1b2f74ef7284524b12ed",
         verified_at=datetime.fromisoformat("2026-11-18T11:49:10.767100+08:00"),
+        query_type="REMOTE_WORK",
     ),
     Definition(
         "RESIGNATION",
@@ -89,7 +92,7 @@ def _records_status(definition, source_available) -> ApprovalRecordsStatus:
         return "PAUSED"
     if definition.query_type is None:
         return "PENDING"
-    mapping = MAPPINGS.get(definition.query_type)
+    mapping = DISPLAY_MAPPINGS.get(definition.query_type)
     if source_available and mapping and mapping.approval_code == definition.approval_code:
         return "SUPPORTED"
     return "UNAVAILABLE"

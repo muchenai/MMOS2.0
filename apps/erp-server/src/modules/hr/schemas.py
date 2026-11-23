@@ -85,6 +85,7 @@ class PersonnelDirectoryEntry(PersonOut):
     current_work_location: CurrentAssignmentResource | None = None
     current_manager: MinimalOption | None = None
     hire_date: date | None = None
+    on_duty_days: int | None = None
     employment_type: str | None = None
     assignment_version: int
     assignment_status: Literal[
@@ -149,8 +150,22 @@ class PersonDossier(StrictSchema):
     attachment_fields: list[Literal["identity_file", "education_file", "bank_file"]] = []
 
 
+class PersonBankAccountView(StrictSchema):
+    account_id: int | None = None
+    bank_name: str | None = None
+    account_number: str | None = None
+    branch_name: str | None = None
+    attachment: str | None = None
+    attachment_url: str | None = None
+    source: str
+    state: Literal["VERIFIED", "NEEDS_REVIEW"]
+    reason: str | None = None
+    source_records: list[str] = []
+
+
 class PersonBenefits(StrictSchema):
     bank: dict[str, str | None] | None = None
+    bank_accounts: list[PersonBankAccountView] | None = None
     benefits: dict[str, str] | None = None
 
 
@@ -163,6 +178,7 @@ class PersonProjectAssociation(StrictSchema):
     delivery_line: str | None = None
     roles: list[str]
     source: str
+    membership_status: Literal["CURRENT", "HISTORICAL"] = "CURRENT"
 
 
 class PersonAttendanceDay(StrictSchema):
@@ -174,9 +190,96 @@ class PersonAttendanceDay(StrictSchema):
 class PersonAttendance(StrictSchema):
     state: Literal["AVAILABLE", "NOT_CONNECTED"]
     month: str
-    total_days: int | None = None
+    total_hours: str | None = None
+    total_days: str | None = None
+    read_at: datetime | None = None
     daily: list[PersonAttendanceDay] = []
     source: str
+
+
+class ContractRenewalRow(StrictSchema):
+    id: int
+    person_id: int | None = None
+    person_name: str | None = None
+    employee_no: str | None = None
+    employee_type: str | None = None
+    original_contract_id: int | None = None
+    original_contract_number: str | None = None
+    original_starts_on: date | None = None
+    original_ends_on: date | None = None
+    expiry_delta_days: int | None = None
+    renewal_type: str | None = None
+    renewal_starts_on: date | None = None
+    renewal_ends_on: date | None = None
+    stage: str
+    assignee_name: str | None = None
+    assignee_kind: str | None = None
+    round_no: int
+    decision: str | None = None
+    source_status: str | None = None
+
+
+class ContractRenewalHistoryEntry(StrictSchema):
+    id: int
+    action: str
+    created_at: datetime
+    reason: str
+    before_stage: str | None = None
+    after_stage: str | None = None
+    result: str | None = None
+    decision: str | None = None
+
+
+class ContractRenewalDetail(ContractRenewalRow):
+    missing_items: list[str] = []
+    history: list[ContractRenewalHistoryEntry] = []
+    department_name: str | None = None
+    position_name: str | None = None
+    work_location: str | None = None
+    manager_name: str | None = None
+    contract_affiliation: str | None = None
+    signing_company: str | None = None
+    employee_decision: str | None = None
+    employee_decided_at: datetime | None = None
+    pm_decision: str | None = None
+    pm_name: str | None = None
+    pm_decided_at: datetime | None = None
+    signing_task_status: str | None = None
+    contract_number: str | None = None
+    contract_completed_at: datetime | None = None
+    file_state: str | None = None
+
+
+class ContractRenewalTransferInput(StrictSchema):
+    reason: NonEmpty = Field(max_length=200)
+
+
+class ContractRenewalEmployeeDecisionInput(StrictSchema):
+    decision: Literal["renew", "not_renewed"]
+
+
+class ContractRenewalPmDecisionInput(StrictSchema):
+    decision: Literal["approve", "not_renewed"]
+
+
+class ContractRenewalRestartInput(StrictSchema):
+    reason: NonEmpty = Field(max_length=200)
+
+
+class ContractRenewalManualResultInput(StrictSchema):
+    result: Literal["not_renewed"]
+    reason: NonEmpty = Field(max_length=200)
+
+
+class ContractRenewalManualCompleteInput(StrictSchema):
+    contract_id: StrictInt = Field(gt=0)
+    reason: NonEmpty = Field(max_length=200)
+
+
+class ContractRenewalPage(StrictSchema):
+    items: list[ContractRenewalRow]
+    count: int
+    source_state: Literal["AVAILABLE", "NO_RECORDS"]
 
 
 class PersonDetail(PersonnelDirectoryEntry):

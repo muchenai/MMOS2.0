@@ -17,7 +17,11 @@ const education = [
   ['resume_supplement', '简历补充'],
 ] as const;
 
-export function PersonDossierPanel({ dossier }: { dossier: Schema['PersonDossier'] }) {
+export function PersonDossierPanel({ dossier, canViewSensitive = true, canViewAttachments = true }: {
+  dossier: Schema['PersonDossier'];
+  canViewSensitive?: boolean;
+  canViewAttachments?: boolean;
+}) {
   if (dossier.state === 'NOT_CONNECTED') {
     return <Alert type="info" showIcon title="人员档案来源待接入"
       description="该人员暂无核验通过的入职资料关联。" />;
@@ -32,20 +36,28 @@ export function PersonDossierPanel({ dossier }: { dossier: Schema['PersonDossier
     if (key === 'identity_number' && typeof value === 'string' && value.length > 4) return `${'*'.repeat(value.length - 4)}${value.slice(-4)}`;
     return typeof value === 'boolean' ? (value ? '是' : '否') : String(value);
   };
-  const attachmentLabels: Record<string, string> = { identity_file: '证件附件', education_file: '学历证明附件' };
+  const attachmentLabels: Record<string, string> = {
+    identity_file: '证件附件',
+    education_file: '学历证明附件',
+    bank_file: '银行卡附件',
+  };
   const attachmentFields = dossier.attachment_fields ?? [];
+  const visiblePersonal = canViewSensitive
+    ? personal
+    : personal.filter(([key]) => !['identity_type', 'identity_number', 'entered_on', 'leaves_on'].includes(key));
   return <div className="person-dossier">
     <Typography.Paragraph className="person-dossier__source" type="secondary">
       来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}
     </Typography.Paragraph>
     <div className="person-dossier__grid">{[
-      { title: '个人资料', fields: personal },
+      { title: '个人资料', fields: visiblePersonal },
       { title: '紧急联系', fields: emergency },
       { title: '教育与能力', fields: education },
     ].map(({ title, fields }) => <section className="person-dossier__section" key={title}><Descriptions title={title}
       column={{ xs: 1, sm: 2, lg: 3 }} layout="horizontal"
       items={fields.map(([key, label]) => ({ key, label, children: display(key, (values as Record<string, unknown>)[key]) }))} /></section>)}</div>
-    {dossier.intake_id && attachmentFields.length > 0 && <Space wrap>
+    {!canViewSensitive && <Alert type="info" showIcon title="敏感人员资料需要单独权限" description="证件、入境和离境字段已隐藏。" />}
+    {canViewAttachments && dossier.intake_id && attachmentFields.length > 0 && <Space wrap>
       {attachmentFields.map(field => <Button key={field} type="link" href={`/api/v1/hr/onboarding-materials/${dossier.intake_id}/attachments/${field}/`} target="_blank" rel="noopener noreferrer">查看{attachmentLabels[field] || '资料附件'}</Button>)}
     </Space>}
   </div>;

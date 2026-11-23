@@ -64,3 +64,16 @@ def test_latest_instance_scan_uses_ordered_index(request, record_property):
     assert "inbox_approval_latest_idx" in indexes
     assert any(n["Node Type"] == "Recursive Union" for n in nodes(plan["Plan"]))
     assert not any("Sort" in n["Node Type"] and n["Actual Rows"] > 100 for n in nodes(plan["Plan"]))
+
+
+def test_latest_instance_scan_includes_api_poll_records(request):
+    roster = request.getfixturevalue("display_roster")
+    row = event(roster)
+    row.pk = None
+    row.instance_code = "api-poll-instance"
+    row.event_id = "api-poll-event"
+    row.event_key = "api-poll-key"
+    row.transport = "API_POLL"
+    row.save(force_insert=True)
+
+    assert row.pk in latest_display_ids()

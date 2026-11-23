@@ -11,6 +11,7 @@ export type CandidateCopyResult = paths['/api/v1/hr/candidate-samples/copy-suppl
 
 export type LocalContractAction = paths['/api/v1/hr/onboarding-samples/{onboarding_id}/contract-launch']['post']['requestBody']['content']['application/json']['action'];
 export type LocalOnboardingRow = paths['/api/v1/hr/onboarding-samples']['get']['responses'][200]['content']['application/json'][number];
+export type OnboardingAnomaly = paths['/api/v1/hr/onboarding-cases/{onboarding_id}/anomalies']['get']['responses'][200]['content']['application/json'][number];
 type LocalRegistrationOptionsQuery = paths['/api/v1/hr/onboarding-samples/{onboarding_id}/registration-options']['get']['parameters']['query'];
 export type LocalRegistrationOptionKind = NonNullable<LocalRegistrationOptionsQuery>['kind'];
 type CorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/corrections"];
@@ -32,6 +33,16 @@ export type CandidateDetail = paths['/api/v1/hr/candidates/{candidate_id}']['get
 export type CandidateSyncInput = paths['/api/v1/integrations/candidate-sync-jobs']['post']['requestBody']['content']['application/json'];
 export type CandidateSyncJob = paths['/api/v1/integrations/candidate-sync-jobs/{job_id}']['get']['responses'][200]['content']['application/json'];
 export type PersonAttendance = paths['/api/v1/hr/people/{person_id}/attendance']['get']['responses'][200]['content']['application/json'];
+export type PersonBankAccountView = paths['/api/v1/hr/people/{person_id}/bank-accounts']['get']['responses'][200]['content']['application/json'][number];
+export type ContractRenewalQuery = NonNullable<paths['/api/v1/hr/contract-renewals']['get']['parameters']['query']>;
+export type ContractRenewalPage = paths['/api/v1/hr/contract-renewals']['get']['responses'][200]['content']['application/json'];
+export type ContractRenewalDetail = paths['/api/v1/hr/contract-renewals/{renewal_id}']['get']['responses'][200]['content']['application/json'];
+export type ContractRenewalTransferInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/transfer-to-hr']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalManualResultInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/manual-result']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalManualCompleteInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/manual-complete']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalEmployeeDecisionInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/employee-decision']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalPmDecisionInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/pm-decision']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalRestartInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/restart']['post']['requestBody']['content']['application/json'];
 
 export type LocalTrainingAction = paths['/api/v1/hr/candidate-samples/training/{candidate_id}']['post']['requestBody']['content']['application/json'];
 
@@ -46,7 +57,10 @@ export type HistoricalContractDraft = Omit<HistoricalContractBody, 'file'>;
 
 type HistoricalUpdateBody = paths['/api/v1/hr/historical-contracts/{contract_id}/update']['post']['requestBody']['content']['multipart/form-data'];
 type HistoricalUpdateInput = Omit<HistoricalUpdateBody, 'file'>;
+type HistoricalContractStateInput = paths['/api/v1/hr/historical-contracts/{contract_id}/delete']['post']['requestBody']['content']['application/json'];
+type HistoricalContractExportInput = paths['/api/v1/hr/historical-contracts/export']['post']['requestBody']['content']['application/json'];
 export type HistoricalContractRow = paths['/api/v1/hr/historical-contracts']['get']['responses'][200]['content']['application/json']['items'][number];
+export type HistoricalContractQuery = NonNullable<paths['/api/v1/hr/historical-contracts']['get']['parameters']['query']>;
 
 function historicalFileBody(draft: object, file?: File) {
   const form = new FormData();
@@ -81,7 +95,49 @@ export const hrApi = {
     }),
   ),
   historicalContracts: (search: string, offset: number, signal: AbortSignal, person_id?: number) => result(
-    erpApi.GET('/api/v1/hr/historical-contracts', { params: { query: { search, offset, person_id } }, signal }),
+    erpApi.GET('/api/v1/hr/historical-contracts', { params: { query: { search, offset, person_id, include_deleted: false } }, signal }),
+  ),
+  historicalContractsWithDeleted: (query: HistoricalContractQuery, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/historical-contracts', { params: { query }, signal }),
+  ),
+  contractRenewals: (query: ContractRenewalQuery, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/contract-renewals', { params: { query }, signal }),
+  ),
+  personBankAccounts: (person_id: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/people/{person_id}/bank-accounts', { params: { path: { person_id } }, signal }),
+  ),
+  contractRenewal: (renewal_id: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/contract-renewals/{renewal_id}', { params: { path: { renewal_id } }, signal }),
+  ),
+  transferContractRenewalToHr: (renewal_id: number, body: ContractRenewalTransferInput) => result(
+    erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/transfer-to-hr', {
+      params: { path: { renewal_id } }, body,
+    }),
+  ),
+  recordContractRenewalManualResult: (renewal_id: number, body: ContractRenewalManualResultInput) => result(
+    erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/manual-result', {
+      params: { path: { renewal_id } }, body,
+    }),
+  ),
+  completeContractRenewalFromContract: (renewal_id: number, body: ContractRenewalManualCompleteInput) => result(
+    erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/manual-complete', {
+      params: { path: { renewal_id } }, body,
+    }),
+  ),
+  recordContractRenewalEmployeeDecision: (renewal_id: number, body: ContractRenewalEmployeeDecisionInput) => result(
+    erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/employee-decision', {
+      params: { path: { renewal_id } }, body,
+    }),
+  ),
+  recordContractRenewalPmDecision: (renewal_id: number, body: ContractRenewalPmDecisionInput) => result(
+    erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/pm-decision', {
+      params: { path: { renewal_id } }, body,
+    }),
+  ),
+  restartContractRenewal: (renewal_id: number, body: ContractRenewalRestartInput) => result(
+    erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/restart', {
+      params: { path: { renewal_id } }, body,
+    }),
   ),
   historicalContractChanges: (contract_id: number, offset: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/historical-contracts/{contract_id}/changes', {
@@ -102,6 +158,15 @@ export const hrApi = {
       params: { path: { contract_id } }, body: { ...draft, file: file?.name },
       bodySerializer: () => historicalFileBody(draft, file),
     }),
+  ),
+  deleteHistoricalContract: (contract_id: number, body: HistoricalContractStateInput) => result(
+    erpApi.POST('/api/v1/hr/historical-contracts/{contract_id}/delete', { params: { path: { contract_id } }, body }),
+  ),
+  restoreHistoricalContract: (contract_id: number, body: HistoricalContractStateInput) => result(
+    erpApi.POST('/api/v1/hr/historical-contracts/{contract_id}/restore', { params: { path: { contract_id } }, body }),
+  ),
+  exportHistoricalContracts: (contract_ids: HistoricalContractExportInput['contract_ids']) => result(
+    erpApi.POST('/api/v1/hr/historical-contracts/export', { body: { contract_ids }, parseAs: 'blob' }),
   ),
   recoverOnboardingContractTask: (onboarding_id: number, task_id: string, reason: string) => result(
     erpApi.POST('/api/v1/hr/onboarding-contract-samples/{onboarding_id}/recover-task', {
@@ -216,6 +281,16 @@ export const hrApi = {
   localOnboardingAccounts: (signal: AbortSignal, person_id?: number) => result(
     erpApi.GET('/api/v1/hr/onboarding-samples', { params: { query: { person_id } }, signal }),
   ),
+  recheckOnboardingAnomaly: (anomaly_id: number) => result(
+    erpApi.POST('/api/v1/hr/onboarding-anomalies/{anomaly_id}/recheck', {
+      params: { path: { anomaly_id } },
+    }),
+  ),
+  resolveOnboardingAnomaly: (anomaly_id: number) => result(
+    erpApi.POST('/api/v1/hr/onboarding-anomalies/{anomaly_id}/resolve', {
+      params: { path: { anomaly_id } },
+    }),
+  ),
   localRegistrationOptions: (onboarding_id: number, kind: LocalRegistrationOptionKind, department_id: number | undefined, search: string, signal: AbortSignal) =>
     result(erpApi.GET('/api/v1/hr/onboarding-samples/{onboarding_id}/registration-options', {
       params: { path: { onboarding_id }, query: { kind, department_id, search } }, signal,
@@ -263,7 +338,9 @@ export const hrApi = {
   executionTargets: (config_id: number, kind: 'departments' | 'positions', q: string, offset: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approval-execution/configurations/{config_id}/targets/{kind}', { params: { path: { config_id, kind }, query: { q, offset, limit: 20 } }, signal })),
   approvalDefinitions: (signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/hr-approval-definitions', { signal })),
   approvals: (query: ApprovalQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals', { params: { query }, signal })),
+  syncApprovals: () => result(erpApi.POST('/api/v1/integrations/feishu/approvals/sync', {})),
   approval: (instance_code: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}', { params: { path: { instance_code } }, signal })),
+  syncOutingApprovals: () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
   person: (person_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}', { params: { path: { person_id } }, signal })),
   changes: (query: ChangeQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/personnel-changes', { params: { query }, signal })),
   change: (change_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/personnel-changes/{change_id}', { params: { path: { change_id } }, signal })),

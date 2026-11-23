@@ -2,7 +2,7 @@
 
 from django.db import connection
 
-from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..models import IntegrationInboxEvent
 from .approval_display_access import display_configs
 
@@ -19,8 +19,13 @@ def latest_display_ids():
                 verified_at__isnull=False,
                 event_version__isnull=False,
                 instance_code__isnull=False,
-                approval_code__in=[m.approval_code for m in MAPPINGS.values()],
-                transport__in=["HTTP_SIGNED", "SDK_WEBSOCKET", "API_CONFIRMED"],
+                approval_code__in=[m.approval_code for m in DISPLAY_MAPPINGS.values()],
+                transport__in=[
+                    "HTTP_SIGNED",
+                    "SDK_WEBSOCKET",
+                    "API_CONFIRMED",
+                    "API_POLL",
+                ],
             )
             .exclude(instance_code="")
             .order_by("instance_code", "-event_version", "-pk")

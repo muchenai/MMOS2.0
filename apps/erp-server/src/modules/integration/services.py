@@ -17,6 +17,11 @@ from .use_cases.approval_display_metadata import (
     enrich_approval_display,
     queue_approval_display_reads,
 )
+from .use_cases.approval_display_sync import (
+    sync_hr_approval_instances,
+    sync_hr_approvals,
+    sync_outing_approval_instances,
+)
 from .use_cases.approval_inbox import receive_approval_request
 from .use_cases.approval_instances import (
     apply_feishu_approval_instance,
@@ -101,6 +106,7 @@ from .use_cases.outing_approval import (
     preview_outing,
     retry_outing_read,
     submit_outing,
+    sync_outing_approvals,
 )
 from .use_cases.outing_pilot import (
     advance_outing_test,
@@ -148,6 +154,7 @@ __all__ = [
     "preview_outing",
     "retry_outing_read",
     "submit_outing",
+    "sync_outing_approvals",
     "advance_outing_test",
     "outing_test_requests",
     "preview_outing_test",
@@ -156,6 +163,9 @@ __all__ = [
     "start_outing_test",
     "enrich_approval_display",
     "queue_approval_display_reads",
+    "sync_outing_approval_instances",
+    "sync_hr_approval_instances",
+    "sync_hr_approvals",
     "approval_target_mappings",
     "save_approval_target_mapping",
     "recover_approval_events",

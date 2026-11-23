@@ -1,0 +1,2204 @@
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/feishu/outing_pilot.py
+@@ -0,0 +1,261 @@
++"""Tenant API for a pinned, explicitly scoped outing test definition."""
++
++import hashlib
++import json
++import re
++from dataclasses import dataclass
++from urllib.parse import quote
++from uuid import UUID
++
++import httpx
++from django.conf import settings
++from django.views.decorators.debug import sensitive_variables
++
++from .approval_client import INSTANCE_URL, ApprovalReadError, FeishuApprovalClient, _identifier
++from .approval_field_mapping import MAPPINGS
++from .oauth_client import TENANT_TOKEN_URL
++from .outing import OUTING_CODE, draft_outing_form
++
++DEFINITION_URL = "https://open.feishu.cn/open-apis/approval/v4/approvals/"
++DEFINITION_REQUIRED = "outing_test_definition_not_verified"
++NOT_FOUND = 1390003
++TERMINAL_STATES = {"APPROVED", "REJECTED", "CANCELED", "DELETED", "REVERTED"}
++
++
++@dataclass(frozen=True, slots=True)
++class PilotProfile:
++    code: str
++    definition_sha256: str
++    applicant_id: int
++    approver_id: int
++    node_id: str
++
++
++def pilot_profile():
++    values = settings.FEISHU_OUTING_TEST
++    if not isinstance(values, dict) or values.get("enabled") is not True:
++        return None
++    code, digest, applicant, approver, node = (
++        values.get(key)
++        for key in (
++            "approval_code",
++            "definition_sha256",
++            "applicant_person_id",
++            "approver_person_id",
++            "approver_node_id",
++        )
++    )
++    if (
++        not isinstance(code, str)
++        or not re.fullmatch(r"[A-F0-9-]{36}", code)
++        or code
++        in {
++            OUTING_CODE,
++            "DB1DF768-960A-4931-8AD7-9B33C330B5CC",
++            "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119",
++            "0E7CBCF2-DDE3-4E99-BF95-0349160D0920",
++            *(mapping.approval_code for mapping in MAPPINGS.values()),
++        }
++        or not isinstance(digest, str)
++        or not re.fullmatch(r"[a-f0-9]{64}", digest)
++        or type(applicant) is not int
++        or type(approver) is not int
++        or applicant < 1
++        or approver < 1
++        or applicant == approver
++        or not isinstance(node, str)
++        or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", node)
++    ):
++        return None
++    try:
++        if str(UUID(code)).upper() != code:
++            return None
++    except ValueError:
++        return None
++    return PilotProfile(code, digest, applicant, approver, node)
++
++
++def definition_fingerprint(data):
++    snapshot = {
++        key: data.get(key)
++        for key in ("approval_name", "is_external", "status", "node_list", "viewers")
++    }
++    snapshot["form"] = json.loads(data["form"])
++    return hashlib.sha256(
++        json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
++    ).hexdigest()
++
++
++@sensitive_variables()
++def verified_outing_option(data, profile, applicant, approver):
++    try:
++        if (
++            not isinstance(data, dict)
++            or data.get("is_external") is not False
++            or data.get("status") != "ACTIVE"
++        ):
++            raise ValueError
++        if (
++            not data["approval_name"].startswith("【测试】")
++            or definition_fingerprint(data) != profile.definition_sha256
++        ):
++            raise ValueError
++        viewers = data["viewers"]
++        if not viewers or any(viewer["type"] != "USER" for viewer in viewers):
++            raise ValueError
++        viewers = {viewer.get("user_id") or viewer.get("id") for viewer in viewers}
++        if applicant not in viewers or not viewers <= {applicant, approver}:
++            raise ValueError
++        actions = [
++            node for node in data["node_list"] if node.get("node_type") or node.get("need_approver")
++        ]
++        if len(actions) != 1:
++            raise ValueError
++        node = actions[0]
++        if (
++            (node.get("custom_node_id") or node.get("node_id")) != profile.node_id
++            or node.get("need_approver") is not True
++            or node.get("node_type") not in {"AND", "OR", "SEQUENTIAL"}
++            or node.get("approver_chosen_multi") is not False
++            or node.get("approver_chosen_range")
++            != [{"approver_range_type": 2, "approver_range_ids": [approver]}]
++        ):
++            raise ValueError
++        form = json.loads(data["form"])
++        if len(form) != 1 or form[0]["id"] != "widgetOutGroup" or form[0]["type"] != "outGroup":
++            raise ValueError
++        group = form[0]
++        widgets = {widget["id"]: widget for widget in group["value"]}
++        # The pilot covers the exact known time/reason form with an optional photo.
++        shapes = {
++            "Type": "radioV2",
++            "Unit": "radioV2",
++            "StartTime": "date",
++            "EndTime": "date",
++            "Interval": "radioV2",
++            "Reason": "textarea",
++            "Image": "image",
++        }
++        if (
++            len(widgets) != len(group["value"])
++            or set(widgets) != {"widgetOutGroup" + key for key in shapes}
++            or any(widgets["widgetOutGroup" + key]["type"] != kind for key, kind in shapes.items())
++            or widgets["widgetOutGroupImage"]["required"] is not False
++        ):
++            raise ValueError
++        options = widgets["widgetOutGroupType"]["option"]
++        if len(options) != 1 or options[0]["text"] != "因公外出":
++            raise ValueError
++        option = _identifier(options[0]["value"])
++        if group["option"]["unitMap"].get(option) != "HOUR":
++            raise ValueError
++        return option
++    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
++        raise ApprovalReadError(DEFINITION_REQUIRED) from None
++
++
++@dataclass(frozen=True, slots=True)
++class PilotInstance:
++    code: str
++    serial: str
++    status: str
++    approver_seen: bool
++
++
++class FeishuOutingPilotClient(FeishuApprovalClient):
++    @sensitive_variables()
++    def _token(self, client):
++        if not self.app.app_id or not self.app.app_secret:
++            raise ApprovalReadError("approval_read_not_configured")
++        value = self._json(
++            client,
++            "POST",
++            TENANT_TOKEN_URL,
++            json={
++                "app_id": self.app.app_id,
++                "app_secret": self.app.app_secret,
++            },
++        ).get("tenant_access_token")
++        if not isinstance(value, str) or not value or len(value) > 4096:
++            raise ApprovalReadError("approval_read_not_configured")
++        return {"Authorization": "Bearer " + value}
++
++    @sensitive_variables()
++    def lookup(self, profile, request_uuid, applicant, approver):
++        """Use the original stable UUID even when the create response was lost."""
++        request_uuid = str(UUID(str(request_uuid)))
++        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
++            headers = self._token(client)
++            try:
++                data = self._json(
++                    client,
++                    "GET",
++                    INSTANCE_URL + request_uuid,
++                    headers=headers,
++                    params={"locale": "zh-CN", "user_id_type": "open_id"},
++                ).get("data")
++            except ApprovalReadError as error:
++                if error.upstream_code == NOT_FOUND:
++                    return None
++                raise
++        if (
++            not isinstance(data, dict)
++            or str(data.get("uuid", "")).lower() != request_uuid
++            or data.get("approval_code") != profile.code
++            or data.get("open_id") != applicant
++            or data.get("status") not in TERMINAL_STATES - {"REVERTED"} | {"PENDING"}
++            or type(data.get("reverted")) is not bool
++        ):
++            raise ApprovalReadError("outing_test_instance_mismatch")
++        tasks = data.get("task_list", [])
++        if (
++            not isinstance(tasks, list)
++            or len(tasks) > 200
++            or any(not isinstance(task, dict) for task in tasks)
++        ):
++            raise ApprovalReadError("outing_test_instance_mismatch")
++        recipients = {_identifier(task["open_id"]) for task in tasks if task.get("open_id")}
++        if not recipients <= {approver}:
++            raise ApprovalReadError("outing_test_instance_mismatch")
++        serial = data.get("serial_number") or ""
++        if serial and len(_identifier(serial)) > 64:
++            raise ApprovalReadError("outing_test_instance_mismatch")
++        return PilotInstance(
++            _identifier(data.get("instance_code")),
++            serial,
++            "REVERTED" if data["reverted"] else data["status"],
++            approver in recipients,
++        )
++
++    @sensitive_variables()
++    def verify_definition(self, profile, applicant, approver):
++        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
++            headers = self._token(client)
++            data = self._json(
++                client,
++                "GET",
++                DEFINITION_URL + quote(profile.code, safe=""),
++                headers=headers,
++                params={"locale": "zh-CN", "user_id_type": "open_id"},
++            ).get("data")
++        return verified_outing_option(data, profile, applicant, approver)
++
++    @sensitive_variables()
++    def create(self, profile, request_uuid, applicant, approver, draft, option):
++        form, _ = draft_outing_form(draft)
++        form[0]["value"][0]["value"] = _identifier(option)
++        body = {
++            "approval_code": profile.code,
++            "uuid": str(UUID(str(request_uuid))),
++            "open_id": applicant,
++            "form": json.dumps(form, ensure_ascii=False, separators=(",", ":")),
++            "node_approver_open_id_list": [{"key": profile.node_id, "value": [approver]}],
++        }
++        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
++            headers = self._token(client)
++            data = self._json(
++                client, "POST", INSTANCE_URL.rstrip("/"), headers=headers, json=body
++            ).get("data")
++        if not isinstance(data, dict):
++            raise ApprovalReadError("outing_test_response_unknown")
++        return _identifier(data.get("instance_code"))
+--- a/apps/erp-server/src/erp_server/settings/base.py
++++ b/apps/erp-server/src/erp_server/settings/base.py
+@@ -249,6 +249,10 @@
+     },
+     "recover-output-sync": {
+         "task": "modules.annotation.tasks.recover_output_sync_jobs_task",
++        "schedule": 60.0,
++    },
++    "recover-outing-test-requests": {
++        "task": "modules.integration.tasks.queue_due_outing_tests_task",
+         "schedule": 60.0,
+     },
+     "read-approval-display-metadata": {
+@@ -323,6 +327,7 @@
+ FEISHU_APPROVAL_PROCESSING_ENABLED = env_bool("FEISHU_APPROVAL_PROCESSING_ENABLED")
+ FEISHU_APPROVAL_EXECUTION_ENABLED = env_bool("FEISHU_APPROVAL_EXECUTION_ENABLED")
+ FEISHU_APPROVAL_WEBSOCKET_ENABLED = env_bool("FEISHU_APPROVAL_WEBSOCKET_ENABLED")
++FEISHU_OUTING_TEST = env_object("FEISHU_OUTING_TEST")
+ FEISHU_ALLOWED_TENANT_KEYS = env_list("FEISHU_ALLOWED_TENANT_KEYS")
+ FEISHU_OAUTH_SCOPES = env_list("FEISHU_OAUTH_SCOPES", "contact:user.employee_id:readonly")
+ 
+--- a/.env.example
++++ b/.env.example
+@@ -99,6 +99,10 @@
+ FEISHU_APPROVAL_EXECUTION_ENABLED=false
+ # 官方 SDK 常驻接收进程；只观察留存，不能开启人事变更。
+ FEISHU_APPROVAL_WEBSOCKET_ENABLED=false
++# Dedicated test template and two approved test people only. Empty keeps submissions disabled.
++FEISHU_OUTING_TEST={}
++# Only effective with the local Django settings and a loopback database.
++FEISHU_OUTING_LOCAL_ENABLED=0
+ FEISHU_ALLOWED_TENANT_KEYS=
+ FEISHU_OAUTH_SCOPES=contact:user.employee_id:readonly
+ # Guarded read-only calculated results for output Sheets; set false to disable.
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/models/outing_pilot.py
+@@ -0,0 +1,40 @@
++from django.conf import settings
++from django.db import models
++
++
++class FeishuOutingTestRequest(models.Model):
++    """Durable transport receipt for the dedicated pilot. Never an HR attendance fact."""
++
++    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
++    config = models.ForeignKey("integration.FeishuSyncConfig", on_delete=models.PROTECT)
++    config_version = models.PositiveIntegerField()
++    request_uuid = models.UUIDField(unique=True)
++    definition_code = models.CharField(max_length=36)
++    context_hash = models.CharField(max_length=64)
++    draft = models.JSONField()
++    state = models.CharField(max_length=20, default="QUEUED")
++    upstream_instance_code = models.CharField(max_length=128, blank=True)
++    upstream_serial_number = models.CharField(max_length=64, blank=True)
++    upstream_status = models.CharField(max_length=16, blank=True)
++    approver_seen = models.BooleanField(default=False)
++    latest_event_version = models.PositiveBigIntegerField(default=0)
++    send_attempts = models.PositiveSmallIntegerField(default=0)
++    read_failures = models.PositiveSmallIntegerField(default=0)
++    lease_until = models.DateTimeField(null=True, blank=True)
++    due_at = models.DateTimeField(null=True, blank=True, db_index=True)
++    last_error_code = models.CharField(max_length=48, blank=True)
++    created_at = models.DateTimeField(auto_now_add=True)
++    updated_at = models.DateTimeField(auto_now=True)
++
++    class Meta:
++        default_permissions = ()
++        constraints = [
++            models.UniqueConstraint(
++                fields=["config", "upstream_instance_code"],
++                condition=~models.Q(upstream_instance_code=""),
++                name="outing_test_upstream_once",
++            ),
++        ]
++
++    def __str__(self):
++        return f"FeishuOutingTestRequest:{self.pk}"
+--- a/apps/erp-server/src/modules/integration/models/__init__.py
++++ b/apps/erp-server/src/modules/integration/models/__init__.py
+@@ -32,6 +32,7 @@
+     FileObject,
+ )
+ from .finance_approval import FinanceApprovalReadJob, FinanceApprovalRecord
++from .outing_pilot import FeishuOutingTestRequest
+ from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
+ from .project_incentives import (
+     ProjectIncentiveAttachment,
+@@ -62,6 +63,7 @@
+     "PersonIdentityLinkBatch",
+     "PersonIdentityLinkItem",
+     "ApprovalDisplayMetadata",
++    "FeishuOutingTestRequest",
+     "ApprovalEvidence",
+     "ApprovalTargetMapping",
+     "DirectoryAccountConfirmation",
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/use_cases/outing_pilot.py
+@@ -0,0 +1,384 @@
++"""Only the authorized applicant requests a real test. Workers recheck scope before sending."""
++
++import logging
++from datetime import datetime, timedelta
++from uuid import NAMESPACE_URL, uuid5
++
++from django.core.exceptions import PermissionDenied
++from django.db import transaction
++from django.db.models import Q
++from django.http import Http404
++from django.utils import timezone
++from django.views.decorators.debug import sensitive_variables
++from ninja.errors import HttpError
++
++from modules.iam.models import FeishuIdentity
++
++from ..feishu.approval_client import ApprovalReadError
++from ..feishu.apps import login_app
++from ..feishu.outing import draft_outing_form
++from ..feishu.outing_pilot import (
++    DEFINITION_REQUIRED,
++    TERMINAL_STATES,
++    FeishuOutingPilotClient,
++    pilot_profile,
++)
++from ..models import FeishuOutingTestRequest, FeishuPersonMapping, FeishuSyncConfig
++from .approval_display_access import outing_configs
++from .approval_inbox import scoped_digest
++from .outing_approval import _scope
++
++logger = logging.getLogger(__name__)
++MAX_READ_FAILURES = 5
++MAX_SEND_ATTEMPTS = 2
++
++
++def _context(actor):
++    from modules.iam.services import active_person_id
++
++    people, _ = _scope(actor)
++    profile = pilot_profile()
++    if profile is None:
++        return None
++    if (
++        active_person_id(actor) != profile.applicant_id
++        or not people.filter(pk=profile.applicant_id).exists()
++    ):
++        raise PermissionDenied
++    config = outing_configs().select_related("tenant").first()
++    if config is None:
++        return None
++    mappings = {
++        value.person_id: value
++        for value in FeishuPersonMapping.objects.filter(
++            app_id=config.app_id,
++            tenant=config.tenant,
++            person_id__in={profile.applicant_id, profile.approver_id},
++            person__company_id=config.company_id,
++            person__person_type="INTERNAL",
++            person__status="ACTIVE",
++            open_id__regex=r"^ou_[a-zA-Z0-9_-]{1,125}$",
++        )
++        .exclude(person__employment_status="LEFT")
++        .select_related("person")
++        if value.employee_no_snapshot == value.person.employee_no
++    }
++    applicant, approver = mappings.get(profile.applicant_id), mappings.get(profile.approver_id)
++    if (
++        not applicant
++        or not approver
++        or not FeishuIdentity.objects.filter(
++            user=actor,
++            is_active=True,
++            app_id=login_app().app_id,
++            tenant_key=config.tenant.tenant_key,
++            employee_no=applicant.employee_no_snapshot,
++            open_id__regex=r"^ou_[a-zA-Z0-9_-]{1,125}$",
++        ).exists()
++    ):
++        return None
++    digest = scoped_digest(
++        config.pk,
++        config.version,
++        profile.code,
++        profile.definition_sha256,
++        profile.node_id,
++        applicant.pk,
++        applicant.version,
++        applicant.open_id,
++        approver.pk,
++        approver.version,
++        approver.open_id,
++    )
++    return profile, config, applicant, approver, digest
++
++
++def _eligible(row):
++    try:
++        context = _context(row.actor)
++    except PermissionDenied:
++        return None
++    if (
++        not context
++        or context[1].pk != row.config_id
++        or context[1].version != row.config_version
++        or context[0].code != row.definition_code
++        or context[-1] != row.context_hash
++    ):
++        return None
++    return context
++
++
++def _queue(request_id):
++    from ..tasks import advance_outing_test_task
++
++    try:
++        advance_outing_test_task.delay(request_id)
++    except Exception:
++        # The bounded database scanner will pick up the still-due receipt.
++        logger.warning("outing_test_queue_unavailable")
++
++
++def _view(row):
++    return dict(
++        id=row.pk,
++        state=row.state,
++        instance_code=row.upstream_instance_code or None,
++        serial_number=row.upstream_serial_number or None,
++        feishu_status=row.upstream_status or None,
++        approver_seen=row.approver_seen,
++        updated_at=row.updated_at,
++        can_refresh=row.state not in {"BLOCKED", "FAILED"},
++        last_error_code=row.last_error_code,
++    )
++
++
++def outing_test_requests(actor):
++    try:
++        context = _context(actor)
++    except PermissionDenied:
++        # Avoid telling unrelated readers which test participants were selected.
++        return {"enabled": False, "items": []}
++    if context is None:
++        return {"enabled": False, "items": []}
++    rows = FeishuOutingTestRequest.objects.filter(
++        actor=actor,
++        config=context[1],
++        context_hash=context[-1],
++    ).order_by("-pk")[:20]
++    return {"enabled": True, "items": [_view(row) for row in rows]}
++
++
++@sensitive_variables()
++def _test_draft(data):
++    try:
++        _, fields = draft_outing_form(data)
++    except (ValueError, OverflowError):
++        raise HttpError(422, "请核对外出时间和事由。") from None
++    reason = fields["reason"]
++    if not reason.startswith("【测试】"):
++        reason = "【测试】" + reason
++    if len(reason) > 4000:
++        raise HttpError(422, "外出事由（含测试标记）不能超过 4000 字。")
++    return {**fields, "reason": reason}
++
++
++def preview_outing_test(actor, data):
++    context = _context(actor)
++    if context is None:
++        raise HttpError(409, "专用飞书外出测试配置不可用。")
++    fields = _test_draft(data)
++    fields.pop("outing_type")
++    return dict(applicant=context[2].person.name, **fields)
++
++
++@sensitive_variables()
++def start_outing_test(actor, data):
++    context = _context(actor)
++    if context is None:
++        raise HttpError(409, "专用飞书外出测试配置不可用。")
++    fields = _test_draft(data)
++    profile, config, *_ = context
++    request_uuid = uuid5(
++        NAMESPACE_URL,
++        f"urn:mmos:outing-test:{config.app_id}:{config.tenant_id}:{actor.pk}:{data['request_id']}",
++    )
++    with transaction.atomic():
++        FeishuSyncConfig.objects.select_for_update().get(pk=config.pk)
++        fresh = _context(actor)
++        if fresh is None or fresh[-1] != context[-1]:
++            raise HttpError(409, "测试配置或人员绑定已变化，请重新核对。")
++        row, created = FeishuOutingTestRequest.objects.get_or_create(
++            request_uuid=request_uuid,
++            defaults=dict(
++                actor=actor,
++                config=config,
++                config_version=config.version,
++                definition_code=profile.code,
++                context_hash=fresh[-1],
++                draft=fields,
++                due_at=timezone.now(),
++            ),
++        )
++        if not created and (
++            row.actor_id != actor.pk or row.context_hash != fresh[-1] or row.draft != fields
++        ):
++            raise HttpError(409, "本次提交编号已用于另一份申请或旧配置。")
++        if created:
++            transaction.on_commit(lambda: _queue(row.pk), robust=True)
++        return _view(row)
++
++
++def refresh_outing_test(actor, request_id):
++    context = _context(actor)
++    if context is None:
++        raise Http404
++    with transaction.atomic():
++        row = (
++            FeishuOutingTestRequest.objects.select_for_update()
++            .filter(pk=request_id, actor=actor, context_hash=context[-1])
++            .first()
++        )
++        if not row:
++            raise Http404
++        if row.state in {"BLOCKED", "FAILED"}:
++            raise HttpError(409, "此测试请求已停止，请核对原请求结果。")
++        if not row.lease_until or row.lease_until <= timezone.now():
++            row.read_failures = 0
++            row.due_at = timezone.now()
++            row.save(update_fields=["read_failures", "due_at", "updated_at"])
++            transaction.on_commit(lambda: _queue(row.pk), robust=True)
++        return _view(row)
++
++
++def record_outing_test_event(event):
++    """An SDK observation is only a trigger. It never supplies the displayed status."""
++    profile = pilot_profile()
++    if (
++        profile is None
++        or event.approval_code != profile.code
++        or event.transport != "SDK_WEBSOCKET"
++        or event.provider != "FEISHU_APPROVAL_V1"
++        or not event.verified_at
++        or not event.event_version
++        or event.app_id != event.config.app_id
++        or event.tenant_id != event.config.tenant_id
++    ):
++        return
++    rows = FeishuOutingTestRequest.objects.filter(
++        config__in=outing_configs(),
++        config_id=event.config_id,
++        config_version=event.config_version,
++        definition_code=profile.code,
++        upstream_instance_code=event.instance_code,
++        latest_event_version__lt=event.event_version,
++    ).exclude(state__in=["BLOCKED", "FAILED"])
++    for pk in rows.values_list("pk", flat=True):
++        if rows.filter(pk=pk).update(
++            latest_event_version=event.event_version, due_at=timezone.now()
++        ):
++            _queue(pk)
++
++
++def queue_due_outing_tests():
++    if pilot_profile() is None:
++        return 0
++    now = timezone.now()
++    ids = list(
++        FeishuOutingTestRequest.objects.filter(due_at__lte=now)
++        .filter(Q(lease_until__isnull=True) | Q(lease_until__lte=now))
++        .order_by("due_at")
++        .values_list("pk", flat=True)[:20]
++    )
++    for pk in ids:
++        transaction.on_commit(lambda pk=pk: _queue(pk), robust=True)
++    return len(ids)
++
++
++def _finish(row_id, lease, *, event_version, instance=None, accepted_code="", failure="", stop=""):
++    with transaction.atomic():
++        row = FeishuOutingTestRequest.objects.select_for_update().get(pk=row_id)
++        if row.lease_until != lease:
++            return
++        row.lease_until = None
++        shifted = row.latest_event_version > event_version
++        if accepted_code or instance:
++            code = instance.code if instance else accepted_code
++            if row.upstream_instance_code and row.upstream_instance_code != code:
++                row.state, row.last_error_code, row.due_at = (
++                    "BLOCKED",
++                    "outing_test_instance_mismatch",
++                    None,
++                )
++                row.save()
++                return
++            row.state, row.upstream_instance_code = "ACCEPTED", code
++            if instance:
++                row.upstream_serial_number = instance.serial
++                # A stale PENDING snapshot cannot erase a verified terminal result.
++                if not (row.upstream_status in TERMINAL_STATES and instance.status == "PENDING"):
++                    row.upstream_status = instance.status
++                row.approver_seen |= instance.approver_seen
++            row.read_failures, row.last_error_code = 0, ""
++            row.due_at = (
++                None
++                if row.upstream_status in TERMINAL_STATES
++                else timezone.now() + timedelta(minutes=1)
++            )
++        else:
++            row.read_failures += 1
++            row.last_error_code = failure
++            if stop:
++                row.state = stop
++            elif not row.upstream_instance_code:
++                row.state = "UNKNOWN"
++            if stop or row.read_failures >= MAX_READ_FAILURES:
++                row.due_at = None
++            else:
++                row.due_at = timezone.now() + timedelta(minutes=1)
++        if shifted and not stop:
++            row.due_at = timezone.now()
++        row.save()
++
++
++@sensitive_variables()
++def advance_outing_test(row_id, *, client=None):
++    now = timezone.now()
++    with transaction.atomic():
++        row = (
++            FeishuOutingTestRequest.objects.select_for_update()
++            .filter(
++                pk=row_id,
++                due_at__lte=now,
++            )
++            .filter(Q(lease_until__isnull=True) | Q(lease_until__lte=now))
++            .first()
++        )
++        if row is None:
++            return
++        lease = now + timedelta(minutes=2)
++        row.lease_until = lease
++        row.save(update_fields=["lease_until"])
++    event_version = row.latest_event_version
++
++    def finish(**outcome):
++        return _finish(row_id, lease, event_version=event_version, **outcome)
++
++    context = _eligible(row)
++    if context is None:
++        return finish(failure="outing_test_authority_changed", stop="BLOCKED")
++    profile, config, applicant, approver, _ = context
++    adapter = client or FeishuOutingPilotClient(app_id=config.app_id)
++    try:
++        instance = adapter.lookup(profile, row.request_uuid, applicant.open_id, approver.open_id)
++        if instance is not None:
++            return finish(instance=instance)
++        if row.upstream_instance_code or row.send_attempts >= MAX_SEND_ATTEMPTS:
++            return finish(failure="outing_test_awaiting_confirmation")
++        option = adapter.verify_definition(profile, applicant.open_id, approver.open_id)
++        with transaction.atomic():
++            row = FeishuOutingTestRequest.objects.select_for_update().get(pk=row_id)
++            if row.lease_until != lease:
++                return
++            if _eligible(row) is None:
++                return finish(failure="outing_test_authority_changed", stop="BLOCKED")
++            row.send_attempts += 1
++            row.save(update_fields=["send_attempts"])
++        draft = {
++            **row.draft,
++            **{key: datetime.fromisoformat(row.draft[key]) for key in ("start_at", "end_at")},
++        }
++        try:
++            code = adapter.create(
++                profile, row.request_uuid, applicant.open_id, approver.open_id, draft, option
++            )
++        except ApprovalReadError as error:
++            if error.upstream_code in {1390001, 1390013, 1390015}:
++                return finish(failure="outing_test_creation_rejected", stop="FAILED")
++            raise
++        return finish(accepted_code=code)
++    except ApprovalReadError as error:
++        stop = error.code in {DEFINITION_REQUIRED, "outing_test_instance_mismatch"}
++        if stop:
++            return finish(failure=error.code, stop="BLOCKED")
++        return finish(failure="outing_test_awaiting_confirmation")
+--- a/apps/erp-server/src/modules/integration/use_cases/approval_observation.py
++++ b/apps/erp-server/src/modules/integration/use_cases/approval_observation.py
+@@ -17,6 +17,7 @@
+     parse_approval_notification,
+ )
+ from ..feishu.outing import OUTING_CODE
++from ..feishu.outing_pilot import pilot_profile
+ from ..models import FeishuSyncConfig, IntegrationInboxEvent
+ from .approval_inbox import PROVIDER, scoped_digest
+ 
+@@ -112,9 +113,15 @@
+         )
+         if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
+             raise VerificationError("approval_observation_conflict")
++        profile = pilot_profile()
++        if created and profile and event.approval_code == profile.code:
++            from .outing_pilot import record_outing_test_event
++
++            transaction.on_commit(lambda: record_outing_test_event(row), robust=True)
+         if (
+             created
+             and event.approval_code != OUTING_CODE
++            and (profile is None or event.approval_code != profile.code)
+             and settings.FEISHU_APPROVAL_EXECUTION_ENABLED
+         ):
+             transaction.on_commit(lambda: _dispatch_execution_observation(row.pk), robust=True)
+--- a/apps/erp-server/src/modules/integration/feishu/event_verifier.py
++++ b/apps/erp-server/src/modules/integration/feishu/event_verifier.py
+@@ -166,10 +166,14 @@
+ 
+ def approval_observation_codes():
+     from .apps import approval_app
++    from .outing_pilot import pilot_profile
+ 
+     codes = {mapping.approval_code for mapping in MAPPINGS.values()}
+     if settings.FEISHU_APPROVAL_APP_PROFILE == "hr" and approval_app().app_id:
+         codes.add(OUTING_CODE)
++        profile = pilot_profile()
++        if profile:
++            codes.add(profile.code)
+     return codes
+ 
+ 
+--- a/apps/erp-server/src/modules/integration/services.py
++++ b/apps/erp-server/src/modules/integration/services.py
+@@ -91,6 +91,14 @@
+     preview_outing,
+     retry_outing_read,
+     submit_outing,
++)
++from .use_cases.outing_pilot import (
++    advance_outing_test,
++    outing_test_requests,
++    preview_outing_test,
++    queue_due_outing_tests,
++    refresh_outing_test,
++    start_outing_test,
+ )
+ from .use_cases.person_link_access import person_link_people, person_link_status
+ from .use_cases.sync_configuration import directory_configs
+@@ -130,6 +138,12 @@
+     "preview_outing",
+     "retry_outing_read",
+     "submit_outing",
++    "advance_outing_test",
++    "outing_test_requests",
++    "preview_outing_test",
++    "queue_due_outing_tests",
++    "refresh_outing_test",
++    "start_outing_test",
+     "enrich_approval_display",
+     "queue_approval_display_reads",
+     "approval_target_mappings",
+--- a/apps/erp-server/src/modules/integration/tasks.py
++++ b/apps/erp-server/src/modules/integration/tasks.py
+@@ -47,6 +47,16 @@
+ @shared_task(max_retries=0)
+ def sync_onboarding_signatures_task():
+     return services.sync_onboarding_signatures()
++
++
++@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
++def advance_outing_test_task(request_id: int):
++    return services.advance_outing_test(request_id)
++
++
++@shared_task(max_retries=0)
++def queue_due_outing_tests_task():
++    return services.queue_due_outing_tests()
+ 
+ 
+ @shared_task(max_retries=0)
+--- a/apps/erp-server/src/modules/integration/dto/outing_approval.py
++++ b/apps/erp-server/src/modules/integration/dto/outing_approval.py
+@@ -67,3 +67,20 @@
+ class OutingQuery(Schema):
+     offset: int = Field(default=0, ge=0)
+     limit: int = Field(default=20, ge=1, le=100)
++
++
++class OutingTestRequest(Schema):
++    id: int
++    state: Literal["QUEUED", "UNKNOWN", "ACCEPTED", "BLOCKED", "FAILED"]
++    instance_code: str | None
++    serial_number: str | None
++    feishu_status: str | None
++    approver_seen: bool
++    updated_at: datetime
++    can_refresh: bool
++    last_error_code: str
++
++
++class OutingTestRequests(Schema):
++    enabled: bool
++    items: list[OutingTestRequest]
+--- a/apps/erp-server/src/modules/integration/outing_approval_api.py
++++ b/apps/erp-server/src/modules/integration/outing_approval_api.py
+@@ -13,6 +13,8 @@
+     OutingQuery,
+     OutingReceipt,
+     OutingSubmit,
++    OutingTestRequest,
++    OutingTestRequests,
+ )
+ 
+ router = Router()
+@@ -44,6 +46,40 @@
+ 
+ 
+ @router.get(
++    "/test-requests",
++    response={200: OutingTestRequests, **ERRORS},
++    operation_id="outingTestRequests",
++)
++def list_outing_test_requests(request):
++    return services.outing_test_requests(request.auth)
++
++
++@router.post(
++    "/test-requests/preview",
++    response={200: OutingPreview, **ERRORS},
++    operation_id="previewOutingTest",
++)
++def preview_outing_test(request, payload: OutingDraft):
++    return services.preview_outing_test(request.auth, payload.model_dump())
++
++
++@router.post(
++    "/test-requests", response={200: OutingTestRequest, **ERRORS}, operation_id="startOutingTest"
++)
++def start_outing_test(request, payload: OutingSubmit):
++    return services.start_outing_test(request.auth, payload.model_dump())
++
++
++@router.post(
++    "/test-requests/{request_id}/refresh",
++    response={200: OutingTestRequest, **ERRORS},
++    operation_id="refreshOutingTest",
++)
++def refresh_outing_test(request, request_id: int):
++    return services.refresh_outing_test(request.auth, request_id)
++
++
++@router.get(
+     "/{record_id}", response={200: OutingDetail, **ERRORS}, operation_id="outingApprovalDetail"
+ )
+ def outing_approval_detail(request, record_id: int):
+--- a/apps/web-admin/src/features/hr/OutingApprovalPage.tsx
++++ b/apps/web-admin/src/features/hr/OutingApprovalPage.tsx
+@@ -77,10 +77,12 @@
+ type FormValues = { start: Dayjs; end: Dayjs; reason: string };
+ const beijingTime = (value: Dayjs) => value.format("YYYY-MM-DDTHH:mm") + ":00+08:00";
+ 
+-function LocalOutingDraft({ onClose, onRecorded, onDenied }: {
++function OutingDraftModal({ mode, onClose, onRecorded, onDenied }: {
++  mode: "local" | "feishu";
+   onClose: () => void; onRecorded: (id: number) => void; onDenied: (error: Error) => void;
+ }) {
+   const [form] = Form.useForm<FormValues>();
++  const feishu = mode === "feishu";
+   const [review, setReview] = useState<{ payload: Schema["OutingSubmit"]; preview: Schema["OutingPreview"] }>();
+   const previewAction = useMutation(onDenied);
+   const submitAction = useMutation(onDenied);
+@@ -91,12 +93,21 @@
+       end_at: beijingTime(values.end), reason: values.reason,
+     } as const;
+     await previewAction.run(
+-      () => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/preview", { body: draft })),
++      () => feishu
++        ? result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/test-requests/preview", { body: draft }))
++        : result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/preview", { body: draft })),
+       preview => setReview({ payload: { ...draft, request_id: crypto.randomUUID() }, preview }),
+     );
+   }
+   async function submit() {
+     if (!review) return;
++    if (feishu) {
++      await submitAction.run(
++        () => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/test-requests", { body: review.payload })),
++        receipt => onRecorded(receipt.id),
++      );
++      return;
++    }
+     await submitAction.run(
+       () => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/local-submissions", { body: review.payload })),
+       receipt => {
+@@ -108,9 +119,9 @@
+   return <Modal open title={review ? "核对外出申请" : "填写外出申请"} onCancel={() => { if (!submitAction.pending) onClose(); }}
+     footer={review ? [
+       <Button key="edit" disabled={submitAction.pending || Boolean(failed || submitAction.error)} onClick={() => setReview(undefined)}>返回修改</Button>,
+-      <Button key="submit" type="primary" loading={submitAction.pending} disabled={failed === "exhausted"} onClick={() => void submit()}>{failed || submitAction.error ? "重试本地提交" : "确认本地试提交"}</Button>,
++      <Button key="submit" type="primary" loading={submitAction.pending} disabled={failed === "exhausted"} onClick={() => void submit()}>{feishu ? (submitAction.error ? "核对并重试原请求" : "提交飞书测试单") : (failed || submitAction.error ? "重试本地提交" : "确认本地试提交")}</Button>,
+     ] : <Button type="primary" loading={previewAction.pending} onClick={form.submit}>下一步，核对申请</Button>}>
+-    <Alert type="info" showIcon title={localMessages.READY} />
++    <Alert type="info" showIcon title={feishu ? "提交后，飞书会向指定的测试审批人派发审批任务。" : localMessages.READY} />
+     {review ? <Space orientation="vertical" style={{ marginTop: 16, width: "100%" }}>
+       {failed && <Alert type="error" title="本地试提交失败" description={failed === "retryable" ? "可用同一个提交编号重试。" : "本次试提交的重试次数已用尽。"} />}
+       {submitAction.error && <Alert type="error" title={submitAction.error.message} />}
+@@ -139,6 +150,49 @@
+   </Modal>;
+ }
+ 
++const testTransportLabels: Record<Schema["OutingTestRequest"]["state"], string> = {
++  QUEUED: "MMOS 已排队", UNKNOWN: "飞书受理结果待核对", ACCEPTED: "飞书已受理", BLOCKED: "测试配置需核对", FAILED: "飞书拒绝创建",
++};
++
++function OutingTestPanel() {
++  const [draft, setDraft] = useState(false);
++  const status = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(
++    "/api/v1/integrations/feishu/outing-approvals/test-requests", { signal },
++  )), []), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
++  const action = useMutation(status.deny);
++  useEffect(() => {
++    const close = () => setDraft(false);
++    window.addEventListener(PERMISSIONS_CHANGED_EVENT, close);
++    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
++  }, []);
++  if (status.error) return <ResourceState error={status.error} reload={status.reload} errorTitle="读取飞书测试申请失败" />;
++  if (!status.data?.enabled) return null;
++  function refresh(requestId: number) {
++    return action.run(() => result(erpApi.POST("/api/v1/integrations/feishu/outing-approvals/test-requests/{request_id}/refresh", {
++      params: { path: { request_id: requestId } },
++    })), status.reload);
++  }
++  return <section aria-label="飞书外出测试单"><Space orientation="vertical" style={{ width: "100%" }}>
++    <Space wrap><Button type="primary" onClick={() => setDraft(true)}>填写飞书测试单</Button>
++      <Button loading={status.loading} onClick={status.reload}>刷新测试单</Button></Space>
++    {action.error && <Alert type="error" title={action.error.message} />}
++    {status.data.items.length > 0 && <Table<Schema["OutingTestRequest"]> rowKey="id" dataSource={status.data.items} pagination={false} size="small"
++      columns={[
++        { title: "来源", render: () => <Tag color="purple">飞书 · 测试</Tag> },
++        { title: "飞书单号", render: (_, row) => row.serial_number ?? row.instance_code ?? "—" },
++        { title: "提交状态", render: (_, row) => <Space orientation="vertical" size={0}>
++          {testTransportLabels[row.state]}
++          {row.state === "ACCEPTED" && row.last_error_code && <Tag color="warning">回查未完成</Tag>}
++        </Space> },
++        { title: "飞书审批状态", render: (_, row) => row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
++        { title: "测试审批节点", render: (_, row) => row.approver_seen ? "飞书已返回指定审批任务" : "待飞书核验" },
++        { title: "操作", render: (_, row) => row.can_refresh && <Button type="link" loading={action.pending} onClick={() => void refresh(row.id)}>申请回查</Button> },
++      ]} />}
++    {draft && <OutingDraftModal mode="feishu" onClose={() => setDraft(false)} onDenied={status.deny}
++      onRecorded={() => { setDraft(false); status.reload(); }} />}
++  </Space></section>;
++}
++
+ export function OutingApprovalPage() {
+   const [offset, setOffset] = useState(0);
+   const [draftOpen, setDraftOpen] = useState(false);
+@@ -160,6 +214,7 @@
+       {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" />}
+       {state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
+       <Alert type="info" showIcon title={localMessages[state.data.local_status]} />
++      <OutingTestPanel />
+       <Table<Schema["OutingRecord"]> rowKey="id" dataSource={state.data.items} scroll={{ x: 900 }}
+         locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
+         pagination={{ current: 1 + offset / 20, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }}
+@@ -174,7 +229,7 @@
+           { title: "MMOS 记录状态", render: (_, row) => labels[row.status] },
+           { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetail(row.id)}>查看详情</Button> },
+         ]} />
+-      {draftOpen && <LocalOutingDraft onClose={() => setDraftOpen(false)} onDenied={state.deny}
++      {draftOpen && <OutingDraftModal mode="local" onClose={() => setDraftOpen(false)} onDenied={state.deny}
+         onRecorded={id => { setDraftOpen(false); setOffset(0); state.reload(); setDetail(id); }} />}
+       {detail !== undefined && <OutingDetail key={detail} id={detail} onClose={() => setDetail(undefined)} onChanged={state.reload} onDenied={state.deny} />}
+     </Space>}
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -38477,6 +38477,109 @@
+           "request_id"
+         ],
+         "title": "OutingSubmit",
++        "type": "object"
++      },
++      "OutingTestRequest": {
++        "properties": {
++          "approver_seen": {
++            "title": "Approver Seen",
++            "type": "boolean"
++          },
++          "can_refresh": {
++            "title": "Can Refresh",
++            "type": "boolean"
++          },
++          "feishu_status": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Feishu Status"
++          },
++          "id": {
++            "title": "Id",
++            "type": "integer"
++          },
++          "instance_code": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Instance Code"
++          },
++          "last_error_code": {
++            "title": "Last Error Code",
++            "type": "string"
++          },
++          "serial_number": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Serial Number"
++          },
++          "state": {
++            "enum": [
++              "QUEUED",
++              "UNKNOWN",
++              "ACCEPTED",
++              "BLOCKED",
++              "FAILED"
++            ],
++            "title": "State",
++            "type": "string"
++          },
++          "updated_at": {
++            "format": "date-time",
++            "title": "Updated At",
++            "type": "string"
++          }
++        },
++        "required": [
++          "id",
++          "state",
++          "instance_code",
++          "serial_number",
++          "feishu_status",
++          "approver_seen",
++          "updated_at",
++          "can_refresh",
++          "last_error_code"
++        ],
++        "title": "OutingTestRequest",
++        "type": "object"
++      },
++      "OutingTestRequests": {
++        "properties": {
++          "enabled": {
++            "title": "Enabled",
++            "type": "boolean"
++          },
++          "items": {
++            "items": {
++              "$ref": "#/components/schemas/OutingTestRequest"
++            },
++            "title": "Items",
++            "type": "array"
++          }
++        },
++        "required": [
++          "enabled",
++          "items"
++        ],
++        "title": "OutingTestRequests",
+         "type": "object"
+       },
+       "OutputBackfillTodoDetail": {
+@@ -120298,6 +120401,342 @@
+         ]
+       }
+     },
++    "/api/v1/integrations/feishu/outing-approvals/test-requests": {
++      "get": {
++        "operationId": "outingTestRequests",
++        "parameters": [],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/OutingTestRequests"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "List Outing Test Requests",
++        "tags": [
++          "integration"
++        ]
++      },
++      "post": {
++        "operationId": "startOutingTest",
++        "parameters": [],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/OutingSubmit"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/OutingTestRequest"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Start Outing Test",
++        "tags": [
++          "integration"
++        ]
++      }
++    },
++    "/api/v1/integrations/feishu/outing-approvals/test-requests/preview": {
++      "post": {
++        "operationId": "previewOutingTest",
++        "parameters": [],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/OutingDraft"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/OutingPreview"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Preview Outing Test",
++        "tags": [
++          "integration"
++        ]
++      }
++    },
++    "/api/v1/integrations/feishu/outing-approvals/test-requests/{request_id}/refresh": {
++      "post": {
++        "operationId": "refreshOutingTest",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "request_id",
++            "required": true,
++            "schema": {
++              "title": "Request Id",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/OutingTestRequest"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Refresh Outing Test",
++        "tags": [
++          "integration"
++        ]
++      }
++    },
+     "/api/v1/integrations/feishu/outing-approvals/{record_id}": {
+       "get": {
+         "operationId": "outingApprovalDetail",
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -8338,6 +8338,58 @@
+         put?: never;
+         /** Preview Outing Approval */
+         post: operations["previewOutingApproval"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/integrations/feishu/outing-approvals/test-requests": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** List Outing Test Requests */
++        get: operations["outingTestRequests"];
++        put?: never;
++        /** Start Outing Test */
++        post: operations["startOutingTest"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/integrations/feishu/outing-approvals/test-requests/preview": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** Preview Outing Test */
++        post: operations["previewOutingTest"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/integrations/feishu/outing-approvals/test-requests/{request_id}/refresh": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** Refresh Outing Test */
++        post: operations["refreshOutingTest"];
+         delete?: never;
+         options?: never;
+         head?: never;
+@@ -21821,6 +21873,40 @@
+              */
+             unit: "HOUR";
+         };
++        /** OutingTestRequest */
++        OutingTestRequest: {
++            /** Approver Seen */
++            approver_seen: boolean;
++            /** Can Refresh */
++            can_refresh: boolean;
++            /** Feishu Status */
++            feishu_status: string | null;
++            /** Id */
++            id: number;
++            /** Instance Code */
++            instance_code: string | null;
++            /** Last Error Code */
++            last_error_code: string;
++            /** Serial Number */
++            serial_number: string | null;
++            /**
++             * State
++             * @enum {string}
++             */
++            state: "QUEUED" | "UNKNOWN" | "ACCEPTED" | "BLOCKED" | "FAILED";
++            /**
++             * Updated At
++             * Format: date-time
++             */
++            updated_at: string;
++        };
++        /** OutingTestRequests */
++        OutingTestRequests: {
++            /** Enabled */
++            enabled: boolean;
++            /** Items */
++            items: components["schemas"]["OutingTestRequest"][];
++        };
+         /** OutputBackfillTodoDetail */
+         OutputBackfillTodoDetail: {
+             /** Acceptance Id */
+@@ -68676,6 +68762,276 @@
+             };
+         };
+     };
++    outingTestRequests: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["OutingTestRequests"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    startOutingTest: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": components["schemas"]["OutingSubmit"];
++            };
++        };
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["OutingTestRequest"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    previewOutingTest: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": components["schemas"]["OutingDraft"];
++            };
++        };
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["OutingPreview"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    refreshOutingTest: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                request_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["OutingTestRequest"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
+     outingApprovalDetail: {
+         parameters: {
+             query?: never;
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/migrations/0046_feishuoutingtestrequest.py
+@@ -0,0 +1,74 @@
++# Generated by Django 5.2.17 on 2026-11-19 07:46
++
++import django.db.models.deletion
++from django.conf import settings
++from django.db import migrations, models
++
++
++def preserve_test_receipts(apps, schema_editor):
++    receipts = apps.get_model("integration", "FeishuOutingTestRequest")
++    if receipts.objects.using(schema_editor.connection.alias).exists():
++        raise RuntimeError("须先保留飞书外出测试回执，不能直接删除。")
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("integration", "0045_approvaldisplaymetadata_outing_fields"),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name="FeishuOutingTestRequest",
++            fields=[
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
++                    ),
++                ),
++                ("config_version", models.PositiveIntegerField()),
++                ("request_uuid", models.UUIDField(unique=True)),
++                ("definition_code", models.CharField(max_length=36)),
++                ("context_hash", models.CharField(max_length=64)),
++                ("draft", models.JSONField()),
++                ("state", models.CharField(default="QUEUED", max_length=20)),
++                ("upstream_instance_code", models.CharField(blank=True, max_length=128)),
++                ("upstream_serial_number", models.CharField(blank=True, max_length=64)),
++                ("upstream_status", models.CharField(blank=True, max_length=16)),
++                ("approver_seen", models.BooleanField(default=False)),
++                ("latest_event_version", models.PositiveBigIntegerField(default=0)),
++                ("send_attempts", models.PositiveSmallIntegerField(default=0)),
++                ("read_failures", models.PositiveSmallIntegerField(default=0)),
++                ("lease_until", models.DateTimeField(blank=True, null=True)),
++                ("due_at", models.DateTimeField(blank=True, db_index=True, null=True)),
++                ("last_error_code", models.CharField(blank=True, max_length=48)),
++                ("created_at", models.DateTimeField(auto_now_add=True)),
++                ("updated_at", models.DateTimeField(auto_now=True)),
++                (
++                    "actor",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL
++                    ),
++                ),
++                (
++                    "config",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT,
++                        to="integration.feishusyncconfig",
++                    ),
++                ),
++            ],
++            options={
++                "default_permissions": (),
++                "constraints": [
++                    models.UniqueConstraint(
++                        condition=models.Q(("upstream_instance_code", ""), _negated=True),
++                        fields=("config", "upstream_instance_code"),
++                        name="outing_test_upstream_once",
++                    )
++                ],
++            },
++        ),
++        migrations.RunPython(migrations.RunPython.noop, preserve_test_receipts),
++    ]
+--- /dev/null
++++ b/apps/erp-server/tests/test_outing_pilot.py
+@@ -0,0 +1,225 @@
++"""Synthetic Feishu HTTP isolates creation, timeout reconciliation, and status updates."""
++
++import json
++from types import SimpleNamespace
++from uuid import uuid4
++
++import httpx
++import pytest
++from django.utils import timezone
++
++from modules.iam.models import FeishuIdentity
++from modules.integration import services
++from modules.integration.feishu.outing_pilot import FeishuOutingPilotClient, definition_fingerprint
++from modules.integration.models import FeishuOutingTestRequest
++from modules.integration.use_cases import outing_pilot
++from test_hr_display import allow, roster  # noqa: F401 -- fixture dependency
++from test_outing_approval import DRAFT, _mapping, official, outing_roster  # noqa: F401 -- fixture
++from test_sync_queries import sync_roster  # noqa: F401 -- fixture dependency
++
++pytestmark = pytest.mark.django_db
++URL = "/api/v1/integrations/feishu/outing-approvals/test-requests"
++CODE = "9B63AA18-2A53-421C-9049-DBAA0AC8032A"
++A = "ou_test_outing_applicant"
++B = "ou_test_outing_approver"
++NODE = "test-node"
++INSTANCE = "test-instance"
++OPTION = "test-business-01"
++
++
++def _definition():
++    shapes = {
++        "Type": "radioV2",
++        "Unit": "radioV2",
++        "StartTime": "date",
++        "EndTime": "date",
++        "Interval": "radioV2",
++        "Reason": "textarea",
++        "Image": "image",
++    }
++    widgets = [
++        dict(id="widgetOutGroup" + key, type=kind, required=key != "Image")
++        for key, kind in shapes.items()
++    ]
++    widgets[0]["option"] = [{"value": OPTION, "text": "因公外出"}]
++    return {
++        "approval_name": "【测试】外出审批",
++        "status": "ACTIVE",
++        "is_external": False,
++        "viewers": [{"type": "USER", "id": A}],
++        "node_list": [
++            {
++                "node_id": NODE,
++                "node_type": "AND",
++                "need_approver": True,
++                "approver_chosen_multi": False,
++                "approver_chosen_range": [
++                    {"approver_range_type": 2, "approver_range_ids": [B]},
++                ],
++            }
++        ],
++        "form": json.dumps(
++            [
++                {
++                    "id": "widgetOutGroup",
++                    "type": "outGroup",
++                    "value": widgets,
++                    "option": {"unitMap": {OPTION: "HOUR"}},
++                }
++            ]
++        ),
++    }
++
++
++@pytest.fixture
++def pilot(request, settings):
++    r, config = request.getfixturevalue("official")
++    allow(r, approval_scope="department", people_scope="department")
++    FeishuIdentity.objects.filter(user=r.actor).update(open_id="ou_pilot_login")
++    _mapping(r, config, r.person, A)
++    _mapping(r, config, r.outsider, B)
++    definition = _definition()
++    settings.FEISHU_OUTING_TEST = {
++        "enabled": True,
++        "approval_code": CODE,
++        "applicant_person_id": r.person.pk,
++        "approver_person_id": r.outsider.pk,
++        "approver_node_id": NODE,
++        "definition_sha256": definition_fingerprint(definition),
++    }
++    return r, config, definition
++
++
++def send(r, path, data=None):
++    return r.client.post(path, data or {}, content_type="application/json")
++
++
++@pytest.mark.parametrize("decision", ["APPROVED", "REJECTED"])
++def test_real_transport_checks_uuid_after_timeout_and_preserves_verified_status(
++    pilot, monkeypatch, decision
++):
++    r, config, definition = pilot
++    monkeypatch.setattr(outing_pilot, "_queue", lambda _pk: None)
++    received = SimpleNamespace(dto=None, status="PENDING", paths=[])
++
++    def transport(request):
++        if request.url.path.endswith("/tenant_access_token/internal"):
++            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic"})
++        if request.method == "GET" and "/approvals/" in request.url.path:
++            assert request.url.path.endswith("/" + CODE)
++            return httpx.Response(200, json={"code": 0, "data": definition})
++        if request.method == "GET":
++            received.paths.append(("lookup", request.url.path.rsplit("/", 1)[-1]))
++            if received.dto is None:
++                return httpx.Response(400, json={"code": 1390003})
++            return httpx.Response(
++                200,
++                json={
++                    "code": 0,
++                    "data": {
++                        "uuid": received.dto["uuid"],
++                        "approval_code": CODE,
++                        "instance_code": INSTANCE,
++                        "open_id": A,
++                        "status": received.status,
++                        "reverted": False,
++                        "serial_number": "TEST-010",
++                        "task_list": [{"id": "b-task", "open_id": B}],
++                    },
++                },
++            )
++        received.dto = json.loads(request.content)
++        received.paths.append(("send", received.dto["uuid"]))
++        raise httpx.ReadTimeout("simulated response loss", request=request)
++
++    adapter = FeishuOutingPilotClient(httpx.MockTransport(transport), app_id=config.app_id)
++    assert r.client.get(URL).json()["enabled"]
++    preview = send(r, URL + "/preview", DRAFT)
++    assert preview.json()["reason"].startswith("【测试】")
++    payload = {**DRAFT, "request_id": str(uuid4())}
++    assert send(r, URL, {**payload, "open_id": B}).status_code == 422
++    accepted = send(r, URL, payload).json()
++    assert accepted["state"] == "QUEUED" and accepted["instance_code"] is None
++    assert send(r, URL, payload).json() == accepted
++    assert send(r, URL, {**payload, "reason": "改用另一事由"}).status_code == 409
++    assert FeishuOutingTestRequest.objects.count() == 1
++    pk = accepted["id"]
++    services.advance_outing_test(pk, client=adapter)
++    row = FeishuOutingTestRequest.objects.get(pk=pk)
++    assert row.state == "UNKNOWN" and row.send_attempts == 1
++    assert received.dto["approval_code"] == CODE and received.dto["open_id"] == A
++    assert received.dto["node_approver_open_id_list"] == [{"key": NODE, "value": [B]}]
++    assert json.loads(received.dto["form"])[0]["value"][0]["value"] == OPTION
++    assert send(r, f"{URL}/{pk}/refresh").status_code == 200
++    services.advance_outing_test(pk, client=adapter)
++    assert received.paths == [
++        ("lookup", str(row.request_uuid)),
++        ("send", str(row.request_uuid)),
++        ("lookup", str(row.request_uuid)),
++    ]
++    item = r.client.get(URL).json()["items"][0]
++    assert (item["instance_code"], item["feishu_status"], item["approver_seen"]) == (
++        INSTANCE,
++        "PENDING",
++        True,
++    )
++    received.status = decision
++    assert send(r, f"{URL}/{pk}/refresh").status_code == 200
++    services.advance_outing_test(pk, client=adapter)
++    assert r.client.get(URL).json()["items"][0]["feishu_status"] == decision
++
++    from test_hr_display import event
++
++    late = event(
++        r, config=config, app_id=config.app_id, instance=INSTANCE, approval_code=CODE, version=200
++    )
++    older = event(
++        r, config=config, app_id=config.app_id, instance=INSTANCE, approval_code=CODE, version=100
++    )
++    outing_pilot.record_outing_test_event(late)
++    outing_pilot.record_outing_test_event(late)
++    outing_pilot.record_outing_test_event(older)
++    row.refresh_from_db()
++    assert row.latest_event_version == 200 and row.due_at <= timezone.now()
++    received.status = "PENDING"
++    services.advance_outing_test(pk, client=adapter)
++    assert r.client.get(URL).json()["items"][0]["feishu_status"] == decision
++    assert sum(action == "send" for action, _ in received.paths) == 1
++
++
++def test_unverified_or_revoked_pilot_never_sends(pilot, settings, monkeypatch):
++    r, config, definition = pilot
++    monkeypatch.setattr(outing_pilot, "_queue", lambda _pk: None)
++    forged = {**definition, "viewers": [{"type": "TENANT"}]}
++    calls = []
++
++    def transport(request):
++        calls.append((request.method, request.url.path))
++        if request.url.path.endswith("/tenant_access_token/internal"):
++            return httpx.Response(200, json={"code": 0, "tenant_access_token": "synthetic"})
++        if "/approvals/" in request.url.path:
++            return httpx.Response(200, json={"code": 0, "data": forged})
++        if request.method == "GET":
++            return httpx.Response(400, json={"code": 1390003})
++        pytest.fail("an invalid test definition must never be submitted")
++
++    payload = {**DRAFT, "request_id": str(uuid4())}
++    row_id = send(r, URL, payload).json()["id"]
++    adapter = FeishuOutingPilotClient(httpx.MockTransport(transport), app_id=config.app_id)
++    services.advance_outing_test(row_id, client=adapter)
++    result = r.client.get(URL).json()["items"][0]
++    assert result["state"] == "BLOCKED" and not result["can_refresh"]
++    assert result["last_error_code"] == "outing_test_definition_not_verified"
++
++    calls.clear()
++    row_id = send(r, URL, {**payload, "request_id": str(uuid4())}).json()["id"]
++    settings.FEISHU_OUTING_TEST = {
++        **settings.FEISHU_OUTING_TEST,
++        "applicant_person_id": r.outsider.pk,
++        "approver_person_id": r.person.pk,
++    }
++    assert send(r, URL, payload).status_code == 403
++    assert r.client.get(URL).json() == {"enabled": False, "items": []}
++    services.advance_outing_test(row_id, client=adapter)
++    assert not calls
++    assert FeishuOutingTestRequest.objects.get(pk=row_id).state == "BLOCKED"
+--- a/apps/web-admin/src/features/hr/OutingApprovalPage.test.tsx
++++ b/apps/web-admin/src/features/hr/OutingApprovalPage.test.tsx
+@@ -78,6 +78,31 @@
+   expect(post.mock.calls[1][1].body).toEqual(post.mock.calls[2][1].body);
+ });
+ 
++it("shows the separate Feishu test receipt and refreshes the same external instance", async () => {
++  const row = {
++    id: 22, state: "ACCEPTED", serial_number: "TEST-0022", instance_code: "instance-test-22",
++    feishu_status: "PENDING", approver_seen: true, updated_at: "2026-11-19T10:00:00+08:00",
++    can_refresh: true, last_error_code: "",
++  } satisfies Schema["OutingTestRequest"];
++  let decision = "PENDING";
++  get.mockImplementation(async (path: string) => ok(path.endsWith("/test-requests")
++    ? { enabled: true, items: [{ ...row, feishu_status: decision }] }
++    : page));
++  post.mockImplementation(async () => { decision = "REJECTED"; return ok(row); });
++  mount();
++  const pilot = within(await screen.findByRole("region", { name: "飞书外出测试单" }));
++  expect(pilot.getByText("TEST-0022")).toBeVisible();
++  expect(pilot.getByText("审批中")).toBeVisible();
++  expect(pilot.getByText("飞书已返回指定审批任务")).toBeVisible();
++  expect(screen.getByText("测试 · 本地")).toBeVisible();
++  fireEvent.click(pilot.getByRole("button", { name: "申请回查" }));
++  expect(await pilot.findByText("已驳回")).toBeVisible();
++  expect(post).toHaveBeenCalledWith(
++    "/api/v1/integrations/feishu/outing-approvals/test-requests/{request_id}/refresh",
++    { params: { path: { request_id: 22 } } },
++  );
++});
++
+ it("shows a query failure with retry before a true empty result", async () => {
+   get.mockResolvedValueOnce({ error: { detail: "读取列表失败" }, response: new Response(null, { status: 503 }) })
+     .mockResolvedValue(ok({ ...page, count: 0, items: [], feishu_configured: true, local_status: "DISABLED" }));

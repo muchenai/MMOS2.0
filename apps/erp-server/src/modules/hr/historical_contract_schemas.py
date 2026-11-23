@@ -36,6 +36,14 @@ class HistoricalContractUpdateInput(Schema):
     reason: str = Field(min_length=1, max_length=200)
 
 
+class HistoricalContractStateInput(Schema):
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class HistoricalContractExportInput(Schema):
+    contract_ids: list[int] = Field(min_length=1, max_length=30)
+
+
 class HistoricalContractRow(Schema):
     id: int
     person_name: str
@@ -52,6 +60,8 @@ class HistoricalContractRow(Schema):
     revision: int = 0
     can_edit: bool = False
     can_replace_original: bool = False
+    deleted: bool = False
+    can_restore: bool = False
 
 
 class HistoricalContractPage(Schema):

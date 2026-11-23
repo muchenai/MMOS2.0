@@ -1,4 +1,4 @@
-import { Alert, Descriptions, Table } from 'antd';
+import { Alert, Descriptions, Table, Tag } from 'antd';
 import type { Schema } from '../projects/api';
 
 export function PersonProjectsPanel({ projects = [] }: { projects?: Schema['PersonProjectAssociation'][] }) {
@@ -12,6 +12,7 @@ export function PersonProjectsPanel({ projects = [] }: { projects?: Schema['Pers
       { title: '项目编号', dataIndex: 'project_code' },
       { title: '项目名称', dataIndex: 'project_name' },
       { title: '角色', dataIndex: 'roles', render: roles => roles.join('、') || '项目关联人员' },
-      { title: '关联状态', dataIndex: 'project_status' },
+      { title: '项目状态', dataIndex: 'project_status' },
+      { title: '人员关系', dataIndex: 'membership_status', render: status => status === 'HISTORICAL' ? <Tag>历史参与</Tag> : <Tag color="green">当前关联</Tag> },
     ]} />;
 }

@@ -24,7 +24,7 @@ from ..models import (
     TrialResult,
     TrialStatus,
 )
-from ..project_status import ProjectStatus, can_transition_project_status
+from ..project_status import TERMINAL_PROJECT_STATUSES, ProjectStatus, can_transition_project_status
 from ..schemas import (
     TrialCorrection,
     TrialResultInput,
@@ -477,6 +477,15 @@ def _transition_project(actor, project, to_status, *, reason, action, ended_at=N
         changed_by_id=actor.pk,
         reason=reason,
     )
+    if to_status in TERMINAL_PROJECT_STATUSES:
+        from ..services import end_project_members
+
+        end_project_members(
+            actor=actor,
+            project_id=project.pk,
+            effective_at=ended_at or timezone.now(),
+            source=f"project_status:{from_status}->{to_status}",
+        )
     record_business_operation(
         actor=actor,
         action=action,
