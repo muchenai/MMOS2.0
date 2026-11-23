@@ -88,6 +88,27 @@ def test_deactivation_preserves_active_children_and_people(admin):
 
 
 @pytest.mark.django_db
+def test_stopped_parent_cannot_reactivate_stopped_child(admin):
+    root = save_department(
+        admin,
+        {
+            "organization_name": "总部",
+            "parent_id": Organization.objects.get(organization_type="COMPANY").pk,
+        },
+    )
+    child = save_department(admin, {"organization_name": "研发", "parent_id": root.pk})
+    save_department(admin, {"organization_name": "总部", "status": "INACTIVE"}, root.pk)
+    save_department(admin, {"organization_name": "研发", "status": "INACTIVE"}, child.pk)
+
+    with pytest.raises(HttpError) as error:
+        save_department(admin, {"organization_name": "研发", "status": "ACTIVE"}, child.pk)
+
+    assert error.value.status_code == 409
+    child.refresh_from_db()
+    assert child.status == "INACTIVE"
+
+
+@pytest.mark.django_db
 def test_position_deactivation_preserves_assigned_person(admin):
     department = save_department(
         admin,
