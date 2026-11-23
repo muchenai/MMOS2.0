@@ -181,7 +181,16 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
         { key: 'manager', label: '归属PM', children: row.manager_name || '待核对' },
       ]} />
       <Descriptions bordered column={1} size="small" title="本次续签" style={{ marginTop: 16 }} items={[
-        { key: 'original', label: '原合同', children: `${row.original_starts_on || '待核对'} 至 ${row.original_ends_on || '待核对'}${row.original_contract_number ? ` · ${row.original_contract_number}` : ''}` },
+        { key: 'original', label: '原合同', children: <Space>
+          <span>{`${row.original_starts_on || '待核对'} 至 ${row.original_ends_on || '待核对'}${row.original_contract_number ? ` · ${row.original_contract_number}` : ''}`}</span>
+          {canViewOriginal && row.original_contract_id && <Button
+            type="link"
+            href={`/api/v1/hr/historical-contracts/${row.original_contract_id}/pdf?download=false`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ padding: 0 }}
+          >查看原合同</Button>}
+        </Space> },
         { key: 'renewal', label: '续签期限', children: `${row.renewal_starts_on || '待核对'} 至 ${row.renewal_ends_on || '待核对'}` },
         { key: 'stage', label: '当前进度', children: <Tag color={row.stage === '已完成' ? 'green' : 'blue'}>{row.stage}</Tag> },
         { key: 'assignee', label: '待处理人', children: row.assignee_name || (row.assignee_kind === 'HR' ? '人事' : '待指定') },

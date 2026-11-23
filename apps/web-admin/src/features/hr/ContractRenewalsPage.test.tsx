@@ -49,6 +49,9 @@ it('shows the read-only renewal foundation and keeps the tab query scoped', asyn
   fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
   expect(await screen.findByText('确认与签署')).toBeInTheDocument();
   expect(screen.getByText('测试部门')).toBeInTheDocument();
+  const originalContractLink = screen.getByRole('link', { name: '查看原合同' });
+  expect(originalContractLink).toHaveAttribute('href', '/api/v1/hr/historical-contracts/31/pdf?download=false');
+  expect(originalContractLink).toHaveAttribute('target', '_blank');
   expect(screen.getByText('当前待核对项')).toBeInTheDocument();
   expect(screen.getByText('合同文件归档')).toBeInTheDocument();
   expect(screen.getByText('办理记录')).toBeInTheDocument();
@@ -129,6 +132,7 @@ it('hides renewal mutation actions for a read-only viewer', async () => {
   expect(await screen.findByText('当前仅支持查看')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '登记不续签' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '登记已完成' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '查看原合同' })).not.toBeInTheDocument();
 });
 
 it('states that no records are available without inventing rows', async () => {
