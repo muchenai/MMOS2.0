@@ -4,7 +4,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db.models import F, Q
 
-from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.apps import approval_app, approval_app_ids, business_app
 from ..feishu.outing import OUTING_CODE
 from ..models import ApprovalDisplayMetadata, FeishuSyncConfig, IntegrationInboxEvent
@@ -58,7 +58,7 @@ def outing_configs():
 
 
 def display_events(*, include_outing=False):
-    types = Q(approval_code__in=[m.approval_code for m in MAPPINGS.values()])
+    types = Q(approval_code__in=[m.approval_code for m in DISPLAY_MAPPINGS.values()])
     if include_outing:
         types |= Q(
             approval_code=OUTING_CODE,

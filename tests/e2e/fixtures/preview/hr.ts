@@ -4,11 +4,11 @@ export const previewApprovalDefinitions = {
   items: ([
     ["OUTING_REQUEST", "外出申请", "PENDING"],
     ["PERSONAL_INFO_CHANGE", "主库个人信息变更申请/提交", "PAUSED"],
-    ["BUSINESS_TRIP", "出差申请", "PENDING"],
-    ["SALARY_ADJUSTMENT", "薪资变动审批", "PENDING"],
+    ["BUSINESS_TRIP", "出差申请", "SUPPORTED"],
+    ["SALARY_ADJUSTMENT", "薪资变动审批", "SUPPORTED"],
     ["POSITION_TRANSFER", "岗位变动申请", "SUPPORTED"],
     ["PROBATION_CONVERSION", "转正申请", "SUPPORTED"],
-    ["REMOTE_WORK", "居家办公申请", "PENDING"],
+    ["REMOTE_WORK", "居家办公申请", "SUPPORTED"],
     ["RESIGNATION", "离职申请", "SUPPORTED"],
   ] as const).map(([category, name, status]) => ({
     category,

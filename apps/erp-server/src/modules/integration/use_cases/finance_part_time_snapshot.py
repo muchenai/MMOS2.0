@@ -181,11 +181,32 @@ def freeze_approved_source(record, values, snapshot, *, config):
         if completeness.get("attachments", True):
             if prior["attachments"]:
                 old = [
-                    {key: value for key, value in item.items() if key != "occurrence_key"}
+                    {
+                        key: value
+                        for key, value in item.items()
+                        if key not in {"occurrence_key", "source_reference"}
+                    }
                     for item in frozen["attachments"]
                 ]
-                if old != snapshot["attachments"]:
-                    diagnostic = "part_time_source_discrepancy"
+                current = [
+                    {
+                        key: value
+                        for key, value in item.items()
+                        if key not in {"occurrence_key", "source_reference"}
+                    }
+                    for item in snapshot["attachments"]
+                ]
+                if old != current:
+                    diagnostic = "part_time_attachment_changed"
+                else:
+                    for frozen_item, current_item in zip(
+                        frozen["attachments"], snapshot["attachments"], strict=True
+                    ):
+                        if frozen_item.get("source_reference") != current_item.get(
+                            "source_reference"
+                        ):
+                            frozen_item["source_reference"] = current_item["source_reference"]
+                            changed = True
             else:
                 frozen["attachments"] = copy.deepcopy(snapshot["attachments"])
                 for index, item in enumerate(frozen["attachments"], 1):
@@ -225,7 +246,9 @@ def freeze_approved_source(record, values, snapshot, *, config):
         from ..services import queue_part_time_attachments
 
         transaction.on_commit(
-            lambda: queue_part_time_attachments(record.pk, generation=record.approved_generation),
+            lambda: queue_part_time_attachments(
+                record.pk, generation=record.approved_generation, verify_source=True
+            ),
             robust=True,
         )
     return diagnostic

@@ -471,6 +471,19 @@ it('shows the cost standard effective month and the exact hourly cost behind a r
   expect(await screen.findByRole('tooltip')).toHaveTextContent('计算使用原始精度：30.123456 元/小时');
 });
 
+it('keeps the personnel column fixed while scrolling the cost detail table', async () => {
+  const rows = [
+    partialCalculation.rows[0],
+    { ...partialCalculation.rows[0], source_id: 62, employee_no: 'E002', person_name: '第二成员', cost: '60.00' },
+  ];
+  mocks.detail.mockResolvedValue({ ...report, calculation_status: 'SUCCEEDED', calculation_detail: { ...partialCalculation, rows } });
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('tab', { name: '计算明细' }));
+  const cost = (await screen.findByRole('heading', { name: '成本明细' })).closest('section')!;
+  const personnelCell = within(cost).getByText('第二成员', { exact: true }).closest('td');
+  expect(personnelCell).toHaveClass('ant-table-cell-fix', 'ant-table-cell-fix-start');
+});
+
 
 it.each(['submitted', 'preview'])('groups daily attendance by actual HR position in %s detail', async mode => {
   const positions = [

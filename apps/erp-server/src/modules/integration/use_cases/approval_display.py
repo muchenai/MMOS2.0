@@ -14,7 +14,7 @@ from django.http import Http404
 
 from modules.hr.models import Person
 
-from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..models import ApprovalDisplayMetadata, ApprovalEvidence, ApprovalExecutionJob
 from .approval_display_access import (
     approval_read_scopes,
@@ -197,7 +197,9 @@ def _entries(actor, rows, *, read=None):
         from .approval_execution_policy import _retryable
 
         kind = next(
-            m.approval_type for m in MAPPINGS.values() if m.approval_code == row.approval_code
+            m.approval_type
+            for m in DISPLAY_MAPPINGS.values()
+            if m.approval_code == row.approval_code
         )
         result.append(
             dict(
@@ -357,7 +359,7 @@ def approval_display_page(
     if person_id is not None:
         rows = rows.filter(person_id=person_id)
     if approval_type:
-        rows = rows.filter(approval_code=MAPPINGS[approval_type].approval_code)
+        rows = rows.filter(approval_code=DISPLAY_MAPPINGS[approval_type].approval_code)
     if feishu_status:
         rows = rows.filter(approval_status=feishu_status)
     q = q.strip()

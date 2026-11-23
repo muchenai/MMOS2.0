@@ -1,5 +1,6 @@
 """Persisted source, duplicate details, independent cost and shared cash lifecycle."""
 
+import hashlib
 import json
 from dataclasses import replace
 from decimal import Decimal
@@ -8,6 +9,7 @@ from functools import partial
 import httpx
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.core.files.base import ContentFile
 from django.core.files.storage import InMemoryStorage
 from django.db.models import Sum
 
@@ -29,7 +31,7 @@ from modules.integration.feishu.finance_approval_attachments import (
     download_attachment_bytes,
 )
 from modules.integration.feishu.finance_approval_client import FeishuFinanceApprovalClient
-from modules.integration.models import FinanceApprovalRecord
+from modules.integration.models import FinanceApprovalReadJob, FinanceApprovalRecord
 from modules.integration.use_cases import finance_approval_archive, finance_approval_downloads
 from test_cash_allocation_changes import change
 from test_finance_1030_cash import default_cash_account
@@ -323,6 +325,99 @@ def test_complete_empty_manifest_stays_distinct_from_unavailable(
         services.part_time_settlement_detail(finance, row.pk)["attachment_read_status"] == "PENDING"
     )
     assert services.part_time_settlements(finance, attachment_status="UNAVAILABLE")["total"] == 0
+
+
+def test_legacy_reference_mismatch_rejects_changed_attachment_content(
+    config, settings, monkeypatch
+):
+    original_content = b"original-content"
+    changed_content = b"changed-content"
+    row = imports.prepare(config, monkeypatch, copies=1)
+    archive = row.part_time_archives.get()
+    legacy_reference = "urlsha256-legacy-reference"
+    storage = InMemoryStorage()
+    storage.save("replaced.xlsx", ContentFile(original_content))
+    monkeypatch.setattr(finance_approval_archive, "default_storage", storage)
+    archive.source_reference = legacy_reference
+    archive.state = "ARCHIVED"
+    archive.storage_name = "replaced.xlsx"
+    archive.content_digest = hashlib.sha256(original_content).hexdigest()
+    archive.byte_count = len(original_content)
+    archive.save()
+    monkeypatch.setattr(finance_approval_archive, "_download", lambda *_args: changed_content)
+
+    integration.archive_part_time_attachment(
+        row.pk, archive.occurrence_key, generation=row.approved_generation
+    )
+    archive.refresh_from_db()
+    assert archive.state == "FAILED"
+    assert archive.error_code == "part_time_attachment_changed"
+
+
+def test_reread_same_attachment_reference_rejects_changed_content_without_replacing_archive(
+    config, monkeypatch, finance
+):
+    row = imports.prepare(config, monkeypatch, copies=1)
+    archive = row.part_time_archives.get()
+    before_snapshot = row.approved_snapshot
+    before_digest = archive.content_digest
+    archive.state = "FAILED"
+    archive.save(update_fields=["state"])
+    monkeypatch.setattr(finance_approval_archive, "_download", lambda *_args: b"changed-content")
+    fixtures.source(
+        monkeypatch,
+        fixtures.facts(
+            attachments=[
+                {
+                    "name": "固定.xlsx",
+                    "source_reference": "file",
+                    "source_field_id": "field",
+                    "status": "CONTROLLED",
+                }
+            ]
+        ),
+    )
+    retry = integration.retry_finance_approval_read(
+        finance, row.pk, {"version": row.version, "idempotency_key": "same-reference-changed"}
+    )
+    integration.process_finance_approval_read_job(retry["id"])
+    row.refresh_from_db()
+    job = FinanceApprovalReadJob.objects.get(pk=retry["id"])
+    archive.refresh_from_db()
+
+    assert job.state == "FAILED"
+    assert job.error_code == "part_time_attachment_changed"
+    assert row.failure_reason == "发佣附件已变更，请财务核对"
+    assert row.approved_snapshot == before_snapshot
+    assert archive.content_digest == before_digest
+
+
+def test_retry_replaces_residual_file_without_digest_before_publishing_archive(config, monkeypatch):
+    old_content = b"old-residual-content"
+    new_content = b"new-source-content"
+    row = imports.prepare(config, monkeypatch, copies=1)
+    archive = row.part_time_archives.get()
+    storage = InMemoryStorage()
+    storage.save("residual.xlsx", ContentFile(old_content))
+    monkeypatch.setattr(finance_approval_archive, "default_storage", storage)
+    archive.state = "PENDING"
+    archive.storage_name = "residual.xlsx"
+    archive.content_digest = ""
+    archive.save(update_fields=["state", "storage_name", "content_digest"])
+    monkeypatch.setattr(finance_approval_archive, "_download", lambda *_args: new_content)
+
+    integration.archive_part_time_attachment(
+        row.pk,
+        archive.occurrence_key,
+        generation=row.approved_generation,
+        verify_source=True,
+    )
+    archive.refresh_from_db()
+
+    assert archive.state == "ARCHIVED"
+    assert archive.content_digest == hashlib.sha256(new_content).hexdigest()
+    with storage.open("residual.xlsx", "rb") as handle:
+        assert handle.read() == new_content
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])

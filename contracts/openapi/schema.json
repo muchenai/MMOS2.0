@@ -2799,7 +2799,10 @@
             "enum": [
               "RESIGNATION",
               "PROBATION_CONVERSION",
-              "POSITION_TRANSFER"
+              "POSITION_TRANSFER",
+              "BUSINESS_TRIP",
+              "SALARY_ADJUSTMENT",
+              "REMOTE_WORK"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3058,7 +3061,10 @@
             "enum": [
               "RESIGNATION",
               "PROBATION_CONVERSION",
-              "POSITION_TRANSFER"
+              "POSITION_TRANSFER",
+              "BUSINESS_TRIP",
+              "SALARY_ADJUSTMENT",
+              "REMOTE_WORK"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3350,7 +3356,10 @@
                 "enum": [
                   "RESIGNATION",
                   "PROBATION_CONVERSION",
-                  "POSITION_TRANSFER"
+                  "POSITION_TRANSFER",
+                  "BUSINESS_TRIP",
+                  "SALARY_ADJUSTMENT",
+                  "REMOTE_WORK"
                 ],
                 "type": "string"
               },
@@ -30853,7 +30862,10 @@
                 "enum": [
                   "RESIGNATION",
                   "PROBATION_CONVERSION",
-                  "POSITION_TRANSFER"
+                  "POSITION_TRANSFER",
+                  "BUSINESS_TRIP",
+                  "SALARY_ADJUSTMENT",
+                  "REMOTE_WORK"
                 ],
                 "type": "string"
               },
@@ -129155,7 +129167,10 @@
                   "enum": [
                     "RESIGNATION",
                     "PROBATION_CONVERSION",
-                    "POSITION_TRANSFER"
+                    "POSITION_TRANSFER",
+                    "BUSINESS_TRIP",
+                    "SALARY_ADJUSTMENT",
+                    "REMOTE_WORK"
                   ],
                   "type": "string"
                 },

@@ -26,11 +26,11 @@ const navigate = vi.fn();
 const directoryItems: ApprovalDefinition[] = [
   directoryItem('OUTING_REQUEST', '外出申请', 'PENDING'),
   directoryItem('PERSONAL_INFO_CHANGE', '主库个人信息变更申请/提交', 'PAUSED'),
-  directoryItem('BUSINESS_TRIP', '出差申请', 'PENDING'),
-  directoryItem('SALARY_ADJUSTMENT', '薪资变动审批', 'PENDING'),
+  directoryItem('BUSINESS_TRIP', '出差申请', 'SUPPORTED', 'BUSINESS_TRIP'),
+  directoryItem('SALARY_ADJUSTMENT', '薪资变动审批', 'SUPPORTED', 'SALARY_ADJUSTMENT'),
   directoryItem('POSITION_TRANSFER', '岗位变动申请', 'SUPPORTED', 'POSITION_TRANSFER'),
   directoryItem('PROBATION_CONVERSION', '转正申请', 'SUPPORTED', 'PROBATION_CONVERSION'),
-  directoryItem('REMOTE_WORK', '居家办公申请', 'PENDING'),
+  directoryItem('REMOTE_WORK', '居家办公申请', 'SUPPORTED', 'REMOTE_WORK'),
   directoryItem('RESIGNATION', '离职申请', 'SUPPORTED', 'RESIGNATION'),
 ];
 function directoryItem(
@@ -348,7 +348,7 @@ it('opens the approval directory without treating pending types as approval inst
   page('/hr-approvals');
   await screen.findByRole('heading', { name: '人事审批' });
   for (const item of directoryItems) expect(screen.getByRole('button', { name: item.name })).toBeInTheDocument();
-  expect(screen.getAllByText('审批记录待接入')).toHaveLength(4);
+  expect(screen.getAllByText('审批记录待接入')).toHaveLength(1);
   expect(screen.getAllByText('接入暂缓')).toHaveLength(1);
   expect(get).not.toHaveBeenCalled();
 });

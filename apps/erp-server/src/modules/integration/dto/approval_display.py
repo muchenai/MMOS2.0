@@ -5,7 +5,14 @@ from pydantic import Field, model_validator
 
 from erp_server.business import StrictSchema
 
-ApprovalType = Literal["RESIGNATION", "PROBATION_CONVERSION", "POSITION_TRANSFER"]
+ApprovalType = Literal[
+    "RESIGNATION",
+    "PROBATION_CONVERSION",
+    "POSITION_TRANSFER",
+    "BUSINESS_TRIP",
+    "SALARY_ADJUSTMENT",
+    "REMOTE_WORK",
+]
 ERPStatus = Literal[
     "OBSERVED",
     "RECEIVED",

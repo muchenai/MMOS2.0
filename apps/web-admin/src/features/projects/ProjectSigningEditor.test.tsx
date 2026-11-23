@@ -15,6 +15,7 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PUT: put, POST: 
 const ok = (data: unknown) => ({ data, response: new Response() });
 const initial = { project_id: 12, required: true, state: "PENDING" as const, version: 1, aidp_project_id: "", aidp_subproject_id: "", signing_confirmed_at: null, signing_file_id: null, signing_file_name: "", signing_file_content_type: "", remarks: "", updated_by_name: "", updated_at: null, can_manage: true, can_view_quotation: false, history: [] };
 const summary = { ...initial, quote_id: null, quote_round: null, latest_quote_status: null, has_newer_quote: false, signing_confirmation_result: "" };
+const notRequired = { ...summary, required: false, state: "NOT_REQUIRED" as const };
 const confirmed = { ...initial, state: "CONFIRMED" as const, version: 2, signing_confirmed_at: "2026-10-28T02:30:00Z", signing_file_id: 73, signing_file_name: "签单.pdf", signing_file_content_type: "application/pdf", updated_by_name: "PMO甲", updated_at: "2026-10-28T03:00:00Z" };
 const denied = vi.fn();
 const changed = vi.fn();
@@ -55,6 +56,14 @@ it("lets PM read signing without quotation access and has no edit control", asyn
   expect(screen.getByText("已签单")).toBeVisible();
   expect(screen.queryByRole("button", { name: /填写签单|修改签单/ })).not.toBeInTheDocument();
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}/signing"]);
+});
+it("does not load or render signing details for a project that does not require signing", async () => {
+  render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectSigningDetails projectId={12} summary={notRequired} navigate={vi.fn()} onDenied={denied} onChanged={changed} /></AppProviders></ConfigProvider>);
+  await Promise.resolve();
+  expect(get).not.toHaveBeenCalled();
+  expect(screen.queryByText("签单修改记录")).not.toBeInTheDocument();
+  expect(screen.queryByText("AIDP项目ID")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /填写签单|修改签单/ })).not.toBeInTheDocument();
 });
 it("requires a reason when modifying a confirmed record and displays its history", async () => {
   get.mockResolvedValue(ok({ ...confirmed, history: [{ id: 4, version: 2, action: "CONFIRMED", actor_name: "PMO甲", recorded_at: "2026-10-28T03:00:00Z", reason: "", source_quote_id: null, before: initial, after: confirmed }] }));

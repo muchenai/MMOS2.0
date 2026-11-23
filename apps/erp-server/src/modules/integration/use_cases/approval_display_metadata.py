@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
-from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from ..feishu.outing import OUTING_CODE
 from ..models import ApprovalDisplayMetadata, ApprovalTargetMapping, FeishuPersonMapping
 from .approval_display_access import current_event, display_events, display_metadata
@@ -51,7 +51,9 @@ def _effective(detail, mapping):
         "RESIGNATION": "last_workday",
         "PROBATION_CONVERSION": "conversion_date",
         "POSITION_TRANSFER": "effective_date",
-    }[mapping.approval_type]
+    }.get(mapping.approval_type)
+    if key is None:
+        return None
     controls = [c for c in detail.controls if c.get("id") == mapping.fields[key]]
     if not controls:
         return None
@@ -96,7 +98,7 @@ def _target(event, detail, mapping, key, kind):
 
 
 def _expected_subject(event, payload, receipt):
-    mapping = next(m for m in MAPPINGS.values() if m.approval_code == event.approval_code)
+    mapping = next(m for m in DISPLAY_MAPPINGS.values() if m.approval_code == event.approval_code)
     open_id, user_id = _subject(payload.instance, mapping)
     return (
         open_id == receipt["open_id"]
@@ -165,7 +167,7 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
         detail = payload.instance
         outing = event.approval_code == OUTING_CODE
         mapping = next(
-            (m for m in MAPPINGS.values() if m.approval_code == event.approval_code), None
+            (m for m in DISPLAY_MAPPINGS.values() if m.approval_code == event.approval_code), None
         )
         effective_at = None if outing else _effective(detail, mapping)
         if outing and (

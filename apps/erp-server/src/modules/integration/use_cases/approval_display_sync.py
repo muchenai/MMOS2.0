@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
-from ..feishu.approval_field_mapping import MAPPINGS
+from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.outing import OUTING_CODE
 from ..models import IntegrationInboxEvent
 from .approval_display_access import outing_configs
@@ -176,7 +176,7 @@ def sync_outing_approval_instances(*, start_time=None, end_time=None, limit=100)
 
 def sync_hr_approval_instances(*, start_time=None, end_time=None, limit=100):
     """Read all verified HR approval definitions in a bounded, read-only pass."""
-    codes = tuple(mapping.approval_code for mapping in MAPPINGS.values()) + (OUTING_CODE,)
+    codes = tuple(mapping.approval_code for mapping in DISPLAY_MAPPINGS.values()) + (OUTING_CODE,)
     return _sync_approval_instances(
         approval_codes=codes, start_time=start_time, end_time=end_time, limit=limit
     )

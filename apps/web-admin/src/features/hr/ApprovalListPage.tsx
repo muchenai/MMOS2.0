@@ -11,11 +11,18 @@ import { approvalPath, hrApi, type ApprovalQuery } from './api';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
 import './approval-list.css';
 
-const filterSlots: Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot> = {
+const filterSlots: Partial<Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot>> = {
   PROBATION_CONVERSION: 'hrProbation', POSITION_TRANSFER: 'hrTransfer', RESIGNATION: 'hrResignation',
 };
 
-const typeOptions = ['RESIGNATION', 'PROBATION_CONVERSION', 'POSITION_TRANSFER'] as const;
+const typeOptions = [
+  'RESIGNATION',
+  'PROBATION_CONVERSION',
+  'POSITION_TRANSFER',
+  'BUSINESS_TRIP',
+  'SALARY_ADJUSTMENT',
+  'REMOTE_WORK',
+] as const;
 const feishuOptions = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELED', 'DELETED', 'REVERTED'] as const;
 const erpOptions = ['OBSERVED', 'RECEIVED', 'PROCESSING', 'PROCESSED', 'BEFORE_CUTOFF', 'PENDING_APPROVAL', 'FAILED', 'IGNORED_STALE', 'CONFLICT', 'WAITING', 'APPLIED', 'REVIEW_REQUIRED', 'CANCELED', 'COMPENSATION_REQUIRED', 'UNCHANGED'] as const;
 
@@ -47,10 +54,11 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
 }
 export function ApprovalListPage({ navigate, personId, embedded = false, approvalType, title = '人事审批', description }: { navigate: (path: string) => void; personId?: number; embedded?: boolean; approvalType?: ApprovalQuery['approval_type']; title?: string; description?: string }) {
   const [localQuery, setLocalQuery] = useState<ApprovalQuery>({ q: '', offset: 0, limit: 20 });
-  const [savedQuery, setSavedQuery] = usePilotFilters(approvalType ? filterSlots[approvalType] : 'hrTransfer');
+  const filterSlot = approvalType ? filterSlots[approvalType] : undefined;
+  const [savedQuery, setSavedQuery] = usePilotFilters(filterSlot ?? 'hrTransfer');
   // Only three top-level categories participate. Embedded/person/generic lists
   // keep component state and never write to the bounded account memory.
-  const remember = !!approvalType && !embedded && personId === undefined;
+  const remember = !!filterSlot && !embedded && personId === undefined;
   const query = remember ? savedQuery : localQuery;
   const setQuery = remember ? setSavedQuery : setLocalQuery;
   const [search, setSearch] = useState(query.q ?? '');
