@@ -53576,6 +53576,16 @@
             "title": "Position",
             "type": "string"
           },
+          "relation_review_state": {
+            "default": "NORMAL",
+            "enum": [
+              "NORMAL",
+              "HISTORICAL",
+              "PENDING_REVIEW"
+            ],
+            "title": "Relation Review State",
+            "type": "string"
+          },
           "roles": {
             "items": {
               "type": "string"

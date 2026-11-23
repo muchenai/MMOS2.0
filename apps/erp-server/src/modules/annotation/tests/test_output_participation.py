@@ -79,6 +79,36 @@ def test_late_output_before_resignation_creates_historical_membership(sync_fixtu
     member = models.ProjectMember.objects.get(project=f.project, person=person)
     assert member.status == "EXITED"
     assert member.exited_at == effective_at
+    link = models.ProjectOutputParticipation.objects.get(project=f.project, person=person)
+    assert link.relation_review_state == "HISTORICAL"
+
+
+def test_output_on_or_after_resignation_is_pending_review_without_membership(sync_fixture):
+    f = sync_fixture
+    person = Person.objects.create(
+        employee_no="OUTPUT-POST-EXIT",
+        name="离职后产出待核对人员",
+        employment_status=Person.EmploymentStatus.LEFT,
+    )
+    effective_at = timezone.make_aware(datetime(2026, 10, 20, 0, 0))
+    change = PersonnelChange.objects.create(
+        person=person,
+        change_type="RESIGNATION",
+        effective_at=effective_at,
+        status="APPLIED",
+    )
+    Resignation.objects.create(
+        person=person,
+        change=change,
+        status="APPLIED",
+        last_working_date=date(2026, 10, 19),
+    )
+
+    f.sync([f.row(工号=person.employee_no, 日期="2026-10-20")])
+
+    link = models.ProjectOutputParticipation.objects.get(project=f.project, person=person)
+    assert link.relation_review_state == "PENDING_REVIEW"
+    assert not models.ProjectMember.objects.filter(project=f.project, person=person).exists()
 
 
 def test_training_candidates_are_shown_until_their_project_work_ends(output_fixture):

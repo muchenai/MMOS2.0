@@ -25,6 +25,11 @@ class ExternalSourceIdentity(models.Model):
 
 
 class ProjectOutputParticipation(models.Model):
+    class RelationReviewState(models.TextChoices):
+        NORMAL = "NORMAL", "正常"
+        HISTORICAL = "HISTORICAL", "历史关系"
+        PENDING_REVIEW = "PENDING_REVIEW", "待核对"
+
     project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
     person = models.ForeignKey("hr.Person", null=True, blank=True, on_delete=models.PROTECT)
     external_subject = models.ForeignKey(
@@ -34,6 +39,11 @@ class ProjectOutputParticipation(models.Model):
     first_work_date = models.DateField()
     last_work_date = models.DateField()
     work_types = models.JSONField(default=list)
+    relation_review_state = models.CharField(
+        max_length=24,
+        choices=RelationReviewState.choices,
+        default=RelationReviewState.NORMAL,
+    )
     first_job = models.ForeignKey(
         "annotation.ProjectOutputSyncJob", on_delete=models.PROTECT, related_name="+"
     )

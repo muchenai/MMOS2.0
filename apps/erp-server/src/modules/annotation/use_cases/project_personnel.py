@@ -21,6 +21,14 @@ ROLE_LABELS = {
 }
 
 
+def _merge_review_state(current, incoming):
+    if "PENDING_REVIEW" in {current, incoming}:
+        return "PENDING_REVIEW"
+    if "HISTORICAL" in {current, incoming}:
+        return "HISTORICAL"
+    return "NORMAL"
+
+
 def _candidate_date(value):
     if isinstance(value, date):
         return value
@@ -74,6 +82,7 @@ def _training_candidate_row(candidate, *, project_is_current):
         "work_types": [],
         "first_work_date": arrival,
         "last_work_date": None,
+        "relation_review_state": "NORMAL",
     }
 
 
@@ -109,6 +118,7 @@ def project_personnel(actor, project_id):
                 "work_types": [],
                 "first_work_date": None,
                 "last_work_date": None,
+                "relation_review_state": "NORMAL",
             }
         label = ROLE_LABELS.get(role, role)
         if label and label not in rows[key]["roles"]:
@@ -193,6 +203,9 @@ def project_personnel(actor, project_id):
         )
         row["last_work_date"] = max(
             row["last_work_date"] or link.last_work_date, link.last_work_date
+        )
+        row["relation_review_state"] = _merge_review_state(
+            row["relation_review_state"], link.relation_review_state
         )
     candidates = Candidate.objects.filter(training_project_id=project.pk).only(
         "pk", "details", "status"

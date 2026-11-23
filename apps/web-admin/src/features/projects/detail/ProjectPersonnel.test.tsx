@@ -74,6 +74,18 @@ it("shows external identifiers without inventing company positions and filters o
   expect(configured.getByText("参与人员")).toBeVisible();
 });
 
+it("shows pending relation review separately from historical participation", async () => {
+  personnel.mockResolvedValue([
+    { ...rows[0], relation_review_state: "PENDING_REVIEW" },
+    { ...rows[1], relation_review_state: "HISTORICAL" },
+  ]);
+  render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
+  const output = within(await screen.findByRole("group", { name: "在项人员" }));
+  const history = within(screen.getByRole("group", { name: "历史参与人员" }));
+  expect(output.getByText("待核对")).toBeVisible();
+  expect(history.getByText("历史关系")).toBeVisible();
+});
+
 it("filters external participation independently of configured internal staff", async () => {
   personnel.mockResolvedValue([...rows, { ...rows[1], key: "external:3", employee_no: "EXT0003", name: "外部张三", member_type: "EXTERNAL", external_subject_id: 3, current_member: true, identity_status: "UNVERIFIED" }]);
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);

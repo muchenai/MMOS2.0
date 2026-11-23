@@ -1,6 +1,7 @@
 """Idempotent participation projection from accepted, employee-identified facts."""
 
 from datetime import datetime, time
+from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -21,6 +22,8 @@ from .access import project_for_actor
 from .output_access import output_fact_project
 from .output_trial_scope import trial_output_filter
 
+BJ = ZoneInfo("Asia/Shanghai")
+
 
 def _output_role(work_types):
     """Map an observed output type to a stable project-member role."""
@@ -39,6 +42,24 @@ def _output_work_type(work_types):
         {value.strip() for value in work_types if isinstance(value, str) and value.strip()}
     )
     return values[0] if values else "产出"
+
+
+def _relation_review_state(*, effective_at, last_work_date):
+    if effective_at is None:
+        return ProjectOutputParticipation.RelationReviewState.NORMAL
+    effective_date = effective_at.astimezone(BJ).date()
+    if last_work_date < effective_date:
+        return ProjectOutputParticipation.RelationReviewState.HISTORICAL
+    return ProjectOutputParticipation.RelationReviewState.PENDING_REVIEW
+
+
+def _combine_review_states(current, incoming):
+    states = {current, incoming}
+    if ProjectOutputParticipation.RelationReviewState.PENDING_REVIEW in states:
+        return ProjectOutputParticipation.RelationReviewState.PENDING_REVIEW
+    if ProjectOutputParticipation.RelationReviewState.HISTORICAL in states:
+        return ProjectOutputParticipation.RelationReviewState.HISTORICAL
+    return ProjectOutputParticipation.RelationReviewState.NORMAL
 
 
 def _ensure_internal_project_members(project, candidates, *, actor=None):
@@ -243,8 +264,24 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
             project=project, **{f"{identity_field}__isnull": False}
         ).select_related("first_job", "last_job")
     }
+    effective_dates = {}
+    if identity_field == "person":
+        for person_id, effective_at in (
+            Resignation.objects.filter(
+                person_id__in={identity_id for identity_id, _ in candidates},
+                status="APPLIED",
+                change__effective_at__isnull=False,
+            )
+            .order_by("person_id", "-change__effective_at")
+            .values_list("person_id", "change__effective_at")
+        ):
+            effective_dates.setdefault(person_id, effective_at)
     created, updated, unchanged = [], [], 0
     for (identity_id, source), item in candidates.items():
+        relation_review_state = _relation_review_state(
+            effective_at=effective_dates.get(identity_id),
+            last_work_date=item["last"],
+        )
         row = existing.get((identity_id, source))
         if row is None:
             created.append(
@@ -255,6 +292,7 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
                     first_work_date=item["first"],
                     last_work_date=item["last"],
                     work_types=sorted(item["types"]),
+                    relation_review_state=relation_review_state,
                     first_job_id=item["first_job"][1],
                     last_job_id=item["last_job"][1],
                 )
@@ -264,6 +302,9 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
             "first_work_date": min(row.first_work_date, item["first"]),
             "last_work_date": max(row.last_work_date, item["last"]),
             "work_types": sorted(set(row.work_types) | item["types"]),
+            "relation_review_state": _combine_review_states(
+                row.relation_review_state, relation_review_state
+            ),
             "last_job_id": max((row.last_job.requested_at, row.last_job_id), item["last_job"])[1],
             "first_job_id": min((row.first_job.requested_at, row.first_job_id), item["first_job"])[
                 1
@@ -284,6 +325,7 @@ def merge_participation_candidates(project, candidates, *, identity_field, apply
                 "first_work_date",
                 "last_work_date",
                 "work_types",
+                "relation_review_state",
                 "first_job",
                 "last_job",
                 "updated_at",

@@ -27589,6 +27589,12 @@ export interface components {
             name: string;
             /** Position */
             position: string;
+            /**
+             * Relation Review State
+             * @default NORMAL
+             * @enum {string}
+             */
+            relation_review_state: "NORMAL" | "HISTORICAL" | "PENDING_REVIEW";
             /** Roles */
             roles: string[];
             /** Sources */
