@@ -272,6 +272,9 @@ def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
                 {
                     "工号": f.person.employee_no,
                     "日期": "2026-10-10",
+                    "姓名": f.person.name,
+                    "出勤工时": "8",
+                    "工作类型": "标注",
                     "实际产量": "7",
                     "身份证": "SECRET",
                     "项目名称": f.project.project_name,
@@ -304,6 +307,9 @@ def test_mapping_uses_frozen_snapshot_filters_unknown_fields_and_old_jobs_work(
                 {
                     "工号": f.person.employee_no,
                     "日期": "2026-10-10",
+                    "姓名": f.person.name,
+                    "出勤工时": "8",
+                    "工作类型": "标注",
                     "实际产量": "bad",
                     "身份证": "SECRET",
                     "项目名称": f.project.project_name,

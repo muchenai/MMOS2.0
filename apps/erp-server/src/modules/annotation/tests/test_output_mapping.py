@@ -40,6 +40,13 @@ def test_inspected_aliases_are_suggested_without_applying_until_explicit_mapping
     }
 
 
+def test_preview_marks_document_required_columns_separately_from_optional_columns():
+    preview = preview_mapping(("日期", "姓名", "项目名称", "工作类型", "出勤工时", "工号"), {})
+
+    assert preview["required_columns"] == ["日期", "姓名", "项目名称", "工作类型", "出勤工时"]
+    assert preview["missing_required_columns"] == []
+
+
 @pytest.mark.parametrize(
     ("headers", "mapping"),
     [

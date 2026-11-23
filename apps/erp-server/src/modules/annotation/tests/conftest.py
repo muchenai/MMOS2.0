@@ -111,6 +111,7 @@ def sync_fixture(output_fixture, monkeypatch):
             "人员类型": "内部",
             "日期": "2026-10-10",
             "工作类型": "标注",
+            "出勤工时": "8",
             "产出量": "10",
             **extra,
         },

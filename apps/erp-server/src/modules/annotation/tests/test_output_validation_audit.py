@@ -20,19 +20,7 @@ ACTION = "project.output_source_validation_failed"
         ("invalid_headers", []),
         (
             "invalid_output_headers",
-            [
-                column
-                for column in integration.OUTPUT_COLUMNS
-                if column
-                not in {
-                    "项目名称",
-                    "子任务名称",
-                    "备注",
-                    "特殊人员备注",
-                    "质检通过量",
-                    "外部人员类型",
-                }
-            ],
+            ["日期", "姓名", "工作类型", "出勤工时", "工号", "人员类型"],
         ),
     ],
 )

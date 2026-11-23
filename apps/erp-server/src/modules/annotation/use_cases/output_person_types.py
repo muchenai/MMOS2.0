@@ -140,6 +140,15 @@ def build_person_type_snapshot(fact, registry, *, previous=None, verified_person
     classification = classify_output_person(fact, verified_person_type, registry=registry)
     category = external_category(fact.person_type, source_field_value(fact, "外部人员类型"))
     item = resolve_type(category, registry, include_disabled=True) if category else None
+    frozen = getattr(previous, "person_type_snapshot", {}) if previous is not None else {}
+    if (
+        frozen
+        and "外部人员类型" in getattr(fact, "missing_columns", [])
+        and frozen.get("source_kind") == classification.kind == "external"
+        and getattr(previous, "person_type", "") == getattr(fact, "person_type", "")
+        and getattr(previous, "employee_no", "") == getattr(fact, "employee_no", "")
+    ):
+        return dict(frozen)
     if item and not item["enabled"] and classification.kind != "unknown":
         if previous is not None and classification_inputs(previous) == classification_inputs(fact):
             frozen = getattr(previous, "person_type_snapshot", {})

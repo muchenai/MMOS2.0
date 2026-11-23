@@ -41684,6 +41684,13 @@
             "title": "Missing Columns",
             "type": "array"
           },
+          "missing_required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Required Columns",
+            "type": "array"
+          },
           "present_columns": {
             "items": {
               "type": "string"
@@ -41703,6 +41710,13 @@
             ],
             "title": "Quantity Basis",
             "type": "string"
+          },
+          "required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Columns",
+            "type": "array"
           },
           "resource_kind": {
             "title": "Resource Kind",
@@ -42610,6 +42624,13 @@
             "title": "Missing Columns",
             "type": "array"
           },
+          "missing_required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Required Columns",
+            "type": "array"
+          },
           "read_mode": {
             "default": "STANDARD",
             "enum": [
@@ -42618,6 +42639,13 @@
             ],
             "title": "Read Mode",
             "type": "string"
+          },
+          "required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Columns",
+            "type": "array"
           },
           "suggested_mapping": {
             "additionalProperties": {
@@ -43657,6 +43685,13 @@
             "title": "Missing Columns",
             "type": "array"
           },
+          "missing_required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Required Columns",
+            "type": "array"
+          },
           "pa_name": {
             "title": "Pa Name",
             "type": "string"
@@ -43692,6 +43727,13 @@
             ],
             "title": "Quantity Basis",
             "type": "string"
+          },
+          "required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Columns",
+            "type": "array"
           },
           "resource_kind": {
             "title": "Resource Kind",

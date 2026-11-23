@@ -59,6 +59,43 @@ def test_sheet_serial_date_keeps_invalid_row_in_requested_error_window(sync_fixt
     assert models.ProjectOutputError.objects.get().code == "invalid_number"
 
 
+def test_detail_row_requires_positive_attendance_hours(sync_fixture):
+    f = sync_fixture
+
+    job = f.sync([f.row(出勤工时="")])
+
+    assert job.status == "FAILED" and job.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "missing_attendance_hours"
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_detail_row_rejects_non_positive_attendance_hours(sync_fixture, value):
+    f = sync_fixture
+
+    job = f.sync([f.row(出勤工时=value)])
+
+    assert job.status == "FAILED" and job.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "non_positive_attendance_hours"
+
+
+def test_detail_row_requires_non_empty_name(sync_fixture):
+    f = sync_fixture
+
+    job = f.sync([f.row(姓名="")])
+
+    assert job.status == "FAILED" and job.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "missing_person_name"
+
+
+def test_detail_row_requires_document_work_type(sync_fixture):
+    f = sync_fixture
+
+    job = f.sync([f.row(工作类型="未配置类型", 出勤工时="8")])
+
+    assert job.status == "FAILED" and job.error_count == 1
+    assert models.ProjectOutputError.objects.get().code == "invalid_work_type"
+
+
 def test_sheet_serial_and_iso_dates_share_duplicate_business_identity(sync_fixture):
     f = sync_fixture
     job = f.sync([f.row(日期=46305), f.row(日期="2026-10-10")])
@@ -128,13 +165,13 @@ def test_replay_is_idempotent_and_decimal(sync_fixture):
 def test_missing_required_column_preserves_fact_and_present_blank_uses_output(sync_fixture):
     f = sync_fixture
     f.sync([f.row(有效产出量="8")])
-    original = models.ProjectOutputFact.objects.get()
     missing = [column for column in OUTPUT_COLUMNS if column != "有效产出量"]
     job = f.sync([f.row(产出量="12")], headers=missing)
-    assert job.status == "FAILED"
+    assert job.status == "SUCCEEDED"
     fact = models.ProjectOutputFact.objects.get()
-    assert fact.output_quantity == original.output_quantity
-    assert fact.effective_quantity == original.effective_quantity
+    assert fact.output_quantity == 12
+    assert fact.effective_quantity is None
+    assert "有效产出量" in fact.missing_columns
     assert fact.normalized_fields["有效产出量"] == "8"
     f.sync([f.row(有效产出量="")])
     fact.refresh_from_db()

@@ -20,6 +20,7 @@ def test_base_blank_cells_clear_old_values_but_absent_columns_preserve_them(
         "姓名": "Synthetic external person",
         "人员类型": "外部",
         "工作类型": "标注",
+        "出勤工时": "8",
     }
     headers = [*fields, *([quantity_header] if quantity_header else [])]
 
@@ -508,17 +509,16 @@ def test_multiple_sheets_require_explicit_selection(monkeypatch):
         services.resolve_project_table_source("https://test.feishu.cn/sheets/doc1")
 
 
-def test_output_standard_headers_require_exactly_the_22_business_columns():
+def test_output_headers_follow_document_required_fields_and_conditional_identity():
     from modules.annotation.use_cases.output_source_validation import validate_output_headers
-    from modules.integration.dto.project_tables import OUTPUT_COLUMNS
 
-    headers = tuple(
-        name
-        for name in OUTPUT_COLUMNS
-        if name not in {"子任务名称", "备注", "特殊人员备注", "质检通过量", "外部人员类型"}
-    )
-    assert len(headers) == 22
-    validate_output_headers(headers)
+    validate_output_headers(("日期", "姓名", "项目名称", "工作类型", "出勤工时", "工号"))
+    validate_output_headers(("日期", "姓名", "项目名称", "工作类型", "出勤工时", "人员类型"))
+
     with pytest.raises(services.ProjectTableSourceError) as error:
-        validate_output_headers(tuple(name for name in headers if name != "准确率"))
-    assert error.value.missing_columns == ("准确率",)
+        validate_output_headers(("日期", "姓名", "项目名称", "工作类型", "工号"))
+    assert error.value.missing_columns == ("出勤工时",)
+
+    with pytest.raises(services.ProjectTableSourceError) as error:
+        validate_output_headers(("日期", "姓名", "项目名称", "工作类型", "出勤工时"))
+    assert set(error.value.missing_columns) == {"工号", "人员类型"}
