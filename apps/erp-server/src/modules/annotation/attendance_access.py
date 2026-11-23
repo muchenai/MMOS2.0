@@ -34,32 +34,17 @@ def authorization(actor):
         if granular
         else project_authorization_summary(fresh, permission_codes=(VIEW, SUBMIT, REVIEW))
     )
-    scopes = attendance_read_scopes(fresh, summary["scopes"], granular=granular)
-    return fresh, scopes, active_person_id(fresh)
-
-
-def attendance_read_scopes(fresh, scopes, *, granular):
-    if granular and scopes.get(VIEW) == "self":
-        from .use_cases.member_permissions import member_project_ids
-
-        return {**scopes, "pa_read_projects": member_project_ids(fresh, "output_read")}
-    return scopes
+    return fresh, summary["scopes"], active_person_id(fresh)
 
 
 def allowed(project, scopes, person, code):
     scope = scopes.get(code, "none")
-    own = is_project_operator(
-        project,
-        person,
-        pa_project_ids=scopes.get("pa_read_projects") if code == VIEW and scope == "self" else None,
-    )
+    own = is_project_operator(project, person)
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
 def attendance_self_filter(scopes, person, code, prefix=""):
-    return operator_filter(
-        person, prefix, pa_project_ids=scopes.get("pa_read_projects") if code == VIEW else None
-    )
+    return operator_filter(person, prefix)
 
 
 def attendance_project(actor, project_id, *, submit=False, lock=False, roster=False):

@@ -515,7 +515,7 @@ def test_output_standard_headers_require_exactly_the_22_business_columns():
     headers = tuple(
         name
         for name in OUTPUT_COLUMNS
-        if name not in {"子任务名称", "备注", "质检通过量", "外部人员类型"}
+        if name not in {"子任务名称", "备注", "特殊人员备注", "质检通过量", "外部人员类型"}
     )
     assert len(headers) == 22
     validate_output_headers(headers)

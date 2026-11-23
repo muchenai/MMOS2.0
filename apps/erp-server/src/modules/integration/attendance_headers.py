@@ -11,7 +11,7 @@ def normalize_attendance_header(value):
         return ""
     if not isinstance(value, str):
         return None
-    name = re.sub(r"[\s*＊]", "", value).translate(str.maketrans("()", "（）"))
+    name = re.sub(r"[\s*＊]", "", value).translate(str.maketrans({"(": "（", ")": "）", "／": "/"}))
     aliases = {
         "项目ID": "项目编号",
         "所在项目": "项目名称",

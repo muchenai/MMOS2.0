@@ -55,7 +55,7 @@ FORMULA_ERRORS = frozenset(
 
 
 def validate_output_headers(headers):
-    optional_columns = {"子任务名称", "备注", "质检通过量", "外部人员类型"}
+    optional_columns = {"子任务名称", "备注", "特殊人员备注", "质检通过量", "外部人员类型"}
     missing = [
         column
         for column in integration.OUTPUT_COLUMNS

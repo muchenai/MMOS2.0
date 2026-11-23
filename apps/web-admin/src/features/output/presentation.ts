@@ -1,5 +1,5 @@
 import type { Schema } from "../projects/api";
-export const outputColumns = ['工号','日期','姓名','人员类型','外部人员类型','项目标识','子项目标识','项目名称','子项目名称','项目角色','工作类型','子任务名称','备注','出勤工时','项目结算工时','目标产量','产出量','有效产出量','被抽检量','质检通过量','返修量','准确率','是否审核','优秀绩效','试标成本','确认状态'];
+export const outputColumns = ['工号','日期','姓名','人员类型','外部人员类型','项目标识','子项目标识','项目名称','子项目名称','项目角色','工作类型','子任务名称','备注','特殊人员备注','出勤工时','项目结算工时','目标产量','产出量','有效产出量','被抽检量','质检通过量','返修量','准确率','是否审核','优秀绩效','试标成本','确认状态'];
 export function outputValue(value: unknown): string { return value == null || value === '' ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value); }
 export const jobStatuses: Record<string, string> = { QUEUED: '排队中', PENDING_APPROVAL: '待审核', RUNNING: '同步中', SUCCEEDED: '已完成', PARTIAL: '部分完成', FAILED: '同步失败', REJECTED: '已退回', CANCELED: '已取消' };
 const errors: Record<string, string> = {

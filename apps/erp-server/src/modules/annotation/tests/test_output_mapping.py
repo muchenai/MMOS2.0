@@ -1,6 +1,9 @@
+from types import SimpleNamespace
+
 import pytest
 
 from modules.annotation.use_cases.output_mapping import map_snapshot, preview_mapping
+from modules.annotation.use_cases.output_normalization import normalize
 from modules.integration.dto.project_tables import ProjectTableRow, ProjectTableSnapshot
 
 
@@ -104,3 +107,21 @@ def test_source_aliases_flow_through_preview_save_and_sync(output_fixture, monke
         )
     )
     assert snapshot.headers == tuple(headers)
+
+
+def test_special_person_note_is_retained_as_optional_output_field():
+    project = SimpleNamespace(pk=1, project_code="P1", project_name="Project A")
+    row = ProjectTableRow(
+        "row1",
+        {
+            "项目名称": "Project A",
+            "日期": "2026-10-22",
+            "人员类型": "项目汇总",
+            "特殊人员备注": "特殊安排",
+        },
+    )
+
+    normalized = normalize(project, row, source_kind="SHEETS")
+
+    assert normalized["raw_fields"]["特殊人员备注"] == "特殊安排"
+    assert normalized["normalized_fields"]["特殊人员备注"] == "特殊安排"

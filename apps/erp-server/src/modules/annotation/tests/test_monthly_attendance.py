@@ -241,7 +241,7 @@ def test_online_template_headers_produce_effective_attendance(attendance_templat
     }
 
 
-@pytest.mark.parametrize("column,name", [(0, "员工编号*"), (8, "所在项目"), (4, "")])
+@pytest.mark.parametrize("column,name", [(0, "员工工号"), (8, "项目归属"), (4, "")])
 def test_legacy_or_partial_template_headers_never_write_effective_rows(
     attendance_template_source, column, name
 ):
@@ -528,6 +528,41 @@ def test_effective_history_links_replaced_row_and_amounts_absent_from_audit(atte
     import json
 
     assert "123.45" not in json.dumps(list(BusinessOperation.objects.values()), default=str)
+
+
+def test_online_whole_submission_replaces_omitted_effective_people(attendance_fixture):
+    f = attendance_fixture
+
+    def submit_online(rows):
+        f.snapshot[0] = integration.ProjectTableSnapshot(
+            _ATTENDANCE_TEMPLATE_HEADERS,
+            tuple(rows),
+            True,
+            "SOURCE",
+            (),
+        )
+        result = f.submit(source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
+        return services.read_monthly_attendance(result["id"])
+
+    first = submit_online(
+        [
+            _attendance_source_row("pm", employee_no="PM1"),
+            _attendance_source_row("e1", employee_no="E1"),
+            _attendance_source_row("e2", employee_no="E2"),
+        ]
+    )
+    assert first["read_status"] == "SUCCEEDED"
+
+    second = submit_online(
+        [
+            _attendance_source_row("pm-2", employee_no="PM1"),
+            _attendance_source_row("e2-2", employee_no="E2"),
+        ]
+    )
+    assert second["read_status"] == "SUCCEEDED"
+    current = services.effective_project_attendance(f.actor, f.project.pk, "2026-09", {})
+
+    assert {row["employee_no"] for row in current["items"]} == {"PM1", "E2"}
 
 
 def test_independent_permissions_self_pm_pa_and_no_pmo_fallback(attendance_fixture, settings):

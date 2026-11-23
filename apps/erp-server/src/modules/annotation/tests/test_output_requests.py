@@ -82,6 +82,18 @@ def test_invalid_windows(request_fixture, start, end):
     assert error.value.status_code == 422
 
 
+def test_waiting_start_project_cannot_queue_output_sync(request_fixture):
+    f = request_fixture
+    f.project.flow_revision = 7
+    f.project.status = "WAITING_START"
+    f.project.save(update_fields=["flow_revision", "status"])
+
+    with pytest.raises(HttpError) as error:
+        services.request_output_sync(f.actor, f.project.pk, f.payload())
+
+    assert error.value.status_code == 409
+
+
 def test_stale_superuser_cannot_request(request_fixture):
     f = request_fixture
     f.actor.is_superuser = True

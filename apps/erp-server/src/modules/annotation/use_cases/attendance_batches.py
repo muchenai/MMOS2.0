@@ -329,6 +329,10 @@ def _confirm_attendance_batch(actor, batch_id, payload):
 
     for pk in sorted(normalized):
         submission, prepared = normalized[pk]
+        present_keys = {
+            (row.person_key, row.role) for row in prepared if row.person_key and row.role
+        }
+        preserve_person_keys = {row.person_key for row in prepared if row.person_key and row.errors}
         prepared = [r for r in prepared if not r.errors]
         if not prepared:
             continue
@@ -343,7 +347,12 @@ def _confirm_attendance_batch(actor, batch_id, payload):
         submission.late = _late(batch.month, business_at)
         submission.approval_status = "PENDING_REVIEW" if submission.late else "NOT_REQUIRED"
         submission.intent = {"batch_id": batch.pk, "role_choices": choices}
-        complete_frozen_attendance(submission, prepared)
+        complete_frozen_attendance(
+            submission,
+            prepared,
+            present_keys=present_keys,
+            preserve_person_keys=preserve_person_keys,
+        )
     batch.confirmed_at, batch.confirm_key, batch.confirm_intent = (
         at,
         payload["idempotency_key"],

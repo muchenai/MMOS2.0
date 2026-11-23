@@ -140,6 +140,7 @@ def test_single_project_reader_uses_exact_template_without_coercing_values(
         (0, "员工编号 "),
         (0, "员工\n编号"),
         (2, "员工类型(线上/线下)"),
+        (5, "提成／绩效（特殊项目，非人事核算）*"),
         (8, "所在项目"),
         (9, "其他额外发放金额（如有，请在I列备注）"),
         (9, "其他额外发放金额（如有，请在K列备注）"),
