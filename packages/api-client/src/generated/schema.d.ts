@@ -17407,6 +17407,11 @@ export interface components {
             pm_name?: string | null;
             /** Position Name */
             position_name?: string | null;
+            /**
+             * Reminders
+             * @default []
+             */
+            reminders: components["schemas"]["ContractRenewalReminder"][];
             /** Renewal Ends On */
             renewal_ends_on?: string | null;
             /** Renewal Starts On */
@@ -17492,6 +17497,33 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "not_renewed";
+        };
+        /** ContractRenewalReminder */
+        ContractRenewalReminder: {
+            /** Due Days */
+            due_days: number;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Original Ends On
+             * Format: date
+             */
+            original_ends_on: string;
+            /** Recipient Kind */
+            recipient_kind: string;
+            /** Recipient Name */
+            recipient_name: string;
+            /**
+             * Scheduled For
+             * Format: date-time
+             */
+            scheduled_for: string;
+            /** Stage */
+            stage: string;
+            /** State */
+            state: string;
         };
         /** ContractRenewalRestartInput */
         ContractRenewalRestartInput: {

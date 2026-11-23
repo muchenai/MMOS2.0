@@ -101,6 +101,42 @@ def test_contract_renewals_projects_confirmed_fields_and_filters(settings):
     assert detail["missing_items"] == []
 
 
+def test_contract_renewal_detail_projects_local_reminders(settings):
+    actor, person = _actor(settings, suffix="renewal-reminder-detail")
+    record = _renewal(
+        person,
+        reminders=[
+            {
+                "key": "renewal:1:expiry:30:待员工确认",
+                "kind": "contract_renewal_expiry",
+                "due_days": 30,
+                "original_ends_on": "2026-12-15",
+                "stage": "待员工确认",
+                "recipient_kind": "PM",
+                "recipient_name": "林经理",
+                "scheduled_for": "2026-11-15T10:00:00+08:00",
+                "state": "SCHEDULED_LOCAL",
+            }
+        ],
+    )
+
+    detail = services.contract_renewal_detail(actor, record.pk)
+
+    assert detail["reminders"] == [
+        {
+            "key": "renewal:1:expiry:30:待员工确认",
+            "kind": "contract_renewal_expiry",
+            "due_days": 30,
+            "original_ends_on": date(2026, 12, 15),
+            "stage": "待员工确认",
+            "recipient_kind": "PM",
+            "recipient_name": "林经理",
+            "scheduled_for": detail["reminders"][0]["scheduled_for"],
+            "state": "SCHEDULED_LOCAL",
+        }
+    ]
+
+
 def test_contract_renewals_scope_and_empty_state(settings):
     actor, person = _actor(settings, suffix="renewal-empty", view_scope="self")
     other = Person.objects.create(employee_no="OTHER-RENEWAL", name="范围外人员")

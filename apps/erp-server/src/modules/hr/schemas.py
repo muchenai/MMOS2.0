@@ -230,9 +230,22 @@ class ContractRenewalHistoryEntry(StrictSchema):
     decision: str | None = None
 
 
+class ContractRenewalReminder(StrictSchema):
+    key: str
+    kind: str
+    due_days: int
+    original_ends_on: date
+    stage: str
+    recipient_kind: str
+    recipient_name: str
+    scheduled_for: datetime
+    state: str
+
+
 class ContractRenewalDetail(ContractRenewalRow):
     missing_items: list[str] = []
     history: list[ContractRenewalHistoryEntry] = []
+    reminders: list[ContractRenewalReminder] = []
     department_name: str | None = None
     position_name: str | None = None
     work_location: str | None = None

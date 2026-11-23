@@ -32,7 +32,7 @@ const row = {
 beforeEach(() => {
   vi.clearAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
-    ? ok({ ...row, department_name: '测试部门', position_name: '测试岗位', employee_decision: '同意续签', pm_decision: '同意', signing_task_status: '未发起', missing_items: ['合同文件归档'], history: [{ id: 9, action: 'contract_renewal.transferred_to_hr', created_at: '2026-11-21T08:00:00Z', reason: '特殊续签', before_stage: '待PM确认', after_stage: '人事办理中', result: null }] })
+    ? ok({ ...row, department_name: '测试部门', position_name: '测试岗位', employee_decision: '同意续签', pm_decision: '同意', signing_task_status: '未发起', missing_items: ['合同文件归档'], reminders: [{ key: 'renewal:1:expiry:30:待员工确认', kind: 'contract_renewal_expiry', due_days: 30, original_ends_on: '2026-12-15', stage: '待员工确认', recipient_kind: 'PM', recipient_name: '林经理', scheduled_for: '2026-11-15T02:00:00Z', state: 'SCHEDULED_LOCAL' }], history: [{ id: 9, action: 'contract_renewal.transferred_to_hr', created_at: '2026-11-21T08:00:00Z', reason: '特殊续签', before_stage: '待PM确认', after_stage: '人事办理中', result: null }] })
     : ok({ items: [row], count: 1, source_state: 'AVAILABLE' })));
 });
 
@@ -52,6 +52,8 @@ it('shows the read-only renewal foundation and keeps the tab query scoped', asyn
   const originalContractLink = screen.getByRole('link', { name: '查看原合同' });
   expect(originalContractLink).toHaveAttribute('href', '/api/v1/hr/historical-contracts/31/pdf?download=false');
   expect(originalContractLink).toHaveAttribute('target', '_blank');
+  expect(screen.getByRole('region', { name: '续签提醒记录' })).toHaveTextContent('距到期 30 天');
+  expect(screen.getByRole('region', { name: '续签提醒记录' })).toHaveTextContent('收件人：林经理（PM）');
   expect(screen.getByText('当前待核对项')).toBeInTheDocument();
   expect(screen.getByText('合同文件归档')).toBeInTheDocument();
   expect(screen.getByText('办理记录')).toBeInTheDocument();

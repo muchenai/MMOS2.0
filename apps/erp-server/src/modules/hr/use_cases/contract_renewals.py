@@ -72,6 +72,42 @@ def _text_value(value):
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+def _signed_int_value(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _reminder_rows(details):
+    reminders = details.get("reminders")
+    if not isinstance(reminders, list):
+        return []
+    rows = []
+    for item in reminders:
+        if not isinstance(item, dict):
+            continue
+        due_days = _signed_int_value(item.get("due_days"))
+        ends_on = _date_value(item.get("original_ends_on"))
+        scheduled_for = _datetime_value(item.get("scheduled_for"))
+        row = {
+            "key": _text_value(item.get("key")),
+            "kind": _text_value(item.get("kind")),
+            "due_days": due_days,
+            "original_ends_on": ends_on,
+            "stage": _text_value(item.get("stage")),
+            "recipient_kind": _text_value(item.get("recipient_kind")),
+            "recipient_name": _text_value(item.get("recipient_name")),
+            "scheduled_for": scheduled_for,
+            "state": _text_value(item.get("state")),
+        }
+        if all(value is not None for value in row.values()):
+            rows.append(row)
+    return rows
+
+
 def _fact(details, *keys):
     for key in keys:
         value = details.get(key)
@@ -190,7 +226,7 @@ def _detail(record, people, today):
         missing_items.append("新合同编号")
     if detail["stage"] == "已完成" and detail["file_state"] is None:
         missing_items.append("合同文件归档")
-    return {**detail, "missing_items": missing_items}
+    return {**detail, "missing_items": missing_items, "reminders": _reminder_rows(details)}
 
 
 def _history(actor, renewal_id):

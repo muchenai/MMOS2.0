@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel } from '@mmos/ui';
@@ -151,8 +151,14 @@ function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; can
   </>;
 }
 
-function SmallText({ children }: { children: string }) {
+function SmallText({ children }: { children: ReactNode }) {
   return <span style={{ color: '#667085', fontSize: 12 }}>{children}</span>;
+}
+
+function reminderDueText(dueDays: number) {
+  if (dueDays < 0) return `已逾期 ${Math.abs(dueDays)} 天`;
+  if (dueDays === 0) return '今日到期';
+  return `距到期 ${dueDays} 天`;
 }
 
 function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }: { renewalId: number; onClose: () => void; canManage: boolean; canViewOriginal: boolean }) {
@@ -171,6 +177,7 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const [restartOpen, setRestartOpen] = useState(false);
   const [restartReason, setRestartReason] = useState('');
   const row = state.data;
+  const reminders = row?.reminders ?? [];
   return <Drawer open title="续签详情" size="large" onClose={onClose} destroyOnClose>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <Descriptions bordered column={1} size="small" title="人员信息" items={[
@@ -206,6 +213,16 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
       {row.missing_items.length > 0 && <Alert type="warning" showIcon title="当前待核对项"
         description={<div>{row.missing_items.map(item => <div key={item}>{item}</div>)}</div>}
         style={{ marginTop: 16 }} />}
+      {reminders.length > 0 && <section aria-label="续签提醒记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>
+        <strong>续签提醒记录</strong>
+        {reminders.map(reminder => <div key={reminder.key} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>
+          <Space orientation="vertical" size={2}>
+            <span>{reminderDueText(reminder.due_days)} · 原合同到期 {reminder.original_ends_on}</span>
+            <SmallText>收件人：{reminder.recipient_name}（{reminder.recipient_kind}） · 计划时间：{formatDateTime(reminder.scheduled_for)}</SmallText>
+            <SmallText>状态：{reminder.state === 'SCHEDULED_LOCAL' ? '本地已排期' : reminder.state}</SmallText>
+          </Space>
+        </div>)}
+      </section>}
       {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
       {canManage && <Alert type="info" showIcon title="续签外部来源待接入" description="本地人工办理记录已可保存。员工确认、PM待办、合同发放、法大大签署和通知仍需真实来源及权限核实。" style={{ marginTop: 16 }} />}
       {(row.history?.length ?? 0) > 0 && <section aria-label="办理记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>

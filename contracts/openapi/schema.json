@@ -22100,6 +22100,14 @@
             ],
             "title": "Position Name"
           },
+          "reminders": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContractRenewalReminder"
+            },
+            "title": "Reminders",
+            "type": "array"
+          },
           "renewal_ends_on": {
             "anyOf": [
               {
@@ -22379,6 +22387,62 @@
           "decision"
         ],
         "title": "ContractRenewalPmDecisionInput",
+        "type": "object"
+      },
+      "ContractRenewalReminder": {
+        "additionalProperties": false,
+        "properties": {
+          "due_days": {
+            "title": "Due Days",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "original_ends_on": {
+            "format": "date",
+            "title": "Original Ends On",
+            "type": "string"
+          },
+          "recipient_kind": {
+            "title": "Recipient Kind",
+            "type": "string"
+          },
+          "recipient_name": {
+            "title": "Recipient Name",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "format": "date-time",
+            "title": "Scheduled For",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "due_days",
+          "original_ends_on",
+          "stage",
+          "recipient_kind",
+          "recipient_name",
+          "scheduled_for",
+          "state"
+        ],
+        "title": "ContractRenewalReminder",
         "type": "object"
       },
       "ContractRenewalRestartInput": {
