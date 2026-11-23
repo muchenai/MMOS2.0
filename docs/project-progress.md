@@ -1506,3 +1506,10 @@
 - 目录状态已核对：外出、岗位变动、转正、离职可查询；主库个人信息变更因缺正式 Approval Code 暂缓；出差、调薪、居家办公因缺记录查询映射待接入。
 - 本轮没有重复写配置、伪造 Approval Code 或强行开启未实现查询。局域网配置不是当前页面占位状态的主要原因，剩余工作分别是正式 Approval Code、查询映射和版本部署。
 - 证据报告：[2026-11-23-局域网人事审批配置核验.md](C:/Users/Administrator/Desktop/学/2026-11-23-局域网人事审批配置核验.md)。
+
+### 2026-11-23 局域网人事变动权限诊断
+
+- 通过 SSH 只读核对局域网 `192.168.109.52` 的设置和权限范围。细粒度权限模式已开启，入职办理开关由候选补充开关保持可用。
+- 入职清单查看入口要求 `hr.view_onboarding_cases` 且范围为公司全部；办理、企业账号办理、资料核对分别使用 `hr.manage_onboarding_cases`、`hr.provision_onboarding_accounts`、`hr.review_onboarding_materials`，不能互相替代。
+- 当前局域网只有超级管理员具备 `hr.view_onboarding_cases=all`，普通账号缺少该权限，因此出现“对象不存在或当前账号无权访问”。
+- 本次未向未知账号直接授予权限。报告见 `C:/Users/Administrator/Desktop/学/2026-11-23-局域网人事变动权限诊断.md`。
