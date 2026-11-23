@@ -21322,6 +21322,7 @@ export interface components {
             training_account_followup_required: boolean;
             /** Training Passed Date */
             training_passed_date: string | null;
+            training_schedule?: components["schemas"]["LocalOnboardingTrainingSchedule"] | null;
             training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
             /** Training Terminated At */
             training_terminated_at?: string | null;
@@ -21335,6 +21336,15 @@ export interface components {
              * @enum {string}
              */
             stage: "create" | "activate" | "check_timeout" | "confirm_hiring" | "verify_materials";
+        };
+        /** LocalOnboardingTrainingSchedule */
+        LocalOnboardingTrainingSchedule: {
+            /** Day One */
+            day_one?: string | null;
+            /** Day Two */
+            day_two?: string | null;
+            /** Issue */
+            issue?: ("arrival_date_missing" | "calendar_company_unknown" | "calendar_incomplete" | "next_workday_missing") | null;
         };
         /** LocalRegistrationOption */
         LocalRegistrationOption: {

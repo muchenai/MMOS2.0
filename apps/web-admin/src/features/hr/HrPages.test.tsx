@@ -268,7 +268,7 @@ it('does not expose tabs or load sections for denied permissions', async () => {
 });
 it('shows the attendance framework and loads only the selected person’s recruitment records', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path === '/api/v1/hr/onboarding-samples'
-    ? [{ id: 77, candidate_id: 88, recruitment_number: 'RC-007', project: '授权项目', recruiter: '联络员甲', role: '数据标注员', work_location: '线上', department: '交付部', arrival_date: '2026-11-08', training_passed_date: '2026-11-12', recruitment_link_verified: true, hiring_confirmed: true, hiring_intent: 'CONFIRMED', account: { status: 'activated' }, contract_status: 'signed', material_check: { state: 'COMPLETE' }, formal_registration: { state: 'registered' }, training_subsidy: { state: 'generated', basis: 'day_one', can_retry: false, money: { days: '1', unit_rate: 80, amount: 80, history: [] } } }]
+    ? [{ id: 77, candidate_id: 88, recruitment_number: 'RC-007', project: '授权项目', recruiter: '联络员甲', role: '数据标注员', work_location: '线上', department: '交付部', arrival_date: '2026-11-08', training_schedule: { day_one: '2026-11-08', day_two: '2026-11-09', issue: null }, training_passed_date: '2026-11-12', recruitment_link_verified: true, hiring_confirmed: true, hiring_intent: 'CONFIRMED', account: { status: 'activated' }, contract_status: 'signed', material_check: { state: 'COMPLETE' }, formal_registration: { state: 'registered' }, training_subsidy: { state: 'generated', basis: 'day_one', can_retry: false, money: { days: '1', unit_rate: 80, amount: 80, history: [] } } }]
     : person)));
   page('/people/7', { ...capabilities, operations: { ...capabilities.operations, 'hr.view_onboarding_cases': true } });
   fireEvent.click(await screen.findByRole('tab', { name: '出勤记录' }));
@@ -293,6 +293,8 @@ it('shows the attendance framework and loads only the selected person’s recrui
   expect(await screen.findByText('已确认入职')).toBeInTheDocument();
   expect(screen.getByText('企业账号')).toBeInTheDocument();
   expect(screen.getByText('资料完整')).toBeInTheDocument();
+  expect(screen.getByText('次日培训日期')).toBeInTheDocument();
+  expect(screen.getByText('2026-11-09')).toBeInTheDocument();
   expect(screen.getByText('应发金额')).toBeInTheDocument();
 });
 

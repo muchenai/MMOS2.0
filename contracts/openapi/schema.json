@@ -34726,6 +34726,16 @@
             ],
             "title": "Training Passed Date"
           },
+          "training_schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalOnboardingTrainingSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "training_subsidy": {
             "anyOf": [
               {
@@ -34797,6 +34807,53 @@
           "stage"
         ],
         "title": "LocalOnboardingSimulationInput",
+        "type": "object"
+      },
+      "LocalOnboardingTrainingSchedule": {
+        "properties": {
+          "day_one": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day One"
+          },
+          "day_two": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Two"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "enum": [
+                  "arrival_date_missing",
+                  "calendar_company_unknown",
+                  "calendar_incomplete",
+                  "next_workday_missing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          }
+        },
+        "title": "LocalOnboardingTrainingSchedule",
         "type": "object"
       },
       "LocalRegistrationOption": {

@@ -40,6 +40,13 @@ const registrationStateLabels: Record<NonNullable<LocalOnboardingRow['formal_reg
   failed: '建档失败，待处理',
 };
 
+const trainingScheduleIssueLabels: Record<NonNullable<LocalOnboardingRow['training_schedule']>['issue'] & string, string> = {
+  arrival_date_missing: '缺少首日培训日期',
+  calendar_company_unknown: '公司日历归属待核对',
+  calendar_incomplete: '公司日历存在缺项',
+  next_workday_missing: '未找到次日培训日期',
+};
+
 function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: () => void }) {
   const materialState = row.material_check?.state;
   const registrationState = row.formal_registration?.state;
@@ -51,7 +58,9 @@ function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: 
       { key: 'role', label: '应聘岗位', children: row.role || '待核对' },
       { key: 'work-location', label: '工作地点', children: row.work_location || '待核对' },
       { key: 'department', label: '部门', children: row.department || '待核对' },
-      { key: 'arrival-date', label: '首日培训日期', children: row.arrival_date || '待核对' },
+      { key: 'arrival-date', label: '首日培训日期', children: row.training_schedule?.day_one || row.arrival_date || '待核对' },
+      { key: 'second-date', label: '次日培训日期', children: row.training_schedule?.day_two || '待核对' },
+      ...(row.training_schedule?.issue ? [{ key: 'schedule-issue', label: '培训日程状态', children: trainingScheduleIssueLabels[row.training_schedule.issue] }] : []),
       { key: 'hiring-intent', label: '入职意愿', children: row.hiring_intent ? hiringIntentLabels[row.hiring_intent] : '待确认' },
       { key: 'hiring-confirmed', label: '入职确认', children: row.hiring_confirmed ? '已确认' : '待确认' },
       { key: 'passed', label: '培训通过日期', children: row.training_passed_date || '待评定' },
