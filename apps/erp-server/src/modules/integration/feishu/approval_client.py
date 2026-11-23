@@ -13,7 +13,7 @@ from .approval_controls import project_approval_controls
 from .approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from .apps import approval_app, approval_app_for_id, business_app
 from .oauth_client import TENANT_TOKEN_URL
-from .outing import OUTING_CODE, read_outing_form
+from .outing import OUTING_CODES, read_outing_form
 
 INSTANCE_URL = "https://open.feishu.cn/open-apis/approval/v4/instances/"
 
@@ -118,7 +118,9 @@ class FeishuApprovalClient:
             and (not isinstance(page_token, str) or not page_token or len(page_token) > 4096)
         ):
             raise ApprovalReadError("approval_scan_bounds_invalid")
-        is_hr_outing = approval_code == OUTING_CODE and self.app.app_id == business_app("hr").app_id
+        is_hr_outing = (
+            approval_code in OUTING_CODES and self.app.app_id == business_app("hr").app_id
+        )
         if (
             not is_hr_outing
             and not any(m.approval_code == approval_code for m in DISPLAY_MAPPINGS.values())
@@ -172,7 +174,7 @@ class FeishuApprovalClient:
         mapping = next(
             (m for m in DISPLAY_MAPPINGS.values() if m.approval_code == approval_code), None
         )
-        outing = display and approval_code == OUTING_CODE and self.app == business_app("hr")
+        outing = display and approval_code in OUTING_CODES and self.app == business_app("hr")
         if (
             (execution_mapping is None and not display and not outing)
             or (mapping is None and display and not outing)

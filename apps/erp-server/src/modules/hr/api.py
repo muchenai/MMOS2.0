@@ -913,6 +913,17 @@ def issue_offer_material_link(request, source_id: int, response: HttpResponse):
     return services.issue_offer_material_link(request.auth, source_id)
 
 
+@router.post(
+    "onboarding-materials/manual-link",
+    response={200: MaterialIntakeLink, **ERRORS},
+    operation_id="issueManualOnboardingMaterialLink",
+)
+@sensitive_variables()
+def issue_manual_material_link(request, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
+    return services.issue_manual_material_link(request.auth)
+
+
 @router.get(
     "onboarding-materials/submissions",
     response={200: MaterialReviewPage, **ERRORS},

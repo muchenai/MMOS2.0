@@ -5,7 +5,12 @@ from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
-OUTING_CODE = "F6171FB8-444A-48F9-9064-691D17B25975"
+# The current company template is the tenant-scoped definition. Keep the
+# previously configured definition readable so historical records remain
+# visible after new submissions move to the company template.
+OUTING_CODE = "621A5787-C678-4F7C-8F1E-419AC0CA2C26"
+LEGACY_OUTING_CODES = ("F6171FB8-444A-48F9-9064-691D17B25975",)
+OUTING_CODES = (OUTING_CODE, *LEGACY_OUTING_CODES)
 OUTING_TYPE = "mj104t6k-bowbzbxfzrs-0"
 BEIJING = ZoneInfo("Asia/Shanghai")
 WIDGETS = {

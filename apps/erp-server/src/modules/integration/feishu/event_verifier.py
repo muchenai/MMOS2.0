@@ -13,7 +13,7 @@ from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
 from .approval_field_mapping import MAPPINGS
-from .outing import OUTING_CODE
+from .outing import OUTING_CODES
 
 MAX_BODY = 262144
 MAX_SKEW = 300
@@ -170,7 +170,7 @@ def approval_observation_codes():
 
     codes = {mapping.approval_code for mapping in MAPPINGS.values()}
     if settings.FEISHU_APPROVAL_APP_PROFILE == "hr" and approval_app().app_id:
-        codes.add(OUTING_CODE)
+        codes.update(OUTING_CODES)
         profile = pilot_profile()
         if profile:
             codes.add(profile.code)

@@ -243,6 +243,9 @@ export const hrApi = {
       params: { path: { source_id } },
     }),
   ),
+  issueManualOnboardingMaterialLink: () => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/manual-link', {}),
+  ),
   issueOnboardingMaterialsLink: (candidate_id: number) => result(
     erpApi.POST('/api/v1/hr/candidate-samples/training/{candidate_id}/materials-link', {
       params: { path: { candidate_id } },
