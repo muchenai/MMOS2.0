@@ -261,7 +261,7 @@ it('does not expose tabs or load sections for denied permissions', async () => {
 });
 it('shows the attendance framework and loads only the selected person’s recruitment records', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path === '/api/v1/hr/onboarding-samples'
-    ? [{ id: 77, recruitment_number: 'RC-007', project: '授权项目', recruiter: '联络员甲', role: '数据标注员', work_location: '线上', department: '交付部', arrival_date: '2026-11-08', training_passed_date: '2026-11-12' }]
+    ? [{ id: 77, candidate_id: 88, recruitment_number: 'RC-007', project: '授权项目', recruiter: '联络员甲', role: '数据标注员', work_location: '线上', department: '交付部', arrival_date: '2026-11-08', training_passed_date: '2026-11-12', recruitment_link_verified: true, hiring_confirmed: true, hiring_intent: 'CONFIRMED', account: { status: 'activated' }, contract_status: 'signed', material_check: { state: 'COMPLETE' }, formal_registration: { state: 'registered' }, training_subsidy: { state: 'generated', basis: 'day_one', can_retry: false, money: { days: '1', unit_rate: 80, amount: 80, history: [] } } }]
     : person)));
   page('/people/7', { ...capabilities, operations: { ...capabilities.operations, 'hr.view_onboarding_cases': true } });
   fireEvent.click(await screen.findByRole('tab', { name: '出勤记录' }));
@@ -282,6 +282,11 @@ it('shows the attendance framework and loads only the selected person’s recrui
     expect.objectContaining({ params: { query: { person_id: 7 } } }));
   fireEvent.click(screen.getByRole('button', { name: '查看入职办理' }));
   expect(navigate).toHaveBeenCalledWith('/hr/onboarding/77');
+  fireEvent.click(screen.getByRole('button', { name: '展开行' }));
+  expect(await screen.findByText('已确认入职')).toBeInTheDocument();
+  expect(screen.getByText('企业账号')).toBeInTheDocument();
+  expect(screen.getByText('资料完整')).toBeInTheDocument();
+  expect(screen.getByText('应发金额')).toBeInTheDocument();
 });
 
 it('shows real before/after change evidence without inventing a source approval', async () => {

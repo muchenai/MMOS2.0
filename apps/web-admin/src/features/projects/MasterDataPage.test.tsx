@@ -50,10 +50,10 @@ it("opens personnel creation in a dialog", async () => {
 });
 
 it("shows the current position in the personnel master", async () => {
-  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "张三", status: "ACTIVE", position_id: 2, position_name: "项目经理", employment_type: "FULL_TIME", hire_date: "2026-11-10", current_manager: { id: 9, name: "测试经理" }, current_work_location: { id: 3, name: "测试总部", code: "LOC3" } }] }, response: new Response() });
+  get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 8, employee_no: "E8", name: "张三", status: "ACTIVE", position_id: 2, position_name: "项目经理", employment_type: "FULL_TIME", hire_date: "2026-11-10", on_duty_days: 5, current_manager: { id: 9, name: "测试经理" }, current_work_location: { id: 3, name: "测试总部", code: "LOC3" } }] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
   expect(await screen.findByText("项目经理")).toBeInTheDocument();
-  for (const value of ["全职", "2026-11-10", "测试经理", "测试总部"]) expect(screen.getByText(value)).toBeInTheDocument();
+  for (const value of ["全职", "2026-11-10", "5 天", "测试经理", "测试总部"]) expect(screen.getByText(value)).toBeInTheDocument();
   expect(screen.getByText("人员主库")).toBeInTheDocument();
   expect(screen.queryByRole("columnheader", { name: "人员 ID" })).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "工号" })).toBeInTheDocument();
@@ -103,7 +103,7 @@ it.each([[null, "待确认"], ["LEAVING", "离职中"]] as const)(
     render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, manage_people: true }} /></AppProviders>);
     expect(await screen.findByText(label)).toBeInTheDocument();
     const headers = screen.getAllByRole("columnheader").map((node) => node.textContent);
-    expect(headers.slice(-7)).toEqual(["公司职位", "工作地点", "直属经理", "入职日期", "在职状态", "档案状态", "操作"]);
+    expect(headers.slice(-8)).toEqual(["公司职位", "工作地点", "直属经理", "入职日期", "在岗时长", "在职状态", "档案状态", "操作"]);
     fireEvent.click(screen.getByRole("button", { name: "编辑人员" }));
     expect(screen.getByRole("textbox", { name: "在职状态" })).toHaveValue(label);
     expect(screen.getByRole("textbox", { name: "在职状态" })).toBeDisabled();
@@ -393,7 +393,7 @@ it("shows the standard personnel columns and sends the selected employment filte
   expect(within(row).getByText("待核对")).toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
     "员工编号", "员工姓名", "员工类型", "所属部门", "岗位", "工作地点", "直属经理",
-    "在职状态", "人员阶段", "入职日期", "入职异常", "操作",
+    "在职状态", "人员阶段", "入职日期", "在岗时长", "入职异常", "操作",
   ]);
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选在职状态" }));
   fireEvent.click(await screen.findByText("离职中"));

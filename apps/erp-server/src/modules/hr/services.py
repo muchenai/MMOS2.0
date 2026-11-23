@@ -366,6 +366,12 @@ def issue_offer_material_link(actor, source_id):
     return execute(actor, source_id)
 
 
+def issue_manual_material_link(actor):
+    from .use_cases.onboarding_material_intake import issue_manual_material_link as execute
+
+    return execute(actor)
+
+
 def issue_material_link(actor, candidate_id):
     from .use_cases.onboarding_material_intake import issue_material_link as execute
 

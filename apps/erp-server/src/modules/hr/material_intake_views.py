@@ -20,6 +20,13 @@ from .models import OnboardingMaterialIntake, OnboardingMaterialReceipt, Person
 from .use_cases.onboarding_material_intake import MaterialIntakeUnavailable
 
 SESSION_KEY = "hr_material_intake"
+RETURN_TO_KEY = "hr_material_return_to"
+
+
+def _safe_return_to(value):
+    if isinstance(value, str) and value.startswith("/") and not value.startswith("//"):
+        return value
+    return "/hr/onboarding-materials"
 
 
 @never_cache
@@ -28,6 +35,20 @@ SESSION_KEY = "hr_material_intake"
 @sensitive_post_parameters()
 @sensitive_variables()
 def material_intake(request):
+    return_to = request.GET.get("return_to")
+    if return_to:
+        request.session[RETURN_TO_KEY] = _safe_return_to(return_to)
+    if request.method == "GET" and request.GET.get("token"):
+        intake_id = services.exchange_material_link(request.GET.get("token", ""))
+        if intake_id is None:
+            request.session.pop(SESSION_KEY, None)
+            return _page(request, error="填写链接无效或已过期，请联系人事。", status=403)
+        request.session.cycle_key()
+        request.session[SESSION_KEY] = intake_id
+        request.session[RETURN_TO_KEY] = _safe_return_to(
+            return_to or request.session.get(RETURN_TO_KEY)
+        )
+        return redirect("onboarding-material-intake")
     if request.method == "POST" and request.POST.get("intent") == "exchange":
         intake_id = services.exchange_material_link(request.POST.get("token", ""))
         if intake_id is None:
@@ -35,6 +56,9 @@ def material_intake(request):
             return _page(request, error="填写链接无效或已过期，请联系人事。", status=403)
         request.session.cycle_key()
         request.session[SESSION_KEY] = intake_id
+        request.session[RETURN_TO_KEY] = _safe_return_to(
+            return_to or request.session.get(RETURN_TO_KEY)
+        )
         return redirect("onboarding-material-intake")
 
     intake_id = request.session.get(SESSION_KEY)
@@ -75,6 +99,7 @@ def material_intake(request):
 
 
 def _page(request, *, status=200, **context):
+    context.setdefault("return_to", request.session.get(RETURN_TO_KEY, "/hr/onboarding-materials"))
     if request.headers.get("Accept") == "application/json":
         form = context.get("form")
         return JsonResponse(

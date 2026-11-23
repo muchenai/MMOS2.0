@@ -5,6 +5,66 @@ import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi, type LocalOnboardingRow } from './api';
+import { TrainingSubsidySummary } from './TrainingSubsidySummary';
+
+const hiringIntentLabels: Record<NonNullable<LocalOnboardingRow['hiring_intent']>, string> = {
+  PENDING: '待确认',
+  CONFIRMED: '已确认入职',
+  DECLINED: '已拒绝入职',
+};
+
+const accountStatusLabels: Record<LocalOnboardingRow['account']['status'], string> = {
+  pending: '待开通',
+  created: '已创建，待激活',
+  activated: '已激活',
+};
+
+const contractStatusLabels: Record<LocalOnboardingRow['contract_status'], string> = {
+  unknown: '暂无签署记录',
+  unsigned: '签署中',
+  signed: '已签署',
+};
+
+const materialStatusLabels: Record<NonNullable<LocalOnboardingRow['material_check']>['state'], string> = {
+  UNLINKED: '未关联',
+  REVIEW: '待核对',
+  SUBMITTED: '已提交，待核验',
+  INCOMPLETE: '资料不完整',
+  COMPLETE: '资料完整',
+};
+
+const registrationStateLabels: Record<NonNullable<LocalOnboardingRow['formal_registration']>['state'], string> = {
+  registered: '已建档',
+  waiting: '等待建档条件',
+  ready: '可以建档',
+  failed: '建档失败，待处理',
+};
+
+function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: () => void }) {
+  const materialState = row.material_check?.state;
+  const registrationState = row.formal_registration?.state;
+  return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+    <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+      { key: 'recruitment-number', label: '招聘编号', children: row.recruitment_number || '待核对' },
+      { key: 'recruitment-link', label: '招聘编号状态', children: row.recruitment_link_verified ? '已核验' : '待核验' },
+      { key: 'recruiter', label: '招聘联络人', children: row.recruiter || '待核对' },
+      { key: 'role', label: '应聘岗位', children: row.role || '待核对' },
+      { key: 'work-location', label: '工作地点', children: row.work_location || '待核对' },
+      { key: 'department', label: '部门', children: row.department || '待核对' },
+      { key: 'arrival-date', label: '首日培训日期', children: row.arrival_date || '待核对' },
+      { key: 'hiring-intent', label: '入职意愿', children: row.hiring_intent ? hiringIntentLabels[row.hiring_intent] : '待确认' },
+      { key: 'hiring-confirmed', label: '入职确认', children: row.hiring_confirmed ? '已确认' : '待确认' },
+      { key: 'passed', label: '培训通过日期', children: row.training_passed_date || '待评定' },
+      { key: 'account', label: '企业账号', children: accountStatusLabels[row.account.status] },
+      { key: 'contract', label: '合同状态', children: contractStatusLabels[row.contract_status] },
+      { key: 'material', label: '本人资料', children: materialState ? materialStatusLabels[materialState] : '尚未提交' },
+      { key: 'registration', label: '人员建档', children: registrationState ? registrationStateLabels[registrationState] : '待核对' },
+    ]} />
+    {row.training_subsidy
+      ? <TrainingSubsidySummary subsidy={row.training_subsidy} candidateId={row.candidate_id} reload={reload} />
+      : <Typography.Text type="secondary">暂无本地培训补贴记录</Typography.Text>}
+  </Space>;
+}
 
 export function PersonRecruitmentPanel({ personId, navigate }: {
   personId: number;
@@ -19,21 +79,8 @@ export function PersonRecruitmentPanel({ personId, navigate }: {
 
   return <Table<LocalOnboardingRow>
     size="small" rowKey="id" loading={state.loading} dataSource={state.data}
-    scroll={{ x: 620 }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
-    expandable={{ expandedRowRender: row => <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
-      { key: 'recruiter', label: '招聘联络人', children: row.recruiter || '待核对' },
-      { key: 'role', label: '应聘岗位', children: row.role || '待核对' },
-      { key: 'work-location', label: '工作地点', children: row.work_location || '待核对' },
-      { key: 'department', label: '部门', children: row.department || '待核对' },
-      { key: 'arrival-date', label: '开始培训日期', children: row.arrival_date || '待核对' },
-      { key: 'day1', label: '培训第1天', children: '按候选记录查看' },
-      { key: 'day2', label: '日历第2培训日', children: '按候选记录查看' },
-      { key: 'day1status', label: '第一天状态', children: row.hiring_intent || '待接入' },
-      { key: 'result', label: '培训结果评定', children: row.training_passed_date ? '已通过' : '待评定' },
-      { key: 'passed', label: '通过日期', children: row.training_passed_date || '—' },
-      { key: 'assessed', label: '实际操作时间', children: '按候选记录查看' },
-      { key: 'subsidy', label: '补贴信息', children: row.training_subsidy ? '按现有薪资权限查看' : '待接入' },
-    ]} /> }}
+    scroll={{ x: 760 }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
+    expandable={{ expandedRowRender: row => <RecruitmentDetails row={row} reload={state.reload} /> }}
     locale={{ emptyText: '暂无已关联的招聘来源' }}
     columns={[
       { title: '招聘编号', dataIndex: 'recruitment_number', render: value => value || '待核对' },
