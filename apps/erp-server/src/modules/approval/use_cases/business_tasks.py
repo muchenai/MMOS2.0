@@ -18,6 +18,7 @@ def _type(approval_type, object_type=None):
         "PROJECT_OUTPUT_BACKFILL": "project_output_sync_job",
         "PROJECT_MONTHLY_ATTENDANCE": "monthly_attendance_submission",
         "PM_MONTH_ATTENDANCE": "attendance_month_change",
+        "HR_CONTRACT_RENEWAL": "contract_renewal",
     }
     if approval_type not in allowed or (object_type and object_type != allowed[approval_type]):
         raise ValueError("Unsupported fixed approval type")
@@ -76,6 +77,28 @@ def current_business_task(*, approval_type, object_id, lock=False):
     if lock:
         rows = rows.select_for_update()
     return rows.first()
+
+
+@transaction.atomic
+def reassign_business_task(*, approval_type, object_id, snapshot):
+    """Update the current task snapshot while preserving its business round."""
+    _type(approval_type)
+    task = (
+        ApprovalTask.objects.select_for_update()
+        .filter(
+            instance__approval_type=approval_type,
+            instance__object_id=object_id,
+            status="PENDING",
+        )
+        .order_by("-round")
+        .first()
+    )
+    if task is None:
+        return None
+    details = task.details if isinstance(task.details, dict) else {}
+    task.details = {**details, "snapshot": {**details.get("snapshot", {}), **snapshot}}
+    task.save(update_fields=["details", "updated_at"])
+    return task
 
 
 def business_task_ids(*, approval_type, object_ids):

@@ -158,8 +158,11 @@ def person_benefits(actor, person_id):
         )
     except PermissionDenied:
         can_payroll = False
-    result = {"bank": None, "benefits": None}
+    result = {"bank": None, "bank_accounts": None, "benefits": None}
     if can_bank:
+        from .person_bank_accounts import person_bank_accounts
+
+        result["bank_accounts"] = person_bank_accounts(actor, person_id) or []
         state, intake = _verified_intake(person_id)
         if intake is not None:
             fields = effective_material_fields(intake)
@@ -178,7 +181,14 @@ def person_benefits(actor, person_id):
                 else "待接入",
                 "source": "入职资料",
             }
-        else:
+            attachments = (
+                intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
+            )
+            if "bank_file" in attachments:
+                result["bank"]["attachment_url"] = (
+                    f"/api/v1/hr/onboarding-materials/{intake.pk}/attachments/bank_file/"
+                )
+        elif result["bank_accounts"]:
             result["bank"] = {
                 "bank_name": "待核对",
                 "account_number": None,
@@ -188,17 +198,26 @@ def person_benefits(actor, person_id):
             }
     if can_payroll:
         result["benefits"] = {
-            key: "待接入或待核对"
-            for key in (
-                "salary",
-                "subsidy",
-                "standby",
-                "social_start",
-                "social_end",
-                "social_unit",
-                "housing",
-                "insurance",
-                "star_cost",
-            )
+            "source": "待接入或待核对",
+            **{
+                key: "待接入或待核对"
+                for key in (
+                    "salary",
+                    "subsidy",
+                    "standby",
+                    "social_start",
+                    "social_end",
+                    "social_unit",
+                    "housing",
+                    "insurance",
+                    "star_cost",
+                )
+            },
         }
-    return result if result["bank"] is not None or result["benefits"] is not None else None
+    return (
+        result
+        if result["bank"] is not None
+        or result["bank_accounts"] is not None
+        or result["benefits"] is not None
+        else None
+    )

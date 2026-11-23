@@ -146,7 +146,8 @@ def test_approved_resignation_waits_until_next_midnight_and_is_idempotent(pipeli
     assert PersonnelChange.objects.filter(person=pipeline["person"]).count() == 1
     pipeline["person"].refresh_from_db()
     pipeline["grant"].refresh_from_db()
-    assert pipeline["person"].employment_status == "EMPLOYED"
+    # Future resignation approval immediately exposes the documented intermediate state.
+    assert pipeline["person"].employment_status == "LEAVING"
     assert pipeline["grant"].is_active
     assert not Resignation.objects.exists()
 
@@ -249,10 +250,14 @@ def test_cancel_before_due_removes_future_access_cutoff_without_changing_employe
 
     event = process(ingest(*signed_request()))
     change = PersonnelChange.objects.get(source_event=event)
+    pipeline["person"].refresh_from_db()
+    assert pipeline["person"].employment_status == "LEAVING"
     pipeline["remote"]["detail"] = replace(pipeline["remote"]["detail"], status="CANCELED")
     process(ingest(*signed_request(event_id="canceled", status="CANCELED")))
     change.refresh_from_db()
+    pipeline["person"].refresh_from_db()
     assert change.status == "CANCELED"
+    assert pipeline["person"].employment_status == "EMPLOYED"
     assert pipeline["person"].pk not in access_ended_person_ids(change.effective_at)
     assert not Resignation.objects.exists()
 
@@ -428,7 +433,8 @@ def test_revert_after_cutoff_without_worker_keeps_session_and_sso_denied(
             )
         )
     pipeline["person"].refresh_from_db()
-    assert pipeline["person"].employment_status == "EMPLOYED"
+    # A revoked approval after the cutoff cannot silently reactivate the person.
+    assert pipeline["person"].employment_status == "LEAVING"
     assert not Resignation.objects.exists()
 
 

@@ -27,7 +27,7 @@ import "../quotations/quotations.css";
 import { ReviewFacts, SubmissionDetails } from "./SubmissionDetails";
 import { AmendmentComparison, AmendmentDecision } from "../quotations/QuotationAmendmentReview";
 
-type TaskDetail = Schema["AttendanceMonthTodoDetail"] | Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'] | Schema["QuotationAmendmentTodoDetail"];
+type TaskDetail = Schema["AttendanceMonthTodoDetail"] | Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'] | Schema["QuotationAmendmentTodoDetail"] | Schema["ContractRenewalTodoDetail"];
 const amendmentStatus: Record<string, string> = { APPLIED: "已生效", RETURNED: "已退回", WITHDRAWN: "已撤回" };
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
 
@@ -46,6 +46,39 @@ function todoMetadata(task: TaskDetail) {
 }
 function ReadonlyDecision() {
   return <div className="review-readonly"><h2>审核处理</h2><p>此待办当前不可处理，仅展示提交资料及处理记录。</p></div>;
+}
+
+function ContractRenewalTodo({ task, navigate, reload, deny }: { task: Schema["ContractRenewalTodoDetail"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
+  const mutation = useMutation(deny);
+  const submit = (decision: "APPROVE" | "RETURN") => {
+    if (!task.can_review || mutation.pending) return;
+    void mutation.run(
+      () => todoApi.review(task.id, task.round, decision, ""),
+      () => { refreshTodos(); reload(); },
+    );
+  };
+  const renewal = task.renewal;
+  return <ReviewWorkspace title={task.title} description="续签确认 · 当前归属PM待办"
+    back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}
+    status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)}
+    history={<p className="review-history-empty">{renewal.history?.length ? `已有 ${renewal.history.length} 条办理记录` : "暂无办理记录"}</p>}
+    decision={task.can_review ? <>
+      {mutation.error && <Alert type="error" showIcon title={mutation.error.message} />}
+      <h2>续签确认</h2>
+      <Space wrap>
+        <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => submit("APPROVE")}>同意续签</Button>
+        <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => submit("RETURN")}>不续签</Button>
+      </Space>
+    </> : <ReadonlyDecision />}>
+    <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[
+      { key: "person", label: "人员", children: `${renewal.person_name || "待核对"} · ${renewal.employee_no || "暂无工号"}` },
+      { key: "stage", label: "当前进度", children: renewal.stage },
+      { key: "original", label: "原合同到期", children: renewal.original_ends_on || "待核对" },
+      { key: "period", label: "续签期限", children: `${renewal.renewal_starts_on || "待核对"} 至 ${renewal.renewal_ends_on || "待核对"}` },
+      { key: "type", label: "合同类型", children: renewal.renewal_type || "待核对" },
+      { key: "decision", label: "员工意见", children: renewal.employee_decision || "已同意，待PM确认" },
+    ]} />
+  </ReviewWorkspace>;
 }
 
 function AcceptanceTodo({ task, navigate, reload, deny }: { task: Schema["AcceptanceTodoDetail"]; navigate: (path: string) => void; reload: () => void; deny: (error: Error) => void }) {
@@ -74,6 +107,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
   if (task.type === "RECRUITMENT_REQUEST" && task.recruitment_request_id) return <RecruitmentPage path={`/recruitment-requests/${task.recruitment_request_id}`} navigate={navigate} />;
+  if ("renewal" in task) return <ContractRenewalTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("attendance_month_change" in task) return <AttendanceMonthTodo task={task} navigate={navigate} reload={state.reload} />;
   if ('attendance_request' in task) return <AttendanceTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("output_request" in task) return <OutputBackfillTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;

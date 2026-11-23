@@ -87,7 +87,7 @@ def test_approval_callback_exposes_idempotency_conflict(monkeypatch):
     }
 
 
-def test_outing_readiness_requires_enabled_erp_sync_config(monkeypatch, settings):
+def test_outing_readiness_requires_a_read_enabled_sync_config(monkeypatch, settings):
     settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
     settings.FEISHU_HR_APP_ID = "cli-hr"
     settings.FEISHU_HR_APP_SECRET = "secret"
@@ -100,8 +100,7 @@ def test_outing_readiness_requires_enabled_erp_sync_config(monkeypatch, settings
 
     assert outing_approval._feishu_readiness() == "SYNC_CONFIG_NOT_READY"
     configs.filter.assert_called_once_with(
-        approval_enabled=True,
-        authority_mode="ERP",
+        read_enabled=True,
         tenant__status="ACTIVE",
     )
 

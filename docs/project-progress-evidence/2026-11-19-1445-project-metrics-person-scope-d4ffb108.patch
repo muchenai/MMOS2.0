@@ -1,0 +1,1675 @@
+--- /dev/null
++++ b/apps/erp-server/src/modules/annotation/metric_people.py
+@@ -0,0 +1,54 @@
++"""Historical identity for project metrics, without reading current personnel lists."""
++
++from typing import Literal
++
++from django.db.models import Case, CharField, F, Q, Value, When
++from django.db.models.fields.json import KeyTextTransform
++from django.db.models.functions import Coalesce
++
++PersonScope = Literal["all", "internal", "external"]
++INTERNAL_NUMBER = r"^MCE[0-9]{1,18}$"
++EXTERNAL_NUMBER = r"^EXT[0-9]{10}$"
++
++
++def with_attendance_person_category(rows, *, modern, person_scope):
++    if modern:
++        bound = Q(row__person_id=F("person_id"), row__project_id=F("project_id"))
++        rows = rows.alias(
++            _frozen_metric_kind=Coalesce(
++                KeyTextTransform("person_kind", "row__scope_snapshot"),
++                Value(""),
++                output_field=CharField(),
++            )
++        )
++        frozen_internal = Q(_frozen_metric_kind="internal")
++        frozen_external = Q(_frozen_metric_kind="external")
++        external_key = Q(pk__in=[])
++    else:
++        bound = Q(row__person_key=F("person_key"), row__submission__project_id=F("project_id"))
++        frozen_internal = frozen_external = Q(pk__in=[])
++        external_key = Q(person_key__regex=r"^external:[1-9][0-9]*$")
++        bound &= Q(person_key__regex=r"^(external|person):[1-9][0-9]*$")
++
++    internal_number = Q(row__employee_no__regex=INTERNAL_NUMBER)
++    external_number = Q(row__employee_no__regex=EXTERNAL_NUMBER)
++    internal = frozen_internal | internal_number
++    external = frozen_external | external_key | external_number
++    rows = rows.annotate(
++        person_category=Case(
++            When(bound & internal & ~external, then=Value("internal")),
++            When(bound & external & ~internal, then=Value("external")),
++            default=Value("unknown"),
++            output_field=CharField(),
++        )
++    )
++    return rows if person_scope == "all" else rows.filter(person_category=person_scope)
++
++
++def attendance_category_fields(row):
++    return {
++        "person_category": row.person_category,
++        "person_category_reason": "缺少可核实的历史人员类别"
++        if row.person_category == "unknown"
++        else "",
++    }
+--- /dev/null
++++ b/apps/erp-server/src/modules/annotation/use_cases/project_metric_attendance.py
+@@ -0,0 +1,49 @@
++"""Project metrics and detail pages share one effective-attendance scope."""
++
++from decimal import Decimal, InvalidOperation
++
++from ..metric_people import with_attendance_person_category
++
++
++def legacy_metric_attendance(project_id, month, person_scope):
++    from ..models import EffectiveMonthlyAttendance
++
++    return with_attendance_person_category(
++        EffectiveMonthlyAttendance.objects.filter(project_id=project_id, month=month),
++        modern=False,
++        person_scope=person_scope,
++    )
++
++
++def modern_metric_attendance(actor, project_id, month, person_scope):
++    from ..attendance_month_queries import visible_effectives
++
++    return with_attendance_person_category(
++        visible_effectives(actor, month).filter(project_id=project_id),
++        modern=True,
++        person_scope=person_scope,
++    )
++
++
++def summarize_attendance(rows, *, modern):
++    from .project_metrics import metric
++
++    rows = list(rows)
++    people = {row.person_id if modern else row.person_key or ("unknown", row.pk) for row in rows}
++    values = []
++    for row in rows:
++        try:
++            value = Decimal(str(row.values.get("attendance_days")))
++        except (InvalidOperation, TypeError, ValueError):
++            continue
++        if value.is_finite():
++            values.append(value)
++    return {
++        "row_count": len(rows),
++        "people_count": len(people),
++        "unknown_type_rows": sum(row.person_category == "unknown" for row in rows),
++        "total_days": metric(sum(values, Decimal(0)))
++        if values and len(values) == len(rows)
++        else metric(reason="MISSING_FIELD" if rows else "NO_DATA"),
++        "latest_effective_at": max((row.effective_at for row in rows), default=None),
++    }
+--- a/apps/erp-server/src/modules/annotation/attendance_queries.py
++++ b/apps/erp-server/src/modules/annotation/attendance_queries.py
+@@ -3,6 +3,7 @@
+ from datetime import date
+ from zoneinfo import ZoneInfo
+ 
++from django.conf import settings
+ from django.core.exceptions import PermissionDenied
+ from django.db.models import Q
+ from django.shortcuts import get_object_or_404
+@@ -13,7 +14,7 @@
+ 
+ from .attendance_access import REVIEW, SUBMIT, VIEW, allowed, attendance_project, authorization
+ from .attendance_clock import attendance_now
+-from .models import EffectiveMonthlyAttendance, MonthlyAttendanceSubmission, Project
++from .models import MonthlyAttendanceSubmission, Project
+ 
+ SHANGHAI = ZoneInfo("Asia/Shanghai")
+ 
+@@ -159,15 +160,28 @@
+ 
+ 
+ def effective_project_attendance(actor, project_id, month, query):
++    from .metric_people import attendance_category_fields
++    from .use_cases.project_metric_attendance import legacy_metric_attendance
++
++    selected_month = month_date(month)
++    person_scope = query.get("person_scope") or "all"
++    if getattr(settings, "ATTENDANCE_MONTH_ENABLED", False):
++        return _modern_effective_project_attendance(
++            actor, project_id, selected_month, query, person_scope
++        )
++    if query.get("person_scope") is not None:
++        from .use_cases.access import project_for_actor
++
++        project_for_actor(actor, project_id)
+     auth = authorization(actor)
+     project = get_object_or_404(Project, pk=project_id)
+     if not allowed(project, auth[1], auth[2], VIEW):
+         raise PermissionDenied
+     offset, limit = pagination(query)
+     rows = (
+-        EffectiveMonthlyAttendance.objects.filter(project_id=project_id, month=month_date(month))
++        legacy_metric_attendance(project_id, selected_month, person_scope)
+         .select_related("row__submission__project")
+-        .order_by("person_key", "role")
++        .order_by("person_key", "role", "pk")
+     )
+     if query.get("person_key"):
+         rows = rows.filter(person_key=query["person_key"])
+@@ -196,10 +210,58 @@
+                 actor_id=s.actor_id,
+                 actor_name=names.get(s.actor_id, "姓名未维护"),
+                 row_id=r.pk,
++                **attendance_category_fields(e),
+                 **{k: row_flags[k] for k in ("version", "can_edit", "edit_reason")},
+             )
+         )
+     return dict(count=rows.count(), items=items)
++
++
++def _modern_effective_project_attendance(actor, project_id, month, query, person_scope):
++    from .metric_people import attendance_category_fields
++    from .use_cases.access import project_for_actor
++    from .use_cases.project_metric_attendance import modern_metric_attendance
++
++    project_for_actor(actor, project_id)
++    rows = modern_metric_attendance(actor, project_id, month, person_scope)
++    if key := query.get("person_key"):
++        if not key.startswith("person:") or not key[7:].isdigit() or len(key[7:]) > 18:
++            rows = rows.none()
++        else:
++            rows = rows.filter(person_id=int(key[7:]))
++    if role := query.get("role"):
++        rows = rows.filter(row__role=role)
++    offset, limit = pagination(query)
++    selected = list(
++        rows.select_related("row__change").order_by("person_id", "pk")[offset : offset + limit]
++    )
++    names = user_display_names(item.row.change.actor_id for item in selected)
++    return {
++        "count": rows.count(),
++        "items": [
++            {
++                "id": item.pk,
++                "person_key": f"person:{item.person_id}",
++                "employee_no": item.row.employee_no,
++                "name": item.row.name,
++                "role": item.row.role,
++                "values": item.values,
++                "submission_id": item.row.change_id,
++                "submitted_at": item.submitted_at,
++                "effective_at": item.effective_at,
++                "source_kind": item.row.change.kind,
++                "source_snapshot": {},
++                "actor_id": item.row.change.actor_id,
++                "actor_name": names.get(item.row.change.actor_id, "姓名未维护"),
++                "row_id": item.row_id,
++                "version": item.version,
++                "can_edit": False,
++                "edit_reason": "",
++                **attendance_category_fields(item),
++            }
++            for item in selected
++        ],
++    }
+ 
+ 
+ def _submission_page(rows):
+--- a/apps/erp-server/src/modules/annotation/attendance_api.py
++++ b/apps/erp-server/src/modules/annotation/attendance_api.py
+@@ -30,6 +30,7 @@
+     AttendanceSubmissionOut,
+     AttendanceWorkspacePage,
+ )
++from .metric_people import PersonScope
+ 
+ router = Router(tags=["monthly-attendance"])
+ 
+@@ -135,12 +136,15 @@
+     limit: int = 20,
+     person_key: str = "",
+     role: str = "",
++    person_scope: PersonScope | None = None,
+ ):
+     return services.effective_project_attendance(
+         request.auth,
+         project_id,
+         month,
+-        dict(offset=offset, limit=limit, person_key=person_key, role=role),
++        dict(
++            offset=offset, limit=limit, person_key=person_key, role=role, person_scope=person_scope
++        ),
+     )
+ 
+ 
+--- a/apps/erp-server/src/modules/annotation/attendance_schemas.py
++++ b/apps/erp-server/src/modules/annotation/attendance_schemas.py
+@@ -83,6 +83,8 @@
+ 
+ 
+ class AttendanceEffectiveRow(Schema):
++    person_category: str | None = None
++    person_category_reason: str | None = None
+     id: int
+     person_key: str
+     employee_no: str
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -5216,6 +5216,28 @@
+           "name": {
+             "title": "Name",
+             "type": "string"
++          },
++          "person_category": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Person Category"
++          },
++          "person_category_reason": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Person Category Reason"
+           },
+           "person_key": {
+             "title": "Person Key",
+@@ -38663,6 +38685,17 @@
+             "title": "Confirmation Status",
+             "type": "string"
+           },
++          "effective_quantity": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Effective Quantity"
++          },
+           "employee_no": {
+             "title": "Employee No",
+             "type": "string"
+@@ -38691,6 +38724,28 @@
+             "title": "Parent Record Key",
+             "type": "string"
+           },
++          "person_category": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Person Category"
++          },
++          "person_category_reason": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Person Category Reason"
++          },
+           "person_key": {
+             "title": "Person Key",
+             "type": "string"
+@@ -38710,6 +38765,17 @@
+           "project_id": {
+             "title": "Project Id",
+             "type": "integer"
++          },
++          "quantity_unit": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Quantity Unit"
+           },
+           "record_kind": {
+             "enum": [
+@@ -45570,6 +45636,17 @@
+           },
+           "total_days": {
+             "$ref": "#/components/schemas/ProjectMetricValue"
++          },
++          "unknown_type_rows": {
++            "anyOf": [
++              {
++                "type": "integer"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Unknown Type Rows"
+           }
+         },
+         "required": [
+@@ -47926,6 +48003,17 @@
+             "title": "Metrics",
+             "type": "object"
+           },
++          "people_count": {
++            "anyOf": [
++              {
++                "type": "integer"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "People Count"
++          },
+           "quantity_basis": {
+             "default": "OUTPUT",
+             "enum": [
+@@ -68209,6 +68297,27 @@
+               "default": "",
+               "title": "Role",
+               "type": "string"
++            }
++          },
++          {
++            "in": "query",
++            "name": "person_scope",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "enum": [
++                    "all",
++                    "internal",
++                    "external"
++                  ],
++                  "type": "string"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "Person Scope"
+             }
+           }
+         ],
+@@ -89996,6 +90105,21 @@
+               "title": "Confirmation Status",
+               "type": "string"
+             }
++          },
++          {
++            "in": "query",
++            "name": "person_scope",
++            "required": false,
++            "schema": {
++              "default": "all",
++              "enum": [
++                "all",
++                "internal",
++                "external"
++              ],
++              "title": "Person Scope",
++              "type": "string"
++            }
+           }
+         ],
+         "responses": {
+@@ -90124,6 +90248,21 @@
+               "title": "Limit",
+               "type": "integer"
+             }
++          },
++          {
++            "in": "query",
++            "name": "person_scope",
++            "required": false,
++            "schema": {
++              "default": "all",
++              "enum": [
++                "all",
++                "internal",
++                "external"
++              ],
++              "title": "Person Scope",
++              "type": "string"
++            }
+           }
+         ],
+         "responses": {
+@@ -91210,6 +91349,27 @@
+               "default": "",
+               "title": "Logical Source Id",
+               "type": "string"
++            }
++          },
++          {
++            "in": "query",
++            "name": "person_scope",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "enum": [
++                    "all",
++                    "internal",
++                    "external"
++                  ],
++                  "type": "string"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "Person Scope"
+             }
+           }
+         ],
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -11048,6 +11048,10 @@
+             id: number;
+             /** Name */
+             name: string;
++            /** Person Category */
++            person_category?: string | null;
++            /** Person Category Reason */
++            person_category_reason?: string | null;
+             /** Person Key */
+             person_key: string;
+             /** Role */
+@@ -21781,6 +21785,8 @@
+             can_view_person: boolean;
+             /** Confirmation Status */
+             confirmation_status: string;
++            /** Effective Quantity */
++            effective_quantity?: string | null;
+             /** Employee No */
+             employee_no: string;
+             /** Id */
+@@ -21795,6 +21801,10 @@
+             };
+             /** Parent Record Key */
+             parent_record_key: string;
++            /** Person Category */
++            person_category?: string | null;
++            /** Person Category Reason */
++            person_category_reason?: string | null;
+             /** Person Key */
+             person_key: string;
+             /** Person Name */
+@@ -21805,6 +21815,8 @@
+             person_view_reason: string;
+             /** Project Id */
+             project_id: number;
++            /** Quantity Unit */
++            quantity_unit?: string | null;
+             /**
+              * Record Kind
+              * @enum {string}
+@@ -24067,6 +24079,8 @@
+             /** Row Count */
+             row_count: number;
+             total_days: components["schemas"]["ProjectMetricValue"];
++            /** Unknown Type Rows */
++            unknown_type_rows?: number | null;
+         };
+         /** ProjectChildOut */
+         ProjectChildOut: {
+@@ -24933,6 +24947,8 @@
+             metrics: {
+                 [key: string]: components["schemas"]["ProjectMetricValue"];
+             };
++            /** People Count */
++            people_count?: number | null;
+             /**
+              * Quantity Basis
+              * @default OUTPUT
+@@ -34042,6 +34058,7 @@
+                 limit?: number;
+                 person_key?: string;
+                 role?: string;
++                person_scope?: ("all" | "internal" | "external") | null;
+             };
+             header?: never;
+             path: {
+@@ -47909,6 +47926,7 @@
+             query?: {
+                 month?: string;
+                 confirmation_status?: string;
++                person_scope?: "all" | "internal" | "external";
+             };
+             header?: never;
+             path: {
+@@ -47981,6 +47999,7 @@
+                 confirmation_status?: string;
+                 offset?: number;
+                 limit?: number;
++                person_scope?: "all" | "internal" | "external";
+             };
+             header?: never;
+             path: {
+@@ -48627,6 +48646,7 @@
+                 work_type?: string;
+                 person_key?: string;
+                 logical_source_id?: string;
++                person_scope?: ("all" | "internal" | "external") | null;
+             };
+             header?: never;
+             path: {
+--- /dev/null
++++ b/apps/erp-server/src/modules/annotation/use_cases/output_effective_quantity.py
+@@ -0,0 +1,86 @@
++"""Derived output quantities; source evidence is never replaced by business fallbacks."""
++
++from collections import defaultdict
++from decimal import Decimal, InvalidOperation
++from zoneinfo import ZoneInfo
++
++from ..models import AcceptanceBatch
++
++
++class OutputAcceptanceScope:
++    """One read/sync scope, batched by authorized project ids, never cached globally."""
++
++    def __init__(self, project_ids):
++        self.periods = defaultdict(list)
++        for row in AcceptanceBatch.objects.filter(
++            project_id__in=set(project_ids), status="ACCEPTED"
++        ).values(
++            "project_id", "period_start", "period_end", "is_final", "confirmed_on", "effective_at"
++        ):
++            start, end = row["period_start"], row["period_end"]
++            if start is not None and end is not None:
++                self.periods[row["project_id"]].append((start, end))
++            elif row["is_final"]:
++                # Undated partial acceptance cannot certify unrelated output.
++                end = end or row["confirmed_on"]
++                if end is None and row["effective_at"] is not None:
++                    end = row["effective_at"].astimezone(ZoneInfo("Asia/Shanghai")).date()
++                if end is not None:
++                    self.periods[row["project_id"]].append((start, end))
++
++    def accepted(self, project_id, work_date):
++        return any(
++            (start is None or start <= work_date) and work_date <= end
++            for start, end in self.periods.get(project_id, ())
++        )
++
++
++def quantity(value):
++    if value is None or isinstance(value, str) and not value.strip():
++        return None
++    try:
++        result = Decimal(str(value))
++        return result if result.is_finite() else None
++    except (InvalidOperation, TypeError, ValueError):
++        return None
++
++
++def effective_value(output, source_effective, *, accepted, column_missing=False):
++    if column_missing:
++        return None, "MISSING_COLUMN"
++    if source_effective is None:
++        return output, "EMPTY_SOURCE"
++    if not accepted:
++        return output, "AWAITING_ACCEPTANCE"
++    return source_effective, "SOURCE"
++
++
++def source_effective_quantity(row):
++    for mapping in (getattr(row, "normalized_fields", {}), getattr(row, "raw_fields", {})):
++        if "有效产出量" in mapping:
++            return quantity(mapping["有效产出量"])
++    # Old synthetic/legacy facts may have only the typed source value.
++    return getattr(row, "_source_effective_quantity", getattr(row, "effective_quantity", None))
++
++
++def apply_effective_quantities(rows, *, scope=None):
++    """Project on in-memory rows only; legacy facts need no destructive backfill."""
++    rows = list(rows)
++    project_ids = {row.project_id for row in rows if getattr(row, "project_id", None)}
++    if not project_ids:
++        return rows
++    scope = scope or OutputAcceptanceScope(project_ids)
++    for row in rows:
++        if not getattr(row, "project_id", None):
++            continue
++        original = source_effective_quantity(row)
++        row._source_effective_quantity = original
++        value, basis = effective_value(
++            row.output_quantity,
++            original,
++            accepted=scope.accepted(row.project_id, row.work_date),
++            column_missing="有效产出量" in getattr(row, "missing_columns", []),
++        )
++        row.effective_quantity = value
++        row._effective_quantity_basis = basis
++    return rows
+--- /dev/null
++++ b/apps/erp-server/src/modules/annotation/use_cases/metric_output_people.py
+@@ -0,0 +1,34 @@
++"""Stable output classification and unit evidence for project metrics."""
++
++from .output_person_types import PersonClassification, classify_output_person, source_field_value
++
++
++def metric_person(row):
++    frozen = getattr(row, "person_type_snapshot", None)
++    if frozen:
++        kind = frozen.get("source_kind") if isinstance(frozen, dict) else None
++        if kind in {"internal", "external", "unknown"}:
++            return PersonClassification(kind, frozen.get("reason", ""))
++        return PersonClassification("unknown", "TYPE_UNRESOLVED")
++    return classify_output_person(row, strict=True)
++
++
++def quantity_unit(row):
++    units = {
++        value.strip()
++        for field in ("计量单位", "产出单位", "单位")
++        if isinstance(value := source_field_value(row, field), str) and value.strip()
++    }
++    return next(iter(units)) if len(units) == 1 else None if units else ""
++
++
++def filter_metric_people(rows, person_scope):
++    return (
++        rows
++        if person_scope == "all"
++        else [
++            row
++            for row in rows
++            if row.record_kind == "DETAIL" and metric_person(row).kind == person_scope
++        ]
++    )
+--- a/apps/erp-server/src/modules/annotation/use_cases/project_metric_numbers.py
++++ b/apps/erp-server/src/modules/annotation/use_cases/project_metric_numbers.py
+@@ -7,6 +7,7 @@
+ from django.db.models import Q
+ 
+ from ..models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJob
++from .metric_output_people import quantity_unit
+ from .output_normalization import NUMBERS, RowError, text, work_date, work_type_text
+ from .output_person_types import source_field_value
+ from .output_queries import summarize_output_rows
+@@ -42,6 +43,8 @@
+     column = COLUMNS[field]
+     if column in getattr(row, "missing_columns", []):
+         return None, "MISSING_COLUMN"
++    if field == "effective_quantity" and hasattr(row, "_effective_quantity_basis"):
++        return parse_number(row.effective_quantity)
+     normalized, raw = getattr(row, "normalized_fields", {}), getattr(row, "raw_fields", {})
+     if column in normalized or column in raw:
+         return parse_number(source_field_value(row, column))
+@@ -58,6 +61,10 @@
+             "reason": "" if empty_zero else "NO_DATA",
+             "partial": False,
+         }
++    if field != "attendance_hours":
++        units = {quantity_unit(row) for row in rows}
++        if None in units or len(units) > 1:
++            return {"value": None, "reason": "MIXED_UNITS", "partial": False}
+     values = [number(row, field) for row in rows]
+     known = [value for value, reason in values if not reason]
+     issues = [reason for _, reason in values if reason]
+--- a/apps/erp-server/src/modules/annotation/use_cases/project_metrics.py
++++ b/apps/erp-server/src/modules/annotation/use_cases/project_metrics.py
+@@ -12,15 +12,21 @@
+ from ..attendance_access import VIEW, allowed, authorization
+ from ..attendance_queries import month_date
+ from ..models import (
+-    EffectiveMonthlyAttendance,
+     ProjectOutputConfiguration,
+     ProjectOutputFact,
+     ProjectOutputSyncJob,
+ )
+ from .access import project_for_actor
++from .metric_output_people import filter_metric_people, metric_person
+ from .output_access import output_project_allowed, output_sync_allowed
+-from .output_person_types import classify_output_person, source_field_value
++from .output_effective_quantity import apply_effective_quantities
++from .output_person_types import source_field_value
+ from .output_trial_scope import trial_output_filter
++from .project_metric_attendance import (
++    legacy_metric_attendance,
++    modern_metric_attendance,
++    summarize_attendance,
++)
+ from .project_metric_numbers import (
+     contributing_rows,
+     fact_issues,
+@@ -32,11 +38,6 @@
+ 
+ def metric(value=None, reason=""):
+     return {"value": str(value) if value is not None else None, "reason": reason}
+-
+-
+-def person_classification(row):
+-    person = getattr(row, "person", None) if getattr(row, "person_id", None) else None
+-    return classify_output_person(row, person.person_type if person else None)
+ 
+ 
+ def person_identity(row):
+@@ -58,17 +59,21 @@
+     ]
+ 
+ 
+-def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=()):
++def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=(), person_scope="all"):
+     quantity = "effective_quantity" if quantity_basis == "EFFECTIVE" else "output_quantity"
+-    rows = exclude_rejected_facts(rows, rejected_issues)
++    rows = apply_effective_quantities(
++        filter_metric_people(exclude_rejected_facts(rows, rejected_issues), person_scope)
++    )
++    if person_scope != "all":
++        rejected_issues = ()
+     details = [row for row in rows if row.record_kind == "DETAIL"]
+     groups = {"internal": [], "external": [], "unknown": []}
+     for row in details:
+-        groups[person_classification(row).kind].append(row)
++        groups[metric_person(row).kind].append(row)
+     unknown = bool(groups["unknown"])
+     issues = fact_issues(rows, quantity) + list(rejected_issues)
+     metrics = {}
+-    for name in ("internal", "external"):
++    for name in ("internal", "external") if person_scope == "all" else (person_scope,):
+         for suffix, field in (("output", quantity), ("hours", "attendance_hours")):
+             value = sum_metric(groups[name], field, empty_zero=bool(details))
+             value["partial"] |= unknown or bool(rejected_issues)
+@@ -94,6 +99,8 @@
+     if details:
+         if detail_total["partial"] or hours["partial"] or rejected_issues:
+             efficiency = metric(reason="INCOMPLETE_EFFICIENCY")
++        elif detail_total["reason"] == "MIXED_UNITS":
++            efficiency = metric(reason="MIXED_UNITS")
+         elif len({row.work_type for row in details}) != 1:
+             efficiency = metric(reason="MIXED_WORK_TYPES")
+         elif not details[0].work_type.strip():
+@@ -115,6 +122,7 @@
+         "basis": summary["basis"],
+         "quantity_basis": quantity_basis,
+         "detail_count": len(details),
++        "people_count": len({person_identity(row) for row in details}),
+         "summary_count": len(rows) - len(details),
+         "unknown_type_rows": len(groups["unknown"]),
+         "unknown_type_people": len({person_identity(row) for row in groups["unknown"]}),
+@@ -142,6 +150,7 @@
+         .select_related("person")
+         .only(
+             "record_kind",
++            "project_id",
+             "source_record_key",
+             "person_type",
+             "person_type_snapshot",
+@@ -183,7 +192,7 @@
+     for row in (
+         rows.filter(record_kind="DETAIL").order_by("work_date", "pk").iterator(chunk_size=1000)
+     ):
+-        classification = person_classification(row)
++        classification = metric_person(row)
+         if classification.kind != "unknown":
+             continue
+         if offset <= count < offset + limit:
+@@ -206,7 +215,7 @@
+ 
+ 
+ def project_metric_data_issues(
+-    actor, project_id, *, month="", confirmation_status="", offset=0, limit=20
++    actor, project_id, *, month="", confirmation_status="", offset=0, limit=20, person_scope="all"
+ ):
+     project = project_for_actor(actor, project_id)
+     if not output_project_allowed(actor, project):
+@@ -220,18 +229,22 @@
+     if confirmation_status:
+         rows = rows.filter(confirmation_status=confirmation_status)
+     rejected = rejected_number_issues(project, source, start, end, confirmation_status)
+-    facts = exclude_rejected_facts(rows, rejected)
++    facts = apply_effective_quantities(
++        filter_metric_people(exclude_rejected_facts(rows, rejected), person_scope)
++    )
+     quantity = (
+         "effective_quantity"
+         if config and config.quantity_basis == "EFFECTIVE"
+         else "output_quantity"
+     )
+-    issues = fact_issues(facts, quantity) + rejected
++    issues = fact_issues(facts, quantity)
++    if person_scope == "all":
++        issues += rejected
+     issues.sort(key=lambda item: (item["work_date"], item["key"]))
+     return {"count": len(issues), "items": issues[offset : offset + limit]}
+ 
+ 
+-def project_metrics(actor, project_id, *, month="", confirmation_status=""):
++def project_metrics(actor, project_id, *, month="", confirmation_status="", person_scope="all"):
+     project = project_for_actor(actor, project_id)
+     start, end = metric_period(month, confirmation_status)
+     result = dict(
+@@ -254,7 +267,8 @@
+         )
+         if confirmation_status:
+             rows = rows.filter(confirmation_status=confirmation_status)
+-        facts = list(rows)
++        rejected = rejected_number_issues(project, source, start, end, confirmation_status)
++        facts = filter_metric_people(exclude_rejected_facts(rows, rejected), person_scope)
+         jobs = (
+             ProjectOutputSyncJob.objects.filter(project=project, logical_source_id=source)
+             if source
+@@ -271,9 +285,8 @@
+             **summarize_metrics(
+                 facts,
+                 quantity_basis=config.quantity_basis if config else "OUTPUT",
+-                rejected_issues=rejected_number_issues(
+-                    project, source, start, end, confirmation_status
+-                ),
++                rejected_issues=rejected,
++                person_scope=person_scope,
+             ),
+             source_status=config.source_status if config else "UNCONFIGURED",
+             logical_source_id=source,
+@@ -281,37 +294,22 @@
+             last_sync_status=latest.status if latest else "NOT_SYNCED",
+             last_sync_at=latest.finished_at or latest.requested_at if latest else None,
+             last_success_at=success.finished_at if success else None,
+-            error_count=latest.error_count if latest else 0,
++            error_count=latest.error_count if latest and person_scope == "all" else 0,
+             coverage_from=min((row.work_date for row in facts), default=None),
+             coverage_to=max((row.work_date for row in facts), default=None),
+             can_sync=output_sync_allowed(actor, project),
+             active_job=active,
+         )
++    modern = getattr(settings, "ATTENDANCE_MONTH_ENABLED", False)
+     try:
+-        _, scopes, person = authorization(actor)
+-        can_attend = allowed(project, scopes, person, VIEW)
++        if modern:
++            attendance = modern_metric_attendance(actor, project.pk, start, person_scope)
++        else:
++            _, scopes, person = authorization(actor)
++            if not allowed(project, scopes, person, VIEW):
++                return result
++            attendance = legacy_metric_attendance(project.pk, start, person_scope)
++        result["attendance"] = summarize_attendance(attendance, modern=modern)
+     except PermissionDenied:
+-        can_attend = False
+-    if can_attend:
+-        if getattr(settings, "ATTENDANCE_MONTH_ENABLED", False):
+-            from ..models import AttendanceMonthEffective
+-
+-            rows = list(
+-                AttendanceMonthEffective.objects.filter(
+-                    project=project, month__month=start, is_removed=False
+-                )
+-            )
+-            people_count = len({row.person_id for row in rows})
+-        else:
+-            rows = list(EffectiveMonthlyAttendance.objects.filter(project=project, month=start))
+-            people_count = len({row.person_key for row in rows})
+-        days = [row.values.get("attendance_days") for row in rows]
+-        result["attendance"] = dict(
+-            row_count=len(rows),
+-            people_count=people_count,
+-            total_days=metric(sum((Decimal(str(day)) for day in days), Decimal(0)))
+-            if days and all(day not in (None, "") for day in days)
+-            else metric(reason="MISSING_FIELD" if days else "NO_DATA"),
+-            latest_effective_at=max((row.effective_at for row in rows), default=None),
+-        )
++        pass
+     return result
+--- a/apps/erp-server/src/modules/annotation/use_cases/output_queries.py
++++ b/apps/erp-server/src/modules/annotation/use_cases/output_queries.py
+@@ -13,6 +13,7 @@
+ from modules.iam.services import user_display_names
+ 
+ from ..models import Project, ProjectOutputConfiguration, ProjectOutputFact, ProjectOutputSyncJob
++from .metric_output_people import filter_metric_people, metric_person, quantity_unit
+ from .output_access import (
+     BYPASS,
+     dedicated_output_allowed,
+@@ -22,6 +23,7 @@
+     output_sync_allowed,
+ )
+ from .output_diagnostics import ISSUES, empty_diagnostics, issue, job_error_message
++from .output_effective_quantity import apply_effective_quantities
+ from .output_person_access import person_access, person_access_for_rows
+ from .output_trial_scope import trial_output_filter
+ 
+@@ -42,6 +44,12 @@
+         employee_no=row.employee_no,
+         person_name=row.person_name,
+         person_type=row.person_type,
++        person_category=metric_person(row).kind if row.record_kind == "DETAIL" else None,
++        person_category_reason=metric_person(row).reason if row.record_kind == "DETAIL" else "",
++        quantity_unit=quantity_unit(row) or "",
++        effective_quantity=str(row.effective_quantity)
++        if row.effective_quantity is not None
++        else None,
+         can_view_person=allowed,
+         person_view_reason=reason,
+         work_date=row.work_date,
+@@ -100,7 +108,7 @@
+     return result
+ 
+ 
+-def records(rows, query, *, capabilities=None):
++def records(rows, query, *, capabilities=None, project=None):
+     offset, limit = pagination(query)
+     for key, lookup in (
+         ("date_from", "work_date__gte"),
+@@ -112,19 +120,43 @@
+     ):
+         if query.get(key):
+             rows = rows.filter(**{lookup: query[key]})
+-    selected = list(rows.order_by("-work_date", "-updated_at", "-pk")[offset : offset + limit])
++    rows = rows.order_by("-work_date", "-updated_at", "-pk")
++    if (scope := query.get("person_scope")) is not None:
++        from .project_metric_numbers import rejected_number_issues
++        from .project_metrics import exclude_rejected_facts
++
++        start, end = query.get("date_from"), query.get("date_to")
++        source = query.get("logical_source_id", "")
++        rejected = (
++            rejected_number_issues(
++                project, source, start, end, query.get("confirmation_status", "")
++            )
++            if project and start and end
++            else ()
++        )
++        matched = filter_metric_people(exclude_rejected_facts(rows, rejected), scope)
++        count, page = len(matched), matched[offset : offset + limit]
++    else:
++        count, page = rows.count(), list(rows[offset : offset + limit])
++    selected = apply_effective_quantities(page)
+     if capabilities is None:
+         capabilities = person_access_for_rows(selected)
+     return dict(
+-        count=rows.count(),
++        count=count,
+         items=[fact_result(row, capabilities) for row in selected],
+     )
+ 
+ 
+ def output_records(actor, project_id, query):
+-    output_fact_project(actor, project_id)
++    project = output_fact_project(actor, project_id)
++    if query.get("person_scope") is not None:
++        from .access import project_for_actor
++
++        project_for_actor(actor, project_id)
+     return records(
+-        ProjectOutputFact.objects.filter(trial_output_filter(), project_id=project_id), query
++        ProjectOutputFact.objects.filter(trial_output_filter(), project_id=project_id),
++        query,
++        project=project,
+     )
+ 
+ 
+--- a/apps/erp-server/src/modules/annotation/output_schemas.py
++++ b/apps/erp-server/src/modules/annotation/output_schemas.py
+@@ -101,6 +101,10 @@
+ 
+ 
+ class OutputFactOut(Schema):
++    person_category: str | None = None
++    person_category_reason: str | None = None
++    quantity_unit: str | None = None
++    effective_quantity: str | None = None
+     id: int
+     project_id: int
+     person_key: str
+@@ -417,6 +421,7 @@
+     warnings: list[str]
+     basis: str
+     detail_count: int
++    people_count: int | None = None
+     summary_count: int
+     unknown_type_rows: int = 0
+     unknown_type_people: int = 0
+@@ -435,6 +440,7 @@
+ 
+ class ProjectAttendanceMetrics(Schema):
+     row_count: int
++    unknown_type_rows: int | None = None
+     people_count: int
+     total_days: ProjectMetricValue
+     latest_effective_at: datetime | None
+--- a/apps/erp-server/src/modules/annotation/output_api.py
++++ b/apps/erp-server/src/modules/annotation/output_api.py
+@@ -6,6 +6,7 @@
+ from erp_server.business import ERRORS
+ 
+ from . import services
++from .metric_people import PersonScope
+ from .output_schemas import (
+     MetricDataIssuePage,
+     OutputConfigurationInput,
+@@ -53,6 +54,7 @@
+     confirmation_status: str = "",
+     offset: int = 0,
+     limit: int = 20,
++    person_scope: PersonScope = "all",
+ ):
+     return services.project_metric_data_issues(
+         request.auth,
+@@ -61,6 +63,7 @@
+         confirmation_status=confirmation_status,
+         offset=offset,
+         limit=limit,
++        person_scope=person_scope,
+     )
+ 
+ 
+@@ -144,6 +147,7 @@
+     work_type: str = "",
+     person_key: str = "",
+     logical_source_id: str = "",
++    person_scope: PersonScope | None = None,
+ ):
+     return services.output_records(
+         request.auth,
+@@ -157,6 +161,7 @@
+             work_type=work_type,
+             person_key=person_key,
+             logical_source_id=logical_source_id,
++            person_scope=person_scope,
+         ),
+     )
+ 
+@@ -254,9 +259,19 @@
+ 
+ 
+ @router.get("/projects/{project_id}/metrics", response={200: ProjectMetricsOut, **ERRORS})
+-def project_metrics(request, project_id: int, month: str = "", confirmation_status: str = ""):
++def project_metrics(
++    request,
++    project_id: int,
++    month: str = "",
++    confirmation_status: str = "",
++    person_scope: PersonScope = "all",
++):
+     return services.project_metrics(
+-        request.auth, project_id, month=month, confirmation_status=confirmation_status
++        request.auth,
++        project_id,
++        month=month,
++        confirmation_status=confirmation_status,
++        person_scope=person_scope,
+     )
+ 
+ 
+--- a/apps/web-admin/src/features/output/api.ts
++++ b/apps/web-admin/src/features/output/api.ts
+@@ -160,7 +160,10 @@
+ 
+ export type OutputFact = Schema["OutputFactOut"];
+ export type OutputJob = Schema["OutputJobOut"];
++export type MetricPersonScope = "all" | "internal" | "external";
++
+ export type FactQuery = {
++  person_scope?: MetricPersonScope;
+   offset: number;
+   limit: number;
+   date_from?: string;
+--- a/apps/web-admin/src/features/attendance/api.ts
++++ b/apps/web-admin/src/features/attendance/api.ts
+@@ -1,3 +1,4 @@
++import type { MetricPersonScope } from "../output/api";
+ import { erpApi } from "../../shared/api/client";
+ import { result, type Schema } from "../projects/api";
+ export type AttendanceWorkspaceQuery = {
+@@ -99,12 +100,15 @@
+     month: string,
+     offset: number,
+     signal: AbortSignal,
++    personScope?: MetricPersonScope,
+   ) =>
+     result(
+       erpApi.GET(
+         "/api/v1/annotation-projects/attendance/projects/{project_id}/effective",
+         {
+-          params: { path: { project_id }, query: { month, offset, limit: 20 } },
++          params: { path: { project_id }, query: {
++            month, offset, limit: 20, ...(personScope ? { person_scope: personScope } : {}),
++          } },
+           signal,
+         },
+       ),
+--- a/apps/web-admin/src/features/projects/ProjectMetricTables.tsx
++++ b/apps/web-admin/src/features/projects/ProjectMetricTables.tsx
+@@ -1,6 +1,6 @@
+ import { useCallback, useState } from "react";
+ import { Table, Tag } from "antd";
+-import { outputApi } from "../output/api";
++import { outputApi, type MetricPersonScope } from "../output/api";
+ import { attendanceApi } from "../attendance/api";
+ import { formatDateTime } from "../../shared/presentation/dateTime";
+ import { useResource } from "./useResource";
+@@ -8,26 +8,41 @@
+ import type { Schema } from "./api";
+ 
+ const value = (v: unknown) => v == null || v === "" ? "—" : String(v);
+-export function ProjectOutputRows({ projectId, source, from, to, confirmation }: { projectId: number; source: string; from: string; to: string; confirmation: string }) {
++function categoryTag(category?: string | null, reason?: string | null) {
++  if (category === "internal") return <Tag>内部</Tag>;
++  if (category === "external") return <Tag>外部</Tag>;
++  return <Tag color="warning" title={reason ?? undefined}>待核对</Tag>;
++}
++
++export function ProjectOutputRows({ projectId, source, from, to, confirmation, scope }: {
++  projectId: number; source: string; from: string; to: string; confirmation: string; scope: MetricPersonScope;
++}) {
+   const [page, setPage] = useState(1);
+-  const state = useResource(useCallback((signal: AbortSignal) => outputApi.records(projectId, { offset: (page - 1) * 20, limit: 20, logical_source_id: source, date_from: from, date_to: to, confirmation_status: confirmation }, signal), [projectId, page, source, from, to, confirmation]), { refreshOnPermissionsChanged: true });
++  const state = useResource(useCallback((signal: AbortSignal) => outputApi.records(projectId, { offset: (page - 1) * 20, limit: 20, logical_source_id: source, date_from: from, date_to: to, confirmation_status: confirmation, person_scope: scope }, signal), [projectId, page, source, from, to, confirmation, scope]), { refreshOnPermissionsChanged: true });
+   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+   return <Table<Schema["OutputFactOut"]> size="small" rowKey="id" scroll={{ x: 1050 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+     { title: "日期", dataIndex: "work_date" },
+     { title: "姓名", render: (_, row) => row.record_kind === "SUMMARY" ? <Tag>项目汇总</Tag> : value(row.person_name) },
+-    { title: "人员类型", dataIndex: "person_type", render: (type: string) => ({ INTERNAL: "内部", EXTERNAL: "外部" }[type] || value(type)) },
++    { title: "人员类型", render: (_, row) => row.record_kind === "SUMMARY" ? "—" :
++      categoryTag(row.person_category, row.person_category_reason) },
+     { title: "工作类型", dataIndex: "work_type", render: value },
+-    ...["产出量", "有效产出量", "出勤工时"].map(label => ({ title: label, key: label, render: (_: unknown, row: Schema["OutputFactOut"]) => value(row.normalized_fields[label]) })),
++    { title: "产出量", render: (_, row) => value(row.normalized_fields["产出量"]) },
++    { title: "有效产出量", render: (_, row) => value(row.effective_quantity) },
++    { title: "产出单位", dataIndex: "quantity_unit", render: value },
++    { title: "产出表工时", render: (_, row) => value(row.normalized_fields["出勤工时"]) },
+     { title: "确认状态", dataIndex: "confirmation_status", render: value },
+   ]} />;
+ }
+ 
+-export function ProjectAttendanceRows({ projectId, month }: { projectId: number; month: string }) {
++export function ProjectAttendanceRows({ projectId, month, scope }: {
++  projectId: number; month: string; scope: MetricPersonScope;
++}) {
+   const [page, setPage] = useState(1);
+-  const state = useResource(useCallback((signal: AbortSignal) => attendanceApi.effective(projectId, month, (page - 1) * 20, signal), [projectId, month, page]), { refreshOnPermissionsChanged: true });
++  const state = useResource(useCallback((signal: AbortSignal) => attendanceApi.effective(projectId, month, (page - 1) * 20, signal, scope), [projectId, month, page, scope]), { refreshOnPermissionsChanged: true });
+   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+   return <Table size="small" rowKey="id" scroll={{ x: 700 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
+     { title: "月份", render: () => month }, { title: "姓名", dataIndex: "name" },
++    { title: "人员类型", render: (_, row) => categoryTag(row.person_category, row.person_category_reason) },
+     { title: "岗位", dataIndex: "role", render: value },
+     { title: "出勤天数", render: (_, row) => value(row.values.attendance_days) },
+     { title: "生效时间", dataIndex: "effective_at", render: formatDateTime },
+--- a/apps/web-admin/src/features/projects/ProjectMetricDataIssues.tsx
++++ b/apps/web-admin/src/features/projects/ProjectMetricDataIssues.tsx
+@@ -1,3 +1,4 @@
++import type { MetricPersonScope } from "../output/api";
+ import { useCallback, useEffect, useState } from "react";
+ import { Table } from "antd";
+ import { erpApi } from "../../shared/api/client";
+@@ -6,9 +7,9 @@
+ import { useResource } from "./useResource";
+ 
+ import { numericIssueLabels } from "./metricDataIssueLabels";
+-export function ProjectMetricDataIssues({ projectId, month, confirmation, onDenied }: { projectId: number; month: string; confirmation: string; onDenied: (error: Error) => void }) {
++export function ProjectMetricDataIssues({ projectId, month, confirmation, scope, onDenied }: { projectId: number; month: string; confirmation: string; scope: MetricPersonScope; onDenied: (error: Error) => void }) {
+   const [page, setPage] = useState(1);
+-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/metrics/data-issues", { params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation, offset: (page - 1) * 20, limit: 20 } }, signal })), [projectId, month, confirmation, page]), { refreshOnPermissionsChanged: true });
++  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/metrics/data-issues", { params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation, person_scope: scope, offset: (page - 1) * 20, limit: 20 } }, signal })), [projectId, month, confirmation, scope, page]), { refreshOnPermissionsChanged: true });
+   useEffect(() => { if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error); }, [state.error, onDenied]);
+   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+   return <Table<Schema["MetricDataIssue"]> rowKey="key" size="small" dataSource={state.data.items} scroll={{ x: 950 }}
+--- a/apps/web-admin/src/features/projects/ProjectMetrics.tsx
++++ b/apps/web-admin/src/features/projects/ProjectMetrics.tsx
+@@ -1,3 +1,4 @@
++import type { MetricPersonScope } from "../output/api";
+ import { useCallback, useEffect, useState } from "react";
+ import { Alert, Button, Card, DatePicker, Modal, Select, Space, Tabs, Tooltip, Typography } from "antd";
+ import dayjs from "dayjs";
+@@ -15,7 +16,7 @@
+ import { ProjectPersonTypeIssues } from "./ProjectPersonTypeIssues";
+ 
+ const labels: Record<string, string> = { internal_output: "内部产量", external_output: "外部产量", total_output: "总产量", efficiency: "人效", internal_hours: "内部工时", external_hours: "外部工时" };
+-const reasons: Record<string, string> = { MISSING_COLUMN: "缺少对应列或字段映射", INVALID_NUMBER: "存在无效数字", INCOMPLETE_EFFICIENCY: "产量或工时存在异常，暂不计算人效", NO_DATA: "暂无数据", MISSING_FIELD: "源表字段缺失或数值不完整", UNKNOWN_PERSON_TYPE: "存在未明确人员类型的明细，无法完整拆分", MIXED_WORK_TYPES: "工作类型不同，不混算人效", WORK_TYPE_MISSING: "缺少工作类型，无法确认统一口径", ZERO_HOURS: "工时为零或无有效工时", overlapping_summary_scopes: "源表汇总范围重叠，无法可靠汇总" };
++const reasons: Record<string, string> = { MIXED_UNITS: "产出单位不同或缺失，按明细分别查看", MISSING_COLUMN: "缺少对应列或字段映射", INVALID_NUMBER: "存在无效数字", INCOMPLETE_EFFICIENCY: "产量或工时存在异常，暂不计算人效", NO_DATA: "暂无数据", MISSING_FIELD: "源表字段缺失或数值不完整", UNKNOWN_PERSON_TYPE: "存在未明确人员类型的明细，无法完整拆分", MIXED_WORK_TYPES: "工作类型不同，不混算人效", WORK_TYPE_MISSING: "缺少工作类型，无法确认统一口径", ZERO_HOURS: "工时为零或无有效工时", overlapping_summary_scopes: "源表汇总范围重叠，无法可靠汇总" };
+ const jobs: Record<string, string> = { NOT_SYNCED: "待同步", QUEUED: "排队中", RUNNING: "同步中", PENDING_APPROVAL: "待补采审核", SUCCEEDED: "同步成功", PARTIAL: "部分成功", FAILED: "同步失败", REJECTED: "补采被退回", CANCELED: "已取消" };
+ function MetricCard({ name, item, effective }: { name: string; item: Schema["ProjectMetricValue"]; effective: boolean }) {
+   return <Card size="small" style={{ minWidth: 0 }}><Typography.Text type="secondary">{effective ? ({ internal_output: "内部有效产量", external_output: "外部有效产量", total_output: "总有效产量", efficiency: "有效人效" }[name] || labels[name]) : labels[name]}</Typography.Text><div style={{ fontSize: 24, fontWeight: 600, overflowWrap: "anywhere" }}>{item.value ?? "—"}</div><Typography.Text type="secondary">{item.reason ? reasons[item.reason] || item.reason : name === "efficiency" ? (effective ? "有效产量 / 小时（人员明细口径）" : "产量 / 小时（人员明细口径）") : name.endsWith("hours") ? "小时" : "按源表计量口径"}</Typography.Text>{item.partial && <div><Typography.Text type="warning">已知数据小计，未含待核对或异常记录</Typography.Text></div>}</Card>;
+@@ -23,25 +24,44 @@
+ export function ProjectMetrics({ projectId, navigate, onDocuments, active = true }: { projectId: number; navigate: (path: string) => void; onDocuments: () => void; active?: boolean }) {
+   const [month, setMonth] = useState(() => formatDateTime(new Date().toISOString()).slice(0, 7));
+   const [confirmation, setConfirmation] = useState("");
++  const [scope, setScope] = useState<MetricPersonScope>("all");
+   const [open, setOpen] = useState(false);
+   const [issuesOpen, setIssuesOpen] = useState(false);
+   const [dataIssuesOpen, setDataIssuesOpen] = useState(false);
+   const [tab, setTab] = useState("output");
+   const [refresh, setRefresh] = useState(0);
+-  const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/metrics", { params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation } }, signal })), [projectId, month, confirmation]), { refreshOnPermissionsChanged: true });
++  const key = JSON.stringify([projectId, month, confirmation, scope]);
++  const state = useResource(useCallback(async (signal: AbortSignal) => ({
++    key,
++    metrics: await result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/metrics", {
++      params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation, person_scope: scope } },
++      signal,
++    })),
++  }), [key, projectId, month, confirmation, scope]), { refreshOnPermissionsChanged: true });
+   useEffect(() => { const close = () => { setOpen(false); setIssuesOpen(false); setDataIssuesOpen(false); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, []);
+-  useOutputPolling(Boolean(active && state.data?.output?.active_job && ["QUEUED", "RUNNING"].includes(state.data.output.last_sync_status)), state.data, state.reload);
+-  const data = state.data;
+-  if (!data) return <ResourceState error={state.error} reload={state.reload} />;
++  const data = state.data?.key === key ? state.data.metrics : undefined;
++  useOutputPolling(Boolean(active && data?.output?.active_job && ["QUEUED", "RUNNING"].includes(data.output.last_sync_status)), data, state.reload);
++  const scopeControl = <Select<MetricPersonScope> aria-label="人员范围" value={scope} style={{ minWidth: 132 }}
++    options={[
++      { value: "all", label: "全部人员" },
++      { value: "internal", label: "内部人员" },
++      { value: "external", label: "外部人员" },
++    ]}
++    onChange={value => { setScope(value); setIssuesOpen(false); setDataIssuesOpen(false); }} />;
++  if (!data) return <section aria-label="项目产量与出勤"><Space orientation="vertical">
++    {scopeControl}<ResourceState error={state.error} reload={state.reload} />
++  </Space></section>;
+   const output = data.output;
+   const currentTab = tab === "output" && output ? "output" : data.attendance ? "attendance" : "output";
+   const reload = () => { setIssuesOpen(false); setDataIssuesOpen(false); setRefresh(value => value + 1); state.reload(); };
+   const items = [
+-    ...(output ? [{ key: "output", label: "产出明细", children: output.logical_source_id ? <ProjectOutputRows key={`${month}:${confirmation}:${refresh}:${output.last_sync_at}`} projectId={projectId} source={output.logical_source_id} from={data.date_from} to={data.date_to} confirmation={confirmation} /> : <Alert type="info" title="尚未配置产出来源" /> }] : []),
+-    ...(data.attendance ? [{ key: "attendance", label: "月度出勤", children: <><Typography.Paragraph type="secondary">当前生效记录 {data.attendance.row_count} 条，涉及 {data.attendance.people_count} 人；出勤天数不折算为工时。</Typography.Paragraph><ProjectAttendanceRows key={`${month}:${refresh}`} projectId={projectId} month={month} /><Button type="link" onClick={() => navigate(`/attendance/projects/${projectId}/month/${month}`)}>查看出勤提报与审核记录</Button></> }] : []),
++    ...(output ? [{ key: "output", label: "产出明细", children: output.logical_source_id ? <ProjectOutputRows key={`${month}:${confirmation}:${scope}:${refresh}:${output.last_sync_at}`} projectId={projectId} source={output.logical_source_id} from={data.date_from} to={data.date_to} confirmation={confirmation} scope={scope} /> : <Alert type="info" title="尚未配置产出来源" /> }] : []),
++    ...(data.attendance ? [{ key: "attendance", label: "月度出勤", children: <><Typography.Paragraph type="secondary">当前生效记录 {data.attendance.row_count} 条，涉及 {data.attendance.people_count} 人 · 合计 {data.attendance.total_days.value ?? "—"} 天。</Typography.Paragraph>
++      {Boolean(data.attendance.unknown_type_rows) && <Alert type="warning" title={data.attendance.unknown_type_rows + " 条出勤记录的人员类型待核对"} />}
++      <ProjectAttendanceRows key={`${month}:${scope}:${refresh}`} projectId={projectId} month={month} scope={scope} /><Button type="link" onClick={() => navigate(`/attendance/projects/${projectId}/month/${month}`)}>查看出勤提报与审核记录</Button></> }] : []),
+   ];
+   return <section aria-label="项目产量与出勤"><Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+-    <Space wrap><DatePicker aria-label="统计月份" picker="month" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) { setMonth(value.format("YYYY-MM")); setConfirmation(""); setIssuesOpen(false); setDataIssuesOpen(false); } }} />
++    <Space wrap>{scopeControl}<DatePicker aria-label="统计月份" picker="month" allowClear={false} value={dayjs(`${month}-01`)} onChange={value => { if (value) { setMonth(value.format("YYYY-MM")); setConfirmation(""); setIssuesOpen(false); setDataIssuesOpen(false); } }} />
+       {output && <Select aria-label="产出确认状态" value={confirmation} style={{ minWidth: 150 }} options={[{ value: "", label: "全部确认状态" }, ...output.confirmation_statuses.map(value => ({ value, label: value }))]} onChange={value => { setConfirmation(value); setIssuesOpen(false); setDataIssuesOpen(false); }} />}
+       <Button onClick={reload}>刷新数据</Button>
+       {output?.can_sync && output.source_status === "CONFIGURED" && <Button disabled={output.active_job} onClick={() => setOpen(true)}>手动同步产出</Button>}
+@@ -53,7 +73,8 @@
+       {output.warnings.includes("UNKNOWN_PERSON_TYPE") && <Alert type="warning" showIcon title={`${output.unknown_type_rows ?? 0} 条明细涉及 ${output.unknown_type_people ?? 0} 位人员，内部／外部身份待核对。`}
+         action={<Button onClick={() => setIssuesOpen(true)}>查看待核对明细</Button>} />}
+       {Boolean(output.data_issue_count) && <Alert type="warning" showIcon title={`存在 ${output.data_issue_count} 处数据异常`} description={output.data_issue_summary?.map(item => `${item.column}：${numericIssueLabels[item.reason] || item.reason}（${item.count} 条）`).join("；")} action={<Button onClick={() => setDataIssuesOpen(true)}>查看数据异常</Button>} />}
+-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 12 }}>{Object.keys(labels).map(name => <MetricCard key={name} name={name} item={output.metrics[name]} effective={output.quantity_basis === "EFFECTIVE"} />)}</div>
++      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 12 }}>{Object.keys(labels).filter(name => output.metrics[name]).map(name => <MetricCard key={name} name={name} item={output.metrics[name]} effective={output.quantity_basis === "EFFECTIVE"} />)}</div>
++      <Typography.Text type="secondary">当前产出人员明细 {output.detail_count} 条，涉及 {output.people_count ?? 0} 人。</Typography.Text>
+       <Tooltip title="总产量优先使用明确项目汇总，覆盖的人员明细不再累加；人效仅使用同一工作类型的完整人员明细产量和工时。"><Typography.Text type="secondary">统计口径：{output.basis === "DETAIL_ONLY" ? "人员明细汇总" : "源表汇总及其未覆盖明细"}。确认状态筛选只影响产出统计，不影响整月出勤。</Typography.Text></Tooltip>
+     </> : <Alert type="info" title="无权查看产出数据" />}
+     {!data.attendance && <Alert type="info" title="无权查看出勤数据" />}
+@@ -63,7 +84,7 @@
+       {issuesOpen && output && <ProjectPersonTypeIssues key={`${projectId}:${month}:${confirmation}:${refresh}`} projectId={projectId} month={month} confirmation={confirmation} onDenied={error => { setIssuesOpen(false); setDataIssuesOpen(false); state.deny(error); }} />}
+     </Modal>
+     <Modal title="统计数据异常" open={dataIssuesOpen && Boolean(output)} width={1100} footer={null} destroyOnHidden onCancel={() => setDataIssuesOpen(false)}>
+-      {dataIssuesOpen && output && <ProjectMetricDataIssues key={`${projectId}:${month}:${confirmation}:${refresh}`} projectId={projectId} month={month} confirmation={confirmation} onDenied={error => { setDataIssuesOpen(false); state.deny(error); }} />}
++      {dataIssuesOpen && output && <ProjectMetricDataIssues key={`${projectId}:${month}:${confirmation}:${refresh}`} projectId={projectId} month={month} confirmation={confirmation} scope={scope} onDenied={error => { setDataIssuesOpen(false); state.deny(error); }} />}
+     </Modal>
+   </Space></section>;
+ }
+--- a/apps/erp-server/src/modules/annotation/tests/test_project_metrics.py
++++ b/apps/erp-server/src/modules/annotation/tests/test_project_metrics.py
+@@ -240,10 +240,11 @@
+ 
+ 
+ @pytest.mark.parametrize("source_type", ["全职", "QA", "项目经理", "线上实习生", ""])
+-def test_metrics_use_bound_hr_identity_for_source_job_categories(source_type):
++def test_metrics_keep_frozen_identity_after_a_person_changes_type(source_type):
+     fact = row(1, person_type=source_type)
+     fact.person_id = 9
+-    fact.person = SimpleNamespace(person_type="INTERNAL")
++    fact.person = SimpleNamespace(person_type="EXTERNAL")
++    fact.person_type_snapshot = {"source_kind": "internal"}
+     result = summarize_metrics([fact])
+     assert result["warnings"] == []
+     assert result["unknown_type_rows"] == result["unknown_type_people"] == 0
+@@ -256,6 +257,7 @@
+     conflict = row(2, person_type="外部")
+     conflict.person_id = 10
+     conflict.person = SimpleNamespace(person_type="INTERNAL")
++    conflict.person_type_snapshot = {"source_kind": "unknown", "reason": "IDENTITY_CONFLICT"}
+     missing = row(3, person_type="未知")
+     missing.person_key = "unknown-person"
+     missing2 = row(4, person_type="未知")
+@@ -315,6 +317,10 @@
+             person=f.person,
+             employee_no=f.person.employee_no,
+             person_type=source_type,
++            person_type_snapshot={
++                "source_kind": "internal" if source_type == "全职" else "unknown",
++                "reason": "" if source_type == "全职" else "IDENTITY_CONFLICT",
++            },
+             work_date=day,
+             confirmation_status=status,
+             output_quantity="10",
+@@ -346,3 +352,245 @@
+     data = summarize_metrics([first, second])
+     assert data["metrics"]["total_output"]["value"] is None
+     assert data["metrics"]["total_output"]["reason"] == "overlapping_summary_scopes"
++
++
++def test_unfrozen_job_category_does_not_inherit_current_master():
++    fact = row(1, person_type="全职")
++    fact.person_id = 12
++    fact.person = SimpleNamespace(person_type="INTERNAL")
++    assert summarize_metrics([fact])["unknown_type_rows"] == 1
++    assert summarize_metrics([fact], person_scope="internal")["detail_count"] == 0
++
++
++def test_scoped_results_do_not_use_project_summaries_or_mix_units():
++    first = row(1, quantity="5")
++    first.raw_fields = {"单位": "条", "产出量": "5", "出勤工时": "2"}
++    second = row(2, quantity="8")
++    second.raw_fields = {"单位": "页", "产出量": "8", "出勤工时": "2"}
++    third = row(3, kind="SUMMARY", quantity="100")
++    scopes = summarize_metrics([first, second, third], person_scope="internal")
++    assert scopes["summary_count"] == 0
++    assert scopes["metrics"]["total_output"]["reason"] == "MIXED_UNITS"
++    assert scopes["metrics"]["efficiency"]["reason"] == "MIXED_UNITS"
++    assert scopes["metrics"]["internal_hours"]["value"] == "4"
++
++
++def test_output_metric_scope_matches_cross_page_details_with_failed_source(metrics_fixture):
++    from django.utils import timezone
++    from ninja.testing import TestClient
++
++    from modules.annotation.models import ProjectOutputFact, ProjectOutputSyncJob
++    from modules.annotation.output_api import router
++
++    f = metrics_fixture
++    source = f.configure()["logical_source_id"]
++    stamp = timezone.now()
++    run = ProjectOutputSyncJob.objects.create(
++        project=f.project,
++        actor=f.actor,
++        source_version=1,
++        status="FAILED",
++        date_from=date(2026, 10, 1),
++        date_to=date(2026, 10, 31),
++        logical_source_id=source,
++        finished_at=stamp,
++    )
++    for index, (kind, quantity, type_snapshot, confirmation) in enumerate(
++        [("DETAIL", "2", "external", "已确认")] * 23
++        + [
++            ("DETAIL", "0", "internal", "已确认"),
++            ("DETAIL", "3", "unknown", "已确认"),
++            ("SUMMARY", "49", "", "已确认"),
++            ("DETAIL", "100", "external", "待确认"),
++        ]
++    ):
++        ProjectOutputFact.objects.create(
++            project=f.project,
++            last_job=run,
++            source_version=1,
++            logical_source_id=source,
++            source_record_key=f"scope:{index}",
++            business_key=f"scope:{index}",
++            person_key=f"person:{index + 1}",
++            work_date=date(2026, 10, 1),
++            record_kind=kind,
++            work_type="标注",
++            person_type="全职",
++            person_type_snapshot={"source_kind": type_snapshot} if type_snapshot else {},
++            confirmation_status=confirmation,
++            output_quantity=quantity,
++            attendance_hours="1",
++            normalized_fields={"产出量": quantity, "出勤工时": "1", "产出单位": "条"},
++        )
++    client = TestClient(router)
++    root = f"/projects/{f.project.pk}"
++    filter_query = "month=2026-10&confirmation_status=已确认"
++
++    def metrics(scope):
++        response = client.get(
++            root + "/metrics?" + filter_query + "&person_scope=" + scope, auth=f.actor
++        )
++        assert response.status_code == 200
++        return response.json()
++
++    external = metrics("external")["output"]
++    assert external["detail_count"] == external["people_count"] == 23
++    assert external["summary_count"] == 0 and external["metrics"]["total_output"]["value"] == "46"
++    assert external["last_sync_status"] == "FAILED"
++    assert "internal_output" not in external["metrics"]
++    internal = metrics("internal")["output"]
++    assert internal["metrics"]["total_output"]["value"] == "0"
++    assert metrics("all")["output"]["unknown_type_rows"] == 1
++    assert metrics("external")["attendance"] is None
++    url = (
++        root + f"/output-records?logical_source_id={source}&date_from=2026-10-01"
++        "&date_to=2026-10-31&confirmation_status=已确认&person_scope=external"
++    )
++    pages = [client.get(url + f"&offset={offset}", auth=f.actor).json() for offset in (0, 20)]
++    assert [page["count"] for page in pages] == [23, 23]
++    details = [row for page in pages for row in page["items"]]
++    assert len(details) == len({r["id"] for r in details}) == 23
++    assert set(r["person_category"] for r in details) == {"external"}
++    assert sum(int(r["normalized_fields"]["产出量"]) for r in details) == 46
++
++
++@pytest.mark.parametrize("modern", [False, True])
++def test_project_attendance_filter_uses_same_generation_and_record_time_identity(
++    metrics_fixture, settings, modern, monkeypatch
++):
++    from uuid import uuid4
++
++    from django.core.exceptions import PermissionDenied
++    from django.utils import timezone
++
++    from modules.annotation import services
++    from modules.annotation.models import (
++        AttendanceMonth,
++        AttendanceMonthChange,
++        AttendanceMonthEffective,
++        AttendanceMonthRow,
++        EffectiveMonthlyAttendance,
++        MonthlyAttendanceRow,
++        MonthlyAttendanceSubmission,
++    )
++    from modules.annotation.use_cases import project_metrics as domain
++    from modules.hr.models import Person
++
++    f = metrics_fixture
++    settings.ATTENDANCE_MONTH_ENABLED = modern
++    monkeypatch.setattr(domain, "output_project_allowed", lambda *args: False)
++    f.actor.user_permissions.add(
++        Permission.objects.get(
++            content_type__app_label="annotation",
++            codename="view_monthly_attendance",
++        )
++    )
++    month = date(2026, 10, 1)
++    stamp = timezone.now()
++    legacy = MonthlyAttendanceSubmission.objects.create(
++        project=f.project,
++        month=month,
++        actor=f.actor,
++        submitted_at=stamp,
++        source_kind="ONLINE",
++        idempotency_key=uuid4(),
++        intent={},
++    )
++    owner_month = AttendanceMonth.objects.create(month=month, owner_pm=f.person)
++    change = AttendanceMonthChange.objects.create(
++        month=owner_month, actor=f.actor, submitted_at=stamp, idempotency_key=uuid4()
++    )
++    groups = ["internal"] + ["external"] * 21 + ["unknown"]
++    for index, category in enumerate(groups, start=1):
++        # The current type deliberately disagrees with the immutable identity captured on the row.
++        person = Person.objects.create(
++            name=f"记录{index}", person_type="EXTERNAL" if category == "internal" else "INTERNAL"
++        )
++        number = {
++            "internal": f"MCE{index:08}",
++            "external": f"EXT{index:010}",
++            "unknown": "LEGACY" + str(index),
++        }[category]
++        days = {
++            "attendance_days": "0"
++            if category == "internal"
++            else "2"
++            if category == "external"
++            else "1"
++        }
++        key = f"person:{person.pk}"
++        if modern:
++            detail = AttendanceMonthRow.objects.create(
++                change=change,
++                ordinal=index,
++                person=person,
++                project=f.project,
++                role="OPERATOR",
++                employee_no=number,
++                name=person.name,
++            )
++            AttendanceMonthEffective.objects.create(
++                month=owner_month,
++                project=f.project,
++                person=person,
++                row=detail,
++                values=days,
++                effective_at=stamp,
++                submitted_at=stamp,
++            )
++        else:
++            detail = MonthlyAttendanceRow.objects.create(
++                submission=legacy,
++                ordinal=index,
++                person_key=key,
++                employee_no=number,
++                role="OPERATOR",
++                name=person.name,
++            )
++            EffectiveMonthlyAttendance.objects.create(
++                project=f.project,
++                month=month,
++                person_key=key,
++                row=detail,
++                role="OPERATOR",
++                values=days,
++                effective_at=stamp,
++            )
++    results = services.project_metrics(
++        f.actor, f.project.pk, month="2026-10", person_scope="external"
++    )
++    summary = results["attendance"]
++    assert results["output"] is None
++    assert summary["row_count"] == summary["people_count"] == 21
++    assert summary["total_days"]["value"] == "42" and not summary["unknown_type_rows"]
++    pages = [
++        services.effective_project_attendance(
++            f.actor, f.project.pk, "2026-10", {"person_scope": "external", "offset": offset}
++        )
++        for offset in (0, 20)
++    ]
++    assert [p["count"] for p in pages] == [21, 21]
++    rows = [entry for page in pages for entry in page["items"]]
++    assert len({entry["person_key"] for entry in rows}) == 21
++    assert {entry["person_category"] for entry in rows} == {"external"}
++    assert sum(int(entry["values"]["attendance_days"]) for entry in rows) == 42
++    all_rows = services.effective_project_attendance(f.actor, f.project.pk, "2026-10", {})
++    assert all_rows["count"] == 23
++    all_summary = services.project_metrics(f.actor, f.project.pk, month="2026-10")["attendance"]
++    assert all_summary["row_count"] == 23 and all_summary["unknown_type_rows"] == 1
++    zero = services.project_metrics(f.actor, f.project.pk, month="2026-10", person_scope="internal")
++    assert zero["attendance"]["total_days"]["value"] == "0"
++    empty = services.project_metrics(
++        f.actor, f.project.pk, month="2026-11", person_scope="external"
++    )
++    assert empty["attendance"]["total_days"]["reason"] == "NO_DATA"
++    f.actor.user_permissions.remove(
++        Permission.objects.get(
++            content_type__app_label="annotation",
++            codename="view_monthly_attendance",
++        )
++    )
++    with pytest.raises(PermissionDenied):
++        services.effective_project_attendance(
++            f.actor, f.project.pk, "2026-10", {"person_scope": "all"}
++        )
+--- a/apps/web-admin/src/features/projects/ProjectMetrics.test.tsx
++++ b/apps/web-admin/src/features/projects/ProjectMetrics.test.tsx
+@@ -73,3 +73,69 @@
+   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+   expect(await screen.findByText("无权查看产出数据")).toBeVisible();
+ });
++
++
++
++it("applies one personnel scope to summary and both detail requests without resetting the month", async () => {
++  get.mockImplementation(async (path: string, options: { params: { query: { person_scope: string } } }) => {
++    const grouped = options.params.query.person_scope === "external";
++    if (path.endsWith("/metrics")) {
++      if (!grouped) return ok(projectMetricsFixture);
++      return ok({
++        ...projectMetricsFixture,
++        output: {
++          ...projectMetricsFixture.output,
++          metrics: { external_output: { value: "32", reason: "" }, total_output: { value: "32", reason: "" } },
++          people_count: 21, detail_count: 23,
++        },
++        attendance: { row_count: 21, people_count: 21, total_days: { value: "42", reason: "" } },
++      });
++    }
++    if (path.endsWith("/output-records") && grouped) return ok({
++      count: 23, items: [{ id: 9, person_name: "外部产出样例", person_category: "external",
++        normalized_fields: { "产出量": "32" }, quantity_unit: "条", effective_quantity: "32" }],
++    });
++    if (path.endsWith("/effective") && grouped) return ok({
++      count: 21, items: [{ id: 10, name: "外部出勤样例", person_category: "external",
++        values: { attendance_days: "2" }, effective_at: "2026-10-30T01:00:00Z" }],
++    });
++    return ok({ count: 0, items: [] });
++  });
++  mount();
++  await screen.findByText("内部产量");
++  const initial = get.mock.calls.find(([path]) => path.endsWith("/metrics"))?.[1].params.query;
++  fireEvent.mouseDown(screen.getByRole("combobox", { name: "人员范围" }));
++  const choices = await screen.findAllByText("外部人员");
++  fireEvent.click(choices.find(el => el.classList.contains("ant-select-item-option-content"))!);
++  expect(await screen.findByText("外部产出样例")).toBeVisible();
++  expect(screen.queryByText("内部产量")).not.toBeInTheDocument();
++  expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/metrics$/), expect.objectContaining({
++    params: { path: { project_id: 7 }, query: { ...initial, person_scope: "external" } },
++  }));
++  expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/output-records$/), expect.objectContaining({
++    params: { path: { project_id: 7 }, query: expect.objectContaining({
++      person_scope: "external", date_from: "2026-10-01", date_to: "2026-10-31", offset: 0,
++    }) },
++  }));
++  fireEvent.click(screen.getByRole("tab", { name: "月度出勤" }));
++  expect(await screen.findByText("外部出勤样例")).toBeVisible();
++  expect(screen.getByText(/涉及 21 人.*合计 42 天/)).toBeInTheDocument();
++  expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/effective$/), expect.objectContaining({
++    params: { path: { project_id: 7 }, query: expect.objectContaining({
++      month: initial.month, person_scope: "external", offset: 0,
++    }) },
++  }));
++});
++
++it.each(["output", "attendance"] as const)("only requests %s detail when the other domain is denied", async only => {
++  get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? {
++    ...projectMetricsFixture,
++    output: only === "output" ? projectMetricsFixture.output : null,
++    attendance: only === "attendance" ? projectMetricsFixture.attendance : null,
++  } : { count: 0, items: [] }));
++  mount();
++  const allowed = only === "output" ? "/output-records" : "/effective";
++  const denied = only === "output" ? "/effective" : "/output-records";
++  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith(allowed))).toBe(true));
++  expect(get.mock.calls.some(([path]) => path.endsWith(denied))).toBe(false);
++});

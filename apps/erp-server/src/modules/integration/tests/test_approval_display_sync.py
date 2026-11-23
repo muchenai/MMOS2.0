@@ -1,0 +1,127 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from modules.integration.feishu.approval_client import (
+    ApprovalDisplayDetail,
+    ApprovalInstanceDetail,
+    ApprovalInstancePage,
+)
+from modules.integration.feishu.outing import OUTING_CODE
+from modules.integration.models import FeishuSyncConfig, FeishuTenant, IntegrationInboxEvent
+from modules.integration.use_cases import approval_display_sync
+from modules.organization.models import Organization
+
+pytestmark = pytest.mark.django_db
+
+
+class FakeClient:
+    def __init__(self, *args, **kwargs):
+        self.codes = ["instance-1"]
+        self.detail = ApprovalDisplayDetail(
+            instance=ApprovalInstanceDetail(
+                instance_code="instance-1",
+                approval_code=OUTING_CODE,
+                status="PENDING",
+                reverted=False,
+                initiator_open_id="ou_test",
+                controls=(),
+                start_time=datetime(2026, 11, 20, 1, 0, tzinfo=UTC),
+            ),
+            serial_number="SERIAL-1",
+            outing_fields={"start_at": "2026-11-20T09:00:00+08:00"},
+        )
+
+    def list_instances(self, *args, **kwargs):
+        return ApprovalInstancePage(tuple(self.codes), False, None)
+
+    def fetch_display_metadata(self, instance_code, approval_code):
+        assert (instance_code, approval_code) == ("instance-1", OUTING_CODE)
+        return self.detail
+
+
+@pytest.fixture
+def approval_config():
+    company = Organization.objects.create(
+        organization_code="sync-company",
+        organization_name="同步公司",
+        organization_type="COMPANY",
+    )
+    tenant = FeishuTenant.objects.create(tenant_key="sync-tenant")
+    return FeishuSyncConfig.objects.create(
+        app_id="cli-hr",
+        tenant=tenant,
+        company=company,
+        read_enabled=True,
+        approval_enabled=False,
+    )
+
+
+def test_poll_creates_one_read_only_observation_and_is_idempotent(approval_config, monkeypatch):
+    monkeypatch.setattr(
+        approval_display_sync,
+        "outing_configs",
+        lambda: FeishuSyncConfig.objects.filter(pk=approval_config.pk),
+    )
+    monkeypatch.setattr(approval_display_sync, "FeishuApprovalClient", FakeClient)
+    monkeypatch.setattr(approval_display_sync, "enrich_approval_display", lambda *args, **kwargs: 1)
+    window_end = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)
+
+    first = approval_display_sync.sync_outing_approval_instances(
+        start_time=window_end - timedelta(hours=1), end_time=window_end
+    )
+    second = approval_display_sync.sync_outing_approval_instances(
+        start_time=window_end - timedelta(hours=1), end_time=window_end
+    )
+
+    assert first == {
+        "discovered": 1,
+        "created": 1,
+        "enriched": 1,
+        "failed": 0,
+        "read_only": True,
+    }
+    assert second == {
+        "discovered": 1,
+        "created": 0,
+        "enriched": 0,
+        "failed": 0,
+        "read_only": True,
+    }
+    event = IntegrationInboxEvent.objects.get()
+    assert event.transport == "API_POLL"
+    assert event.status == "OBSERVED"
+    assert event.approval_status == "PENDING"
+    assert event.execution_job_id is None
+    assert event.details == {}
+
+
+def test_poll_refuses_an_unbounded_window(monkeypatch):
+    with pytest.raises(ValueError):
+        approval_display_sync.sync_outing_approval_instances(
+            start_time=datetime.now(UTC) - timedelta(days=8),
+            end_time=datetime.now(UTC),
+        )
+
+
+def test_poll_recreates_current_observation_after_config_version_change(
+    approval_config, monkeypatch
+):
+    monkeypatch.setattr(
+        approval_display_sync,
+        "outing_configs",
+        lambda: FeishuSyncConfig.objects.filter(pk=approval_config.pk),
+    )
+    monkeypatch.setattr(approval_display_sync, "FeishuApprovalClient", FakeClient)
+    monkeypatch.setattr(approval_display_sync, "enrich_approval_display", lambda *args, **kwargs: 1)
+    end = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)
+    approval_display_sync.sync_outing_approval_instances(
+        start_time=end - timedelta(hours=1), end_time=end
+    )
+    approval_config.version += 1
+    approval_config.save(update_fields=["version"])
+    result = approval_display_sync.sync_outing_approval_instances(
+        start_time=end - timedelta(hours=1), end_time=end
+    )
+    assert result["created"] == 1
+    assert IntegrationInboxEvent.objects.filter(instance_code="instance-1").count() == 2

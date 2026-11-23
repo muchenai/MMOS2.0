@@ -1,6 +1,7 @@
 from io import BytesIO
 
 import pytest
+from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
@@ -130,6 +131,9 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     services.record_local_training_pass(hr, candidate.pk, day=2)
     intake.receipt.refresh_from_db()
     assert intake.receipt.match_status == "MATCHED"
+    person = Person.objects.create(employee_no="MATERIAL-EMPLOYEE", name="Material employee")
+    intake.receipt.bound_person = person
+    intake.receipt.save(update_fields=["bound_person"])
     staff_detail = browser.get(staff_path).json()
     assert {"label": "姓名", "value": "Synthetic applicant"} in staff_detail["fields"]
     assert staff_detail["material_check"] == {"state": "COMPLETE", "missing_fields": []}
@@ -138,6 +142,71 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     )
     assert attachment.status_code == 200
     assert b"".join(attachment.streaming_content) == buffer.getvalue()
+
+    other = django_user_model.objects.create_user(username="material-intake-outsider")
+    outsider_grant = LoginGrant.objects.create(
+        user=other,
+        tenant_key="materials-tenant",
+        employee_no="MATERIAL-OUTSIDER",
+        display_name="Outsider",
+    )
+    outsider_identity = FeishuIdentity.objects.create(
+        user=other,
+        app_id="material-app",
+        tenant_key="materials-tenant",
+        open_id="ou_materials_outsider",
+        employee_no=outsider_grant.employee_no,
+    )
+    browser.force_login(other)
+    session = browser.session
+    session["iam_identity_id"] = outsider_identity.pk
+    session["iam_auth_version"] = other.auth_version
+    session.save()
+    assert (
+        browser.get(
+            reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
+        ).status_code
+        == 403
+    )
+    finance = django_user_model.objects.create_user(username="material-intake-finance")
+    finance.user_permissions.add(
+        Permission.objects.get(content_type__app_label="annotation", codename="view_bank_accounts")
+    )
+    finance_grant = LoginGrant.objects.create(
+        user=finance,
+        tenant_key="materials-tenant",
+        employee_no="MATERIAL-FINANCE",
+        display_name="Finance",
+    )
+    finance_identity = FeishuIdentity.objects.create(
+        user=finance,
+        app_id="material-app",
+        tenant_key="materials-tenant",
+        open_id="ou_materials_finance",
+        employee_no=finance_grant.employee_no,
+    )
+    browser.force_login(finance)
+    session = browser.session
+    session["iam_identity_id"] = finance_identity.pk
+    session["iam_auth_version"] = finance.auth_version
+    session.save()
+    assert (
+        browser.get(
+            reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
+        ).status_code
+        == 200
+    )
+    browser.force_login(hr)
+    session = browser.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = hr.auth_version
+    session.save()
+    assert (
+        browser.get(
+            reverse("onboarding-material-attachment", args=[999999, "bank_file"])
+        ).status_code
+        == 404
+    )
 
     # Legacy or repaired rows can contain an incomplete set of fields or upload receipts.
     intake.materials.update(has_previous_name=True, identity_type="外籍人士")
@@ -151,6 +220,12 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         "预计离境日期",
         "银行卡附件（PDF）",
     }
+    assert (
+        browser.get(
+            reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
+        ).status_code
+        == 404
+    )
 
 
 @pytest.mark.django_db

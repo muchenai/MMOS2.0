@@ -28,7 +28,13 @@ from modules.organization.models import Organization, Position
 
 from ..contract_execution_policy import contract_execution
 from ..material_intake_form import saved_material_check
-from ..models import EmploymentContract, OnboardingMaterialIntake, PendingOnboarding, Person
+from ..models import (
+    EmploymentContract,
+    OnboardingAnomaly,
+    OnboardingMaterialIntake,
+    PendingOnboarding,
+    Person,
+)
 from ..onboarding_policy import (
     ActivationTimeout,
     ContractSigningEvidence,
@@ -330,6 +336,13 @@ def list_local_onboarding_accounts(actor, *, person_id=None):
     can_open_person = business_permissions_enabled()
 
     rows = list(rows.select_related("account_request", "signing_receipt", "training_account_exit"))
+    from .onboarding_anomalies import _view as anomaly_view
+
+    anomalies_by_onboarding = defaultdict(list)
+    for anomaly in OnboardingAnomaly.objects.filter(
+        onboarding_id__in=[row.pk for row in rows]
+    ).select_related("recipient_user"):
+        anomalies_by_onboarding[anomaly.onboarding_id].append(anomaly_view(anomaly))
     subsidies = subsidy_projections(
         actor, {int(row.training_candidate): candidates[row.training_candidate] for row in rows}
     )
@@ -440,6 +453,7 @@ def list_local_onboarding_accounts(actor, *, person_id=None):
         results.append(
             {
                 "id": row.pk,
+                "anomalies": anomalies_by_onboarding[row.pk],
                 "candidate_id": int(row.training_candidate),
                 "recruitment_number": row.details.get("recruitment_number"),
                 "training_passed_date": row.details.get("training_passed_date"),
@@ -448,6 +462,13 @@ def list_local_onboarding_accounts(actor, *, person_id=None):
                 if row.person_id
                 else candidate.get("employee_no"),
                 "project": candidate.get("project"),
+                # Candidate snapshots are already filtered by _visible_local_onboarding,
+                # so these recruitment-source fields do not widen the data scope.
+                "recruiter": candidate.get("recruiter"),
+                "role": candidate.get("role"),
+                "work_location": candidate.get("work_location"),
+                "department": candidate.get("department"),
+                "arrival_date": candidate.get("arrival_date"),
                 "hiring_confirmed": hiring_intent == "CONFIRMED",
                 "hiring_intent": hiring_intent if formal else None,
                 "can_prepare": can_prepare,

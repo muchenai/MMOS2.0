@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { DateInput, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
-import { Input, Select, Table, Tag } from 'antd';
+import { Alert, Button, Input, Select, Table, Tag } from 'antd';
 import type { Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
-import { useResource } from '../projects/useResource';
+import { useMutation, useResource } from '../projects/useResource';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -11,11 +11,18 @@ import { approvalPath, hrApi, type ApprovalQuery } from './api';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
 import './approval-list.css';
 
-const filterSlots: Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot> = {
+const filterSlots: Partial<Record<NonNullable<ApprovalQuery['approval_type']>, HrFilterSlot>> = {
   PROBATION_CONVERSION: 'hrProbation', POSITION_TRANSFER: 'hrTransfer', RESIGNATION: 'hrResignation',
 };
 
-const typeOptions = ['RESIGNATION', 'PROBATION_CONVERSION', 'POSITION_TRANSFER'] as const;
+const typeOptions = [
+  'RESIGNATION',
+  'PROBATION_CONVERSION',
+  'POSITION_TRANSFER',
+  'BUSINESS_TRIP',
+  'SALARY_ADJUSTMENT',
+  'REMOTE_WORK',
+] as const;
 const feishuOptions = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELED', 'DELETED', 'REVERTED'] as const;
 const erpOptions = ['OBSERVED', 'RECEIVED', 'PROCESSING', 'PROCESSED', 'BEFORE_CUTOFF', 'PENDING_APPROVAL', 'FAILED', 'IGNORED_STALE', 'CONFLICT', 'WAITING', 'APPLIED', 'REVIEW_REQUIRED', 'CANCELED', 'COMPENSATION_REQUIRED', 'UNCHANGED'] as const;
 
@@ -47,24 +54,30 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
 }
 export function ApprovalListPage({ navigate, personId, embedded = false, approvalType, title = '人事审批', description }: { navigate: (path: string) => void; personId?: number; embedded?: boolean; approvalType?: ApprovalQuery['approval_type']; title?: string; description?: string }) {
   const [localQuery, setLocalQuery] = useState<ApprovalQuery>({ q: '', offset: 0, limit: 20 });
-  const [savedQuery, setSavedQuery] = usePilotFilters(approvalType ? filterSlots[approvalType] : 'hrTransfer');
+  const filterSlot = approvalType ? filterSlots[approvalType] : undefined;
+  const [savedQuery, setSavedQuery] = usePilotFilters(filterSlot ?? 'hrTransfer');
   // Only three top-level categories participate. Embedded/person/generic lists
   // keep component state and never write to the bounded account memory.
-  const remember = !!approvalType && !embedded && personId === undefined;
+  const remember = !!filterSlot && !embedded && personId === undefined;
   const query = remember ? savedQuery : localQuery;
   const setQuery = remember ? setSavedQuery : setLocalQuery;
   const [search, setSearch] = useState(query.q ?? '');
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
+  const sync = useMutation(state.deny);
   const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
   const filters = <div className="hr-approval-filters"><FilterPanel>
     <Input.Search aria-label="搜索审批" placeholder="审批编号、工号或姓名" maxLength={128} value={search} onChange={event => setSearch(event.target.value)} onSearch={q => update({ q })} />
     {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={localQuery.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />}
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     <Select aria-label="ERP同步状态" placeholder="ERP同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />
+    {!embedded && <Button loading={sync.pending} onClick={() => void sync.run(hrApi.syncApprovals, () => { state.reload(); })}>同步飞书记录</Button>}
     <label className="hr-approval-date-field">接收日期起<DateInput aria-label="接收日期起" value={query.received_from ?? ''} onChange={value => update({ received_from: value || undefined })} /></label>
     <label className="hr-approval-date-field">接收日期止<DateInput aria-label="接收日期止" value={query.received_to ?? ''} onChange={value => update({ received_to: value || undefined })} /></label>
   </FilterPanel></div>;
-  const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <ApprovalTable sticky={!embedded} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />;
+  const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
+    {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
+    <ApprovalTable sticky={!embedded} data={state.data} navigate={navigate} page={(query.offset ?? 0) / 20 + 1} onPage={page => update({ offset: (page - 1) * 20 })} />
+  </>;
   if (embedded) return <>{filters}{content}</>;
   const stats = state.data?.statistics;
   const summary = stats && <SummaryCards items={[

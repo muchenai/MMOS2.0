@@ -1,0 +1,1593 @@
+--- a/apps/erp-server/src/modules/payroll/models.py
++++ b/apps/erp-server/src/modules/payroll/models.py
+@@ -298,3 +298,30 @@
+ 
+     def __str__(self):
+         return f"PositionCostImportArchive:{self.pk}"
++
++
++class TrainingSubsidyPayable(models.Model):
++    """One effective payable per candidate's two-day training."""
++
++    candidate = models.OneToOneField("hr.Candidate", on_delete=models.PROTECT)
++    basis = models.CharField(max_length=24)
++    days = models.DecimalField(max_digits=2, decimal_places=1)
++    amount = models.PositiveIntegerField()
++    revisions = models.JSONField(default=list, blank=True)
++    downstream_locked_at = models.DateTimeField(null=True, blank=True)
++    updated_at = models.DateTimeField(auto_now=True)
++
++    class Meta:
++        constraints = [
++            models.CheckConstraint(
++                condition=models.Q(days__gte=0, days__lte=2),
++                name="payroll_training_subsidy_days_range",
++            ),
++            models.CheckConstraint(
++                condition=models.Q(amount=models.F("days") * 80),
++                name="payroll_training_subsidy_amount",
++            ),
++        ]
++
++    def __str__(self):
++        return f"TrainingSubsidyPayable:{self.pk}"
+--- /dev/null
++++ b/apps/erp-server/src/modules/payroll/migrations/0011_training_subsidy_payable.py
+@@ -0,0 +1,55 @@
++import django.db.models.deletion
++from django.db import migrations, models
++from django.db.migrations.exceptions import IrreversibleError
++
++
++def preserve_payables(apps, schema_editor):
++    payable = apps.get_model("payroll", "TrainingSubsidyPayable")
++    if payable.objects.using(schema_editor.connection.alias).exists():
++        raise IrreversibleError("Preserve training payable history before rollback.")
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("hr", "0047_material_education_corrections"),
++        ("payroll", "0010_position_cost_import_archive"),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name="TrainingSubsidyPayable",
++            fields=[
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
++                    ),
++                ),
++                ("basis", models.CharField(max_length=24)),
++                ("days", models.DecimalField(decimal_places=1, max_digits=2)),
++                ("amount", models.PositiveIntegerField()),
++                ("revisions", models.JSONField(blank=True, default=list)),
++                ("downstream_locked_at", models.DateTimeField(blank=True, null=True)),
++                ("updated_at", models.DateTimeField(auto_now=True)),
++                (
++                    "candidate",
++                    models.OneToOneField(
++                        on_delete=django.db.models.deletion.PROTECT, to="hr.candidate"
++                    ),
++                ),
++            ],
++            options={
++                "constraints": [
++                    models.CheckConstraint(
++                        condition=models.Q(days__gte=0, days__lte=2),
++                        name="payroll_training_subsidy_days_range",
++                    ),
++                    models.CheckConstraint(
++                        condition=models.Q(amount=models.F("days") * 80),
++                        name="payroll_training_subsidy_amount",
++                    ),
++                ]
++            },
++        ),
++        migrations.RunPython(migrations.RunPython.noop, preserve_payables),
++    ]
+--- /dev/null
++++ b/apps/erp-server/src/modules/payroll/use_cases/training_subsidy.py
+@@ -0,0 +1,68 @@
++"""Persist training payables independently of pay runs and payments."""
++
++from decimal import Decimal, InvalidOperation
++
++from django.db import transaction
++from django.utils import timezone
++
++from ..models import TrainingSubsidyPayable
++
++RATE = 80
++
++
++class PayableAlreadyUsed(Exception):
++    """The payable has downstream evidence and is frozen."""
++
++
++def training_days(value):
++    try:
++        decimal = Decimal(str(value))
++    except InvalidOperation:
++        return None
++    if decimal.is_finite() and 0 <= decimal <= 2 and decimal.as_tuple().exponent >= -1:
++        return abs(decimal) if decimal == 0 else decimal
++    return None
++
++
++def _facts(days, basis):
++    return {"days": format(days, ".1f"), "amount": int(days * RATE), "basis": basis}
++
++
++@transaction.atomic
++def record_training_subsidy(candidate_id, *, basis, days, actor_id, reason=""):
++    if basis not in {"day_one", "day_two", "corrected", "confirmed_exit"}:
++        raise ValueError("Unsupported training subsidy basis")
++    days = training_days(days)
++    if days is None or (basis == "confirmed_exit" and days != Decimal(2)):
++        raise ValueError("Invalid training days")
++    payable, created = TrainingSubsidyPayable.objects.select_for_update().get_or_create(
++        candidate_id=candidate_id,
++        defaults={"days": days, "amount": int(days * RATE), "basis": basis},
++    )
++    if not created and payable.days == days and payable.basis == basis:
++        return
++    if payable.downstream_locked_at:
++        raise PayableAlreadyUsed
++    before = None if created else _facts(payable.days, payable.basis)
++    payable.revisions = [
++        *payable.revisions,
++        {
++            "before": before,
++            "after": _facts(days, basis),
++            "actor_id": actor_id,
++            "reason": reason,
++            "recorded_at": timezone.now().isoformat(),
++        },
++    ]
++    payable.days = days
++    payable.amount = int(days * RATE)
++    payable.basis = basis
++    payable.save(update_fields=("days", "amount", "basis", "revisions", "updated_at"))
++
++
++def read_training_subsidies(candidate_ids, *, include_amount):
++    fields = ("basis", "updated_at")
++    query = TrainingSubsidyPayable.objects.filter(candidate_id__in=candidate_ids)
++    if include_amount:
++        fields += ("days", "amount", "revisions")
++    return {row["candidate_id"]: row for row in query.values("candidate_id", *fields)}
+--- a/apps/erp-server/src/modules/payroll/services.py
++++ b/apps/erp-server/src/modules/payroll/services.py
+@@ -101,3 +101,26 @@
+ 
+ 
+ __all__ += ["position_cost_reminder_company_scope"]
++
++
++def parse_training_subsidy_days(value):
++    from .use_cases.training_subsidy import training_days
++
++    return training_days(value)
++
++
++def record_training_subsidy(candidate_id, *, basis, days, actor_id, reason=""):
++    from .use_cases.training_subsidy import PayableAlreadyUsed
++    from .use_cases.training_subsidy import record_training_subsidy as record
++
++    try:
++        record(candidate_id, basis=basis, days=days, actor_id=actor_id, reason=reason)
++    except PayableAlreadyUsed:
++        return False
++    return True
++
++
++def read_training_subsidies(candidate_ids, *, include_amount):
++    from .use_cases.training_subsidy import read_training_subsidies as read
++
++    return read(candidate_ids, include_amount=include_amount)
+--- a/apps/erp-server/src/modules/hr/models/recruitment.py
++++ b/apps/erp-server/src/modules/hr/models/recruitment.py
+@@ -197,6 +197,7 @@
+         db_table = "candidate"
+         permissions = [
+             ("correct_candidate_training", "更正候选人培训结果及补贴"),
++            ("view_training_subsidy_amount", "查看培训补贴金额及更正历史"),
+             ("manage_candidate_training_scope", "管理候选人培训及归属"),
+             ("view_onboarding_candidates", "查看候选人培训记录"),
+             ("assess_onboarding_candidates", "评定候选人培训"),
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/migrations/0048_training_subsidy_permission.py
+@@ -0,0 +1,22 @@
++from django.db import migrations
++
++
++class Migration(migrations.Migration):
++    dependencies = [("hr", "0047_material_education_corrections")]
++
++    operations = [
++        migrations.AlterModelOptions(
++            name="candidate",
++            options={
++                "permissions": [
++                    ("correct_candidate_training", "更正候选人培训结果及补贴"),
++                    ("view_training_subsidy_amount", "查看培训补贴金额及更正历史"),
++                    ("manage_candidate_training_scope", "管理候选人培训及归属"),
++                    ("view_onboarding_candidates", "查看候选人培训记录"),
++                    ("assess_onboarding_candidates", "评定候选人培训"),
++                    ("manage_onboarding_candidate_scope", "核对候选人及培训归属"),
++                    ("correct_onboarding_training", "更正培训结果及补贴"),
++                ],
++            },
++        ),
++    ]
+--- a/apps/erp-server/src/modules/iam/permission_catalog.py
++++ b/apps/erp-server/src/modules/iam/permission_catalog.py
+@@ -264,6 +264,13 @@
+     ),
+     "hr.correct_onboarding_training": PermissionDefinition(
+         "更正培训结果及补贴", "onboarding_candidate", "correct", ("all",), "integrated"
++    ),
++    "hr.view_training_subsidy_amount": PermissionDefinition(
++        "查看培训补贴金额及更正历史",
++        "onboarding_candidate",
++        "view_subsidy_amount",
++        ("all",),
++        "integrated",
+     ),
+     "integration.view_candidate_sync": PermissionDefinition(
+         "查看正式候选同步", "candidate_sync", "view", ("all",), "integrated"
+--- a/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
++++ b/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
+@@ -213,6 +213,7 @@
+             "iam.view_system_status",
+             "hr.correct_onboarding_material_contacts",
+             "hr.correct_onboarding_material_education",
++            "hr.view_training_subsidy_amount",
+             "hr.provision_onboarding_accounts",
+             "annotation.confirm_bank_opening",
+             "annotation.view_project_incentive_plans",
+--- a/apps/erp-server/tests/test_permission_converter_coverage.py
++++ b/apps/erp-server/tests/test_permission_converter_coverage.py
+@@ -46,6 +46,7 @@
+         "iam.view_system_status",
+         "hr.correct_onboarding_material_contacts",
+         "hr.correct_onboarding_material_education",
++        "hr.view_training_subsidy_amount",
+         "hr.provision_onboarding_accounts",
+         "annotation.view_project_incentive_plans",
+         "annotation.view_project_incentive_sensitive_attachments",
+@@ -123,6 +124,7 @@
+     [
+         "hr.correct_onboarding_material_contacts",
+         "hr.correct_onboarding_material_education",
++        "hr.view_training_subsidy_amount",
+         "hr.provision_onboarding_accounts",
+     ],
+ )
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_access.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_access.py
+@@ -14,11 +14,15 @@
+     "hr.change_candidate": "hr.assess_onboarding_candidates",
+     "hr.manage_candidate_training_scope": "hr.manage_onboarding_candidate_scope",
+     "hr.correct_candidate_training": "hr.correct_onboarding_training",
++    "hr.view_training_subsidy_amount": "hr.view_training_subsidy_amount",
+     "hr.view_pendingonboarding": "hr.view_onboarding_cases",
+     "hr.add_pendingonboarding": "hr.manage_onboarding_cases",
+     "hr.change_pendingonboarding": "hr.manage_onboarding_cases",
+ }
+-LEGACY_HR_FALLBACK = frozenset(BUSINESS_ACTIONS) - {"hr.correct_candidate_training"}
++LEGACY_HR_FALLBACK = frozenset(BUSINESS_ACTIONS) - {
++    "hr.correct_candidate_training",
++    "hr.view_training_subsidy_amount",
++}
+ 
+ 
+ def permits_onboarding_action(actor, permission):
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -14934,6 +14934,16 @@
+             ],
+             "title": "Training Scope Version"
+           },
++          "training_subsidy": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/TrainingSubsidyView"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
+           "work_location": {
+             "anyOf": [
+               {
+@@ -15818,6 +15828,16 @@
+             "anyOf": [
+               {
+                 "$ref": "#/components/schemas/LocalTrainingSchedule"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
++          "training_subsidy": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/TrainingSubsidyView"
+               },
+               {
+                 "type": "null"
+@@ -32706,6 +32726,16 @@
+             ],
+             "title": "Training Passed Date"
+           },
++          "training_subsidy": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/TrainingSubsidyView"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
+           "training_terminated_at": {
+             "anyOf": [
+               {
+@@ -32782,6 +32812,7 @@
+             "enum": [
+               "verify",
+               "retry_link",
++              "retry_subsidy",
+               "day_one",
+               "day_two",
+               "day_one_eliminated",
+@@ -33130,6 +33161,16 @@
+             "anyOf": [
+               {
+                 "$ref": "#/components/schemas/LocalTrainingSchedule"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
++          "training_subsidy": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/TrainingSubsidyView"
+               },
+               {
+                 "type": "null"
+@@ -60431,6 +60472,163 @@
+           "refresh_expires_at"
+         ],
+         "title": "TokenPair",
++        "type": "object"
++      },
++      "TrainingSubsidyBasis": {
++        "properties": {
++          "amount": {
++            "title": "Amount",
++            "type": "integer"
++          },
++          "basis": {
++            "enum": [
++              "day_one",
++              "day_two",
++              "corrected",
++              "confirmed_exit"
++            ],
++            "title": "Basis",
++            "type": "string"
++          },
++          "days": {
++            "title": "Days",
++            "type": "string"
++          }
++        },
++        "required": [
++          "days",
++          "amount",
++          "basis"
++        ],
++        "title": "TrainingSubsidyBasis",
++        "type": "object"
++      },
++      "TrainingSubsidyMoney": {
++        "properties": {
++          "amount": {
++            "title": "Amount",
++            "type": "integer"
++          },
++          "days": {
++            "title": "Days",
++            "type": "string"
++          },
++          "history": {
++            "items": {
++              "$ref": "#/components/schemas/TrainingSubsidyRevision"
++            },
++            "title": "History",
++            "type": "array"
++          },
++          "unit_rate": {
++            "title": "Unit Rate",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "days",
++          "unit_rate",
++          "amount",
++          "history"
++        ],
++        "title": "TrainingSubsidyMoney",
++        "type": "object"
++      },
++      "TrainingSubsidyRevision": {
++        "properties": {
++          "actor_id": {
++            "title": "Actor Id",
++            "type": "integer"
++          },
++          "after": {
++            "$ref": "#/components/schemas/TrainingSubsidyBasis"
++          },
++          "before": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/TrainingSubsidyBasis"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
++          "reason": {
++            "title": "Reason",
++            "type": "string"
++          },
++          "recorded_at": {
++            "format": "date-time",
++            "title": "Recorded At",
++            "type": "string"
++          }
++        },
++        "required": [
++          "before",
++          "after",
++          "actor_id",
++          "reason",
++          "recorded_at"
++        ],
++        "title": "TrainingSubsidyRevision",
++        "type": "object"
++      },
++      "TrainingSubsidyView": {
++        "properties": {
++          "basis": {
++            "enum": [
++              "day_one",
++              "day_two",
++              "corrected",
++              "confirmed_exit"
++            ],
++            "title": "Basis",
++            "type": "string"
++          },
++          "can_retry": {
++            "default": false,
++            "title": "Can Retry",
++            "type": "boolean"
++          },
++          "money": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/TrainingSubsidyMoney"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
++          "state": {
++            "enum": [
++              "missing_days",
++              "not_generated",
++              "failed",
++              "generated",
++              "downstream_locked"
++            ],
++            "title": "State",
++            "type": "string"
++          },
++          "updated_at": {
++            "anyOf": [
++              {
++                "format": "date-time",
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Updated At"
++          }
++        },
++        "required": [
++          "state",
++          "basis"
++        ],
++        "title": "TrainingSubsidyView",
+         "type": "object"
+       },
+       "TrialCorrection": {
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -14312,6 +14312,7 @@
+             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
+             /** Training Scope Version */
+             training_scope_version: string | null;
++            training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
+             /** Work Location */
+             work_location: string | null;
+         };
+@@ -14604,6 +14605,7 @@
+             /** Training Project Id */
+             training_project_id?: number | null;
+             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
++            training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
+             /** Work Location */
+             work_location: string | null;
+         };
+@@ -19823,6 +19825,7 @@
+             training_account_followup_required: boolean;
+             /** Training Passed Date */
+             training_passed_date: string | null;
++            training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
+             /** Training Terminated At */
+             training_terminated_at?: string | null;
+         };
+@@ -19847,7 +19850,7 @@
+              * Action
+              * @enum {string}
+              */
+-            action: "verify" | "retry_link" | "day_one" | "day_two" | "day_one_eliminated" | "day_two_eliminated" | "day_two_reserve";
++            action: "verify" | "retry_link" | "retry_subsidy" | "day_one" | "day_two" | "day_one_eliminated" | "day_two_eliminated" | "day_two_reserve";
+             /** Correction Reason */
+             correction_reason?: string | null;
+             /** Recruitment Number */
+@@ -19919,6 +19922,7 @@
+             /** Training Project Id */
+             training_project_id?: number | null;
+             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
++            training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
+         };
+         /** LocalTrainingSchedule */
+         LocalTrainingSchedule: {
+@@ -29200,6 +29204,64 @@
+             /** Refresh Token */
+             refresh_token: string;
+         };
++        /** TrainingSubsidyBasis */
++        TrainingSubsidyBasis: {
++            /** Amount */
++            amount: number;
++            /**
++             * Basis
++             * @enum {string}
++             */
++            basis: "day_one" | "day_two" | "corrected" | "confirmed_exit";
++            /** Days */
++            days: string;
++        };
++        /** TrainingSubsidyMoney */
++        TrainingSubsidyMoney: {
++            /** Amount */
++            amount: number;
++            /** Days */
++            days: string;
++            /** History */
++            history: components["schemas"]["TrainingSubsidyRevision"][];
++            /** Unit Rate */
++            unit_rate: number;
++        };
++        /** TrainingSubsidyRevision */
++        TrainingSubsidyRevision: {
++            /** Actor Id */
++            actor_id: number;
++            after: components["schemas"]["TrainingSubsidyBasis"];
++            before: components["schemas"]["TrainingSubsidyBasis"] | null;
++            /** Reason */
++            reason: string;
++            /**
++             * Recorded At
++             * Format: date-time
++             */
++            recorded_at: string;
++        };
++        /** TrainingSubsidyView */
++        TrainingSubsidyView: {
++            /**
++             * Basis
++             * @enum {string}
++             */
++            basis: "day_one" | "day_two" | "corrected" | "confirmed_exit";
++            /**
++             * Can Retry
++             * @default false
++             */
++            can_retry: boolean;
++            money?: components["schemas"]["TrainingSubsidyMoney"] | null;
++            /**
++             * State
++             * @enum {string}
++             */
++            state: "missing_days" | "not_generated" | "failed" | "generated" | "downstream_locked";
++            /** Updated At */
++            updated_at?: string | null;
++        };
+         /** TrialCorrection */
+         TrialCorrection: {
+             /**
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/use_cases/training_subsidy.py
+@@ -0,0 +1,144 @@
++"""Bridge authorized HR training facts to payroll's single payable."""
++
++from django.db import DatabaseError
++from django.db.models.fields.json import KeyTextTransform
++from ninja.errors import HttpError
++
++from modules.payroll import services as payroll
++
++from ..models import PendingOnboarding
++from .onboarding_access import permits_onboarding_action
++
++
++def subsidy_fact(details):
++    training = details.get("local_training", {})
++    second = training.get("day_2")
++    latest = second or training.get("day_1", {})
++    if latest.get("outcome") == "eliminated":
++        basis = (
++            "corrected"
++            if latest.get("subsidy_correction_reason")
++            else ("day_two" if second else "day_one")
++        )
++        return basis, latest
++    return None
++
++
++def confirmed_exit_subsidy(case, details):
++    second = details.get("local_training", {}).get("day_2", {})
++    result = case.details.get("local_exit", {})
++    if (
++        second.get("onboarding_id") == case.pk
++        and second.get("outcome", "passed") == "passed"
++        and case.status == "TERMINATED"
++        and result.get("state") == "terminated"
++        and result.get("subsidy_amount") == 160
++        and not case.details.get("training_terminated_at")
++    ):
++        return "confirmed_exit", result
++    return None
++
++
++def publish_subsidy(actor, candidate_id, fact):
++    basis, evidence = fact
++    days = (
++        2
++        if basis == "confirmed_exit"
++        else payroll.parse_training_subsidy_days(evidence.get("subsidy_days"))
++    )
++    if days is None:
++        raise HttpError(409, "请先按实际培训天数核对补贴依据")
++    try:
++        applied = payroll.record_training_subsidy(
++            candidate_id,
++            basis=basis,
++            days=days,
++            actor_id=actor.pk,
++            reason=evidence.get("subsidy_correction_reason", ""),
++        )
++    except DatabaseError:
++        evidence["subsidy_generation"] = "failed"
++    else:
++        if applied:
++            evidence.pop("subsidy_generation", None)
++        else:
++            evidence["subsidy_generation"] = "downstream_locked"
++
++
++def can_view_amount(actor):
++    return permits_onboarding_action(actor, "hr.view_training_subsidy_amount")
++
++
++def redact_exit(actor, result):
++    return {
++        "state": result["state"],
++        "account_cleanup": result["account_cleanup"],
++        "requested_at": result["requested_at"],
++        "subsidy_amount": result.get("subsidy_amount") if can_view_amount(actor) else None,
++    }
++
++
++def subsidy_projections(actor, candidates):
++    """Candidates must already be authorized by the owning view."""
++    cases = {}
++    facts = {}
++    for candidate_id, details in candidates.items():
++        fact = subsidy_fact(details)
++        if fact:
++            facts[candidate_id] = fact
++        else:
++            case_id = details.get("local_training", {}).get("day_2", {}).get("onboarding_id")
++            if type(case_id) is int:
++                cases[case_id] = candidate_id
++    if cases:
++        for case in PendingOnboarding.objects.filter(pk__in=cases).annotate(
++            candidate_key=KeyTextTransform("local_training_candidate_id", "details"),
++        ):
++            candidate_id = cases[case.pk]
++            if case.candidate_key == str(candidate_id):
++                fact = confirmed_exit_subsidy(case, candidates[candidate_id])
++                if fact:
++                    facts[candidate_id] = fact
++    show_amount = can_view_amount(actor)
++    records = payroll.read_training_subsidies(facts, include_amount=show_amount)
++    may_retry = permits_onboarding_action(actor, "hr.change_candidate")
++    may_correct = permits_onboarding_action(actor, "hr.correct_candidate_training")
++    projections = {}
++    for candidate_id, (basis, evidence) in facts.items():
++        record = records.get(candidate_id)
++        days = (
++            payroll.parse_training_subsidy_days(evidence.get("subsidy_days"))
++            if basis != "confirmed_exit"
++            else 2
++        )
++        error = evidence.get("subsidy_generation")
++        if days is None:
++            status = "missing_days"
++        elif error in {"failed", "downstream_locked"}:
++            status = error
++        elif record and record["basis"] == basis:
++            status = "generated"
++        else:
++            status = "not_generated"
++        projections[candidate_id] = {
++            "state": status,
++            "basis": basis,
++            "updated_at": record["updated_at"] if status == "generated" else None,
++            "can_retry": status in {"failed", "not_generated"}
++            and (
++                permits_onboarding_action(actor, "hr.manage_candidate_training_scope")
++                and permits_onboarding_action(actor, "hr.change_pendingonboarding")
++                and permits_onboarding_action(actor, "hr.view_pendingonboarding")
++                if basis == "confirmed_exit"
++                else may_retry and (basis != "corrected" or may_correct)
++            ),
++            "money": {
++                "days": format(record["days"], ".1f"),
++                "unit_rate": 80,
++                "amount": record["amount"],
++                "history": record["revisions"],
++            }
++            if show_amount and record
++            else None,
++        }
++    return projections
+--- a/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
++++ b/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
+@@ -1,7 +1,6 @@
+ """记录本地候选人培训评定，并按结果衔接入职办理。"""
+ 
+ from datetime import date, timedelta
+-from decimal import Decimal, InvalidOperation
+ 
+ from django.conf import settings
+ from django.core.exceptions import PermissionDenied
+@@ -17,6 +16,7 @@
+ from modules.iam import services as iam_services
+ from modules.organization import services as organization_services
+ from modules.organization.models import Organization
++from modules.payroll import services as payroll
+ 
+ from ..models import Candidate, CandidateSourceRecord, OnboardingMaterialIntake, PendingOnboarding
+ from .candidate_copy_supplement import COPY_SOURCE_PREFIX
+@@ -41,6 +41,7 @@
+     permits_material_review,
+     permits_onboarding_action,
+ )
++from .training_subsidy import publish_subsidy, subsidy_fact, subsidy_projections
+ 
+ CORRECT_TRAINING = "hr.correct_candidate_training"
+ MANAGE_TRAINING_SCOPE = "hr.manage_candidate_training_scope"
+@@ -311,11 +312,8 @@
+     if outcome not in {"passed", "eliminated", "reserve"} or (day == 1 and outcome == "reserve"):
+         raise HttpError(400, "培训结果不适用于当前培训日")
+     if outcome == "eliminated":
+-        try:
+-            days = Decimal(str(subsidy_days))
+-        except InvalidOperation as exc:
+-            raise HttpError(400, "请填写实际补贴天数") from exc
+-        if not days.is_finite() or not 0 <= days <= 2 or days.as_tuple().exponent < -1:
++        days = payroll.parse_training_subsidy_days(subsidy_days)
++        if days is None:
+             raise HttpError(400, "实际补贴天数须为0至2天，最多一位小数")
+     if outcome == "reserve" and not (reserve_requirement or "").strip():
+         raise HttpError(400, "请填写培训储备的分流要求")
+@@ -348,7 +346,10 @@
+     if previous:
+         if (
+             previous.get("outcome", "passed") == outcome
+-            and (outcome != "eliminated" or Decimal(previous["subsidy_days"]) == days)
++            and (
++                outcome != "eliminated"
++                or payroll.parse_training_subsidy_days(previous.get("subsidy_days")) == days
++            )
+             and (
+                 outcome != "reserve"
+                 or previous["reserve_requirement"] == reserve_requirement.strip()
+@@ -361,6 +362,10 @@
+                 and not previous.get("onboarding_id")
+             ):
+                 return _retry_training_link(actor, candidate, previous)
++            if outcome == "eliminated" and (
++                correction_reason or not previous.get("subsidy_correction_reason")
++            ):
++                _publish_current_subsidy(actor, candidate)
+             return previous
+         if correction_reason is None:
+             raise HttpError(409, "本日已有评定结果，须走人事更正流程")
+@@ -387,10 +392,14 @@
+         result["onboarding_id"] = previous.get("onboarding_id")
+         if result["onboarding_id"] is not None:
+             _terminate_corrected_onboarding(candidate, result["onboarding_id"], now)
++    if correction_reason is not None:
++        result["subsidy_correction_reason"] = correction_reason
+     candidate.details = {
+         **details,
+         "local_training": {**training, day_key: result, "schedule": schedule},
+     }
++    if outcome == "eliminated":
++        publish_subsidy(actor, candidate.pk, subsidy_fact(candidate.details))
+     candidate.save(update_fields=["details", "updated_at"])
+     if correction_reason is not None and result["onboarding_id"] is not None:
+         _reconcile_after_training(candidate)
+@@ -402,13 +411,10 @@
+     before = None
+     if correction_reason is not None:
+         action = "candidate.training_corrected"
+-        after.update(subsidy_days=result["subsidy_days"], subsidy_amount=result["subsidy_amount"])
+         before = {
+             "training_day": day,
+             "training_outcome": previous.get("outcome", "passed"),
+             "onboarding_id": previous.get("onboarding_id"),
+-            "subsidy_days": previous.get("subsidy_days"),
+-            "subsidy_amount": previous.get("subsidy_amount"),
+         }
+     else:
+         action = (
+@@ -424,6 +430,54 @@
+         reason=correction_reason or "",
+     )
+     return result
++
++
++def _publish_current_subsidy(actor, candidate):
++    fact = subsidy_fact(candidate.details)
++    if not fact:
++        raise HttpError(409, "暂无有效培训补贴依据")
++    if fact[0] == "corrected":
++        _authorize(actor, CORRECT_TRAINING)
++    before = fact[1].get("subsidy_generation")
++    publish_subsidy(actor, candidate.pk, fact)
++    if before != fact[1].get("subsidy_generation"):
++        candidate.save(update_fields=["details", "updated_at"])
++    return fact[1].get("subsidy_generation") is None
++
++
++@transaction.atomic
++def retry_training_subsidy(actor, candidate_id):
++    scope = _training_scope(actor)
++    lock_local_candidate_updates()
++    candidate = _local_candidates().select_for_update().filter(pk=candidate_id).first()
++    if not candidate or not _within_training_scope(actor, candidate, scope, write=True, lock=True):
++        raise PermissionDenied
++    if subsidy_fact(candidate.details):
++        _authorize(actor, "hr.change_candidate")
++        if not any(
++            permits_onboarding_action(actor, code)
++            for code in ("hr.view_candidate", "hr.view_pendingonboarding")
++        ):
++            raise PermissionDenied
++        return _publish_current_subsidy(actor, candidate)
++    if scope is not None:
++        raise PermissionDenied
++    from .local_onboarding_account import request_local_onboarding_exit
++    from .training_subsidy import confirmed_exit_subsidy
++
++    case_id = candidate.details.get("local_training", {}).get("day_2", {}).get("onboarding_id")
++    row = (
++        PendingOnboarding.objects.filter(
++            pk=case_id, details__local_training_candidate_id=candidate.pk
++        )
++        .select_for_update()
++        .first()
++    )
++    if not row or not confirmed_exit_subsidy(row, candidate.details):
++        raise HttpError(409, "暂无有效培训补贴依据")
++    request_local_onboarding_exit(actor, row.pk, reason="重试已确认的培训应发")
++    row.refresh_from_db(fields=["details"])
++    return row.details["local_exit"].get("subsidy_generation") is None
+ 
+ 
+ def _terminate_corrected_onboarding(candidate, onboarding_id, now):
+@@ -507,10 +561,14 @@
+             submitted_at__isnull=False,
+         ).order_by("-pk")
+         candidates = candidates.annotate(material_intake_id=Subquery(submitted.values("pk")[:1]))
++    visible = [
++        candidate for candidate in candidates if _within_training_scope(actor, candidate, scope)
++    ]
++    subsidies = subsidy_projections(actor, {row.pk: row.details for row in visible})
+     rows = []
+-    for candidate in candidates:
+-        if not _within_training_scope(actor, candidate, scope):
+-            continue
++    for candidate in visible:
++        subsidy = subsidies.get(candidate.pk)
++        money = subsidy["money"] if subsidy else None
+         can_assess = (
+             can_edit
+             and _within_training_scope(actor, candidate, scope, write=True)
+@@ -547,8 +605,11 @@
+                 "day_one_passed": bool(first) and first.get("outcome", "passed") == "passed",
+                 "day_one_outcome": first.get("outcome", "passed") if first else None,
+                 "day_two_outcome": second.get("outcome", "passed") if second else None,
+-                "subsidy_days": latest.get("subsidy_days"),
+-                "subsidy_amount": latest.get("subsidy_amount"),
++                "subsidy_days": money["days"] if money else None,
++                "subsidy_amount": money["amount"] if money else None,
++                "training_subsidy": {**subsidy, "can_retry": subsidy["can_retry"] and can_assess}
++                if subsidy
++                else None,
+                 "reserve_requirement": latest.get("reserve_requirement"),
+                 "onboarding_id": second.get("onboarding_id"),
+                 "onboarding_link_issue": second.get("onboarding_link_issue"),
+--- a/apps/erp-server/src/modules/hr/use_cases/formal_candidate_queries.py
++++ b/apps/erp-server/src/modules/hr/use_cases/formal_candidate_queries.py
+@@ -31,6 +31,7 @@
+     permits_offer_material_issuance,
+     permits_onboarding_action,
+ )
++from .training_subsidy import subsidy_projections
+ 
+ QUERY_FIELDS = ("role", "work_location", "project", "recruiter")
+ DAY_ONE = "local_training__day_1"
+@@ -68,7 +69,8 @@
+     return rows, scope
+ 
+ 
+-def _row(actor, candidate, scope, *, number_scope_digest):
++def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
++    money = subsidy["money"] if subsidy else None
+     details = candidate.details
+     formal = _is_formal(candidate)
+     source = candidate.formal_source if formal else None
+@@ -118,8 +120,11 @@
+         "day_one_passed": first_outcome == "passed",
+         "day_one_outcome": first_outcome,
+         "day_two_outcome": second_outcome,
+-        "subsidy_days": latest.get("subsidy_days"),
+-        "subsidy_amount": latest.get("subsidy_amount"),
++        "subsidy_days": money["days"] if money else None,
++        "subsidy_amount": money["amount"] if money else None,
++        "training_subsidy": {**subsidy, "can_retry": subsidy["can_retry"] and can_assess}
++        if subsidy
++        else None,
+         "reserve_requirement": latest.get("reserve_requirement"),
+         "onboarding_id": second.get("onboarding_id") if can_open_case else None,
+         "onboarding_link_issue": second.get("onboarding_link_issue"),
+@@ -180,15 +185,23 @@
+         else:
+             rows = rows.filter(**{f"details__{DAY_TWO}__outcome": query.result})
+     number_scope_digest = active_candidate_number_scope_digest()
++    page = list(
++        rows.order_by("-pk")[(query.page - 1) * query.page_size : query.page * query.page_size]
++    )
++    subsidies = subsidy_projections(actor, {candidate.pk: candidate.details for candidate in page})
+     return {
+         "total": rows.count(),
+         "page": query.page,
+         "page_size": query.page_size,
+         "items": [
+-            _row(actor, candidate, scope, number_scope_digest=number_scope_digest)
+-            for candidate in rows.order_by("-pk")[
+-                (query.page - 1) * query.page_size : query.page * query.page_size
+-            ]
++            _row(
++                actor,
++                candidate,
++                scope,
++                number_scope_digest=number_scope_digest,
++                subsidy=subsidies.get(candidate.pk),
++            )
++            for candidate in page
+         ],
+     }
+ 
+@@ -200,7 +213,14 @@
+         if scope is not None:
+             raise PermissionDenied
+         raise HttpError(404, "未找到候选人")
+-    row = _row(actor, candidate, scope, number_scope_digest=active_candidate_number_scope_digest())
++    subsidies = subsidy_projections(actor, {candidate.pk: candidate.details})
++    row = _row(
++        actor,
++        candidate,
++        scope,
++        number_scope_digest=active_candidate_number_scope_digest(),
++        subsidy=subsidies.get(candidate.pk),
++    )
+     # The source projection stores no résumés, identity documents or attachment URLs.
+     source = candidate.formal_source if row["formal"] else None
+     return {
+--- a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
++++ b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+@@ -177,7 +177,37 @@
+     person_id: int | None = None
+ 
+ 
++class TrainingSubsidyBasis(Schema):
++    days: str
++    amount: int
++    basis: Literal["day_one", "day_two", "corrected", "confirmed_exit"]
++
++
++class TrainingSubsidyRevision(Schema):
++    before: TrainingSubsidyBasis | None
++    after: TrainingSubsidyBasis
++    actor_id: int
++    reason: str
++    recorded_at: datetime
++
++
++class TrainingSubsidyMoney(Schema):
++    days: str
++    unit_rate: int
++    amount: int
++    history: list[TrainingSubsidyRevision]
++
++
++class TrainingSubsidyView(Schema):
++    state: Literal["missing_days", "not_generated", "failed", "generated", "downstream_locked"]
++    basis: Literal["day_one", "day_two", "corrected", "confirmed_exit"]
++    updated_at: datetime | None = None
++    can_retry: bool = False
++    money: TrainingSubsidyMoney | None = None
++
++
+ class LocalOnboardingRow(LocalContractResult):
++    training_subsidy: TrainingSubsidyView | None = None
+     signing_table_lookup_missing: bool | None = None
+     formal_registration: FormalRegistrationInfo | None = None
+     exit: LocalOnboardingExit | None = None
+@@ -290,6 +320,7 @@
+     ) = None
+     subsidy_days: str | None
+     subsidy_amount: int | None
++    training_subsidy: TrainingSubsidyView | None = None
+     reserve_requirement: str | None
+     onboarding_id: int | None
+     can_edit: bool
+@@ -443,6 +474,7 @@
+     action: Literal[
+         "verify",
+         "retry_link",
++        "retry_subsidy",
+         "day_one",
+         "day_two",
+         "day_one_eliminated",
+--- a/apps/erp-server/src/modules/hr/services.py
++++ b/apps/erp-server/src/modules/hr/services.py
+@@ -483,6 +483,12 @@
+     return execute(actor, candidate_id, **scope)
+ 
+ 
++def retry_training_subsidy(actor, candidate_id):
++    from .use_cases.candidate_training import retry_training_subsidy as execute
++
++    return execute(actor, candidate_id)
++
++
+ def record_local_training_pass(actor, candidate_id, *, day, **assessment):
+     from .use_cases.candidate_training import record_local_training_pass as execute
+ 
+--- a/apps/erp-server/src/modules/hr/api.py
++++ b/apps/erp-server/src/modules/hr/api.py
+@@ -782,6 +782,8 @@
+         )
+     elif payload.action == "retry_link":
+         return services.retry_formal_training_link(request.auth, candidate_id)
++    elif payload.action == "retry_subsidy":
++        return services.retry_training_subsidy(request.auth, candidate_id)
+     else:
+         day, outcome = {
+             "day_one": (1, "passed"),
+--- a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
++++ b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+@@ -323,19 +323,23 @@
+ 
+     from .formal_onboarding_registration import may_retry_registration, registration_projection
+     from .onboarding_company_account import account_request_view, can_request_account
++    from .training_subsidy import redact_exit, subsidy_projections
+ 
+     may_register = settings.HR_ONBOARDING_ENABLED and may_retry_registration(actor)
+     can_open_person = business_permissions_enabled()
+ 
+     rows = list(rows.select_related("account_request", "signing_receipt"))
++    subsidies = subsidy_projections(
++        actor, {int(row.training_candidate): candidates[row.training_candidate] for row in rows}
++    )
+     may_request_account = (
+         can_manage and settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED and can_request_account(actor)
+     )
+     writable_candidates = candidates
+-    if (
++    if not has_hr_scope and (
+         (can_manage or may_register)
+-        and not has_hr_scope
+         and any(_preparation_open(row, candidates[row.training_candidate]) for row in rows)
++        or any(subsidy["can_retry"] for subsidy in subsidies.values())
+     ):
+         writable_candidates = {
+             str(candidate.pk) for candidate in training_candidates_in_scope(actor, write=True)
+@@ -373,6 +377,7 @@
+     for row in rows:
+         direct = _direct_contract_view(row, direct_contracts)
+         candidate = candidates[row.training_candidate]
++        subsidy = subsidies.get(int(row.training_candidate))
+         material_check, intake = _linked_material_check(
+             row, submitted[row.pk], can_review=can_view_material
+         )
+@@ -493,6 +498,17 @@
+                     }
+                 ),
+                 "material_check": material_check,
++                **(
++                    {
++                        "training_subsidy": {
++                            **subsidy,
++                            "can_retry": subsidy["can_retry"]
++                            and (has_hr_scope or row.training_candidate in writable_candidates),
++                        }
++                    }
++                    if subsidy
++                    else {}
++                ),
+                 **({"material_submitted": True} if intake is not None else {}),
+                 **({"material_intake_id": intake.pk} if can_view_material and intake else {}),
+                 "training_terminated_at": row.details.get("training_terminated_at"),
+@@ -500,7 +516,7 @@
+                     row.details.get("training_account_followup_required")
+                 ),
+                 **(
+-                    {"exit": row.details["local_exit"]}
++                    {"exit": redact_exit(actor, row.details["local_exit"])}
+                     if "local_exit" in row.details
+                     else {"can_request_exit": True}
+                     if can_request_exit and row.status == "ACTIVE" and row.person_id is None
+@@ -1189,18 +1205,29 @@
+ 
+ @transaction.atomic
+ def request_local_onboarding_exit(actor, onboarding_id, *, reason):
++    from .candidate_sample_supplement import lock_local_candidate_updates
++    from .training_subsidy import confirmed_exit_subsidy, publish_subsidy, redact_exit
++
+     _authorize(actor, "hr.change_pendingonboarding")
+     if _training_scope(actor) is not None:
+         raise PermissionDenied
+     reason = reason.strip()
+     if not reason:
+         raise HttpError(422, "请填写确认不入职的依据")
++    lock_local_candidate_updates()
+     rows, candidates = _visible_local_onboarding(actor, write=True)
+     row = rows.select_for_update(of=("self",)).filter(pk=onboarding_id).first()
+     if row is None:
+         raise HttpError(404, "未找到本次入职办理")
+     if row.details.get("local_exit"):
+-        return row.details["local_exit"]
++        result = row.details["local_exit"]
++        fact = confirmed_exit_subsidy(row, candidates[row.training_candidate])
++        if fact:
++            before = result.get("subsidy_generation")
++            publish_subsidy(actor, int(row.training_candidate), fact)
++            if before != result.get("subsidy_generation"):
++                row.save(update_fields=["details", "updated_at"])
++        return redact_exit(actor, result)
+     if row.status != "ACTIVE" or row.person_id is not None:
+         raise HttpError(409, "已建档或已终止的记录请按对应人事流程处理")
+     training = candidates[row.training_candidate].get("local_training", {}).get("day_2", {})
+@@ -1230,16 +1257,19 @@
+     }
+     row.status = row.status if activated else "TERMINATED"
+     row.details = {**row.details, "local_exit": result}
++    fact = confirmed_exit_subsidy(row, candidates[row.training_candidate])
++    if fact:
++        publish_subsidy(actor, int(row.training_candidate), fact)
+     row.save(update_fields=["status", "details", "updated_at"])
+     record_business_operation(
+         actor=actor,
+         action="onboarding.local_exit_requested",
+         object_type="pending_onboarding",
+         object_id=row.pk,
+-        after={key: result[key] for key in ("state", "account_cleanup", "subsidy_amount")},
++        after={key: result[key] for key in ("state", "account_cleanup")},
+         reason=reason,
+     )
+-    return result
++    return redact_exit(actor, result)
+ 
+ 
+ @transaction.atomic
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/TrainingSubsidySummary.tsx
+@@ -0,0 +1,54 @@
++import { Alert, Button, Descriptions, Space } from "antd";
++import { formatDateTime } from "../../shared/presentation/dateTime";
++import { useMutation } from "../projects/useResource";
++import { hrApi } from "./api";
++import type { components } from "@mmos/api-client";
++
++type Subsidy = components["schemas"]["TrainingSubsidyView"];
++
++const states: Record<Subsidy["state"], string> = {
++  missing_days: "缺少有效培训天数",
++  not_generated: "尚未生成应发",
++  failed: "培训应发生成失败",
++  generated: "应发已生成",
++  downstream_locked: "原应发已被下游使用，更正待核对",
++};
++const bases: Record<Subsidy["basis"], string> = {
++  day_one: "首日淘汰的实际天数",
++  day_two: "次日淘汰的实际天数",
++  corrected: "人事确认的实际培训天数",
++  confirmed_exit: "已确认未激活退出",
++};
++
++export function TrainingSubsidySummary({ subsidy, candidateId, reload, busy }: {
++  subsidy: Subsidy; candidateId?: number | null; reload: () => void; busy?: boolean;
++}) {
++  const action = useMutation();
++  const money = subsidy.money;
++  return <section aria-label="培训补贴应发">
++    <Space orientation="vertical">
++      <Descriptions title="培训补贴应发" size="small" column={1} items={[
++        { label: "应发状态", children: states[subsidy.state] },
++        { label: "形成依据", children: bases[subsidy.basis] },
++        ...(subsidy.updated_at ? [{ label: "更新时间", children: formatDateTime(subsidy.updated_at) }] : []),
++        ...(money ? [
++          { label: "培训天数", children: money.days + " 天" },
++          { label: "单价", children: money.unit_rate + " 元／人天" },
++          { label: subsidy.state === "generated" ? "应发金额" : "已保存应发", children: money.amount + " 元" },
++        ] : []),
++      ]} />
++      {subsidy.can_retry && candidateId != null && <Button loading={action.pending} disabled={busy}
++        onClick={() => void action.run(
++          () => hrApi.recordLocalTrainingAction(candidateId, { action: "retry_subsidy" }), reload,
++        )}>重试生成培训应发</Button>}
++      {action.error && <Alert type="error" title={action.error.message} />}
++      {money && money.history.some(row => row.before) && <details>
++        <summary>查看补贴更正历史</summary>
++        <ul>{money.history.filter(row => row.before).map(row => <li key={row.recorded_at}>
++          {formatDateTime(row.recorded_at)} · 操作人 {row.actor_id} · {row.before?.days} 天／
++          {row.before?.amount} 元 → {row.after.days} 天／{row.after.amount} 元 · {row.reason || bases[row.after.basis]}
++        </li>)}</ul>
++      </details>}
++    </Space>
++  </section>;
++}
+--- a/apps/web-admin/src/features/hr/LocalCandidateTraining.tsx
++++ b/apps/web-admin/src/features/hr/LocalCandidateTraining.tsx
+@@ -1,3 +1,4 @@
++import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
+ import { RecruitmentNumberReview } from "./RecruitmentNumberReview";
+ import { candidateTrainingPhase, type TrainingRecord } from "./candidateSourceLabels";
+ import { useCallback, useState } from "react";
+@@ -99,7 +100,7 @@
+       {phase === "评定结果" ? <>
+         <Alert type={row.day_two_outcome === "passed" ? "success" : "info"} showIcon
+           title={row.day_two_outcome === "eliminated" ? "次日淘汰" : row.day_two_outcome === "reserve" ? "培训储备" : row.day_two_outcome === "passed" || row.has_onboarding || row.onboarding_id ? "两天培训已通过" : "首日淘汰"}
+-          description={row.subsidy_days != null ? `补贴 ${row.subsidy_days} 天，应发 ${row.subsidy_amount} 元` : row.reserve_requirement} />
++          description={row.reserve_requirement} />
+         {awaitingOnboarding && <Alert type="warning" title="培训结果已保存，入职清单待生成"
+           description={row.formal && !row.number_verified
+             ? "请在招聘来源核对编号，并等待重新读取。"
+@@ -129,6 +130,8 @@
+           </Space>
+         </>}
+       </>}
++      {row.training_subsidy && <TrainingSubsidySummary subsidy={row.training_subsidy}
++        candidateId={row.id} reload={saved} busy={disabled} />}
+       {numberReviewOpen && canVerify && row.recruitment_number && awaitingOnboarding &&
+         <RecruitmentNumberReview number={row.recruitment_number} busy={disabled}
+           onCancel={() => setNumberReviewOpen(false)} onConfirm={() => void submit({ action: "verify" })} />}
+--- a/apps/web-admin/src/features/hr/CandidateListPage.tsx
++++ b/apps/web-admin/src/features/hr/CandidateListPage.tsx
+@@ -1,3 +1,4 @@
++import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
+ import { RecruitmentNumberReview } from "./RecruitmentNumberReview";
+ import { useState } from "react";
+ import { EntityListPage, FilterPanel } from "@mmos/ui";
+@@ -318,10 +319,10 @@
+         { key: "project", label: "需求项目", children: selected.project },
+         { key: "training", label: "培训进度",
+           children: candidates.find(row => row.id === selected.id)?.trainingStatus ?? trainingStatus(active) },
+-        ...(active?.subsidy_days != null ? [{ key: "subsidy", label: "培训补贴",
+-          children: `${active.subsidy_days} 天 · 应发 ${active.subsidy_amount} 元` }] : []),
+         ...(active?.reserve_requirement ? [{ key: "reserve", label: "分流要求", children: active.reserve_requirement }] : []),
+       ]} />
++      {active?.training_subsidy && <TrainingSubsidySummary subsidy={active.training_subsidy}
++        candidateId={active.id} reload={training.reload} busy={busy || training.loading} />}
+       {(operationError || training.error) && <Alert type="error" title={operationError || "无法读取培训进度"} />}
+       {candidateNotice && <Alert showIcon {...candidateNotice}
+         action={selected.partTime === true && canViewExternalPeople &&
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
+@@ -1,3 +1,4 @@
++import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
+ import { RightOutlined } from "@ant-design/icons";
+ import { useState } from "react";
+ import { Alert, Button, Checkbox, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+@@ -61,8 +62,8 @@
+ function nextStep(row: LocalOnboardingRow) {
+   if (row.exit?.state === "requires_approval") return "账号已激活，请跟进离职审批。审批生效前保留账号和补贴待核对状态。";
+   if (row.exit?.state === "terminated") return row.exit.account_cleanup === "pending"
+-    ? "入职已终止。请跟进账号清理，培训补贴应发 160 元。"
+-    : "入职已终止，培训补贴应发 160 元。";
++    ? "入职已终止，请跟进账号清理。"
++    : "入职已终止。";
+   if (row.training_terminated_at) return row.training_account_followup_required
+     ? "培训结果已更正为淘汰，入职已终止。请跟进飞书账号退出。"
+     : "培训结果已更正为淘汰，入职已终止。";
+@@ -511,6 +512,8 @@
+             </Form>}
+           </div>
+         </section>
++        {selected.training_subsidy && <TrainingSubsidySummary subsidy={selected.training_subsidy}
++          candidateId={selected.candidate_id} reload={state.reload} busy={disabled} />}
+         {selected.material_check ? <section className="onboarding-dialog__panel" aria-label="本人资料">
+           <h3 className="onboarding-dialog__heading">本人资料</h3>
+           <Space wrap>
+--- a/apps/erp-server/src/modules/hr/tests/test_candidate_training.py
++++ b/apps/erp-server/src/modules/hr/tests/test_candidate_training.py
+@@ -4,6 +4,7 @@
+ import pytest
+ from django.contrib.auth.models import Permission
+ from django.core.exceptions import PermissionDenied
++from django.db import DatabaseError
+ from django.utils import timezone
+ from ninja.errors import HttpError
+ 
+@@ -23,6 +24,8 @@
+ from modules.hr.use_cases.local_onboarding_account import apply_local_contract_evidence
+ from modules.iam.models import LoginGrant, UserPersonLink
+ from modules.organization.models import CompanyCalendarDay, Organization, Position, WorkLocation
++from modules.payroll import services as payroll
++from modules.payroll.models import TrainingSubsidyPayable
+ 
+ 
+ @pytest.mark.django_db
+@@ -109,6 +112,7 @@
+ @pytest.mark.parametrize(
+     ("day", "outcome", "data", "amount"),
+     [
++        (1, "eliminated", {"subsidy_days": "0"}, 0),
+         (1, "eliminated", {"subsidy_days": "0.8"}, 64),
+         (2, "eliminated", {"subsidy_days": "1.8"}, 144),
+         (2, "reserve", {"reserve_requirement": "等待项目安排"}, None),
+@@ -131,6 +135,12 @@
+     row = services.local_training_candidates(actor)[0]
+     assert row["day_one_outcome" if day == 1 else "day_two_outcome"] == outcome
+     assert row["reserve_requirement"] == data.get("reserve_requirement")
++    if amount is not None:
++        payable = TrainingSubsidyPayable.objects.get(candidate=candidate)
++        assert payable.amount == row["training_subsidy"]["money"]["amount"] == amount
++        assert len(payable.revisions) == 1
++    else:
++        assert not TrainingSubsidyPayable.objects.exists()
+     with pytest.raises(HttpError):
+         submit(actor, candidate.pk, day=2)
+     assert not PendingOnboarding.objects.exists()
+@@ -583,11 +593,25 @@
+     assert audit.reason == correction["correction_reason"]
+     assert audit.before["training_outcome"] == "passed"
+     assert audit.after["training_outcome"] == "eliminated"
+-    assert audit.after["subsidy_days"] == "0.8"
++    assert "subsidy_days" not in audit.after and "subsidy_amount" not in audit.after
+     submit(hr, candidate.pk, **{**correction, "subsidy_days": "1.8"})
+-    audit = BusinessOperation.objects.filter(action="candidate.training_corrected").latest("pk")
+-    assert audit.before["subsidy_amount"] == 64
+-    assert audit.after["subsidy_amount"] == 144
++    entry = TrainingSubsidyPayable.objects.get(candidate=candidate)
++    assert entry.amount == 144 and len(entry.revisions) == 2
++    assert entry.revisions[-1]["before"]["amount"] == 64
++    assert entry.revisions[-1]["after"]["amount"] == 144
++    assert entry.revisions[-1]["reason"] == correction["correction_reason"]
++    assert (
++        services.local_training_candidates(hr)[0]["training_subsidy"]
++        == (services.list_local_onboarding_accounts(hr)[0]["training_subsidy"])
++    )
++    entry.downstream_locked_at = timezone.now()
++    entry.save(update_fields=["downstream_locked_at"])
++    submit(hr, candidate.pk, **{**correction, "subsidy_days": "2"})
++    entry.refresh_from_db()
++    assert entry.amount == 144 and len(entry.revisions) == 2
++    assert services.local_training_candidates(hr)[0]["training_subsidy"]["state"] == (
++        "downstream_locked"
++    )
+ 
+ 
+ @pytest.mark.django_db
+@@ -819,7 +843,30 @@
+             services.record_local_training_pass(actor, other.pk, day=1)
+         with pytest.raises(PermissionDenied):
+             services.verify_local_recruitment_number(actor, own.pk)
+-        services.record_local_training_pass(actor, own.pk, day=1)
++        days = "0" if actor == pm else "0.8"
++        services.record_local_training_pass(
++            actor, own.pk, day=1, outcome="eliminated", subsidy_days=days
++        )
++        training = services.local_training_candidates(actor)[0]
++        checklist = services.list_local_onboarding_accounts(actor)[0]
++        assert training["training_subsidy"] == checklist["training_subsidy"]
++        assert training["training_subsidy"]["state"] == "generated"
++        assert training["training_subsidy"]["money"] is None
++        assert training["subsidy_days"] is None and training["subsidy_amount"] is None
++    third = Candidate.objects.create(
++        source_key=f"{COPY_SOURCE_PREFIX}scope-two-days",
++        training_department=department,
++    )
++    services.record_local_training_pass(dept_manager, third.pk, day=1)
++    services.record_local_training_pass(
++        dept_manager, third.pk, day=2, outcome="eliminated", subsidy_days="1.8"
++    )
++    assert TrainingSubsidyPayable.objects.get(candidate=third).amount == 144
++    dept_row = next(
++        row for row in services.local_training_candidates(dept_manager) if row["id"] == third.pk
++    )
++    assert dept_row["training_subsidy"]["money"] is None
++
+     Project.objects.filter(pk=project.pk).update(status="CLOSED")
+     assert services.local_training_candidates(pm)[0]["can_edit"] is False
+     with pytest.raises(PermissionDenied):
+@@ -862,8 +909,88 @@
+         subsidy,
+     )
+     assert services.request_local_onboarding_exit(hr, case_id, reason="Confirmed") == result
++    if subsidy is not None:
++        payable = TrainingSubsidyPayable.objects.get(candidate=candidate)
++        assert payable.amount == 160 and payable.basis == "confirmed_exit"
++        assert len(payable.revisions) == 1
++    else:
++        assert not TrainingSubsidyPayable.objects.exists()
+     assert PendingOnboarding.objects.get(pk=case_id).status == onboarding_status
+     assert services.list_local_onboarding_accounts(hr)[0]["can_simulate"] is False
+     with pytest.raises(HttpError):
+         services.simulate_local_onboarding_account(hr, case_id, stage="confirm_hiring")
+     assert BusinessOperation.objects.filter(action="onboarding.local_exit_requested").count() == 1
++
++
++@pytest.mark.django_db
++def test_training_subsidy_retry_preserves_training_fact_and_reads_are_passive(
++    settings, django_user_model, monkeypatch
++):
++    settings.HR_ONBOARDING_ENABLED = True
++    actor = django_user_model.objects.create_superuser(username="subsidy-retry")
++    candidate = Candidate.objects.create(source_key=f"{COPY_SOURCE_PREFIX}subsidy-retry")
++
++    def fail(*args, **kwargs):
++        raise DatabaseError("synthetic payroll failure")
++
++    with monkeypatch.context() as patch:
++        patch.setattr(payroll, "record_training_subsidy", fail)
++        services.record_local_training_pass(
++            actor, candidate.pk, day=1, outcome="eliminated", subsidy_days="1.8"
++        )
++    for _ in range(2):
++        record = services.local_training_candidates(actor)[0]
++        assert record["day_one_outcome"] == "eliminated"
++        assert record["training_subsidy"]["state"] == "failed"
++        assert not TrainingSubsidyPayable.objects.exists()
++    assert services.retry_training_subsidy(actor, candidate.pk)
++    assert services.retry_training_subsidy(actor, candidate.pk)
++    row = services.local_training_candidates(actor)[0]["training_subsidy"]
++    assert row["money"]["amount"] == 144 and len(row["money"]["history"]) == 1
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize(("days", "expected"), [("bad", "missing_days"), ("0", "not_generated")])
++def test_historical_training_requires_explicit_subsidy_recovery(
++    settings, django_user_model, days, expected
++):
++    settings.HR_ONBOARDING_ENABLED = True
++    actor = django_user_model.objects.create_superuser(username="historical-subsidy")
++    Candidate.objects.create(
++        source_key=f"{COPY_SOURCE_PREFIX}historical-subsidy",
++        details={"local_training": {"day_1": {"outcome": "eliminated", "subsidy_days": days}}},
++    )
++    entry = services.local_training_candidates(actor)[0]
++    assert entry["training_subsidy"]["state"] == expected
++    assert entry["training_subsidy"]["money"] is None
++    assert not TrainingSubsidyPayable.objects.exists()
++
++
++@pytest.mark.django_db(transaction=True)
++def test_training_subsidy_concurrent_recovery_has_one_effective_row(settings, django_user_model):
++    from concurrent.futures import ThreadPoolExecutor
++    from threading import Barrier
++
++    from django.db import close_old_connections, connection
++
++    assert connection.vendor == "postgresql"
++    settings.HR_ONBOARDING_ENABLED = True
++    actor = django_user_model.objects.create_superuser(username="parallel-subsidy")
++    candidate = Candidate.objects.create(
++        source_key=f"{COPY_SOURCE_PREFIX}concurrent-subsidy",
++        details={"local_training": {"day_1": {"outcome": "eliminated", "subsidy_days": "0.8"}}},
++    )
++    ready = Barrier(2)
++
++    def retry(_):
++        close_old_connections()
++        try:
++            ready.wait(timeout=10)
++            return services.retry_training_subsidy(actor, candidate.pk)
++        finally:
++            close_old_connections()
++
++    with ThreadPoolExecutor(max_workers=2) as pool:
++        assert all(pool.map(retry, range(2)))
++    entry = TrainingSubsidyPayable.objects.get(candidate=candidate)
++    assert entry.amount == 64 and len(entry.revisions) == 1
+--- /dev/null
++++ b/apps/web-admin/src/features/hr/TrainingSubsidySummary.test.tsx
+@@ -0,0 +1,29 @@
++import { fireEvent, render, screen } from "@testing-library/react";
++import { expect, it, vi } from "vitest";
++import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
++import { hrApi } from "./api";
++
++vi.mock("./api", () => ({ hrApi: { recordLocalTrainingAction: vi.fn() } }));
++
++it("shows a real zero amount and lets restricted views see state without any amount", () => {
++  const { rerender } = render(<TrainingSubsidySummary candidateId={1} reload={() => {}}
++    subsidy={{ state: "generated", basis: "day_one", can_retry: false, money: { days: "0.0", unit_rate: 80, amount: 0, history: [] } }} />);
++  expect(screen.getByText("0 元")).toBeInTheDocument();
++  rerender(<TrainingSubsidySummary candidateId={1} reload={() => {}}
++    subsidy={{ state: "generated", basis: "day_one", can_retry: false, money: null }} />);
++  expect(screen.getByText("应发已生成")).toBeInTheDocument();
++  expect(screen.queryByText("0 元")).not.toBeInTheDocument();
++  expect(screen.queryByText("单价")).not.toBeInTheDocument();
++});
++
++it("reads failed state without writing and retries the same candidate only on action", async () => {
++  const submit = vi.mocked(hrApi.recordLocalTrainingAction).mockResolvedValue(true);
++  const reload = vi.fn();
++  render(<TrainingSubsidySummary candidateId={39} reload={reload}
++    subsidy={{ state: "failed", basis: "corrected", can_retry: true, money: null }} />);
++  expect(screen.getByText("培训应发生成失败")).toBeInTheDocument();
++  expect(submit).not.toHaveBeenCalled();
++  fireEvent.click(screen.getByRole("button", { name: "重试生成培训应发" }));
++  expect(submit).toHaveBeenCalledWith(39, { action: "retry_subsidy" });
++  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
++});

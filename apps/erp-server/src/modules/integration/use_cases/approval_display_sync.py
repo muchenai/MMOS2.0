@@ -1,0 +1,195 @@
+"""Bounded, read-only polling for approval display records.
+
+The Feishu SDK notification channel is optional.  This reader provides an
+explicit refresh path for the official HR outing template when that channel is
+not enabled.  It stores only a verified, status-bearing observation and leaves
+all HR execution decisions to the existing approval pipeline.
+"""
+
+from datetime import datetime, timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
+from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
+from ..feishu.outing import OUTING_CODE
+from ..models import IntegrationInboxEvent
+from .approval_display_access import outing_configs
+from .approval_display_metadata import enrich_approval_display
+from .approval_inbox import PROVIDER, scoped_digest
+
+MAX_WINDOW = timedelta(hours=10)
+MAX_LOOKBACK = timedelta(days=7)
+
+
+def _window(start, end):
+    cursor = start
+    while cursor < end:
+        current_end = min(cursor + MAX_WINDOW, end)
+        yield cursor, current_end
+        cursor = current_end
+
+
+def _record(config, detail):
+    occurred_at = detail.start_time or timezone.now()
+    observed_version = int(occurred_at.timestamp() * 1000)
+    payload_hash = scoped_digest(
+        "api-poll",
+        detail.instance_code,
+        detail.approval_code,
+        detail.status,
+        detail.reverted,
+        detail.start_time.isoformat() if detail.start_time else None,
+    )
+    event_key = scoped_digest(
+        "api-poll",
+        config.app_id,
+        config.tenant.tenant_key,
+        config.version,
+        detail.instance_code,
+        payload_hash,
+    )
+    with transaction.atomic():
+        existing = IntegrationInboxEvent.objects.filter(event_key=event_key).first()
+        if existing:
+            return existing, False
+        latest = (
+            IntegrationInboxEvent.objects.filter(
+                provider=PROVIDER,
+                config=config,
+                correlation_key=scoped_digest(
+                    config.app_id, config.tenant.tenant_key, detail.instance_code
+                ),
+            )
+            .order_by("-event_version", "-pk")
+            .first()
+        )
+        event_version = (
+            max(observed_version, (latest.event_version or 0) + 1) if latest else observed_version
+        )
+        event = IntegrationInboxEvent.objects.create(
+            config=config,
+            config_version=config.version,
+            app_id=config.app_id,
+            tenant=config.tenant,
+            external_event_id=f"feishu-api-poll:{event_key}",
+            instance_code=detail.instance_code,
+            approval_code=detail.approval_code,
+            approval_status="REVERTED" if detail.reverted else detail.status,
+            event_id=f"feishu-api-poll:{event_key}",
+            event_key=event_key,
+            provider=PROVIDER,
+            transport="API_POLL",
+            status="OBSERVED",
+            event_type="approval_instance",
+            correlation_key=scoped_digest(
+                config.app_id, config.tenant.tenant_key, detail.instance_code
+            ),
+            event_version=event_version,
+            payload_hash=payload_hash,
+            verified_at=timezone.now(),
+            occurred_at=occurred_at,
+        )
+        return event, True
+
+
+def _sync_approval_instances(*, approval_codes, start_time=None, end_time=None, limit=100):
+    """Read and project approved HR definitions without submitting anything.
+
+    The caller must provide or accept the bounded lookback.  The function
+    refuses an unbounded scan and never enables approval processing or writes
+    back to Feishu.
+    """
+    if type(limit) is not int or not 1 <= limit <= 500:
+        raise ValueError("Invalid approval sync limit")
+    end_time = end_time or timezone.now()
+    start_time = start_time or end_time - timedelta(hours=24)
+    if (
+        not isinstance(start_time, datetime)
+        or not isinstance(end_time, datetime)
+        or start_time.tzinfo is None
+        or end_time.tzinfo is None
+        or not timedelta(0) < end_time - start_time <= MAX_LOOKBACK
+    ):
+        raise ValueError("Approval sync window must be between one minute and seven days")
+    configs = list(outing_configs().select_related("tenant"))
+    if not configs:
+        raise ApprovalReadError("approval_read_not_configured")
+    discovered = created = enriched = failed = 0
+    for config in configs:
+        client = FeishuApprovalClient(app_id=config.app_id)
+        for approval_code in approval_codes:
+            for window_start, window_end in _window(start_time, end_time):
+                page_token = None
+                while True:
+                    if discovered >= limit:
+                        break
+                    page = client.list_instances(
+                        approval_code,
+                        start_time=window_start,
+                        end_time=window_end,
+                        page_token=page_token,
+                        page_size=min(100, limit - discovered),
+                    )
+                    for instance_code in page.instance_codes:
+                        if discovered >= limit:
+                            break
+                        discovered += 1
+                        try:
+                            payload = client.fetch_display_metadata(instance_code, approval_code)
+                        except ApprovalReadError:
+                            failed += 1
+                            continue
+                        event, is_new = _record(config, payload.instance)
+                        created += int(is_new)
+                        if is_new:
+                            try:
+                                if enrich_approval_display(event.pk, client=client) is not None:
+                                    enriched += 1
+                            except ApprovalReadError:
+                                failed += 1
+                    if discovered >= limit or not page.has_more:
+                        break
+                    page_token = page.page_token
+                if discovered >= limit:
+                    break
+            if discovered >= limit:
+                break
+        if discovered >= limit:
+            break
+    return {
+        "discovered": discovered,
+        "created": created,
+        "enriched": enriched,
+        "failed": failed,
+        "read_only": True,
+    }
+
+
+def sync_outing_approval_instances(*, start_time=None, end_time=None, limit=100):
+    """Read and project the official Feishu outing definition."""
+    return _sync_approval_instances(
+        approval_codes=(OUTING_CODE,), start_time=start_time, end_time=end_time, limit=limit
+    )
+
+
+def sync_hr_approval_instances(*, start_time=None, end_time=None, limit=100):
+    """Read all verified HR approval definitions in a bounded, read-only pass."""
+    codes = tuple(mapping.approval_code for mapping in DISPLAY_MAPPINGS.values()) + (OUTING_CODE,)
+    return _sync_approval_instances(
+        approval_codes=codes, start_time=start_time, end_time=end_time, limit=limit
+    )
+
+
+def sync_hr_approvals(actor):
+    """Run the bounded HR approval read only after checking viewer scope."""
+    from .approval_display_access import approval_read_scopes
+
+    approval_read_scopes(actor)
+    try:
+        return sync_hr_approval_instances()
+    except ApprovalReadError as exc:
+        from ninja.errors import HttpError
+
+        raise HttpError(503, "飞书人事审批读取暂不可用，请检查应用、租户和同步配置。") from exc

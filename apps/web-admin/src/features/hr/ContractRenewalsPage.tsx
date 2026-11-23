@@ -1,32 +1,280 @@
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
+import type { Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel } from '@mmos/ui';
-import { DatePicker, Empty, Input, Select, Table, Tabs } from 'antd';
+import { formatDateTime } from '../../shared/presentation/dateTime';
+import { ResourceState } from '../projects/ResourceState';
+import { useMutation, useResource } from '../projects/useResource';
+import { hrApi, type ContractRenewalPage, type ContractRenewalQuery } from './api';
 
-const columns = [
-  { key: 'person', title: '人员', width: 150 },
-  { key: 'originalExpiry', title: '原合同到期', width: 160 },
-  { key: 'renewalPeriod', title: '续签期限', width: 190 },
-  { key: 'progress', title: '当前进度', width: 140 },
-  { key: 'assignee', title: '待处理人', width: 140 },
-  { key: 'actions', title: '操作', width: 100 },
-];
+type RenewalTab = 'intern' | 'full-time';
 
-function RenewalList() {
+const stageOptions = [
+  ['待人事核对', '待人事核对'],
+  ['待员工确认', '待员工确认'],
+  ['待PM确认', '待PM确认'],
+  ['待发放合同', '待发放合同'],
+  ['签署中', '签署中'],
+  ['待人事办理', '待人事办理'],
+  ['人事办理中', '人事办理中'],
+  ['已完成', '已完成'],
+  ['不续签', '不续签'],
+] as const;
+
+function dateText(value: string | null | undefined) {
+  return value || '待核对';
+}
+
+function expiryText(row: ContractRenewalPage['items'][number]) {
+  const date = dateText(row.original_ends_on);
+  if (row.expiry_delta_days === null || row.expiry_delta_days === undefined) return date;
+  if (row.expiry_delta_days === 0) return `${date} · 今天到期`;
+  return row.expiry_delta_days > 0
+    ? `${date} · 还剩 ${row.expiry_delta_days} 天`
+    : `${date} · 已逾期 ${Math.abs(row.expiry_delta_days)} 天`;
+}
+
+const historyActionLabels: Record<string, string> = {
+  'contract_renewal.transferred_to_hr': '转人事办理',
+  'contract_renewal.manual_result_recorded': '登记不续签',
+  'contract_renewal.employee_decision_recorded': '员工提交续签决定',
+  'contract_renewal.pm_decision_recorded': 'PM提交续签决定',
+  'contract_renewal.restarted': '重新发起确认',
+};
+
+function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; canManage: boolean; canViewOriginal: boolean }) {
+  const [search, setSearch] = useState('');
+  const [stage, setStage] = useState('');
+  const [dates, setDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [page, setPage] = useState(1);
+  const query = useMemo<ContractRenewalQuery>(() => ({
+    search,
+    employee_type: tab === 'intern' ? 'INTERN' : 'FULL_TIME',
+    stage: stage || undefined,
+    original_ends_from: dates?.[0]?.format('YYYY-MM-DD'),
+    original_ends_to: dates?.[1]?.format('YYYY-MM-DD'),
+    offset: (page - 1) * 20,
+    limit: 20,
+  }), [dates, page, search, stage, tab]);
+  const load = useCallback((signal: AbortSignal) => hrApi.contractRenewals(query, signal), [query]);
+  const state = useResource(load, { refreshOnPermissionsChanged: true });
+  const data = state.data;
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+
   return <>
+    <Alert
+      type="info"
+      showIcon
+      title={canManage ? '当前为续签基础查询' : '当前账号仅可查看续签记录'}
+      description={canManage ? '列表只展示已经保存的续签事实，员工确认、PM处理、法大大签署和通知动作将在来源及权限核实后接入。' : '当前账号没有办理续签的权限，页面不会展示状态变更操作。'}
+      style={{ marginBottom: 16 }}
+    />
     <FilterPanel>
-      <Input disabled aria-label="姓名或员工编号" placeholder="姓名或员工编号" />
-      <Select disabled aria-label="办理状态" placeholder="办理状态" style={{ minWidth: 140 }} />
-      <DatePicker.RangePicker disabled placeholder={['原合同到期起', '原合同到期止']} />
+      <Input
+        aria-label="姓名或员工编号"
+        placeholder="姓名或员工编号"
+        value={search}
+        onChange={event => { setPage(1); setSearch(event.target.value); }}
+      />
+      <Select
+        allowClear
+        aria-label="办理状态"
+        placeholder="办理状态"
+        value={stage || undefined}
+        options={stageOptions.map(([value, label]) => ({ value, label }))}
+        onChange={value => { setPage(1); setStage(value || ''); }}
+        style={{ minWidth: 140 }}
+      />
+      <DatePicker.RangePicker
+        aria-label="原合同到期日期"
+        value={dates}
+        onChange={value => { setPage(1); setDates(value as [Dayjs | null, Dayjs | null] | null); }}
+        placeholder={['原合同到期起', '原合同到期止']}
+      />
     </FilterPanel>
-    <Table bordered size="small" dataSource={[]} columns={columns} pagination={false} scroll={{ x: 880 }}
-      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="续签数据待接入" /> }} />
+    {!data ? <ResourceState error={state.error} reload={state.reload} /> : <Table
+      bordered
+      size="small"
+      rowKey="id"
+      loading={state.loading}
+      dataSource={data.items}
+      pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: setPage }}
+      scroll={{ x: 1050 }}
+      columns={[
+        {
+          key: 'person',
+          title: '人员',
+          width: 170,
+          render: (_: unknown, row: ContractRenewalPage['items'][number]) => <>
+            <div>{row.person_name || '待核对'}</div>
+            <SmallText>{row.employee_no || '暂无工号'}</SmallText>
+          </>,
+        },
+        {
+          key: 'originalExpiry',
+          title: '原合同到期',
+          dataIndex: 'original_ends_on',
+          width: 150,
+          render: (_: unknown, row: ContractRenewalPage['items'][number]) => expiryText(row),
+        },
+        {
+          key: 'renewalPeriod',
+          title: '续签期限',
+          width: 190,
+          render: (_: unknown, row: ContractRenewalPage['items'][number]) => `${dateText(row.renewal_starts_on)} 至 ${dateText(row.renewal_ends_on)}`,
+        },
+        {
+          key: 'progress',
+          title: '当前进度',
+          dataIndex: 'stage',
+          width: 140,
+          render: (value: string) => <Tag color={value === '已完成' ? 'green' : value === '不续签' ? 'default' : 'blue'}>{value}</Tag>,
+        },
+        {
+          key: 'assignee',
+          title: '待处理人',
+          width: 150,
+          render: (_: unknown, row: ContractRenewalPage['items'][number]) => row.assignee_name || (row.assignee_kind === 'HR' ? '人事' : '待指定'),
+        },
+        {
+          key: 'actions',
+          title: '操作',
+          width: 100,
+          render: (_: unknown, row: ContractRenewalPage['items'][number]) => (
+            <Button type="link" onClick={() => setSelectedId(row.id)}>查看详情</Button>
+          ),
+        },
+      ]}
+      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无续签记录" /> }}
+    />}
+    {selectedId !== null && <RenewalDetailDrawer renewalId={selectedId} onClose={() => setSelectedId(null)} canManage={canManage} canViewOriginal={canViewOriginal} />}
   </>;
 }
 
-export default function ContractRenewalsPage() {
+function SmallText({ children }: { children: string }) {
+  return <span style={{ color: '#667085', fontSize: 12 }}>{children}</span>;
+}
+
+function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }: { renewalId: number; onClose: () => void; canManage: boolean; canViewOriginal: boolean }) {
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.contractRenewal(renewalId, signal), [renewalId]), { refreshOnPermissionsChanged: true });
+  const transfer = useMutation();
+  const manualResult = useMutation();
+  const manualComplete = useMutation();
+  const restart = useMutation();
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferReason, setTransferReason] = useState('');
+  const [manualResultOpen, setManualResultOpen] = useState(false);
+  const [manualResultReason, setManualResultReason] = useState('');
+  const [manualCompleteOpen, setManualCompleteOpen] = useState(false);
+  const [manualCompleteContractId, setManualCompleteContractId] = useState('');
+  const [manualCompleteReason, setManualCompleteReason] = useState('');
+  const [restartOpen, setRestartOpen] = useState(false);
+  const [restartReason, setRestartReason] = useState('');
+  const row = state.data;
+  return <Drawer open title="续签详情" size="large" onClose={onClose} destroyOnClose>
+    {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
+      <Descriptions bordered column={1} size="small" title="人员信息" items={[
+        { key: 'person', label: '人员', children: `${row.person_name || '待核对'} · ${row.employee_no || '暂无工号'}` },
+        { key: 'type', label: '员工类型', children: row.employee_type || '待核对' },
+        { key: 'department', label: '部门', children: row.department_name || '待核对' },
+        { key: 'position', label: '岗位', children: row.position_name || '待核对' },
+        { key: 'manager', label: '归属PM', children: row.manager_name || '待核对' },
+      ]} />
+      <Descriptions bordered column={1} size="small" title="本次续签" style={{ marginTop: 16 }} items={[
+        { key: 'original', label: '原合同', children: `${row.original_starts_on || '待核对'} 至 ${row.original_ends_on || '待核对'}${row.original_contract_number ? ` · ${row.original_contract_number}` : ''}` },
+        { key: 'renewal', label: '续签期限', children: `${row.renewal_starts_on || '待核对'} 至 ${row.renewal_ends_on || '待核对'}` },
+        { key: 'stage', label: '当前进度', children: <Tag color={row.stage === '已完成' ? 'green' : 'blue'}>{row.stage}</Tag> },
+        { key: 'assignee', label: '待处理人', children: row.assignee_name || (row.assignee_kind === 'HR' ? '人事' : '待指定') },
+        { key: 'contract', label: '合同归属/签署单位', children: [row.contract_affiliation, row.signing_company].filter(Boolean).join(' / ') || '待核对' },
+      ]} />
+      <Descriptions bordered column={1} size="small" title="确认与签署" style={{ marginTop: 16 }} items={[
+        { key: 'employee-decision', label: '员工意见', children: row.employee_decision || '待核对' },
+        { key: 'pm-decision', label: 'PM意见', children: row.pm_decision || '待核对' },
+        { key: 'task', label: '签署任务状态', children: row.signing_task_status || '待接入' },
+        { key: 'number', label: '新合同编号', children: row.contract_number || '待核对' },
+        { key: 'file', label: '合同文件', children: row.file_state || '待归档' },
+      ]} />
+      {row.missing_items.length > 0 && <Alert type="warning" showIcon title="当前待核对项"
+        description={<div>{row.missing_items.map(item => <div key={item}>{item}</div>)}</div>}
+        style={{ marginTop: 16 }} />}
+      {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
+      {canManage && <Alert type="info" showIcon title="续签来源待接入" description="员工确认、PM处理、合同发放、签署和通知动作将在真实来源及权限核实后接入。" style={{ marginTop: 16 }} />}
+      {(row.history?.length ?? 0) > 0 && <section aria-label="办理记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>
+        <strong>办理记录</strong>
+        {row.history?.map(item => <div key={item.id} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>
+          <Space orientation="vertical" size={2}>
+            <span>{historyActionLabels[item.action] ?? item.action} · {formatDateTime(item.created_at)}</span>
+            <span>状态：{item.before_stage || '—'} → {item.after_stage || '—'}</span>
+            {item.result && <span>结果：{item.result}</span>}
+            {item.decision && <span>决定：{item.decision}</span>}
+            <span>依据：{item.reason || '—'}</span>
+          </Space>
+        </div>)}
+      </section>}
+      {canManage && ['待员工确认', '待PM确认', '待发放合同'].includes(row.stage) && <Button
+        style={{ marginTop: 16 }} onClick={() => setTransferOpen(true)}>转人事办理</Button>}
+      {canManage && ['待员工确认', '待PM确认', '待发放合同'].includes(row.stage) && <Button
+        style={{ marginTop: 16 }} onClick={() => setRestartOpen(true)}>重新发起确认</Button>}
+      {canManage && ['待人事办理', '人事办理中'].includes(row.stage) && <Button
+        style={{ marginTop: 16 }} onClick={() => setManualResultOpen(true)}>登记不续签</Button>}
+      {canManage && canViewOriginal && ['待人事办理', '人事办理中'].includes(row.stage) && <Button
+        style={{ marginTop: 16 }} onClick={() => setManualCompleteOpen(true)}>登记已完成</Button>}
+      {transfer.error && <Alert type="error" showIcon title={transfer.error.message} style={{ marginTop: 16 }} />}
+      {manualResult.error && <Alert type="error" showIcon title={manualResult.error.message} style={{ marginTop: 16 }} />}
+      {manualComplete.error && <Alert type="error" showIcon title={manualComplete.error.message} style={{ marginTop: 16 }} />}
+      {restart.error && <Alert type="error" showIcon title={restart.error.message} style={{ marginTop: 16 }} />}
+      <Modal open={transferOpen} title="转人事办理" okText="确认转交" confirmLoading={transfer.pending}
+        okButtonProps={{ disabled: !transferReason.trim() }} onCancel={() => { if (!transfer.pending) setTransferOpen(false); }}
+        onOk={() => void transfer.run(
+          () => hrApi.transferContractRenewalToHr(renewalId, { reason: transferReason.trim() }),
+          () => { setTransferReason(''); setTransferOpen(false); state.reload(); },
+        )}>
+        <Input.TextArea aria-label="转人事办理原因" maxLength={200} value={transferReason}
+          onChange={event => setTransferReason(event.target.value)} placeholder="请填写转人事办理原因" />
+      </Modal>
+      <Modal open={restartOpen} title="重新发起续签确认" okText="确认发起" confirmLoading={restart.pending}
+        okButtonProps={{ disabled: !restartReason.trim() }} onCancel={() => { if (!restart.pending) setRestartOpen(false); }}
+        onOk={() => void restart.run(
+          () => hrApi.restartContractRenewal(renewalId, { reason: restartReason.trim() }),
+          () => { setRestartReason(''); setRestartOpen(false); state.reload(); },
+        )}>
+        <Input.TextArea aria-label="重新发起原因" maxLength={200} value={restartReason}
+          onChange={event => setRestartReason(event.target.value)} placeholder="请填写重新发起原因" />
+      </Modal>
+      <Modal open={manualResultOpen} title="登记不续签" okText="确认登记" confirmLoading={manualResult.pending}
+        okButtonProps={{ disabled: !manualResultReason.trim() }} onCancel={() => { if (!manualResult.pending) setManualResultOpen(false); }}
+        onOk={() => void manualResult.run(
+          () => hrApi.recordContractRenewalManualResult(renewalId, { result: 'not_renewed', reason: manualResultReason.trim() }),
+          () => { setManualResultReason(''); setManualResultOpen(false); state.reload(); },
+        )}>
+        <Input.TextArea aria-label="不续签原因" maxLength={200} value={manualResultReason}
+          onChange={event => setManualResultReason(event.target.value)} placeholder="请填写不续签原因" />
+      </Modal>
+      <Modal open={manualCompleteOpen} title="登记已完成" okText="确认登记" confirmLoading={manualComplete.pending}
+        okButtonProps={{ disabled: !manualCompleteContractId.trim() || !manualCompleteReason.trim() }}
+        onCancel={() => { if (!manualComplete.pending) setManualCompleteOpen(false); }}
+        onOk={() => void manualComplete.run(
+          () => hrApi.completeContractRenewalFromContract(renewalId, {
+            contract_id: Number(manualCompleteContractId), reason: manualCompleteReason.trim(),
+          }),
+          () => { setManualCompleteContractId(''); setManualCompleteReason(''); setManualCompleteOpen(false); state.reload(); },
+        )}>
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <Input aria-label="人员合同记录编号" type="number" min={1} value={manualCompleteContractId}
+            onChange={event => setManualCompleteContractId(event.target.value)} placeholder="请输入人员合同记录编号" />
+          <Input.TextArea aria-label="完成登记依据" maxLength={200} value={manualCompleteReason}
+            onChange={event => setManualCompleteReason(event.target.value)} placeholder="请填写完成登记依据" />
+        </Space>
+      </Modal>
+    </>}
+  </Drawer>;
+}
+
+export default function ContractRenewalsPage({ canManage = true, canViewOriginal = true }: { canManage?: boolean; canViewOriginal?: boolean }) {
   return <EntityListPage title="续签管理">
     <Tabs defaultActiveKey="intern" destroyOnHidden items={[
-      { key: 'intern', label: '实习生续签', children: <RenewalList /> },
-      { key: 'full-time', label: '全职员工续签', children: <RenewalList /> },
+      { key: 'intern', label: '实习生续签', children: <RenewalList tab="intern" canManage={canManage} canViewOriginal={canViewOriginal} /> },
+      { key: 'full-time', label: '全职员工续签', children: <RenewalList tab="full-time" canManage={canManage} canViewOriginal={canViewOriginal} /> },
     ]} />
   </EntityListPage>;
 }

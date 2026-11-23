@@ -1,0 +1,23 @@
+--- a/apps/web-admin/src/features/hr/OutingApprovalPage.tsx
++++ b/apps/web-admin/src/features/hr/OutingApprovalPage.tsx
+@@ -61,6 +61,9 @@
+         { key: "state", label: "飞书审批状态", children: row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
+         { key: "read", label: "MMOS 记录状态", children: labels[row.status] },
+         { key: "person", label: "申请人", children: row.applicant ?? "—" },
++        ...(row.source === "LOCAL_TEST" ? [
++          { key: "approver", label: "审批人", children: "本地试提交未分配审批人" },
++        ] : []),
+         ...(row.form ? [
+           { key: "type", label: "外出类型", children: "因公外出" },
+           { key: "start", label: "开始时间（北京时间）", children: stamp(row.form.start_at) },
+--- a/apps/web-admin/src/features/hr/OutingApprovalPage.test.tsx
++++ b/apps/web-admin/src/features/hr/OutingApprovalPage.test.tsx
+@@ -32,6 +32,8 @@
+   const dialog = within(await screen.findByRole("dialog", { name: "外出申请详情" }));
+   await waitFor(() => expect(dialog.getByText("测试事由")).toBeVisible());
+   expect(dialog.getByText("1.5 小时")).toBeVisible();
++  expect(dialog.getByText("审批人")).toBeVisible();
++  expect(dialog.getByText("本地试提交未分配审批人")).toBeVisible();
+   expect(dialog.queryByText(/审批中|已通过/)).not.toBeInTheDocument();
+ });
+ 

@@ -1,0 +1,1659 @@
+--- a/apps/erp-server/src/modules/hr/models/recruitment.py
++++ b/apps/erp-server/src/modules/hr/models/recruitment.py
+@@ -359,6 +359,8 @@
+     materials = models.JSONField(default=dict, blank=True)
+     # Applicant evidence stays in materials. Only the five permitted contact overrides live here.
+     contact_overrides = models.JSONField(default=dict, blank=True)
++    education_overrides = models.JSONField(default=dict, blank=True)
++    # Shared revision for all authorized corrections to this submission.
+     contact_version = models.PositiveIntegerField(default=0)
+     attachment_paths = models.JSONField(default=dict, blank=True)
+     submitted_at = models.DateTimeField(null=True, blank=True)
+@@ -368,6 +370,7 @@
+         permissions = [
+             ("review_onboarding_materials", "核对已提交的入职资料"),
+             ("correct_onboarding_material_contacts", "更正未建档入职联系资料"),
++            ("correct_onboarding_material_education", "更正未建档入职学历与能力资料"),
+         ]
+         constraints = [
+             models.CheckConstraint(
+@@ -387,6 +390,7 @@
+     intake = models.ForeignKey(
+         OnboardingMaterialIntake, related_name="contact_corrections", on_delete=models.PROTECT
+     )
++    category = models.CharField(max_length=16, default="contact")
+     version = models.PositiveIntegerField()
+     request_id = models.UUIDField()
+     request_hash = models.CharField(max_length=64)
+--- a/apps/erp-server/src/modules/hr/material_intake_form.py
++++ b/apps/erp-server/src/modules/hr/material_intake_form.py
+@@ -116,6 +116,7 @@
+ 
+ 
+ CONTACT_FIELDS = ("phone", "address", "emergency_name", "emergency_relationship", "emergency_phone")
++EDUCATION_FIELDS = ("education", "school", "major", "graduation", "english")
+ 
+ 
+ def contact_text(value):
+@@ -133,6 +134,9 @@
+     overrides = intake.contact_overrides
+     if isinstance(overrides, dict):
+         fields.update({key: overrides[key] for key in CONTACT_FIELDS if key in overrides})
++    overrides = intake.education_overrides
++    if isinstance(overrides, dict):
++        fields.update({key: overrides[key] for key in EDUCATION_FIELDS if key in overrides})
+     for key in CONTACT_FIELDS:
+         if key in fields:
+             fields[key] = contact_text(fields[key])
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_corrections.py
+@@ -1,4 +1,4 @@
+-"""Authorized HR corrections to applicant contact data. Originals and attachments are immutable."""
++"""Authorized HR corrections with immutable original materials and attachments."""
+ 
+ import json
+ from hashlib import sha256
+@@ -16,6 +16,7 @@
+ 
+ from ..material_intake_form import (
+     CONTACT_FIELDS,
++    EDUCATION_FIELDS,
+     MaterialIntakeForm,
+     contact_text,
+     effective_material_fields,
+@@ -34,9 +35,12 @@
+ from .formal_candidate_intake import formal_training_scope_confirmed
+ from .onboarding_access import permits_material_review
+ 
+-PERMISSION = "hr.correct_onboarding_material_contacts"
++CONTACT = "contact"
++EDUCATION = "education"
++FIELDS = {CONTACT: CONTACT_FIELDS, EDUCATION: EDUCATION_FIELDS}
++LABELS = {CONTACT: "联系资料", EDUCATION: "学历与能力资料"}
+ REGISTERED = "资料已建档，请通过飞书人员信息变更审批办理。"
+-STOPPED = "本次入职办理已终止或已判定放弃，联系资料已停止更正。"
++STOPPED = "本次入职办理已终止或已判定放弃，资料已停止更正。"
+ UNVERIFIED = "资料来源或人员关联待核对，请先核实本次办理。"
+ 
+ 
+@@ -47,7 +51,10 @@
+     return intake.candidate or intake.receipt.candidate
+ 
+ 
+-def _in_correction_scope(actor, intake, candidate):
++def _in_correction_scope(actor, intake, candidate, category):
++    permission = (
++        f"hr.correct_onboarding_material_{'contacts' if category == CONTACT else 'education'}"
++    )
+     if not permits_material_review(actor):
+         return False
+     offer = intake.offer_source
+@@ -55,7 +62,7 @@
+         return False
+     if iam.business_permissions_enabled():
+         try:
+-            scope = iam.business_object_scope(actor, PERMISSION)
++            scope = iam.business_object_scope(actor, permission)
+         except PermissionDenied:
+             return False
+         person_id = intake.receipt.bound_person_id
+@@ -78,7 +85,7 @@
+         ):
+             return False
+         return scope.department_allowed(candidate.training_department_id)
+-    if not actor.has_perm(PERMISSION):
++    if not actor.has_perm(permission):
+         return False
+     scope = _training_scope(actor)
+     return scope is None or (
+@@ -140,7 +147,7 @@
+     return ""
+ 
+ 
+-def _intake(actor, intake_id, *, lock=False):
++def _intake(actor, intake_id, category, *, lock=False):
+     if not permits_material_review(actor):
+         raise PermissionDenied
+     rows = OnboardingMaterialIntake.objects.filter(
+@@ -154,39 +161,53 @@
+     if intake is None:
+         raise HttpError(404, "未找到已提交的入职资料")
+     candidate = _source_candidate(intake)
+-    if not _in_correction_scope(actor, intake, candidate):
++    if not _in_correction_scope(actor, intake, candidate, category):
+         raise PermissionDenied
+     return intake, candidate
+ 
+ 
+ @sensitive_variables()
+-def contact_correction_access(actor, intake):
++def correction_access(actor, intake, *, category=CONTACT):
+     candidate = _source_candidate(intake)
+-    if not _in_correction_scope(actor, intake, candidate):
++    if not _in_correction_scope(actor, intake, candidate, category):
+         return None
+     reason = _block_reason(intake, candidate)
+     fields = effective_material_fields(intake)
++    editable = []
++    if not reason:
++        for key in FIELDS[category]:
++            field = MaterialIntakeForm.base_fields[key]
++            value = fields.get(key)
++            item = {
++                "key": key,
++                "label": field.label,
++                "value": value if isinstance(value, str) else None,
++                "max_length": getattr(field, "max_length", None),
++            }
++            if category == EDUCATION:
++                item["options"] = [option for option, _ in getattr(field, "choices", ())]
++                try:
++                    field.clean(item["value"])
++                    item["needs_review"] = False
++                except ValidationError:
++                    item["needs_review"] = True
++            editable.append(item)
+     return {
+         "version": intake.contact_version,
++        "has_history": intake.contact_corrections.filter(category=category).exists(),
+         "blocked_reason": reason,
+-        "fields": [
+-            {
+-                "key": key,
+-                "label": MaterialIntakeForm.base_fields[key].label,
+-                "value": fields.get(key),
+-                "max_length": MaterialIntakeForm.base_fields[key].max_length,
+-            }
+-            for key in CONTACT_FIELDS
+-        ]
+-        if not reason
+-        else [],
++        "fields": editable,
+     }
+ 
+ 
+ @sensitive_variables()
+-def contact_correction_history(actor, intake_id, *, offset):
+-    intake, _ = _intake(actor, intake_id)
+-    rows = intake.contact_corrections.select_related("actor").order_by("-version")
++def correction_history(actor, intake_id, *, offset, category=CONTACT):
++    intake, _ = _intake(actor, intake_id, category)
++    rows = (
++        intake.contact_corrections.filter(category=category)
++        .select_related("actor")
++        .order_by("-version")
++    )
+     return {
+         "count": rows.count(),
+         "items": [
+@@ -203,6 +224,7 @@
+                         "after": entry.after[key],
+                     }
+                     for key in entry.after
++                    if key in FIELDS[category]
+                 ],
+             }
+             for entry in rows[offset : offset + 20]
+@@ -211,18 +233,18 @@
+ 
+ 
+ @sensitive_variables()
+-def _clean_changes(changes):
+-    if not changes or not changes.keys() <= set(CONTACT_FIELDS):
+-        raise HttpError(422, "请至少选择一项可更正的联系资料")
++def _clean_changes(changes, category):
++    if not changes or not changes.keys() <= set(FIELDS[category]):
++        raise HttpError(422, f"请至少选择一项可更正的{LABELS[category]}")
+     result = {}
+     for key, raw in changes.items():
+         field = MaterialIntakeForm.base_fields[key]
+         try:
+             result[key] = field.clean(raw)
+         except ValidationError as exc:
+-            raise HttpError(
+-                422, f"请核对{field.label}（必填，最多 {field.max_length} 字）"
+-            ) from exc
++            limit = getattr(field, "max_length", None)
++            message = f"必填，最多 {limit} 字" if limit else "请选择表单中的有效选项"
++            raise HttpError(422, f"请核对{field.label}（{message}）") from exc
+     return result
+ 
+ 
+@@ -232,16 +254,16 @@
+ 
+ @transaction.atomic
+ @sensitive_variables()
+-def correct_material_contacts(actor, intake_id, payload):
++def correct_material(actor, intake_id, payload, *, category=CONTACT):
+     if not permits_material_review(actor):
+         raise PermissionDenied
+     lock_local_candidate_updates()
+     organization.lock_structure_mutation()
+-    intake, candidate = _intake(actor, intake_id, lock=True)
++    intake, candidate = _intake(actor, intake_id, category, lock=True)
+     blocked = _block_reason(intake, candidate, lock=True)
+     if blocked:
+         raise HttpError(409, blocked)
+-    changes = _clean_changes(payload.changes)
++    changes = _clean_changes(payload.changes, category)
+     reason = payload.reason.strip()
+     if not reason:
+         raise HttpError(422, "请填写更正原因")
+@@ -252,22 +274,29 @@
+     ).hexdigest()
+     previous = intake.contact_corrections.filter(request_id=payload.request_id).first()
+     if previous:
+-        if previous.actor_id != actor.pk or previous.request_hash != fingerprint:
++        if (
++            previous.category != category
++            or previous.actor_id != actor.pk
++            or previous.request_hash != fingerprint
++        ):
+             raise HttpError(409, "该请求编号已用于其他更正，请重新读取资料")
+         return _receipt(previous)
+     if intake.contact_version != payload.expected_version:
+-        raise HttpError(409, "联系资料已被更正，请重新读取最新资料")
++        raise HttpError(409, "入职资料已被更正，请重新读取最新资料")
+     fields = effective_material_fields(intake)
+     after = {key: value for key, value in changes.items() if fields.get(key) != value}
+     if not after:
+-        raise HttpError(422, "本次填写与当前联系资料相同")
++        raise HttpError(422, f"本次填写与当前{LABELS[category]}相同")
+     originals = intake.materials if isinstance(intake.materials, dict) else {}
+-    before = {key: intake.contact_overrides.get(key, originals.get(key)) for key in after}
+-    intake.contact_overrides = {**intake.contact_overrides, **after}
++    override_field = f"{category}_overrides"
++    overrides = getattr(intake, override_field)
++    before = {key: overrides.get(key, originals.get(key)) for key in after}
++    setattr(intake, override_field, {**overrides, **after})
+     intake.contact_version += 1
+-    intake.save(update_fields=["contact_overrides", "contact_version"])
++    intake.save(update_fields=[override_field, "contact_version"])
+     entry = OnboardingMaterialCorrection.objects.create(
+         intake=intake,
++        category=category,
+         version=intake.contact_version,
+         request_id=payload.request_id,
+         request_hash=fingerprint,
+@@ -279,7 +308,11 @@
+     )
+     record_business_operation(
+         actor=actor,
+-        action="onboarding.material_contacts_corrected",
++        action=(
++            "onboarding.material_contacts_corrected"
++            if category == CONTACT
++            else "onboarding.material_education_corrected"
++        ),
+         object_type="onboarding_material_intake",
+         object_id=intake.pk,
+         before={"version": payload.expected_version},
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_material_intake.py
+@@ -31,7 +31,7 @@
+     recruitment_number_verified,
+ )
+ from .onboarding_access import permits_material_review, permits_offer_material_issuance
+-from .onboarding_material_corrections import contact_correction_access
++from .onboarding_material_corrections import EDUCATION, correction_access
+ from .onboarding_material_matching import (
+     _save_match,
+     receive_verified_onboarding_material,
+@@ -330,7 +330,8 @@
+         raise HttpError(404, "未找到已提交的入职资料")
+     fields = effective_material_fields(intake)
+     return {
+-        "contact_correction": contact_correction_access(actor, intake),
++        "contact_correction": correction_access(actor, intake),
++        "education_correction": correction_access(actor, intake, category=EDUCATION),
+         "recruitment_number": intake.recruitment_number,
+         "match_status": intake.receipt.get_match_status_display(),
+         "match_issue": intake.receipt.match_issue,
+--- a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
++++ b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+@@ -364,7 +364,9 @@
+         receipt__onboarding_id__in=[row.pk for row in rows],
+     ).select_related("receipt")
+     if not can_view_material:
+-        intakes = intakes.defer("materials", "contact_overrides", "attachment_paths")
++        intakes = intakes.defer(
++            "materials", "contact_overrides", "education_overrides", "attachment_paths"
++        )
+     for intake in intakes:
+         submitted[intake.receipt.onboarding_id].append(intake)
+     results = []
+--- a/apps/erp-server/src/modules/hr/services.py
++++ b/apps/erp-server/src/modules/hr/services.py
+@@ -366,15 +366,27 @@
+ 
+ 
+ def correct_material_contacts(actor, intake_id, payload):
+-    from .use_cases.onboarding_material_corrections import correct_material_contacts as run
++    from .use_cases.onboarding_material_corrections import correct_material as run
+ 
+     return run(actor, intake_id, payload)
+ 
+ 
+ def contact_correction_history(actor, intake_id, *, offset):
+-    from .use_cases.onboarding_material_corrections import contact_correction_history as run
++    from .use_cases.onboarding_material_corrections import correction_history as run
+ 
+     return run(actor, intake_id, offset=offset)
++
++
++def correct_material_education(actor, intake_id, payload):
++    from .use_cases.onboarding_material_corrections import EDUCATION, correct_material
++
++    return correct_material(actor, intake_id, payload, category=EDUCATION)
++
++
++def education_correction_history(actor, intake_id, *, offset):
++    from .use_cases.onboarding_material_corrections import EDUCATION, correction_history
++
++    return correction_history(actor, intake_id, offset=offset, category=EDUCATION)
+ 
+ 
+ def submitted_material_detail(actor, intake_id):
+--- a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
++++ b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+@@ -325,6 +325,33 @@
+     version: int
+     blocked_reason: str
+     fields: list[ContactCorrectionField]
++    has_history: bool | None = None
++
++
++EducationFieldKey = Literal["education", "school", "major", "graduation", "english"]
++
++
++class EducationCorrectionInput(StrictSchema):
++    request_id: UUID
++    expected_version: int = Field(ge=0)
++    reason: str = Field(min_length=1, max_length=300)
++    changes: dict[EducationFieldKey, str] = Field(min_length=1, max_length=5)
++
++
++class EducationCorrectionField(Schema):
++    key: EducationFieldKey
++    label: str
++    value: str | None
++    max_length: int | None
++    options: list[str]
++    needs_review: bool
++
++
++class EducationCorrectionAccess(Schema):
++    version: int
++    has_history: bool
++    blocked_reason: str
++    fields: list[EducationCorrectionField]
+ 
+ 
+ class ContactCorrectionReceipt(Schema):
+@@ -359,6 +386,7 @@
+ 
+ class SubmittedMaterial(Schema):
+     contact_correction: ContactCorrectionAccess | None = None
++    education_correction: EducationCorrectionAccess | None = None
+     recruitment_number: str
+     match_status: str
+     match_issue: str = ""
+--- a/apps/erp-server/src/modules/hr/api.py
++++ b/apps/erp-server/src/modules/hr/api.py
+@@ -22,6 +22,7 @@
+     ContactCorrectionHistory,
+     ContactCorrectionInput,
+     ContactCorrectionReceipt,
++    EducationCorrectionInput,
+     FormalRegistrationResult,
+     FormalRegistrationRetry,
+     LocalContractExportInput,
+@@ -715,6 +716,32 @@
+ 
+ 
+ @router.get(
++    "onboarding-materials/{intake_id}/education-corrections",
++    response={200: ContactCorrectionHistory, **ERRORS},
++    operation_id="listOnboardingMaterialEducationCorrections",
++)
++@sensitive_variables()
++def material_education_history(
++    request, intake_id: int, response: HttpResponse, offset: Annotated[int, Field(ge=0)] = 0
++):
++    response["Cache-Control"] = "private, no-store"
++    return services.education_correction_history(request.auth, intake_id, offset=offset)
++
++
++@router.post(
++    "onboarding-materials/{intake_id}/education-corrections",
++    response={200: ContactCorrectionReceipt, **ERRORS},
++    operation_id="correctOnboardingMaterialEducation",
++)
++@sensitive_variables()
++def material_education_correction(
++    request, intake_id: int, payload: EducationCorrectionInput, response: HttpResponse
++):
++    response["Cache-Control"] = "private, no-store"
++    return services.correct_material_education(request.auth, intake_id, payload)
++
++
++@router.get(
+     "onboarding-materials/{intake_id}/",
+     response={200: SubmittedMaterial, **ERRORS},
+     operation_id="readOnboardingMaterials",
+--- a/apps/erp-server/src/modules/iam/permission_catalog.py
++++ b/apps/erp-server/src/modules/iam/permission_catalog.py
+@@ -311,6 +311,13 @@
+         "更正未建档入职联系资料",
+         "onboarding_material",
+         "correct_contacts",
++        ("department", "department_tree", "departments", "all"),
++        "integrated",
++    ),
++    "hr.correct_onboarding_material_education": PermissionDefinition(
++        "更正未建档入职学历与能力资料",
++        "onboarding_material",
++        "correct_education",
+         ("department", "department_tree", "departments", "all"),
+         "integrated",
+     ),
+--- a/apps/erp-server/src/modules/iam/use_cases/organization_scope.py
++++ b/apps/erp-server/src/modules/iam/use_cases/organization_scope.py
+@@ -20,6 +20,7 @@
+     {
+         "hr.edit_person",
+         "hr.correct_onboarding_material_contacts",
++        "hr.correct_onboarding_material_education",
+         "hr.set_person_status",
+         "hr.change_primary_assignment",
+         "organization.create_department",
+--- a/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
++++ b/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
+@@ -212,6 +212,7 @@
+         {
+             "iam.view_system_status",
+             "hr.correct_onboarding_material_contacts",
++            "hr.correct_onboarding_material_education",
+             "hr.provision_onboarding_accounts",
+             "annotation.confirm_bank_opening",
+             "annotation.view_project_incentive_plans",
+--- a/apps/erp-server/tests/test_permission_converter_coverage.py
++++ b/apps/erp-server/tests/test_permission_converter_coverage.py
+@@ -45,6 +45,7 @@
+     } | {
+         "iam.view_system_status",
+         "hr.correct_onboarding_material_contacts",
++        "hr.correct_onboarding_material_education",
+         "hr.provision_onboarding_accounts",
+         "annotation.view_project_incentive_plans",
+         "annotation.view_project_incentive_sensitive_attachments",
+@@ -118,7 +119,12 @@
+ 
+ 
+ @pytest.mark.parametrize(
+-    "operation", ["hr.correct_onboarding_material_contacts", "hr.provision_onboarding_accounts"]
++    "operation",
++    [
++        "hr.correct_onboarding_material_contacts",
++        "hr.correct_onboarding_material_education",
++        "hr.provision_onboarding_accounts",
++    ],
+ )
+ def test_sensitive_onboarding_operations_require_an_explicit_new_grant(operation):
+     coverage = conversion.converter_coverage()
+--- a/apps/erp-server/src/modules/audit/services.py
++++ b/apps/erp-server/src/modules/audit/services.py
+@@ -563,6 +563,7 @@
+     "onboarding.material_match_changed",
+     "onboarding.material_link_issued",
+     "onboarding.material_contacts_corrected",
++    "onboarding.material_education_corrected",
+     "onboarding.account_requested",
+     "onboarding.account_result",
+     "onboarding.formal_registration_waiting",
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/migrations/0047_material_education_corrections.py
+@@ -0,0 +1,42 @@
++from django.db import migrations, models
++from django.db.migrations.exceptions import IrreversibleError
++
++
++def reject_unsafe_rollback(apps, schema_editor):
++    correction = apps.get_model("hr", "OnboardingMaterialCorrection")
++    if (
++        correction.objects.using(schema_editor.connection.alias)
++        .exclude(category="contact")
++        .exists()
++    ):
++        raise IrreversibleError(
++            "Education correction history exists. Preserve its field permissions before rollback."
++        )
++
++
++class Migration(migrations.Migration):
++    dependencies = [("hr", "0046_onboarding_signing_receipt")]
++
++    operations = [
++        migrations.AddField(
++            model_name="onboardingmaterialintake",
++            name="education_overrides",
++            field=models.JSONField(blank=True, default=dict),
++        ),
++        migrations.AddField(
++            model_name="onboardingmaterialcorrection",
++            name="category",
++            field=models.CharField(default="contact", max_length=16),
++        ),
++        migrations.AlterModelOptions(
++            name="onboardingmaterialintake",
++            options={
++                "permissions": [
++                    ("review_onboarding_materials", "核对已提交的入职资料"),
++                    ("correct_onboarding_material_contacts", "更正未建档入职联系资料"),
++                    ("correct_onboarding_material_education", "更正未建档入职学历与能力资料"),
++                ],
++            },
++        ),
++        migrations.RunPython(migrations.RunPython.noop, reject_unsafe_rollback),
++    ]
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -20090,6 +20090,17 @@
+             },
+             "title": "Fields",
+             "type": "array"
++          },
++          "has_history": {
++            "anyOf": [
++              {
++                "type": "boolean"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Has History"
+           },
+           "version": {
+             "title": "Version",
+@@ -26114,6 +26125,146 @@
+         "title": "DirectoryPreviewInput",
+         "type": "object"
+       },
++      "EducationCorrectionAccess": {
++        "properties": {
++          "blocked_reason": {
++            "title": "Blocked Reason",
++            "type": "string"
++          },
++          "fields": {
++            "items": {
++              "$ref": "#/components/schemas/EducationCorrectionField"
++            },
++            "title": "Fields",
++            "type": "array"
++          },
++          "has_history": {
++            "title": "Has History",
++            "type": "boolean"
++          },
++          "version": {
++            "title": "Version",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "version",
++          "has_history",
++          "blocked_reason",
++          "fields"
++        ],
++        "title": "EducationCorrectionAccess",
++        "type": "object"
++      },
++      "EducationCorrectionField": {
++        "properties": {
++          "key": {
++            "enum": [
++              "education",
++              "school",
++              "major",
++              "graduation",
++              "english"
++            ],
++            "title": "Key",
++            "type": "string"
++          },
++          "label": {
++            "title": "Label",
++            "type": "string"
++          },
++          "max_length": {
++            "anyOf": [
++              {
++                "type": "integer"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Max Length"
++          },
++          "needs_review": {
++            "title": "Needs Review",
++            "type": "boolean"
++          },
++          "options": {
++            "items": {
++              "type": "string"
++            },
++            "title": "Options",
++            "type": "array"
++          },
++          "value": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Value"
++          }
++        },
++        "required": [
++          "key",
++          "label",
++          "value",
++          "max_length",
++          "options",
++          "needs_review"
++        ],
++        "title": "EducationCorrectionField",
++        "type": "object"
++      },
++      "EducationCorrectionInput": {
++        "additionalProperties": false,
++        "properties": {
++          "changes": {
++            "additionalProperties": {
++              "type": "string"
++            },
++            "maxProperties": 5,
++            "minProperties": 1,
++            "propertyNames": {
++              "enum": [
++                "education",
++                "school",
++                "major",
++                "graduation",
++                "english"
++              ]
++            },
++            "title": "Changes",
++            "type": "object"
++          },
++          "expected_version": {
++            "minimum": 0,
++            "title": "Expected Version",
++            "type": "integer"
++          },
++          "reason": {
++            "maxLength": 300,
++            "minLength": 1,
++            "title": "Reason",
++            "type": "string"
++          },
++          "request_id": {
++            "format": "uuid",
++            "title": "Request Id",
++            "type": "string"
++          }
++        },
++        "required": [
++          "request_id",
++          "expected_version",
++          "reason",
++          "changes"
++        ],
++        "title": "EducationCorrectionInput",
++        "type": "object"
++      },
+       "Error": {
+         "properties": {
+           "detail": {
+@@ -58443,6 +58594,16 @@
+             "anyOf": [
+               {
+                 "$ref": "#/components/schemas/ContactCorrectionAccess"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
++          "education_correction": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/EducationCorrectionAccess"
+               },
+               {
+                 "type": "null"
+@@ -107343,6 +107504,199 @@
+         ]
+       }
+     },
++    "/api/v1/hr/onboarding-materials/{intake_id}/education-corrections": {
++      "get": {
++        "operationId": "listOnboardingMaterialEducationCorrections",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "intake_id",
++            "required": true,
++            "schema": {
++              "title": "Intake Id",
++              "type": "integer"
++            }
++          },
++          {
++            "in": "query",
++            "name": "offset",
++            "required": false,
++            "schema": {
++              "default": 0,
++              "minimum": 0,
++              "title": "Offset",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ContactCorrectionHistory"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Material Education History",
++        "tags": [
++          "hr"
++        ]
++      },
++      "post": {
++        "operationId": "correctOnboardingMaterialEducation",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "intake_id",
++            "required": true,
++            "schema": {
++              "title": "Intake Id",
++              "type": "integer"
++            }
++          }
++        ],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/EducationCorrectionInput"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ContactCorrectionReceipt"
++                }
++              }
++            },
++            "description": "OK"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Material Education Correction",
++        "tags": [
++          "hr"
++        ]
++      }
++    },
+     "/api/v1/hr/onboarding-materials/{intake_id}/retry-match": {
+       "post": {
+         "operationId": "retryOnboardingMaterialMatch",
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -6533,6 +6533,24 @@
+         put?: never;
+         /** Material Contact Correction */
+         post: operations["correctOnboardingMaterialContacts"];
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/hr/onboarding-materials/{intake_id}/education-corrections": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        /** Material Education History */
++        get: operations["listOnboardingMaterialEducationCorrections"];
++        put?: never;
++        /** Material Education Correction */
++        post: operations["correctOnboardingMaterialEducation"];
+         delete?: never;
+         options?: never;
+         head?: never;
+@@ -15859,6 +15877,8 @@
+             blocked_reason: string;
+             /** Fields */
+             fields: components["schemas"]["ContactCorrectionField"][];
++            /** Has History */
++            has_history?: boolean | null;
+             /** Version */
+             version: number;
+         };
+@@ -17683,6 +17703,51 @@
+             /** Idempotency Key */
+             idempotency_key: string;
+         };
++        /** EducationCorrectionAccess */
++        EducationCorrectionAccess: {
++            /** Blocked Reason */
++            blocked_reason: string;
++            /** Fields */
++            fields: components["schemas"]["EducationCorrectionField"][];
++            /** Has History */
++            has_history: boolean;
++            /** Version */
++            version: number;
++        };
++        /** EducationCorrectionField */
++        EducationCorrectionField: {
++            /**
++             * Key
++             * @enum {string}
++             */
++            key: "education" | "school" | "major" | "graduation" | "english";
++            /** Label */
++            label: string;
++            /** Max Length */
++            max_length: number | null;
++            /** Needs Review */
++            needs_review: boolean;
++            /** Options */
++            options: string[];
++            /** Value */
++            value: string | null;
++        };
++        /** EducationCorrectionInput */
++        EducationCorrectionInput: {
++            /** Changes */
++            changes: {
++                [key: string]: string;
++            };
++            /** Expected Version */
++            expected_version: number;
++            /** Reason */
++            reason: string;
++            /**
++             * Request Id
++             * Format: uuid
++             */
++            request_id: string;
++        };
+         /** Error */
+         Error: {
+             /** Detail */
+@@ -28545,6 +28610,7 @@
+             /** Attachments */
+             attachments: ("identity_file" | "education_file" | "bank_file")[];
+             contact_correction?: components["schemas"]["ContactCorrectionAccess"] | null;
++            education_correction?: components["schemas"]["EducationCorrectionAccess"] | null;
+             /** Fields */
+             fields: components["schemas"]["SubmittedMaterialField"][];
+             /**
+@@ -59930,6 +59996,146 @@
+             };
+         };
+     };
++    listOnboardingMaterialEducationCorrections: {
++        parameters: {
++            query?: {
++                offset?: number;
++            };
++            header?: never;
++            path: {
++                intake_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ContactCorrectionHistory"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
++    correctOnboardingMaterialEducation: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                intake_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody: {
++            content: {
++                "application/json": components["schemas"]["EducationCorrectionInput"];
++            };
++        };
++        responses: {
++            /** @description OK */
++            200: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["ContactCorrectionReceipt"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
+     retryOnboardingMaterialMatch: {
+         parameters: {
+             query?: never;
+--- a/apps/web-admin/src/features/hr/api.ts
++++ b/apps/web-admin/src/features/hr/api.ts
+@@ -15,6 +15,8 @@
+ export type LocalRegistrationOptionKind = NonNullable<LocalRegistrationOptionsQuery>['kind'];
+ type CorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/corrections"];
+ export type MaterialContactInput = CorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
++type EducationCorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/education-corrections"];
++type MaterialEducationInput = EducationCorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
+ export type SubmittedOnboardingMaterial = paths["/api/v1/hr/onboarding-materials/{intake_id}/"]["get"]["responses"][200]["content"]["application/json"];
+ type PreparationEndpoint = paths['/api/v1/hr/onboarding-cases/{onboarding_id}/preparation'];
+ export type OnboardingPreparation = PreparationEndpoint['get']['responses'][200]['content']['application/json'];
+@@ -137,6 +139,16 @@
+   ),
+   materialContactHistory: (intake_id: number, offset: number, signal: AbortSignal) => result(
+     erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/corrections', {
++      params: { path: { intake_id }, query: { offset } }, signal,
++    }),
++  ),
++  correctMaterialEducation: (intake_id: number, body: MaterialEducationInput) => result(
++    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/education-corrections', {
++      params: { path: { intake_id } }, body,
++    }),
++  ),
++  materialEducationHistory: (intake_id: number, offset: number, signal: AbortSignal) => result(
++    erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/education-corrections', {
+       params: { path: { intake_id }, query: { offset } }, signal,
+     }),
+   ),
+--- a/apps/web-admin/src/features/hr/MaterialContactCorrection.tsx
++++ b/apps/web-admin/src/features/hr/MaterialContactCorrection.tsx
+@@ -1,5 +1,5 @@
+ import { useCallback, useRef, useState } from "react";
+-import { Alert, Button, Form, Input, Pagination, Space, Spin, Typography } from "antd";
++import { Alert, Button, Form, Input, Pagination, Select, Space, Spin, Typography } from "antd";
+ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+ import { formatDateTime } from "../../shared/presentation/dateTime";
+ import { ApiError } from "../projects/api";
+@@ -7,12 +7,17 @@
+ import { useMutation, useResource } from "../projects/useResource";
+ import { hrApi, type SubmittedOnboardingMaterial } from "./api";
+ 
+-type Access = NonNullable<SubmittedOnboardingMaterial["contact_correction"]>;
++type Access = NonNullable<SubmittedOnboardingMaterial["contact_correction" | "education_correction"]>;
+ type FormValues = Partial<Record<Access["fields"][number]["key"], string>> & { reason: string };
+ 
+-export function MaterialContactCorrection({ intakeId, access, deny, reload, onSaved }: {
+-  intakeId: number; access: Access; deny: (error: Error) => void; reload: () => void; onSaved: () => void;
++export function MaterialCorrection({ intakeId, access, category, deny, reload, onSaved }: {
++  intakeId: number; access: Access; category: "contact" | "education";
++  deny: (error: Error) => void; reload: () => void; onSaved: () => void;
+ }) {
++  const education = category === "education";
++  const label = education ? "学历与能力资料" : "联系资料";
++  const save = education ? hrApi.correctMaterialEducation : hrApi.correctMaterialContacts;
++  const readHistory = education ? hrApi.materialEducationHistory : hrApi.materialContactHistory;
+   const [editing, setEditing] = useState(false);
+   const [history, setHistory] = useState(false);
+   const [validation, setValidation] = useState("");
+@@ -32,7 +37,7 @@
+       changes[field.key] = value;
+     }
+     if (Object.keys(changes).length === 0) {
+-      setValidation("请至少修改一项联系资料");
++      setValidation("请至少修改一项" + label);
+       return;
+     }
+     setValidation("");
+@@ -43,21 +48,24 @@
+       attempt.current = { content, id };
+     }
+     const body = { changes, reason, expected_version: access.version, request_id: attempt.current.id };
+-    void mutation.run(() => hrApi.correctMaterialContacts(intakeId, body), onSaved);
++    void mutation.run(() => save(intakeId, body), onSaved);
+   }
+ 
+-  return <section aria-label="入职联系资料更正">
++  return <section aria-label={"入职" + label + "更正"}>
+     <Space wrap>
+-      {!access.blocked_reason && !editing && <Button onClick={() => setEditing(true)}>更正联系资料</Button>}
+-      {access.version > 0 && <Button type="link" onClick={() => setHistory(!history)}>
+-        {history ? "收起更正记录" : "查看更正记录"}
++      {!access.blocked_reason && !editing && <Button onClick={() => setEditing(true)}>更正{label}</Button>}
++      {(access.has_history ?? access.version > 0) && <Button type="link" onClick={() => setHistory(!history)}>
++        {history ? "收起更正记录" : education ? "查看学历与能力更正记录" : "查看更正记录"}
+       </Button>}
+     </Space>
+     {access.blocked_reason && <Alert type="info" showIcon title={access.blocked_reason} />}
+     {editing && <Form<FormValues> layout="vertical" disabled={mutation.pending || stale}
+       initialValues={Object.fromEntries(access.fields.map(field => [field.key, field.value ?? ""]))} onFinish={submit}>
+-      {access.fields.map(field => <Form.Item key={field.key} name={field.key} label={field.label}>
+-        <Input maxLength={field.max_length} />
++      {access.fields.map(field => <Form.Item key={field.key} name={field.key} label={field.label}
++        extra={"needs_review" in field && field.needs_review ? "缺少有效值，请补齐" : undefined}>
++        {"options" in field && field.options.length > 0
++          ? <Select options={field.options.map(value => ({ value, label: value }))} />
++          : <Input maxLength={field.max_length ?? undefined} />}
+       </Form.Item>)}
+       <Form.Item name="reason" label="更正原因" rules={[{ required: true, whitespace: true, message: "请填写更正原因" }]}>
+         <Input.TextArea maxLength={300} />
+@@ -69,13 +77,15 @@
+           <Button onClick={() => { setEditing(false); setValidation(""); }}>取消</Button>}
+       </Space>
+     </Form>}
+-    {history && <ContactHistory intakeId={intakeId} />}
++    {history && <CorrectionHistory intakeId={intakeId} readHistory={readHistory} />}
+   </section>;
+ }
+ 
+-function ContactHistory({ intakeId }: { intakeId: number }) {
++function CorrectionHistory({ intakeId, readHistory }: {
++  intakeId: number; readHistory: typeof hrApi.materialContactHistory;
++}) {
+   const [page, setPage] = useState(1);
+-  const load = useCallback((signal: AbortSignal) => hrApi.materialContactHistory(intakeId, (page - 1) * 20, signal), [intakeId, page]);
++  const load = useCallback((signal: AbortSignal) => readHistory(intakeId, (page - 1) * 20, signal), [intakeId, page, readHistory]);
+   const state = useResource(load, { refreshOnPermissionsChanged: true });
+   if (state.error) return <ResourceState error={state.error} reload={state.reload} />;
+   if (!state.data) return <Spin />;
+--- a/apps/web-admin/src/features/hr/SubmittedMaterialDialog.tsx
++++ b/apps/web-admin/src/features/hr/SubmittedMaterialDialog.tsx
+@@ -1,5 +1,5 @@
+ import { useCallback, useState } from "react";
+-import { MaterialContactCorrection } from "./MaterialContactCorrection";
++import { MaterialCorrection } from "./MaterialContactCorrection";
+ import { Alert, Button, Descriptions, Modal, Space, Spin } from "antd";
+ import { ResourceState } from "../projects/ResourceState";
+ import { useResource } from "../projects/useResource";
+@@ -11,7 +11,7 @@
+ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
+   intakeId: number; close: () => void; onSaved?: () => void;
+ }) {
+-  const [saved, setSaved] = useState(false);
++  const [saved, setSaved] = useState<string>();
+   const load = useCallback((signal: AbortSignal) => hrApi.submittedOnboardingMaterial(intakeId, signal), [intakeId]);
+   const state = useResource(load, { refreshOnPermissionsChanged: true });
+ 
+@@ -19,7 +19,7 @@
+     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !state.data ? <Spin /> : <>
+       {state.data.has_registered_binding && state.data.match_issue && <Alert type="warning"
+         title="已保留原建档关联。如需更正，请按人事信息变更流程处理。" />}
+-      {saved && <Alert type="success" showIcon title="联系资料已更正" />}
++      {saved && <Alert type="success" showIcon title={saved + "已更正"} />}
+       <Descriptions column={1} size="small" items={[
+         { key: "recruitment", label: "招聘编号", children: state.data.recruitment_number || "待核对" },
+         { key: "match", label: "匹配状态", children: state.data.match_status },
+@@ -38,10 +38,18 @@
+       <Space wrap>{state.data.attachments.map(field => <Button key={field} href={
+         "/api/v1/hr/onboarding-materials/" + intakeId + "/attachments/" + field + "/"
+       }>{attachmentLabels[field]}</Button>)}</Space>
+-      {state.data.contact_correction && <MaterialContactCorrection key={intakeId + "-" + state.data.contact_correction.version}
+-        intakeId={intakeId} access={state.data.contact_correction} deny={state.deny}
+-        reload={() => { setSaved(false); state.reload(); }}
+-        onSaved={() => { setSaved(true); state.reload(); onSaved?.(); }} />}
++      {(["contact", "education"] as const).map(category => {
++        const access = state.data?.[category === "contact" ? "contact_correction" : "education_correction"];
++        if (!access) return null;
++        return <MaterialCorrection key={category + "-" + intakeId + "-" + access.version}
++          category={category} intakeId={intakeId} access={access} deny={state.deny}
++          reload={() => { setSaved(undefined); state.reload(); }}
++          onSaved={() => {
++            setSaved(category === "contact" ? "联系资料" : "学历与能力资料");
++            state.reload();
++            onSaved?.();
++          }} />;
++      })}
+     </>}
+   </Modal>;
+ }
+--- a/apps/erp-server/src/modules/hr/tests/test_material_contact_corrections.py
++++ b/apps/erp-server/src/modules/hr/tests/test_material_contact_corrections.py
+@@ -16,7 +16,7 @@
+ 
+ from modules.audit.models import BusinessOperation
+ from modules.hr import services
+-from modules.hr.candidate_sample_schemas import ContactCorrectionInput
++from modules.hr.candidate_sample_schemas import ContactCorrectionInput, EducationCorrectionInput
+ from modules.hr.models import (
+     Candidate,
+     OnboardingMaterialCorrection,
+@@ -30,6 +30,7 @@
+ 
+ READ = "hr.review_onboarding_materials"
+ WRITE = "hr.correct_onboarding_material_contacts"
++EDUCATION = "hr.correct_onboarding_material_education"
+ 
+ 
+ def login(user):
+@@ -329,24 +330,35 @@
+     assert not intake.contact_corrections.exists()
+ 
+ 
++@pytest.mark.parametrize("education", [False, True])
+ @pytest.mark.parametrize("same_request", [False, True])
+ @pytest.mark.django_db(transaction=True)
+-def test_postgres_concurrent_edits_and_replays(settings, staff, case_file, same_request):
++def test_postgres_concurrent_edits_and_replays(settings, staff, case_file, same_request, education):
+     assert connection.vendor == "postgresql"
+-    actor, _ = staff
++    actor, person = staff
+     intake, _, _ = case_file
+     other, other_person = create_ready_actor(settings, suffix="second-contact-editor")
+     grant_operation(other_person, READ)
+     grant_operation(other_person, WRITE)
+     gate = Barrier(2)
+-    first = request_data()
++    if education:
++        grant_operation(person, EDUCATION)
++        grant_operation(other_person, EDUCATION)
++    correct = (
++        services.correct_material_education if education else services.correct_material_contacts
++    )
++    schema = EducationCorrectionInput if education else ContactCorrectionInput
++    first = request_data(changes={"major": "测试新专业"}) if education else request_data()
++    second = request_data(
++        changes={"school": "测试新学校"} if education else {"phone": "另一个号码"}
++    )
+ 
+     def edit(pair):
+         close_old_connections()
+         try:
+             who, payload = pair
+             gate.wait(timeout=10)
+-            services.correct_material_contacts(who, intake.pk, ContactCorrectionInput(**payload))
++            correct(who, intake.pk, schema(**payload))
+             return 200
+         except HttpError as exc:
+             return exc.status_code
+@@ -355,7 +367,7 @@
+ 
+     attempts = [
+         (actor, first),
+-        (actor, first) if same_request else (other, request_data(changes={"phone": "另一个号码"})),
++        (actor, first) if same_request else (other, second),
+     ]
+     with ThreadPoolExecutor(max_workers=2) as pool:
+         results = sorted(pool.map(edit, attempts))
+@@ -364,13 +376,21 @@
+     assert intake.contact_version == 1 and intake.contact_corrections.count() == 1
+ 
+ 
+-@pytest.mark.parametrize("finish", ["register", "terminate"])
++@pytest.mark.parametrize("education", [False, True])
++@pytest.mark.parametrize("finish", ["register", "terminate", "abandon"])
+ @pytest.mark.django_db(transaction=True)
+ def test_case_finishing_during_edit_rechecks_after_the_row_lock(
+-    staff, case_file, monkeypatch, finish
++    staff, case_file, monkeypatch, finish, education
+ ):
+     actor, person = staff
+     intake, _, case = case_file
++    if education:
++        grant_operation(person, EDUCATION)
++    correct = (
++        services.correct_material_education if education else services.correct_material_contacts
++    )
++    schema = EducationCorrectionInput if education else ContactCorrectionInput
++    body = request_data(changes={"school": "测试新学校"}) if education else request_data()
+     reached = Event()
+     original = corrections._block_reason
+ 
+@@ -385,15 +405,15 @@
+         close_old_connections()
+         try:
+             with pytest.raises(HttpError) as denied:
+-                services.correct_material_contacts(
+-                    actor, intake.pk, ContactCorrectionInput(**request_data())
+-                )
++                correct(actor, intake.pk, schema(**body))
+             return denied.value.status_code, str(denied.value)
+         finally:
+             close_old_connections()
+ 
+     client = login(actor)
+-    assert not client.get(url(intake)).json()["contact_correction"]["blocked_reason"]
++    field = "education_correction" if education else "contact_correction"
++    endpoint = url(intake) + ("education-corrections" if education else "corrections")
++    assert not client.get(url(intake)).json()[field]["blocked_reason"]
+     with ThreadPoolExecutor(max_workers=1) as pool:
+         with transaction.atomic():
+             locked = PendingOnboarding.objects.select_for_update().get(pk=case.pk)
+@@ -401,18 +421,112 @@
+             assert reached.wait(12)
+             if finish == "register":
+                 locked.person = person
++            elif finish == "terminate":
++                locked.status = "TERMINATED"
+             else:
+-                locked.status = "TERMINATED"
+-            locked.save(update_fields=["person", "status"])
++                locked.details["local_account"] = {"abandoned_at": timezone.now().isoformat()}
++            locked.save(update_fields=["person", "status", "details"])
+         code, reason = outcome.result(timeout=15)
+     assert code == 409 and ("飞书人员信息变更" if finish == "register" else "终止") in reason
+     # Even if later matching detaches the receipt, the stable candidate/case still closes writing.
+     OnboardingMaterialReceipt.objects.filter(pk=intake.receipt_id).update(onboarding=None)
+-    assert (
+-        client.post(
+-            url(intake) + "corrections", request_data(), content_type="application/json"
+-        ).status_code
+-        == 409
+-    )
++    assert client.post(endpoint, body, content_type="application/json").status_code == 409
+     intake.refresh_from_db()
+     assert intake.contact_version == 0 and not intake.contact_corrections.exists()
++
++
++@pytest.mark.django_db
++def test_education_correction_keeps_evidence_and_updates_detail_and_checklist(
++    settings, staff, case_file
++):
++    actor, person = staff
++    intake, _, _ = case_file
++    intake.materials.pop("school")
++    intake.save(update_fields=["materials"])
++    originals = (intake.materials, intake.attachment_paths, intake.submitted_at)
++    client = login(actor)
++    endpoint = url(intake) + "education-corrections"
++    body = request_data(changes={"school": " 合成毕业学校 ", "education": "硕士研究生"})
++
++    def send(payload):
++        return client.post(endpoint, payload, content_type="application/json")
++
++    assert client.get(url(intake)).json()["education_correction"] is None
++    assert client.get(endpoint).status_code == send(body).status_code == 403
++    grant_operation(person, EDUCATION, "department")
++    grant_operation(person, "hr.view_onboarding_cases")
++    grant_operation(person, "hr.manage_onboarding_candidate_scope")
++    old = client.get(url(intake)).json()
++    assert "学校" in old["material_check"]["missing_fields"]
++    assert (
++        "学校"
++        in client.get("/api/v1/hr/onboarding-samples").json()[0]["material_check"]["missing_fields"]
++    )
++    editable = {field["key"]: field for field in old["education_correction"]["fields"]}
++    assert editable["school"]["needs_review"] and not editable["major"]["needs_review"]
++    assert {"研究生", "硕士研究生"} <= set(editable["education"]["options"])
++    for changes in ({"english": "猜测选项"}, {"school": " "}, {"education_file": "p.pdf"}):
++        assert send(request_data(changes=changes)).status_code == 422
++    saved = send(body)
++    assert saved.status_code == 200
++    assert send(body).json() == saved.json()
++    assert "学校" not in saved.json()["material_check"]["missing_fields"]
++    assert "学历证明附件" in saved.json()["material_check"]["missing_fields"]
++    fresh = client.get(url(intake)).json()
++    assert fresh["material_check"] == saved.json()["material_check"]
++    assert fresh["education_correction"]["has_history"]
++    assert not fresh["contact_correction"]["has_history"]
++    assert {row["label"]: row["value"] for row in fresh["fields"]}["学校"] == "合成毕业学校"
++    assert (
++        client.get("/api/v1/hr/onboarding-samples").json()[0]["material_check"]
++        == fresh["material_check"]
++    )
++    assert client.get(url(intake) + "corrections").json()["items"] == []
++    history = client.get(endpoint)
++    assert history["Cache-Control"] == "private, no-store"
++    (entry,) = history.json()["items"]
++    assert entry["reason"] == body["reason"]
++    assert {c["label"]: (c["before"], c["after"]) for c in entry["changes"]} == {
++        "学校": (None, "合成毕业学校"),
++        "学历": ("本科", "硕士研究生"),
++    }
++    intake.refresh_from_db()
++    assert (intake.materials, intake.attachment_paths, intake.submitted_at) == originals
++    assert intake.contact_overrides == {}
++    audit = BusinessOperation.objects.get(action="onboarding.material_education_corrected")
++    assert (
++        audit.after == {"version": 1, "changed_fields": ["education", "school"]}
++        and audit.reason == ""
++    )
++
++    viewer, viewer_person = create_ready_actor(settings, suffix="another-department-education")
++    attach_company_fixture(viewer_person)
++    grant_operation(viewer_person, READ)
++    grant_operation(viewer_person, EDUCATION, "department")
++    outsider = login(viewer)
++    assert outsider.get(url(intake)).json()["education_correction"] is None
++    assert outsider.get(endpoint).status_code == 403
++    assert outsider.post(endpoint, body, content_type="application/json").status_code == 403
++
++
++@pytest.mark.django_db
++def test_failed_education_correction_can_be_retried_without_duplicate_history(
++    staff, case_file, monkeypatch
++):
++    actor, person = staff
++    intake, _, _ = case_file
++    grant_operation(person, EDUCATION, "department")
++    body = EducationCorrectionInput(**request_data(changes={"school": "隔离测试学校"}))
++
++    def fail(**kwargs):
++        raise RuntimeError("test rollback")
++
++    with monkeypatch.context() as patch:
++        patch.setattr(corrections, "record_business_operation", fail)
++        with pytest.raises(RuntimeError, match="test rollback"):
++            services.correct_material_education(actor, intake.pk, body)
++    intake.refresh_from_db()
++    assert not intake.education_overrides and not intake.contact_corrections.exists()
++    result = services.correct_material_education(actor, intake.pk, body)
++    assert services.correct_material_education(actor, intake.pk, body) == result
++    assert intake.contact_corrections.count() == 1
+--- a/apps/web-admin/src/features/hr/SubmittedMaterialDialog.test.tsx
++++ b/apps/web-admin/src/features/hr/SubmittedMaterialDialog.test.tsx
+@@ -1,11 +1,13 @@
+-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
++import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+ import { beforeEach, expect, it, vi } from "vitest";
+ import { ApiError } from "../projects/api";
++import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+ import { hrApi, type SubmittedOnboardingMaterial } from "./api";
+ import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
+ 
+ vi.mock("./api", () => ({ hrApi: {
+   submittedOnboardingMaterial: vi.fn(), correctMaterialContacts: vi.fn(), materialContactHistory: vi.fn(),
++  correctMaterialEducation: vi.fn(), materialEducationHistory: vi.fn(),
+ } }));
+ const check = { state: "INCOMPLETE", missing_fields: ["学历证明附件"] } as const;
+ const access = {
+@@ -83,3 +85,55 @@
+   expect(screen.queryByRole("button", { name: "查看更正记录" })).toBeNull();
+   expect(hrApi.materialContactHistory).not.toHaveBeenCalled();
+ });
++
++const educationAccess = {
++  version: 0, has_history: false, blocked_reason: "",
++  fields: [
++    { key: "school", label: "学校", value: null, max_length: 180, options: [], needs_review: true },
++    { key: "education", label: "学历", value: "本科", max_length: null, options: ["本科", "研究生", "硕士研究生"], needs_review: false },
++  ],
++} satisfies NonNullable<SubmittedOnboardingMaterial["education_correction"]>;
++
++it("shows missing education fields, saves through the education route and reloads the checklist", async () => {
++  const original = { ...detail, education_correction: educationAccess };
++  const updated = { ...original, education_correction: { ...educationAccess, version: 1, has_history: true } };
++  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValueOnce(original).mockResolvedValue(updated);
++  const save = vi.mocked(hrApi.correctMaterialEducation).mockResolvedValue({
++    version: 1, material_check: { state: "INCOMPLETE", missing_fields: ["学历证明附件"] },
++  });
++  vi.mocked(hrApi.materialEducationHistory).mockResolvedValue({ count: 1, items: [{
++    actor_name: "测试人事", actor_id: 29, created_at: "2026-11-18T10:00:00Z", version: 1,
++    reason: "核对毕业信息", changes: [{ label: "学校", before: null, after: "测试毕业学校" }],
++  }] });
++  const refreshed = vi.fn();
++  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} onSaved={refreshed} />);
++  fireEvent.click(await screen.findByRole("button", { name: "更正学历与能力资料" }));
++  const editor = screen.getByRole("region", { name: "入职学历与能力资料更正" });
++  expect(within(editor).getByText("缺少有效值，请补齐")).toBeInTheDocument();
++  expect(within(editor).getByRole("combobox", { name: "学历" })).toBeInTheDocument();
++  fireEvent.change(within(editor).getByLabelText("学校"), { target: { value: "测试毕业学校" } });
++  fireEvent.change(within(editor).getByLabelText("更正原因"), { target: { value: "核对毕业信息" } });
++  fireEvent.click(within(editor).getByRole("button", { name: "保存更正" }));
++  expect(await screen.findByText("学历与能力资料已更正")).toBeInTheDocument();
++  expect(save).toHaveBeenCalledWith(9, expect.objectContaining({
++    expected_version: 0, changes: { school: "测试毕业学校" }, reason: "核对毕业信息",
++  }));
++  expect(hrApi.correctMaterialContacts).not.toHaveBeenCalled();
++  expect(refreshed).toHaveBeenCalledOnce();
++  fireEvent.click(await screen.findByRole("button", { name: "查看学历与能力更正记录" }));
++  expect(await screen.findByText(/未填写 → 测试毕业学校/)).toBeInTheDocument();
++  expect(hrApi.materialContactHistory).not.toHaveBeenCalled();
++});
++
++it("closes education editing when only contact permission remains", async () => {
++  vi.mocked(hrApi.submittedOnboardingMaterial)
++    .mockResolvedValueOnce({ ...detail, education_correction: educationAccess })
++    .mockResolvedValue({ ...detail, education_correction: null });
++  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
++  fireEvent.click(await screen.findByRole("button", { name: "更正学历与能力资料" }));
++  fireEvent.change(screen.getByLabelText("学校"), { target: { value: "编辑中的学校" } });
++  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
++  expect(await screen.findByRole("button", { name: "更正联系资料" })).toBeInTheDocument();
++  expect(screen.queryByLabelText("学校")).not.toBeInTheDocument();
++  expect(screen.queryByRole("button", { name: "更正学历与能力资料" })).not.toBeInTheDocument();
++});

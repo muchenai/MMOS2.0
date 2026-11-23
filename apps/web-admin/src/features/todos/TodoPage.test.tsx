@@ -27,6 +27,26 @@ it("opens startup work from project items and targets the exact missing field", 
 });
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "/"); get.mockResolvedValue(ok(task)); post.mockResolvedValue(ok({})); });
 
+it("renders and reviews a PM renewal todo", async () => {
+  get.mockResolvedValue(ok({
+    ...task,
+    type: "HR_CONTRACT_RENEWAL",
+    title: "续签确认：测试员工",
+    renewal_id: 11,
+    renewal: {
+      id: 11, person_id: 7, person_name: "测试员工", employee_no: "MCE-007", employee_type: "在校实习生",
+      round_no: 1, stage: "待PM确认", original_ends_on: "2026-12-15", renewal_starts_on: "2026-12-16",
+      renewal_ends_on: "2027-03-15", employee_decision: "同意续签", missing_items: [], history: [],
+    },
+  }));
+  render(<TodoPage path="/todos/5" navigate={vi.fn()} />);
+  expect((await screen.findAllByText(/测试员工/)).length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole("button", { name: "同意续签" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({
+    body: { version: 1, decision: "APPROVE", reason: "" },
+  })));
+});
+
 it("places finance work in the inbox category and removes it when permission is revoked", async () => {
   window.history.replaceState(null, "", "/todos?todo_category=INVOICE");
   get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("project-work-items") ? { count: 1, items: [invoiceWorkFixture] } : { count: 0, items: [] })));

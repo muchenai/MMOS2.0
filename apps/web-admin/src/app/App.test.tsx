@@ -61,7 +61,8 @@ it("opens personnel change pages from the group and switches the renewal tabs", 
         "hr.view_onboarding_cases": true, "hr.review_onboarding_materials": true,
         "hr.view_employmentcontract": true, "hr.change_employmentcontract": true,
       } }
-      : endpoint.endsWith("/onboarding-materials/submissions") ? { count: 0, items: [] } : [],
+      : endpoint.endsWith("/onboarding-materials/submissions") ? { count: 0, items: [] }
+        : endpoint.endsWith("/contract-renewals") ? { count: 0, items: [], source_state: "NO_RECORDS" } : [],
     response: new Response(),
   }));
   renderApp();
@@ -82,8 +83,8 @@ it("opens personnel change pages from the group and switches the renewal tabs", 
   ]);
   fireEvent.click(screen.getByRole("tab", { name: "全职员工续签" }));
   expect(screen.getByRole("tab", { name: "全职员工续签" })).toHaveAttribute("aria-selected", "true");
-  expect(within(screen.getByRole("tabpanel")).getByText("续签数据待接入")).toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "姓名或员工编号" })).toBeDisabled();
+  expect(await screen.findByText("暂无续签记录")).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "姓名或员工编号" })).not.toBeDisabled();
 });
 
 it("denies direct access to renewal management for a contract viewer", async () => {

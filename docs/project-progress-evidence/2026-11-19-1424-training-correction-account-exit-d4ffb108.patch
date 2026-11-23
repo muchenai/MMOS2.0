@@ -1,0 +1,727 @@
+--- a/apps/erp-server/src/modules/hr/models/recruitment.py
++++ b/apps/erp-server/src/modules/hr/models/recruitment.py
+@@ -310,6 +310,30 @@
+         return f"OnboardingAccountRequest:{self.reference}"
+ 
+ 
++class TrainingAccountExit(models.Model):
++    """Durable follow-up for the enterprise account of a terminated training case."""
++
++    class State(models.TextChoices):
++        VERIFY_ACCOUNT = "verify_account", "核对原开通结果"
++        VERIFY_ACTIVATION = "verify_activation", "核对账号激活状态"
++        PENDING_CLEANUP = "pending_cleanup", "待清理未激活账号"
++        AWAITING_APPROVAL = "awaiting_approval", "待飞书离职审批"
++
++    onboarding = models.OneToOneField(
++        PendingOnboarding, on_delete=models.PROTECT, related_name="training_account_exit"
++    )
++    account_request = models.ForeignKey(
++        OnboardingAccountRequest, null=True, blank=True, on_delete=models.PROTECT
++    )
++    requested_by = models.ForeignKey("iam.User", on_delete=models.PROTECT)
++    state = models.CharField(max_length=24, choices=State)
++    created_at = models.DateTimeField(auto_now_add=True)
++    updated_at = models.DateTimeField(auto_now=True)
++
++    def __str__(self):
++        return f"TrainingAccountExit:{self.pk}"
++
++
+ class OnboardingMaterialReceipt(models.Model):
+     class MatchStatus(models.TextChoices):
+         PENDING = "PENDING", "待匹配"
+--- a/apps/erp-server/src/modules/hr/models/__init__.py
++++ b/apps/erp-server/src/modules/hr/models/__init__.py
+@@ -44,6 +44,7 @@
+     RecruitmentDemandPerson,
+     RecruitmentDemandProfile,
+     RecruitmentProfile,
++    TrainingAccountExit,
+ )
+ from .recruitment_requests import (
+     RecruitmentAssignmentBatch,
+@@ -74,6 +75,7 @@
+     "OnboardingMaterialOfferSource",
+     "OnboardingMaterialReceipt",
+     "OnboardingSigningReceipt",
++    "TrainingAccountExit",
+     "CandidateApplication",
+     "InterviewRecord",
+     "CandidateSkillTag",
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/migrations/0049_training_account_exit.py
+@@ -0,0 +1,69 @@
++import django.db.models.deletion
++from django.conf import settings
++from django.db import migrations, models
++from django.db.migrations.exceptions import IrreversibleError
++
++
++def preserve_exit_work(apps, schema_editor):
++    followup = apps.get_model("hr", "TrainingAccountExit")
++    if followup.objects.using(schema_editor.connection.alias).exists():
++        raise IrreversibleError("Preserve account exit work before rollback.")
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("hr", "0048_training_subsidy_permission"),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name="TrainingAccountExit",
++            fields=[
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
++                    ),
++                ),
++                (
++                    "state",
++                    models.CharField(
++                        max_length=24,
++                        choices=[
++                            ("verify_account", "核对原开通结果"),
++                            ("verify_activation", "核对账号激活状态"),
++                            ("pending_cleanup", "待清理未激活账号"),
++                            ("awaiting_approval", "待飞书离职审批"),
++                        ],
++                    ),
++                ),
++                ("created_at", models.DateTimeField(auto_now_add=True)),
++                ("updated_at", models.DateTimeField(auto_now=True)),
++                (
++                    "account_request",
++                    models.ForeignKey(
++                        blank=True,
++                        null=True,
++                        on_delete=django.db.models.deletion.PROTECT,
++                        to="hr.onboardingaccountrequest",
++                    ),
++                ),
++                (
++                    "onboarding",
++                    models.OneToOneField(
++                        on_delete=django.db.models.deletion.PROTECT,
++                        related_name="training_account_exit",
++                        to="hr.pendingonboarding",
++                    ),
++                ),
++                (
++                    "requested_by",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL
++                    ),
++                ),
++            ],
++        ),
++        migrations.RunPython(migrations.RunPython.noop, preserve_exit_work),
++    ]
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/use_cases/training_account_exit.py
+@@ -0,0 +1,102 @@
++"""Persist account exit work separately from the terminated onboarding and the payable."""
++
++from modules.audit.services import record_business_operation
++
++from ..models import OnboardingAccountRequest, TrainingAccountExit
++
++State = TrainingAccountExit.State
++
++
++def _account_state(row, request):
++    bound = row.details.get("feishu_account", {})
++    if bound:
++        if bound.get("activation_status") == "activated" and bound.get("checked_at"):
++            return State.AWAITING_APPROVAL
++        if bound.get("activation_status") == "waiting" and bound.get("checked_at"):
++            return State.PENDING_CLEANUP
++        return State.VERIFY_ACTIVATION
++    if request and (request.receipt_open_id or request.open_id):
++        return State.VERIFY_ACTIVATION
++    if request and request.sent_at:
++        return State.VERIFY_ACCOUNT
++    if not row.details.get("formal_candidate_source"):
++        simulated = row.details.get("local_account", {}).get("status")
++        if simulated == "activated":
++            return State.AWAITING_APPROVAL
++        if simulated == "created":
++            return State.PENDING_CLEANUP
++    return None
++
++
++def stop_training_account_work(row, actor):
++    request = OnboardingAccountRequest.objects.select_for_update().filter(onboarding=row).first()
++    if (
++        request
++        and not request.open_id
++        and request.state != OnboardingAccountRequest.State.BOUND
++        and request.issue != "case_stopped"
++    ):
++        before = request.state
++        request.state = (
++            OnboardingAccountRequest.State.UNKNOWN
++            if request.sent_at
++            else OnboardingAccountRequest.State.REVIEW
++        )
++        request.issue, request.lease, request.next_check_at = "case_stopped", None, None
++        request.save(update_fields=["state", "issue", "lease", "next_check_at", "updated_at"])
++        record_business_operation(
++            actor=actor,
++            action="onboarding.training_account_request_stopped",
++            object_type="onboarding_account_request",
++            object_id=request.pk,
++            before={"state": before},
++            after={"state": request.state, "onboarding_id": row.pk},
++        )
++    state = _account_state(row, request)
++    if state is None:
++        return TrainingAccountExit.objects.filter(onboarding=row).exists()
++    followup, created = TrainingAccountExit.objects.get_or_create(
++        onboarding=row,
++        defaults={"account_request": request, "requested_by": actor, "state": state},
++    )
++    if created:
++        record_business_operation(
++            actor=actor,
++            action="onboarding.training_account_exit_started",
++            object_type="training_account_exit",
++            object_id=followup.pk,
++            after={"state": state, "onboarding_id": row.pk},
++        )
++    return True
++
++
++def observe_late_account_receipt(request):
++    pending = (
++        TrainingAccountExit.objects.select_for_update()
++        .filter(
++            onboarding_id=request.onboarding_id,
++            account_request=request,
++            state=State.VERIFY_ACCOUNT,
++        )
++        .first()
++    )
++    if pending:
++        pending.state = State.VERIFY_ACTIVATION
++        pending.save(update_fields=["state", "updated_at"])
++        record_business_operation(
++            actor=None,
++            action="onboarding.training_account_exit_receipt_observed",
++            object_type="training_account_exit",
++            object_id=pending.pk,
++            before={"state": State.VERIFY_ACCOUNT},
++            after={"state": pending.state},
++        )
++
++
++def training_account_exit_view(followup):
++    return {
++        "id": followup.pk,
++        "state": followup.state,
++        "created_at": followup.created_at,
++        "updated_at": followup.updated_at,
++    }
+--- a/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
++++ b/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
+@@ -365,6 +365,10 @@
+             if outcome == "eliminated" and (
+                 correction_reason or not previous.get("subsidy_correction_reason")
+             ):
++                if correction_reason and day == 2 and previous.get("onboarding_id"):
++                    _terminate_corrected_onboarding(
++                        actor, candidate, previous["onboarding_id"], timezone.now()
++                    )
+                 _publish_current_subsidy(actor, candidate)
+             return previous
+         if correction_reason is None:
+@@ -391,7 +395,7 @@
+     if correction_reason is not None:
+         result["onboarding_id"] = previous.get("onboarding_id")
+         if result["onboarding_id"] is not None:
+-            _terminate_corrected_onboarding(candidate, result["onboarding_id"], now)
++            _terminate_corrected_onboarding(actor, candidate, result["onboarding_id"], now)
+     if correction_reason is not None:
+         result["subsidy_correction_reason"] = correction_reason
+     candidate.details = {
+@@ -480,34 +484,34 @@
+     return row.details["local_exit"].get("subsidy_generation") is None
+ 
+ 
+-def _terminate_corrected_onboarding(candidate, onboarding_id, now):
++def _terminate_corrected_onboarding(actor, candidate, onboarding_id, now):
++    from .training_account_exit import stop_training_account_work
++
+     row = (
+         PendingOnboarding.objects.select_for_update()
+         .filter(pk=onboarding_id, details__local_training_candidate_id=candidate.pk)
+         .first()
+     )
+-    if row is None or row.person_id is not None:
++    if row is None or row.person_id is not None or row.details.get("local_registered_at"):
+         raise HttpError(409, "入职清单关联异常或已建档，请先核对下游记录")
+     if row.status == "TERMINATED" and row.details.get("training_terminated_at"):
++        if stop_training_account_work(row, actor) and not row.details.get(
++            "training_account_followup_required"
++        ):
++            row.details["training_account_followup_required"] = True
++            row.save(update_fields=["details", "updated_at"])
+         return
+-    if (
+-        row.status != "ACTIVE"
+-        or row.details.get("direct_contract_id")
+-        or row.details.get("local_contract_launch", {}).get("status")
+-        in {"launched", "needs_review"}
+-    ):
++    if row.status != "ACTIVE":
+         raise HttpError(409, "入职办理已有其他结果，请先核对下游记录")
+-    local_account = row.details.get("local_account", {})
+-    account_followup = bool(
+-        row.details.get("feishu_account") or local_account.get("status") in {"created", "activated"}
+-    )
++    account_followup = stop_training_account_work(row, actor)
+     row.status = "TERMINATED"
+     row.details = {
+         **row.details,
+         "training_terminated_at": now.isoformat(),
+         "training_account_followup_required": account_followup,
+     }
+-    row.save(update_fields=["status", "details", "updated_at"])
++    row.registration_due_at = None
++    row.save(update_fields=["status", "details", "registration_due_at", "updated_at"])
+ 
+ 
+ def _is_formal(candidate):
+--- a/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py
++++ b/apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py
+@@ -519,6 +519,7 @@
+         return
+     if PendingOnboarding.objects.filter(
+         pk=onboarding_id,
++        status="ACTIVE",
+         person__isnull=True,
+         details__has_key="formal_candidate_source",
+     ).update(registration_due_at=timezone.now()):
+@@ -535,7 +536,7 @@
+     from ..services import process_formal_onboarding_registration
+ 
+     ids = list(
+-        PendingOnboarding.objects.filter(registration_due_at__lte=timezone.now())
++        PendingOnboarding.objects.filter(status="ACTIVE", registration_due_at__lte=timezone.now())
+         .order_by("registration_due_at", "pk")
+         .values_list("pk", flat=True)[:100]
+     )
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_company_account.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_company_account.py
+@@ -303,6 +303,9 @@
+ def _save_create_receipt(job, identity, open_id, created_at):
+     # The response remains evidence even if training, permissions or the worker lease
+     # changed while Feishu was processing the request. It never reopens a stopped case.
++    from .training_account_exit import observe_late_account_receipt
++
++    lock_local_candidate_updates()
+     current = OnboardingAccountRequest.objects.select_for_update().get(pk=job.pk)
+     if not current.sent_at or any(
+         getattr(current, key) != value for key, value in identity.items()
+@@ -313,6 +316,13 @@
+     current.receipt_open_id = open_id
+     current.receipt_created_at = current.receipt_created_at or created_at
+     current.save(update_fields=["receipt_open_id", "receipt_created_at", "updated_at"])
++    if PendingOnboarding.objects.filter(
++        pk=current.onboarding_id,
++        status="TERMINATED",
++        details__has_key="training_terminated_at",
++    ).exists():
++        observe_late_account_receipt(current)
++        return
+     if current.lease != job.lease and current.state != State.CHECKING:
+         current.state, current.next_check_at = State.QUEUED, timezone.now()
+         current.save(update_fields=["state", "next_check_at", "updated_at"])
+--- a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
++++ b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+@@ -323,12 +323,13 @@
+ 
+     from .formal_onboarding_registration import may_retry_registration, registration_projection
+     from .onboarding_company_account import account_request_view, can_request_account
++    from .training_account_exit import training_account_exit_view
+     from .training_subsidy import redact_exit, subsidy_projections
+ 
+     may_register = settings.HR_ONBOARDING_ENABLED and may_retry_registration(actor)
+     can_open_person = business_permissions_enabled()
+ 
+-    rows = list(rows.select_related("account_request", "signing_receipt"))
++    rows = list(rows.select_related("account_request", "signing_receipt", "training_account_exit"))
+     subsidies = subsidy_projections(
+         actor, {int(row.training_candidate): candidates[row.training_candidate] for row in rows}
+     )
+@@ -511,6 +512,11 @@
+                 ),
+                 **({"material_submitted": True} if intake is not None else {}),
+                 **({"material_intake_id": intake.pk} if can_view_material and intake else {}),
++                **(
++                    {"training_account_exit": training_account_exit_view(row.training_account_exit)}
++                    if getattr(row, "training_account_exit", None)
++                    else {}
++                ),
+                 "training_terminated_at": row.details.get("training_terminated_at"),
+                 "training_account_followup_required": bool(
+                     row.details.get("training_account_followup_required")
+--- a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
++++ b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+@@ -206,7 +206,15 @@
+     money: TrainingSubsidyMoney | None = None
+ 
+ 
++class TrainingAccountExitView(Schema):
++    id: int
++    state: Literal["verify_account", "verify_activation", "pending_cleanup", "awaiting_approval"]
++    created_at: datetime
++    updated_at: datetime
++
++
+ class LocalOnboardingRow(LocalContractResult):
++    training_account_exit: TrainingAccountExitView | None = None
+     training_subsidy: TrainingSubsidyView | None = None
+     signing_table_lookup_missing: bool | None = None
+     formal_registration: FormalRegistrationInfo | None = None
+--- a/apps/erp-server/src/modules/audit/services.py
++++ b/apps/erp-server/src/modules/audit/services.py
+@@ -566,6 +566,9 @@
+     "onboarding.material_education_corrected",
+     "onboarding.account_requested",
+     "onboarding.account_result",
++    "onboarding.training_account_exit_started",
++    "onboarding.training_account_exit_receipt_observed",
++    "onboarding.training_account_request_stopped",
+     "onboarding.formal_registration_waiting",
+     "onboarding.formal_registration_failed",
+     "onboarding.formal_registration_registered",
+@@ -780,6 +783,7 @@
+         ("onboarding.direct_signature_applied", "pending_onboarding"),
+         ("onboarding.signing_table_observed", "pending_onboarding"),
+         ("onboarding.signing_table_applied", "pending_onboarding"),
++        ("onboarding.training_account_exit_receipt_observed", "training_account_exit"),
+         ("hr.recruitment_request.ended", "recruitment_request"),
+         ("project.output_recovery", "project"),
+         ("project.external_member_inactivity_ended", "project_member"),
+@@ -1231,6 +1235,7 @@
+ )
+ 
+ BUSINESS_FIELDS["onboarding_account_request"] = {"onboarding_id", "state", "issue"}
++BUSINESS_FIELDS["training_account_exit"] = {"onboarding_id", "state"}
+ 
+ BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
+ BUSINESS_ACTIONS.add("project.external_member_inactivity_ended")
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
+@@ -60,13 +60,13 @@
+ };
+ 
+ function nextStep(row: LocalOnboardingRow) {
++  if (row.training_terminated_at) return row.training_account_followup_required
++    ? "培训结果已更正为淘汰，入职已终止。请跟进飞书账号退出。"
++    : "培训结果已更正为淘汰，入职已终止。";
+   if (row.exit?.state === "requires_approval") return "账号已激活，请跟进离职审批。审批生效前保留账号和补贴待核对状态。";
+   if (row.exit?.state === "terminated") return row.exit.account_cleanup === "pending"
+     ? "入职已终止，请跟进账号清理。"
+     : "入职已终止。";
+-  if (row.training_terminated_at) return row.training_account_followup_required
+-    ? "培训结果已更正为淘汰，入职已终止。请跟进飞书账号退出。"
+-    : "培训结果已更正为淘汰，入职已终止。";
+   if (row.account.abandoned_at || row.account.activation_check === "abandoned") return "请核对放弃入职记录及后续退出处理。";
+   if (row.registration_completed) {
+     if (row.contract_status === "signed") return "入职办理已完成，可到人员主库查看档案。";
+@@ -193,6 +193,7 @@
+   const canManage = selected?.can_manage ?? selected?.can_simulate;
+   const canAdvance = Boolean(selected && canManage && !selected.account.abandoned_at &&
+     selected.account.activation_check !== "abandoned" && !selected.registration_completed &&
++    !selected.training_terminated_at &&
+     selected.hiring_intent !== "DECLINED");
+   const accountIsNext = Boolean(selected?.hiring_confirmed && selected.account.status !== "activated");
+   const numberIsNext = Boolean(selected?.hiring_confirmed && selected.account.status === "activated" && !selected.recruitment_link_verified);
+@@ -512,6 +513,14 @@
+             </Form>}
+           </div>
+         </section>
++        {selected.training_account_exit && <Alert type="warning" showIcon
++          title={"账号退出待办 #" + selected.training_account_exit.id}
++          description={{
++            verify_account: "原开通请求已发出，待核对真实结果。",
++            verify_activation: "账号已有依据，待核实激活情况后继续。",
++            pending_cleanup: "已确认未激活，待人事跟进清理。",
++            awaiting_approval: "账号已激活，待飞书离职审批及实际移除。",
++          }[selected.training_account_exit.state]} />}
+         {selected.training_subsidy && <TrainingSubsidySummary subsidy={selected.training_subsidy}
+           candidateId={selected.candidate_id} reload={state.reload} busy={disabled} />}
+         {selected.material_check ? <section className="onboarding-dialog__panel" aria-label="本人资料">
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -32709,6 +32709,16 @@
+             ],
+             "title": "Signing Table Lookup Missing"
+           },
++          "training_account_exit": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/TrainingAccountExitView"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
+           "training_account_followup_required": {
+             "default": false,
+             "title": "Training Account Followup Required",
+@@ -60472,6 +60482,42 @@
+           "refresh_expires_at"
+         ],
+         "title": "TokenPair",
++        "type": "object"
++      },
++      "TrainingAccountExitView": {
++        "properties": {
++          "created_at": {
++            "format": "date-time",
++            "title": "Created At",
++            "type": "string"
++          },
++          "id": {
++            "title": "Id",
++            "type": "integer"
++          },
++          "state": {
++            "enum": [
++              "verify_account",
++              "verify_activation",
++              "pending_cleanup",
++              "awaiting_approval"
++            ],
++            "title": "State",
++            "type": "string"
++          },
++          "updated_at": {
++            "format": "date-time",
++            "title": "Updated At",
++            "type": "string"
++          }
++        },
++        "required": [
++          "id",
++          "state",
++          "created_at",
++          "updated_at"
++        ],
++        "title": "TrainingAccountExitView",
+         "type": "object"
+       },
+       "TrainingSubsidyBasis": {
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -19818,6 +19818,7 @@
+             registration_completed: boolean;
+             /** Signing Table Lookup Missing */
+             signing_table_lookup_missing?: boolean | null;
++            training_account_exit?: components["schemas"]["TrainingAccountExitView"] | null;
+             /**
+              * Training Account Followup Required
+              * @default false
+@@ -29204,6 +29205,26 @@
+             /** Refresh Token */
+             refresh_token: string;
+         };
++        /** TrainingAccountExitView */
++        TrainingAccountExitView: {
++            /**
++             * Created At
++             * Format: date-time
++             */
++            created_at: string;
++            /** Id */
++            id: number;
++            /**
++             * State
++             * @enum {string}
++             */
++            state: "verify_account" | "verify_activation" | "pending_cleanup" | "awaiting_approval";
++            /**
++             * Updated At
++             * Format: date-time
++             */
++            updated_at: string;
++        };
+         /** TrainingSubsidyBasis */
+         TrainingSubsidyBasis: {
+             /** Amount */
+--- a/apps/erp-server/src/modules/hr/tests/test_candidate_training.py
++++ b/apps/erp-server/src/modules/hr/tests/test_candidate_training.py
+@@ -15,9 +15,11 @@
+ from modules.hr.models import (
+     Candidate,
+     EmploymentContract,
++    OnboardingAccountRequest,
+     OnboardingMaterialReceipt,
+     PendingOnboarding,
+     Person,
++    TrainingAccountExit,
+ )
+ from modules.hr.onboarding_policy import ContractSigningEvidence
+ from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
+@@ -994,3 +996,115 @@
+         assert all(pool.map(retry, range(2)))
+     entry = TrainingSubsidyPayable.objects.get(candidate=candidate)
+     assert entry.amount == 64 and len(entry.revisions) == 1
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize(
++    ("account_state", "exit_state"),
++    [
++        ("queued", None),
++        ("waiting", "pending_cleanup"),
++        ("activated", "awaiting_approval"),
++        ("sent", "verify_account"),
++    ],
++)
++def test_correction_stops_onboarding_but_preserves_enterprise_account_exit_work(
++    settings, django_user_model, monkeypatch, account_state, exit_state
++):
++    from modules.hr.use_cases import onboarding_company_account as accounts
++    from modules.hr.use_cases.onboarding_feishu_activation import poll_onboarding_feishu_activation
++
++    settings.HR_ONBOARDING_ENABLED = True
++    settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED = True
++    actor = django_user_model.objects.create_superuser(username="training-case-closer")
++    candidate = Candidate.objects.create(
++        source_key=f"{COPY_SOURCE_PREFIX}training-exit",
++        details={"recruitment_number": "TRAIN-FOLLOWUP", "recruitment_link": "ready"},
++    )
++    assess = services.record_local_training_pass
++    assess(actor, candidate.pk, day=1)
++    case_id = assess(actor, candidate.pk, day=2)["onboarding_id"]
++    row = PendingOnboarding.objects.get(pk=case_id)
++    row.registration_due_at = timezone.now()
++    if account_state in {"waiting", "activated"}:
++        row.details["feishu_account"] = {
++            "tenant_key": "synthetic-tenant",
++            "app_id": "synthetic-app",
++            "employee_no": "MCE900000",
++            "open_id": "ou__isolated_case",
++            "activation_status": account_state,
++            "checked_at": timezone.now().isoformat(),
++        }
++    row.save(update_fields=["details", "registration_due_at"])
++    job = OnboardingAccountRequest.objects.create(
++        onboarding=row,
++        requested_by=actor,
++        sent_at=timezone.now() if account_state == "sent" else None,
++        state="checking"
++        if account_state == "sent"
++        else "bound"
++        if account_state != "queued"
++        else "queued",
++        app_id="synthetic-app",
++        tenant_key="synthetic-tenant",
++        employee_no="MCE900000",
++        open_id="ou__isolated_case" if account_state in {"waiting", "activated"} else "",
++        lease=uuid4(),
++    )
++
++    def unexpected(*args, **kwargs):
++        pytest.fail("Stopped onboarding must not provision an account")
++
++    monkeypatch.setattr(accounts.integration, "create_onboarding_company_account", unexpected)
++    correction = {
++        "day": 2,
++        "outcome": "eliminated",
++        "subsidy_days": "1.8",
++        "correction_reason": "核对培训原记录",
++    }
++    assert assess(actor, candidate.pk, **correction) == assess(actor, candidate.pk, **correction)
++    row.refresh_from_db()
++    job.refresh_from_db()
++    assert row.status == "TERMINATED" and row.registration_due_at is None and row.person_id is None
++    entry = TrainingSubsidyPayable.objects.get(candidate=candidate)
++    assert entry.amount == 144 and len(entry.revisions) == 1
++    assert poll_onboarding_feishu_activation() == 0
++    assert accounts.recover_onboarding_account_requests() == 0
++    assert accounts.process_onboarding_account(job.pk) == "skipped"
++    assert (
++        BusinessOperation.objects.filter(
++            object_id=candidate.pk, action="candidate.training_corrected"
++        ).count()
++        == 1
++    )
++    assert (
++        services.list_local_onboarding_accounts(actor)[0]["training_subsidy"]
++        == (services.local_training_candidates(actor)[0]["training_subsidy"])
++    )
++    if exit_state:
++        followup = TrainingAccountExit.objects.get(onboarding=row)
++        assert followup.state == exit_state and followup.account_request_id == job.pk
++        assert (
++            services.list_local_onboarding_accounts(actor)[0]["training_account_exit"]["id"]
++            == followup.pk
++        )
++        assert row.details["training_account_followup_required"]
++    else:
++        assert not TrainingAccountExit.objects.exists()
++        assert job.issue == "case_stopped" and job.sent_at is None and job.next_check_at is None
++    if account_state == "sent":
++        accounts._save_create_receipt(
++            job,
++            {"app_id": job.app_id, "tenant_key": job.tenant_key, "employee_no": job.employee_no},
++            "ou__late_isolated_case",
++            timezone.now(),
++        )
++        row.refresh_from_db()
++        job.refresh_from_db()
++        followup.refresh_from_db()
++        assert row.status == "TERMINATED" and "feishu_account" not in row.details
++        assert job.receipt_open_id and job.state == "unknown"
++        assert (
++            followup.state == "verify_activation"
++            and accounts.recover_onboarding_account_requests() == 0
++        )
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
+@@ -294,3 +294,35 @@
+   });
+   expect(simulate).not.toHaveBeenCalled();
+ });
++
++
++
++it("shows a terminated checklist, pending account exit and the separate payroll result", async () => {
++  const row: LocalOnboardingRow = {
++    id: 89, candidate_id: 44, recruitment_number: "QA-89", person_name: "隔离培训样例", employee_no: null,
++    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
++    account: { status: "activated" }, contract_status: "unknown",
++    contract_launch: { status: "pending", task_id: null, missing: [] },
++    registration_blockers: ["training_terminated"], recruitment_link_verified: true,
++    training_terminated_at: "2026-11-19T06:00:00Z", training_account_followup_required: true,
++    exit: { state: "requires_approval", account_cleanup: "awaiting_approval", subsidy_amount: null },
++    can_manage: false, can_simulate: false, can_request_account: false,
++    training_account_exit: {
++      id: 73, state: "awaiting_approval", created_at: "2026-11-19T06:00:00Z",
++      updated_at: "2026-11-19T06:00:00Z",
++    },
++    training_subsidy: {
++      state: "generated", basis: "corrected", can_retry: false,
++      money: { days: "1.8", unit_rate: 80, amount: 144, history: [] },
++    },
++  };
++  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
++  render(<LocalOnboardingPage initialId={row.id} />);
++  const dialog = within(await screen.findByRole("dialog"));
++  expect(await dialog.findByText("已终止")).toBeInTheDocument();
++  expect(dialog.getByText("账号退出待办 #73")).toBeInTheDocument();
++  expect(dialog.getByText("账号已激活，待飞书离职审批及实际移除。")).toBeInTheDocument();
++  expect(dialog.queryByText(/补贴待核对状态/)).not.toBeInTheDocument();
++  expect(dialog.getByText("144 元")).toBeInTheDocument();
++  expect(dialog.queryByRole("button", { name: "办理企业账号" })).not.toBeInTheDocument();
++});

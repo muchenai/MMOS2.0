@@ -29,6 +29,7 @@ from ..models.settlement import (
     SettlementReceipt,
     SettlementReceivable,
 )
+from ..project_status import TERMINAL_PROJECT_STATUSES
 from ..project_status import ProjectStatus as PS
 from .acceptance_eligibility import allowed_acceptance_quote, can_create_acceptance
 from .acceptance_read import (
@@ -411,10 +412,27 @@ def _transition(actor, project, target, reason, evidence):
         changed_by_id=actor.pk,
         reason=reason,
     )
+    if target in TERMINAL_PROJECT_STATUSES:
+        from ..services import end_project_members
+
+        end_project_members(
+            actor=actor,
+            project_id=project.pk,
+            effective_at=timezone.now(),
+            source=f"project_status:{previous}->{target}",
+        )
     if project.flow_revision >= 7 and target == PS.CLOSED:
         from .project_reminders import finish_terminal_execution_reminders
 
         finish_terminal_execution_reminders(project, history_id=history.pk)
+        from modules.hr.services import handoff_project_onboarding_items
+
+        handoff_project_onboarding_items(
+            actor,
+            project_id=project.pk,
+            trigger="PROJECT_ENDED",
+            previous_pm_id=project.pm_id,
+        )
     record_business_operation(
         actor=actor,
         action="project.delivery",

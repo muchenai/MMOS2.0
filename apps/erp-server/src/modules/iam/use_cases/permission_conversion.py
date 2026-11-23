@@ -215,6 +215,7 @@ MANUAL_ONLY_OPERATIONS = (
             "iam.view_system_status",
             "hr.correct_onboarding_material_contacts",
             "hr.correct_onboarding_material_education",
+            "hr.correct_onboarding_material_attachments",
             "hr.view_training_subsidy_amount",
             "hr.provision_onboarding_accounts",
             # These newer bank, personnel scheduling, recruitment, candidate sync,

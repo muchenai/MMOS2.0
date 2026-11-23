@@ -20,7 +20,7 @@ it("separates configuration and output participation, retaining a person in both
   const output = within(screen.getByRole("group", { name: "在项人员" }));
   expect(configured.getByText("参与人员")).toBeVisible();
   expect(configured.queryByText("历史参与人员")).not.toBeInTheDocument();
-  expect(configured.queryByText("职责配置")).not.toBeInTheDocument();
+  expect(configured.getByText("职责配置")).toBeVisible();
   expect(configured.queryByText("产出同步")).not.toBeInTheDocument();
   expect(output.getByText("参与人员")).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "历史参与人员" })).not.toBeInTheDocument();
@@ -83,6 +83,19 @@ it("shows external identifiers without inventing company positions and filters o
   expect(output.getByText("外部张三")).toBeVisible();
   expect(output.queryByText("历史参与人员")).not.toBeInTheDocument();
   expect(configured.getByText("参与人员")).toBeVisible();
+});
+
+it("shows pending relation review separately from historical participation", async () => {
+  personnel.mockResolvedValue([
+    { ...rows[0], relation_review_state: "PENDING_REVIEW" },
+    { ...rows[1], relation_review_state: "HISTORICAL" },
+  ]);
+  render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
+  const output = within(await screen.findByRole("group", { name: "在项人员" }));
+  expect(output.getByText("待核对")).toBeVisible();
+  fireEvent.click(output.getByRole("button", { name: /查看历史参与人员/ }));
+  const history = within(await screen.findByRole("dialog", { name: /历史参与人员/ }));
+  expect(history.getByText("历史关系")).toBeInTheDocument();
 });
 
 it("filters external participation independently of configured internal staff", async () => {

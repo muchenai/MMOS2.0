@@ -100,6 +100,10 @@ def test_page_failure_preserves_partial_facts_and_fixed_day_when_resumed(
     assert candidate_sync.run_candidate_sync(job.pk) == "PENDING"
     job.refresh_from_db()
     assert not job.read_complete and job.cursor == "page-2"
+    summary = candidate_sync._job_summary(job)
+    assert summary["cursor"] == "page-2"
+    assert summary["expected_total"] == 2
+    assert summary["page_count"] == 1
     assert Candidate.objects.get().details["recruitment_link"] == "incomplete"
     assert job.items.get().state == CandidateSyncItem.State.APPLIED
 
@@ -127,6 +131,17 @@ def test_page_failure_preserves_partial_facts_and_fixed_day_when_resumed(
     assert Candidate.objects.count() == 2
     assert not Candidate.objects.filter(details__recruitment_link="ready").exists()
     assert candidate_sync.run_candidate_sync(job.pk) is None
+
+
+@pytest.mark.django_db
+def test_scheduled_jobs_freeze_beijing_business_date_across_midnight(verified_configuration):
+    before_midnight = MIDNIGHT - timedelta(seconds=1)
+    after_midnight = MIDNIGHT + timedelta(seconds=1)
+    candidate_sync.schedule_candidate_syncs(now=before_midnight)
+    candidate_sync.schedule_candidate_syncs(now=after_midnight)
+    jobs = list(CandidateSyncJob.objects.filter(kind="regular").order_by("pk"))
+    assert [str(job.business_date) for job in jobs] == ["2026-11-16", "2026-11-17"]
+    assert all(job.mapping_version == 1 for job in jobs)
 
 
 @pytest.mark.django_db

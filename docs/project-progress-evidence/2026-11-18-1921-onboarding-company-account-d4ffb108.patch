@@ -1,0 +1,2481 @@
+diff --git a/.env.example b/.env.example
+--- a/.env.example
++++ b/.env.example
+@@ -84,6 +84,7 @@
+ FEISHU_DEV_HTTP_CALLBACK_HOSTS=
+ FEISHU_SSO_ENABLED=false
+ FEISHU_ONBOARDING_ACTIVATION_ENABLED=false
++FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED=false
+ FADADA_ONBOARDING_PROVIDER_FACTORY=
+ FEISHU_DIRECTORY_IMPORT_ENABLED=false
+ FEISHU_DIRECTORY_ACCOUNTS_ENABLED=false
+diff --git a/apps/erp-server/src/erp_server/settings/base.py b/apps/erp-server/src/erp_server/settings/base.py
+--- a/apps/erp-server/src/erp_server/settings/base.py
++++ b/apps/erp-server/src/erp_server/settings/base.py
+@@ -515,6 +515,12 @@
+ 
+ 
+ FEISHU_ONBOARDING_ACTIVATION_ENABLED = env_bool("FEISHU_ONBOARDING_ACTIVATION_ENABLED")
++FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = env_bool("FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED")
++if FEISHU_ONBOARDING_ACTIVATION_ENABLED:
++    CELERY_BEAT_SCHEDULE["recover-onboarding-account-requests"] = {
++        "task": "modules.hr.tasks.recover_onboarding_account_requests_task",
++        "schedule": 60.0,
++    }
+ if FEISHU_ONBOARDING_ACTIVATION_ENABLED:
+     CELERY_BEAT_SCHEDULE["verify-onboarding-feishu-activation"] = {
+         "task": "modules.hr.tasks.poll_onboarding_feishu_activation_task",
+diff --git a/apps/erp-server/src/modules/audit/services.py b/apps/erp-server/src/modules/audit/services.py
+--- a/apps/erp-server/src/modules/audit/services.py
++++ b/apps/erp-server/src/modules/audit/services.py
+@@ -563,6 +563,8 @@
+     "onboarding.material_match_changed",
+     "onboarding.material_link_issued",
+     "onboarding.material_contacts_corrected",
++    "onboarding.account_requested",
++    "onboarding.account_result",
+     "onboarding.material_submitted",
+     "candidate.local_number_verified",
+     "onboarding.local_account_result",
+@@ -761,6 +763,8 @@
+         ("requirement.expired", "requirement"),
+         ("candidate.source_observation_applied", "candidate"),
+         ("candidate.employee_number_assigned", "candidate"),
++        ("onboarding.account_requested", "onboarding_account_request"),
++        ("onboarding.account_result", "onboarding_account_request"),
+         ("candidate.training_onboarding_linked", "candidate"),
+         ("onboarding.material_match_changed", "onboarding_material_receipt"),
+         ("onboarding.material_submitted", "onboarding_material_intake"),
+@@ -1211,6 +1215,8 @@
+     }
+ )
+ 
++BUSINESS_FIELDS["onboarding_account_request"] = {"onboarding_id", "state", "issue"}
++
+ BUSINESS_FIELDS["project_member"] = {"status", "exited_at", "job_id", "last_work_date"}
+ BUSINESS_ACTIONS.add("project.external_member_inactivity_ended")
+ 
+diff --git a/apps/erp-server/src/modules/hr/api.py b/apps/erp-server/src/modules/hr/api.py
+--- a/apps/erp-server/src/modules/hr/api.py
++++ b/apps/erp-server/src/modules/hr/api.py
+@@ -4,7 +4,7 @@
+ from django.core.exceptions import PermissionDenied
+ from django.http import HttpResponse
+ from django.views.decorators.debug import sensitive_variables
+-from ninja import File, Form, Query, Router
++from ninja import File, Form, Query, Router, Status
+ from ninja.errors import HttpError
+ from ninja.files import UploadedFile
+ from pydantic import Field
+@@ -18,6 +18,7 @@
+     CandidateCopySupplementResult,
+     CandidateSampleConfirmationInput,
+     CandidateSampleConfirmations,
++    CompanyAccountRequestOut,
+     ContactCorrectionHistory,
+     ContactCorrectionInput,
+     ContactCorrectionReceipt,
+@@ -335,6 +336,15 @@
+     )
+ 
+ 
++@router.post(
++    "onboarding-cases/{onboarding_id}/company-account",
++    response={202: CompanyAccountRequestOut, **ERRORS},
++    operation_id="requestOnboardingCompanyAccount",
++)
++def request_onboarding_company_account(request, onboarding_id: int):
++    return Status(202, services.request_onboarding_company_account(request.auth, onboarding_id))
++
++
+ @router.get(
+     "onboarding-cases/{onboarding_id}/preparation",
+     response={200: OnboardingPreparation, **ERRORS},
+diff --git a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+--- a/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
++++ b/apps/erp-server/src/modules/hr/candidate_sample_schemas.py
+@@ -39,9 +39,21 @@
+     status: Literal["pending", "created", "activated"]
+     created_at: datetime | None = None
+     activated_at: datetime | None = None
++    activation_state: Literal["waiting", "activated", "review"] | None = None
++    evidence_source: (
++        Literal["existing_binding", "directory_match", "original_request", "create_receipt"] | None
++    ) = None
+     activation_verified_at: datetime | None = None
++    last_confirmed_activation_state: Literal["waiting", "activated"] | None = None
++    last_confirmed_activation_at: datetime | None = None
+     activation_check: Literal["continue", "review", "abandoned"] | None = None
+     abandoned_at: datetime | None = None
++
++
++class CompanyAccountRequestOut(Schema):
++    state: Literal["queued", "checking", "review", "unknown", "bound"]
++    reason: str | None = None
++    reference: str
+ 
+ 
+ class LocalContractResult(Schema):
+@@ -170,6 +182,8 @@
+     registration_completed: bool
+     training_passed_date: date | None
+     account: LocalOnboardingAccount
++    account_request: CompanyAccountRequestOut | None = None
++    can_request_account: bool | None = None
+     can_manage: bool = False
+     can_simulate: bool
+     training_terminated_at: datetime | None = None
+diff --git a/apps/erp-server/src/modules/hr/migrations/0043_onboarding_company_account.py b/apps/erp-server/src/modules/hr/migrations/0043_onboarding_company_account.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/migrations/0043_onboarding_company_account.py
+@@ -0,0 +1,86 @@
++# Generated by Django 5.2.17 on 2026-11-18 10:37
++
++import uuid
++
++import django.db.models.deletion
++import django.utils.timezone
++from django.conf import settings
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("hr", "0042_material_contact_corrections"),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name="OnboardingAccountRequest",
++            fields=[
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
++                    ),
++                ),
++                ("reference", models.UUIDField(default=uuid.uuid4, editable=False, unique=True)),
++                (
++                    "state",
++                    models.CharField(
++                        choices=[
++                            ("queued", "等待核对"),
++                            ("checking", "正在办理"),
++                            ("review", "待核对"),
++                            ("unknown", "原创建结果待核对"),
++                            ("bound", "已关联账号"),
++                        ],
++                        default="queued",
++                        max_length=12,
++                    ),
++                ),
++                ("issue", models.CharField(blank=True, max_length=64)),
++                ("tenant_key", models.CharField(blank=True, max_length=128)),
++                ("app_id", models.CharField(blank=True, max_length=64)),
++                ("employee_no", models.CharField(blank=True, max_length=64)),
++                ("open_id", models.CharField(blank=True, max_length=128)),
++                ("sent_at", models.DateTimeField(null=True)),
++                ("lease", models.UUIDField(null=True)),
++                (
++                    "next_check_at",
++                    models.DateTimeField(
++                        db_index=True, default=django.utils.timezone.now, null=True
++                    ),
++                ),
++                ("created_at", models.DateTimeField(auto_now_add=True)),
++                ("updated_at", models.DateTimeField(auto_now=True)),
++                (
++                    "onboarding",
++                    models.OneToOneField(
++                        on_delete=django.db.models.deletion.PROTECT,
++                        related_name="account_request",
++                        to="hr.pendingonboarding",
++                    ),
++                ),
++                (
++                    "requested_by",
++                    models.ForeignKey(
++                        null=True,
++                        on_delete=django.db.models.deletion.PROTECT,
++                        to=settings.AUTH_USER_MODEL,
++                    ),
++                ),
++            ],
++            options={
++                "permissions": [("provision_onboarding_accounts", "办理企业飞书账号")],
++                "default_permissions": (),
++                "constraints": [
++                    models.UniqueConstraint(
++                        condition=models.Q(("open_id", ""), _negated=True),
++                        fields=("app_id", "tenant_key", "open_id"),
++                        name="hr_onb_company_account_uq",
++                    )
++                ],
++            },
++        ),
++    ]
+diff --git a/apps/erp-server/src/modules/hr/migrations/0044_onboarding_account_creation_receipt.py b/apps/erp-server/src/modules/hr/migrations/0044_onboarding_account_creation_receipt.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/migrations/0044_onboarding_account_creation_receipt.py
+@@ -0,0 +1,22 @@
++# Generated by Django 5.2.17 on 2026-11-18 10:47
++
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("hr", "0043_onboarding_company_account"),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name="onboardingaccountrequest",
++            name="receipt_created_at",
++            field=models.DateTimeField(null=True),
++        ),
++        migrations.AddField(
++            model_name="onboardingaccountrequest",
++            name="receipt_open_id",
++            field=models.CharField(blank=True, max_length=128),
++        ),
++    ]
+diff --git a/apps/erp-server/src/modules/hr/models/__init__.py b/apps/erp-server/src/modules/hr/models/__init__.py
+--- a/apps/erp-server/src/modules/hr/models/__init__.py
++++ b/apps/erp-server/src/modules/hr/models/__init__.py
+@@ -33,6 +33,7 @@
+     CandidateApplication,
+     CandidateSkillTag,
+     InterviewRecord,
++    OnboardingAccountRequest,
+     OnboardingMaterialCorrection,
+     OnboardingMaterialIntake,
+     OnboardingMaterialOfferSource,
+@@ -66,6 +67,7 @@
+     "RecruitmentProfile",
+     "Candidate",
+     "PendingOnboarding",
++    "OnboardingAccountRequest",
+     "OnboardingMaterialCorrection",
+     "OnboardingMaterialIntake",
+     "OnboardingMaterialOfferSource",
+diff --git a/apps/erp-server/src/modules/hr/models/recruitment.py b/apps/erp-server/src/modules/hr/models/recruitment.py
+--- a/apps/erp-server/src/modules/hr/models/recruitment.py
++++ b/apps/erp-server/src/modules/hr/models/recruitment.py
+@@ -1,6 +1,9 @@
+ """所属模块数据；历史 JSON 骨架仅保留存量结构，不代表业务实现完成。"""
+ 
++import uuid
++
+ from django.db import models
++from django.utils import timezone
+ 
+ 
+ class RecruitmentDemand(models.Model):
+@@ -238,6 +241,50 @@
+         return f"PendingOnboarding:{self.pk}"
+ 
+ 
++class OnboardingAccountRequest(models.Model):
++    """One recoverable enterprise-account operation for the lifetime of this case."""
++
++    class State(models.TextChoices):
++        QUEUED = "queued", "等待核对"
++        CHECKING = "checking", "正在办理"
++        REVIEW = "review", "待核对"
++        UNKNOWN = "unknown", "原创建结果待核对"
++        BOUND = "bound", "已关联账号"
++
++    onboarding = models.OneToOneField(
++        PendingOnboarding, on_delete=models.PROTECT, related_name="account_request"
++    )
++    reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
++    requested_by = models.ForeignKey("iam.User", null=True, on_delete=models.PROTECT)
++    state = models.CharField(max_length=12, choices=State, default=State.QUEUED)
++    issue = models.CharField(max_length=64, blank=True)
++    tenant_key = models.CharField(max_length=128, blank=True)
++    app_id = models.CharField(max_length=64, blank=True)
++    employee_no = models.CharField(max_length=64, blank=True)
++    open_id = models.CharField(max_length=128, blank=True)
++    sent_at = models.DateTimeField(null=True)
++    receipt_open_id = models.CharField(max_length=128, blank=True)
++    receipt_created_at = models.DateTimeField(null=True)
++    lease = models.UUIDField(null=True)
++    next_check_at = models.DateTimeField(null=True, default=timezone.now, db_index=True)
++    created_at = models.DateTimeField(auto_now_add=True)
++    updated_at = models.DateTimeField(auto_now=True)
++
++    class Meta:
++        default_permissions = ()
++        permissions = [("provision_onboarding_accounts", "办理企业飞书账号")]
++        constraints = [
++            models.UniqueConstraint(
++                fields=["app_id", "tenant_key", "open_id"],
++                condition=~models.Q(open_id=""),
++                name="hr_onb_company_account_uq",
++            )
++        ]
++
++    def __str__(self):
++        return f"OnboardingAccountRequest:{self.reference}"
++
++
+ class OnboardingMaterialReceipt(models.Model):
+     class MatchStatus(models.TextChoices):
+         PENDING = "PENDING", "待匹配"
+diff --git a/apps/erp-server/src/modules/hr/services.py b/apps/erp-server/src/modules/hr/services.py
+--- a/apps/erp-server/src/modules/hr/services.py
++++ b/apps/erp-server/src/modules/hr/services.py
+@@ -667,6 +667,24 @@
+     return execute()
+ 
+ 
++def request_onboarding_company_account(actor, onboarding_id):
++    from .use_cases.onboarding_company_account import request_onboarding_company_account as execute
++
++    return execute(actor, onboarding_id)
++
++
++def process_onboarding_account(pk):
++    from .use_cases.onboarding_company_account import process_onboarding_account as execute
++
++    return execute(pk)
++
++
++def recover_onboarding_account_requests():
++    from .use_cases.onboarding_company_account import recover_onboarding_account_requests as execute
++
++    return execute()
++
++
+ def bind_onboarding_feishu_account(onboarding_id, **identity):
+     from .use_cases.onboarding_feishu_activation import bind_onboarding_feishu_account as execute
+ 
+diff --git a/apps/erp-server/src/modules/hr/tasks.py b/apps/erp-server/src/modules/hr/tasks.py
+--- a/apps/erp-server/src/modules/hr/tasks.py
++++ b/apps/erp-server/src/modules/hr/tasks.py
+@@ -33,6 +33,20 @@
+ 
+ 
+ @shared_task(ignore_result=True)
++def process_onboarding_account_task(pk):
++    from .services import process_onboarding_account
++
++    return process_onboarding_account(pk)
++
++
++@shared_task(ignore_result=True)
++def recover_onboarding_account_requests_task():
++    from .services import recover_onboarding_account_requests
++
++    return recover_onboarding_account_requests()
++
++
++@shared_task(ignore_result=True)
+ def verify_onboarding_feishu_activation_task(onboarding_id):
+     from .services import verify_onboarding_feishu_activation
+ 
+diff --git a/apps/erp-server/src/modules/hr/tests/test_onboarding_company_account.py b/apps/erp-server/src/modules/hr/tests/test_onboarding_company_account.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/tests/test_onboarding_company_account.py
+@@ -0,0 +1,389 @@
++from concurrent.futures import ThreadPoolExecutor
++from datetime import timedelta
++from threading import Event
++from unittest.mock import Mock
++
++import pytest
++from django.db import close_old_connections, connection
++from django.utils import timezone
++from tests.granular_helpers import (
++    activate_granular_permissions,
++    create_ready_actor,
++    grant_operation,
++)
++
++from modules.audit.models import BusinessOperation
++from modules.hr import services
++from modules.hr.models import (
++    CandidateSourceRecord,
++    OnboardingAccountRequest,
++    OnboardingMaterialIntake,
++    OnboardingMaterialReceipt,
++    PendingOnboarding,
++    Person,
++)
++from modules.hr.tests.test_formal_candidates import initialize, submit, user_with
++from modules.iam.models import FeishuIdentity, LoginGrant
++from modules.integration import services as integration
++from modules.organization.models import Organization
++
++
++@pytest.fixture
++def account_case(settings, django_user_model, monkeypatch):
++    settings.HR_ONBOARDING_ENABLED = True
++    settings.HR_ONBOARDING_SIMULATION_ENABLED = False
++    settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED = True
++    settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = True
++    monkeypatch.setattr(integration, "active_candidate_number_scope_digest", lambda: "b" * 64)
++    monkeypatch.setattr(
++        integration, "onboarding_provisioning_directory", lambda _: ("cli_test", "test")
++    )
++    monkeypatch.setattr(integration, "onboarding_directory_app_id", lambda _: "cli_test")
++    monkeypatch.setattr(integration, "onboarding_provisioning_department", lambda *args: "od-test")
++    find = Mock(return_value=None)
++    created = timezone.now() - timedelta(seconds=1)
++    create = Mock(return_value=("ou_test", created))
++    check = Mock(return_value="waiting")
++    for name, op in (
++        ("find_onboarding_company_account", find),
++        ("create_onboarding_company_account", create),
++        ("read_onboarding_account_activation", check),
++    ):
++        monkeypatch.setattr(integration, name, op)
++    publish = Mock()
++    monkeypatch.setattr("modules.hr.tasks.process_onboarding_account_task.delay", publish)
++    monkeypatch.setattr("modules.hr.tasks.verify_onboarding_feishu_activation_task.delay", Mock())
++    monkeypatch.setattr("modules.hr.tasks.process_direct_onboarding_contract_task.delay", Mock())
++    hr = user_with(
++        django_user_model, "account-operator", "manage_people", "provision_onboarding_accounts"
++    )
++    company = Organization.objects.create(
++        organization_code="ONB2", organization_name="隔离测试公司", organization_type="COMPANY"
++    )
++    dept = Organization.objects.create(
++        organization_code="ONB2-D", organization_name="验证部门", company=company, parent=company
++    )
++    initialize()
++    submit(
++        "accountTest",
++        number="REC-QA",
++        number_status="ready",
++        department="验证部门",
++        scope={"projects": {}, "departments": {"验证部门": dept.pk}},
++    )
++    candidate = CandidateSourceRecord.objects.get(record_id="accountTest").candidate
++    services.record_local_training_pass(hr, candidate.pk, day=1)
++    services.record_local_training_pass(hr, candidate.pk, day=2)
++    row = PendingOnboarding.objects.get()
++    row.details["hr_preparation"] = {"department_id": dept.pk}
++    row.save()
++    receipt = OnboardingMaterialReceipt.objects.create(
++        source_submission_key="test-only",
++        recruitment_number="REC-QA",
++        candidate=candidate,
++        onboarding=row,
++        match_status="MATCHED",
++    )
++    OnboardingMaterialIntake.objects.create(
++        candidate=candidate,
++        receipt=receipt,
++        recruitment_number="REC-QA",
++        token_digest="0" * 64,
++        issued_by=hr,
++        submitted_at=created,
++        expires_at=created + timedelta(days=2),
++        materials={"phone": "13000000001"},
++        contact_overrides={"phone": "13000000002"},
++    )
++    return hr, row, row.account_request, find, create, check, publish
++
++
++@pytest.mark.django_db
++def test_first_success_and_second_click_keep_receipt_and_clock(account_case):
++    hr, row, job, find, create, _, _ = account_case
++    assert services.request_onboarding_company_account(hr, row.pk)["state"] == "queued"
++    assert services.process_onboarding_account(job.pk) == "bound"
++    assert create.call_args.kwargs["phone"] == "13000000002"
++    assert create.call_args.kwargs["reference"] == job.reference
++    row.refresh_from_db()
++    saved = row.details["feishu_account"]
++    assert saved["created_at"] == create.return_value[1].isoformat()
++    assert saved["evidence_source"] == "create_receipt"
++    assert services.request_onboarding_company_account(hr, row.pk)["state"] == "bound"
++    assert services.process_onboarding_account(job.pk) == "skipped"
++    assert services.verify_onboarding_feishu_activation(row.pk) == "waiting"
++    shown = services.list_local_onboarding_accounts(hr)[0]
++    assert shown["account"]["activation_state"] == "waiting"
++    assert shown["account"]["created_at"] == saved["created_at"]
++    assert shown["account_request"]["state"] == "bound"
++    assert Person.objects.count() == LoginGrant.objects.count() == 0
++    assert OnboardingAccountRequest.objects.count() == find.call_count == create.call_count == 1
++    assert BusinessOperation.objects.filter(action="onboarding.account_result").count() == 1
++
++
++@pytest.mark.django_db
++def test_unknown_create_queries_original_never_reissues_or_invents_time(account_case, settings):
++    hr, row, job, find, create, check, _ = account_case
++    create.side_effect = integration.FeishuError("create_unknown")
++    assert services.process_onboarding_account(job.pk) == "unknown"
++    settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = False
++    assert services.list_local_onboarding_accounts(hr)[0]["can_request_account"]
++    for found, state in ((None, "unknown"), ("ou_recovered", "bound")):
++        find.return_value = found
++        assert services.request_onboarding_company_account(hr, row.pk)["reference"] == str(
++            job.reference
++        )
++        assert services.process_onboarding_account(job.pk) == state
++        assert find.call_args.kwargs["expected_user_id"] == "mmos" + job.reference.hex
++    create.assert_called_once()
++    check.return_value = "waiting"
++    assert services.verify_onboarding_feishu_activation(row.pk) == "waiting"
++    shown = services.list_local_onboarding_accounts(hr)[0]["account"]
++    assert shown["status"] == "created" and shown["activation_check"] == "review"
++    assert shown["evidence_source"] == "original_request"
++    assert not shown.get("created_at") and not shown.get("abandoned_at")
++
++
++@pytest.mark.django_db
++def test_reuse_bound_account_without_create_and_show_persistent_timeout(
++    account_case, settings, monkeypatch
++):
++    hr, row, job, _, create, check, _ = account_case
++    before = timezone.now() - timedelta(days=4)
++    services.bind_onboarding_feishu_account(
++        row.pk,
++        tenant_key="test",
++        open_id="ou_prior",
++        employee_no=row.details["employee_no"],
++        created_at=before,
++    )
++    settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = False
++    assert services.process_onboarding_account(job.pk) == "bound"
++    assert services.verify_onboarding_feishu_activation(row.pk) == "waiting"
++    row.refresh_from_db()
++    abandoned = row.details["feishu_account"]["abandonment_evidence"]
++    check.return_value = "activated"
++    assert services.verify_onboarding_feishu_activation(row.pk) == "activated"
++    row.refresh_from_db()
++    assert row.details["feishu_account"]["abandonment_evidence"] == abandoned
++    actual = services.list_local_onboarding_accounts(hr)[0]
++    assert actual["account"]["status"] == "activated"
++    assert actual["account"]["abandoned_at"] and "abandoned" in actual["registration_blockers"]
++    assert not actual["registration_completed"]
++    create.assert_not_called()
++
++
++@pytest.mark.django_db
++def test_review_preserves_last_confirmed_state_and_reading_never_creates(account_case):
++    actor, row, job, _, create, check, _ = account_case
++    assert services.process_onboarding_account(job.pk) == "bound"
++
++    def view():
++        return services.list_local_onboarding_accounts(actor)[0]["account"]
++
++    assert view()["activation_state"] == "review"
++    assert not view().get("activation_verified_at")
++    assert services.verify_onboarding_feishu_activation(row.pk) == "waiting"
++    confirmed_at = view()["activation_verified_at"]
++    check.return_value = "review"
++    for _ in range(2):
++        assert services.verify_onboarding_feishu_activation(row.pk) == "review"
++        result = view()
++        assert result["activation_state"] == "review"
++        assert result["last_confirmed_activation_state"] == "waiting"
++        assert result["last_confirmed_activation_at"] == confirmed_at
++        assert not result.get("abandoned_at")
++    create.assert_called_once()
++
++
++@pytest.mark.django_db
++def test_seconds_only_creation_receipt_never_expires_part_way_through_boundary_second(
++    account_case, monkeypatch
++):
++    _, row, job, _, create, _, _ = account_case
++    receipt_time = timezone.now().replace(microsecond=0) - timedelta(seconds=2)
++    create.return_value = ("ou_seconds", receipt_time)
++    assert services.process_onboarding_account(job.pk) == "bound"
++    boundary = receipt_time + timedelta(hours=72)
++    monkeypatch.setattr(timezone, "now", lambda: boundary + timedelta(microseconds=900000))
++    assert services.verify_onboarding_feishu_activation(row.pk) == "waiting"
++    row.refresh_from_db()
++    assert not row.details["local_account"].get("abandoned_at")
++    monkeypatch.setattr(timezone, "now", lambda: boundary + timedelta(seconds=1))
++    assert services.verify_onboarding_feishu_activation(row.pk) == "waiting"
++    row.refresh_from_db()
++    assert row.details["local_account"]["abandoned_at"]
++
++
++@pytest.mark.django_db
++def test_preexisting_directory_match_does_not_require_mobile_or_create_time(account_case):
++    _, row, job, find, create, _, _ = account_case
++    OnboardingMaterialIntake.objects.filter(receipt__onboarding=row).update(
++        materials={}, contact_overrides={}
++    )
++    find.return_value = "ou_existing"
++    assert services.process_onboarding_account(job.pk) == "bound"
++    row.refresh_from_db()
++    assert row.details["feishu_account"]["evidence_source"] == "directory_match"
++    assert "created_at" not in row.details["feishu_account"]
++    create.assert_not_called()
++
++
++@pytest.mark.django_db
++@pytest.mark.parametrize(
++    "problem",
++    [
++        "missing_mobile",
++        "number_conflict",
++        "stopped",
++        "directory_failed",
++        "unknown_activation",
++        "rejected",
++    ],
++)
++def test_guard_paths_keep_case_and_no_timer(account_case, problem):
++    hr, row, job, find, create, check, _ = account_case
++    if problem == "missing_mobile":
++        OnboardingMaterialIntake.objects.all().update(materials={}, contact_overrides={})
++    elif problem == "number_conflict":
++        CandidateSourceRecord.objects.update(issues=["candidate_identity_conflict"])
++    elif problem == "stopped":
++        row.status = "TERMINATED"
++        row.save()
++    elif problem == "directory_failed":
++        find.side_effect = integration.FeishuError("snapshot_incomplete")
++    elif problem == "unknown_activation":
++        find.return_value = "ou_previous"
++        check.return_value = "review"
++    else:
++        create.side_effect = integration.FeishuError("create_rejected")
++    assert services.process_onboarding_account(job.pk) == "review"
++    row.refresh_from_db()
++    assert "feishu_account" not in row.details
++    assert not row.details.get("local_account", {}).get("abandoned_at")
++    if problem == "rejected":
++        job.refresh_from_db()
++        assert job.sent_at is None
++        create.side_effect = None
++        services.request_onboarding_company_account(hr, row.pk)
++        assert services.process_onboarding_account(job.pk) == "bound"
++        assert create.call_args.kwargs["reference"] == job.reference
++    else:
++        create.assert_not_called()
++
++
++@pytest.mark.django_db
++def test_api_permissions_and_worker_recheck(account_case, settings, client):
++    _, row, job, _, create, _, _ = account_case
++    activate_granular_permissions()
++    actor, operator = create_ready_actor(settings, suffix="onb2-grants")
++    client.force_login(actor)
++    session = client.session
++    session["iam_identity_id"] = FeishuIdentity.objects.get(user=actor).pk
++    session["iam_auth_version"] = actor.auth_version
++    session.save()
++    url = f"/api/v1/hr/onboarding-cases/{row.pk}/company-account"
++    grant_operation(operator, "hr.view_onboarding_cases")
++    grant_operation(operator, "hr.manage_onboarding_cases")
++    assert client.post(url).status_code == 403
++    grant_operation(operator, "hr.provision_onboarding_accounts")
++    assert client.post(url).status_code == 404
++    grant_operation(operator, "hr.manage_onboarding_candidate_scope")
++    job.state = "review"
++    job.save()
++    result = client.post(url)
++    assert result.status_code == 202, result.content
++    assert result.json()["state"] == "queued"
++    actor.is_active = False
++    actor.save()
++    assert services.process_onboarding_account(job.pk) == "review"
++    job.refresh_from_db()
++    assert job.issue == "permission_changed"
++    create.assert_not_called()
++
++
++@pytest.mark.django_db(transaction=True)
++def test_two_workers_and_broker_recovery_share_one_send(account_case):
++    _, _, job, find, create, _, publish = account_case
++    assert connection.vendor == "postgresql"
++    publish.reset_mock()
++    assert services.recover_onboarding_account_requests() == 1
++    publish.assert_called_once_with(job.pk)
++    started, finish = Event(), Event()
++
++    def holding_read(**kwargs):
++        started.set()
++        assert finish.wait(10)
++        return None
++
++    find.side_effect = holding_read
++
++    def run():
++        close_old_connections()
++        try:
++            return services.process_onboarding_account(job.pk)
++        finally:
++            close_old_connections()
++
++    with ThreadPoolExecutor(2) as pool:
++        first = pool.submit(run)
++        assert started.wait(10)
++        try:
++            assert pool.submit(run).result(timeout=10) == "skipped"
++        finally:
++            finish.set()
++        assert first.result(timeout=10) == "bound"
++    create.assert_called_once()
++
++
++@pytest.mark.django_db
++def test_explicit_duplicate_can_reuse_confirmed_directory_account_without_resending(account_case):
++    actor, row, job, find, create, check, _ = account_case
++    create.side_effect = integration.FeishuError("create_conflict")
++    assert services.process_onboarding_account(job.pk) == "unknown"
++    services.request_onboarding_company_account(actor, row.pk)
++    assert services.process_onboarding_account(job.pk) == "unknown"
++    find.return_value = "ou_existing"
++    check.return_value = "review"
++    services.request_onboarding_company_account(actor, row.pk)
++    assert services.process_onboarding_account(job.pk) == "unknown"
++    check.return_value = "waiting"
++    services.request_onboarding_company_account(actor, row.pk)
++    assert services.process_onboarding_account(job.pk) == "bound"
++    create.assert_called_once()
++    assert find.call_args.kwargs["expected_user_id"] is None
++
++
++@pytest.mark.django_db
++def test_receipt_survives_training_termination_during_create(account_case):
++    _, row, job, _, create, _, _ = account_case
++    receipt = create.return_value
++
++    def terminate_during_send(**_):
++        PendingOnboarding.objects.filter(pk=row.pk).update(status="TERMINATED")
++        return receipt
++
++    create.side_effect = terminate_during_send
++    assert services.process_onboarding_account(job.pk) == "unknown"
++    job.refresh_from_db()
++    row.refresh_from_db()
++    assert job.receipt_open_id == receipt[0] and job.receipt_created_at == receipt[1]
++    assert job.issue == "case_stopped" and "feishu_account" not in row.details
++    assert row.status == "TERMINATED" and row.person_id is None
++
++
++@pytest.mark.django_db
++def test_crashed_worker_with_sent_marker_only_reconciles(account_case):
++    _, row, job, find, create, _, _ = account_case
++    OnboardingAccountRequest.objects.filter(pk=job.pk).update(
++        state="checking",
++        sent_at=timezone.now() - timedelta(minutes=8),
++        next_check_at=timezone.now() - timedelta(seconds=1),
++        app_id="cli_test",
++        tenant_key="test",
++        employee_no=row.details["employee_no"],
++    )
++    find.return_value = "ou_recovered"
++    assert services.process_onboarding_account(job.pk) == "bound"
++    assert find.call_args.kwargs["expected_user_id"] == "mmos" + job.reference.hex
++    create.assert_not_called()
+diff --git a/apps/erp-server/src/modules/hr/use_cases/candidate_training.py b/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
+--- a/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
++++ b/apps/erp-server/src/modules/hr/use_cases/candidate_training.py
+@@ -205,6 +205,10 @@
+                 ),
+             }
+         )
++    if _is_formal(candidate) and settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:
++        from .onboarding_company_account import ensure_account_request
++
++        ensure_account_request(onboarding)
+     return {**result, "onboarding_id": onboarding.pk, "onboarding_link_issue": None}
+ 
+ 
+diff --git a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+--- a/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
++++ b/apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py
+@@ -100,15 +100,29 @@
+ 
+ def _onboarding_account(row):
+     account = {"status": "pending"}
+-    if onboarding_simulation_enabled():
++    formal = bool(row.details.get("formal_candidate_source"))
++    if not formal and onboarding_simulation_enabled():
+         account.update(row.details.get("local_account", {}))
+     evidence = row.details.get("feishu_account", {})
++    if formal and evidence:
++        account["status"] = "created"
++        account["evidence_source"] = evidence.get("evidence_source", "existing_binding")
++        account["activation_state"] = (
++            evidence.get("activation_status") if evidence.get("checked_at") else "review"
++        )
++        account["activation_verified_at"] = evidence.get("checked_at")
++        if account["activation_state"] == "review" and evidence.get("last_confirmed_at"):
++            account["last_confirmed_activation_state"] = evidence.get("last_confirmed_state")
++            account["last_confirmed_activation_at"] = evidence["last_confirmed_at"]
++        account["activation_check"] = evidence.get("activation_timeout", "review")
++    if formal and row.details.get("local_account", {}).get("abandoned_at"):
++        account["abandoned_at"] = row.details["local_account"]["abandoned_at"]
+     if evidence.get("created_at"):
+         account = {
+             **account,
+             "created_at": evidence["created_at"],
+             "status": "created",
+-            "activation_check": evidence.get("activation_timeout"),
++            "activation_check": evidence.get("activation_timeout", "review" if formal else None),
+         }
+     if evidence.get("activation_status") == "activated" and evidence.get("checked_at"):
+         return {
+@@ -296,7 +310,12 @@
+     has_hr_scope = _training_scope(actor) is None
+     can_request_exit = can_manage and has_hr_scope
+     can_view_material = has_hr_scope and permits_material_review(actor)
+-    rows = list(rows)
++    from .onboarding_company_account import account_request_view, can_request_account
++
++    rows = list(rows.select_related("account_request"))
++    may_request_account = (
++        can_manage and settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED and can_request_account(actor)
++    )
+     writable_candidates = candidates
+     if (
+         can_manage
+@@ -380,6 +399,29 @@
+                 "hiring_confirmed": hiring_intent == "CONFIRMED",
+                 "hiring_intent": hiring_intent if formal else None,
+                 "can_prepare": can_prepare,
++                **(
++                    {"account_request": account_request_view(row.account_request)}
++                    if formal and hasattr(row, "account_request")
++                    else {}
++                ),
++                **(
++                    {"can_request_account": True}
++                    if formal
++                    and may_request_account
++                    and can_manage_row
++                    and row.training_candidate in writable_candidates
++                    and (
++                        row.details.get("feishu_account")
++                        or can_prepare
++                        and (
++                            settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED
++                            or hasattr(row, "account_request")
++                            and row.account_request.sent_at
++                        )
++                    )
++                    and not row.details.get("training_terminated_at")
++                    else {}
++                ),
+                 "registration_completed": row.person_id is not None,
+                 "account": _onboarding_account(row),
+                 "contract_status": contract_status,
+diff --git a/apps/erp-server/src/modules/hr/use_cases/onboarding_company_account.py b/apps/erp-server/src/modules/hr/use_cases/onboarding_company_account.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_company_account.py
+@@ -0,0 +1,455 @@
++"""Provision only the enterprise account belonging to this formal, training-passed case."""
++
++import re
++import uuid
++from datetime import timedelta
++
++from django.conf import settings
++from django.core.exceptions import PermissionDenied
++from django.db import IntegrityError, transaction
++from django.utils import timezone
++from django.views.decorators.debug import sensitive_variables
++from ninja.errors import HttpError
++
++from modules.audit.services import record_business_operation
++from modules.integration import services as integration
++
++from ..material_intake_form import effective_material_fields
++from ..models import (
++    Candidate,
++    CandidateNumberReservation,
++    OnboardingAccountRequest,
++    OnboardingMaterialIntake,
++    OnboardingMaterialReceipt,
++    PendingOnboarding,
++)
++from .candidate_sample_supplement import lock_local_candidate_updates
++from .candidate_training import _training_scope, _within_training_scope, recruitment_number_verified
++from .formal_candidate_intake import formal_training_scope_confirmed
++from .local_onboarding_account import (
++    _preparation_facts,
++    _preparation_open,
++    _visible_local_onboarding,
++)
++from .onboarding_access import _permits_configured_action, authorize_onboarding_action
++from .onboarding_feishu_activation import bind_onboarding_feishu_account
++
++State = OnboardingAccountRequest.State
++PERMISSION = "hr.provision_onboarding_accounts"
++LEASE_TIME = timedelta(minutes=5)
++ISSUES = {
++    "case_stopped": "本次入职已停止或培训结果已变化。",
++    "identity_conflict": "候选人、工号或企业账号的归属待核对。",
++    "directory_config": "人事应用、租户或正式候选来源需要核对。",
++    "directory_read": "未取得完整的企业账号查询结果。",
++    "directory_write_disabled": "本租户的人事应用尚未启用通讯录写入。",
++    "department_unmapped": "请核对本次任职部门及其飞书部门映射。",
++    "contact_missing": "请核对已关联入职资料中的本人联系电话。",
++    "activation_unknown": "现有账号的身份或激活状态尚待飞书核实。",
++    "original_unknown": "原请求结果尚未查明，请再次核对原请求。",
++    "create_conflict": "飞书报告工号、账号或手机号已被占用，请核对原账号。",
++    "create_auth_failed": "取得人事应用凭证失败，创建请求尚未发出。",
++    "create_rejected": "飞书明确拒绝本次创建，请核对申请参数和授权后重试。",
++    "creation_disabled": "企业账号创建尚未启用。",
++    "permission_changed": "办理人的权限或数据范围已变化。",
++}
++
++
++class AccountReview(Exception):
++    pass
++
++
++def can_request_account(actor):
++    return _permits_configured_action(actor, PERMISSION)
++
++
++def account_request_view(action):
++    return {
++        "state": action.state,
++        "reason": ISSUES.get(action.issue),
++        "reference": str(action.reference),
++    }
++
++
++def _audit(action, event):
++    record_business_operation(
++        actor=action.requested_by,
++        action=event,
++        object_type="onboarding_account_request",
++        object_id=action.pk,
++        after={"onboarding_id": action.onboarding_id, "state": action.state, "issue": action.issue},
++    )
++
++
++def _publish(pk):
++    from ..tasks import process_onboarding_account_task
++
++    transaction.on_commit(lambda: process_onboarding_account_task.delay(pk), robust=True)
++
++
++def ensure_account_request(row, actor=None):
++    job, created = OnboardingAccountRequest.objects.get_or_create(
++        onboarding=row, defaults={"requested_by": actor}
++    )
++    if created:
++        _audit(job, "onboarding.account_requested")
++        _publish(job.pk)
++    return job
++
++
++@transaction.atomic
++def request_onboarding_company_account(actor, onboarding_id):
++    if not settings.HR_ONBOARDING_ENABLED or not settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED:
++        raise HttpError(404, "正式企业账号办理尚未启用")
++    authorize_onboarding_action(actor, "hr.change_pendingonboarding")
++    if not can_request_account(actor):
++        raise PermissionDenied
++    lock_local_candidate_updates()
++    rows, candidates = _visible_local_onboarding(actor, write=True)
++    row = rows.select_for_update(of=("self",)).filter(pk=onboarding_id).first()
++    if not row or not row.details.get("formal_candidate_source"):
++        raise HttpError(404, "未找到本次正式入职办理")
++    bound = row.details.get("feishu_account")
++    if (
++        row.status != "ACTIVE"
++        or row.details.get("local_exit")
++        or row.details.get("training_terminated_at")
++    ):
++        raise HttpError(409, ISSUES["case_stopped"])
++    if not bound and not _preparation_open(row, candidates[row.training_candidate]):
++        raise HttpError(409, ISSUES["case_stopped"])
++    prior = getattr(row, "account_request", None)
++    if (
++        not bound
++        and not settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED
++        and not (prior and prior.sent_at)
++    ):
++        raise HttpError(409, ISSUES["creation_disabled"])
++    job = ensure_account_request(row, actor)
++    if job.state == State.BOUND and bound:
++        from .onboarding_feishu_activation import _enqueue
++
++        _enqueue(row.pk)
++    elif job.state in (State.REVIEW, State.UNKNOWN):
++        job.requested_by = actor
++        job.state = State.QUEUED
++        if job.issue != "create_conflict":
++            job.issue = ""
++        job.next_check_at = timezone.now()
++        job.save(update_fields=["requested_by", "state", "issue", "next_check_at", "updated_at"])
++        _audit(job, "onboarding.account_requested")
++        _publish(job.pk)
++    return account_request_view(job)
++
++
++def recover_onboarding_account_requests():
++    now = timezone.now()
++    due = (
++        OnboardingAccountRequest.objects.filter(
++            state__in=(State.QUEUED, State.CHECKING), next_check_at__lte=now
++        )
++        .order_by("next_check_at", "pk")
++        .values_list("pk", flat=True)[:50]
++    )
++    ids = list(due)
++    for pk in ids:
++        _publish(pk)
++    return len(ids)
++
++
++@transaction.atomic
++def _claim(pk):
++    job = OnboardingAccountRequest.objects.select_for_update().filter(pk=pk).first()
++    if not job or job.state not in (State.QUEUED, State.CHECKING):
++        return None
++    now = timezone.now()
++    if job.state == State.CHECKING and job.next_check_at and job.next_check_at > now:
++        return None
++    job.state, job.lease, job.next_check_at = State.CHECKING, uuid.uuid4(), now + LEASE_TIME
++    job.save(update_fields=["state", "lease", "next_check_at", "updated_at"])
++    return job
++
++
++def _case_facts(job):
++    row = PendingOnboarding.objects.get(pk=job.onboarding_id)
++    candidate = (
++        Candidate.objects.select_related("formal_source", "training_project")
++        .filter(
++            pk=row.details.get("local_training_candidate_id"),
++            source_key=row.details.get("formal_candidate_source"),
++            status="ACTIVE",
++        )
++        .first()
++    )
++    if not candidate or not hasattr(candidate, "formal_source"):
++        raise AccountReview("identity_conflict")
++    if (
++        row.status != "ACTIVE"
++        or row.details.get("local_exit")
++        or row.details.get("training_terminated_at")
++        or _preparation_facts(row)["hiring_intent"] == "DECLINED"
++        or not row.details.get("feishu_account")
++        and not _preparation_open(row, candidate.details)
++    ):
++        raise AccountReview("case_stopped")
++    if job.requested_by_id:
++        actor = job.requested_by
++        try:
++            authorize_onboarding_action(actor, "hr.view_pendingonboarding")
++            authorize_onboarding_action(actor, "hr.change_pendingonboarding")
++            if not can_request_account(actor) or not _within_training_scope(
++                actor, candidate, _training_scope(actor), write=True
++            ):
++                raise PermissionDenied
++            if (
++                row.person_id
++                and not _visible_local_onboarding(actor, write=True)[0].filter(pk=row.pk).exists()
++            ):
++                raise PermissionDenied
++        except (PermissionDenied, HttpError):
++            raise AccountReview("permission_changed") from None
++    source = candidate.formal_source
++    number = row.details.get("employee_no")
++    reservation = CandidateNumberReservation.objects.filter(
++        employee_no=number, source_key=candidate.source_key
++    ).first()
++    if (
++        not number
++        or not reservation
++        or candidate.details.get("employee_no") != number
++        or row.person_id
++        and reservation.person_id != row.person_id
++        or source.issues
++        or source.read_issue
++        or not formal_training_scope_confirmed(candidate)
++        or not recruitment_number_verified(candidate)
++        or not row.details.get("recruitment_number")
++        or candidate.details.get("recruitment_number") != row.details["recruitment_number"]
++    ):
++        raise AccountReview("identity_conflict")
++    try:
++        app_id, tenant_key = integration.onboarding_provisioning_directory(source.source)
++    except integration.FeishuError:
++        raise AccountReview("directory_config") from None
++    identity = {"app_id": app_id, "tenant_key": tenant_key, "employee_no": number}
++    if job.tenant_key and any(getattr(job, key) != value for key, value in identity.items()):
++        raise AccountReview("identity_conflict")
++    return row, candidate, reservation, identity
++
++
++@sensitive_variables()
++def _create_fields(row, candidate):
++    department = _preparation_facts(row)["department_id"]
++    if not department:
++        raise AccountReview("department_unmapped")
++    intakes = list(
++        OnboardingMaterialIntake.objects.select_related("receipt", "offer_source").filter(
++            receipt__onboarding=row,
++            submitted_at__isnull=False,
++        )[:2]
++    )
++    if len(intakes) != 1:
++        raise AccountReview("contact_missing")
++    intake = intakes[0]
++    receipt = intake.receipt
++    if (
++        receipt.match_status != OnboardingMaterialReceipt.MatchStatus.MATCHED
++        or receipt.match_issue
++        or receipt.candidate_id != candidate.pk
++        or receipt.bound_person_id is not None
++        or intake.candidate_id not in (None, candidate.pk)
++        or intake.offer_source_id
++        and not intake.offer_source.is_active
++        or receipt.recruitment_number != row.details["recruitment_number"]
++        or intake.recruitment_number != receipt.recruitment_number
++    ):
++        raise AccountReview("identity_conflict")
++    phone = effective_material_fields(intake).get("phone")
++    if not phone or not re.fullmatch(r"(?:1[3-9][0-9]{9}|\+[1-9][0-9]{6,14})", phone):
++        raise AccountReview("contact_missing")
++    name = candidate.formal_source.snapshot.get("name")
++    if not isinstance(name, str) or not name.strip():
++        raise AccountReview("identity_conflict")
++    return name.strip(), phone, department
++
++
++@transaction.atomic
++@sensitive_variables()
++def _reserve_send(job, identity):
++    lock_local_candidate_updates()
++    current = OnboardingAccountRequest.objects.select_for_update().get(pk=job.pk)
++    if current.lease != job.lease or current.sent_at is not None:
++        return None
++    row, candidate, reservation, updated = _case_facts(current)
++    if updated != identity or row.details.get("feishu_account") or reservation.person_id:
++        raise AccountReview("identity_conflict")
++    if not settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:
++        raise AccountReview("creation_disabled")
++    name, phone, department = _create_fields(row, candidate)
++    external = integration.onboarding_provisioning_department(
++        identity["app_id"], identity["tenant_key"], department
++    )
++    current.app_id, current.tenant_key, current.employee_no = (
++        identity["app_id"],
++        identity["tenant_key"],
++        identity["employee_no"],
++    )
++    current.sent_at = timezone.now()
++    current.save(update_fields=["app_id", "tenant_key", "employee_no", "sent_at", "updated_at"])
++    return {"reference": current.reference, "name": name, "phone": phone, "department_id": external}
++
++
++@transaction.atomic
++def _save_create_receipt(job, identity, open_id, created_at):
++    # The response remains evidence even if training, permissions or the worker lease
++    # changed while Feishu was processing the request. It never reopens a stopped case.
++    current = OnboardingAccountRequest.objects.select_for_update().get(pk=job.pk)
++    if not current.sent_at or any(
++        getattr(current, key) != value for key, value in identity.items()
++    ):
++        raise AccountReview("identity_conflict")
++    if current.receipt_open_id and current.receipt_open_id != open_id:
++        raise AccountReview("identity_conflict")
++    current.receipt_open_id = open_id
++    current.receipt_created_at = current.receipt_created_at or created_at
++    current.save(update_fields=["receipt_open_id", "receipt_created_at", "updated_at"])
++    if current.lease != job.lease and current.state != State.CHECKING:
++        current.state, current.next_check_at = State.QUEUED, timezone.now()
++        current.save(update_fields=["state", "next_check_at", "updated_at"])
++        _publish(current.pk)
++
++
++@transaction.atomic
++def _finish(
++    job, *, issue="", identity=None, open_id="", origin="", created_at=None, rejected=False
++):
++    lock_local_candidate_updates()
++    current = OnboardingAccountRequest.objects.select_for_update().get(pk=job.pk)
++    if current.lease != job.lease:
++        return "skipped"
++    if open_id:
++        row, _, _, checked = _case_facts(current)
++        if checked != identity:
++            raise AccountReview("identity_conflict")
++        binding = row.details.get("feishu_account") or {}
++        if binding and any(
++            binding.get(k) != v for k, v in {**identity, "open_id": open_id}.items()
++        ):
++            raise AccountReview("identity_conflict")
++        if (
++            PendingOnboarding.objects.exclude(pk=row.pk)
++            .filter(
++                details__feishu_account__app_id=identity["app_id"],
++                details__feishu_account__tenant_key=identity["tenant_key"],
++                details__feishu_account__open_id=open_id,
++                status="ACTIVE",
++            )
++            .exists()
++        ):
++            raise AccountReview("identity_conflict")
++        if current.receipt_open_id:
++            if current.receipt_open_id != open_id:
++                raise AccountReview("identity_conflict")
++            origin, created_at = "create_receipt", current.receipt_created_at
++        bind_onboarding_feishu_account(
++            row.pk,
++            tenant_key=identity["tenant_key"],
++            employee_no=identity["employee_no"],
++            open_id=open_id,
++            created_at=created_at,
++            evidence_source=origin,
++        )
++        current.app_id, current.tenant_key, current.employee_no = (
++            identity["app_id"],
++            identity["tenant_key"],
++            identity["employee_no"],
++        )
++        current.open_id = open_id
++        current.state = State.BOUND
++    else:
++        if rejected:
++            current.sent_at = None
++        elif current.sent_at and current.issue == "create_conflict":
++            # A later inconclusive lookup does not erase the provider's definite rejection.
++            issue = "create_conflict"
++        current.state = State.UNKNOWN if current.sent_at is not None else State.REVIEW
++    current.issue, current.lease, current.next_check_at = issue, None, None
++    current.save()
++    _audit(current, "onboarding.account_result")
++    return str(current.state)
++
++
++@sensitive_variables()
++def process_onboarding_account(pk):
++    if not settings.HR_ONBOARDING_ENABLED or not settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED:
++        return "disabled"
++    job = _claim(pk)
++    if not job:
++        return "skipped"
++    sending = False
++    try:
++        row, _, _, identity = _case_facts(job)
++        binding = row.details.get("feishu_account")
++        if job.receipt_open_id:
++            return _finish(
++                job,
++                identity=identity,
++                open_id=job.receipt_open_id,
++                origin="create_receipt",
++                created_at=job.receipt_created_at,
++            )
++        if binding:
++            if any(binding.get(k) != v for k, v in identity.items()) or not binding.get("open_id"):
++                raise AccountReview("identity_conflict")
++            return _finish(
++                job, identity=identity, open_id=binding["open_id"], origin="existing_binding"
++            )
++        # A duplicate rejection is conclusive. Recheck the reserved MCE without sending again.
++        # An ambiguous response can be recovered only by the original provider request identity.
++        original = job.sent_at is not None and job.issue != "create_conflict"
++        open_id = integration.find_onboarding_company_account(
++            **identity, expected_user_id=("mmos" + job.reference.hex) if original else None
++        )
++        if open_id:
++            if (
++                integration.read_onboarding_account_activation(**identity, open_id=open_id)
++                == "review"
++            ):
++                raise AccountReview("activation_unknown")
++            return _finish(
++                job,
++                identity=identity,
++                open_id=open_id,
++                origin="original_request" if original else "directory_match",
++            )
++        if job.sent_at:
++            raise AccountReview("original_unknown" if original else "create_conflict")
++        payload = _reserve_send(job, identity)
++        if payload is None:
++            return "skipped"
++        sending = True
++        open_id, created_at = integration.create_onboarding_company_account(**identity, **payload)
++        _save_create_receipt(job, identity, open_id, created_at)
++        return _finish(
++            job, identity=identity, open_id=open_id, origin="create_receipt", created_at=created_at
++        )
++    except AccountReview as exc:
++        return _finish(job, issue=str(exc))
++    except integration.FeishuError as exc:
++        code = str(exc)
++        sent = OnboardingAccountRequest.objects.filter(pk=pk, sent_at__isnull=False).exists()
++        issue = code if code in ISSUES else "original_unknown" if sent else "directory_read"
++        return _finish(
++            job,
++            issue=issue,
++            rejected=sending
++            and code
++            in {
++                "create_rejected",
++                "creation_disabled",
++                "directory_write_disabled",
++                "create_auth_failed",
++            },
++        )
++    except (IntegrityError, ValueError):
++        return _finish(job, issue="identity_conflict")
+diff --git a/apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py b/apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py
+--- a/apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py
++++ b/apps/erp-server/src/modules/hr/use_cases/onboarding_feishu_activation.py
+@@ -42,12 +42,14 @@
+ def _enqueue(onboarding_id):
+     from ..tasks import verify_onboarding_feishu_activation_task
+ 
+-    transaction.on_commit(lambda: verify_onboarding_feishu_activation_task.delay(onboarding_id))
++    transaction.on_commit(
++        lambda: verify_onboarding_feishu_activation_task.delay(onboarding_id), robust=True
++    )
+ 
+ 
+ @transaction.atomic
+ def bind_onboarding_feishu_account(
+-    onboarding_id, *, tenant_key, open_id, employee_no, created_at=None
++    onboarding_id, *, tenant_key, open_id, employee_no, created_at=None, evidence_source=None
+ ):
+     """Record the verified company account returned for this case by provisioning."""
+     if not settings.FEISHU_ONBOARDING_ACTIVATION_ENABLED:
+@@ -56,6 +58,14 @@
+         r"\S{1,64}", employee_no
+     ):
+         raise ValueError("Invalid company account identity")
++    if evidence_source not in (
++        None,
++        "existing_binding",
++        "directory_match",
++        "original_request",
++        "create_receipt",
++    ):
++        raise ValueError("Invalid account evidence source")
+     if created_at is not None and (timezone.is_naive(created_at) or created_at > timezone.now()):
+         raise ValueError("Invalid verified company account creation timestamp")
+     app_id = integration_services.onboarding_directory_app_id(tenant_key)
+@@ -78,9 +88,13 @@
+             and parse_datetime(previous["created_at"]) != created_at
+         ):
+             raise ValueError("Onboarding account binding requires review")
+-        if created_at is None or previous.get("created_at"):
++        if (created_at is None or previous.get("created_at")) and (
++            evidence_source is None or previous.get("evidence_source")
++        ):
+             return False
+     account = previous or {**identity, "activation_status": "waiting"}
++    if evidence_source and not account.get("evidence_source"):
++        account = {**account, "evidence_source": evidence_source}
+     if created_at is not None:
+         account = {**account, "created_at": created_at.isoformat()}
+     row.details = {**row.details, ACCOUNT: account}
+@@ -132,9 +146,10 @@
+         return "skipped"
+     identity = {key: account[key] for key in ("app_id", "tenant_key", "open_id", "employee_no")}
+     started = monotonic()
++    read_started = timezone.now()
+     try:
+         status = integration_services.read_onboarding_account_activation(**identity)
+-        result = _apply_activation(onboarding_id, identity, status)
++        result = _apply_activation(onboarding_id, identity, status, read_started)
+     except Exception:
+         logger.warning(
+             "onboarding_activation onboarding_id=%s result=failed elapsed_ms=%d",
+@@ -152,7 +167,7 @@
+ 
+ 
+ @transaction.atomic
+-def _apply_activation(onboarding_id, identity, status):
++def _apply_activation(onboarding_id, identity, status, read_started):
+     from ..services import request_direct_onboarding_contract
+     from .direct_onboarding_contract import FOLLOWUP_INTERVAL
+ 
+@@ -160,6 +175,9 @@
+     if row is None or any(
+         row.details[ACCOUNT].get(key) != value for key, value in identity.items()
+     ):
++        return "skipped"
++    last_read = row.details[ACCOUNT].get("read_started_at")
++    if last_read and parse_datetime(last_read) > read_started:
+         return "skipped"
+     others = _matching_cases(
+         app_id=identity["app_id"], tenant_key=identity["tenant_key"], open_id=identity["open_id"]
+@@ -170,14 +188,31 @@
+     account = {
+         **row.details[ACCOUNT],
+         "activation_status": status,
++        "read_started_at": read_started.isoformat(),
+         "checked_at": now.isoformat(),
+     }
++    previous = row.details[ACCOUNT]
++    if status in ("waiting", "activated"):
++        account["last_confirmed_state"] = status
++        account["last_confirmed_at"] = now.isoformat()
++    elif previous.get("activation_status") in ("waiting", "activated") and previous.get(
++        "checked_at"
++    ):
++        # Keep the last conclusive result when a later directory read is inconclusive.
++        account["last_confirmed_state"] = previous["activation_status"]
++        account["last_confirmed_at"] = previous["checked_at"]
+     local_account = row.details.get("local_account", {"status": "pending"})
+     abandoned_at = local_account.get("abandoned_at")
+-    if account.get("created_at"):
++    if row.details.get("formal_candidate_source") or account.get("created_at"):
+         outcome = account_activation_timeout(
+-            created_at=parse_datetime(account["created_at"]),
+-            checked_at=now,
++            created_at=parse_datetime(account["created_at"]) if account.get("created_at") else None,
++            # The provider's HTTP Date is precise to one second. Do not decide early
++            # while the exact 72-hour boundary is still within that second.
++            checked_at=(
++                read_started.replace(microsecond=0)
++                if account.get("evidence_source") == "create_receipt"
++                else read_started
++            ),
+             account_activated={"activated": True, "waiting": False}.get(status),
+             already_built=row.person_id is not None,
+             already_abandoned=bool(abandoned_at),
+@@ -185,12 +220,22 @@
+         account["activation_timeout"] = outcome.value
+         if outcome == ActivationTimeout.ABANDONED and not abandoned_at:
+             abandoned_at = now.isoformat()
++            account["abandonment_evidence"] = {
++                "created_at": account["created_at"],
++                "observed_at": read_started.isoformat(),
++                "activation_status": status,
++                "employee_no": identity["employee_no"],
++            }
+             local_account = {**local_account, "abandoned_at": abandoned_at}
+             logger.warning(
+                 "onboarding_activation onboarding_id=%s result=timeout_abandoned", row.pk
+             )
+     row.details = {**row.details, ACCOUNT: account, "local_account": local_account}
+-    launch_requested = status == "activated" and not abandoned_at
++    launch_requested = (
++        status == "activated"
++        and not abandoned_at
++        and row.details.get("hr_preparation", {}).get("hiring_intent") != "DECLINED"
++    )
+     if launch_requested:
+         row.next_contract_launch_at = now + FOLLOWUP_INTERVAL
+     row.save(update_fields=["details", "updated_at", "next_contract_launch_at"])
+diff --git a/apps/erp-server/src/modules/iam/permission_catalog.py b/apps/erp-server/src/modules/iam/permission_catalog.py
+--- a/apps/erp-server/src/modules/iam/permission_catalog.py
++++ b/apps/erp-server/src/modules/iam/permission_catalog.py
+@@ -303,6 +303,9 @@
+     ),
+     "hr.review_onboarding_materials": PermissionDefinition(
+         "核对已提交的入职资料", "onboarding_material", "review", ("all",), "integrated"
++    ),
++    "hr.provision_onboarding_accounts": PermissionDefinition(
++        "办理企业飞书账号", "onboarding_case", "provision_account", ("all",), "integrated"
+     ),
+     "hr.correct_onboarding_material_contacts": PermissionDefinition(
+         "更正未建档入职联系资料",
+diff --git a/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py b/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
+--- a/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
++++ b/apps/erp-server/src/modules/iam/use_cases/permission_conversion.py
+@@ -203,7 +203,7 @@
+ # This version certifies the implemented legacy mappings AND domain comparisons,
+ # independently of the runtime callers' catalogue integration status. Extend only
+ # when both conversion paths really cover the additional operations.
+-CONVERTER_COVERAGE_VERSION = "onboarding-material-contact-grants.v21"
++CONVERTER_COVERAGE_VERSION = "onboarding-company-account-grants.v22"
+ # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
+ MANUAL_ONLY_OPERATIONS = (
+     frozenset(code for code, *_ in REFINED_DEFINITIONS)
+@@ -212,6 +212,7 @@
+         {
+             "iam.view_system_status",
+             "hr.correct_onboarding_material_contacts",
++            "hr.provision_onboarding_accounts",
+             "annotation.confirm_bank_opening",
+             "annotation.view_project_incentive_plans",
+             "annotation.view_project_incentive_sensitive_attachments",
+diff --git a/apps/erp-server/src/modules/integration/services.py b/apps/erp-server/src/modules/integration/services.py
+--- a/apps/erp-server/src/modules/integration/services.py
++++ b/apps/erp-server/src/modules/integration/services.py
+@@ -1152,6 +1152,30 @@
+     return execute(**identity)
+ 
+ 
++def onboarding_provisioning_directory(source):
++    from .use_cases.onboarding_provisioning import provisioning_directory
++
++    return provisioning_directory(source)
++
++
++def onboarding_provisioning_department(app_id, tenant_key, department_id):
++    from .use_cases.onboarding_provisioning import provisioning_department
++
++    return provisioning_department(app_id, tenant_key, department_id)
++
++
++def find_onboarding_company_account(**identity):
++    from .use_cases.onboarding_provisioning import find_onboarding_company_account as execute
++
++    return execute(**identity)
++
++
++def create_onboarding_company_account(**payload):
++    from .use_cases.onboarding_provisioning import create_onboarding_company_account as execute
++
++    return execute(**payload)
++
++
+ def active_candidate_number_scope_digest():
+     from .use_cases.candidate_sync_config import current_candidate_sync_config
+ 
+diff --git a/apps/erp-server/src/modules/integration/tests/test_onboarding_account_create.py b/apps/erp-server/src/modules/integration/tests/test_onboarding_account_create.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/tests/test_onboarding_account_create.py
+@@ -0,0 +1,107 @@
++import json
++from datetime import timedelta
++from email.utils import format_datetime
++from uuid import uuid4
++
++import httpx
++import pytest
++from django.utils import timezone
++
++from modules.integration.feishu.apps import FeishuApp
++from modules.integration.feishu.oauth_client import FeishuError
++from modules.integration.use_cases import onboarding_provisioning as provider
++
++
++@pytest.mark.parametrize(
++    "variant",
++    ["success", "no_date", "wrong_identity", "timeout", "phone_used", "denied", "foreign_date"],
++)
++def test_official_create_contract_uses_one_reference_and_validated_receipt(
++    settings, monkeypatch, variant
++):
++    settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED = True
++    monkeypatch.setattr(provider, "_app", lambda *_: FeishuApp("test-app", "fixture-only"))
++    monkeypatch.setattr(provider, "_write_config", lambda *_: True)
++    ref = uuid4()
++    seen = []
++
++    def handle(request):
++        if request.url.path.endswith("tenant_access_token/internal"):
++            return httpx.Response(200, json={"code": 0, "tenant_access_token": "test-token"})
++        seen.append(request)
++        assert request.method == "POST" and request.url.path == "/open-apis/contact/v3/users"
++        assert request.url.params["client_token"] == str(ref)
++        assert request.url.params["department_id_type"] == "open_department_id"
++        body = json.loads(request.content)
++        assert body["user_id"] == "mmos" + ref.hex
++        assert body["employee_no"] == "MCE82" and body["department_ids"] == ["od-test"]
++        if variant == "timeout":
++            raise httpx.ReadTimeout("test")
++        if variant in ("phone_used", "denied"):
++            return httpx.Response(
++                400 if variant == "phone_used" else 403,
++                json={"code": 41001 if variant == "phone_used" else 40004},
++            )
++        date = timezone.now() - (timedelta(days=6) if variant == "foreign_date" else timedelta())
++        return httpx.Response(
++            200,
++            headers={} if variant == "no_date" else {"Date": format_datetime(date, usegmt=True)},
++            json={
++                "code": 0,
++                "data": {
++                    "user": {
++                        "user_id": body["user_id"],
++                        "open_id": "ou_match",
++                        "employee_no": "MCE-other" if variant == "wrong_identity" else "MCE82",
++                        "join_time": 1,
++                    }
++                },
++            },
++        )
++
++    payload = dict(
++        app_id="test-app",
++        tenant_key="test",
++        employee_no="MCE82",
++        reference=ref,
++        name="隔离用户",
++        phone="13000000001",
++        department_id="od-test",
++        transport=httpx.MockTransport(handle),
++    )
++    if variant in {"success", "no_date", "foreign_date"}:
++        open_id, created = provider.create_onboarding_company_account(**payload)
++        assert open_id == "ou_match"
++        assert (created is not None) == (variant == "success")
++    else:
++        expected = {
++            "wrong_identity": "create_unknown",
++            "timeout": "create_unknown",
++            "phone_used": "create_conflict",
++            "denied": "create_rejected",
++        }[variant]
++        with pytest.raises(FeishuError, match=expected):
++            provider.create_onboarding_company_account(**payload)
++    assert len(seen) == 1
++
++
++def test_read_by_original_external_id_never_falls_back_to_name_or_number(monkeypatch):
++    from unittest.mock import Mock
++
++    adapter = Mock()
++    monkeypatch.setattr(provider, "_app", lambda *_: None)
++    monkeypatch.setattr(provider, "FeishuContactClient", lambda **_: adapter)
++    adapter.fetch_contact.return_value = {"employee_no": "MCE-other", "open_id": "ou_else"}
++    with pytest.raises(FeishuError, match="identity_conflict"):
++        provider.find_onboarding_company_account(
++            app_id="app", tenant_key="tenant", employee_no="MCE82", expected_user_id="mmosrequest"
++        )
++    adapter.list_directory_users.assert_not_called()
++    adapter.list_directory_users.return_value = [
++        {"employee_no": "MCE82", "open_id": "ou_a"},
++        {"employee_no": "MCE82", "open_id": "ou_b"},
++    ]
++    with pytest.raises(FeishuError, match="identity_conflict"):
++        provider.find_onboarding_company_account(
++            app_id="app", tenant_key="tenant", employee_no="MCE82"
++        )
+diff --git a/apps/erp-server/src/modules/integration/use_cases/onboarding_provisioning.py b/apps/erp-server/src/modules/integration/use_cases/onboarding_provisioning.py
+new file mode 100644
+--- /dev/null
++++ b/apps/erp-server/src/modules/integration/use_cases/onboarding_provisioning.py
+@@ -0,0 +1,165 @@
++"""Feishu HR directory lookups and confirmed, idempotent creates for an onboarding case."""
++
++import re
++from datetime import timedelta
++from email.utils import parsedate_to_datetime
++
++import httpx
++from django.conf import settings
++from django.utils import timezone
++from django.views.decorators.debug import sensitive_variables
++
++from modules.organization.models import FeishuDepartmentMapping
++
++from ..feishu.contact_client import FeishuContactClient
++from ..feishu.oauth_client import CONTACT_URL, TENANT_TOKEN_URL, FeishuError, identifier
++from ..models import FeishuSyncConfig
++from .candidate_sync_config import current_candidate_sync_config
++from .onboarding_activation import onboarding_directory_app
++
++
++def provisioning_directory(source):
++    try:
++        config = current_candidate_sync_config()
++    except ValueError:
++        raise FeishuError("directory_config") from None
++    if config.source != source:
++        raise FeishuError("directory_config")
++    tenant = config.table["tenant_key"]
++    return onboarding_directory_app(tenant).app_id, tenant
++
++
++def _app(app_id, tenant_key):
++    app = onboarding_directory_app(tenant_key)
++    if app.app_id != app_id:
++        raise FeishuError("directory_config")
++    return app
++
++
++def _write_config(app_id, tenant_key):
++    config = FeishuSyncConfig.objects.filter(
++        app_id=app_id, tenant__tenant_key=tenant_key, read_enabled=True, writeback_enabled=True
++    ).first()
++    if config is None:
++        raise FeishuError("directory_write_disabled")
++    return config
++
++
++def provisioning_department(app_id, tenant_key, department_id):
++    _app(app_id, tenant_key)
++    company = _write_config(app_id, tenant_key).company_id
++    external = (
++        FeishuDepartmentMapping.objects.filter(
++            app_id=app_id,
++            tenant_key=tenant_key,
++            organization_id=department_id,
++            organization__company_id=company,
++            organization__status="ACTIVE",
++            organization__deleted_at__isnull=True,
++            organization__organization_type="DEPARTMENT",
++        )
++        .values_list("external_id", flat=True)
++        .first()
++    )
++    if not external or not re.fullmatch(r"od-[A-Za-z0-9_-]{1,120}", external):
++        raise FeishuError("department_unmapped")
++    return external
++
++
++def find_onboarding_company_account(*, app_id, tenant_key, employee_no, expected_user_id=None):
++    adapter = FeishuContactClient(app=_app(app_id, tenant_key))
++    if expected_user_id:
++        # After a possibly sent request only read its original, tenant-unique user_id.
++        record = adapter.fetch_contact(expected_user_id, user_id_type="user_id")
++        if record["employee_no"] != employee_no or not record["open_id"]:
++            raise FeishuError("identity_conflict")
++        return record["open_id"]
++    # The adapter exhausts authorized pages and rejects truncated or inconsistent reads.
++    visible = adapter.list_directory_users()
++    if visible and not any(r["employee_no"] for r in visible):
++        raise FeishuError("directory_read")
++    matches = [r for r in visible if r["employee_no"] == employee_no]
++    if len(matches) > 1:
++        raise FeishuError("identity_conflict")
++    if matches:
++        return matches[0]["open_id"]
++    return None
++
++
++def _receipt_time(response, started):
++    # Only the first, successful CREATE response can supply this evidence. GET join_time
++    # is an employment date; an idempotent replay or later observation cannot start a timer.
++    try:
++        value = parsedate_to_datetime(response.headers["Date"])
++    except (KeyError, ValueError, TypeError, OverflowError):
++        return None
++    if timezone.is_naive(value) or not started - timedelta(seconds=1) <= value <= timezone.now():
++        return None
++    return value
++
++
++@sensitive_variables()
++def create_onboarding_company_account(
++    *, app_id, tenant_key, employee_no, reference, name, phone, department_id, transport=None
++):
++    if not settings.FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:
++        raise FeishuError("creation_disabled")
++    app = _app(app_id, tenant_key)
++    _write_config(app_id, tenant_key)
++    adapter = FeishuContactClient(app=app)
++    user_id = "mmos" + reference.hex
++    with httpx.Client(timeout=10, follow_redirects=False, transport=transport) as client:
++        try:
++            token = adapter._json(
++                client,
++                "POST",
++                TENANT_TOKEN_URL,
++                json={
++                    "app_id": app.app_id,
++                    "app_secret": app.app_secret,
++                },
++            )
++            headers = {"Authorization": "Bearer " + identifier(token, "tenant_access_token", 4096)}
++        except FeishuError:
++            raise FeishuError("create_auth_failed") from None
++        started = timezone.now()
++        try:
++            response = client.post(
++                CONTACT_URL.rstrip("/"),
++                headers=headers,
++                params={
++                    "user_id_type": "user_id",
++                    "department_id_type": "open_department_id",
++                    "client_token": str(reference),
++                },
++                json={
++                    "user_id": user_id,
++                    "employee_no": employee_no,
++                    "name": name,
++                    "mobile": phone,
++                    "department_ids": [department_id],
++                },
++            )
++            body = response.json()
++        except (httpx.HTTPError, ValueError):
++            raise FeishuError("create_unknown") from None
++    if not isinstance(body, dict):
++        raise FeishuError("create_unknown")
++    if response.status_code in (400, 403) and body.get("code") in (40001, 40004, 99991672):
++        raise FeishuError("create_rejected")
++    if body.get("code") in (41001, 41011, 44051):
++        raise FeishuError("create_conflict")
++    if not response.is_success or body.get("code") != 0:
++        raise FeishuError("create_unknown")
++    data = body.get("data")
++    user = data.get("user") if isinstance(data, dict) else None
++    if (
++        not isinstance(user, dict)
++        or user.get("user_id") != user_id
++        or user.get("employee_no") != employee_no
++    ):
++        raise FeishuError("create_unknown")
++    open_id = user.get("open_id")
++    if not isinstance(open_id, str) or not re.fullmatch(r"ou_[A-Za-z0-9_-]{1,125}", open_id):
++        raise FeishuError("create_unknown")
++    return open_id, _receipt_time(response, started)
+diff --git a/apps/erp-server/tests/test_permission_converter_coverage.py b/apps/erp-server/tests/test_permission_converter_coverage.py
+--- a/apps/erp-server/tests/test_permission_converter_coverage.py
++++ b/apps/erp-server/tests/test_permission_converter_coverage.py
+@@ -37,7 +37,7 @@
+         "organization.delete_department",
+     }
+     coverage = conversion.converter_coverage()
+-    assert coverage["version"] == "onboarding-material-contact-grants.v21"
++    assert coverage["version"] == "onboarding-company-account-grants.v22"
+     assert set(
+         coverage.get("manual_only_operations", [])
+     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
+@@ -45,6 +45,7 @@
+     } | {
+         "iam.view_system_status",
+         "hr.correct_onboarding_material_contacts",
++        "hr.provision_onboarding_accounts",
+         "annotation.view_project_incentive_plans",
+         "annotation.view_project_incentive_sensitive_attachments",
+         "annotation.link_project_incentive_plans",
+@@ -116,8 +117,10 @@
+     )
+ 
+ 
+-def test_material_contact_correction_requires_an_explicit_new_grant():
+-    operation = "hr.correct_onboarding_material_contacts"
++@pytest.mark.parametrize(
++    "operation", ["hr.correct_onboarding_material_contacts", "hr.provision_onboarding_accounts"]
++)
++def test_sensitive_onboarding_operations_require_an_explicit_new_grant(operation):
+     coverage = conversion.converter_coverage()
+     assert operation in coverage["manual_only_operations"]
+     assert operation not in coverage["missing_operations"]
+diff --git a/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx b/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.test.tsx
+@@ -6,7 +6,68 @@
+ 
+ vi.mock("./api", () => ({ hrApi: { localOnboardingAccounts: vi.fn(), simulateLocalContractLaunch: vi.fn(),
+   localTrainingCandidates: vi.fn(), simulateLocalOnboardingAccount: vi.fn(), localRegistrationOptions: vi.fn(),
+-  onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn() } }));
++  requestCompanyAccount: vi.fn(), onboardingPreparation: vi.fn(), saveOnboardingPreparation: vi.fn(), onboardingPreparationOptions: vi.fn() } }));
++
++it.each([
++  ["review", "created", "激活待核对"],
++  ["waiting", "created", "已创建、待激活"],
++  ["activated", "activated", "已激活"],
++] as const)("shows the %s activation result consistently to a read-only user", async (state, status, label) => {
++  const row: LocalOnboardingRow = {
++    id: 23, recruitment_number: "REC-23", person_name: "核验样例", employee_no: "MCE00000023",
++    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
++    account: { status, activation_state: state, evidence_source: "existing_binding" },
++    contract_status: "unknown", contract_launch: { status: "pending", task_id: null, missing: [] },
++    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false,
++    can_manage: false, can_simulate: false, can_request_account: false,
++  };
++  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
++  vi.mocked(hrApi.requestCompanyAccount).mockClear();
++  vi.mocked(hrApi.simulateLocalOnboardingAccount).mockClear();
++  render(<LocalOnboardingPage initialId={row.id} />);
++  const table = within(await screen.findByRole("table"));
++  expect(await table.findByRole("cell", { name: label })).toBeInTheDocument();
++  const dialog = within(await screen.findByRole("dialog"));
++  expect(dialog.getByText("展开详情").closest("summary")).toHaveTextContent(label);
++  expect(dialog.queryByRole("button", { name: "办理企业账号" })).not.toBeInTheDocument();
++  expect(hrApi.requestCompanyAccount).not.toHaveBeenCalled();
++  expect(hrApi.simulateLocalOnboardingAccount).not.toHaveBeenCalled();
++});
++
++it("shows unknown creation separately, retries the original request and lets a reader see the evidence", async () => {
++  const row: LocalOnboardingRow = {
++    id: 82, recruitment_number: "QA-82", person_name: "验证人员", employee_no: "MCE00000082",
++    project: null, training_passed_date: null, hiring_confirmed: true, registration_completed: false,
++    account: { status: "pending" }, contract_status: "unknown", contract_launch: { status: "pending", task_id: null, missing: [] },
++    registration_blockers: [], recruitment_link_verified: true, training_account_followup_required: false,
++    can_manage: true, can_simulate: false, can_request_account: true,
++    account_request: { state: "unknown", reference: "original-request", reason: "原请求结果尚未查明" },
++  };
++  vi.mocked(hrApi.localOnboardingAccounts).mockReset().mockResolvedValue([row]);
++  vi.mocked(hrApi.requestCompanyAccount).mockResolvedValue({ state: "queued", reference: "original-request" });
++  render(<LocalOnboardingPage initialId={82} />);
++  const dialog = await screen.findByRole("dialog");
++  const details = within(dialog).getByText("展开详情").closest("details");
++  details?.setAttribute("open", "");
++  fireEvent.click(within(dialog).getByRole("button", { name: "核对原创建请求" }));
++  expect(await within(dialog).findByText("已受理，请刷新查看办理结果。")).toBeInTheDocument();
++  expect(hrApi.requestCompanyAccount).toHaveBeenCalledWith(82);
++  vi.mocked(hrApi.localOnboardingAccounts).mockResolvedValue([{ ...row, can_request_account: false,
++    account_request: { state: "bound", reference: "original-request" },
++    account: { status: "created", evidence_source: "original_request", activation_state: "review",
++      last_confirmed_activation_state: "waiting", last_confirmed_activation_at: "2026-11-10T05:00:00Z" },
++  }]);
++  const refreshAccount = within(dialog).getByRole("button", { name: "刷新账号结果" });
++  await waitFor(() => expect(refreshAccount).toBeEnabled());
++  fireEvent.click(refreshAccount);
++  expect(await within(dialog).findByText("查回原创建请求")).toBeInTheDocument();
++  expect(within(dialog).getByText("待核实原创建时间")).toBeInTheDocument();
++  expect(within(dialog).getByText("上次能确认的结果")).toBeInTheDocument();
++  expect(within(dialog).getByText(/^已核实未激活（/)).toBeInTheDocument();
++  expect(within(dialog).queryByText("已受理，请刷新查看办理结果。")).not.toBeInTheDocument();
++  expect(within(dialog).queryByRole("button", { name: "办理企业账号" })).not.toBeInTheDocument();
++  expect(within(dialog).queryByRole("button", { name: "重新核对激活" })).not.toBeInTheDocument();
++});
+ 
+ it("combines a specific missing item with search and signing status without treating unverified records as complete", async () => {
+   const base: LocalOnboardingRow = {
+diff --git a/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx b/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
+--- a/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
++++ b/apps/web-admin/src/features/hr/LocalOnboardingPage.tsx
+@@ -15,6 +15,15 @@
+ const labels = { pending: "待开通", created: "已创建、待激活", activated: "已激活" };
+ const contractLabels = { unknown: "待确认", unsigned: "签署中", signed: "已签署" };
+ const contractOptions = Object.entries(contractLabels).map(([value, label]) => ({ value, label }));
++const accountRequests = { queued: "已受理", checking: "办理中", review: "待核对", unknown: "原创建结果待核对", bound: "已关联" };
++const accountEvidence = { existing_binding: "本次入职的已核实绑定", directory_match: "企业通讯录工号核对", original_request: "查回原创建请求", create_receipt: "飞书创建成功回执" };
++const activationStates = { waiting: "已核实未激活", activated: "已核实激活", review: "待核对" };
++function accountLabel(row: LocalOnboardingRow) {
++  if (row.account_request?.state === "unknown") return "创建结果待核对";
++  if (row.account.activation_state === "review") return "激活待核对";
++  if (row.account_request?.state === "review" && row.account.status === "pending") return "待核对";
++  return labels[row.account.status];
++}
+ const processingOptions = ["办理中", "待签合同", "已完成", "退出待审批", "已终止"];
+ 
+ function processingStatus(row: LocalOnboardingRow) {
+@@ -54,6 +63,10 @@
+   }
+   if (row.hiring_intent === "DECLINED") return "已记录不入职意愿，请跟进入职退出办理。";
+   if (!row.hiring_confirmed) return "请先确认入职意愿。";
++  if (row.account_request?.state === "unknown") return "请展开飞书账号，核对原创建请求。";
++  if (row.account_request?.state === "checking" || row.account_request?.state === "queued") return "企业账号正在办理，可刷新查看结果。";
++  if (row.account_request?.state === "review") return row.account_request.reason || "请核对企业账号办理依据。";
++  if (row.account.activation_state === "review") return "企业账号已关联，激活状态待核对。";
+   if (row.account.status === "pending") return "请开通企业飞书账号。";
+   if (row.account.status === "created") return "请确认企业飞书账号已激活。";
+   if (!row.recruitment_link_verified) return "请核对招聘编号关联。";
+@@ -174,6 +187,23 @@
+     setRecruitmentReviewOpen(true);
+   }
+ 
++  const [accountNotice, setAccountNotice] = useState<{ id: number; text: string; prior?: string; checked?: string | null }>();
++  async function requestAccount(row: LocalOnboardingRow) {
++    if (pendingId !== undefined) return;
++    setPendingId(row.id);
++    setError("");
++    setAccountNotice(undefined);
++    try {
++      const receipt = await hrApi.requestCompanyAccount(row.id);
++      setAccountNotice({ id: row.id, prior: row.account_request?.state, checked: row.account.activation_verified_at, text: receipt.reason || (receipt.state === "bound"
++        ? "已受理激活核对，请刷新查看最新结果。" : "已受理，请刷新查看办理结果。") });
++      state.reload();
++    } catch (failure) {
++      setError(failure instanceof ApiError ? failure.message : "账号办理请求失败，请重试。");
++    } finally {
++      setPendingId(undefined);
++    }
++  }
+   async function requestExit(row: LocalOnboardingRow) {
+     if (pendingId !== undefined || !exitReason?.trim()) return;
+     setPendingId(row.id);
+@@ -278,7 +308,7 @@
+         { title: "需求项目", dataIndex: "project", render: value => value || "—" },
+         { title: "培训通过日期", dataIndex: "training_passed_date", render: value => value || "—" },
+         { title: "办理状态", render: (_, row) => <Tag>{processingStatus(row)}</Tag> },
+-        { title: "飞书账号", render: (_, row) => <Tag color={row.account.status === "activated" ? "green" : undefined}>{labels[row.account.status]}</Tag> },
++        { title: "飞书账号", render: (_, row) => <Tag color={row.account.status === "activated" ? "green" : undefined}>{accountLabel(row)}</Tag> },
+         { title: "资料完整情况", render: (_, row) => {
+           const status = materialsStatus(row);
+           return <Tag color={status === "齐全" ? "green" : "orange"}>{status}</Tag>;
+@@ -344,7 +374,7 @@
+             <span className="onboarding-account__heading">
+               <strong>飞书账号</strong>
+               <Tag color={selected.account.status === "activated" ? "green" : undefined}>
+-                {labels[selected.account.status]}
++                {accountLabel(selected)}
+               </Tag>
+             </span>
+             <span className="onboarding-account__action">
+@@ -354,17 +384,33 @@
+             </span>
+           </summary>
+           <div className="onboarding-account__body">
+-            <Descriptions size="small" column={2} items={[
+-              { key: "status", label: "账号状态", children: labels[selected.account.status] },
++            <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
++              { key: "status", label: "账号状态", children: accountLabel(selected) },
+               { key: "check", label: "激活核对", children: selected.account.activation_check ? checks[selected.account.activation_check] : "待核对" },
+-              { key: "created", label: "创建时间", children: time(selected.account.created_at) },
++              ...(selected.account_request ? [{ key: "request", label: "账号办理", children: accountRequests[selected.account_request.state] }] : []),
++              ...(selected.account.evidence_source ? [{ key: "source", label: "账号依据", children: accountEvidence[selected.account.evidence_source] }] : []),
++              ...(selected.account.activation_state ? [{ key: "activation", label: "飞书核验结果", children: activationStates[selected.account.activation_state] }] : []),
++              { key: "created", label: "创建时间", children: selected.account.evidence_source && !selected.account.created_at
++                ? "待核实原创建时间" : time(selected.account.created_at) },
+               { key: "activated", label: "激活时间", children: time(selected.account.activated_at) },
+               ...(selected.account.activation_verified_at ? [{
+-                key: "verified", label: "激活核验时间", children: time(selected.account.activation_verified_at),
++                key: "verified", label: "最近核验时间", children: time(selected.account.activation_verified_at),
++              }] : []),
++              ...(selected.account.last_confirmed_activation_state && selected.account.last_confirmed_activation_at ? [{
++                key: "last-confirmed", label: "上次能确认的结果",
++                children: `${activationStates[selected.account.last_confirmed_activation_state]}（${time(selected.account.last_confirmed_activation_at)}）`,
+               }] : []),
+               ...(selected.account.abandoned_at ? [{ key: "abandoned", label: "放弃判定时间", children: time(selected.account.abandoned_at) }] : []),
+             ]} />
+             <Space wrap>
++              {selected.account_request?.reason && <Typography.Text type="warning">{selected.account_request.reason}</Typography.Text>}
++              {accountNotice?.id === selected.id && accountNotice.prior === selected.account_request?.state &&
++                accountNotice.checked === selected.account.activation_verified_at && <span role="status">{accountNotice.text}</span>}
++              {selected.can_request_account && <Button disabled={disabled || selected.account_request?.state === "checking" || selected.account_request?.state === "queued"}
++                onClick={() => void requestAccount(selected)}>
++                {selected.account_request?.state === "unknown" ? "核对原创建请求" : selected.account.evidence_source ? "重新核对激活" : "办理企业账号"}
++              </Button>}
++              {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => state.reload()}>刷新账号结果</Button>}
+               {selected.can_simulate && canAdvance && !accountIsNext && selected.account.status !== "activated" &&
+                 <Button disabled={disabled} onClick={() => void simulate(selected)}>
+                   {selected.account.status === "pending" ? "模拟开通" : "模拟激活"}
+diff --git a/apps/web-admin/src/features/hr/api.ts b/apps/web-admin/src/features/hr/api.ts
+--- a/apps/web-admin/src/features/hr/api.ts
++++ b/apps/web-admin/src/features/hr/api.ts
+@@ -210,6 +210,11 @@
+     result(erpApi.PUT('/api/v1/hr/onboarding-cases/{onboarding_id}/preparation', {
+       params: { path: { onboarding_id } }, body,
+     })),
++  requestCompanyAccount: (onboarding_id: number) => result(
++    erpApi.POST('/api/v1/hr/onboarding-cases/{onboarding_id}/company-account', {
++      params: { path: { onboarding_id } },
++    }),
++  ),
+   onboardingPreparationOptions: (
+     onboarding_id: number, kind: LocalRegistrationOptionKind, department_id: number | undefined, search: string, signal: AbortSignal,
+   ) => result(erpApi.GET('/api/v1/hr/onboarding-cases/{onboarding_id}/preparation/options', {
+diff --git a/contracts/openapi/schema.json b/contracts/openapi/schema.json
+--- a/contracts/openapi/schema.json
++++ b/contracts/openapi/schema.json
+@@ -19425,6 +19425,42 @@
+           "grant"
+         ],
+         "title": "CliSession",
++        "type": "object"
++      },
++      "CompanyAccountRequestOut": {
++        "properties": {
++          "reason": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Reason"
++          },
++          "reference": {
++            "title": "Reference",
++            "type": "string"
++          },
++          "state": {
++            "enum": [
++              "queued",
++              "checking",
++              "review",
++              "unknown",
++              "bound"
++            ],
++            "title": "State",
++            "type": "string"
++          }
++        },
++        "required": [
++          "state",
++          "reference"
++        ],
++        "title": "CompanyAccountRequestOut",
+         "type": "object"
+       },
+       "CompanyAssignmentHistoryEntry": {
+@@ -31775,6 +31811,22 @@
+             ],
+             "title": "Activation Check"
+           },
++          "activation_state": {
++            "anyOf": [
++              {
++                "enum": [
++                  "waiting",
++                  "activated",
++                  "review"
++                ],
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Activation State"
++          },
+           "activation_verified_at": {
+             "anyOf": [
+               {
+@@ -31798,6 +31850,50 @@
+               }
+             ],
+             "title": "Created At"
++          },
++          "evidence_source": {
++            "anyOf": [
++              {
++                "enum": [
++                  "existing_binding",
++                  "directory_match",
++                  "original_request",
++                  "create_receipt"
++                ],
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Evidence Source"
++          },
++          "last_confirmed_activation_at": {
++            "anyOf": [
++              {
++                "format": "date-time",
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Last Confirmed Activation At"
++          },
++          "last_confirmed_activation_state": {
++            "anyOf": [
++              {
++                "enum": [
++                  "waiting",
++                  "activated"
++                ],
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Last Confirmed Activation State"
+           },
+           "status": {
+             "enum": [
+@@ -32118,6 +32214,16 @@
+           "account": {
+             "$ref": "#/components/schemas/LocalOnboardingAccount"
+           },
++          "account_request": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/CompanyAccountRequestOut"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
+           "can_confirm_signature": {
+             "anyOf": [
+               {
+@@ -32144,6 +32250,17 @@
+               }
+             ],
+             "title": "Can Prepare"
++          },
++          "can_request_account": {
++            "anyOf": [
++              {
++                "type": "boolean"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Can Request Account"
+           },
+           "can_request_exit": {
+             "anyOf": [
+@@ -105334,6 +105451,93 @@
+         ]
+       }
+     },
++    "/api/v1/hr/onboarding-cases/{onboarding_id}/company-account": {
++      "post": {
++        "operationId": "requestOnboardingCompanyAccount",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "onboarding_id",
++            "required": true,
++            "schema": {
++              "title": "Onboarding Id",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "202": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/CompanyAccountRequestOut"
++                }
++              }
++            },
++            "description": "Accepted"
++          },
++          "401": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            },
++            "description": "Unprocessable Content"
++          }
++        },
++        "security": [
++          {
++            "ErpSessionAuth": []
++          }
++        ],
++        "summary": "Request Onboarding Company Account",
++        "tags": [
++          "hr"
++        ]
++      }
++    },
+     "/api/v1/hr/onboarding-cases/{onboarding_id}/preparation": {
+       "get": {
+         "operationId": "onboardingPreparation",
+diff --git a/deploy/compose/compose.yaml b/deploy/compose/compose.yaml
+--- a/deploy/compose/compose.yaml
++++ b/deploy/compose/compose.yaml
+@@ -95,6 +95,7 @@
+       MMOS_CLI_TRUSTED_PROXY_CIDRS: ${MMOS_CLI_TRUSTED_PROXY_CIDRS:-}
+       FEISHU_SSO_ENABLED: ${FEISHU_SSO_ENABLED:-false}
+       FEISHU_ONBOARDING_ACTIVATION_ENABLED: ${FEISHU_ONBOARDING_ACTIVATION_ENABLED:-false}
++      FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED: ${FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED:-false}
+       FADADA_ONBOARDING_PROVIDER_FACTORY: ${FADADA_ONBOARDING_PROVIDER_FACTORY:-}
+       FEISHU_DIRECTORY_IMPORT_ENABLED: ${FEISHU_DIRECTORY_IMPORT_ENABLED:-false}
+       FEISHU_DIRECTORY_ACCOUNTS_ENABLED: ${FEISHU_DIRECTORY_ACCOUNTS_ENABLED:-false}
+diff --git a/docs/runbooks/hr-management.md b/docs/runbooks/hr-management.md
+--- a/docs/runbooks/hr-management.md
++++ b/docs/runbooks/hr-management.md
+@@ -105,6 +105,14 @@
+ 
+ 上述隔离验收本身不能证明真实飞书审批资料 GET、真实 Worker/Beat/Redis 消费、生产权限分配、真实 HR 生效或提供方回写。真实飞书接收事实与 synthetic ERP 联通结果分开报告。2026-10-14 已另行完成用户授权的本地备份、恢复演练及部署，真实只读补读结果见[本地发布记录](hr-local-release-2026-10-14.md)；仍未释放 OBSERVED、启用业务处理或回写。
+ 
++### 正式入职清单的飞书企业账号
++
++第二天培训通过后，同一张入职清单保存一个账号请求。人事在「入职清单 → 办理 → 飞书账号」查看处理结果。有查看和办理权限、覆盖该候选人范围且获授 `hr.provision_onboarding_accounts` 的人员可发起或重试。页面会显示飞书回执、既有绑定或原请求核对的依据。正式受理只表示任务已登记。
++
++新建须启用正式入职、账号激活核验和 `FEISHU_ONBOARDING_ACCOUNT_CREATION_ENABLED`，并在允许的租户中为人事应用配置通讯录写入及目标部门映射。新建所用姓名来自正式来源，联系电话来自已匹配的本人资料，工号来自该候选人的 MCE 占用记录。企业通讯录先按已核实的工号核对已有账号。请求超时后只按原请求的租户内用户 ID 查回同一账号。飞书明确报告已有账号时，可重新按已核实的工号复查。
++
++首次成功创建回执的服务端时间提供计时依据。查回或复用账号时如缺原创建时间，页面显示待核实。只有核实未激活、未建档且严格超过 72 小时才判放弃。超时后补激活保留原判定。需要暂停新建时关闭上述创建开关，仍可查回已发出的原请求、核对已绑定账号的激活状态。运行队列需要对应版本的 Worker 和 Beat。[飞书创建用户](https://open.feishu.cn/document/server-docs/contact-v3/user/create.md) · [飞书获取用户](https://open.feishu.cn/document/server-docs/contact-v3/user/get.md)
++
+ ### 已授权的本地升级
+ 
+ 用户已同意“备份后部署到本地”。2026-10-14 已将 `codex/hr-approval-ui` 快进合入本地 `main`，完成原库备份、独立 PG18 恢复演练和原库新增迁移，并更新开发运行服务；没有推送远端。新增迁移为 integration `0017_approvaldisplaymetadata`、`0018_approvaldisplaymetadata_lease_until`、`0019_approvaldisplaymetadata_source_event_and_more`。完整证据、回退边界及仍需真实账号验收的事项见[本地发布记录](hr-local-release-2026-10-14.md)，不得改写旧迁移。
+diff --git a/packages/api-client/src/generated/schema.d.ts b/packages/api-client/src/generated/schema.d.ts
+--- a/packages/api-client/src/generated/schema.d.ts
++++ b/packages/api-client/src/generated/schema.d.ts
+@@ -6259,6 +6259,23 @@
+         get: operations["modules_hr_api_historical_person_check"];
+         put?: never;
+         post?: never;
++        delete?: never;
++        options?: never;
++        head?: never;
++        patch?: never;
++        trace?: never;
++    };
++    "/api/v1/hr/onboarding-cases/{onboarding_id}/company-account": {
++        parameters: {
++            query?: never;
++            header?: never;
++            path?: never;
++            cookie?: never;
++        };
++        get?: never;
++        put?: never;
++        /** Request Onboarding Company Account */
++        post: operations["requestOnboardingCompanyAccount"];
+         delete?: never;
+         options?: never;
+         head?: never;
+@@ -15602,6 +15619,18 @@
+             grant: components["schemas"]["GrantInfo"];
+             /** Instance Id */
+             instance_id: string;
++        };
++        /** CompanyAccountRequestOut */
++        CompanyAccountRequestOut: {
++            /** Reason */
++            reason?: string | null;
++            /** Reference */
++            reference: string;
++            /**
++             * State
++             * @enum {string}
++             */
++            state: "queued" | "checking" | "review" | "unknown" | "bound";
+         };
+         /** CompanyAssignmentHistoryEntry */
+         CompanyAssignmentHistoryEntry: {
+@@ -19484,10 +19513,18 @@
+             activated_at?: string | null;
+             /** Activation Check */
+             activation_check?: ("continue" | "review" | "abandoned") | null;
++            /** Activation State */
++            activation_state?: ("waiting" | "activated" | "review") | null;
+             /** Activation Verified At */
+             activation_verified_at?: string | null;
+             /** Created At */
+             created_at?: string | null;
++            /** Evidence Source */
++            evidence_source?: ("existing_binding" | "directory_match" | "original_request" | "create_receipt") | null;
++            /** Last Confirmed Activation At */
++            last_confirmed_activation_at?: string | null;
++            /** Last Confirmed Activation State */
++            last_confirmed_activation_state?: ("waiting" | "activated") | null;
+             /**
+              * Status
+              * @enum {string}
+@@ -19593,6 +19630,7 @@
+         /** LocalOnboardingRow */
+         LocalOnboardingRow: {
+             account: components["schemas"]["LocalOnboardingAccount"];
++            account_request?: components["schemas"]["CompanyAccountRequestOut"] | null;
+             /** Can Confirm Signature */
+             can_confirm_signature?: boolean | null;
+             /**
+@@ -19602,6 +19640,8 @@
+             can_manage: boolean;
+             /** Can Prepare */
+             can_prepare?: boolean | null;
++            /** Can Request Account */
++            can_request_account?: boolean | null;
+             /** Can Request Exit */
+             can_request_exit?: boolean | null;
+             /** Can Simulate */
+@@ -58559,6 +58599,73 @@
+             };
+         };
+     };
++    requestOnboardingCompanyAccount: {
++        parameters: {
++            query?: never;
++            header?: never;
++            path: {
++                onboarding_id: number;
++            };
++            cookie?: never;
++        };
++        requestBody?: never;
++        responses: {
++            /** @description Accepted */
++            202: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["CompanyAccountRequestOut"];
++                };
++            };
++            /** @description Unauthorized */
++            401: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Forbidden */
++            403: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Not Found */
++            404: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Conflict */
++            409: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++            /** @description Unprocessable Content */
++            422: {
++                headers: {
++                    [name: string]: unknown;
++                };
++                content: {
++                    "application/json": components["schemas"]["Error"];
++                };
++            };
++        };
++    };
+     onboardingPreparation: {
+         parameters: {
+             query?: never;

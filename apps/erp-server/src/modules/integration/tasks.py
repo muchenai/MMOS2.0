@@ -52,6 +52,16 @@ def queue_approval_display_reads_task():
 
 
 @shared_task(max_retries=0)
+def sync_outing_approval_instances_task():
+    return services.sync_outing_approval_instances()
+
+
+@shared_task(max_retries=0)
+def sync_hr_approval_instances_task():
+    return services.sync_hr_approval_instances()
+
+
+@shared_task(max_retries=0)
 def process_approval_event_task(event_id: int):
     services.process_approval_inbox_event(event_id)
 

@@ -409,6 +409,9 @@ def _todo_query(actor, tab, authorization, *, task_id=None, include_initiation=T
         recruitment = recruitment.filter(handled_by=actor).exclude(status="PENDING")
     else:
         recruitment = recruitment.filter(initiator=actor)
+    renewals = _renewal_tasks(actor, tab, authorization)
+    if task_id is not None:
+        renewals = renewals.filter(pk=task_id)
     return ApprovalTask.objects.filter(
         Q(pk__in=recruitment.values("pk"))
         | Q(pk__in=initiation.values("pk"))
@@ -425,6 +428,7 @@ def _todo_query(actor, tab, authorization, *, task_id=None, include_initiation=T
             ).values("pk")
         )
         | Q(pk__in=quotation_ids)
+        | Q(pk__in=renewals.values("pk"))
     ).select_related("instance", "quotation_policy_version__policy")
 
 
@@ -445,17 +449,54 @@ def _amendment_tasks(actor, tab, authorization):
     return rows.filter(initiator=actor)
 
 
+def _renewal_tasks(actor, tab, authorization):
+    """Return renewal confirmation tasks for the current employee/PM identity."""
+    from modules.hr.models import ContractRenewal, Person
+
+    person_id = authorization.get("person_id")
+    if not person_id:
+        return ApprovalTask.objects.none()
+    if not ApprovalTask.objects.filter(instance__approval_type="HR_CONTRACT_RENEWAL").exists():
+        return ApprovalTask.objects.none()
+    if tab == "PENDING":
+        person_ids = Person.objects.filter(
+            manager_id=person_id, status="ACTIVE"
+        ).values_list("pk", flat=True)
+        person_id_set = set(person_ids)
+        renewal_ids = []
+        for renewal in ContractRenewal.objects.filter(details__stage="待PM确认").only(
+            "pk", "details"
+        ):
+            details = renewal.details if isinstance(renewal.details, dict) else {}
+            candidate_id = details.get("person_id") or details.get("personId")
+            try:
+                candidate_id = int(candidate_id)
+            except (TypeError, ValueError):
+                continue
+            if candidate_id in person_id_set:
+                renewal_ids.append(renewal.pk)
+        return ApprovalTask.objects.filter(
+            instance__approval_type="HR_CONTRACT_RENEWAL",
+            instance__object_id__in=renewal_ids,
+            status="PENDING",
+        ).exclude(initiator=actor)
+    rows = ApprovalTask.objects.filter(instance__approval_type="HR_CONTRACT_RENEWAL")
+    if tab == "HANDLED":
+        return rows.filter(handled_by=actor).exclude(status="PENDING")
+    return rows.filter(initiator=actor)
+
+
 def _todo_result(actor, task, *, can_review, authorization=None):
     from .routing import task_assignment_metadata
 
+    snapshot = task.details.get("snapshot", {})
+    is_renewal = task.instance.approval_type == "HR_CONTRACT_RENEWAL"
     return {
         **task_assignment_metadata(actor, task, authorization=authorization),
         "type": task.instance.approval_type,
-        "customer_name": task.details.get("snapshot", {}).get("customer_name", ""),
-        "initiator_name": task.details.get("snapshot", {}).get("initiator_name", ""),
-        "initiator_department_name": task.details.get("snapshot", {}).get(
-            "initiator_department", ""
-        ),
+        "customer_name": snapshot.get("customer_name", ""),
+        "initiator_name": snapshot.get("initiator_name", ""),
+        "initiator_department_name": snapshot.get("initiator_department", ""),
         "id": task.pk,
         "recruitment_request_id": task.instance.object_id
         if task.instance.approval_type == "RECRUITMENT_REQUEST"
@@ -480,9 +521,14 @@ def _todo_result(actor, task, *, can_review, authorization=None):
         "output_request_id": task.instance.object_id
         if task.instance.approval_type == "PROJECT_OUTPUT_BACKFILL"
         else None,
+        "renewal_id": task.instance.object_id if is_renewal else None,
         "status": task.status,
         "round": task.round,
-        "title": task.details.get("snapshot", {}).get("project_name", "立项申请"),
+        "title": (
+            f"续签确认：{snapshot.get('person_name', '待核对人员')}"
+            if is_renewal
+            else snapshot.get("project_name", "立项申请")
+        ),
         "initiator_id": task.initiator_id,
         "created_at": task.created_at,
         "handled_at": task.handled_at,
@@ -713,9 +759,25 @@ def todo_detail(actor, task_id):
             "PROJECT_OUTPUT_BACKFILL",
             "PROJECT_MONTHLY_ATTENDANCE",
             "PM_MONTH_ATTENDANCE",
+            "HR_CONTRACT_RENEWAL",
         ],
     )
     authorization = _read_authorization(actor)
+    if task.instance.approval_type == "HR_CONTRACT_RENEWAL":
+        from modules.hr import services as hr_services
+
+        pending = _renewal_tasks(actor, "PENDING", authorization).filter(pk=task_id).exists()
+        handled = _renewal_tasks(actor, "HANDLED", authorization).filter(pk=task_id).exists()
+        initiated = _renewal_tasks(actor, "INITIATED", authorization).filter(pk=task_id).exists()
+        if not pending and not handled and not initiated:
+            raise PermissionDenied
+        return {
+            **_todo_result(actor, task, can_review=pending, authorization=authorization),
+            "renewal": hr_services.contract_renewal_todo_detail(
+                actor, task.instance.object_id
+            ),
+            "submitted_snapshot": task.details.get("snapshot", {}),
+        }
     if task.instance.approval_type == "RECRUITMENT_REQUEST":
         from modules.hr import services as hr_services
 
@@ -826,6 +888,8 @@ def todo_detail(actor, task_id):
 
 @transaction.atomic
 def review_todo(actor, task_id, data):
+    from django.core.exceptions import PermissionDenied
+
     recruitment_task = (
         ApprovalTask.objects.filter(pk=task_id, instance__approval_type="RECRUITMENT_REQUEST")
         .select_related("instance")
@@ -847,8 +911,23 @@ def review_todo(actor, task_id, data):
             },
             task_id=task_id,
         )
-    from django.core.exceptions import PermissionDenied
+    renewal_task = (
+        ApprovalTask.objects.filter(pk=task_id, instance__approval_type="HR_CONTRACT_RENEWAL")
+        .select_related("instance")
+        .first()
+    )
+    if renewal_task:
+        from modules.hr import services as hr_services
 
+        detail = todo_detail(actor, task_id)
+        if not detail["can_review"]:
+            raise PermissionDenied
+        return hr_services.record_contract_renewal_pm_decision(
+            actor,
+            renewal_task.instance.object_id,
+            decision="approve" if data["decision"] == "APPROVE" else "not_renewed",
+            expected_round=data["version"],
+        )
     from modules.annotation import services as annotation_services
     from modules.organization.services import lock_structure_mutation
 

@@ -78,6 +78,13 @@ def stage_approval_change(evidence_id):
         status="REVIEW_REQUIRED" if past else "WAITING",
         error_code="past_effective_date" if past else "",
     )
+    if (
+        evidence.change_type == "RESIGNATION"
+        and not past
+        and person.employment_status == Person.EmploymentStatus.EMPLOYED
+    ):
+        person.employment_status = Person.EmploymentStatus.LEAVING
+        person.save(update_fields=["employment_status", "updated_at"])
     _audit(actor, "lifecycle.staged", change)
     return change
 
@@ -106,7 +113,11 @@ def apply_approval_change(change_id, evidence_id):
         _audit(actor, "lifecycle.review_required", change)
         return change
     today = timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date()
-    assignment = current_for_change(person, today)
+    assignment = current_for_change(
+        person,
+        today,
+        allow_leaving=change.change_type == "RESIGNATION",
+    )
     if assignment is None:
         raise HttpError(409, "缺少有效主任职")
     before = person.employment_status
@@ -121,6 +132,14 @@ def apply_approval_change(change_id, evidence_id):
             change=change,
             status="APPLIED",
             last_working_date=effective_date - timedelta(days=1),
+        )
+        from modules.annotation import services as annotation_services
+
+        annotation_services.end_person_project_members(
+            actor=actor,
+            person_id=person.pk,
+            effective_at=change.effective_at,
+            source_change_id=change.pk,
         )
     elif change.change_type == "POSITION_TRANSFER":
         company, department, position, manager = target_resources(
@@ -232,6 +251,24 @@ def reconcile_revoked_approval(evidence_id):
     took_effect = bool(change.applied_at) or (
         change.access_cutoff_at is not None and change.access_cutoff_at <= timezone.now()
     )
+    if not took_effect and change.change_type == "RESIGNATION":
+        person = Person.objects.select_for_update().get(pk=change.person_id)
+        has_other_future_resignation = (
+            PersonnelChange.objects.filter(
+                person_id=person.pk,
+                change_type="RESIGNATION",
+                status="WAITING",
+                effective_at__gt=timezone.now(),
+            )
+            .exclude(pk=change.pk)
+            .exists()
+        )
+        if (
+            person.employment_status == Person.EmploymentStatus.LEAVING
+            and not has_other_future_resignation
+        ):
+            person.employment_status = Person.EmploymentStatus.EMPLOYED
+            person.save(update_fields=["employment_status", "updated_at"])
     change.status = "COMPENSATION_REQUIRED" if took_effect else "CANCELED"
     change.error_code = (
         "approval_revoked_after_effect" if took_effect else "approval_no_longer_approved"

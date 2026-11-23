@@ -1,9 +1,11 @@
 """Current responsibilities and observed participation, merged by person identity."""
 
+from datetime import date
+
 from django.db.models import Q
 from django.utils import timezone
 
-from modules.hr.models import Person
+from modules.hr.models import Candidate, Person
 
 from ..models import ProjectMember, ProjectOutputParticipation
 from ..project_roles import role_owners
@@ -17,6 +19,71 @@ ROLE_LABELS = {
     "PA": "PA",
     "QA": "QA",
 }
+
+
+def _merge_review_state(current, incoming):
+    if "PENDING_REVIEW" in {current, incoming}:
+        return "PENDING_REVIEW"
+    if "HISTORICAL" in {current, incoming}:
+        return "HISTORICAL"
+    return "NORMAL"
+
+
+def _candidate_date(value):
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
+def _candidate_text(value):
+    return value.strip() if isinstance(value, str) and value.strip() else ""
+
+
+def _training_candidate_row(candidate, *, project_is_current):
+    details = candidate.details if isinstance(candidate.details, dict) else {}
+    training = details.get("local_training") or {}
+    day_one = training.get("day_1") or {}
+    day_two = training.get("day_2") or {}
+    outcomes = {day_one.get("outcome"), day_two.get("outcome")}
+    terminated = bool(details.get("training_terminated_at"))
+    current_member = (
+        project_is_current
+        and candidate.status == "ACTIVE"
+        and not terminated
+        and not outcomes.intersection({"eliminated", "reserve"})
+    )
+    name = (
+        _candidate_text(details.get("name"))
+        or _candidate_text(details.get("姓名"))
+        or "待核对候选人"
+    )
+    role = (
+        _candidate_text(details.get("role"))
+        or _candidate_text(details.get("position"))
+        or _candidate_text(details.get("应聘岗位"))
+    )
+    arrival = _candidate_date(details.get("arrival_date"))
+    return {
+        "key": f"candidate:{candidate.pk}",
+        "employee_no": _candidate_text(details.get("employee_no")),
+        "name": name,
+        "position": role,
+        "member_type": "INTERNAL",
+        "external_subject_id": None,
+        "identity_status": None,
+        "roles": ["培训人员"],
+        "sources": ["候选人培训"],
+        "current_member": current_member,
+        "work_types": [],
+        "first_work_date": arrival,
+        "last_work_date": None,
+        "relation_review_state": "NORMAL",
+    }
 
 
 def project_personnel(actor, project_id):
@@ -51,6 +118,7 @@ def project_personnel(actor, project_id):
                 "work_types": [],
                 "first_work_date": None,
                 "last_work_date": None,
+                "relation_review_state": "NORMAL",
             }
         label = ROLE_LABELS.get(role, role)
         if label and label not in rows[key]["roles"]:
@@ -87,27 +155,33 @@ def project_personnel(actor, project_id):
             internal(people[pk], role, "职责配置")
     now = timezone.now()
     members = (
-        ProjectMember.objects.filter(project=project, status="ACTIVE", joined_at__lte=now)
-        .filter(Q(exited_at__isnull=True) | Q(exited_at__gt=now))
+        ProjectMember.objects.filter(project=project)
+        .filter(Q(joined_at__lte=now) | Q(exited_at__lte=now))
         .select_related("person__position", "external_subject", "secondment_request")
         .order_by("pk")
     )
-    if project.status in TERMINAL_PROJECT_STATUSES:
-        members = members.none()
     for member in members:
         secondment = getattr(member, "secondment_request", None)
         if secondment is not None and secondment.status != "APPROVED":
             continue
         if member.person_id:
-            if (
-                member.person.status == "ACTIVE"
+            current = (
+                project.status not in TERMINAL_PROJECT_STATUSES
+                and member.status == "ACTIVE"
+                and member.joined_at <= now
+                and (member.exited_at is None or member.exited_at > now)
+                and member.person.status == "ACTIVE"
                 and member.person.employment_status != Person.EmploymentStatus.LEFT
-            ):
-                internal(member.person, member.project_role, "项目成员")["current_member"] = True
+            )
+            internal(member.person, member.project_role, "项目成员")["current_member"] |= current
         elif member.external_subject_id:
             row = external(member.external_subject, member.project_role, "项目成员")
-            row["current_member"] = (
-                member.external_subject.is_active
+            row["current_member"] |= (
+                project.status not in TERMINAL_PROJECT_STATUSES
+                and member.status == "ACTIVE"
+                and member.joined_at <= now
+                and (member.exited_at is None or member.exited_at > now)
+                and member.external_subject.is_active
                 and member.external_subject.identity_status != "MERGED"
             )
     participation = (
@@ -130,4 +204,15 @@ def project_personnel(actor, project_id):
         row["last_work_date"] = max(
             row["last_work_date"] or link.last_work_date, link.last_work_date
         )
+        row["relation_review_state"] = _merge_review_state(
+            row["relation_review_state"], link.relation_review_state
+        )
+    candidates = Candidate.objects.filter(training_project_id=project.pk).only(
+        "pk", "details", "status"
+    )
+    for candidate in candidates:
+        candidate_row = _training_candidate_row(
+            candidate, project_is_current=project.status not in TERMINAL_PROJECT_STATUSES
+        )
+        rows.setdefault(candidate_row["key"], candidate_row)
     return list(rows.values())

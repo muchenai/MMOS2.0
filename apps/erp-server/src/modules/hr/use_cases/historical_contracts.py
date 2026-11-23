@@ -2,6 +2,9 @@
 
 from contextlib import suppress
 from hashlib import sha256
+from json import dumps
+from tempfile import SpooledTemporaryFile
+from zipfile import ZIP_STORED, ZipFile
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
@@ -53,7 +56,17 @@ def historical_contract_people(actor, *, search):
     ]
 
 
-def list_historical_contracts(actor, *, search, offset, person_id=None):
+def list_historical_contracts(
+    actor,
+    *,
+    search,
+    offset,
+    person_id=None,
+    include_deleted=False,
+    contract_type="",
+    signing_status="",
+    execution_state="",
+):
     if not permits_historical_contract_read(actor):
         raise PermissionDenied
     can_add = _can_add(actor)
@@ -63,49 +76,185 @@ def list_historical_contracts(actor, *, search, offset, person_id=None):
         people = people.filter(pk=person_id)
     refs = people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
     records = (
-        EmploymentContract.objects.filter(details__source=HISTORICAL_SOURCE, status="ACTIVE")
+        EmploymentContract.objects.filter(details__source=HISTORICAL_SOURCE)
+        .filter(status__in=["ACTIVE", "DELETED"] if include_deleted else ["ACTIVE"])
         .annotate(person_ref=KeyTextTransform("person_id", "details"))
         .filter(person_ref__in=refs)
     )
-    count = records.count()
-    selected = list(records.order_by("-pk")[offset : offset + 25])
-    by_id = people.in_bulk([int(contract.person_ref) for contract in selected])
+    if contract_type:
+        records = records.filter(details__contract_type__icontains=contract_type.strip())
+    all_records = list(records.order_by("-pk"))
+    by_id = people.in_bulk([int(contract.person_ref) for contract in all_records])
     today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     original_access = permits_contract_action(actor, "hr.view_employmentcontract_original")
     export_access = original_access and permits_contract_action(
         actor, "hr.export_employmentcontracts"
     )
     items = []
-    for contract in selected:
+    for contract in all_records:
         person = by_id.get(int(contract.person_ref))
         if person is None:
             continue
         facts = contract.details
+        signed = bool(facts.get("signed_at"))
+        execution = contract_execution(
+            "signed" if signed else "unknown", facts.get("terms"), today=today
+        )
+        actual_signing_status = "signed" if signed else "unknown"
+        if signing_status and not (
+            signing_status == actual_signing_status or signing_status == "unsigned" and not signed
+        ):
+            continue
+        if execution_state and execution["state"] != execution_state:
+            continue
         has_original = _archived_contract_path(contract) is not None
         items.append(
             {
                 "id": contract.pk,
                 "person_name": person.name,
                 "employee_no": person.employee_no,
-                "contract_type": facts["contract_type"],
+                "contract_type": facts.get("contract_type", ""),
                 "contract_number": facts.get("contract_number"),
                 "contract_form": facts.get("contract_form", ""),
                 "affiliation": facts.get("affiliation", ""),
                 "signed_at": facts.get("signed_at"),
-                "execution": contract_execution(
-                    "signed" if facts.get("signed_at") else "unknown",
-                    facts.get("terms"),
-                    today=today,
-                ),
+                "execution": execution,
                 "has_original": has_original,
                 "can_view_original": has_original and original_access,
                 "can_download_original": has_original and export_access,
                 "revision": facts.get("historical_revision", 0),
-                "can_edit": can_edit,
-                "can_replace_original": can_edit and original_access,
+                "can_edit": can_edit and contract.status == "ACTIVE",
+                "can_replace_original": can_edit
+                and contract.status == "ACTIVE"
+                and original_access,
+                "deleted": contract.status == "DELETED",
+                "can_restore": can_edit and contract.status == "DELETED",
             }
         )
-    return {"items": items, "count": count, "can_add": can_add}
+    count = len(items)
+    return {"items": items[offset : offset + 25], "count": count, "can_add": can_add}
+
+
+def set_historical_contract_deleted(actor, contract_id, *, deleted, reason):
+    if not permits_historical_contract_read(actor) or not permits_contract_action(
+        actor, "hr.change_employmentcontract"
+    ):
+        raise PermissionDenied
+    reason = reason.strip()
+    if not reason:
+        raise HttpError(422, "请填写删除或恢复依据")
+    with transaction.atomic():
+        contract = (
+            EmploymentContract.objects.select_for_update()
+            .filter(pk=contract_id, details__source=HISTORICAL_SOURCE)
+            .first()
+        )
+        person_id = contract.details.get("person_id") if contract else None
+        if (
+            contract is None
+            or type(person_id) is not int
+            or not _visible_onboarding_people(actor).filter(pk=person_id).exists()
+        ):
+            raise HttpError(404, "未找到可维护的历史合同")
+        target_status = "DELETED" if deleted else "ACTIVE"
+        if contract.status == target_status:
+            return {"id": contract.pk}
+        before = {"status": contract.status}
+        contract.status = target_status
+        contract.save(update_fields=["status", "updated_at"])
+        record_business_operation(
+            actor=actor,
+            action=(
+                "employment_contract.historical_deleted"
+                if deleted
+                else "employment_contract.historical_restored"
+            ),
+            object_type="employment_contract",
+            object_id=contract.pk,
+            before=before,
+            after={"status": target_status},
+            reason=reason,
+        )
+        return {"id": contract.pk}
+
+
+def export_historical_contracts(actor, contract_ids):
+    if not permits_historical_contract_read(actor):
+        raise PermissionDenied
+    if not permits_contract_action(actor, "hr.view_employmentcontract_original"):
+        raise PermissionDenied
+    if not permits_contract_action(actor, "hr.export_employmentcontracts"):
+        raise PermissionDenied
+    ids = set(contract_ids)
+    if not ids or len(ids) > 30 or min(ids) <= 0:
+        raise HttpError(422, "请选择 1 到 30 份历史合同")
+    people = _visible_onboarding_people(actor)
+    records = list(
+        EmploymentContract.objects.filter(
+            pk__in=ids, status="ACTIVE", details__source=HISTORICAL_SOURCE
+        ).order_by("pk")
+    )
+    person_ids = [contract.details.get("person_id") for contract in records]
+    visible_people = people.filter(pk__in=person_ids).in_bulk()
+    if len(records) != len(ids) or len(visible_people) != len(records):
+        raise PermissionDenied
+    archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # noqa: SIM115
+    manifest = []
+    versions = {}
+    try:
+        with ZipFile(archive, "w", compression=ZIP_STORED) as output:
+            for contract in records:
+                person = visible_people[contract.details["person_id"]]
+                path = _archived_contract_path(contract)
+                item = {
+                    "contract_id": contract.pk,
+                    "employee_no": person.employee_no,
+                    "contract_number": contract.details.get("contract_number"),
+                    "issue": "未归档原件",
+                }
+                if path:
+                    try:
+                        with default_storage.open(path, "rb") as stream:
+                            content = stream.read(25 * 1024 * 1024 + 1)
+                    except OSError:
+                        item["issue"] = "归档文件不可用"
+                    else:
+                        if content and len(content) <= 25 * 1024 * 1024:
+                            filename = f"contract-{contract.pk}.pdf"
+                            output.writestr(filename, content)
+                            item["issue"] = None
+                            item["file"] = filename
+                            versions[str(contract.pk)] = path.rsplit("/", 1)[1].removesuffix(".pdf")
+                        else:
+                            item["issue"] = "归档文件为空或超出导出大小"
+                manifest.append(item)
+            output.writestr("manifest.json", dumps(manifest, ensure_ascii=False, indent=2))
+        record_business_operation(
+            actor=actor,
+            action="employment_contract.originals_exported",
+            object_type="employment_contract_export",
+            object_id=records[0].pk,
+            after={
+                "contract_ids": sorted(ids),
+                "document_versions": versions,
+                "missing_count": len(ids) - len(versions),
+            },
+        )
+        if not versions:
+            raise HttpError(409, "所选历史合同原件均不可用，请核对归档状态后重试")
+        archive.seek(0)
+        response = FileResponse(
+            archive,
+            as_attachment=True,
+            filename="historical-employment-contracts.zip",
+            content_type="application/zip",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+    except Exception:
+        archive.close()
+        raise
 
 
 @sensitive_variables()
@@ -152,7 +301,7 @@ HISTORICAL_METADATA_FIELDS = (
     "affiliation",
     "signed_at",
 )
-HISTORICAL_AUDIT_FIELDS = HISTORICAL_METADATA_FIELDS + HISTORICAL_TERM_FIELDS
+HISTORICAL_AUDIT_FIELDS = HISTORICAL_METADATA_FIELDS + HISTORICAL_TERM_FIELDS + ("status",)
 
 
 def _historical_audit_values(facts, original_path):
@@ -374,7 +523,13 @@ def list_historical_contract_changes(actor, contract_id, *, offset):
         business_operations_for_object(
             actor=actor, object_type="employment_contract", object_id=contract_id
         )
-        .filter(action="employment_contract.historical_updated")
+        .filter(
+            action__in=[
+                "employment_contract.historical_updated",
+                "employment_contract.historical_deleted",
+                "employment_contract.historical_restored",
+            ]
+        )
         .order_by("-pk")
     )
     count = rows.count()

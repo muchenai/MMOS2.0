@@ -21,6 +21,7 @@ class ProjectPersonnelOut(Schema):
     work_types: list[str] = Field(default_factory=list)
     first_work_date: date | None = None
     last_work_date: date | None = None
+    relation_review_state: Literal["NORMAL", "HISTORICAL", "PENDING_REVIEW"] = "NORMAL"
 
 
 class ProjectMemberAction(Schema):

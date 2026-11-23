@@ -6521,6 +6521,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/contract-renewals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Renewals */
+        get: operations["listContractRenewals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-renewals/{renewal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Renewal */
+        get: operations["getContractRenewal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-renewals/{renewal_id}/employee-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Contract Renewal Employee Decision */
+        post: operations["modules_hr_api_record_contract_renewal_employee_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-renewals/{renewal_id}/manual-complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Contract Renewal From Contract */
+        post: operations["completeContractRenewalFromContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-renewals/{renewal_id}/manual-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Contract Renewal Manual Result */
+        post: operations["recordContractRenewalManualResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-renewals/{renewal_id}/pm-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Contract Renewal Pm Decision */
+        post: operations["modules_hr_api_record_contract_renewal_pm_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-renewals/{renewal_id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart Contract Renewal */
+        post: operations["modules_hr_api_restart_contract_renewal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contract-renewals/{renewal_id}/transfer-to-hr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer Contract Renewal To Hr */
+        post: operations["transferContractRenewalToHr"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/historical-contracts": {
         parameters: {
             query?: never;
@@ -6533,6 +6669,23 @@ export interface paths {
         put?: never;
         /** Add Historical Contract */
         post: operations["addHistoricalEmploymentContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/historical-contracts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Historical Contracts */
+        post: operations["exportHistoricalEmploymentContracts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6573,6 +6726,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/historical-contracts/{contract_id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Historical Contract */
+        post: operations["deleteHistoricalEmploymentContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/historical-contracts/{contract_id}/pdf": {
         parameters: {
             query?: never;
@@ -6584,6 +6754,23 @@ export interface paths {
         get: operations["viewHistoricalEmploymentContractPdf"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/historical-contracts/{contract_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Historical Contract */
+        post: operations["restoreHistoricalEmploymentContract"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6650,6 +6837,74 @@ export interface paths {
         };
         /** Historical Person Check */
         get: operations["modules_hr_api_historical_person_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-anomalies/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Onboarding Anomalies */
+        post: operations["refreshOnboardingAnomalies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-anomalies/{anomaly_id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recheck Onboarding Anomaly */
+        post: operations["recheckOnboardingAnomaly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-anomalies/{anomaly_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Onboarding Anomaly */
+        post: operations["resolveOnboardingAnomaly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-cases/{onboarding_id}/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Onboarding Anomalies */
+        get: operations["listOnboardingAnomalies"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6846,6 +7101,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-handoffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Onboarding Handoffs */
+        get: operations["listOnboardingHandoffs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-materials/offer-sources": {
         parameters: {
             query?: never;
@@ -6908,6 +7180,24 @@ export interface paths {
         get: operations["readOnboardingMaterials"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-materials/{intake_id}/attachment-corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Material Attachment History */
+        get: operations["listOnboardingMaterialAttachmentCorrections"];
+        put?: never;
+        /** Material Attachment Correction */
+        post: operations["correctOnboardingMaterialAttachment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7218,6 +7508,23 @@ export interface paths {
         };
         /** Person Attendance */
         get: operations["modules_hr_api_person_attendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/{person_id}/bank-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Person Bank Accounts */
+        get: operations["listPersonBankAccounts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8372,6 +8679,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/feishu/approvals/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Feishu Approvals */
+        post: operations["modules_integration_approval_display_api_sync_feishu_approvals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/feishu/approvals/{instance_code}": {
         parameters: {
             query?: never;
@@ -8803,6 +9127,23 @@ export interface paths {
         put?: never;
         /** Refresh Official Outing */
         post: operations["refreshOfficialOuting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/feishu/outing-approvals/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Outing Approvals */
+        post: operations["syncOutingApprovals"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10459,6 +10800,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -10875,7 +11218,7 @@ export interface components {
              * Approval Type
              * @enum {string}
              */
-            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER";
+            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK";
             /**
              * Can Retry Execution
              * @default false
@@ -10945,7 +11288,7 @@ export interface components {
              * Approval Type
              * @enum {string}
              */
-            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER";
+            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK";
             /**
              * Can Retry Execution
              * @default false
@@ -11035,7 +11378,7 @@ export interface components {
         /** ApprovalDisplayQuery */
         ApprovalDisplayQuery: {
             /** Approval Type */
-            approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER") | null;
+            approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
             /** Erp Status */
             erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL") | null;
             /** Feishu Status */
@@ -11225,6 +11568,22 @@ export interface components {
             /** Position Name */
             position_name?: string | null;
         };
+        /** ApprovalSyncResult */
+        ApprovalSyncResult: {
+            /** Created */
+            created: number;
+            /** Discovered */
+            discovered: number;
+            /** Enriched */
+            enriched: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Read Only
+             * @default true
+             */
+            read_only: boolean;
+        };
         /** ApprovalTargetMappingInput */
         ApprovalTargetMappingInput: {
             /** Config Version */
@@ -11335,6 +11694,17 @@ export interface components {
             service: string;
             /** Status */
             status: string;
+        };
+        /** AttachmentCorrectionReceipt */
+        AttachmentCorrectionReceipt: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "identity_file" | "education_file" | "bank_file";
+            material_check: components["schemas"]["OnboardingMaterialCheck"];
+            /** Version */
+            version: number;
         };
         /** AttendanceBatchConfirmInput */
         AttendanceBatchConfirmInput: {
@@ -12288,6 +12658,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -12711,6 +13083,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -14956,6 +15330,8 @@ export interface components {
         };
         /** CandidateJobDetail */
         CandidateJobDetail: {
+            /** Attempt Count */
+            attempt_count: number;
             /**
              * Business Date
              * Format: date
@@ -14974,8 +15350,12 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Cursor */
+            cursor: string;
             /** Error Code */
             error_code: string;
+            /** Expected Total */
+            expected_total: number | null;
             /**
              * Id
              * Format: uuid
@@ -14988,6 +15368,8 @@ export interface components {
             kind: "regular" | "refresh" | "supplement";
             /** Mapping Version */
             mapping_version: number;
+            /** Next Attempt At */
+            next_attempt_at: string | null;
             /** Page Count */
             page_count: number;
             /** Read Complete */
@@ -15063,6 +15445,8 @@ export interface components {
         };
         /** CandidateJobSummary */
         CandidateJobSummary: {
+            /** Attempt Count */
+            attempt_count: number;
             /**
              * Business Date
              * Format: date
@@ -15075,8 +15459,12 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Cursor */
+            cursor: string;
             /** Error Code */
             error_code: string;
+            /** Expected Total */
+            expected_total: number | null;
             /**
              * Id
              * Format: uuid
@@ -15089,6 +15477,8 @@ export interface components {
             kind: "regular" | "refresh" | "supplement";
             /** Mapping Version */
             mapping_version: number;
+            /** Next Attempt At */
+            next_attempt_at: string | null;
             /** Page Count */
             page_count: number;
             /** Read Complete */
@@ -16937,6 +17327,282 @@ export interface components {
             id: string;
             /** State */
             state: string;
+        };
+        /** ContractRenewalDetail */
+        ContractRenewalDetail: {
+            /** Assignee Kind */
+            assignee_kind?: string | null;
+            /** Assignee Name */
+            assignee_name?: string | null;
+            /** Contract Affiliation */
+            contract_affiliation?: string | null;
+            /** Contract Completed At */
+            contract_completed_at?: string | null;
+            /** Contract Number */
+            contract_number?: string | null;
+            /** Decision */
+            decision?: string | null;
+            /** Department Name */
+            department_name?: string | null;
+            /** Employee Decided At */
+            employee_decided_at?: string | null;
+            /** Employee Decision */
+            employee_decision?: string | null;
+            /** Employee No */
+            employee_no?: string | null;
+            /** Employee Type */
+            employee_type?: string | null;
+            /** Expiry Delta Days */
+            expiry_delta_days?: number | null;
+            /** File State */
+            file_state?: string | null;
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["ContractRenewalHistoryEntry"][];
+            /** Id */
+            id: number;
+            /** Manager Name */
+            manager_name?: string | null;
+            /**
+             * Missing Items
+             * @default []
+             */
+            missing_items: string[];
+            /** Original Contract Id */
+            original_contract_id?: number | null;
+            /** Original Contract Number */
+            original_contract_number?: string | null;
+            /** Original Ends On */
+            original_ends_on?: string | null;
+            /** Original Starts On */
+            original_starts_on?: string | null;
+            /** Person Id */
+            person_id?: number | null;
+            /** Person Name */
+            person_name?: string | null;
+            /** Pm Decided At */
+            pm_decided_at?: string | null;
+            /** Pm Decision */
+            pm_decision?: string | null;
+            /** Pm Name */
+            pm_name?: string | null;
+            /** Position Name */
+            position_name?: string | null;
+            /** Renewal Ends On */
+            renewal_ends_on?: string | null;
+            /** Renewal Starts On */
+            renewal_starts_on?: string | null;
+            /** Renewal Type */
+            renewal_type?: string | null;
+            /** Round No */
+            round_no: number;
+            /** Signing Company */
+            signing_company?: string | null;
+            /** Signing Task Status */
+            signing_task_status?: string | null;
+            /** Source Status */
+            source_status?: string | null;
+            /** Stage */
+            stage: string;
+            /** Work Location */
+            work_location?: string | null;
+        };
+        /** ContractRenewalEmployeeDecisionInput */
+        ContractRenewalEmployeeDecisionInput: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "renew" | "not_renewed";
+        };
+        /** ContractRenewalHistoryEntry */
+        ContractRenewalHistoryEntry: {
+            /** Action */
+            action: string;
+            /** After Stage */
+            after_stage?: string | null;
+            /** Before Stage */
+            before_stage?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decision */
+            decision?: string | null;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+            /** Result */
+            result?: string | null;
+        };
+        /** ContractRenewalManualCompleteInput */
+        ContractRenewalManualCompleteInput: {
+            /** Contract Id */
+            contract_id: number;
+            /** Reason */
+            reason: string;
+        };
+        /** ContractRenewalManualResultInput */
+        ContractRenewalManualResultInput: {
+            /** Reason */
+            reason: string;
+            /**
+             * Result
+             * @constant
+             */
+            result: "not_renewed";
+        };
+        /** ContractRenewalPage */
+        ContractRenewalPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ContractRenewalRow"][];
+            /**
+             * Source State
+             * @enum {string}
+             */
+            source_state: "AVAILABLE" | "NO_RECORDS";
+        };
+        /** ContractRenewalPmDecisionInput */
+        ContractRenewalPmDecisionInput: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approve" | "not_renewed";
+        };
+        /** ContractRenewalRestartInput */
+        ContractRenewalRestartInput: {
+            /** Reason */
+            reason: string;
+        };
+        /** ContractRenewalRow */
+        ContractRenewalRow: {
+            /** Assignee Kind */
+            assignee_kind?: string | null;
+            /** Assignee Name */
+            assignee_name?: string | null;
+            /** Decision */
+            decision?: string | null;
+            /** Employee No */
+            employee_no?: string | null;
+            /** Employee Type */
+            employee_type?: string | null;
+            /** Expiry Delta Days */
+            expiry_delta_days?: number | null;
+            /** Id */
+            id: number;
+            /** Original Contract Id */
+            original_contract_id?: number | null;
+            /** Original Contract Number */
+            original_contract_number?: string | null;
+            /** Original Ends On */
+            original_ends_on?: string | null;
+            /** Original Starts On */
+            original_starts_on?: string | null;
+            /** Person Id */
+            person_id?: number | null;
+            /** Person Name */
+            person_name?: string | null;
+            /** Renewal Ends On */
+            renewal_ends_on?: string | null;
+            /** Renewal Starts On */
+            renewal_starts_on?: string | null;
+            /** Renewal Type */
+            renewal_type?: string | null;
+            /** Round No */
+            round_no: number;
+            /** Source Status */
+            source_status?: string | null;
+            /** Stage */
+            stage: string;
+        };
+        /** ContractRenewalTodoDetail */
+        ContractRenewalTodoDetail: {
+            /** Acceptance Id */
+            acceptance_id?: number | null;
+            /** Amendment Id */
+            amendment_id?: number | null;
+            /** Application Id */
+            application_id: number;
+            /**
+             * Assignment Version
+             * @default 0
+             */
+            assignment_version: number;
+            /** Attendance Month Change Id */
+            attendance_month_change_id?: number | null;
+            /** Attendance Submission Id */
+            attendance_submission_id?: number | null;
+            /**
+             * Can Reassign
+             * @default false
+             */
+            can_reassign: boolean;
+            /** Can Review */
+            can_review: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["RoutingCandidate"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Handled At */
+            handled_at: string | null;
+            /** Id */
+            id: number;
+            /** Initiator Department Name */
+            initiator_department_name: string;
+            /** Initiator Id */
+            initiator_id: number;
+            /** Initiator Name */
+            initiator_name: string;
+            /** Output Request Id */
+            output_request_id?: number | null;
+            /** Project Id */
+            project_id?: number | null;
+            /** Quotation Policy Kind */
+            quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
+            /** Quotation Policy Mode */
+            quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
+            /** Quote Id */
+            quote_id?: number | null;
+            /** Recruitment Request Id */
+            recruitment_request_id?: number | null;
+            renewal: components["schemas"]["ContractRenewalDetail"];
+            /** Renewal Id */
+            renewal_id?: number | null;
+            /** Round */
+            round: number;
+            /**
+             * Routing Mode
+             * @default LEGACY
+             * @enum {string}
+             */
+            routing_mode: "LEGACY" | "CONFIGURED" | "QUOTATION_POLICY";
+            /** Status */
+            status: string;
+            /** Submitted Snapshot */
+            submitted_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
+        /** ContractRenewalTransferInput */
+        ContractRenewalTransferInput: {
+            /** Reason */
+            reason: string;
         };
         /** ContractRetryOption */
         ContractRetryOption: {
@@ -19417,7 +20083,7 @@ export interface components {
             /** Reason Text */
             reason_text: string;
             /** Records Query Type */
-            records_query_type: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER") | null;
+            records_query_type: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
             /**
              * Records Status
              * @enum {string}
@@ -19469,6 +20135,11 @@ export interface components {
         HistoricalContractCreated: {
             /** Id */
             id: number;
+        };
+        /** HistoricalContractExportInput */
+        HistoricalContractExportInput: {
+            /** Contract Ids */
+            contract_ids: number[];
         };
         /** HistoricalContractInput */
         HistoricalContractInput: {
@@ -19542,6 +20213,11 @@ export interface components {
              * @default false
              */
             can_replace_original: boolean;
+            /**
+             * Can Restore
+             * @default false
+             */
+            can_restore: boolean;
             /** Can View Original */
             can_view_original: boolean;
             /** Contract Form */
@@ -19550,6 +20226,11 @@ export interface components {
             contract_number: string | null;
             /** Contract Type */
             contract_type: string;
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted: boolean;
             /** Employee No */
             employee_no: string | null;
             execution: components["schemas"]["LocalContractExecution"];
@@ -19566,6 +20247,11 @@ export interface components {
             revision: number;
             /** Signed At */
             signed_at: string | null;
+        };
+        /** HistoricalContractStateInput */
+        HistoricalContractStateInput: {
+            /** Reason */
+            reason: string;
         };
         /** HistoricalContractUpdateInput */
         HistoricalContractUpdateInput: {
@@ -20549,6 +21235,10 @@ export interface components {
         LocalOnboardingRow: {
             account: components["schemas"]["LocalOnboardingAccount"];
             account_request?: components["schemas"]["CompanyAccountRequestOut"] | null;
+            /** Anomalies */
+            anomalies?: components["schemas"]["OnboardingAnomalyView"][] | null;
+            /** Arrival Date */
+            arrival_date?: string | null;
             /** Can Confirm Signature */
             can_confirm_signature?: boolean | null;
             /**
@@ -20572,6 +21262,8 @@ export interface components {
              * @enum {string}
              */
             contract_status: "unknown" | "unsigned" | "signed";
+            /** Department */
+            department?: string | null;
             /** Employee No */
             employee_no: string | null;
             exit?: components["schemas"]["LocalOnboardingExit"] | null;
@@ -20591,6 +21283,8 @@ export interface components {
             person_name: string | null;
             /** Project */
             project: string | null;
+            /** Recruiter */
+            recruiter?: string | null;
             /** Recruitment Link Verified */
             recruitment_link_verified: boolean;
             /** Recruitment Number */
@@ -20599,6 +21293,8 @@ export interface components {
             registration_blockers: string[];
             /** Registration Completed */
             registration_completed: boolean;
+            /** Role */
+            role?: string | null;
             /** Signing Table Lookup Missing */
             signing_table_lookup_missing?: boolean | null;
             training_account_exit?: components["schemas"]["TrainingAccountExitView"] | null;
@@ -20612,6 +21308,8 @@ export interface components {
             training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
             /** Training Terminated At */
             training_terminated_at?: string | null;
+            /** Work Location */
+            work_location?: string | null;
         };
         /** LocalOnboardingSimulationInput */
         LocalOnboardingSimulationInput: {
@@ -21123,6 +21821,129 @@ export interface components {
              * @constant
              */
             unit: "HOUR";
+        };
+        /** OnboardingAnomalyDispatchView */
+        OnboardingAnomalyDispatchView: {
+            /** Attempt Count */
+            attempt_count: number;
+            /**
+             * Channel
+             * @constant
+             */
+            channel: "INTERNAL_TODO";
+            /** Failure Reason */
+            failure_reason?: string | null;
+            /** Id */
+            id: number;
+            /** Last Attempt At */
+            last_attempt_at?: string | null;
+            /** Provider Reference */
+            provider_reference?: string | null;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            /** Recipient Key */
+            recipient_key: string;
+            /** Recipient User Id */
+            recipient_user_id?: number | null;
+            /** Sent At */
+            sent_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "QUEUED" | "SENT" | "FAILED" | "BLOCKED" | "NOT_REQUIRED";
+        };
+        /** OnboardingAnomalyView */
+        OnboardingAnomalyView: {
+            /** Dispatches */
+            dispatches?: components["schemas"]["OnboardingAnomalyDispatchView"][];
+            /** Handoff Basis */
+            handoff_basis?: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ACCOUNT_UNACTIVATED" | "CONTRACT_UNSIGNED" | "MATERIAL_INCOMPLETE";
+            /** Priority */
+            priority: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Recipient Name */
+            recipient_name?: string | null;
+            /**
+             * Recipient Role
+             * @enum {string}
+             */
+            recipient_role: "PROJECT_MANAGER" | "DEPARTMENT_MANAGER" | "HR";
+            /** Recipient User Id */
+            recipient_user_id?: number | null;
+            /**
+             * Reminder Date
+             * Format: date
+             */
+            reminder_date: string;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "OPEN" | "NEEDS_REVIEW" | "RESOLVED";
+        };
+        /** OnboardingHandoffView */
+        OnboardingHandoffView: {
+            /** Candidate Id */
+            candidate_id: number;
+            /**
+             * Handed Off At
+             * Format: date-time
+             */
+            handed_off_at: string;
+            /** Handoff Basis */
+            handoff_basis: string;
+            /** Id */
+            id: number;
+            /**
+             * Item Kind
+             * @enum {string}
+             */
+            item_kind: "TRAINING" | "ANOMALY";
+            /** Onboarding Id */
+            onboarding_id: number;
+            /** Original Recipient Key */
+            original_recipient_key?: string | null;
+            /** Original Recipient User Id */
+            original_recipient_user_id?: number | null;
+            /** Project Id */
+            project_id: number;
+            /** Reason */
+            reason?: string | null;
+            /** Recipient Key */
+            recipient_key: string;
+            /**
+             * Recipient Role
+             * @enum {string}
+             */
+            recipient_role: "PROJECT_MANAGER" | "HR";
+            /** Recipient User Id */
+            recipient_user_id?: number | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "OPEN" | "NEEDS_REVIEW" | "RESOLVED";
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "RESPONSIBLE_CHANGED" | "PROJECT_ENDED";
         };
         /** OnboardingMaterialCheck */
         OnboardingMaterialCheck: {
@@ -22668,6 +23489,22 @@ export interface components {
              */
             unit: "HOUR";
         };
+        /** OutingSyncResult */
+        OutingSyncResult: {
+            /** Created */
+            created: number;
+            /** Discovered */
+            discovered: number;
+            /** Enriched */
+            enriched: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Read Only
+             * @constant
+             */
+            read_only: true;
+        };
         /** OutingTestRequest */
         OutingTestRequest: {
             /** Approver Seen */
@@ -22758,6 +23595,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -24102,6 +24941,8 @@ export interface components {
             daily: components["schemas"]["PersonAttendanceDay"][];
             /** Month */
             month: string;
+            /** Read At */
+            read_at?: string | null;
             /** Source */
             source: string;
             /**
@@ -24110,7 +24951,9 @@ export interface components {
              */
             state: "AVAILABLE" | "NOT_CONNECTED";
             /** Total Days */
-            total_days?: number | null;
+            total_days?: string | null;
+            /** Total Hours */
+            total_hours?: string | null;
         };
         /** PersonAttendanceDay */
         PersonAttendanceDay: {
@@ -24126,12 +24969,43 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** PersonBankAccountView */
+        PersonBankAccountView: {
+            /** Account Id */
+            account_id?: number | null;
+            /** Account Number */
+            account_number?: string | null;
+            /** Attachment */
+            attachment?: string | null;
+            /** Attachment Url */
+            attachment_url?: string | null;
+            /** Bank Name */
+            bank_name?: string | null;
+            /** Branch Name */
+            branch_name?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Source */
+            source: string;
+            /**
+             * Source Records
+             * @default []
+             */
+            source_records: string[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "VERIFIED" | "NEEDS_REVIEW";
+        };
         /** PersonBenefits */
         PersonBenefits: {
             /** Bank */
             bank?: {
                 [key: string]: string | null;
             } | null;
+            /** Bank Accounts */
+            bank_accounts?: components["schemas"]["PersonBankAccountView"][] | null;
             /** Benefits */
             benefits?: {
                 [key: string]: string;
@@ -24176,6 +25050,8 @@ export interface components {
             manager_id: number | null;
             /** Name */
             name: string;
+            /** On Duty Days */
+            on_duty_days?: number | null;
             /** Onboarding Contract Status */
             onboarding_contract_status?: ("UNSIGNED" | "SIGNED") | null;
             /** Organization Id */
@@ -24627,6 +25503,12 @@ export interface components {
         PersonProjectAssociation: {
             /** Delivery Line */
             delivery_line?: string | null;
+            /**
+             * Membership Status
+             * @default CURRENT
+             * @enum {string}
+             */
+            membership_status: "CURRENT" | "HISTORICAL";
             /** Project Code */
             project_code: string;
             /** Project Id */
@@ -24806,6 +25688,8 @@ export interface components {
             manager_id: number | null;
             /** Name */
             name: string;
+            /** On Duty Days */
+            on_duty_days?: number | null;
             /** Onboarding Contract Status */
             onboarding_contract_status?: ("UNSIGNED" | "SIGNED") | null;
             /** Organization Id */
@@ -26705,6 +27589,12 @@ export interface components {
             name: string;
             /** Position */
             position: string;
+            /**
+             * Relation Review State
+             * @default NORMAL
+             * @enum {string}
+             */
+            relation_review_state: "NORMAL" | "HISTORICAL" | "PENDING_REVIEW";
             /** Roles */
             roles: string[];
             /** Sources */
@@ -27547,6 +28437,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -28232,6 +29124,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -31270,6 +32164,8 @@ export interface components {
             } | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Review History */
             review_history?: components["schemas"]["TodoReviewRecord"][];
             /** Round */
@@ -31346,6 +32242,8 @@ export interface components {
             quote_id?: number | null;
             /** Recruitment Request Id */
             recruitment_request_id?: number | null;
+            /** Renewal Id */
+            renewal_id?: number | null;
             /** Round */
             round: number;
             /**
@@ -59791,7 +60689,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"] | components["schemas"]["OutputBackfillTodoDetail"] | components["schemas"]["AttendanceTodoDetail"] | components["schemas"]["AttendanceMonthTodoDetail"] | components["schemas"]["QuotationAmendmentTodoDetail"];
+                    "application/json": components["schemas"]["TodoDetail"] | components["schemas"]["QuotationTodoDetail"] | components["schemas"]["AcceptanceTodoDetail"] | components["schemas"]["OutputBackfillTodoDetail"] | components["schemas"]["AttendanceTodoDetail"] | components["schemas"]["AttendanceMonthTodoDetail"] | components["schemas"]["QuotationAmendmentTodoDetail"] | components["schemas"]["ContractRenewalTodoDetail"];
                 };
             };
             /** @description Unauthorized */
@@ -60004,7 +60902,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApprovalApplicationOut"] | components["schemas"]["QuotationOut"] | components["schemas"]["AcceptanceOut"] | components["schemas"]["OutputJobOut"] | components["schemas"]["AttendanceSubmissionOut"] | components["schemas"]["AttendanceMonthChangeOut"] | components["schemas"]["QuotationAmendmentOut"] | components["schemas"]["RecruitmentRequestOut"];
+                    "application/json": components["schemas"]["ApprovalApplicationOut"] | components["schemas"]["QuotationOut"] | components["schemas"]["AcceptanceOut"] | components["schemas"]["OutputJobOut"] | components["schemas"]["AttendanceSubmissionOut"] | components["schemas"]["AttendanceMonthChangeOut"] | components["schemas"]["QuotationAmendmentOut"] | components["schemas"]["ContractRenewalDetail"] | components["schemas"]["RecruitmentRequestOut"];
                 };
             };
             /** @description Unauthorized */
@@ -62138,12 +63036,582 @@ export interface operations {
             };
         };
     };
+    listContractRenewals: {
+        parameters: {
+            query?: {
+                search?: string;
+                stage?: string;
+                employee_type?: string;
+                original_ends_from?: string | null;
+                original_ends_to?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getContractRenewal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_record_contract_renewal_employee_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractRenewalEmployeeDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    completeContractRenewalFromContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractRenewalManualCompleteInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recordContractRenewalManualResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractRenewalManualResultInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_record_contract_renewal_pm_decision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractRenewalPmDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_restart_contract_renewal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractRenewalRestartInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    transferContractRenewalToHr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                renewal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractRenewalTransferInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractRenewalDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listHistoricalEmploymentContracts: {
         parameters: {
             query?: {
                 search?: string;
                 offset?: number;
                 person_id?: number | null;
+                include_deleted?: boolean;
+                contract_type?: string;
+                signing_status?: ("unknown" | "unsigned" | "signed") | null;
+                execution_state?: string;
             };
             header?: never;
             path?: never;
@@ -62267,6 +63735,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoricalContractCreated"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    exportHistoricalEmploymentContracts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalContractExportInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             /** @description Unauthorized */
@@ -62452,6 +63989,77 @@ export interface operations {
             };
         };
     };
+    deleteHistoricalEmploymentContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalContractStateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalContractCreated"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     viewHistoricalEmploymentContractPdf: {
         parameters: {
             query?: {
@@ -62472,6 +64080,77 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    restoreHistoricalEmploymentContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalContractStateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalContractCreated"];
                 };
             };
             /** @description Unauthorized */
@@ -62773,6 +64452,274 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoricalPersonCheck"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    refreshOnboardingAnomalies: {
+        parameters: {
+            query?: {
+                run_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingAnomalyView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recheckOnboardingAnomaly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                anomaly_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingAnomalyView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolveOnboardingAnomaly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                anomaly_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingAnomalyView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listOnboardingAnomalies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingAnomalyView"][];
                 };
             };
             /** @description Unauthorized */
@@ -63656,6 +65603,74 @@ export interface operations {
             };
         };
     };
+    listOnboardingHandoffs: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                onboarding_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingHandoffView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listOnboardingMaterialOfferSources: {
         parameters: {
             query?: {
@@ -63877,6 +65892,163 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmittedMaterial"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listOnboardingMaterialAttachmentCorrections: {
+        parameters: {
+            query: {
+                field: string;
+            };
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCorrectionHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    correctOnboardingMaterialAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Expected Version */
+                    expected_version: number;
+                    /** Field */
+                    field: string;
+                    /**
+                     * File
+                     * Format: binary
+                     */
+                    file: string;
+                    /** Reason */
+                    reason: string;
+                    /**
+                     * Request Id
+                     * Format: uuid
+                     */
+                    request_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentCorrectionReceipt"];
                 };
             };
             /** @description Unauthorized */
@@ -65556,6 +67728,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonAttendance"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPersonBankAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonBankAccountView"][];
                 };
             };
             /** @description Unauthorized */
@@ -70626,7 +72865,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 person_id?: number | null;
-                approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER") | null;
+                approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
                 feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
                 erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL") | null;
                 received_from?: string | null;
@@ -70685,6 +72924,80 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_approval_display_api_sync_feishu_approvals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalSyncResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -72702,6 +75015,80 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    syncOutingApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutingSyncResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

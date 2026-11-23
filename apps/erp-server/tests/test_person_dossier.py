@@ -2,6 +2,7 @@ import pytest
 from django.utils import timezone
 
 from granular_helpers import grant_operation
+from modules.hr import services
 from modules.hr.models import (
     Candidate,
     CandidateNumberReservation,
@@ -137,3 +138,31 @@ def test_detail_separates_unconnected_legacy_from_conflicting_receipt(roster):
         "intake_id": None,
         "attachment_fields": [],
     }
+
+
+def test_person_benefits_masks_bank_account_and_keeps_source_status(roster):
+    r = roster
+    grant_operation(r.person, "hr.view_people", "department")
+    grant_operation(r.person, "annotation.view_bank_accounts", "all")
+    grant_operation(r.person, "payroll.view_current_position_costs", "all")
+    bound_intake(r.peer, r.actor)
+
+    benefits = services.person_detail(r.actor, r.peer.pk)["benefits"]
+
+    assert benefits["bank"] == {
+        "bank_name": None,
+        "account_number": "*****BANK",
+        "branch_name": None,
+        "attachment": "待接入",
+        "source": "入职资料",
+    }
+    assert benefits["benefits"]["source"] == "待接入或待核对"
+    assert benefits["benefits"]["salary"] == "待接入或待核对"
+
+
+def test_person_benefits_is_omitted_without_bank_or_payroll_permission(roster):
+    r = roster
+    grant_operation(r.person, "hr.view_people", "department")
+    bound_intake(r.peer, r.actor)
+
+    assert services.person_detail(r.actor, r.peer.pk)["benefits"] is None

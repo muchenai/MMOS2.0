@@ -71,6 +71,80 @@ MAPPINGS = {
 }
 
 
+# These definitions are verified for read-only approval display. They are kept
+# outside MAPPINGS so observation and execution cannot treat them as lifecycle
+# approval evidence or create an ERP write job.
+READ_ONLY_MAPPINGS = {
+    "BUSINESS_TRIP": ApprovalFieldMapping(
+        approval_type="BUSINESS_TRIP",
+        approval_code="983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119",
+        fields={
+            "reason": "widget17927620321",
+            "date_interval": "widget17927620323",
+            "booking_line": "widget17927620324",
+            "departure_country": "widget17927620325",
+            "departure_province": "widget17927620326",
+            "departure_city": "widget17927620327",
+            "destination_country": "widget17927620328",
+            "destination_province": "widget17927620329",
+            "destination_city": "widget179276203210",
+            "trip_type": "widget179276203211",
+        },
+        identity_source="instance.open_id -> scoped FeishuPersonMapping -> employee_no",
+        notes="只读查询映射。出差行程为 fieldList，地区选项只保留飞书返回值，不执行出差事实写入。",
+        subject_policy="SELF_APPLICANT",
+    ),
+    "SALARY_ADJUSTMENT": ApprovalFieldMapping(
+        approval_type="SALARY_ADJUSTMENT",
+        approval_code="0E7CBCF2-DDE3-4E99-BF95-0349160D0920",
+        fields={
+            "employee": "widget17900748195310001",
+            "position": "widget17900748195320001",
+            "work_location": "widget17900748195320002",
+            "change_kind": "widget17900750428980001",
+            "reason": "widget17901284618470001",
+            "evidence": "widget17930113460110001",
+            "before_base": "widget17901284891220001",
+            "before_management": "widget17901284902180001",
+            "before_capability": "widget17901284918020001",
+            "after_base": "widget17901287302480001",
+            "after_management": "widget17901287309010001",
+            "after_capability": "widget17901287315170001",
+            "effective_date": "widget17901289707270001",
+            "probation_result": "widget17870303331010001",
+            "conversion_type": "widget17887470103640001",
+            "probation_base": "widget17889317952140001",
+            "probation_capability": "widget17889318113230001",
+            "probation_management": "widget17889318208160001",
+        },
+        identity_source="form.employee contact -> scoped FeishuPersonMapping -> employee_no",
+        notes="只读查询映射。薪资金额和附件不进入人员状态或薪资生效写入链路，人员控件多选时保留未关联状态。",
+        subject_policy="FORM_CONTACT",
+        subject_widget_id="widget17900748195310001",
+    ),
+    "REMOTE_WORK": ApprovalFieldMapping(
+        approval_type="REMOTE_WORK",
+        approval_code="DB1DF768-960A-4931-8AD7-9B33C330B5CC",
+        fields={
+            "notice": "widget17936726692320001",
+            "outing_type": "widgetOutGroupType",
+            "unit": "widgetOutGroupUnit",
+            "start_at": "widgetOutGroupStartTime",
+            "end_at": "widgetOutGroupEndTime",
+            "duration": "widgetOutGroupInterval",
+            "reason": "widgetOutGroupReason",
+            "image": "widgetOutGroupImage",
+        },
+        identity_source="instance.open_id -> scoped FeishuPersonMapping -> employee_no",
+        notes="只读查询映射。表单历史名称包含出差/居家办公，批准结果不改永久工作地点或出勤事实。",
+        subject_policy="SELF_APPLICANT",
+    ),
+}
+
+
+DISPLAY_MAPPINGS = {**MAPPINGS, **READ_ONLY_MAPPINGS}
+
+
 def get_approval_mapping(approval_type: str) -> ApprovalFieldMapping:
     try:
         return MAPPINGS[approval_type]
