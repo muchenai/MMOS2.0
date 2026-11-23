@@ -146,6 +146,7 @@ it('shows source states for benefits and an empty recruitment association withou
         ...person,
         dossier: { state: 'NOT_CONNECTED' },
         benefits: {
+          bank_accounts: [{ account_id: 5, bank_name: '招商银行', account_number: '******1234', branch_name: '测试支行', attachment: '已提交', attachment_url: '/api/v1/hr/onboarding-materials/12/attachments/bank_file/', source: '入职资料', state: 'VERIFIED', reason: null, source_records: ['intake:12'] }],
           bank: {
             bank_name: null, account_number: null, branch_name: null,
             attachment: '已提交', attachment_url: '/api/v1/hr/onboarding-materials/12/attachments/bank_file/', source: '入职资料',
@@ -158,6 +159,9 @@ it('shows source states for benefits and an empty recruitment association withou
   fireEvent.click(await screen.findByRole('tab', { name: '银行与薪资保障' }));
   expect(await screen.findByText('资料来源：入职资料')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', '/api/v1/hr/onboarding-materials/12/attachments/bank_file/');
+  expect(screen.getByText('账户状态')).toBeInTheDocument();
+  expect(screen.getByText('已核实')).toBeInTheDocument();
+  expect(screen.getByText('intake:12')).toBeInTheDocument();
   expect(screen.getByText('资料来源：待接入或待核对')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
   expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
