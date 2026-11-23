@@ -1,8 +1,16 @@
 const exchange = document.getElementById("material-exchange");
 if (exchange && window.location.hash.length > 1) {
-  exchange.elements.token.value = window.location.hash.slice(1);
-  window.history.replaceState(null, "", window.location.pathname);
-  exchange.requestSubmit();
+  const token = window.location.hash.slice(1);
+  const params = new URLSearchParams(window.location.search);
+  params.set("token", token);
+  window.location.replace(window.location.pathname + "?" + params.toString());
+}
+
+const returnButton = document.getElementById("return-to-hr");
+if (returnButton) {
+  returnButton.addEventListener("click", () => {
+    window.location.assign(returnButton.dataset.returnUrl || "/hr/onboarding-materials");
+  });
 }
 
 const materials = document.getElementById("materials");
@@ -13,11 +21,11 @@ if (materials) {
     const foreign = identity.value !== "中国大陆居民";
     for (const name of ["entered_on", "leaves_on"]) {
       const field = materials.elements[name];
-      field.closest("p").hidden = !foreign;
+      field.closest(".field").hidden = !foreign;
       field.required = foreign;
     }
     const oldName = materials.elements.previous_name;
-    oldName.closest("p").hidden = previous.value !== "1";
+    oldName.closest(".field").hidden = previous.value !== "1";
     oldName.required = previous.value === "1";
   }
   identity.addEventListener("change", updateFields);

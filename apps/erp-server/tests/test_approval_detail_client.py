@@ -5,9 +5,9 @@ import httpx
 import pytest
 
 from modules.integration.feishu.approval_client import ApprovalReadError, FeishuApprovalClient
+from modules.integration.feishu.outing import LEGACY_OUTING_CODES, OUTING_CODE
 
 CODE = "852C591F-D3AB-44A3-B5ED-411136B5E9C7"
-OUTING_CODE = "F6171FB8-444A-48F9-9064-691D17B25975"
 
 
 def test_creation_time_is_official_milliseconds_and_missing_stays_unknown(settings):
@@ -57,7 +57,8 @@ def test_list_instances_is_paged_read_with_bounded_creation_window(settings):
     assert len(requests) == 2
 
 
-def test_hr_outing_definition_can_be_scanned_without_a_static_mapping(settings):
+@pytest.mark.parametrize("code", (OUTING_CODE, *LEGACY_OUTING_CODES))
+def test_hr_outing_definition_can_be_scanned_without_a_static_mapping(settings, code):
     settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
     settings.FEISHU_HR_APP_ID = "hr-app"
     settings.FEISHU_HR_APP_SECRET = "hr-secret"
@@ -75,7 +76,7 @@ def test_hr_outing_definition_can_be_scanned_without_a_static_mapping(settings):
     client = FeishuApprovalClient(httpx.MockTransport(handle))
     end = datetime(2026, 10, 19, 10, tzinfo=UTC)
     page = client.list_instances(
-        OUTING_CODE,
+        code,
         start_time=end - timedelta(hours=9),
         end_time=end,
         page_size=20,

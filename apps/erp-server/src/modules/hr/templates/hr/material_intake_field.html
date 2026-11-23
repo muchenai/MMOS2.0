@@ -1,0 +1,6 @@
+<div class="field{% if field.name == 'identity_file' or field.name == 'education_file' or field.name == 'bank_file' %} full{% endif %}">
+  {{ field.label_tag }}
+  {{ field }}
+  {% if field.errors %}<ul class="errorlist">{{ field.errors }}</ul>{% endif %}
+  {% if help %}<p class="help">{{ help }}</p>{% endif %}
+</div>

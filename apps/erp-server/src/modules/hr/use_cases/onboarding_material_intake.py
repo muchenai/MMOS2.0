@@ -155,8 +155,11 @@ def material_offer_sources(actor, *, search):
     ).order_by("-pk")
     return list(
         OnboardingMaterialOfferSource.objects.filter(
-            issuer=actor, is_active=True, source_key__icontains=search
+            issuer=actor,
+            is_active=True,
+            source_key__icontains=search,
         )
+        .exclude(source_key__startswith="manual:")
         .annotate(submitted_at=Subquery(submitted.values("submitted_at")[:1]))
         .order_by("-pk")
         .values("id", "source_key", "submitted_at")[:25]
@@ -164,7 +167,23 @@ def material_offer_sources(actor, *, search):
 
 
 @transaction.atomic
-@sensitive_variables()
+def issue_manual_material_link(actor):
+    """Create a real unbound intake link for the HR direct-entry form."""
+    if not permits_offer_material_issuance(actor):
+        raise PermissionDenied
+    source, _ = OnboardingMaterialOfferSource.objects.get_or_create(
+        source_key=f"manual:{actor.pk}",
+        defaults={"recruitment_number": "", "issuer": actor, "is_active": True},
+    )
+    if source.issuer_id != actor.pk or source.recruitment_number or not source.is_active:
+        source.issuer = actor
+        source.recruitment_number = ""
+        source.is_active = True
+        source.save(update_fields=["issuer", "recruitment_number", "is_active"])
+    return _issue_material_link(actor, number="", offer_source=source)
+
+
+@transaction.atomic
 def issue_offer_material_link(actor, source_id):
     if not permits_offer_material_issuance(actor):
         raise PermissionDenied

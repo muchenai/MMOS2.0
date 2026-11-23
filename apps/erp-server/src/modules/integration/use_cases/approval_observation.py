@@ -16,7 +16,7 @@ from ..feishu.event_verifier import (
     approval_observation_codes,
     parse_approval_notification,
 )
-from ..feishu.outing import OUTING_CODE
+from ..feishu.outing import OUTING_CODES
 from ..feishu.outing_pilot import pilot_profile
 from ..models import FeishuSyncConfig, IntegrationInboxEvent
 from .approval_inbox import PROVIDER, scoped_digest
@@ -115,14 +115,14 @@ def observe_approval_event(body: bytes):
             raise VerificationError("approval_observation_conflict")
         profile = pilot_profile()
         if created and (
-            event.approval_code == OUTING_CODE or profile and event.approval_code == profile.code
+            event.approval_code in OUTING_CODES or profile and event.approval_code == profile.code
         ):
             from .outing_pilot import record_outing_test_event
 
             transaction.on_commit(lambda: record_outing_test_event(row), robust=True)
         if (
             created
-            and event.approval_code != OUTING_CODE
+            and event.approval_code not in OUTING_CODES
             and (profile is None or event.approval_code != profile.code)
             and settings.FEISHU_APPROVAL_EXECUTION_ENABLED
         ):
