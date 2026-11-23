@@ -90,7 +90,7 @@ def test_output_on_or_after_resignation_is_pending_review_without_membership(syn
         name="离职后产出待核对人员",
         employment_status=Person.EmploymentStatus.LEFT,
     )
-    effective_at = timezone.make_aware(datetime(2026, 10, 20, 0, 0))
+    effective_at = timezone.make_aware(datetime(2026, 10, 14, 0, 0))
     change = PersonnelChange.objects.create(
         person=person,
         change_type="RESIGNATION",
@@ -101,10 +101,10 @@ def test_output_on_or_after_resignation_is_pending_review_without_membership(syn
         person=person,
         change=change,
         status="APPLIED",
-        last_working_date=date(2026, 10, 19),
+        last_working_date=date(2026, 10, 13),
     )
 
-    f.sync([f.row(工号=person.employee_no, 日期="2026-10-20")])
+    f.sync([f.row(工号=person.employee_no, 日期="2026-10-14")])
 
     link = models.ProjectOutputParticipation.objects.get(project=f.project, person=person)
     assert link.relation_review_state == "PENDING_REVIEW"
