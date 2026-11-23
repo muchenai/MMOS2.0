@@ -4,6 +4,26 @@ from modules.integration import services as integration
 
 from .output_trial_scope import is_trial_project
 
+OUTPUT_REQUIRED_COLUMNS = ("日期", "姓名", "项目名称", "工作类型", "出勤工时")
+OUTPUT_IDENTITY_COLUMNS = ("工号", "人员类型")
+OUTPUT_WORK_TYPES = frozenset(
+    {
+        "标注",
+        "质检",
+        "试标",
+        "培训",
+        "返修",
+        "项目经理",
+        "有产值质检",
+        "经理",
+        "助理",
+        "检查",
+        "管理",
+        "爬坡",
+        "内部质检",
+    }
+)
+
 SOURCE_ERROR_MESSAGES = {
     "feishu_app_not_configured": "项目应用未配置，请联系管理员补齐同步服务配置后重新同步",
     "feishu_credentials_invalid": "项目应用凭据无效，请联系管理员核对应用配置后重新同步",
@@ -32,7 +52,7 @@ SOURCE_ERROR_MESSAGES = {
         "表头位置不明确，前100行存在多个同等有效的表头，请保留唯一表头；历史数据已保留"
     ),
     "empty_output_file": "文件为空，未找到有效表头",
-    "invalid_output_headers": "缺少标准产出列，请检查表头及字段映射；原有数据已保留",
+    "invalid_output_headers": "缺少产出必填字段，请检查表头及字段映射；原有数据已保留",
     "missing_project_name_column": "缺少项目名称列，请检查表头及字段映射；原有数据已保留",
     "project_name_not_found": (
         "未找到项目名称与当前项目一致的记录，请核对表格及项目名称；原有数据已保留"
@@ -53,13 +73,16 @@ FORMULA_ERRORS = frozenset(
 )
 
 
+def missing_output_required_columns(headers):
+    available = set(headers)
+    missing = [column for column in OUTPUT_REQUIRED_COLUMNS if column not in available]
+    if not available.intersection(OUTPUT_IDENTITY_COLUMNS):
+        missing.extend(OUTPUT_IDENTITY_COLUMNS)
+    return missing
+
+
 def validate_output_headers(headers):
-    optional_columns = {"子任务名称", "备注", "质检通过量", "外部人员类型"}
-    missing = [
-        column
-        for column in integration.OUTPUT_COLUMNS
-        if column not in optional_columns and column not in headers
-    ]
+    missing = missing_output_required_columns(headers)
     if missing:
         code = (
             "missing_project_name_column"

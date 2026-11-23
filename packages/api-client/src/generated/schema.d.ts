@@ -21270,6 +21270,8 @@ export interface components {
             metric_version: number;
             /** Missing Columns */
             missing_columns: string[];
+            /** Missing Required Columns */
+            missing_required_columns?: string[];
             /** Present Columns */
             present_columns: string[];
             /** Project Id */
@@ -21280,6 +21282,8 @@ export interface components {
              * @enum {string}
              */
             quantity_basis: "OUTPUT" | "EFFECTIVE";
+            /** Required Columns */
+            required_columns?: string[];
             /** Resource Kind */
             resource_kind: string;
             /**
@@ -21616,12 +21620,16 @@ export interface components {
             mapped_columns: string[];
             /** Missing Columns */
             missing_columns: string[];
+            /** Missing Required Columns */
+            missing_required_columns?: string[];
             /**
              * Read Mode
              * @default STANDARD
              * @enum {string}
              */
             read_mode: "STANDARD" | "CALCULATED";
+            /** Required Columns */
+            required_columns?: string[];
             /** Suggested Mapping */
             suggested_mapping: {
                 [key: string]: string;
@@ -22048,6 +22056,8 @@ export interface components {
             metric_version: number;
             /** Missing Columns */
             missing_columns: string[];
+            /** Missing Required Columns */
+            missing_required_columns?: string[];
             /** Pa Name */
             pa_name: string;
             /** Pm Name */
@@ -22066,6 +22076,8 @@ export interface components {
              * @enum {string}
              */
             quantity_basis: "OUTPUT" | "EFFECTIVE";
+            /** Required Columns */
+            required_columns?: string[];
             /** Resource Kind */
             resource_kind: string;
             /**

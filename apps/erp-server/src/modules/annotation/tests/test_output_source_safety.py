@@ -36,7 +36,7 @@ def test_source_save_rejects_unusable_headers_preserving_configuration(
     with pytest.raises(HttpError) as error:
         f.configure(version=1)
     assert error.value.status_code == 422
-    assert "标准产出列" in str(error.value)
+    assert "产出必填字段" in str(error.value)
     assert services.project_output_configuration(f.actor, f.project.pk) == good
     assert models.ProjectOutputConfigurationEvent.objects.count() == 1
 
@@ -84,6 +84,41 @@ def test_summary_only_source_can_be_configured(output_fixture, monkeypatch):
         ),
     )
     assert f.configure()["status"] == "CONFIGURED"
+
+
+@pytest.mark.parametrize("identity_column", ["工号", "人员类型"])
+def test_document_required_headers_allow_optional_output_fields_to_be_omitted(
+    output_fixture, monkeypatch, identity_column
+):
+    f = output_fixture
+    headers = ("日期", "姓名", "项目名称", "工作类型", "出勤工时", identity_column)
+    monkeypatch.setattr(
+        integration,
+        "read_project_table_source",
+        lambda *a, **kw: SimpleNamespace(headers=headers, complete=True, errors=()),
+    )
+
+    saved = f.configure()
+
+    assert saved["status"] == "CONFIGURED"
+    assert saved["sync_ready"] is True
+    assert set(saved["missing_columns"]) == set(integration.OUTPUT_COLUMNS) - set(headers)
+
+
+def test_document_required_headers_reject_missing_identity_columns(output_fixture, monkeypatch):
+    f = output_fixture
+    headers = ("日期", "姓名", "项目名称", "工作类型", "出勤工时")
+    monkeypatch.setattr(
+        integration,
+        "read_project_table_source",
+        lambda *a, **kw: SimpleNamespace(headers=headers, complete=True, errors=()),
+    )
+
+    with pytest.raises(HttpError) as error:
+        f.configure()
+
+    assert error.value.status_code == 422
+    assert "必填" in str(error.value)
 
 
 def test_computed_preview_exposes_read_mode(output_fixture, monkeypatch):

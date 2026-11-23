@@ -32,7 +32,11 @@ from ..models import (
 )
 from .member_permissions import member_allows, member_project_ids
 from .output_mapping import preview_mapping
-from .output_source_validation import SOURCE_ERROR_MESSAGES, validate_output_headers
+from .output_source_validation import (
+    OUTPUT_REQUIRED_COLUMNS,
+    SOURCE_ERROR_MESSAGES,
+    validate_output_headers,
+)
 from .project_read_authorization import ProjectReadAuthorization
 
 VIEW = "annotation.view_project_output_configuration"
@@ -173,6 +177,14 @@ def _result(
         else []
     )
     schema = attempts[-1] if attempts else {}
+    mapping_state = (
+        preview_mapping(row.present_columns, row.field_mapping)
+        if row
+        else {
+            "required_columns": list(OUTPUT_REQUIRED_COLUMNS),
+            "missing_required_columns": list(OUTPUT_REQUIRED_COLUMNS) + ["工号", "人员类型"],
+        }
+    )
     return dict(
         project_id=project.pk,
         quantity_basis=row.quantity_basis if row else "OUTPUT",
@@ -202,6 +214,8 @@ def _result(
         field_mapping=row.field_mapping if row else {},
         present_columns=row.present_columns if row else [],
         missing_columns=row.missing_columns if row else [],
+        required_columns=mapping_state["required_columns"],
+        missing_required_columns=mapping_state["missing_required_columns"],
         file_id=row.file_id if row else None,
         file_name=row.file_name if row else "",
         sheet_name=row.sheet_name if row else "",
