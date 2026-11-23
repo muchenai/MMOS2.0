@@ -268,5 +268,10 @@ def process_part_time_history_sync_task(run_id: int):
 
 
 @shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
-def archive_part_time_attachment_task(record_id, attachment_id, *, generation):
-    return services.archive_part_time_attachment(record_id, attachment_id, generation=generation)
+def archive_part_time_attachment_task(record_id, attachment_id, *, generation, verify_source=False):
+    return services.archive_part_time_attachment(
+        record_id,
+        attachment_id,
+        generation=generation,
+        verify_source=verify_source,
+    )

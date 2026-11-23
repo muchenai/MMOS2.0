@@ -25,7 +25,7 @@ from modules.annotation.models import (
 from modules.integration import services as integration
 from modules.integration.feishu.finance_approval_attachments import attachment_reference
 from modules.integration.feishu.finance_approval_client import FeishuFinanceApprovalClient
-from modules.integration.models import FinanceApprovalRecord
+from modules.integration.models import FinanceApprovalReadJob, FinanceApprovalRecord
 from modules.integration.use_cases import finance_approval_archive
 from test_cash_allocation_changes import change
 from test_finance_1030_cash import default_cash_account
@@ -194,6 +194,42 @@ def test_legacy_reference_mismatch_rejects_changed_attachment_content(
     archive.refresh_from_db()
     assert archive.state == "FAILED"
     assert archive.error_code == "part_time_attachment_changed"
+
+
+def test_reread_same_attachment_reference_rejects_changed_content_without_replacing_archive(
+    config, monkeypatch, finance
+):
+    row = imports.prepare(config, monkeypatch, copies=1)
+    archive = row.part_time_archives.get()
+    before_snapshot = row.approved_snapshot
+    before_digest = archive.content_digest
+    monkeypatch.setattr(finance_approval_archive, "_download", lambda *_args: b"changed-content")
+    fixtures.source(
+        monkeypatch,
+        fixtures.facts(
+            attachments=[
+                {
+                    "name": "固定.xlsx",
+                    "source_reference": "file",
+                    "source_field_id": "field",
+                    "status": "CONTROLLED",
+                }
+            ]
+        ),
+    )
+    retry = integration.retry_finance_approval_read(
+        finance, row.pk, {"version": row.version, "idempotency_key": "same-reference-changed"}
+    )
+    integration.process_finance_approval_read_job(retry["id"])
+    row.refresh_from_db()
+    job = FinanceApprovalReadJob.objects.get(pk=retry["id"])
+    archive.refresh_from_db()
+
+    assert job.state == "FAILED"
+    assert job.error_code == "part_time_attachment_changed"
+    assert row.failure_reason == "发佣附件已变更，请财务核对"
+    assert row.approved_snapshot == before_snapshot
+    assert archive.content_digest == before_digest
 
 
 @pytest.mark.parametrize("ambiguous", [False, True])

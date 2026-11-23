@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from copy import deepcopy
 from datetime import timedelta
 from uuid import uuid4
 
@@ -38,10 +39,27 @@ def _item(snapshot, attachment_id):
     raise FinanceApprovalSourceError("part_time_attachment_missing")
 
 
-def _enqueue(record_id, attachment_id, generation):
+def _stored_digest(archive):
+    if archive.content_digest:
+        return archive.content_digest
+    if not archive.storage_name or not default_storage.exists(archive.storage_name):
+        raise FinanceApprovalSourceError("part_time_attachment_changed")
+    with default_storage.open(archive.storage_name, "rb") as handle:
+        data = handle.read(MAX_ATTACHMENT_BYTES + 1)
+    if not data or len(data) > MAX_ATTACHMENT_BYTES:
+        raise FinanceApprovalSourceError("part_time_attachment_changed")
+    return hashlib.sha256(data).hexdigest()
+
+
+def _enqueue(record_id, attachment_id, generation, *, verify_source=False):
     from ..tasks import archive_part_time_attachment_task
 
-    archive_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
+    archive_part_time_attachment_task.delay(
+        record_id,
+        attachment_id,
+        generation=generation,
+        verify_source=verify_source,
+    )
 
 
 def _import(record_id, attachment_id, generation):
@@ -50,7 +68,7 @@ def _import(record_id, attachment_id, generation):
     import_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
 
 
-def queue_part_time_attachments(record_id, *, generation):
+def queue_part_time_attachments(record_id, *, generation, verify_source=False):
     with transaction.atomic():
         snapshot = _manifest(record_id, generation)
         for item in snapshot["attachments"]:
@@ -59,8 +77,12 @@ def queue_part_time_attachments(record_id, *, generation):
                 occurrence_key=item["occurrence_key"],
                 defaults={"source_reference": item["source_reference"], "generation": generation},
             )
+            should_verify = verify_source or archive.source_reference != item["source_reference"]
             transaction.on_commit(
-                lambda key=item["occurrence_key"]: _enqueue(record_id, key, generation), robust=True
+                lambda key=item["occurrence_key"], check=should_verify: _enqueue(
+                    record_id, key, generation, verify_source=check
+                ),
+                robust=True,
             )
     return len(snapshot["attachments"])
 
@@ -94,7 +116,45 @@ def _download(snapshot, saved):
     return download_attachment_bytes(matches[ordinal])
 
 
-def archive_part_time_attachment(record_id, attachment_id, *, generation):
+def verify_part_time_attachment_content(record, snapshot):
+    """Compare every already archived attachment with the current source bytes."""
+    if (
+        record.approval_type != "PROJECT_PAYMENT"
+        or not record.approved_generation
+        or snapshot.get("conclusion") != "APPROVED"
+        or not snapshot.get("source_completeness", {}).get("attachments", True)
+    ):
+        return
+    frozen = part_time_source_snapshot(record.pk, generation=record.approved_generation)
+    previous = frozen.get("attachments", [])
+    current = snapshot.get("attachments", [])
+    if not previous:
+        return
+    if len(previous) != len(current):
+        raise FinanceApprovalSourceError("part_time_attachment_changed")
+    current_snapshot = deepcopy(frozen)
+    current_snapshot["attachments"] = []
+    archives = {
+        archive.occurrence_key: archive
+        for archive in PartTimeAttachmentArchive.objects.filter(
+            record_id=record.pk, state="ARCHIVED"
+        )
+    }
+    for index, (old, item) in enumerate(zip(previous, current, strict=True), 1):
+        if old.get("source_field_id") != item.get("source_field_id"):
+            raise FinanceApprovalSourceError("part_time_attachment_changed")
+        occurrence_key = old.get("occurrence_key") or f"{record.pk}:attachment:{index}"
+        current_snapshot["attachments"].append({**item, "occurrence_key": occurrence_key})
+        archive = archives.get(occurrence_key)
+        if archive is None:
+            continue
+        expected_digest = _stored_digest(archive)
+        data = _download(current_snapshot, current_snapshot["attachments"][-1])
+        if hashlib.sha256(data).hexdigest() != expected_digest:
+            raise FinanceApprovalSourceError("part_time_attachment_changed")
+
+
+def archive_part_time_attachment(record_id, attachment_id, *, generation, verify_source=False):
     token = uuid4()
     with transaction.atomic():
         snapshot = _manifest(record_id, generation)
@@ -104,8 +164,10 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation):
             occurrence_key=attachment_id,
             defaults={"generation": generation, "source_reference": saved["source_reference"]},
         )
+        was_archived = archive.state == "ARCHIVED"
         source_changed = archive.source_reference != saved["source_reference"]
-        if archive.state == "ARCHIVED" and not source_changed:
+        source_check_required = verify_source or source_changed
+        if archive.state == "ARCHIVED" and not source_check_required:
             transaction.on_commit(
                 lambda: _import(record_id, attachment_id, generation), robust=True
             )
@@ -124,13 +186,17 @@ def archive_part_time_attachment(record_id, attachment_id, *, generation):
         archive.save()
     try:
         # The reserved path survives a crash between storage write and DB publication.
-        if default_storage.exists(archive.storage_name) and not source_changed:
+        if default_storage.exists(archive.storage_name) and not source_check_required:
             with default_storage.open(archive.storage_name, "rb") as handle:
                 data = handle.read(MAX_ATTACHMENT_BYTES + 1)
         else:
             data = _download(snapshot, saved)
             digest = hashlib.sha256(data).hexdigest()
-            if source_changed and archive.content_digest and digest != archive.content_digest:
+            if (
+                source_check_required
+                and (archive.content_digest or was_archived)
+                and digest != _stored_digest(archive)
+            ):
                 raise FinanceApprovalSourceError("part_time_attachment_changed")
             if not default_storage.exists(archive.storage_name):
                 stored = default_storage.save(archive.storage_name, ContentFile(data))

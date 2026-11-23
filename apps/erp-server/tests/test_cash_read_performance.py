@@ -28,6 +28,16 @@ def test_cash_journal_list_does_not_lock_cash_book(finance_user):
     assert not any("FOR UPDATE" in query["sql"].upper() for query in queries.captured_queries)
 
 
+def test_cash_journal_detail_does_not_lock_cash_book(finance_user):
+    entry = legacy(finance_user, key="read-performance-detail")
+
+    with CaptureQueriesContext(connection) as queries:
+        result = services.cash_entry(finance_user, entry["id"])
+
+    assert result["id"] == entry["id"]
+    assert not any("FOR UPDATE" in query["sql"].upper() for query in queries.captured_queries)
+
+
 def test_cash_overview_only_snapshots_rows_in_requested_date_range(finance_user, monkeypatch):
     legacy(
         finance_user,

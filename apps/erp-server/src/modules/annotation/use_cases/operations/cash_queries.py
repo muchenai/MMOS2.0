@@ -393,9 +393,6 @@ def cash_entry(actor, entry_id):
     from django.shortcuts import get_object_or_404
 
     actor = _authorize(actor)
-    from ...models.cash_balance import CashBook
-
-    CashBook.objects.select_for_update().filter(pk=1).first()
     return serialize_entry(get_object_or_404(_rows(), pk=entry_id), history=True, actor=actor)
 
 
