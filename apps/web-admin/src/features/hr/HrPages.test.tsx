@@ -74,6 +74,7 @@ it('displays verified personnel file values and distinguishes empty and unconnec
   page('/people/7');
   fireEvent.click(await screen.findByRole('tab', { name: '人员档案' }));
   expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '去入职资料表核对来源' })).toHaveAttribute('href', '/hr/onboarding-materials');
   expect(screen.queryByText('测试联系人')).not.toBeInTheDocument();
 });
 
@@ -97,6 +98,7 @@ it('keeps the personnel file tab when the detail has no dossier payload', async 
   expect(await screen.findByRole('tab', { name: '人员档案' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));
   expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '去入职资料表核对来源' })).toBeInTheDocument();
 });
 
 it('hides sensitive dossier fields and attachments without their dedicated permissions', async () => {
@@ -233,6 +235,7 @@ it('sends ISO reception days and clears previous rows on a permission denial', a
 it('shows safe approval details and explicitly distinguishes observation from execution', async () => {
   page('/hr-approvals/instance-A');
   expect(await screen.findByText("仅观察，未变更人事资料。")).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '去人员主库核对' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '事件时间线' })).toBeInTheDocument();
   expect(screen.getAllByText('2026-10-13 08:00').length).toBeGreaterThan(0);
 });

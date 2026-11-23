@@ -66,7 +66,7 @@ function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; can
       type="info"
       showIcon
       title={canManage ? '当前为续签基础查询' : '当前账号仅可查看续签记录'}
-      description={canManage ? '列表只展示已经保存的续签事实，员工确认、PM处理、法大大签署和通知动作将在来源及权限核实后接入。' : '当前账号没有办理续签的权限，页面不会展示状态变更操作。'}
+      description={canManage ? '列表展示已经保存的续签事实，转人事办理、重新发起、登记不续签和登记已完成可在本地记录。法大大签署和通知仍待外部来源接入。' : '当前账号没有办理续签的权限，页面不会展示状态变更操作。'}
       style={{ marginBottom: 16 }}
     />
     <FilterPanel>
@@ -198,7 +198,7 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
         description={<div>{row.missing_items.map(item => <div key={item}>{item}</div>)}</div>}
         style={{ marginTop: 16 }} />}
       {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
-      {canManage && <Alert type="info" showIcon title="续签来源待接入" description="员工确认、PM处理、合同发放、签署和通知动作将在真实来源及权限核实后接入。" style={{ marginTop: 16 }} />}
+      {canManage && <Alert type="info" showIcon title="续签外部来源待接入" description="本地人工办理记录已可保存。员工确认、PM待办、合同发放、法大大签署和通知仍需真实来源及权限核实。" style={{ marginTop: 16 }} />}
       {(row.history?.length ?? 0) > 0 && <section aria-label="办理记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>
         <strong>办理记录</strong>
         {row.history?.map(item => <div key={item.id} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>

@@ -24,12 +24,14 @@ export function PersonDossierPanel({ dossier, canViewSensitive = true, canViewAt
 }) {
   if (dossier.state === 'NOT_CONNECTED') {
     return <Alert type="info" showIcon title="人员档案来源待接入"
-      description="该人员暂无核验通过的入职资料关联。" />;
+      description="该人员暂无核验通过的入职资料关联。请先到入职资料表核对招聘编号和资料来源。"
+      action={<Button type="link" href="/hr/onboarding-materials">去入职资料表核对来源</Button>} />;
   }
   const values = dossier.values;
   if (dossier.state === 'NEEDS_REVIEW' || !values) {
     return <Alert type="warning" showIcon title="入职资料关联待核对"
-      description="建档回执与入职资料关联未能核对，请联系人事查验原入职清单。" />;
+      description="建档回执与入职资料关联未能核对，请到入职资料表查验原入职清单。"
+      action={<Button type="link" href="/hr/onboarding-materials">去入职资料表处理</Button>} />;
   }
   const display = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return '暂无资料';

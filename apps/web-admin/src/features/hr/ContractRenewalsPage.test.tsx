@@ -40,6 +40,7 @@ it('shows the read-only renewal foundation and keeps the tab query scoped', asyn
   render(<AppProviders><ContractRenewalsPage /></AppProviders>);
   expect(await screen.findByRole('heading', { name: '续签管理' })).toBeInTheDocument();
   expect(screen.getByText('当前为续签基础查询')).toBeInTheDocument();
+  expect(screen.getByText(/转人事办理、重新发起、登记不续签和登记已完成可在本地记录/)).toBeInTheDocument();
   expect(screen.getByText('测试实习生')).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '待员工确认' })).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith('/api/v1/hr/contract-renewals', expect.objectContaining({
