@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Typography } from 'antd';
+import { Alert, Button, Descriptions, Space, Tag, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import type { Capabilities, Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
@@ -24,13 +24,20 @@ type BankAccountView = {
   source_records?: string[];
 };
 
+function valueWithState(value: ReactNode, hasValue: boolean, emptyLabel: string) {
+  return <Space size={6} wrap>
+    <span>{value}</span>
+    <Tag color={hasValue ? 'green' : undefined}>{hasValue ? '已提供' : emptyLabel}</Tag>
+  </Space>;
+}
+
 function bankDescriptions(account: BankAccountView) {
   const items: Array<{ key: string; label: string; children: ReactNode }> = bankFields.map(([key, label]) => ({
     key,
     label,
     children: key === 'attachment' && account.attachment_url
-      ? <Button type="link" href={account.attachment_url} target="_blank" rel="noopener noreferrer">查看银行卡附件</Button>
-      : account[key] ?? '待接入',
+      ? valueWithState(<Button type="link" href={account.attachment_url} target="_blank" rel="noopener noreferrer">查看银行卡附件</Button>, true, '待接入')
+      : valueWithState(account[key] ?? '待接入', Boolean(account[key]), '待接入'),
   }));
   return <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[...items,
     { key: 'state', label: '账户状态', children: account.state === 'VERIFIED' ? '已核实' : '待核对' },
@@ -45,6 +52,9 @@ export function PersonBenefitsPanel({ capabilities, data }: { capabilities: Capa
   const accounts = (data?.bank_accounts ?? []) as BankAccountView[];
   return <div className="person-benefits">
     {canBank && <section className="person-benefits__section" aria-label="银行资料"><Typography.Title level={5}>银行资料</Typography.Title>{accounts.length > 0 ? accounts.map((account, index) => <div className="person-benefits__bank-account" key={account.account_id ?? `legacy-${index}`}><Typography.Text type="secondary">资料来源：{account.source ?? '待接入'}</Typography.Text>{bankDescriptions(account)}{account.reason && <Typography.Text type="warning">{account.reason}</Typography.Text>}</div>) : <><Typography.Text type="secondary">资料来源：{data?.bank?.source ?? '待接入'}</Typography.Text><Descriptions bordered column={{ xs: 1, sm: 2 }} items={bankFields.map(([key, label]) => ({ key, label, children: key === 'attachment' && data?.bank?.attachment_url ? <Button type="link" href={data.bank.attachment_url} target="_blank" rel="noopener noreferrer">查看银行卡附件</Button> : data?.bank?.[key] ?? '待接入' }))} /></>}</section>}
-    {canBenefits && <section className="person-benefits__section" aria-label="薪资与保障"><Typography.Title level={5}>薪资与保障</Typography.Title><Typography.Text type="secondary">资料来源：{data?.benefits?.source ?? '待接入或待核对'}</Typography.Text><Descriptions bordered column={{ xs: 1, sm: 2 }} items={benefitFields.map(([key, label]) => ({ key, label, children: data?.benefits?.[key] ?? '待接入或待核对' }))} /></section>}
+    {canBenefits && <section className="person-benefits__section" aria-label="薪资与保障"><Typography.Title level={5}>薪资与保障</Typography.Title><Typography.Text type="secondary">资料来源：{data?.benefits?.source ?? '待接入或待核对'}</Typography.Text><Descriptions bordered column={{ xs: 1, sm: 2 }} items={benefitFields.map(([key, label]) => {
+      const value = data?.benefits?.[key];
+      return { key, label, children: valueWithState(value ?? '待接入或待核对', Boolean(value), '待接入或待核对') };
+    })} /></section>}
   </div>;
 }

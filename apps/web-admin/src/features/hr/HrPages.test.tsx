@@ -163,6 +163,7 @@ it('shows source states for benefits and an empty recruitment association withou
   expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', '/api/v1/hr/onboarding-materials/12/attachments/bank_file/');
   expect(screen.getByText('账户状态')).toBeInTheDocument();
   expect(screen.getByText('已核实')).toBeInTheDocument();
+  expect(screen.getAllByText('已提供').length).toBeGreaterThan(0);
   expect(screen.getByText('intake:12')).toBeInTheDocument();
   expect(screen.getByText('资料来源：待接入或待核对')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
