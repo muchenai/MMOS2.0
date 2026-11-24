@@ -1,6 +1,6 @@
 """Compute contract execution from verified facts and the Beijing business date."""
 
-from datetime import date
+from datetime import date, timedelta
 
 
 def _read_date(value):
@@ -16,9 +16,14 @@ def contract_execution(signing_status, terms, *, today):
     terms = terms if isinstance(terms, dict) else {}
     term_type = terms.get("term_type")
     starts_on = _read_date(terms.get("starts_on"))
-    ends_on = _read_date(terms.get("ends_on"))
+    contractual_ends_on = _read_date(terms.get("ends_on"))
     termination = _read_date(terms.get("termination_effective_on"))
     replacement = _read_date(terms.get("replacement_effective_on"))
+    ends_on = contractual_ends_on
+    if replacement is not None and contractual_ends_on is not None:
+        replacement_end = replacement - timedelta(days=1)
+        if replacement <= contractual_ends_on:
+            ends_on = min(contractual_ends_on, replacement_end)
     projection = {
         "term_type": term_type if term_type in ("fixed", "open_ended") else None,
         "starts_on": starts_on,
@@ -39,10 +44,14 @@ def contract_execution(signing_status, terms, *, today):
     elif term_type == "fixed" and ends_on is None:
         issue = "end_date_missing"
     elif (
-        (ends_on and ends_on < starts_on)
+        (contractual_ends_on and contractual_ends_on < starts_on)
         or (term_type == "open_ended" and terms.get("ends_on"))
         or terms.get("termination_effective_on")
-        and (termination is None or termination < starts_on)
+        and (
+            termination is None
+            or termination < starts_on
+            or (contractual_ends_on is not None and termination > contractual_ends_on)
+        )
     ):
         issue = "term_conflict"
     elif today < starts_on:
@@ -50,13 +59,17 @@ def contract_execution(signing_status, terms, *, today):
     elif (
         termination is not None
         and today >= termination
-        and (ends_on is None or termination <= ends_on)
+        and (contractual_ends_on is None or termination <= contractual_ends_on)
     ):
         state = "terminated"
-    elif ends_on is not None and today > ends_on:
-        state = "expired"
-    elif replacement is not None and today >= replacement:
+    elif (
+        replacement is not None
+        and today >= replacement
+        and (contractual_ends_on is None or replacement <= contractual_ends_on)
+    ):
         state = "superseded"
+    elif contractual_ends_on is not None and today > contractual_ends_on:
+        state = "expired"
     else:
         state = "in_effect"
     return {**projection, "state": state, "issue": issue}

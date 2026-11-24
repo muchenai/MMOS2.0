@@ -432,6 +432,9 @@ def test_contract_completion_closes_old_contract_on_effective_day_and_keeps_nda(
 
     old.refresh_from_db()
     assert old.details["terms"]["replacement_effective_on"] == "2026-11-20"
+    assert contract_execution("signed", old.details["terms"], today=date(2026, 11, 19))[
+        "ends_on"
+    ] == date(2026, 11, 19)
     assert (
         contract_execution("signed", old.details["terms"], today=date(2026, 11, 19))["state"]
         == "in_effect"
