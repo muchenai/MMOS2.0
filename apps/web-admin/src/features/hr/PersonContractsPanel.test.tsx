@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { PersonContractsPanel } from "./PersonContractsPanel";
 import { hrApi } from "./api";
@@ -28,6 +28,9 @@ it("requests only the selected person's permitted contract history", async () =>
   expect(await screen.findByText("HR-101")).toBeInTheDocument();
   expect(screen.getByText("已归档")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "查看原件" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+  expect(await screen.findByText("记录版本")).toBeInTheDocument();
+  expect(screen.getByText("原件状态")).toBeInTheDocument();
   expect(hrApi.historicalContracts).toHaveBeenCalledWith("", 0, expect.any(AbortSignal), 8);
   expect(hrApi.localOnboardingContracts).not.toHaveBeenCalled();
 });

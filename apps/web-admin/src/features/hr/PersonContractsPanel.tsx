@@ -59,6 +59,10 @@ function ContractDetailModal({ row, onClose }: { row?: HistoricalContractRow | L
       { key: "starts", label: "开始日期", children: row.execution?.starts_on ?? "—" },
       { key: "ends", label: "结束日期", children: row.execution?.term_type === "open_ended" ? "无固定期限" : row.execution?.ends_on ?? "—" },
       { key: "signed", label: "签署时间", children: row.signed_at ?? "待核对" },
+      ...( "contract_type" in row ? [
+        { key: "revision", label: "记录版本", children: row.revision },
+        { key: "original", label: "原件状态", children: row.has_original ? "已归档" : "暂无原件" },
+      ] : []),
     ]} />}
   </Modal>;
 }
