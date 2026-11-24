@@ -17,7 +17,7 @@ it("keeps permitted master list actions visible with the project search", async 
   const navigate = vi.fn();
   render(<ProjectList manageAll navigate={navigate} userId={7} />);
   await screen.findByText("暂无项目");
-  expect(screen.getByRole("heading", { name: "项目主库" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "项目主库" })).not.toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "历史项目导入" }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/historical-import");

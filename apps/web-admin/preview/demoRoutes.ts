@@ -21,6 +21,8 @@ import { outputPreview } from './outputData';
 import { demoAuthorization } from './demoAccess';
 import { recruitRecord, recruitmentOptions } from './recruitment';
 import { requirementCustomers, requirementSamples, requirementsPath } from './requirements';
+import { projectMasterPath, projectMasterSamples } from './projectMaster';
+import { seedProjectDetails } from './projectDetails';
 
 export const fixed = { ...nexerpRolloutResponses, ...nexerpPreviewResponses };
 fixed['/api/v1/hr/recruitment-requests/options'] = recruitmentOptions;
@@ -124,7 +126,16 @@ fixed[annotation + 'operations/capabilities'] = {
   can_view_bank_accounts: true,
   finance_fields: readFields,
 };
-for (const p of previewProjects)
+export const masterProjects = [...previewProjects, ...projectMasterSamples].map(project => {
+  const path = ['WAITING_TRIAL', 'TRIAL', 'QUOTING', 'ESTABLISHED', 'OPERATING', 'ACCEPTING']
+    .filter(status => project.project_type !== 'SUBPROJECT' || !['WAITING_TRIAL', 'TRIAL', 'QUOTING'].includes(status));
+  const stages = path.slice(0, path.indexOf(project.status) + 1);
+  return { ...project, stage_history: stages.slice(1).map((to_status, index) => ({
+    history_id: index + 1, from_status: stages[index], to_status,
+  })) };
+});
+fixed[projectMasterPath] = { count: masterProjects.length, items: masterProjects };
+for (const p of masterProjects)
   fixed[annotation + 'projects/' + p.project_id] = {
     ...p,
     can_view_history: true,
@@ -171,6 +182,7 @@ for (const path of [
   delete fixed[annotation + path];
 }
 delete fixed['/api/v1/hr/personnel-changes'];
+seedProjectDetails(fixed, masterProjects);
 delete fixed['/api/v1/integrations/feishu/approvals'];
 const previewRoot = annotation + 'operations/';
 function weeklySample(i: number, anchor: string, model: string) {

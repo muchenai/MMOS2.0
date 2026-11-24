@@ -16,6 +16,7 @@ import { allProjectColumnKeys, defaultProjectColumnKeys, readProjectColumns, sav
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import "./project-list.css";
+import { useProjectTableDrag } from "./useProjectTableDrag";
 
 const projectPhases: Partial<Record<Project["status"], string>> = {
   WAITING_TRIAL: "试标准备阶段", TRIAL: "试标阶段", TRIAL_SUCCEEDED: "试标阶段",
@@ -52,6 +53,11 @@ type Filters = {
   security?: string;
 };
 
+const masterStickyLayers = [
+  ":scope > .erp-table-region > .erp-filter-panel",
+  ":scope > .erp-table-region > .project-list-summary",
+];
+
 export function ProjectList({ manageAll, navigate, quoting = false, userId, canViewFinance = false }: {
   canViewFinance?: boolean;
   manageAll: boolean;
@@ -60,6 +66,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   userId: number;
 }) {
   const [search, setSearch] = usePilotFilters("projectSearch", !quoting);
+  const dragHandlers = useProjectTableDrag();
   const [typedSearch, setTypedSearch] = useState(search);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Filters>({});
@@ -125,7 +132,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   };
   const masterColumns: NonNullable<TableProps<Project>["columns"]> = [
     { key: "project_group", title: "项目群", width: 150, render: (_: unknown, row: Project) => <ProjectGroupLink state={row.project_group_state} chatId={row.project_group_chat_id} /> },
-    { key: "signing_summary", title: "签单情况", width: 190, render: (_: unknown, row: Project) => <ProjectSigningCell projectId={row.project_id} summary={row.signing_summary} navigate={navigate} /> },
+    { key: "signing_summary", title: "签单情况", width: 96, render: (_: unknown, row: Project) => <ProjectSigningCell projectId={row.project_id} summary={row.signing_summary} navigate={navigate} /> },
     { key: "acceptance_summary", title: "验收进度", dataIndex: "acceptance_summary", render: (value: string) => value || "尚无验收批次" },
     { key: "invoice_status", title: "开票进度", dataIndex: "invoice_status", render: (value: string) => <ValueTag label={({ UNINVOICED: "未开票", PARTIAL: "部分开票", INVOICED: "已开完" } as Record<string, string>)[value] ?? "—"} /> },
     { key: "receipt_status", title: "回款进度", dataIndex: "receipt_status", render: (value: string) => <ValueTag label={({ UNPAID: "未回款", PARTIAL: "部分回款", PAID: "已收齐" } as Record<string, string>)[value] ?? "—"} /> },
@@ -155,11 +162,12 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   const activeFilter = Boolean(search || Object.values(filters).some(Boolean) || dates?.[0] || dates?.[1]);
   const filterCount = Object.values(filters).filter(Boolean).length + (dates?.[0] || dates?.[1] ? 1 : 0);
 
-  return <div className="project-master-page"><EntityListPage
+  return <div {...(quoting ? {} : dragHandlers)} className={quoting ? "project-master-page" : "project-master-page project-master-sticky"}><EntityListPage
     variant="commercial"
     title={quoting ? "报价管理" : "项目主库"}
     description={quoting ? "查看已通过试标、进入报价阶段的项目。" : undefined}
-    actions={!quoting && <Space wrap>{importCapability.data?.allowed && <Button onClick={() => navigate("/projects/historical-import")}>历史项目导入</Button>}{manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}</Space>}
+    showHeader={quoting}
+    stickyLayers={quoting ? undefined : masterStickyLayers}
   >
     <FilterPanel>
       <Input.Search
@@ -174,6 +182,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={openFilters}>{filterCount ? `筛选（${filterCount}）` : "筛选"}</Button>
         {(filterCount > 0 || search) && <Button onClick={clear}>清除筛选</Button>}
         <Button icon={<SlidersOutlined rotate={90} aria-hidden />} onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
+        {importCapability.data?.allowed && <Button onClick={() => navigate("/projects/historical-import")}>历史项目导入</Button>}
+        {manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
       </>}
 
     </FilterPanel>
@@ -188,6 +198,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         ]} />
       </div>}
       <Table<Project>
+        sticky={!quoting}
         onRow={(row) => clickableRow(() => navigate(`/projects/${row.project_id}`))}
         size="small"
         className="project-master-table"

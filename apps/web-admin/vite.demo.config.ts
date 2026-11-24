@@ -5,6 +5,7 @@ import type { IncomingMessage } from 'node:http';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { DemoStore } from './preview/demoStore';
+import { masterProjects } from './preview/demoRoutes';
 import { isRow, type Row } from './preview/contractSamples';
 
 async function requestBody(req: IncomingMessage): Promise<Row> {
@@ -44,6 +45,16 @@ export function interactiveDemo(file?: string): Plugin {
       const store = new DemoStore(file && (port === 4175 ? file : join(file, '..', 'state-' + port + '.json')));
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+        const doc = /^\/demo-documents\/(\d+)$/.exec(url.pathname);
+        if (doc && req.method === 'GET') {
+          const p = masterProjects.find(project => project.project_id === Number(doc[1]));
+          res.statusCode = p ? 200 : 404;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end(p ? [p.project_name + ' · 项目管理文档（模拟）', p.project_code, '项目经理：' + p.pm_name,
+            '交付范围：' + p.business_type, '计划周期：' + p.started_on + ' 至 ' + p.ended_on,
+            '按日登记产量，每批抽检 10%，争议样本单独复核后提交客户。'].join('\n') : '项目不存在');
+          return;
+        }
         if (!url.pathname.startsWith('/api/')) return next();
         res.setHeader('Cache-Control', 'no-store');
         const method = req.method ?? 'GET';

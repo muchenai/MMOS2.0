@@ -51,7 +51,7 @@ export function buildNavigation({
     if (finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) financeItems.push({ key: "/receipts", label: "收款台账" });
   }
   const outputAttendance = outputAttendanceAccess(capabilities);
-  if (can('annotation.read_personnel_schedule')) projectItems.push({key:'/project-people',label:'在项人员'},{key:'/project-intern-pool',label:'待分配人员'});
+  const canReadPersonnelSchedule = can("annotation.read_personnel_schedule");
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
     ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
@@ -59,11 +59,13 @@ export function buildNavigation({
     ...(outputAttendance.output || outputAttendance.attendance ? [{ key: "/output-attendance", label: "产出出勤" }] : []),
     ...((capabilities.operations?.["annotation.manage_billing_applications"] === true || (can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")))) ? [{ key: "/acceptances", label: "验收管理" }] : []),
   ];
+  if (canReadPersonnelSchedule) management.push({ key: "/project-people", label: "在项人员" });
   if (management.length) projectItems.push({
       key: "project-management",
       label: "项目管理",
       children: management,
     });
+  if (canReadPersonnelSchedule) projectItems.push({ key: "/project-intern-pool", label: "待分配人员" });
   if (canViewOutputPersonTypes(capabilities) || canOpenIncentiveSettings(capabilities) || ['integration.configure_project_groups', 'approval.configure_project_approval'].some(code => capabilities.operations?.[code] === true)) {
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }

@@ -1,4 +1,5 @@
 import { previewProjects } from '../../../tests/e2e/fixtures/preview/project-catalog';
+import { projectMasterSamples } from './projectMaster';
 import { type Row, reference, sample } from './contractSamples';
 
 const base = '/api/v1/annotation-projects/';
@@ -8,7 +9,8 @@ const people = [
   { key: 'DEMO-E008', name: '周然', category: 'internal', role: '质检员' },
   { key: 'DEMO-X003', name: '顾禾', category: 'external', role: '协作标注员' },
 ];
-type Project = (typeof previewProjects)[number];
+const detailProjects = [...previewProjects, ...projectMasterSamples];
+type Project = (typeof detailProjects)[number];
 const source = (id: number) => 'DEMO-OUTPUT-' + id;
 const page = <T>(items: T[]) => ({ items, count: items.length });
 const metric = (n: number) => ({ value: String(Number(n.toFixed(2))), reason: '', partial: false });
@@ -17,7 +19,7 @@ function dateEnd(month: string) {
 }
 function makeFacts(p: Project) {
   const result = [];
-  const idx = p.project_id - 12;
+  const idx = (p.project_id - 12) % 5;
   const business = ['语音质检', '图像复核', '语料标注', '对话标注', '图像分割'][idx] ?? '数据复核';
   for (const month of ['2026-10', '2026-11']) {
     for (let day = 1; day <= Number(dateEnd(month).slice(-2)); day++) {
@@ -87,7 +89,7 @@ function makeFacts(p: Project) {
   return result.reverse();
 }
 type Fact = ReturnType<typeof makeFacts>[number];
-const facts = new Map(previewProjects.map((p) => [p.project_id, makeFacts(p)]));
+const facts = new Map(detailProjects.map((p) => [p.project_id, makeFacts(p)]));
 const sum = (rows: Fact[], k: keyof Fact['normalized_fields']) =>
   rows.reduce((n, r) => n + Number(r.normalized_fields[k]), 0);
 function summary(id: number, rows: Fact[]) {
@@ -297,7 +299,7 @@ export function outputPreview(url: URL, params: Record<string, string>, config?:
       },
     };
   }
-  const seeded = previewProjects.find((p) => p.project_id === Number(params.project_id));
+  const seeded = detailProjects.find((p) => p.project_id === Number(params.project_id));
   const p =
     seeded ??
     (storedProject && typeof storedProject.project_name === 'string'
@@ -311,6 +313,7 @@ export function outputPreview(url: URL, params: Record<string, string>, config?:
   if (!p) return;
   if (path.startsWith('output-projects/'))
     return { ...projectInfo(p), today, recent_date_from: '2026-11-01', active_job: null };
+  if (path.endsWith('/cost-profit')) return projectCosts(p.project_id, q);
   if (path.endsWith('/metrics')) return metrics(p, q, config?.quantity_basis);
   if (path.endsWith('/output-config')) return configuration(p);
   if (path.endsWith('/output-summary')) return summary(p.project_id, selected(p.project_id, q));
@@ -322,4 +325,35 @@ export function outputPreview(url: URL, params: Record<string, string>, config?:
     const model = path.endsWith('/data-issues') ? 'MetricDataIssuePage' : 'ProjectPersonTypeIssuePage';
     return { ...(sample(reference(model), { params, index: 0, query: q }) as Row), items: [], count: 0 };
   }
+}
+
+export function projectCosts(projectId: number, q: URLSearchParams) {
+  const records = selected(projectId,q);
+  let internal = 0, external = 0, value = 0;
+  const rows = records.map(r => {
+    const hours = Number(r.normalized_fields['出勤工时']);
+    const quantity = Number(r.effective_quantity);
+    const outsourced = r.person_category === 'external';
+    const amount = outsourced ? quantity * 2 : hours * 32;
+    if (outsourced) external += amount;
+    else internal += amount;
+    value += quantity * 5;
+    return { id:r.id, employee_no:r.employee_no, person_name:r.person_name, position_name:r.work_type,
+      work_date:r.work_date, cost_month:r.work_date.slice(0,7), source_kind:r.person_category,
+      amount:amount.toFixed(2), attendance_hours:String(hours), output_quantity:String(quantity),
+      cost_quantity:String(outsourced ? quantity : hours), cost_pricing_method:outsourced ? '计件' : '包时',
+      cost_quantity_unit:outsourced ? '条' : '小时', cost_unit_price:outsourced ? '2.00' : '32.00',
+      hourly_cost:outsourced ? null : '32.00', external_rate:outsourced ? '2.00' : null, issues:[],
+      cost_quantity_field:outsourced?'有效产出量':'出勤工时', additional_trial_cost:'0.00',trial_cost:'0.00',
+      source_version:1,job_id:1,report_id:null,week_start:new Date(Date.parse(r.work_date) - ((new Date(r.work_date).getUTCDay()+2)%7)*86400000).toISOString().slice(0,10) };
+  });
+  const money = (v:number|null) => ({ value:v===null ? null : v.toFixed(2), complete:v!==null, permitted:true, confirmed:true, issues:[] });
+  const cost=internal+external;
+  return { project_id:projectId, rows, row_count:rows.length, offset:Number(q.get('offset')||0), limit:Number(q.get('limit')||20),
+    can_view_details:true, amount_permissions:{cost:true,value:true,profit:true}, approved_settlement:{...money(0), subtotal:'0.00', record_count:0, pending_count:0, undated_count:0, undated_amount:'0.00', period_complete:true, currency:'CNY'},
+    scope:q.has('date_from')?'custom':'all', date_from:q.get('date_from')??records.at(-1)?.work_date??null,
+    date_to:q.get('date_to')??records[0]?.work_date??null, computed_at:today+'T18:00:00+08:00',missing_week_count:0,issues:[],
+    output_readiness:{source_status:'CONFIGURED',sync_status:'SUCCEEDED',can_manage:true,can_sync:true,latest_job_id:1,latest_sync_at:today+'T18:00:00+08:00'},
+    totals:{value:money(value),cost:money(cost),profit:money(value-cost),margin:{...money(null),value:value?((value-cost)/value).toFixed(6):null,complete:value>0}},
+    components:{ internal_cost:money(internal), external_cost:money(external), subsidy:money(0),extra_cost:money(0),external_trial_cost:money(0) } };
 }

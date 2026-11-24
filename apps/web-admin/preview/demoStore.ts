@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { recruitmentOptions } from './recruitment';
 import { requirementSamples, requirementsPath } from './requirements';
+import { projectMasterPath, projectMasterSamples } from './projectMaster';
 import { cashActivity, cashJournalPath, cashOverviewPath } from './cashJournal';
 import { weeklyBillingSample } from './operations';
 import { dirname } from 'node:path';
@@ -11,6 +12,7 @@ import {
   baseRead,
   filterPage,
   fixed,
+  masterProjects,
   match,
   resolvePath,
   routes,
@@ -129,6 +131,24 @@ export class DemoStore {
   constructor(private readonly file?: string) {
     this.state = file && existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as State) : empty();
     const saved = this.state.pages[requirementsPath];
+    const master = this.state.pages[projectMasterPath];
+    const projects = arrayOf(master);
+    const repairHistory = (row: unknown) => {
+      if (!isRow(row)) return row;
+      const seed = masterProjects.find(p => p.project_id === row.project_id && p.status === row.status);
+      const history = row.stage_history;
+      if (!seed || (history != null && !(Array.isArray(history) && history.every(h => isRow(h) && h.from_status === 'ACTIVE' && h.to_status === 'ACTIVE')))) return row;
+      return { ...row, stage_history: seed.stage_history };
+    };
+    for (const project of masterProjects) {
+      const path = projectMasterPath + '/' + project.project_id;
+      if (Object.hasOwn(this.state.pages, path)) this.state.pages[path] = repairHistory(this.state.pages[path]);
+    }
+    if (projects) {
+      const known = new Set(projects.filter(isRow).map(row => row.project_id));
+      const additions = projectMasterSamples.filter(p => !known.has(p.project_id) && !Object.hasOwn(this.state.pages, projectMasterPath + '/' + p.project_id));
+      this.state.pages[projectMasterPath] = withItems(master, [...projects, ...additions].map(repairHistory));
+    }
     const rows = arrayOf(saved);
     if (rows) {
       const known = new Set(rows.filter(isRow).map(row => row.id));
