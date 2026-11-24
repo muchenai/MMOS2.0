@@ -33779,6 +33779,18 @@
             ],
             "title": "Issue"
           },
+          "replacement_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Effective On"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -33802,7 +33814,8 @@
               "not_effective",
               "expired",
               "in_effect",
-              "terminated"
+              "terminated",
+              "superseded"
             ],
             "title": "State",
             "type": "string"

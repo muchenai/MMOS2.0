@@ -18,11 +18,13 @@ def contract_execution(signing_status, terms, *, today):
     starts_on = _read_date(terms.get("starts_on"))
     ends_on = _read_date(terms.get("ends_on"))
     termination = _read_date(terms.get("termination_effective_on"))
+    replacement = _read_date(terms.get("replacement_effective_on"))
     projection = {
         "term_type": term_type if term_type in ("fixed", "open_ended") else None,
         "starts_on": starts_on,
         "ends_on": ends_on,
         "termination_effective_on": termination,
+        "replacement_effective_on": replacement,
         "revision": terms.get("revision", 0),
     }
     state, issue = "needs_review", None
@@ -53,6 +55,8 @@ def contract_execution(signing_status, terms, *, today):
         state = "terminated"
     elif ends_on is not None and today > ends_on:
         state = "expired"
+    elif replacement is not None and today >= replacement:
+        state = "superseded"
     else:
         state = "in_effect"
     return {**projection, "state": state, "issue": issue}

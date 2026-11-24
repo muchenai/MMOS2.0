@@ -21077,6 +21077,8 @@ export interface components {
             ends_on: string | null;
             /** Issue */
             issue: ("signature_unknown" | "term_type_missing" | "start_date_missing" | "end_date_missing" | "term_conflict") | null;
+            /** Replacement Effective On */
+            replacement_effective_on?: string | null;
             /** Revision */
             revision: number;
             /** Starts On */
@@ -21085,7 +21087,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "needs_review" | "awaiting_signature" | "not_effective" | "expired" | "in_effect" | "terminated";
+            state: "needs_review" | "awaiting_signature" | "not_effective" | "expired" | "in_effect" | "terminated" | "superseded";
             /** Term Type */
             term_type: ("fixed" | "open_ended") | null;
             /** Termination Effective On */

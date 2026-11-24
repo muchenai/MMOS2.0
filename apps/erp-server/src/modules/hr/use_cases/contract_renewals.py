@@ -753,6 +753,39 @@ def complete_contract_renewal_from_contract(actor, renewal_id, *, contract_id, r
             raise HttpError(409, "合同缺少截止日期或无固定期限标记，暂不能登记完成")
         if not original_path or not default_storage.exists(original_path):
             raise HttpError(409, "合同原件尚未归档，暂不能登记完成")
+        replacement_effective_on = starts_on.isoformat()
+        if original_contract_id and original_contract_id != contract.pk:
+            original_contract = (
+                EmploymentContract.objects.select_for_update()
+                .filter(pk=original_contract_id, status="ACTIVE")
+                .first()
+            )
+            if (
+                original_contract
+                and _int_value(original_contract.details.get("person_id")) == person.pk
+            ):
+                original_details = original_contract.details
+                original_terms = original_details.get("terms")
+                original_terms = original_terms if isinstance(original_terms, dict) else {}
+                original_contract.details = {
+                    **original_details,
+                    "terms": {
+                        **original_terms,
+                        "replacement_effective_on": replacement_effective_on,
+                    },
+                    "replacement": {
+                        "replacement_contract_id": contract.pk,
+                        "effective_on": replacement_effective_on,
+                        "renewal_id": record.pk,
+                    },
+                }
+                original_contract.save(update_fields=["details", "updated_at"])
+        contract.details = {
+            **contract_details,
+            "replaces_contract_id": original_contract_id,
+            "replacement_effective_on": replacement_effective_on,
+        }
+        contract.save(update_fields=["details", "updated_at"])
         reason = reason.strip()
         previous_manual = details.get("manual_processing")
         previous_manual = previous_manual if isinstance(previous_manual, dict) else {}

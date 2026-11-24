@@ -66,9 +66,16 @@ class LocalContractReceiptInput(Schema):
 
 class LocalContractExecution(Schema):
     state: Literal[
-        "needs_review", "awaiting_signature", "not_effective", "expired", "in_effect", "terminated"
+        "needs_review",
+        "awaiting_signature",
+        "not_effective",
+        "expired",
+        "in_effect",
+        "terminated",
+        "superseded",
     ]
     termination_effective_on: date | None = None
+    replacement_effective_on: date | None = None
     term_type: Literal["fixed", "open_ended"] | None
     starts_on: date | None
     ends_on: date | None

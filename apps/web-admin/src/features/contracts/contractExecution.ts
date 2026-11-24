@@ -5,4 +5,5 @@ export const executionLabels = {
   in_effect: "正在执行",
   expired: "已到期",
   terminated: "已终止",
+  superseded: "已被替代",
 };
