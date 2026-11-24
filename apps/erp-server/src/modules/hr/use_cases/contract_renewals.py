@@ -713,9 +713,9 @@ def complete_contract_renewal_from_contract(actor, renewal_id, *, contract_id, r
         details = record.details if isinstance(record.details, dict) else {}
         original = details.get("original_contract")
         original = original if isinstance(original, dict) else {}
-        original_contract_id = _int_value(
-            _fact(details, "original_contract_id")
-        ) or _int_value(original.get("id"))
+        original_contract_id = _int_value(_fact(details, "original_contract_id")) or _int_value(
+            original.get("id")
+        )
         person_id = _int_value(_fact(details, "person_id", "personId"))
         person = people.filter(pk=person_id).first() if person_id else None
         if person is None:

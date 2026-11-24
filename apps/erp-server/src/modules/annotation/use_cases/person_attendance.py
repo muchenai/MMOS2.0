@@ -32,6 +32,7 @@ def person_attendance(actor, person_id: int, month: date):
             "history": [],
             "source": "attendance_month",
         }
+
     def snapshot_totals(values):
         values = values if isinstance(values, dict) else {}
         total_hours = _decimal_text(
