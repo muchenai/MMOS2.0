@@ -68,6 +68,8 @@ it('displays verified personnel file values and distinguishes empty and unconnec
   fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));
   expect(await screen.findByText('测试联系人')).toBeInTheDocument();
   expect(screen.getByText('核对后测试大学')).toBeInTheDocument();
+  expect(screen.getByText('来源已核验')).toBeInTheDocument();
+  expect(screen.getAllByText('已提供').length).toBeGreaterThan(0);
   expect(screen.getAllByText('暂无资料').length).toBeGreaterThan(0);
   view.unmount();
   get.mockResolvedValue(ok({ ...person, dossier: { state: 'NOT_CONNECTED' } }));
@@ -533,6 +535,7 @@ it('preserves assignment warnings and paginates assignment records', async () =>
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/assignments') ? { count: 11, items } : { ...person, assignment_issue: '部门信息需核实' })));
   page('/people/7');
   expect(await screen.findByText('部门信息需核实')).toBeVisible();
+  expect(screen.getByText('暂无当前任职')).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: '任职记录' }));
   await screen.findByRole('cell', { name: '岗位1' });
   expect(screen.getByRole('cell', { name: '2026-11-19' })).toBeVisible();

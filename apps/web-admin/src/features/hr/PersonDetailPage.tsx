@@ -1,6 +1,6 @@
 import { Component, useCallback, useState, type ReactNode } from 'react';
 import { DetailPageHeader } from '@mmos/ui';
-import { Alert, Descriptions, Table, Tabs, Typography } from 'antd';
+import { Alert, Descriptions, Table, Tabs, Tag, Typography } from 'antd';
 import { api, type Capabilities, type Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -31,6 +31,22 @@ class PersonDetailTabBoundary extends Component<{ children: ReactNode }, { faile
       ? <Alert type="error" showIcon title="当前页签加载失败" description="部分历史资料缺少字段或来源暂不可用，请刷新后重试。" />
       : this.props.children;
   }
+}
+
+const assignmentStatusLabels: Record<Schema['PersonDetail']['assignment_status'], string> = {
+  VALID: '已核验',
+  PERSON_INELIGIBLE: '人员状态待核对',
+  COMPANY_UNCONFIRMED: '公司待核对',
+  NO_CURRENT_ASSIGNMENT: '暂无当前任职',
+  ASSIGNMENT_CONFLICT: '任职关系冲突',
+  PROJECTION_CONFLICT: '投影结果冲突',
+  STRUCTURE_INVALID: '组织结构待核对',
+  READ_CHANGED: '读取期间发生变化',
+};
+
+function assignmentStatusTag(status?: Schema['PersonDetail']['assignment_status']) {
+  const label = status ? assignmentStatusLabels[status] : '待核对';
+  return <Tag color={status === 'VALID' ? 'green' : undefined}>{label}</Tag>;
 }
 
 function AssignmentHistory({ personId, navigate }: { personId: number; navigate: (path: string) => void }) {
@@ -103,6 +119,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <section className="person-detail__card" aria-label="人员资料">
         <Descriptions className="person-detail__assignment" column={{ xs: 1, sm: 2, lg: 3 }} items={[
+          { key: 'assignment-status', label: '任职字段状态', children: assignmentStatusTag(row.assignment_status) },
           { key: 'company', label: '公司', children: row.current_company?.name ?? '未确认' },
           { key: 'department', label: '部门', children: row.current_department?.name ?? '未分配' },
           { key: 'position', label: '岗位', children: row.current_position?.name ?? '未分配' },

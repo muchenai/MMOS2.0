@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Space, Typography } from 'antd';
+import { Alert, Button, Descriptions, Space, Tag, Typography } from 'antd';
 import type { Schema } from '../projects/api';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 
@@ -47,17 +47,25 @@ export function PersonDossierPanel({ dossier, canViewSensitive = true, canViewAt
   const visiblePersonal = canViewSensitive
     ? personal
     : personal.filter(([key]) => !['identity_type', 'identity_number', 'entered_on', 'leaves_on'].includes(key));
+  const fieldContent = (key: string, value: unknown) => {
+    const hasValue = value !== null && value !== undefined && value !== '';
+    return <Space size={6} wrap>
+      <span>{display(key, value)}</span>
+      <Tag color={hasValue ? 'green' : undefined}>{hasValue ? '已提供' : '暂无资料'}</Tag>
+    </Space>;
+  };
   return <div className="person-dossier">
-    <Typography.Paragraph className="person-dossier__source" type="secondary">
-      来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}
-    </Typography.Paragraph>
+    <Space className="person-dossier__source" size={8} wrap>
+      <Typography.Text type="secondary">来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}</Typography.Text>
+      <Tag color="green">来源已核验</Tag>
+    </Space>
     <div className="person-dossier__grid">{[
       { title: '个人资料', fields: visiblePersonal },
       { title: '紧急联系', fields: emergency },
       { title: '教育与能力', fields: education },
     ].map(({ title, fields }) => <section className="person-dossier__section" key={title}><Descriptions title={title}
       column={{ xs: 1, sm: 2, lg: 3 }} layout="horizontal"
-      items={fields.map(([key, label]) => ({ key, label, children: display(key, (values as Record<string, unknown>)[key]) }))} /></section>)}</div>
+      items={fields.map(([key, label]) => ({ key, label, children: fieldContent(key, (values as Record<string, unknown>)[key]) }))} /></section>)}</div>
     {!canViewSensitive && <Alert type="info" showIcon title="敏感人员资料需要单独权限" description="证件、入境和离境字段已隐藏。" />}
     {canViewAttachments && dossier.intake_id && attachmentFields.length > 0 && <Space wrap>
       {attachmentFields.map(field => <Button key={field} type="link" href={`/api/v1/hr/onboarding-materials/${dossier.intake_id}/attachments/${field}/`} target="_blank" rel="noopener noreferrer">查看{attachmentLabels[field] || '资料附件'}</Button>)}
