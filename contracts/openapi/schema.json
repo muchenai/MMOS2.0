@@ -21833,6 +21833,16 @@
             ],
             "title": "Assignee Name"
           },
+          "can_record_employee_decision": {
+            "default": false,
+            "title": "Can Record Employee Decision",
+            "type": "boolean"
+          },
+          "can_record_pm_decision": {
+            "default": false,
+            "title": "Can Record Pm Decision",
+            "type": "boolean"
+          },
           "contract_affiliation": {
             "anyOf": [
               {
@@ -21987,6 +21997,17 @@
             "title": "Missing Items",
             "type": "array"
           },
+          "new_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Contract Id"
+          },
           "original_contract_id": {
             "anyOf": [
               {
@@ -22100,6 +22121,14 @@
             ],
             "title": "Position Name"
           },
+          "reminders": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContractRenewalReminder"
+            },
+            "title": "Reminders",
+            "type": "array"
+          },
           "renewal_ends_on": {
             "anyOf": [
               {
@@ -22134,6 +22163,29 @@
               }
             ],
             "title": "Renewal Type"
+          },
+          "replacement_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Effective On"
+          },
+          "replacement_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Status"
           },
           "round_no": {
             "title": "Round No",
@@ -22379,6 +22431,62 @@
           "decision"
         ],
         "title": "ContractRenewalPmDecisionInput",
+        "type": "object"
+      },
+      "ContractRenewalReminder": {
+        "additionalProperties": false,
+        "properties": {
+          "due_days": {
+            "title": "Due Days",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "original_ends_on": {
+            "format": "date",
+            "title": "Original Ends On",
+            "type": "string"
+          },
+          "recipient_kind": {
+            "title": "Recipient Kind",
+            "type": "string"
+          },
+          "recipient_name": {
+            "title": "Recipient Name",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "format": "date-time",
+            "title": "Scheduled For",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "due_days",
+          "original_ends_on",
+          "stage",
+          "recipient_kind",
+          "recipient_name",
+          "scheduled_for",
+          "state"
+        ],
+        "title": "ContractRenewalReminder",
         "type": "object"
       },
       "ContractRenewalRestartInput": {
@@ -33671,6 +33779,18 @@
             ],
             "title": "Issue"
           },
+          "replacement_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Effective On"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -33694,7 +33814,8 @@
               "not_effective",
               "expired",
               "in_effect",
-              "terminated"
+              "terminated",
+              "superseded"
             ],
             "title": "State",
             "type": "string"
@@ -34726,6 +34847,16 @@
             ],
             "title": "Training Passed Date"
           },
+          "training_schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalOnboardingTrainingSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "training_subsidy": {
             "anyOf": [
               {
@@ -34797,6 +34928,53 @@
           "stage"
         ],
         "title": "LocalOnboardingSimulationInput",
+        "type": "object"
+      },
+      "LocalOnboardingTrainingSchedule": {
+        "properties": {
+          "day_one": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day One"
+          },
+          "day_two": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Two"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "enum": [
+                  "arrival_date_missing",
+                  "calendar_company_unknown",
+                  "calendar_incomplete",
+                  "next_workday_missing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          }
+        },
+        "title": "LocalOnboardingTrainingSchedule",
         "type": "object"
       },
       "LocalRegistrationOption": {
@@ -45252,6 +45430,14 @@
             "title": "Daily",
             "type": "array"
           },
+          "history": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PersonAttendanceHistoryEntry"
+            },
+            "title": "History",
+            "type": "array"
+          },
           "month": {
             "title": "Month",
             "type": "string"
@@ -45340,6 +45526,48 @@
           "date"
         ],
         "title": "PersonAttendanceDay",
+        "type": "object"
+      },
+      "PersonAttendanceHistoryEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Days"
+          },
+          "total_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Hours"
+          }
+        },
+        "required": [
+          "read_at",
+          "source"
+        ],
+        "title": "PersonAttendanceHistoryEntry",
         "type": "object"
       },
       "PersonBankAccountView": {
@@ -47286,6 +47514,39 @@
               }
             ],
             "title": "Delivery Line"
+          },
+          "delivery_line_auto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Auto"
+          },
+          "delivery_line_backup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Backup"
+          },
+          "delivery_line_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Note"
           },
           "membership_status": {
             "default": "CURRENT",

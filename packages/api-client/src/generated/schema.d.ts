@@ -17351,6 +17351,16 @@ export interface components {
             assignee_kind?: string | null;
             /** Assignee Name */
             assignee_name?: string | null;
+            /**
+             * Can Record Employee Decision
+             * @default false
+             */
+            can_record_employee_decision: boolean;
+            /**
+             * Can Record Pm Decision
+             * @default false
+             */
+            can_record_pm_decision: boolean;
             /** Contract Affiliation */
             contract_affiliation?: string | null;
             /** Contract Completed At */
@@ -17387,6 +17397,8 @@ export interface components {
              * @default []
              */
             missing_items: string[];
+            /** New Contract Id */
+            new_contract_id?: number | null;
             /** Original Contract Id */
             original_contract_id?: number | null;
             /** Original Contract Number */
@@ -17407,12 +17419,21 @@ export interface components {
             pm_name?: string | null;
             /** Position Name */
             position_name?: string | null;
+            /**
+             * Reminders
+             * @default []
+             */
+            reminders: components["schemas"]["ContractRenewalReminder"][];
             /** Renewal Ends On */
             renewal_ends_on?: string | null;
             /** Renewal Starts On */
             renewal_starts_on?: string | null;
             /** Renewal Type */
             renewal_type?: string | null;
+            /** Replacement Effective On */
+            replacement_effective_on?: string | null;
+            /** Replacement Status */
+            replacement_status?: string | null;
             /** Round No */
             round_no: number;
             /** Signing Company */
@@ -17492,6 +17513,33 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "not_renewed";
+        };
+        /** ContractRenewalReminder */
+        ContractRenewalReminder: {
+            /** Due Days */
+            due_days: number;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Original Ends On
+             * Format: date
+             */
+            original_ends_on: string;
+            /** Recipient Kind */
+            recipient_kind: string;
+            /** Recipient Name */
+            recipient_name: string;
+            /**
+             * Scheduled For
+             * Format: date-time
+             */
+            scheduled_for: string;
+            /** Stage */
+            stage: string;
+            /** State */
+            state: string;
         };
         /** ContractRenewalRestartInput */
         ContractRenewalRestartInput: {
@@ -21029,6 +21077,8 @@ export interface components {
             ends_on: string | null;
             /** Issue */
             issue: ("signature_unknown" | "term_type_missing" | "start_date_missing" | "end_date_missing" | "term_conflict") | null;
+            /** Replacement Effective On */
+            replacement_effective_on?: string | null;
             /** Revision */
             revision: number;
             /** Starts On */
@@ -21037,7 +21087,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "needs_review" | "awaiting_signature" | "not_effective" | "expired" | "in_effect" | "terminated";
+            state: "needs_review" | "awaiting_signature" | "not_effective" | "expired" | "in_effect" | "terminated" | "superseded";
             /** Term Type */
             term_type: ("fixed" | "open_ended") | null;
             /** Termination Effective On */
@@ -21322,6 +21372,7 @@ export interface components {
             training_account_followup_required: boolean;
             /** Training Passed Date */
             training_passed_date: string | null;
+            training_schedule?: components["schemas"]["LocalOnboardingTrainingSchedule"] | null;
             training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
             /** Training Terminated At */
             training_terminated_at?: string | null;
@@ -21335,6 +21386,15 @@ export interface components {
              * @enum {string}
              */
             stage: "create" | "activate" | "check_timeout" | "confirm_hiring" | "verify_materials";
+        };
+        /** LocalOnboardingTrainingSchedule */
+        LocalOnboardingTrainingSchedule: {
+            /** Day One */
+            day_one?: string | null;
+            /** Day Two */
+            day_two?: string | null;
+            /** Issue */
+            issue?: ("arrival_date_missing" | "calendar_company_unknown" | "calendar_incomplete" | "next_workday_missing") | null;
         };
         /** LocalRegistrationOption */
         LocalRegistrationOption: {
@@ -24968,6 +25028,11 @@ export interface components {
              * @default []
              */
             daily: components["schemas"]["PersonAttendanceDay"][];
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["PersonAttendanceHistoryEntry"][];
             /** Month */
             month: string;
             /** Read At */
@@ -24997,6 +25062,20 @@ export interface components {
             values: {
                 [key: string]: unknown;
             };
+        };
+        /** PersonAttendanceHistoryEntry */
+        PersonAttendanceHistoryEntry: {
+            /**
+             * Read At
+             * Format: date-time
+             */
+            read_at: string;
+            /** Source */
+            source: string;
+            /** Total Days */
+            total_days?: string | null;
+            /** Total Hours */
+            total_hours?: string | null;
         };
         /** PersonBankAccountView */
         PersonBankAccountView: {
@@ -25532,6 +25611,12 @@ export interface components {
         PersonProjectAssociation: {
             /** Delivery Line */
             delivery_line?: string | null;
+            /** Delivery Line Auto */
+            delivery_line_auto?: string | null;
+            /** Delivery Line Backup */
+            delivery_line_backup?: string | null;
+            /** Delivery Line Note */
+            delivery_line_note?: string | null;
             /**
              * Membership Status
              * @default CURRENT

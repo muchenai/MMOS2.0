@@ -30,7 +30,11 @@ from .candidate_training import (
     _training_scope,
     recruitment_number_verified,
 )
-from .onboarding_access import permits_material_review, permits_offer_material_issuance
+from .onboarding_access import (
+    permits_material_review,
+    permits_offer_material_issuance,
+    readable_material_attachments,
+)
 from .onboarding_material_corrections import EDUCATION, correction_access
 from .onboarding_material_matching import (
     _save_match,
@@ -362,7 +366,7 @@ def submitted_material_detail(actor, intake_id):
             for key, item in MaterialIntakeForm.base_fields.items()
             if key in fields
         ],
-        "attachments": list(intake.attachment_paths),
+        "attachments": readable_material_attachments(actor, intake),
     }
 
 

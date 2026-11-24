@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -152,6 +153,50 @@ def test_anomaly_write_reuses_dispatch_for_same_recipient_and_day(settings):
         OnboardingAnomalyDispatch.objects.get(anomaly=first).state
         == OnboardingAnomalyDispatch.State.QUEUED
     )
+
+
+@pytest.mark.django_db
+def test_anomaly_rescan_preserves_sent_dispatch_and_timestamp():
+    recipient = User.objects.create_user(username="anomaly-sent-recipient")
+    row = PendingOnboarding.objects.create(details={"local_training_candidate_id": "24"})
+    target = (
+        OnboardingAnomaly.RecipientRole.HR,
+        f"user:{recipient.pk}",
+        recipient,
+        "",
+    )
+    anomaly = _write_anomaly(
+        row,
+        OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE,
+        target,
+        OnboardingAnomaly.State.OPEN,
+        "入职资料存在缺失项",
+        date(2026, 11, 20),
+        False,
+        "",
+    )
+    sent_at = datetime(2026, 11, 20, 2, 0, tzinfo=ZoneInfo("Asia/Shanghai"))
+    dispatch = OnboardingAnomalyDispatch.objects.get(anomaly=anomaly)
+    dispatch.state = OnboardingAnomalyDispatch.State.SENT
+    dispatch.sent_at = sent_at
+    dispatch.attempt_count = 1
+    dispatch.save(update_fields=["state", "sent_at", "attempt_count", "updated_at"])
+
+    _write_anomaly(
+        row,
+        OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE,
+        target,
+        OnboardingAnomaly.State.OPEN,
+        "入职资料存在缺失项",
+        date(2026, 11, 20),
+        False,
+        "",
+    )
+
+    dispatch.refresh_from_db()
+    assert dispatch.state == OnboardingAnomalyDispatch.State.SENT
+    assert dispatch.sent_at == sent_at
+    assert dispatch.attempt_count == 1
 
 
 @pytest.mark.django_db

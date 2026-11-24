@@ -49,6 +49,7 @@ from .candidate_sample_supplement import _authorize, lock_local_candidate_update
 from .candidate_training import (
     _is_formal,
     _local_candidates,
+    _training_schedule,
     _training_scope,
     _within_training_scope,
     recruitment_number_verified,
@@ -391,6 +392,8 @@ def list_local_onboarding_accounts(actor, *, person_id=None):
     for row in rows:
         direct = _direct_contract_view(row, direct_contracts)
         candidate = candidates[row.training_candidate]
+        training = candidate.get("local_training", {})
+        training_schedule = _training_schedule(candidate, training.get("schedule"))
         subsidy = subsidies.get(int(row.training_candidate))
         material_check, intake = _linked_material_check(
             row, submitted[row.pk], can_review=can_view_material
@@ -469,6 +472,7 @@ def list_local_onboarding_accounts(actor, *, person_id=None):
                 "work_location": candidate.get("work_location"),
                 "department": candidate.get("department"),
                 "arrival_date": candidate.get("arrival_date"),
+                "training_schedule": training_schedule,
                 "hiring_confirmed": hiring_intent == "CONFIRMED",
                 "hiring_intent": hiring_intent if formal else None,
                 "can_prepare": can_prepare,

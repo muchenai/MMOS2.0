@@ -54,6 +54,14 @@
 - 新增 Python 工具目录时同时扩展共享检查入口和范围测试；不得通过关闭规则或放宽历史迁移豁免绕过失败。
 - 报告需区分局部验证、本地验证与指定提交的完整远端 CI 结果；未完成的 CI 不得声明通过。
 
+## 本地数据库连接基线（2026-11-23）
+
+- 本仓库本机开发与定向测试以根目录 `.env` 为准，不使用 `base.py` 的默认数据库值。
+- 当前本机 PostgreSQL 连接为 `127.0.0.1:15432`，数据库 `mmos12_local_dev`，用户 `mmos12_local`。Docker 容器 `mmos12-local-postgres-1` 将宿主机 `15432` 映射到容器 `5432`。
+- 执行 Django 或 Pytest 前先加载 `C:\MMOS2.0\.env`。不得把数据库密码写入本文件、提交记录或对话输出。
+- `.env.example` 中的 `5432` 仅是示例默认值，不代表本机当前端口。
+- 本机 PostgreSQL 运行在 Docker 容器中。执行后端测试前先启动 Docker Desktop 或 Docker 引擎，再在仓库根目录执行 `docker compose --env-file .env -p mmos12-local -f deploy/compose/compose.yaml up -d --pull never --wait postgres redis`。确认容器健康及 `127.0.0.1:15432` 可连接后，再执行 Django 或 Pytest。不要使用 `down -v`，不要删除 `mmos12-local_postgres-data` 数据卷。
+
 ## 浏览器验收约定（2026-11-12）
 
 - 需要浏览器进行页面展示、交互或响应式验收时，统一使用 ChatGPT 内置浏览器。

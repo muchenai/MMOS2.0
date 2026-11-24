@@ -93,6 +93,7 @@ def test_person_recruitment_source_exposes_confirmed_candidate_snapshot_fields(
             "work_location": "线上",
             "department": "交付部",
             "arrival_date": "2026-11-19",
+            "local_training": {"schedule": {"day_one": "2026-11-19", "day_two": "2026-11-20"}},
         },
     )
     PendingOnboarding.objects.create(
@@ -114,6 +115,7 @@ def test_person_recruitment_source_exposes_confirmed_candidate_snapshot_fields(
         "department": "交付部",
         "arrival_date": "2026-11-19",
     }
+    assert row["training_schedule"] == {"day_one": "2026-11-19", "day_two": "2026-11-20"}
 
 
 @pytest.mark.django_db
@@ -283,7 +285,7 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
     assert services.list_local_onboarding_accounts(actor) == [
         {
             "id": onboarding_id,
-                "anomalies": [],
+            "anomalies": [],
             "candidate_id": candidate.pk,
             "recruitment_number": "DEMO-TRAINING",
             "person_name": "培训候选人",
@@ -294,6 +296,7 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
             "work_location": None,
             "department": None,
             "arrival_date": None,
+            "training_schedule": {"issue": "arrival_date_missing"},
             "hiring_confirmed": False,
             "hiring_intent": None,
             "can_prepare": False,
@@ -408,6 +411,7 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
                 "starts_on": None,
                 "ends_on": None,
                 "termination_effective_on": None,
+                "replacement_effective_on": None,
                 "revision": 0,
                 "state": "needs_review",
                 "issue": "signature_unknown",
@@ -427,6 +431,7 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
                 "starts_on": None,
                 "ends_on": None,
                 "termination_effective_on": None,
+                "replacement_effective_on": None,
                 "revision": 0,
                 "state": "needs_review",
                 "issue": "term_type_missing",

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -66,7 +66,7 @@ function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; can
       type="info"
       showIcon
       title={canManage ? '当前为续签基础查询' : '当前账号仅可查看续签记录'}
-      description={canManage ? '列表只展示已经保存的续签事实，员工确认、PM处理、法大大签署和通知动作将在来源及权限核实后接入。' : '当前账号没有办理续签的权限，页面不会展示状态变更操作。'}
+      description={canManage ? '列表展示已经保存的续签事实，员工确认、转人事办理、重新发起、登记不续签和登记已完成可在本地记录。法大大签署和通知仍待外部来源接入。' : '当前账号没有办理续签的权限，页面不会展示状态变更操作。'}
       style={{ marginBottom: 16 }}
     />
     <FilterPanel>
@@ -151,8 +151,14 @@ function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; can
   </>;
 }
 
-function SmallText({ children }: { children: string }) {
+function SmallText({ children }: { children: ReactNode }) {
   return <span style={{ color: '#667085', fontSize: 12 }}>{children}</span>;
+}
+
+function reminderDueText(dueDays: number) {
+  if (dueDays < 0) return `已逾期 ${Math.abs(dueDays)} 天`;
+  if (dueDays === 0) return '今日到期';
+  return `距到期 ${dueDays} 天`;
 }
 
 function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }: { renewalId: number; onClose: () => void; canManage: boolean; canViewOriginal: boolean }) {
@@ -160,6 +166,8 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const transfer = useMutation();
   const manualResult = useMutation();
   const manualComplete = useMutation();
+  const employeeDecision = useMutation();
+  const pmDecision = useMutation();
   const restart = useMutation();
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferReason, setTransferReason] = useState('');
@@ -168,9 +176,14 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const [manualCompleteOpen, setManualCompleteOpen] = useState(false);
   const [manualCompleteContractId, setManualCompleteContractId] = useState('');
   const [manualCompleteReason, setManualCompleteReason] = useState('');
+  const [employeeDecisionOpen, setEmployeeDecisionOpen] = useState(false);
+  const [employeeDecisionValue, setEmployeeDecisionValue] = useState<'renew' | 'not_renewed'>('renew');
+  const [pmDecisionOpen, setPmDecisionOpen] = useState(false);
+  const [pmDecisionValue, setPmDecisionValue] = useState<'approve' | 'not_renewed'>('approve');
   const [restartOpen, setRestartOpen] = useState(false);
   const [restartReason, setRestartReason] = useState('');
   const row = state.data;
+  const reminders = row?.reminders ?? [];
   return <Drawer open title="续签详情" size="large" onClose={onClose} destroyOnClose>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <Descriptions bordered column={1} size="small" title="人员信息" items={[
@@ -181,8 +194,21 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
         { key: 'manager', label: '归属PM', children: row.manager_name || '待核对' },
       ]} />
       <Descriptions bordered column={1} size="small" title="本次续签" style={{ marginTop: 16 }} items={[
-        { key: 'original', label: '原合同', children: `${row.original_starts_on || '待核对'} 至 ${row.original_ends_on || '待核对'}${row.original_contract_number ? ` · ${row.original_contract_number}` : ''}` },
+        { key: 'original', label: '原合同', children: <Space>
+          <span>{`${row.original_starts_on || '待核对'} 至 ${row.original_ends_on || '待核对'}${row.original_contract_number ? ` · ${row.original_contract_number}` : ''}`}</span>
+          {canViewOriginal && row.original_contract_id && <Button
+            type="link"
+            href={`/api/v1/hr/historical-contracts/${row.original_contract_id}/pdf?download=false`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ padding: 0 }}
+          >查看原合同</Button>}
+        </Space> },
         { key: 'renewal', label: '续签期限', children: `${row.renewal_starts_on || '待核对'} 至 ${row.renewal_ends_on || '待核对'}` },
+        { key: 'replacement', label: '合同替代关系', children: <Space orientation="vertical" size={2}>
+          <span>{row.original_contract_id ? `原合同 #${row.original_contract_id}` : '原合同待核对'} → {row.new_contract_id ? `新合同 #${row.new_contract_id}` : '新合同待关联'}</span>
+          <SmallText>{row.replacement_status || '待建立'}{row.replacement_effective_on ? ` · 替代生效日 ${row.replacement_effective_on}` : ''}</SmallText>
+        </Space> },
         { key: 'stage', label: '当前进度', children: <Tag color={row.stage === '已完成' ? 'green' : 'blue'}>{row.stage}</Tag> },
         { key: 'assignee', label: '待处理人', children: row.assignee_name || (row.assignee_kind === 'HR' ? '人事' : '待指定') },
         { key: 'contract', label: '合同归属/签署单位', children: [row.contract_affiliation, row.signing_company].filter(Boolean).join(' / ') || '待核对' },
@@ -197,8 +223,42 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
       {row.missing_items.length > 0 && <Alert type="warning" showIcon title="当前待核对项"
         description={<div>{row.missing_items.map(item => <div key={item}>{item}</div>)}</div>}
         style={{ marginTop: 16 }} />}
+      {reminders.length > 0 && <section aria-label="续签提醒记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>
+        <strong>续签提醒记录</strong>
+        {reminders.map(reminder => <div key={reminder.key} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>
+          <Space orientation="vertical" size={2}>
+            <span>{reminderDueText(reminder.due_days)} · 原合同到期 {reminder.original_ends_on}</span>
+            <SmallText>收件人：{reminder.recipient_name}（{reminder.recipient_kind}） · 计划时间：{formatDateTime(reminder.scheduled_for)}</SmallText>
+            <SmallText>状态：{reminder.state === 'SCHEDULED_LOCAL' ? '本地已排期' : reminder.state}</SmallText>
+          </Space>
+        </div>)}
+      </section>}
+      {row.can_record_employee_decision && <Alert
+        type="info"
+        showIcon
+        title="请提交本轮续签决定"
+        description="提交后将进入归属 PM 确认，重复点击会复用已保存的决定。"
+        action={<Space>
+          <Button onClick={() => { setEmployeeDecisionValue('renew'); setEmployeeDecisionOpen(true); }}>同意续签</Button>
+          <Button danger onClick={() => { setEmployeeDecisionValue('not_renewed'); setEmployeeDecisionOpen(true); }}>不续签</Button>
+        </Space>}
+        style={{ marginTop: 16 }}
+      />}
+      {employeeDecision.error && <Alert type="error" showIcon title={employeeDecision.error.message} style={{ marginTop: 16 }} />}
+      {row.can_record_pm_decision && <Alert
+        type="info"
+        showIcon
+        title="请提交本轮 PM 续签决定"
+        description="提交后将进入合同发放或不续签处理，重复点击会复用已保存的决定。"
+        action={<Space>
+          <Button onClick={() => { setPmDecisionValue('approve'); setPmDecisionOpen(true); }}>同意续签</Button>
+          <Button danger onClick={() => { setPmDecisionValue('not_renewed'); setPmDecisionOpen(true); }}>不续签</Button>
+        </Space>}
+        style={{ marginTop: 16 }}
+      />}
+      {pmDecision.error && <Alert type="error" showIcon title={pmDecision.error.message} style={{ marginTop: 16 }} />}
       {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
-      {canManage && <Alert type="info" showIcon title="续签来源待接入" description="员工确认、PM处理、合同发放、签署和通知动作将在真实来源及权限核实后接入。" style={{ marginTop: 16 }} />}
+      {canManage && <Alert type="info" showIcon title="续签外部来源待接入" description="员工确认、PM待办和本地人工办理记录已可保存。合同发放、法大大签署和通知仍需真实来源及权限核实。" style={{ marginTop: 16 }} />}
       {(row.history?.length ?? 0) > 0 && <section aria-label="办理记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>
         <strong>办理记录</strong>
         {row.history?.map(item => <div key={item.id} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>
@@ -265,6 +325,28 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
           <Input.TextArea aria-label="完成登记依据" maxLength={200} value={manualCompleteReason}
             onChange={event => setManualCompleteReason(event.target.value)} placeholder="请填写完成登记依据" />
         </Space>
+      </Modal>
+      <Modal open={employeeDecisionOpen} title={employeeDecisionValue === 'renew' ? '确认同意续签' : '确认不续签'}
+        okText="确认提交" confirmLoading={employeeDecision.pending}
+        onCancel={() => { if (!employeeDecision.pending) setEmployeeDecisionOpen(false); }}
+        onOk={() => void employeeDecision.run(
+          () => hrApi.recordContractRenewalEmployeeDecision(renewalId, { decision: employeeDecisionValue }),
+          () => { setEmployeeDecisionOpen(false); state.reload(); },
+        )}>
+        <Typography.Paragraph>
+          {employeeDecisionValue === 'renew' ? '提交后续签记录将进入归属 PM 确认。' : '提交后本轮续签将记录为不续签。'}
+        </Typography.Paragraph>
+      </Modal>
+      <Modal open={pmDecisionOpen} title={pmDecisionValue === 'approve' ? '确认同意续签' : '确认不续签'}
+        okText="确认提交" confirmLoading={pmDecision.pending}
+        onCancel={() => { if (!pmDecision.pending) setPmDecisionOpen(false); }}
+        onOk={() => void pmDecision.run(
+          () => hrApi.recordContractRenewalPmDecision(renewalId, { decision: pmDecisionValue }),
+          () => { setPmDecisionOpen(false); state.reload(); },
+        )}>
+        <Typography.Paragraph>
+          {pmDecisionValue === 'approve' ? '提交后续签记录将进入合同发放处理。' : '提交后本轮续签将记录为不续签。'}
+        </Typography.Paragraph>
       </Modal>
     </>}
   </Drawer>;

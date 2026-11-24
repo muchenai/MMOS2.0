@@ -78,7 +78,7 @@
           {% include "hr/material_intake_field.html" with field=form.bank %}
           {% include "hr/material_intake_field.html" with field=form.bank_account %}
           {% include "hr/material_intake_field.html" with field=form.bank_branch %}
-          {% include "hr/material_intake_field.html" with field=form.bank_file help="银行卡附件必须使用 PDF。" %}
+          {% include "hr/material_intake_field.html" with field=form.bank_file help="银行卡附件必须提供正反面，并合并为一个 PDF。" %}
         </div>
       </section>
       <div class="submit-row"><button type="submit">提交本人资料</button><span>提交前请核对证件、联系方式和银行资料。</span><button type="button" class="secondary" id="return-to-hr" data-return-url="{{ return_to|default:'/hr/onboarding-materials' }}">返回</button></div>

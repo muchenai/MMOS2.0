@@ -227,7 +227,10 @@ function registrationConditions(row: LocalOnboardingRow): RegistrationCondition[
       detail: row.recruitment_link_verified ? "已核对" : "待核对" },
     { key: "employment", label: "任职信息", pending: employmentPending,
       detail: employmentPending ? [...employmentBlockerCodes].filter(code => blockers.has(code)).map(code => blockerLabels[code]).join("、") : "已填写" },
-    { key: "materials", label: "入职材料", pending: materialPending, detail: materialsStatus(row) },
+    { key: "materials", label: "入职材料", pending: materialPending,
+      detail: row.material_check?.missing_fields?.length
+        ? `待补齐：${row.material_check.missing_fields.join("、")}`
+        : materialsStatus(row) },
     { key: "contract", label: "合同", pending: contractPending, detail: contractLabels[row.contract_status] },
     ...(other.length ? [{ key: "other", label: "其他前置条件", pending: true,
       detail: other.map(code => blockerLabels[code] ?? code).join("、") }] : []),

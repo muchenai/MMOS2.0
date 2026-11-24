@@ -58,7 +58,15 @@ function ContractDetailModal({ row, onClose }: { row?: HistoricalContractRow | L
       { key: "type", label: "合同类型", children: "contract_type" in row ? row.contract_type || "待核对" : "入职合同" },
       { key: "starts", label: "开始日期", children: row.execution?.starts_on ?? "—" },
       { key: "ends", label: "结束日期", children: row.execution?.term_type === "open_ended" ? "无固定期限" : row.execution?.ends_on ?? "—" },
+      { key: "execution", label: "执行状态", children: row.execution ? executionLabels[row.execution.state] : "待核对" },
+      ...(row.execution?.termination_effective_on ? [
+        { key: "termination", label: "终止生效日期", children: row.execution.termination_effective_on },
+      ] : []),
       { key: "signed", label: "签署时间", children: row.signed_at ?? "待核对" },
+      ...( "contract_type" in row ? [
+        { key: "revision", label: "记录版本", children: row.revision },
+        { key: "original", label: "原件状态", children: row.has_original ? "已归档" : "暂无原件" },
+      ] : []),
     ]} />}
   </Modal>;
 }

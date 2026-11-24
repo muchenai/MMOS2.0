@@ -40,6 +40,13 @@ const registrationStateLabels: Record<NonNullable<LocalOnboardingRow['formal_reg
   failed: '建档失败，待处理',
 };
 
+const trainingScheduleIssueLabels: Record<NonNullable<LocalOnboardingRow['training_schedule']>['issue'] & string, string> = {
+  arrival_date_missing: '缺少首日培训日期',
+  calendar_company_unknown: '公司日历归属待核对',
+  calendar_incomplete: '公司日历存在缺项',
+  next_workday_missing: '未找到次日培训日期',
+};
+
 function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: () => void }) {
   const materialState = row.material_check?.state;
   const registrationState = row.formal_registration?.state;
@@ -51,7 +58,9 @@ function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: 
       { key: 'role', label: '应聘岗位', children: row.role || '待核对' },
       { key: 'work-location', label: '工作地点', children: row.work_location || '待核对' },
       { key: 'department', label: '部门', children: row.department || '待核对' },
-      { key: 'arrival-date', label: '首日培训日期', children: row.arrival_date || '待核对' },
+      { key: 'arrival-date', label: '首日培训日期', children: row.training_schedule?.day_one || row.arrival_date || '待核对' },
+      { key: 'second-date', label: '次日培训日期', children: row.training_schedule?.day_two || '待核对' },
+      ...(row.training_schedule?.issue ? [{ key: 'schedule-issue', label: '培训日程状态', children: trainingScheduleIssueLabels[row.training_schedule.issue] }] : []),
       { key: 'hiring-intent', label: '入职意愿', children: row.hiring_intent ? hiringIntentLabels[row.hiring_intent] : '待确认' },
       { key: 'hiring-confirmed', label: '入职确认', children: row.hiring_confirmed ? '已确认' : '待确认' },
       { key: 'passed', label: '培训通过日期', children: row.training_passed_date || '待评定' },
@@ -104,6 +113,10 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
   }).format(new Date())).startOf('month'));
   const monthInputId = `person-${personId}-attendance-month`;
   const monthText = month.format('YYYY-MM');
+  const currentMonthText = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit',
+  }).format(new Date());
+  const isCurrentMonth = monthText === currentMonthText;
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.personAttendance(personId, monthText, signal), [personId, monthText]), { refreshOnPermissionsChanged: true });
   const approvalTabs = [
     { key: 'leave', label: '请假记录' },
@@ -120,6 +133,7 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
       <label htmlFor={monthInputId}>统计月份</label>
       <DatePicker id={monthInputId} picker="month" value={month} format="YYYY-MM" allowClear={false}
         onChange={value => { if (value) setMonth(value); }} />
+      <Button loading={state.loading} onClick={state.reload}>{isCurrentMonth ? '刷新本月出勤' : '重读所选月份出勤'}</Button>
     </Flex>
     <Tabs destroyOnHidden items={[
       { key: 'daily', label: '每日出勤', children: <Flex vertical gap={16}>
@@ -138,6 +152,13 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
         <section aria-label="出勤异常记录">
           <Typography.Title level={5}>异常记录</Typography.Title>
           <Typography.Text type="secondary">异常记录来源待核实</Typography.Text>
+        </section>
+        <section aria-label="出勤读取历史">
+          <Typography.Title level={5}>读取历史</Typography.Title>
+          {state.data?.history?.length
+            ? <Table size="small" rowKey="read_at" dataSource={state.data.history} pagination={false}
+              columns={[{ title: '读取时间', dataIndex: 'read_at', render: formatDateTime }, { title: '总工时', dataIndex: 'total_hours', render: value => value ?? '未取得' }, { title: '出勤天数', dataIndex: 'total_days', render: value => value ?? '未汇总' }, { title: '来源', dataIndex: 'source' }]} />
+            : <Typography.Text type="secondary">暂无读取历史</Typography.Text>}
         </section>
       </Flex> },
       ...approvalTabs,

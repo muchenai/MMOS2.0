@@ -72,6 +72,42 @@ def _text_value(value):
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+def _signed_int_value(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _reminder_rows(details):
+    reminders = details.get("reminders")
+    if not isinstance(reminders, list):
+        return []
+    rows = []
+    for item in reminders:
+        if not isinstance(item, dict):
+            continue
+        due_days = _signed_int_value(item.get("due_days"))
+        ends_on = _date_value(item.get("original_ends_on"))
+        scheduled_for = _datetime_value(item.get("scheduled_for"))
+        row = {
+            "key": _text_value(item.get("key")),
+            "kind": _text_value(item.get("kind")),
+            "due_days": due_days,
+            "original_ends_on": ends_on,
+            "stage": _text_value(item.get("stage")),
+            "recipient_kind": _text_value(item.get("recipient_kind")),
+            "recipient_name": _text_value(item.get("recipient_name")),
+            "scheduled_for": scheduled_for,
+            "state": _text_value(item.get("state")),
+        }
+        if all(value is not None for value in row.values()):
+            rows.append(row)
+    return rows
+
+
 def _fact(details, *keys):
     for key in keys:
         value = details.get(key)
@@ -145,6 +181,12 @@ def _detail(record, people, today):
     pm = pm if isinstance(pm, dict) else {}
     signing = _fact(details, "signing", "signing_result")
     signing = signing if isinstance(signing, dict) else {}
+    replacement = _fact(details, "replacement", "contract_replacement")
+    replacement = replacement if isinstance(replacement, dict) else {}
+    new_contract_id = _int_value(details.get("new_contract_id"))
+    if new_contract_id is None and row["stage"] == "已完成":
+        new_contract_id = _int_value(details.get("contract_id"))
+    original_contract_id = row["original_contract_id"]
     detail = {
         **row,
         "department_name": _text_value(_fact(details, "department_name", "department"))
@@ -170,6 +212,15 @@ def _detail(record, people, today):
         or _text_value(signing.get("status")),
         "contract_number": _text_value(_fact(details, "contract_number", "new_contract_number"))
         or _text_value(signing.get("contract_number")),
+        "new_contract_id": new_contract_id,
+        "replacement_effective_on": _date_value(
+            _fact(replacement, "effective_on", "replacement_effective_on")
+        ),
+        "replacement_status": (
+            "已建立"
+            if original_contract_id is not None and new_contract_id is not None
+            else "待建立"
+        ),
         "contract_completed_at": _datetime_value(
             _fact(details, "contract_completed_at", "completed_at")
         )
@@ -190,7 +241,7 @@ def _detail(record, people, today):
         missing_items.append("新合同编号")
     if detail["stage"] == "已完成" and detail["file_state"] is None:
         missing_items.append("合同文件归档")
-    return {**detail, "missing_items": missing_items}
+    return {**detail, "missing_items": missing_items, "reminders": _reminder_rows(details)}
 
 
 def _history(actor, renewal_id):
@@ -221,8 +272,20 @@ def _history(actor, renewal_id):
 
 
 def _detail_with_history(actor, record, person, today):
+    detail = _detail(record, {person.pk: person}, today)
+    detail["can_record_employee_decision"] = (
+        active_person_id(actor) == person.pk
+        and detail["stage"] == "待员工确认"
+        and detail["employee_decision"] is None
+    )
+    detail["can_record_pm_decision"] = (
+        person.manager_id is not None
+        and active_person_id(actor) == person.manager_id
+        and detail["stage"] == "待PM确认"
+        and detail["pm_decision"] is None
+    )
     return {
-        **_detail(record, {person.pk: person}, today),
+        **detail,
         "history": _history(actor, record.pk),
     }
 
@@ -238,7 +301,7 @@ def contract_renewals_page(
     offset=0,
     limit=20,
 ):
-    people = _visible_people(actor).only("person_id", "name", "employee_no")
+    people = _visible_people(actor).only("person_id", "name", "employee_no", "manager_id")
     search = search.strip()
     if search:
         people = people.filter(Q(name__icontains=search) | Q(employee_no__icontains=search))
@@ -295,14 +358,12 @@ def contract_renewal_detail(actor, renewal_id):
     person_id = _int_value(_fact(details, "person_id", "personId"))
     if person_id not in people_by_id:
         raise HttpError(404, "续签记录不存在")
-    return {
-        **_detail(
-            record,
-            people_by_id,
-            timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
-        ),
-        "history": _history(actor, record.pk),
-    }
+    return _detail_with_history(
+        actor,
+        record,
+        people_by_id[person_id],
+        timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
+    )
 
 
 def contract_renewal_todo_detail(actor, renewal_id):
@@ -318,14 +379,12 @@ def contract_renewal_todo_detail(actor, renewal_id):
     person = Person.objects.filter(pk=person_id).first() if person_id else None
     if person is None or actor_person_id not in {person.pk, person.manager_id}:
         raise HttpError(404, "续签记录不存在")
-    return {
-        **_detail(
-            record,
-            {person.pk: person},
-            timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
-        ),
-        "history": _history(actor, record.pk),
-    }
+    return _detail_with_history(
+        actor,
+        record,
+        person,
+        timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
+    )
 
 
 def transfer_contract_renewal_to_hr(actor, renewal_id, reason):
@@ -652,6 +711,11 @@ def complete_contract_renewal_from_contract(actor, renewal_id, *, contract_id, r
         if record is None:
             raise HttpError(404, "续签记录不存在")
         details = record.details if isinstance(record.details, dict) else {}
+        original = details.get("original_contract")
+        original = original if isinstance(original, dict) else {}
+        original_contract_id = _int_value(_fact(details, "original_contract_id")) or _int_value(
+            original.get("id")
+        )
         person_id = _int_value(_fact(details, "person_id", "personId"))
         person = people.filter(pk=person_id).first() if person_id else None
         if person is None:
@@ -689,6 +753,39 @@ def complete_contract_renewal_from_contract(actor, renewal_id, *, contract_id, r
             raise HttpError(409, "合同缺少截止日期或无固定期限标记，暂不能登记完成")
         if not original_path or not default_storage.exists(original_path):
             raise HttpError(409, "合同原件尚未归档，暂不能登记完成")
+        replacement_effective_on = starts_on.isoformat()
+        if original_contract_id and original_contract_id != contract.pk:
+            original_contract = (
+                EmploymentContract.objects.select_for_update()
+                .filter(pk=original_contract_id, status="ACTIVE")
+                .first()
+            )
+            if (
+                original_contract
+                and _int_value(original_contract.details.get("person_id")) == person.pk
+            ):
+                original_details = original_contract.details
+                original_terms = original_details.get("terms")
+                original_terms = original_terms if isinstance(original_terms, dict) else {}
+                original_contract.details = {
+                    **original_details,
+                    "terms": {
+                        **original_terms,
+                        "replacement_effective_on": replacement_effective_on,
+                    },
+                    "replacement": {
+                        "replacement_contract_id": contract.pk,
+                        "effective_on": replacement_effective_on,
+                        "renewal_id": record.pk,
+                    },
+                }
+                original_contract.save(update_fields=["details", "updated_at"])
+        contract.details = {
+            **contract_details,
+            "replaces_contract_id": original_contract_id,
+            "replacement_effective_on": replacement_effective_on,
+        }
+        contract.save(update_fields=["details", "updated_at"])
         reason = reason.strip()
         previous_manual = details.get("manual_processing")
         previous_manual = previous_manual if isinstance(previous_manual, dict) else {}
@@ -697,6 +794,12 @@ def complete_contract_renewal_from_contract(actor, renewal_id, *, contract_id, r
             "stage": "已完成",
             "decision": "已完成",
             "contract_id": contract.pk,
+            "new_contract_id": contract.pk,
+            "replacement": {
+                "original_contract_id": original_contract_id,
+                "new_contract_id": contract.pk,
+                "effective_on": starts_on.isoformat(),
+            },
             "contract_number": contract_number,
             "contract_completed_at": signed_at.isoformat(),
             "renewal_starts_on": starts_on.isoformat(),

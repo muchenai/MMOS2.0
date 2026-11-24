@@ -9,6 +9,7 @@ from modules.iam import services as iam
 
 from ..material_intake_form import CONTACT_FIELDS, EDUCATION_FIELDS, effective_material_fields
 from ..models import OnboardingMaterialIntake, OnboardingMaterialReceipt, PendingOnboarding, Person
+from .onboarding_access import readable_material_attachments
 from .onboarding_registration_receipts import RECEIPT, original_registered_person
 
 
@@ -125,7 +126,7 @@ def person_dossier(actor, person_id):
             values[key] = value
         else:
             values[key] = None
-    attachments = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
+    attachment_fields = readable_material_attachments(actor, intake)
     return {
         "state": state,
         "submitted_at": intake.submitted_at,
@@ -134,7 +135,7 @@ def person_dossier(actor, person_id):
         "attachment_fields": [
             key
             for key in ("identity_file", "education_file", "bank_file")
-            if can_attachments and key in attachments
+            if can_attachments and key in attachment_fields
         ],
     }
 
@@ -181,10 +182,7 @@ def person_benefits(actor, person_id):
                 else "待接入",
                 "source": "入职资料",
             }
-            attachments = (
-                intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
-            )
-            if "bank_file" in attachments:
+            if "bank_file" in readable_material_attachments(actor, intake):
                 result["bank"]["attachment_url"] = (
                     f"/api/v1/hr/onboarding-materials/{intake.pk}/attachments/bank_file/"
                 )

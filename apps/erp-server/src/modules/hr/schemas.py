@@ -176,6 +176,9 @@ class PersonProjectAssociation(StrictSchema):
     project_status: str
     project_manager: str | None = None
     delivery_line: str | None = None
+    delivery_line_auto: str | None = None
+    delivery_line_backup: str | None = None
+    delivery_line_note: str | None = None
     roles: list[str]
     source: str
     membership_status: Literal["CURRENT", "HISTORICAL"] = "CURRENT"
@@ -187,6 +190,13 @@ class PersonAttendanceDay(StrictSchema):
     values: dict[str, Any] = {}
 
 
+class PersonAttendanceHistoryEntry(StrictSchema):
+    read_at: datetime
+    total_hours: str | None = None
+    total_days: str | None = None
+    source: str
+
+
 class PersonAttendance(StrictSchema):
     state: Literal["AVAILABLE", "NOT_CONNECTED"]
     month: str
@@ -194,6 +204,7 @@ class PersonAttendance(StrictSchema):
     total_days: str | None = None
     read_at: datetime | None = None
     daily: list[PersonAttendanceDay] = []
+    history: list[PersonAttendanceHistoryEntry] = []
     source: str
 
 
@@ -230,9 +241,24 @@ class ContractRenewalHistoryEntry(StrictSchema):
     decision: str | None = None
 
 
+class ContractRenewalReminder(StrictSchema):
+    key: str
+    kind: str
+    due_days: int
+    original_ends_on: date
+    stage: str
+    recipient_kind: str
+    recipient_name: str
+    scheduled_for: datetime
+    state: str
+
+
 class ContractRenewalDetail(ContractRenewalRow):
     missing_items: list[str] = []
     history: list[ContractRenewalHistoryEntry] = []
+    reminders: list[ContractRenewalReminder] = []
+    can_record_employee_decision: bool = False
+    can_record_pm_decision: bool = False
     department_name: str | None = None
     position_name: str | None = None
     work_location: str | None = None
@@ -246,6 +272,9 @@ class ContractRenewalDetail(ContractRenewalRow):
     pm_decided_at: datetime | None = None
     signing_task_status: str | None = None
     contract_number: str | None = None
+    new_contract_id: int | None = None
+    replacement_effective_on: date | None = None
+    replacement_status: str | None = None
     contract_completed_at: datetime | None = None
     file_state: str | None = None
 

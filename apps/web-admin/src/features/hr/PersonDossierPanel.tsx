@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Space, Typography } from 'antd';
+import { Alert, Button, Descriptions, Space, Tag, Typography } from 'antd';
 import type { Schema } from '../projects/api';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 
@@ -24,12 +24,14 @@ export function PersonDossierPanel({ dossier, canViewSensitive = true, canViewAt
 }) {
   if (dossier.state === 'NOT_CONNECTED') {
     return <Alert type="info" showIcon title="人员档案来源待接入"
-      description="该人员暂无核验通过的入职资料关联。" />;
+      description="该人员暂无核验通过的入职资料关联。请先到入职资料表核对招聘编号和资料来源。"
+      action={<Button type="link" href="/hr/onboarding-materials">去入职资料表核对来源</Button>} />;
   }
   const values = dossier.values;
   if (dossier.state === 'NEEDS_REVIEW' || !values) {
     return <Alert type="warning" showIcon title="入职资料关联待核对"
-      description="建档回执与入职资料关联未能核对，请联系人事查验原入职清单。" />;
+      description="建档回执与入职资料关联未能核对，请到入职资料表查验原入职清单。"
+      action={<Button type="link" href="/hr/onboarding-materials">去入职资料表处理</Button>} />;
   }
   const display = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return '暂无资料';
@@ -45,17 +47,25 @@ export function PersonDossierPanel({ dossier, canViewSensitive = true, canViewAt
   const visiblePersonal = canViewSensitive
     ? personal
     : personal.filter(([key]) => !['identity_type', 'identity_number', 'entered_on', 'leaves_on'].includes(key));
+  const fieldContent = (key: string, value: unknown) => {
+    const hasValue = value !== null && value !== undefined && value !== '';
+    return <Space size={6} wrap>
+      <span>{display(key, value)}</span>
+      <Tag color={hasValue ? 'green' : undefined}>{hasValue ? '已提供' : '暂无资料'}</Tag>
+    </Space>;
+  };
   return <div className="person-dossier">
-    <Typography.Paragraph className="person-dossier__source" type="secondary">
-      来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}
-    </Typography.Paragraph>
+    <Space className="person-dossier__source" size={8} wrap>
+      <Typography.Text type="secondary">来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}</Typography.Text>
+      <Tag color="green">来源已核验</Tag>
+    </Space>
     <div className="person-dossier__grid">{[
       { title: '个人资料', fields: visiblePersonal },
       { title: '紧急联系', fields: emergency },
       { title: '教育与能力', fields: education },
     ].map(({ title, fields }) => <section className="person-dossier__section" key={title}><Descriptions title={title}
       column={{ xs: 1, sm: 2, lg: 3 }} layout="horizontal"
-      items={fields.map(([key, label]) => ({ key, label, children: display(key, (values as Record<string, unknown>)[key]) }))} /></section>)}</div>
+      items={fields.map(([key, label]) => ({ key, label, children: fieldContent(key, (values as Record<string, unknown>)[key]) }))} /></section>)}</div>
     {!canViewSensitive && <Alert type="info" showIcon title="敏感人员资料需要单独权限" description="证件、入境和离境字段已隐藏。" />}
     {canViewAttachments && dossier.intake_id && attachmentFields.length > 0 && <Space wrap>
       {attachmentFields.map(field => <Button key={field} type="link" href={`/api/v1/hr/onboarding-materials/${dossier.intake_id}/attachments/${field}/`} target="_blank" rel="noopener noreferrer">查看{attachmentLabels[field] || '资料附件'}</Button>)}

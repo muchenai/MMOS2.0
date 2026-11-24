@@ -804,6 +804,8 @@ BUSINESS_ACTIONS.update({"authorization.diagnosed", "onboarding.anomaly_recipien
 
 BUSINESS_FIELDS["company_history"] = {"source_model", "source_id", "company_id", "digest", "status"}
 BUSINESS_FIELDS["project_member_permissions"] = {"version", "defaults", "members"}
+BUSINESS_FIELDS["onboarding_material_intake"] |= {"field", "attachment_version"}
+BUSINESS_ACTIONS.add("onboarding.material_attachment_corrected")
 BUSINESS_ACTIONS.add("project.member_permissions_updated")
 BUSINESS_ACTIONS.update(
     {"company.history_applied", "company.history_pending", "company.history_replayed"}
