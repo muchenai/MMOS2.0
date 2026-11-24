@@ -13,6 +13,7 @@ from modules.audit.models import BusinessOperation
 from modules.iam.models import FeishuIdentity
 from modules.organization import services
 from modules.organization.models import Organization, Position
+from modules.organization.types import PositionCommand
 
 from .test_company_resources import roster as roster
 
@@ -186,6 +187,25 @@ def test_referenced_position_cannot_move_or_delete(roster):
     assert exc.value.status_code == 409
     p.refresh_from_db()
     assert p.department_id == d.pk and p.deleted_at is None
+
+
+def test_referenced_unassigned_position_can_receive_initial_department(roster):
+    r = roster
+    d = services.save_department_profile(r.actor, department_data(r))
+    p = services.save_position(
+        r.actor,
+        PositionCommand("待回填岗位", r.company.pk, expected_version=None),
+    )
+    r.person.position = p
+    r.person.save(update_fields=["position"])
+
+    saved = services.save_position_profile(
+        r.actor,
+        position_data(r, d, name=p.position_name, expected_version=p.version),
+        position_id=p.pk,
+    )
+
+    assert saved.department_id == d.pk
 
 
 def test_delete_independent_permission_and_children_protection(roster):

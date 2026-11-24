@@ -45,7 +45,8 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
   const initial: Partial<Values> = {
     name: department?.organization_name ?? position?.position_name,
     parent_id: department?.parent_id ?? selectedDepartment ?? root?.id ?? options.data?.[0]?.id,
-    department_id: position?.department_id ?? selectedDepartment,
+    // 编辑已有岗位时只沿用岗位自身归属；页面选中的部门仅用于新建岗位。
+    department_id: position ? position.department_id ?? undefined : selectedDepartment,
     status: row?.status ?? 'ACTIVE', sort_order: department?.sort_order ?? 0, remarks: department?.remarks ?? '',
     manager_user_id: department?.manager_user_id ?? undefined, default_manager_id: position?.default_manager_id ?? undefined,
     validity_mode: position?.validity_mode as Values['validity_mode'] || undefined,
