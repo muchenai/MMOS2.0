@@ -72,8 +72,7 @@ function BatchDetailContent({
     [revoked, setRevoked] = useState(false);
   const [choices, setChoices] = useState<Record<string, string>>({}),
     [dirty, setDirty] = useState(false),
-    [excluded, setExcluded] = useState(false),
-    [names, setNames] = useState<number[]>([]);
+    [excluded, setExcluded] = useState(false);
   const intent = useRef<Schema["AttendanceBatchConfirmInput"] | undefined>(
     undefined,
   );
@@ -113,7 +112,6 @@ function BatchDetailContent({
       setRevoked(true);
       intent.current = undefined;
       setChoices({});
-      setNames([]);
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -157,13 +155,7 @@ function BatchDetailContent({
     mutation.pending ||
     dirty ||
     !batch.can_confirm ||
-    (batch.error_count > 0 && !excluded) ||
-    batch.projects.some(
-      (project) =>
-        project.name_mismatch &&
-        project.project_id !== null &&
-        !names.includes(project.project_id),
-    );
+    (batch.error_count > 0 && !excluded);
   const invalidateIntent = () => {
     if (intent.current) setDirty(true);
     intent.current = undefined;
@@ -262,28 +254,7 @@ function BatchDetailContent({
           {
             title: "名称核对",
             render: (_, project) =>
-              project.name_mismatch &&
-              project.project_id !== null &&
-              !confirmed ? (
-                <Checkbox
-                  disabled={mutation.pending}
-                  checked={names.includes(project.project_id)}
-                  onChange={(event) => {
-                    invalidateIntent();
-                    setNames(
-                      event.target.checked
-                        ? [...names, project.project_id!]
-                        : names.filter((value) => value !== project.project_id),
-                    );
-                  }}
-                >
-                  确认 {project.project_code} 名称差异
-                </Checkbox>
-              ) : project.name_mismatch ? (
-                "名称有差异"
-              ) : (
-                "—"
-              ),
+              project.name_mismatch ? "名称不一致，已跳过" : "—",
           },
         ]}
       />
@@ -370,7 +341,7 @@ function BatchDetailContent({
       {!confirmed && ["SUCCEEDED", "FAILED"].includes(batch.read_status) && (
             <Button loading={mutation.pending} onClick={() => {
               void mutation.run(() => attendanceApi.previewBatch(id, { version: batch.version, refresh_source: true }), result => {
-                setActiveId(result.id); setExcluded(false); setErrorsOnly(false); setChoices({}); setNames([]); setDirty(false); setPage(1); intent.current = undefined;
+                setActiveId(result.id); setExcluded(false); setErrorsOnly(false); setChoices({}); setDirty(false); setPage(1); intent.current = undefined;
               });
             }}>重新读取</Button>
       )}
@@ -427,7 +398,6 @@ function BatchDetailContent({
                   version: batch.version,
                   role_choices: choices,
                   exclude_errors: excluded,
-                  confirmed_name_project_ids: names,
                   idempotency_key: createIdempotencyKey(),
                 };
                 const body = intent.current;

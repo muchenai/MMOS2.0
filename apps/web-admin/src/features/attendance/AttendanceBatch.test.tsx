@@ -108,7 +108,6 @@ async function open() {
   return handlers;
 }
 function confirmChoices() {
-  fireEvent.click(screen.getByLabelText("确认 P12 名称差异"));
   fireEvent.click(screen.getByLabelText("确认排除异常行并保留原有效值"));
 }
 it("preserves batch inputs but blocks parsing after its month closes", async () => {
@@ -120,12 +119,14 @@ it("preserves batch inputs but blocks parsing after its month closes", async () 
   expect(screen.getByLabelText("飞书出勤表格链接")).toHaveValue(batch.source.url);
   expect(screen.getByLabelText("提报月份")).toHaveValue("2026-10");
 });
-it("requires explicit name and error exclusions and uses server person count without exposing payroll", async () => {
+it("requires error exclusion and uses server person count without exposing payroll", async () => {
   await open();
   expect(
     screen.getByText("识别人数 2 人；源表 5 行；有效 3 行；异常 2 行。"),
   ).toBeVisible();
   expect(screen.getByText("同一人员重复")).toBeVisible();
+  expect(screen.queryByLabelText("确认 P12 名称差异")).not.toBeInTheDocument();
+  expect(screen.getByText("名称不一致，已跳过")).toBeVisible();
   expect(screen.getByRole("button", { name: "确认提交有效行" })).toBeDisabled();
   expect(screen.getAllByText("无读取权限").length).toBeGreaterThan(1);
   confirmChoices();
@@ -204,8 +205,10 @@ it("retries uncertain confirmation with original version and key and keeps exclu
   expect(api.confirmBatch.mock.calls[1][1]).toMatchObject({
     version: 4,
     exclude_errors: true,
-    confirmed_name_project_ids: [12],
   });
+  expect(api.confirmBatch.mock.calls[1][1]).not.toHaveProperty(
+    "confirmed_name_project_ids",
+  );
   expect(handlers.onConfirmed).toHaveBeenCalledTimes(1);
   expect(
     screen.queryByRole("button", { name: "查看子单" }),

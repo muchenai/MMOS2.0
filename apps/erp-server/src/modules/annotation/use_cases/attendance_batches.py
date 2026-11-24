@@ -169,9 +169,7 @@ def build_preview(batch, auth, choices, *, lock_effective=False, business_at=Non
             if role and role not in row.available_roles:
                 raise HttpError(422, "所选岗位不属于源行对应的项目人员")
             raw_rows.append((str(row.source_row), {**row.raw_values, "role": role}))
-        prepared = prepare_frozen_attendance(
-            submission, raw_rows, accepted_project_names=names, lock_effective=lock_effective
-        )
+        prepared = prepare_frozen_attendance(submission, raw_rows, lock_effective=lock_effective)
         for row, candidate in zip(grouped_rows, prepared, strict=True):
             key = (
                 _text_value(row.raw_values.get("project_code")),
@@ -316,15 +314,6 @@ def _confirm_attendance_batch(actor, batch_id, payload):
         raise HttpError(422, "没有可提交的有效行")
     if len(valid) != len(rows) and not payload["exclude_errors"]:
         raise HttpError(422, "请明确确认排除全部异常行")
-    mismatches = {
-        pk
-        for pk, (s, _) in normalized.items()
-        if s.source_snapshot["source_project_names"] != [s.source_snapshot["project_name"]]
-        and any(not r.errors and r.project_id == pk for r in rows)
-    }
-    confirmed = set(payload["confirmed_name_project_ids"])
-    if not mismatches.issubset(confirmed) or confirmed - set(project_ids):
-        raise HttpError(422, "请明确确认项目名称差异")
     from .attendance_edits import conflict_keys
 
     for pk in sorted(normalized):
@@ -369,7 +358,6 @@ def _confirm_attendance_batch(actor, batch_id, payload):
         after=dict(
             valid_count=len(valid),
             excluded_source_rows=[r.source_row for r in rows if r.errors],
-            confirmed_name_project_ids=sorted(confirmed),
             version=batch.version,
         ),
         reason="",
