@@ -1,6 +1,6 @@
 import { amountAllowed, type AmountPermissions } from './amountVisibility';
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Form, Input, Space } from 'antd';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Alert, Button, Descriptions, Form, Input, Modal } from 'antd';
 import { ApiError, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useMutation } from '../projects/useResource';
@@ -21,6 +21,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
   projectId: number; projectName?: string; amountPermissions?: AmountPermissions; report?: WeeklyReport; preview?: UnsubmittedReport; onSaved: (report: WeeklyReport) => void; onClose: () => void;
 }) {
   const [form] = Form.useForm<Fields>();
+  const formId = useId();
   const checkedInput = Form.useWatch('checked_quantity', form);
   const context = report ?? preview;
   const canReadCost = amountAllowed(context ?? { amount_permissions: amountPermissions }, 'cost');
@@ -71,8 +72,15 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
       void mutation.run(() => reportApi.update(report.id, changes), saved);
     } else void mutation.run(() => reportApi.create({ ...fields, project_id: projectId, idempotency_key: idempotencyKey, ...(preview ? { week_start: preview.week_start } : {}) }), saved);
   }
-  if (closed || report && !report.can_edit) return null;
-  return <Drawer open title={report ? '修改周补充' : preview?.is_backfill ? '补报该周周报' : '填写本周周补充'} size={600} onClose={() => { if (!mutation.pending) onClose(); }} closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }} destroyOnHidden className="weekly-supplement">
+  if (closed || (report && !report.can_edit) || (preview && (!preview.can_create || preview.confirmation_status !== 'UNSUBMITTED'))) return null;
+  return <Modal open centered width={720} className="weekly-supplement" destroyOnHidden
+    title={report ? '修改周报' : '填写周报'}
+    okText={report ? '保存修改' : '提交周报'} cancelText="取消"
+    okButtonProps={{ htmlType: 'submit', form: formId, disabled: refreshing }}
+    confirmLoading={mutation.pending} cancelButtonProps={{ disabled: mutation.pending || refreshing }}
+    onCancel={() => { if (!mutation.pending) onClose(); }}
+    closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }}
+    styles={{ body: { maxHeight: '65dvh', overflowY: 'auto', paddingRight: 8 } }}>
     {report && <Descriptions size="small" column={1} items={[
       { key: 'project', label: '项目', children: report.project_name },
       { key: 'week', label: '业务周', children: `${report.week_start} 至 ${report.week_end}` },
@@ -87,12 +95,12 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
       { key: 'cost', label: '理论成本预览（元）', children: <WeeklyAmount report={preview} metricKey="cost" /> },
       { key: 'quality', label: '数据质量', children: <WeeklyQuality report={preview} issues={preview.issues} /> },
     ]} />}
-    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">{preview ? `本次保存归入 ${preview.week_start} 至 ${preview.week_end}，不会改为其他业务周。` : '首次保存归入当前业务周（周五至周四）。'}人工核定计费量留空使用系统统计。{canReadCost ? '补贴和额外成本留空按0计算。' : '成本补充项无查看权限，本次不会修改。'}</p></>}
+    {!report && <><Descriptions size="small" column={1} items={[{ key: 'project', label: '项目', children: projectName ?? `项目 #${projectId}` }]} /><p className="weekly-note">{preview ? `本次提交归入 ${preview.week_start} 至 ${preview.week_end}，不会改为其他业务周。` : '首次提交归入当前业务周（周五至周四）。'}核对有效量留空使用系统统计。{canReadCost ? '补贴和额外成本留空按0计算。' : '成本补充项无查看权限，本次不会修改。'}</p></>}
     {mutation.error && <Alert showIcon type="error" title={mutation.error.message} description={mutation.error instanceof ApiError && mutation.error.status === 409 ? '表单已保留，请刷新后重试。' : undefined} />}
     {refreshError && <Alert showIcon type="error" title={refreshError} />}
     {report && mutation.error instanceof ApiError && mutation.error.status === 409 && <Button loading={refreshing} onClick={() => void refreshVersion()}>读取最新版本并保留输入</Button>}
-    <Form form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={mutation.pending || refreshing}>
-      <Form.Item name="checked_quantity" label="人工核定计费量（选填）" extra={<><span>{quantity?.trial ? '本周仅有试标，产值固定为0，人工核定量不参与试标产值计算。' : quantity?.costOnly ? '尚未报价，产值为0，人工核定量不参与当前产值计算，不修改源记录及成本。' : '留空采用系统统计，0 按零计算。'}</span>{quantity?.monthly && <div>人工核定单位：人月；系统统计单位：小时。</div>}</>} rules={[decimalRule]}><Input inputMode="decimal" suffix={quantity?.checkedUnit || '单位待确认'} /></Form.Item>
+    <Form id={formId} form={form} layout="vertical" initialValues={initial} onFinish={save} disabled={mutation.pending || refreshing}>
+      <Form.Item name="checked_quantity" label="核对有效量（选填）" extra={<><span>{quantity?.trial ? '本周仅有试标，产值固定为0，核对有效量不参与试标产值计算。' : quantity?.costOnly ? '尚未报价，产值为0，核对有效量不参与当前产值计算，不修改源记录及成本。' : '留空采用系统统计，0 按零计算。'}</span>{quantity?.monthly && <div>人工核定单位：人月；系统统计单位：小时。</div>}</>} rules={[decimalRule]}><Input inputMode="decimal" suffix={quantity?.checkedUnitLabel ?? '单位待确认'} /></Form.Item>
       {context && <WeeklyBillingBasis report={context} checkedQuantity={checkedInput === undefined ? initial.checked_quantity : checkedInput} />}
       {canReadCost ? <div className="weekly-form-grid">
         <Form.Item name="subsidy" label="项目补贴（元）" extra={<Button type="link" onClick={() => form.setFieldValue('subsidy', '0')}>确认无补贴</Button>} rules={[decimalRule]}><Input inputMode="decimal" /></Form.Item>
@@ -103,7 +111,6 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
       <Form.Item name="plan_quantity" label="下周计划完成量" rules={[decimalRule]}><Input inputMode="decimal" placeholder="选填" /></Form.Item>
       <Form.Item name="staffing_plan" label="下周上人计划"><Input.TextArea rows={2} placeholder="选填" /></Form.Item>
       <Form.Item name="remarks" label="补充备注"><Input.TextArea rows={2} placeholder="选填" /></Form.Item>
-      <Space wrap><Button type="primary" htmlType="submit" loading={mutation.pending}>保存周补充</Button><Button disabled={mutation.pending} onClick={onClose}>取消</Button></Space>
     </Form>
-  </Drawer>;
+  </Modal>;
 }
