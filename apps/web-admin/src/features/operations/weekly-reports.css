@@ -3,6 +3,7 @@
 .weekly-report-detail > .erp-detail-header { margin: 0; }
 .weekly-report-detail .ant-table-wrapper { max-width: 100%; overflow-x: auto; }
 .weekly-report-detail .ant-table-cell-fix { background: var(--mmos-surface); }
+.weekly-report-detail .weekly-calculation-table .ant-table-cell-fix-end { background: var(--mmos-surface); }
 .weekly-report-toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .weekly-report-toolbar h2 { margin: 0; font-size: 22px; font-weight: 600; }
 .weekly-report-toolbar > .ant-space { flex-wrap: wrap; min-width: 0; max-width: 100%; }
@@ -35,6 +36,7 @@
   .weekly-report-section { padding: 16px; }
   .weekly-form-grid { grid-template-columns: 1fr; gap: 0; }
   .weekly-report-toolbar h2 { font-size: 20px; }
+  .weekly-report-detail .weekly-calculation-table .ant-table-cell { padding-inline: 8px; }
 }
 .weekly-column-picker {
   width: min(360px, calc(100vw - 32px));

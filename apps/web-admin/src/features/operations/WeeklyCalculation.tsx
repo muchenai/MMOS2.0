@@ -77,6 +77,19 @@ const rateIssue = (code: string) => /external_rate|external_pricing_method|cost_
 const parameterIssue = (code: string) => /external_rate|external_pricing_method|cost_pricing_method|monthly_days|approved_quote|unit_price/.test(code);
 const hasRowRate = (row: CalculationRow) => row.cost_quantity_field !== 'project_payment' && row.cost_quantity_field !== 'trial_cost' && !isTrialRow(row);
 
+function useNarrowTableViewport() {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 600px)').matches));
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const media = window.matchMedia('(max-width: 600px)');
+    const update = () => setNarrow(media.matches);
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
+  return narrow;
+}
+
 function ExternalLineCost({ row }: { row: CalculationRow }) {
   if (row.cost_quantity_field === 'project_payment') return <>—</>;
   const trial = isTrialRow(row);
@@ -87,13 +100,15 @@ function ExternalLineCost({ row }: { row: CalculationRow }) {
   return <><Tooltip title={`计算使用原始精度：${operands} 元`} trigger={['hover', 'focus']}><span className="weekly-number" tabIndex={0}>{formatWeeklyNumber(row.cost)}</span></Tooltip><div className="weekly-note">{basis}</div></>;
 }
 export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail | null | undefined }) {
-  const common: TableColumnsType<CalculationRow> = [
-    { title: '日期', dataIndex: 'date', width: 104, fixed: 'left' },
-    { title: '人员', key: 'person', width: 136, fixed: 'left', render: (_, row) => <>{row.person_name || '未识别人员'}<div className="weekly-note">{isExternalRow(row) ? `外部人员 · ${row.external_person_type || '类别待核对'}` : row.employee_no || '无员工编号'}</div></> },
-  ];
+  const narrow = useNarrowTableViewport();
+  const personWidth = narrow ? 88 : 136;
+  const costWidth = narrow ? 92 : 130;
+  const personColumn: TableColumnsType<CalculationRow>[number] = { title: '人员', key: 'person', width: personWidth, fixed: 'left', render: (_, row) => <>{row.person_name || '未识别人员'}<div className="weekly-note">{isExternalRow(row) ? `外部人员 · ${row.external_person_type || '类别待核对'}` : row.employee_no || '无员工编号'}</div></> };
+  const dateColumn: TableColumnsType<CalculationRow>[number] = { title: '日期', dataIndex: 'date', width: narrow ? 88 : 104, fixed: narrow ? undefined : 'left' };
+  const common: TableColumnsType<CalculationRow> = narrow ? [personColumn, dateColumn] : [dateColumn, personColumn];
   const issueColumn: TableColumnsType<CalculationRow>[number] = { title: '核对项', key: 'issues', width: 200, render: (_, row) => row.issues.map(issue => issue.message).join('；') || '—' };
   const numberColumn = (title: string, field: 'quantity' | 'settlement_hours' | 'attendance_hours' | 'unit_price' | 'hourly_cost' | 'value' | 'cost' | 'additional_trial_cost', kind: 'money' | 'quantity' = 'money'): TableColumnsType<CalculationRow>[number] => ({
-    title, key: field, align: 'right', width: 130,
+    title, key: field, align: 'right', width: field === 'cost' && narrow ? costWidth : 130, fixed: field === 'cost' ? 'right' : undefined,
     render: (_, row) => {
       const value = row[field];
       const amount = <span className={`weekly-number${value && Number(value) < 0 ? ' weekly-negative' : ''}`}>{formatWeeklyNumber(value, kind)}</span>;
@@ -102,7 +117,7 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
   });
   const piecework = ['计件', 'PIECEWORK'].includes(detail?.pricing_method ?? '');
   const timeBased = ['包时', '包天', '包月', 'HOURLY', 'DAILY', 'MONTHLY'].includes(detail?.pricing_method ?? '');
-  const table = (columns: TableColumnsType<CalculationRow>, rows = detail?.rows, width = 1050) => rows?.length ? <Table<CalculationRow> sticky rowKey="source_id" size="small" dataSource={rows} columns={columns} scroll={{ x: width }} pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }} /> : <p className="weekly-note">{detail ? '当前授权范围内暂无明细行。' : '此版本暂无逐行计算明细，请刷新后核对来源。'}</p>;
+  const table = (columns: TableColumnsType<CalculationRow>, rows = detail?.rows, width = 1050) => rows?.length ? <Table<CalculationRow> className="weekly-calculation-table" sticky rowKey="source_id" size="small" dataSource={rows} columns={columns} scroll={{ x: width }} pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }} /> : <p className="weekly-note">{detail ? '当前授权范围内暂无明细行。' : '此版本暂无逐行计算明细，请刷新后核对来源。'}</p>;
   const externalRows = detail?.rows.filter(isExternalRow) ?? [];
   const otherRows = detail?.rows.filter(row => !isExternalRow(row)) ?? [];
   const zeroRevenue = detail?.trial_only || detail?.cost_only;
@@ -124,7 +139,7 @@ export function WeeklyCalculationTables({ detail }: { detail: CalculationDetail 
     { title: '外部成本单价', key: 'external_rate', align: 'right', width: 140, render: (_, row) => !hasRowRate(row) ? '不适用' : row.external_rate === null || row.external_rate === undefined ? '待配置' : <Tooltip title={`计算使用原始精度：${row.external_rate} 元/${externalCostUnit(row)}`}><span className="weekly-number">{formatWeeklyNumber(row.external_rate)} 元/{externalCostUnit(row)}</span></Tooltip> },
     { title: '成本计费数量', key: 'external_cost_quantity', align: 'right', width: 130, render: (_, row) => !hasRowRate(row) ? '不适用' : row.external_cost_quantity === null || row.external_cost_quantity === undefined ? '—' : <span className="weekly-number">{formatWeeklyNumber(row.external_cost_quantity, 'quantity')} {externalCostUnit(row)}</span> },
     { title: '来源表试标成本（元）', dataIndex: 'external_trial_fee', hidden: !externalRows.some(row => row.external_trial_fee != null || row.cost_quantity_field === 'trial_cost' || row.issues.some(issue => issue.code.endsWith(':trial_cost'))), align: 'right', width: 140, render: (value: string | null | undefined) => <span className="weekly-number">{formatWeeklyNumber(value)}</span> },
-    { title: '行成本（元）', key: 'cost', align: 'right', width: 190, render: (_, row) => <ExternalLineCost row={row} /> },
+    { title: '行成本（元）', key: 'cost', align: 'right', width: narrow ? costWidth : 190, fixed: 'right', render: (_, row) => <ExternalLineCost row={row} /> },
     issueColumn,
   ];
   return <>

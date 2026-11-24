@@ -33,10 +33,12 @@ def ledger(account):
     )
 
 
-def calculate_account(account, start=None, end=None, *, ignore_incomplete=False):
+def calculate_account(
+    account, start=None, end=None, *, ignore_incomplete=False, rows=None, internal=None
+):
     start = start or account.opening_date or today()
     end = end or today()
-    rows = ledger(account)
+    rows = ledger(account) if rows is None else rows
     valid = [
         r
         for r in rows
@@ -128,8 +130,11 @@ def calculate_account(account, start=None, end=None, *, ignore_incomplete=False)
     from ...models.banking import BankTransferIntent
     from .transfers import transfer_ids
 
-    internal = transfer_ids() | set(
-        BankTransferIntent.objects.filter(status="ACTIVE").values_list("entry_id", flat=True)
+    internal = (
+        internal
+        if internal is not None
+        else transfer_ids()
+        | set(BankTransferIntent.objects.filter(status="ACTIVE").values_list("entry_id", flat=True))
     )
     external = [r for r in selected if r["id"] not in internal]
     return dict(
@@ -159,7 +164,6 @@ def calculate_account(account, start=None, end=None, *, ignore_incomplete=False)
 @transaction.atomic
 def bank_balances(actor, *, date_from=None, date_to=None):
     require_bank_action(actor, "view")
-    lock_banking()
     return _bank_balances_read(actor, date_from=date_from, date_to=date_to)
 
 
