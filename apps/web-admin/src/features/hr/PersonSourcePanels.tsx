@@ -129,6 +129,7 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
       <label htmlFor={monthInputId}>统计月份</label>
       <DatePicker id={monthInputId} picker="month" value={month} format="YYYY-MM" allowClear={false}
         onChange={value => { if (value) setMonth(value); }} />
+      <Button loading={state.loading} onClick={state.reload}>刷新本月出勤</Button>
     </Flex>
     <Tabs destroyOnHidden items={[
       { key: 'daily', label: '每日出勤', children: <Flex vertical gap={16}>

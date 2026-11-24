@@ -274,6 +274,7 @@ it('shows the attendance framework and loads only the selected person’s recrui
   fireEvent.click(await screen.findByRole('tab', { name: '出勤记录' }));
   expect(screen.getByLabelText('统计月份')).toHaveAttribute('id', 'person-7-attendance-month');
   expect(screen.getByText('未取得数据')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /刷新本月出勤/ })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '异常记录' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '请假记录' }));
   expect(screen.getByText('请假记录待接入')).toBeInTheDocument();
