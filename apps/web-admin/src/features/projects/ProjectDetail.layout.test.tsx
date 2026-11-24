@@ -31,6 +31,22 @@ it("opens project pricing deep links inside rules and operating without basic-ed
   expect(screen.queryByRole("button", { name: "新增费率" })).not.toBeInTheDocument();
 });
 
+it("opens the external metrics entry with an external personnel scope", async () => {
+  const { projectMetricsFixture } = await import("../../test/projectMetricsFixture");
+  const navigate = vi.fn();
+  get.mockImplementation(async (path: string) => ({ data:
+    path.endsWith("/metrics") ? projectMetricsFixture :
+    path.endsWith("/output-records") ? { count: 0, items: [] } :
+    path.endsWith("/effective") ? { count: 0, items: [] } : project,
+    response: new Response(),
+  }));
+  render(<BusinessPages path="/projects/42/external-metrics" capabilities={{ ...legacyCapabilities, can_view_projects: true }} userId={1} navigate={navigate} />);
+  expect(await screen.findByText("内部产量")).toBeVisible();
+  const metrics = get.mock.calls.find(([path]) => path.endsWith("/metrics"));
+  expect(metrics?.[1].params.query.person_scope).toBe("external");
+  expect(screen.getByRole("button", { name: "返回外部人员库" })).toBeVisible();
+});
+
 it("keeps the existing operating-only reader on a restricted parameter route", async () => {
   get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/") ? { project_name: "经营可见项目", project_code: "P42", can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : project, response: new Response() }));
   render(<BusinessPages path="/projects/42/pricing" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", can_view_projects: false, operations: { "annotation.view_operating_reports": true } }} userId={1} navigate={vi.fn()} />);

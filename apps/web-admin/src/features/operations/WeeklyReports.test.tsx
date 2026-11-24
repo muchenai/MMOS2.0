@@ -96,6 +96,14 @@ it('preserves blank inputs and exact numeric strings on submit', async () => {
   await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ checked_quantity: '12.3400000000001', subsidy: '0', extra_cost: '-2.5', plan_quantity: null })));
 });
 
+it('sends the explicit current business week when creating from a project selection', async () => {
+  render(<AppProviders><WeeklySupplementDrawer projectId={7} weekStart="2026-10-23" onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
+  fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '持续核对' } });
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 7, week_start: '2026-10-23', idempotency_key: expect.any(String) })));
+});
+
 it('keeps conflict edits and sends only changed fields without clearing optional values', async () => {
   mocks.update.mockRejectedValue(new ApiError(409, '周报已被修改'));
   render(<AppProviders><WeeklySupplementDrawer projectId={7} report={report} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);

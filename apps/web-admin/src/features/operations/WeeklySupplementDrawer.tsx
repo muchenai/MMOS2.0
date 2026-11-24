@@ -17,8 +17,8 @@ type Fields = Omit<Schema['OperatingReportCreate'], 'project_id' | 'idempotency_
 const fieldKeys = ['checked_quantity', 'subsidy', 'extra_cost', 'deviation', 'measures', 'plan_quantity', 'staffing_plan', 'remarks'] as const;
 const decimalRule = { validator: (_: unknown, value: unknown) => !value || typeof value === 'string' && (!value.trim() || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())) ? Promise.resolve() : Promise.reject(new Error('请输入有限十进制数值')) };
 
-export default function WeeklySupplementDrawer({ projectId, projectName, report, preview, amountPermissions, onSaved, onClose }: {
-  projectId: number; projectName?: string; amountPermissions?: AmountPermissions; report?: WeeklyReport; preview?: UnsubmittedReport; onSaved: (report: WeeklyReport) => void; onClose: () => void;
+export default function WeeklySupplementDrawer({ projectId, projectName, weekStart, report, preview, amountPermissions, onSaved, onClose }: {
+  projectId: number; projectName?: string; weekStart?: string; amountPermissions?: AmountPermissions; report?: WeeklyReport; preview?: UnsubmittedReport; onSaved: (report: WeeklyReport) => void; onClose: () => void;
 }) {
   const [form] = Form.useForm<Fields>();
   const formId = useId();
@@ -70,7 +70,7 @@ export default function WeeklySupplementDrawer({ projectId, projectName, report,
         if (fields[key] !== initial[key]) changes[key] = fields[key];
       }
       void mutation.run(() => reportApi.update(report.id, changes), saved);
-    } else void mutation.run(() => reportApi.create({ ...fields, project_id: projectId, idempotency_key: idempotencyKey, ...(preview ? { week_start: preview.week_start } : {}) }), saved);
+    } else void mutation.run(() => reportApi.create({ ...fields, project_id: projectId, week_start: preview?.week_start ?? weekStart, idempotency_key: idempotencyKey }), saved);
   }
   if (closed || (report && !report.can_edit) || (preview && (!preview.can_create || preview.confirmation_status !== 'UNSUBMITTED'))) return null;
   return <Modal open centered width={720} className="weekly-supplement" destroyOnHidden

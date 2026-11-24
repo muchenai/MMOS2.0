@@ -117,6 +117,6 @@ function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabili
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },
       ...(canViewFinance ? [{ key: 'cash', label: '财务概览', children: <CashOverview canViewBankAccounts={caps.can_view_bank_accounts === true} canViewBalance={caps.can_view_cash_balance} canViewJournal={caps.can_view_cash} balanceAccess={caps.finance_fields?.cash_balance} cashAccess={caps.finance_fields?.cash} overviewAccess={caps.finance_fields?.cash_overview} canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={navigate} /> }] : []),
     ]} />
-    {creating && selected && <WeeklySupplementDrawer projectId={selected.id} projectName={selected.name} amountPermissions={selected.amount_permissions} onClose={() => setCreating(false)} onSaved={report => { setCreating(false); navigate(`/workbench/reports/${report.id}`); }} />}
+    {creating && selected && <WeeklySupplementDrawer projectId={selected.id} projectName={selected.name} weekStart={caps.current_week_start} amountPermissions={selected.amount_permissions} onClose={() => setCreating(false)} onSaved={report => { setCreating(false); navigate(`/workbench/reports/${report.id}`); }} />}
   </div>;
 }

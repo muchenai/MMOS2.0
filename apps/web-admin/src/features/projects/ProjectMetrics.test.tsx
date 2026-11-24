@@ -133,7 +133,7 @@ it("applies one personnel scope to summary and both detail requests without rese
         output: {
           ...projectMetricsFixture.output,
           metrics: { external_output: { value: "32", reason: "" }, total_output: { value: "32", reason: "" } },
-          people_count: 21, detail_count: 23,
+          people_count: 21, detail_count: 23, data_issue_count: 1,
         },
         attendance: { row_count: 21, people_count: 21, total_days: { value: "42", reason: "" } },
       });
@@ -146,6 +146,7 @@ it("applies one personnel scope to summary and both detail requests without rese
       count: 21, items: [{ id: 10, name: "外部出勤样例", person_category: "external",
         values: { attendance_days: "2" }, effective_at: "2026-10-30T01:00:00Z" }],
     });
+    if (path.endsWith("/data-issues") && grouped) return ok({ count: 1, items: [{ key: "fact:9:effective_quantity", work_date: "2026-10-01", employee_no: "E009", person_name: "外部异常样例", column: "有效产出量", reason: "MISSING_COLUMN", source_value: "", job_id: null }] });
     return ok({ count: 0, items: [] });
   });
   mount();
@@ -171,6 +172,12 @@ it("applies one personnel scope to summary and both detail requests without rese
     params: { path: { project_id: 7 }, query: expect.objectContaining({
       month: initial.month, person_scope: "external", offset: 0,
     }) },
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "查看数据异常" }));
+  const issues = await screen.findByRole("dialog");
+  expect(await within(issues).findByText("外部异常样例")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/metrics\/data-issues$/), expect.objectContaining({
+    params: { path: { project_id: 7 }, query: expect.objectContaining({ month: initial.month, person_scope: "external", offset: 0, limit: 20 }) },
   }));
 });
 
