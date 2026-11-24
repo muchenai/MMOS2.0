@@ -51,9 +51,12 @@ function assignmentStatusTag(status?: Schema['PersonDetail']['assignment_status'
 
 function AssignmentHistory({ personId, navigate }: { personId: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.assignmentHistory(personId, signal), [personId]), { refreshOnPermissionsChanged: true });
-  return !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="assignment_id" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} dataSource={state.data.items} scroll={{ x: 760 }} columns={[
+  return !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="assignment_id" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} dataSource={state.data.items} scroll={{ x: 1100 }} columns={[
     { title: '生效日期', dataIndex: 'effective_from' }, { title: '结束日期', dataIndex: 'effective_to', render: formatAssignmentEndDate },
     ...[{ title: '公司', dataIndex: 'company_name_snapshot' }, { title: '部门', dataIndex: 'department_name_snapshot' }, { title: '职位', dataIndex: 'position_name_snapshot' }, { title: '工作地点', dataIndex: 'work_location_name_snapshot' }, { title: '主管', dataIndex: 'manager_name_snapshot' }].map(column => ({ ...column, render: (value: string | null) => value ?? '—' })),
+    { title: '任职状态', dataIndex: 'status', render: (value: string | null) => value === 'ACTIVE' ? '当前任职' : value === 'CLOSED' ? '历史任职' : value ?? '待核对' },
+    { title: '变更依据', dataIndex: 'change_reason', render: (value: string | null) => value || '未记录' },
+    { title: '记录时间', dataIndex: 'created_at', render: formatDateTime },
     { title: '来源', render: (_: unknown, row: { source_change_id?: number | null }) => row.source_change_id ? <Typography.Link onClick={() => navigate(`/personnel-changes/${row.source_change_id}`)}>查看人事变动</Typography.Link> : '历史来源未采集' },
   ]} />;
 }

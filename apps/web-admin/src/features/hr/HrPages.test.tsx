@@ -531,6 +531,7 @@ it('preserves assignment warnings and paginates assignment records', async () =>
     assignment_id: index + 1, effective_from: '2026-01-01', effective_to: index === 0 ? '2026-11-20' : null,
     company_name_snapshot: '测试公司', department_name_snapshot: '测试部门',
     position_name_snapshot: '岗位' + (index + 1), manager_name_snapshot: null,
+    status: index === 0 ? 'ACTIVE' : 'CLOSED', change_reason: '调岗审批', created_at: '2026-01-01T00:00:00Z',
   }));
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/assignments') ? { count: 11, items } : { ...person, assignment_issue: '部门信息需核实' })));
   page('/people/7');
@@ -538,6 +539,8 @@ it('preserves assignment warnings and paginates assignment records', async () =>
   expect(screen.getByText('暂无当前任职')).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: '任职记录' }));
   await screen.findByRole('cell', { name: '岗位1' });
+  expect(screen.getByRole('cell', { name: '当前任职' })).toBeVisible();
+  expect(screen.getAllByRole('cell', { name: '调岗审批' }).length).toBeGreaterThan(0);
   expect(screen.getByRole('cell', { name: '2026-11-19' })).toBeVisible();
   expect(screen.queryByRole('cell', { name: '岗位11' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByTitle('2'));
