@@ -70,6 +70,8 @@ class OutputConfigurationOut(Schema):
     view_id: str
     present_columns: list[str]
     missing_columns: list[str]
+    required_columns: list[str] = Field(default_factory=list)
+    missing_required_columns: list[str] = Field(default_factory=list)
     file_id: int | None
     file_name: str
     sheet_name: str
@@ -304,8 +306,10 @@ class OutputMappingPreview(Schema):
     read_mode: Literal["STANDARD", "CALCULATED"] = "STANDARD"
     actual_columns: list[str]
     canonical_columns: list[str]
+    required_columns: list[str] = Field(default_factory=list)
     mapped_columns: list[str]
     missing_columns: list[str]
+    missing_required_columns: list[str] = Field(default_factory=list)
     field_mapping: dict[str, str]
     suggested_mapping: dict[str, str]
 

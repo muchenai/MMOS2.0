@@ -411,6 +411,7 @@ export function OutputSourceForm({
   );
   const normalColumns = matchedColumns.filter(target => !mapping[target] || confirmed);
   const pendingColumns = preview?.canonical_columns.filter(target => !normalColumns.includes(target) && (mapping[target] || preview.suggested_mapping[target])) || [];
+  const missingRequiredColumns = preview?.missing_required_columns || [];
   if (!config.can_edit) return <OutputSourceSummary config={config} />;
   return (
     <>
@@ -526,7 +527,7 @@ export function OutputSourceForm({
               : "预览仅校验表头，同步时校验完整数据。"}
             style={{ marginBottom: 12 }} />
           <div className="output-source-preview-summary">
-            <div className="output-source-preview-counts"><Tag color="success">已匹配 {normalColumns.length}</Tag><Tag color="processing">待确认 {pendingColumns.length}</Tag><Tag color="warning">缺失 {preview.canonical_columns.length - normalColumns.length - pendingColumns.length}</Tag><Tag>未使用 {skippedColumns.length}</Tag></div>
+            <div className="output-source-preview-counts"><Tag color="success">已匹配 {normalColumns.length}</Tag><Tag color="processing">待确认 {pendingColumns.length}</Tag><Tag color="warning">缺失 {preview.canonical_columns.length - normalColumns.length - pendingColumns.length}</Tag>{missingRequiredColumns.length > 0 && <Tag color="error">必填缺失 {missingRequiredColumns.length}</Tag>}<Tag>未使用 {skippedColumns.length}</Tag></div>
             <Button type="link" onClick={() => setShowColumnDetails(value => !value)}>{showColumnDetails ? "收起列名详情" : "查看列名详情"}</Button>
           {showColumnDetails && <div>
           <p>实际列：{preview.actual_columns.join("、") || "—"}</p>
@@ -544,6 +545,15 @@ export function OutputSourceForm({
           </p>
           </div>}
           </div>
+          {missingRequiredColumns.length > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              title="缺少必填字段"
+              description={missingRequiredColumns.join("、")}
+              style={{ marginBottom: 12 }}
+            />
+          )}
           {Object.keys(suggestedMapping).length > 0 && (
             <Alert
               type="info"

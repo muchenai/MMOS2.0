@@ -6,6 +6,11 @@ from ninja.errors import HttpError
 
 from modules.integration import services as integration
 
+from .output_source_validation import (
+    OUTPUT_REQUIRED_COLUMNS,
+    missing_output_required_columns,
+)
+
 ALIASES = {
     "产出量": ("实际产量", "产出量（实际）"),
     "有效产出量": ("有效产量",),
@@ -59,6 +64,8 @@ def preview_mapping(headers, mapping):
         actual_columns=list(headers),
         canonical_columns=list(integration.OUTPUT_COLUMNS),
         missing_columns=[c for c in integration.OUTPUT_COLUMNS if c not in available],
+        required_columns=list(OUTPUT_REQUIRED_COLUMNS),
+        missing_required_columns=missing_output_required_columns(available),
         field_mapping=mapping,
         suggested_mapping=suggestions,
         mapped_columns=available,
