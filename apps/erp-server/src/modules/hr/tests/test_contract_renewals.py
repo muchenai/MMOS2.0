@@ -238,6 +238,8 @@ def test_contract_renewal_employee_decision_opens_pm_todo(settings):
     )
     detail = approval_services.todo_detail(manager_actor, task.pk)
     assert detail["can_review"] is True
+    renewal_detail = services.contract_renewal_detail(manager_actor, record.pk)
+    assert renewal_detail["can_record_pm_decision"] is True
     result = approval_services.review_todo(
         manager_actor,
         task.pk,

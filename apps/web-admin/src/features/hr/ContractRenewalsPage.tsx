@@ -167,6 +167,7 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const manualResult = useMutation();
   const manualComplete = useMutation();
   const employeeDecision = useMutation();
+  const pmDecision = useMutation();
   const restart = useMutation();
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferReason, setTransferReason] = useState('');
@@ -177,6 +178,8 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const [manualCompleteReason, setManualCompleteReason] = useState('');
   const [employeeDecisionOpen, setEmployeeDecisionOpen] = useState(false);
   const [employeeDecisionValue, setEmployeeDecisionValue] = useState<'renew' | 'not_renewed'>('renew');
+  const [pmDecisionOpen, setPmDecisionOpen] = useState(false);
+  const [pmDecisionValue, setPmDecisionValue] = useState<'approve' | 'not_renewed'>('approve');
   const [restartOpen, setRestartOpen] = useState(false);
   const [restartReason, setRestartReason] = useState('');
   const row = state.data;
@@ -238,6 +241,18 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
         style={{ marginTop: 16 }}
       />}
       {employeeDecision.error && <Alert type="error" showIcon title={employeeDecision.error.message} style={{ marginTop: 16 }} />}
+      {row.can_record_pm_decision && <Alert
+        type="info"
+        showIcon
+        title="请提交本轮 PM 续签决定"
+        description="提交后将进入合同发放或不续签处理，重复点击会复用已保存的决定。"
+        action={<Space>
+          <Button onClick={() => { setPmDecisionValue('approve'); setPmDecisionOpen(true); }}>同意续签</Button>
+          <Button danger onClick={() => { setPmDecisionValue('not_renewed'); setPmDecisionOpen(true); }}>不续签</Button>
+        </Space>}
+        style={{ marginTop: 16 }}
+      />}
+      {pmDecision.error && <Alert type="error" showIcon title={pmDecision.error.message} style={{ marginTop: 16 }} />}
       {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
       {canManage && <Alert type="info" showIcon title="续签外部来源待接入" description="员工确认、PM待办和本地人工办理记录已可保存。合同发放、法大大签署和通知仍需真实来源及权限核实。" style={{ marginTop: 16 }} />}
       {(row.history?.length ?? 0) > 0 && <section aria-label="办理记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>
@@ -316,6 +331,17 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
         )}>
         <Typography.Paragraph>
           {employeeDecisionValue === 'renew' ? '提交后续签记录将进入归属 PM 确认。' : '提交后本轮续签将记录为不续签。'}
+        </Typography.Paragraph>
+      </Modal>
+      <Modal open={pmDecisionOpen} title={pmDecisionValue === 'approve' ? '确认同意续签' : '确认不续签'}
+        okText="确认提交" confirmLoading={pmDecision.pending}
+        onCancel={() => { if (!pmDecision.pending) setPmDecisionOpen(false); }}
+        onOk={() => void pmDecision.run(
+          () => hrApi.recordContractRenewalPmDecision(renewalId, { decision: pmDecisionValue }),
+          () => { setPmDecisionOpen(false); state.reload(); },
+        )}>
+        <Typography.Paragraph>
+          {pmDecisionValue === 'approve' ? '提交后续签记录将进入合同发放处理。' : '提交后本轮续签将记录为不续签。'}
         </Typography.Paragraph>
       </Modal>
     </>}

@@ -17356,6 +17356,11 @@ export interface components {
              * @default false
              */
             can_record_employee_decision: boolean;
+            /**
+             * Can Record Pm Decision
+             * @default false
+             */
+            can_record_pm_decision: boolean;
             /** Contract Affiliation */
             contract_affiliation?: string | null;
             /** Contract Completed At */

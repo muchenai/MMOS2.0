@@ -21838,6 +21838,11 @@
             "title": "Can Record Employee Decision",
             "type": "boolean"
           },
+          "can_record_pm_decision": {
+            "default": false,
+            "title": "Can Record Pm Decision",
+            "type": "boolean"
+          },
           "contract_affiliation": {
             "anyOf": [
               {

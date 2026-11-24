@@ -263,6 +263,12 @@ def _detail_with_history(actor, record, person, today):
         and detail["stage"] == "待员工确认"
         and detail["employee_decision"] is None
     )
+    detail["can_record_pm_decision"] = (
+        person.manager_id is not None
+        and active_person_id(actor) == person.manager_id
+        and detail["stage"] == "待PM确认"
+        and detail["pm_decision"] is None
+    )
     return {
         **detail,
         "history": _history(actor, record.pk),
@@ -280,7 +286,7 @@ def contract_renewals_page(
     offset=0,
     limit=20,
 ):
-    people = _visible_people(actor).only("person_id", "name", "employee_no")
+    people = _visible_people(actor).only("person_id", "name", "employee_no", "manager_id")
     search = search.strip()
     if search:
         people = people.filter(Q(name__icontains=search) | Q(employee_no__icontains=search))
