@@ -356,6 +356,7 @@ it("shows applicant and HR gaps and saves a formal intention using the latest ca
   const materials = within(await screen.findByRole("region", { name: "本人资料" }));
   expect(materials.getByText("待本人补齐")).toBeInTheDocument();
   expect(materials.getByText("本人须补齐 银行卡附件（PDF）")).toBeInTheDocument();
+  expect(screen.getByText("待补齐：银行卡附件（PDF）")).toBeInTheDocument();
   expect(screen.getByText("部门待确认")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "确认入职意愿" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "维护入职意愿和任职信息" }));
