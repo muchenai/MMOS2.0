@@ -25611,6 +25611,12 @@ export interface components {
         PersonProjectAssociation: {
             /** Delivery Line */
             delivery_line?: string | null;
+            /** Delivery Line Auto */
+            delivery_line_auto?: string | null;
+            /** Delivery Line Backup */
+            delivery_line_backup?: string | null;
+            /** Delivery Line Note */
+            delivery_line_note?: string | null;
             /**
              * Membership Status
              * @default CURRENT

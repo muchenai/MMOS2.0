@@ -176,6 +176,9 @@ class PersonProjectAssociation(StrictSchema):
     project_status: str
     project_manager: str | None = None
     delivery_line: str | None = None
+    delivery_line_auto: str | None = None
+    delivery_line_backup: str | None = None
+    delivery_line_note: str | None = None
     roles: list[str]
     source: str
     membership_status: Literal["CURRENT", "HISTORICAL"] = "CURRENT"

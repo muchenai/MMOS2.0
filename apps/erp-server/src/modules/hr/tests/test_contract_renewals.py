@@ -12,6 +12,7 @@ from tests.granular_helpers import (
 )
 
 from modules.hr import services
+from modules.hr.contract_execution_policy import contract_execution
 from modules.hr.models import ContractRenewal, EmploymentContract, Person
 
 pytestmark = pytest.mark.django_db
@@ -371,3 +372,73 @@ def test_contract_renewal_can_complete_from_archived_person_contract(settings, m
     assert result["replacement_status"] == "已建立"
     assert result["replacement_effective_on"].isoformat() == "2026-11-20"
     assert result["history"][0]["result"] == "completed"
+
+
+def test_contract_completion_closes_old_contract_on_effective_day_and_keeps_nda(
+    settings, monkeypatch
+):
+    actor, person = _actor(settings, suffix="renewal-effective-day")
+    grant_operation(person, "hr.change_employmentcontract")
+    grant_operation(person, "hr.view_employmentcontract_original")
+    old = EmploymentContract.objects.create(
+        pk=31,
+        details={
+            "source": "hr_historical_material",
+            "person_id": person.pk,
+            "contract_number": "OLD-31",
+            "contract_type": "劳动合同",
+            "signed_at": "2026-01-01T10:00:00+08:00",
+            "terms": {
+                "term_type": "fixed",
+                "starts_on": "2026-01-01",
+                "ends_on": "2026-12-31",
+            },
+        },
+    )
+    confidentiality = EmploymentContract.objects.create(
+        details={
+            "source": "hr_historical_material",
+            "person_id": person.pk,
+            "contract_number": "NDA-31",
+            "contract_type": "保密协议",
+            "signed_at": "2026-01-01T10:00:00+08:00",
+            "terms": {
+                "term_type": "fixed",
+                "starts_on": "2026-01-01",
+                "ends_on": "2027-12-31",
+            },
+        },
+    )
+    record = _renewal(person, stage="人事办理中")
+    new_contract = EmploymentContract.objects.create(
+        details={
+            "source": "hr_historical_material",
+            "person_id": person.pk,
+            "contract_number": "NEW-31",
+            "contract_type": "劳动合同",
+            "signed_at": "2026-11-23T10:00:00+08:00",
+            "starts_on": "2026-11-20",
+            "ends_on": "2027-11-19",
+            "pdf_path": "hr/direct-contracts/new-31.pdf",
+        }
+    )
+    monkeypatch.setattr(
+        default_storage, "exists", lambda path: path == "hr/direct-contracts/new-31.pdf"
+    )
+
+    services.complete_contract_renewal_from_contract(
+        actor, record.pk, contract_id=new_contract.pk, reason="补签合同已核验"
+    )
+
+    old.refresh_from_db()
+    assert old.details["terms"]["replacement_effective_on"] == "2026-11-20"
+    assert (
+        contract_execution("signed", old.details["terms"], today=date(2026, 11, 19))["state"]
+        == "in_effect"
+    )
+    assert (
+        contract_execution("signed", old.details["terms"], today=date(2026, 11, 20))["state"]
+        == "superseded"
+    )
+    confidentiality.refresh_from_db()
+    assert "replacement_effective_on" not in confidentiality.details["terms"]

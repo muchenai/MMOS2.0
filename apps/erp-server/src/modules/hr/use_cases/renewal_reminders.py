@@ -37,8 +37,10 @@ def _reminder_fact(record, today):
     if due_days not in EXPIRY_REMINDER_DAYS and due_days >= 0:
         return None
     key_suffix = str(due_days) if due_days >= 0 else f"overdue-{today.isoformat()}"
-    assignee_kind = details.get("assignee_kind")
-    assignee_name = details.get("assignee_name")
+    assignee = details.get("assignee")
+    assignee = assignee if isinstance(assignee, dict) else {}
+    assignee_kind = details.get("assignee_kind") or assignee.get("kind")
+    assignee_name = details.get("assignee_name") or assignee.get("name")
     return {
         "key": f"renewal:{record.pk}:expiry:{key_suffix}:{stage}",
         "kind": "contract_renewal_expiry",

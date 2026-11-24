@@ -335,7 +335,7 @@ it("shows applicant and HR gaps and saves a formal intention using the latest ca
     registration_completed: false, account: { status: "pending" }, contract_status: "unknown",
     contract_launch: { status: "pending", task_id: null, missing: [] },
     registration_blockers: ["personal_data", "department", "account_activation"],
-    material_check: { state: "INCOMPLETE", missing_fields: ["银行卡附件（PDF）"] },
+    material_check: { state: "INCOMPLETE", missing_fields: ["银行卡附件（正反面 PDF）"] },
     recruitment_link_verified: true, training_account_followup_required: false,
     can_manage: true, can_prepare: true, can_simulate: false,
   };
@@ -355,8 +355,8 @@ it("shows applicant and HR gaps and saves a formal intention using the latest ca
 
   const materials = within(await screen.findByRole("region", { name: "本人资料" }));
   expect(materials.getByText("待本人补齐")).toBeInTheDocument();
-  expect(materials.getByText("本人须补齐 银行卡附件（PDF）")).toBeInTheDocument();
-  expect(screen.getByText("待补齐：银行卡附件（PDF）")).toBeInTheDocument();
+  expect(materials.getByText("本人须补齐 银行卡附件（正反面 PDF）")).toBeInTheDocument();
+  expect(screen.getByText("待补齐：银行卡附件（正反面 PDF）")).toBeInTheDocument();
   expect(screen.getByText("部门待确认")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "确认入职意愿" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "维护入职意愿和任职信息" }));

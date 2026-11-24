@@ -6,7 +6,7 @@ import { useResource } from "../projects/useResource";
 import { materialCheckLabels, materialMatchIssues } from "./materialMatchIssues";
 import { hrApi } from "./api";
 
-const attachmentLabels = { identity_file: "证件附件", education_file: "学历证明", bank_file: "银行卡附件" };
+const attachmentLabels = { identity_file: "证件附件", education_file: "学历证明", bank_file: "银行卡附件（正反面）" };
 
 function materialFieldValue(value: unknown) {
   const hasValue = value !== null && value !== undefined && value !== "";

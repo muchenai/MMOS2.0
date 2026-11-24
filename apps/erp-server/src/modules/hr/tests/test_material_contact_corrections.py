@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from threading import Barrier, Event
 from uuid import uuid4
 
@@ -8,6 +9,7 @@ from django.db import close_old_connections, connection, transaction
 from django.test import Client
 from django.utils import timezone
 from ninja.errors import HttpError
+from pypdf import PdfWriter
 from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
@@ -233,6 +235,32 @@ def test_attachment_correction_keeps_versioned_pointer_and_is_idempotent(staff, 
     )
     assert replay == result
     assert OnboardingMaterialAttachmentVersion.objects.filter(intake=intake).count() == 1
+
+
+@pytest.mark.django_db
+def test_attachment_correction_api_accepts_pdf_for_scoped_hr(staff, case_file):
+    actor, person = staff
+    grant_operation(person, ATTACHMENT, "department")
+    intake, _, _ = case_file
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    buffer = BytesIO()
+    writer.write(buffer)
+    response = login(actor).post(
+        f"/api/v1/hr/onboarding-materials/{intake.pk}/attachment-corrections",
+        data={
+            "field": "identity_file",
+            "expected_version": "0",
+            "reason": "人事核对后替换证件 PDF",
+            "request_id": str(uuid4()),
+            "file": SimpleUploadedFile(
+                "corrected.pdf", buffer.getvalue(), content_type="application/pdf"
+            ),
+        },
+    )
+
+    assert response.status_code == 200, response.content
+    assert response.json()["field"] == "identity_file"
 
 
 @pytest.mark.django_db

@@ -197,12 +197,23 @@ def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
     )
     if not created:
         dispatch.recipient_user = recipient_user
-        dispatch.state = dispatch_state
-        dispatch.sent_at = sent_at
-        dispatch.failure_reason = failure_reason
-        dispatch.save(
-            update_fields=["recipient_user", "state", "sent_at", "failure_reason", "updated_at"]
-        )
+        # A rescan is a reconciliation pass.  It may update ownership or a
+        # newly observed failure, but it must not turn a successfully sent
+        # reminder back into a queued item.  A resolved anomaly is the one
+        # deliberate terminal transition that clears the delivery timestamp.
+        if (
+            dispatch.state == OnboardingAnomalyDispatch.State.SENT
+            and state != OnboardingAnomaly.State.RESOLVED
+        ):
+            dispatch.failure_reason = failure_reason
+            dispatch.save(update_fields=["recipient_user", "failure_reason", "updated_at"])
+        else:
+            dispatch.state = dispatch_state
+            dispatch.sent_at = sent_at
+            dispatch.failure_reason = failure_reason
+            dispatch.save(
+                update_fields=["recipient_user", "state", "sent_at", "failure_reason", "updated_at"]
+            )
     return dispatch
 
 

@@ -192,3 +192,37 @@ def test_person_project_associations_include_training_candidate_history(output_f
     )
     assert row["roles"] == ["培训人员"]
     assert row["membership_status"] == "HISTORICAL"
+
+
+def test_person_project_associations_expose_delivery_line_details(output_fixture):
+    fixture = output_fixture
+    fixture.project.is_legacy = False
+    fixture.project.project_origin = "HISTORICAL_IMPORT"
+    fixture.project.business_type = "主交付线"
+    fixture.project.historical_import_metadata = {
+        "delivery_line_auto": "自动交付线",
+        "delivery_line_backup": "备用交付线",
+        "delivery_line_note": "项目经理备注",
+    }
+    fixture.project.save(
+        update_fields=[
+            "is_legacy",
+            "project_origin",
+            "business_type",
+            "historical_import_metadata",
+        ]
+    )
+    fixture.actor.user_permissions.add(
+        Permission.objects.get(codename="view_project", content_type__app_label="annotation")
+    )
+
+    row = next(
+        item
+        for item in services.person_project_associations(fixture.actor, fixture.person.pk)
+        if item["project_id"] == fixture.project.pk
+    )
+
+    assert row["delivery_line"] == "主交付线"
+    assert row["delivery_line_auto"] == "自动交付线"
+    assert row["delivery_line_backup"] == "备用交付线"
+    assert row["delivery_line_note"] == "项目经理备注"

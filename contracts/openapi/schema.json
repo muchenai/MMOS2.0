@@ -47515,6 +47515,39 @@
             ],
             "title": "Delivery Line"
           },
+          "delivery_line_auto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Auto"
+          },
+          "delivery_line_backup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Backup"
+          },
+          "delivery_line_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Note"
+          },
           "membership_status": {
             "default": "CURRENT",
             "enum": [

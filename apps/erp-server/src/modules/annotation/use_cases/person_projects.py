@@ -10,6 +10,14 @@ from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import visible_projects
 
 
+def _metadata_value(metadata, *keys):
+    for key in keys:
+        value = metadata.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
 def person_project_associations(actor, person_id):
     person = (
         Person.objects.filter(pk=person_id)
@@ -56,7 +64,7 @@ def person_project_associations(actor, person_id):
     for candidate in training_candidates:
         candidates_by_project.setdefault(candidate.training_project_id, []).append(candidate)
     rows = []
-    for project in projects.select_related("pm").order_by("project_id"):
+    for project in projects.select_related("pm", "requirement").order_by("project_id"):
         roles = []
         project_is_current = project.status not in TERMINAL_PROJECT_STATUSES
         has_current_role = False
@@ -103,6 +111,12 @@ def person_project_associations(actor, person_id):
         )
         roles.extend(project_roles)
         has_current_role |= project_is_current and bool(project_roles)
+        metadata = (
+            project.historical_import_metadata
+            if isinstance(project.historical_import_metadata, dict)
+            else {}
+        )
+
         rows.append(
             {
                 "project_id": project.pk,
@@ -111,6 +125,21 @@ def person_project_associations(actor, person_id):
                 "project_status": project.status,
                 "project_manager": project.pm.name if project.pm_id else None,
                 "delivery_line": project.business_type or None,
+                "delivery_line_auto": _metadata_value(
+                    metadata, "delivery_line_auto", "delivery_line_automatic"
+                )
+                or (project.requirement.business_type if project.requirement_id else None)
+                or None,
+                "delivery_line_backup": _metadata_value(
+                    metadata, "delivery_line_backup", "delivery_line_fallback"
+                )
+                or project.project_tag
+                or None,
+                "delivery_line_note": _metadata_value(
+                    metadata, "delivery_line_note", "delivery_line_remark", "project_manager_note"
+                )
+                or project.remarks
+                or None,
                 "roles": sorted(set(roles)),
                 "source": "项目关系",
                 "membership_status": (

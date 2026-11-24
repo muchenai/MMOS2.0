@@ -221,7 +221,7 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         "曾用名",
         "首次入境日期",
         "预计离境日期",
-        "银行卡附件（PDF）",
+        "银行卡附件（正反面 PDF）",
     }
     assert (
         browser.get(

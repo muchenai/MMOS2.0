@@ -7,12 +7,14 @@ import json
 from cryptography.fernet import Fernet
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from ..material_intake_form import effective_material_fields
 from ..models import Person, PersonBankAccount, PersonBankAccountSource
+from .onboarding_access import can_view_person_material_attachments, readable_material_attachments
 from .person_dossier import _verified_intake
 
 
@@ -75,6 +77,15 @@ def _attachment(intake):
     return value
 
 
+def _attachment_exists(path):
+    if not isinstance(path, str) or not path:
+        return False
+    try:
+        return default_storage.exists(path)
+    except OSError:
+        return False
+
+
 def _value_digest(bank_name, branch_name, attachment_reference):
     payload = json.dumps(
         [bank_name or "", branch_name or "", attachment_reference or ""],
@@ -84,12 +95,12 @@ def _value_digest(bank_name, branch_name, attachment_reference):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def _legacy_projection(intake):
+def _legacy_projection(intake, *, attachment_visible):
     fields = effective_material_fields(intake)
     account = _canonical(fields.get("bank_account"))
     bank_name = fields.get("bank") if isinstance(fields.get("bank"), str) else ""
     branch_name = fields.get("bank_branch") if isinstance(fields.get("bank_branch"), str) else ""
-    attachment_reference = _attachment(intake)
+    attachment_reference = _attachment(intake) if attachment_visible else ""
     if not account:
         return {
             "account_id": None,
@@ -125,7 +136,7 @@ def _legacy_projection(intake):
     }
 
 
-def _account_view(account):
+def _account_view(account, *, attachment_visible):
     sources = list(account.sources.order_by("pk").values("source_type", "source_record_key"))
     attachment = next(
         (row.attachment_reference for row in account.sources.all() if row.attachment_reference),
@@ -152,7 +163,10 @@ def _account_view(account):
         "attachment": "已提交" if attachment else "待接入",
         "attachment_url": (
             f"/api/v1/hr/onboarding-materials/{intake_id}/attachments/bank_file/"
-            if attachment and intake_id is not None
+            if attachment
+            and intake_id is not None
+            and attachment_visible
+            and _attachment_exists(attachment)
             else None
         ),
         "source": "结构化银行资料",
@@ -165,13 +179,14 @@ def _account_view(account):
 def person_bank_accounts(actor, person_id):
     if not _person_in_scope(actor, person_id):
         return None
+    attachment_visible = can_view_person_material_attachments(actor, person_id)
     rows = list(
         PersonBankAccount.objects.filter(person_id=person_id)
         .prefetch_related("sources")
         .order_by("pk")
     )
     if rows:
-        return [_account_view(row) for row in rows]
+        return [_account_view(row, attachment_visible=attachment_visible) for row in rows]
     state, intake = _verified_intake(person_id)
     if intake is None:
         return (
@@ -192,7 +207,12 @@ def person_bank_accounts(actor, person_id):
                 }
             ]
         )
-    return [_legacy_projection(intake)]
+    return [
+        _legacy_projection(
+            intake,
+            attachment_visible=("bank_file" in readable_material_attachments(actor, intake)),
+        )
+    ]
 
 
 @transaction.atomic
@@ -266,4 +286,7 @@ def sync_person_bank_account_from_intake(actor, person_id, intake_id):
         account.state = PersonBankAccount.State.NEEDS_REVIEW
         account.conflict_reason = source.conflict_reason
         account.save(update_fields=["state", "conflict_reason", "updated_at"])
-    return _account_view(account)
+    return _account_view(
+        account,
+        attachment_visible=can_view_person_material_attachments(actor, person_id),
+    )

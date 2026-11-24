@@ -3,7 +3,13 @@
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from django.core.exceptions import PermissionDenied
+
+from modules.hr.models import Person
+from modules.iam.services import business_read_scope
+
 from ..attendance_month_queries import visible_effectives
+from ..models import AttendanceMonthEffective
 
 
 def _decimal_text(value, *, scale="0.001"):
@@ -19,7 +25,20 @@ def _decimal_text(value, *, scale="0.001"):
 
 
 def person_attendance(actor, person_id: int, month: date):
-    rows = visible_effectives(actor, month).filter(person_id=person_id).select_related("row")
+    if actor is None:
+        rows = visible_effectives(actor, month).filter(person_id=person_id)
+    else:
+        try:
+            scope = business_read_scope(actor, "hr.view_people")
+        except PermissionDenied:
+            rows = visible_effectives(actor, month).filter(person_id=person_id)
+        else:
+            if not Person.objects.filter(scope.people_filter(), pk=person_id).exists():
+                raise PermissionDenied
+            rows = AttendanceMonthEffective.objects.filter(
+                is_removed=False, month__month=month, person_id=person_id
+            )
+    rows = rows.select_related("row")
     items = list(rows.order_by("-effective_at", "-pk"))
     if not items:
         return {

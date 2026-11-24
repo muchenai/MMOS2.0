@@ -7,6 +7,9 @@ export function PersonProjectsPanel({ projects = [] }: { projects?: Schema['Pers
     pagination={false} scroll={{ x: 760 }} expandable={{ expandedRowRender: row => <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
       { key: 'manager', label: '项目负责人', children: row.project_manager ?? '暂无资料' },
       { key: 'line', label: '交付线归属', children: row.delivery_line ?? '待核对' },
+      { key: 'line-auto', label: '交付线归属（自动）', children: row.delivery_line_auto ?? '待核对' },
+      { key: 'line-backup', label: '交付线归属备用', children: row.delivery_line_backup ?? '待核对' },
+      { key: 'line-note', label: '交付线归属备注', children: row.delivery_line_note ?? '暂无备注' },
       { key: 'source', label: '关联来源', children: row.source },
     ]} /> }} columns={[
       { title: '项目编号', dataIndex: 'project_code' },
