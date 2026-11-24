@@ -146,6 +146,9 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
         { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
         { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
         { title: "本人资料", render: (_, row) => row.material_check ? materialCheckLabels[row.material_check.state] : "—" },
+        { title: "具体缺项", render: (_, row) => row.material_check?.missing_fields?.length
+          ? row.material_check.missing_fields.join("、")
+          : row.material_check?.state === "COMPLETE" ? "—" : "待核对" },
         { title: "关联状态", render: (_, row) => statuses[row.match_status] },
         { title: "关联异常", render: (_, row) => <Space orientation="vertical" size={0}>
           <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
