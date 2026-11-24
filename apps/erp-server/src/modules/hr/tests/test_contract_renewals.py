@@ -200,9 +200,7 @@ def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
     pending = services.contract_renewal_detail(actor, record.pk)
     assert pending["can_record_employee_decision"] is True
 
-    result = services.record_contract_renewal_employee_decision(
-        actor, record.pk, decision="renew"
-    )
+    result = services.record_contract_renewal_employee_decision(actor, record.pk, decision="renew")
 
     assert result["stage"] == "待PM确认"
     assert result["employee_decision"] == "同意续签"
@@ -222,9 +220,7 @@ def test_contract_renewal_employee_decision_opens_pm_todo(settings):
     grant_operation(manager, "hr.view_people", "all")
     record = _renewal(employee)
 
-    services.record_contract_renewal_employee_decision(
-        employee_actor, record.pk, decision="renew"
-    )
+    services.record_contract_renewal_employee_decision(employee_actor, record.pk, decision="renew")
 
     from modules.approval import services as approval_services
     from modules.approval.models import ApprovalTask
@@ -258,9 +254,7 @@ def test_contract_renewal_pm_todo_follows_current_manager(settings):
     grant_operation(old_manager, "hr.view_people", "all")
     grant_operation(new_manager, "hr.view_people", "all")
     record = _renewal(employee)
-    services.record_contract_renewal_employee_decision(
-        employee_actor, record.pk, decision="renew"
-    )
+    services.record_contract_renewal_employee_decision(employee_actor, record.pk, decision="renew")
     Person.objects.filter(pk=employee.pk).update(manager=new_manager)
 
     result = services.sync_contract_renewal_pm_tasks()
@@ -290,9 +284,7 @@ def test_contract_renewal_pm_decision_requires_current_manager(settings):
     record.refresh_from_db()
     assert record.details["pm_name"] == manager.name
     with pytest.raises(HttpError) as error:
-        services.record_contract_renewal_pm_decision(
-            employee_actor, record.pk, decision="approve"
-        )
+        services.record_contract_renewal_pm_decision(employee_actor, record.pk, decision="approve")
     assert error.value.status_code == 404
 
 

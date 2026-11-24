@@ -30,9 +30,12 @@ def test_contract_renewal_reminder_is_checkpointed_and_idempotent():
     record.refresh_from_db()
     assert len(record.details["reminders"]) == 1
     assert record.details["reminders"][0]["recipient_kind"] == "PM"
-    assert BusinessOperation.objects.filter(
-        action="contract_renewal.reminder_scheduled", object_id=record.pk
-    ).count() == 1
+    assert (
+        BusinessOperation.objects.filter(
+            action="contract_renewal.reminder_scheduled", object_id=record.pk
+        ).count()
+        == 1
+    )
 
 
 def test_contract_renewal_overdue_reminder_is_daily():

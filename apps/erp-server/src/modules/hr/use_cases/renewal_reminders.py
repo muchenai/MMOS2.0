@@ -29,9 +29,7 @@ def _reminder_fact(record, today):
     details = record.details if isinstance(record.details, dict) else {}
     original = details.get("original_contract")
     original = original if isinstance(original, dict) else {}
-    ends_on = _date_value(details.get("original_ends_on")) or _date_value(
-        original.get("ends_on")
-    )
+    ends_on = _date_value(details.get("original_ends_on")) or _date_value(original.get("ends_on"))
     stage = details.get("stage") or details.get("renewal_status") or details.get("process_status")
     if not ends_on or stage in TERMINAL_STAGES:
         return None

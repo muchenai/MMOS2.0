@@ -459,9 +459,9 @@ def _renewal_tasks(actor, tab, authorization):
     if not ApprovalTask.objects.filter(instance__approval_type="HR_CONTRACT_RENEWAL").exists():
         return ApprovalTask.objects.none()
     if tab == "PENDING":
-        person_ids = Person.objects.filter(
-            manager_id=person_id, status="ACTIVE"
-        ).values_list("pk", flat=True)
+        person_ids = Person.objects.filter(manager_id=person_id, status="ACTIVE").values_list(
+            "pk", flat=True
+        )
         person_id_set = set(person_ids)
         renewal_ids = []
         for renewal in ContractRenewal.objects.filter(details__stage="待PM确认").only(
@@ -773,9 +773,7 @@ def todo_detail(actor, task_id):
             raise PermissionDenied
         return {
             **_todo_result(actor, task, can_review=pending, authorization=authorization),
-            "renewal": hr_services.contract_renewal_todo_detail(
-                actor, task.instance.object_id
-            ),
+            "renewal": hr_services.contract_renewal_todo_detail(actor, task.instance.object_id),
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
     if task.instance.approval_type == "RECRUITMENT_REQUEST":

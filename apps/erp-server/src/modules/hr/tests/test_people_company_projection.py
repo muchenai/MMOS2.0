@@ -333,9 +333,7 @@ def test_people_stage_uses_explicit_employment_type_without_guessing(
         probation_status=probation_status,
         employment_status="EMPLOYED",
     )
-    response = _admin_client.get(
-        "/api/v1/hr/people", {"search": person.employee_no, "limit": 1}
-    )
+    response = _admin_client.get("/api/v1/hr/people", {"search": person.employee_no, "limit": 1})
     assert response.status_code == 200, response.content
     assert response.json()["items"][0]["personnel_stage"] == expected
 
