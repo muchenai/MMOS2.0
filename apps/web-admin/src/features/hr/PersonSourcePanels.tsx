@@ -113,6 +113,10 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
   }).format(new Date())).startOf('month'));
   const monthInputId = `person-${personId}-attendance-month`;
   const monthText = month.format('YYYY-MM');
+  const currentMonthText = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit',
+  }).format(new Date());
+  const isCurrentMonth = monthText === currentMonthText;
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.personAttendance(personId, monthText, signal), [personId, monthText]), { refreshOnPermissionsChanged: true });
   const approvalTabs = [
     { key: 'leave', label: '请假记录' },
@@ -129,7 +133,7 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
       <label htmlFor={monthInputId}>统计月份</label>
       <DatePicker id={monthInputId} picker="month" value={month} format="YYYY-MM" allowClear={false}
         onChange={value => { if (value) setMonth(value); }} />
-      <Button loading={state.loading} onClick={state.reload}>刷新本月出勤</Button>
+      <Button loading={state.loading} onClick={state.reload}>{isCurrentMonth ? '刷新本月出勤' : '重读所选月份出勤'}</Button>
     </Flex>
     <Tabs destroyOnHidden items={[
       { key: 'daily', label: '每日出勤', children: <Flex vertical gap={16}>
