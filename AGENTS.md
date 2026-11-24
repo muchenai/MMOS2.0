@@ -60,6 +60,7 @@
 - 当前本机 PostgreSQL 连接为 `127.0.0.1:15432`，数据库 `mmos12_local_dev`，用户 `mmos12_local`。Docker 容器 `mmos12-local-postgres-1` 将宿主机 `15432` 映射到容器 `5432`。
 - 执行 Django 或 Pytest 前先加载 `C:\MMOS2.0\.env`。不得把数据库密码写入本文件、提交记录或对话输出。
 - `.env.example` 中的 `5432` 仅是示例默认值，不代表本机当前端口。
+- 本机 PostgreSQL 运行在 Docker 容器中。执行后端测试前先启动 Docker Desktop 或 Docker 引擎，再在仓库根目录执行 `docker compose --env-file .env -p mmos12-local -f deploy/compose/compose.yaml up -d --pull never --wait postgres redis`。确认容器健康及 `127.0.0.1:15432` 可连接后，再执行 Django 或 Pytest。不要使用 `down -v`，不要删除 `mmos12-local_postgres-data` 数据卷。
 
 ## 浏览器验收约定（2026-11-12）
 
