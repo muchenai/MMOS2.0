@@ -65,6 +65,21 @@ it('shows the read-only renewal foundation and keeps the tab query scoped', asyn
   })));
 });
 
+it('lets the linked employee submit a renewal decision from the detail drawer', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
+    ? ok({ ...row, stage: '待员工确认', employee_decision: null, can_record_employee_decision: true, missing_items: [], history: [] })
+    : ok({ items: [{ ...row, stage: '待员工确认' }], count: 1, source_state: 'AVAILABLE' })));
+  post.mockResolvedValue(ok({ ...row, stage: '待PM确认', employee_decision: '同意续签' }));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  fireEvent.click(await screen.findByRole('button', { name: '同意续签' }));
+  const dialog = (await screen.findAllByRole('dialog')).at(-1)!;
+  fireEvent.click(within(dialog).getByRole('button', { name: '确认提交' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-renewals/{renewal_id}/employee-decision', {
+    params: { path: { renewal_id: 1 } }, body: { decision: 'renew' },
+  }));
+});
+
 it('transfers an eligible renewal to HR with a required reason', async () => {
   post.mockResolvedValue(ok({ ...row, stage: '人事办理中', assignee_kind: 'HR', assignee_name: '人事' }));
   render(<AppProviders><ContractRenewalsPage /></AppProviders>);

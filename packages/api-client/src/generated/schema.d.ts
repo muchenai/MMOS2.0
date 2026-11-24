@@ -17351,6 +17351,11 @@ export interface components {
             assignee_kind?: string | null;
             /** Assignee Name */
             assignee_name?: string | null;
+            /**
+             * Can Record Employee Decision
+             * @default false
+             */
+            can_record_employee_decision: boolean;
             /** Contract Affiliation */
             contract_affiliation?: string | null;
             /** Contract Completed At */

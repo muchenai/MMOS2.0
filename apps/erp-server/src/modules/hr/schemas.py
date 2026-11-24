@@ -246,6 +246,7 @@ class ContractRenewalDetail(ContractRenewalRow):
     missing_items: list[str] = []
     history: list[ContractRenewalHistoryEntry] = []
     reminders: list[ContractRenewalReminder] = []
+    can_record_employee_decision: bool = False
     department_name: str | None = None
     position_name: str | None = None
     work_location: str | None = None

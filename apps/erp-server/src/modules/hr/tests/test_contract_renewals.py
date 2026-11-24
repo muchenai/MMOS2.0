@@ -197,6 +197,9 @@ def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
     actor, person = _actor(settings, suffix="renewal-employee-decision")
     record = _renewal(person)
 
+    pending = services.contract_renewal_detail(actor, record.pk)
+    assert pending["can_record_employee_decision"] is True
+
     result = services.record_contract_renewal_employee_decision(
         actor, record.pk, decision="renew"
     )

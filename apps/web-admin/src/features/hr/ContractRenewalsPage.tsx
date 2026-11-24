@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Select, Space, Table, Tabs, Tag } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -66,7 +66,7 @@ function RenewalList({ tab, canManage, canViewOriginal }: { tab: RenewalTab; can
       type="info"
       showIcon
       title={canManage ? '当前为续签基础查询' : '当前账号仅可查看续签记录'}
-      description={canManage ? '列表展示已经保存的续签事实，转人事办理、重新发起、登记不续签和登记已完成可在本地记录。法大大签署和通知仍待外部来源接入。' : '当前账号没有办理续签的权限，页面不会展示状态变更操作。'}
+      description={canManage ? '列表展示已经保存的续签事实，员工确认、转人事办理、重新发起、登记不续签和登记已完成可在本地记录。法大大签署和通知仍待外部来源接入。' : '当前账号没有办理续签的权限，页面不会展示状态变更操作。'}
       style={{ marginBottom: 16 }}
     />
     <FilterPanel>
@@ -166,6 +166,7 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const transfer = useMutation();
   const manualResult = useMutation();
   const manualComplete = useMutation();
+  const employeeDecision = useMutation();
   const restart = useMutation();
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferReason, setTransferReason] = useState('');
@@ -174,6 +175,8 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
   const [manualCompleteOpen, setManualCompleteOpen] = useState(false);
   const [manualCompleteContractId, setManualCompleteContractId] = useState('');
   const [manualCompleteReason, setManualCompleteReason] = useState('');
+  const [employeeDecisionOpen, setEmployeeDecisionOpen] = useState(false);
+  const [employeeDecisionValue, setEmployeeDecisionValue] = useState<'renew' | 'not_renewed'>('renew');
   const [restartOpen, setRestartOpen] = useState(false);
   const [restartReason, setRestartReason] = useState('');
   const row = state.data;
@@ -223,8 +226,20 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
           </Space>
         </div>)}
       </section>}
+      {row.can_record_employee_decision && <Alert
+        type="info"
+        showIcon
+        title="请提交本轮续签决定"
+        description="提交后将进入归属 PM 确认，重复点击会复用已保存的决定。"
+        action={<Space>
+          <Button onClick={() => { setEmployeeDecisionValue('renew'); setEmployeeDecisionOpen(true); }}>同意续签</Button>
+          <Button danger onClick={() => { setEmployeeDecisionValue('not_renewed'); setEmployeeDecisionOpen(true); }}>不续签</Button>
+        </Space>}
+        style={{ marginTop: 16 }}
+      />}
+      {employeeDecision.error && <Alert type="error" showIcon title={employeeDecision.error.message} style={{ marginTop: 16 }} />}
       {!canManage && <Alert type="info" showIcon title="当前仅支持查看" description="当前账号没有续签办理权限。" style={{ marginTop: 16 }} />}
-      {canManage && <Alert type="info" showIcon title="续签外部来源待接入" description="本地人工办理记录已可保存。员工确认、PM待办、合同发放、法大大签署和通知仍需真实来源及权限核实。" style={{ marginTop: 16 }} />}
+      {canManage && <Alert type="info" showIcon title="续签外部来源待接入" description="员工确认、PM待办和本地人工办理记录已可保存。合同发放、法大大签署和通知仍需真实来源及权限核实。" style={{ marginTop: 16 }} />}
       {(row.history?.length ?? 0) > 0 && <section aria-label="办理记录" style={{ marginTop: 16, border: '1px solid #d9d9d9', borderRadius: 6, padding: 12 }}>
         <strong>办理记录</strong>
         {row.history?.map(item => <div key={item.id} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f0f0f0' }}>
@@ -291,6 +306,17 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
           <Input.TextArea aria-label="完成登记依据" maxLength={200} value={manualCompleteReason}
             onChange={event => setManualCompleteReason(event.target.value)} placeholder="请填写完成登记依据" />
         </Space>
+      </Modal>
+      <Modal open={employeeDecisionOpen} title={employeeDecisionValue === 'renew' ? '确认同意续签' : '确认不续签'}
+        okText="确认提交" confirmLoading={employeeDecision.pending}
+        onCancel={() => { if (!employeeDecision.pending) setEmployeeDecisionOpen(false); }}
+        onOk={() => void employeeDecision.run(
+          () => hrApi.recordContractRenewalEmployeeDecision(renewalId, { decision: employeeDecisionValue }),
+          () => { setEmployeeDecisionOpen(false); state.reload(); },
+        )}>
+        <Typography.Paragraph>
+          {employeeDecisionValue === 'renew' ? '提交后续签记录将进入归属 PM 确认。' : '提交后本轮续签将记录为不续签。'}
+        </Typography.Paragraph>
       </Modal>
     </>}
   </Drawer>;

@@ -257,8 +257,14 @@ def _history(actor, renewal_id):
 
 
 def _detail_with_history(actor, record, person, today):
+    detail = _detail(record, {person.pk: person}, today)
+    detail["can_record_employee_decision"] = (
+        active_person_id(actor) == person.pk
+        and detail["stage"] == "待员工确认"
+        and detail["employee_decision"] is None
+    )
     return {
-        **_detail(record, {person.pk: person}, today),
+        **detail,
         "history": _history(actor, record.pk),
     }
 
@@ -331,14 +337,12 @@ def contract_renewal_detail(actor, renewal_id):
     person_id = _int_value(_fact(details, "person_id", "personId"))
     if person_id not in people_by_id:
         raise HttpError(404, "续签记录不存在")
-    return {
-        **_detail(
-            record,
-            people_by_id,
-            timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
-        ),
-        "history": _history(actor, record.pk),
-    }
+    return _detail_with_history(
+        actor,
+        record,
+        people_by_id[person_id],
+        timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
+    )
 
 
 def contract_renewal_todo_detail(actor, renewal_id):
@@ -354,14 +358,12 @@ def contract_renewal_todo_detail(actor, renewal_id):
     person = Person.objects.filter(pk=person_id).first() if person_id else None
     if person is None or actor_person_id not in {person.pk, person.manager_id}:
         raise HttpError(404, "续签记录不存在")
-    return {
-        **_detail(
-            record,
-            {person.pk: person},
-            timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
-        ),
-        "history": _history(actor, record.pk),
-    }
+    return _detail_with_history(
+        actor,
+        record,
+        person,
+        timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
+    )
 
 
 def transfer_contract_renewal_to_hr(actor, renewal_id, reason):

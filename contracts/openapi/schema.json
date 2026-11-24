@@ -21833,6 +21833,11 @@
             ],
             "title": "Assignee Name"
           },
+          "can_record_employee_decision": {
+            "default": false,
+            "title": "Can Record Employee Decision",
+            "type": "boolean"
+          },
           "contract_affiliation": {
             "anyOf": [
               {
