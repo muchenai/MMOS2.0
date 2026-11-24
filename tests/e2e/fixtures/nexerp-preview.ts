@@ -1,4 +1,5 @@
-import { projectFixture, applicationFixture } from "../../../apps/web-admin/src/test/fixtures";
+import { previewProjects, signing } from './preview/project-catalog';
+import { applicationFixture } from "../../../apps/web-admin/src/test/fixtures";
 import { quotationFixture } from "../../../apps/web-admin/src/test/quotationFixture";
 import { previewProjectResponses } from "./preview/projects";
 import { previewFinanceResponses } from "./preview/finance";
@@ -8,14 +9,6 @@ import { previewTodoResponses } from "./preview/todos";
 
 // Synthetic HTTP data shared by browser acceptance and the isolated visual preview.
 // Keep browser tooling and production behavior out of this module.
-const signing = { project_id: 12, required: true, version: 1, state: "PENDING", can_manage: true, can_view_quotation: true, aidp_project_id: "", aidp_subproject_id: "", signing_confirmed_at: null, signing_file_id: null, signing_file_name: "", signing_file_content_type: "", remarks: "", updated_by_name: "", updated_at: null, history: [] };
-const projects = [
-  { ...projectFixture, project_id: 12, signing_summary: { ...signing, quote_id: null, quote_round: null, latest_quote_status: null, has_newer_quote: false, signing_confirmation_result: "" }, project_code: "MC2026100012", project_name: "多语种客服语音质量评估", customer_name: "远川智能", pm_name: "林清", business_type: "语音标注", confidentiality_level: "L2", started_on: "2026-10-01", ended_on: "2026-11-30", status: "QUOTING" },
-  { ...projectFixture, project_id: 13, project_code: "MC2026100013", project_name: "驾驶场景目标识别与数据复核", customer_name: "星行科技", pm_name: "周然", business_type: "图像标注", confidentiality_level: "L3", started_on: "2026-10-10", ended_on: "2026-12-31", status: "OPERATING" },
-  { ...projectFixture, project_id: 14, project_code: "MC2026100014", project_name: "知识库问答对精细化标注", customer_name: "远川智能", pm_name: "林清", business_type: "文本标注", confidentiality_level: "L1", started_on: "2026-10-12", ended_on: "2026-12-20", status: "TRIAL", risk_level: "中" },
-  { ...projectFixture, project_id: 15, project_code: "MC2026100015", project_name: "智能座舱多轮对话数据建设", customer_name: "行知汽车", pm_name: "沈晓", business_type: "语音标注", confidentiality_level: "L2", started_on: "2026-09-15", ended_on: "2026-11-15", status: "ACCEPTING" },
-  { ...projectFixture, project_id: 16, project_code: "MC2026100016", project_name: "工业设备巡检图像分割", customer_name: "智造科技", pm_name: "周然", business_type: "图像标注", confidentiality_level: "L1", started_on: "2026-10-15", ended_on: "2027-01-20", status: "ESTABLISHED" },
-];
 const quotationTask = {
   id: 5, type: "PROJECT_QUOTATION", title: "多语种客服语音质量评估与精细化标注项目", project_id: 12, quote_id: 21,
   customer_name: "远川智能科技有限公司", initiator_name: "林清", initiator_department_name: "数据交付一部", status: "PENDING", round: 2,
@@ -48,8 +41,8 @@ export const nexerpPreviewResponses: Record<string, unknown> = {
   "/api/v1/annotation-projects/output-notices": { count: 1, unread_count: 1, items: [{ id: 1, read_at: null, created_at: "2026-10-29T03:00:00Z", can_view_task: true, summary: { project_name: "智能座舱多轮对话数据建设与质量复核", status: "PARTIAL", date_from: "2026-10-20", date_to: "2026-10-28", job_id: 3 } }] },
   "/api/v1/annotation-projects/projects/12/signing": signing,
 
-  "/api/v1/annotation-projects/projects": { count: projects.length, items: projects },
-  "/api/v1/annotation-projects/projects/12": projects[0],
+  "/api/v1/annotation-projects/projects": { count: previewProjects.length, items: previewProjects },
+  "/api/v1/annotation-projects/projects/12": previewProjects[0],
   "/api/v1/annotation-projects/projects/filter-options/customer": { items: [{ value: "1", label: "远川智能" }, { value: "2", label: "星行科技" }] },
   "/api/v1/annotation-projects/projects/filter-options/pm": { items: [{ value: "7", label: "林清" }, { value: "8", label: "周然" }] },
   "/api/v1/annotation-projects/projects/filter-options/risk": { items: [{ value: "中", label: "中" }] },

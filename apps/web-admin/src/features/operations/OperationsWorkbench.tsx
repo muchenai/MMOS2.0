@@ -58,11 +58,12 @@ export default function OperationsWorkbench({ path, navigate }: { path: string; 
 
 function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabilities']; navigate: (url: string) => void }) {
   const initial = () => new URLSearchParams(window.location.search);
+  const canViewFinance = Boolean(caps.can_view_cash || caps.can_view_cash_balance || caps.can_view_bank_accounts);
   const locationTab = useCallback((params: URLSearchParams) => {
     const requested = params.get('tab');
     if (requested === 'reports' || requested === 'dashboard') return requested;
-    return caps.can_view_cash ? 'cash' : 'dashboard';
-  }, [caps.can_view_cash]);
+    return requested === 'cash' && canViewFinance ? 'cash' : 'dashboard';
+  }, [canViewFinance]);
   const [tab, setTab] = useState(() => locationTab(initial()));
   const [project, setProject] = useState<number | undefined>(() => Number(initial().get('project')) || undefined);
   const [pm, setPm] = useState<number | undefined>(() => Number(initial().get('pm')) || undefined);
@@ -112,9 +113,9 @@ function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabili
   </>;
   return <div className="operating-business">
     <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={[
-      ...((caps.can_view_cash || caps.can_view_cash_balance || caps.can_view_bank_accounts) ? [{ key: 'cash', label: '财务概览', children: <CashOverview canViewBankAccounts={caps.can_view_bank_accounts === true} canViewBalance={caps.can_view_cash_balance} canViewJournal={caps.can_view_cash} balanceAccess={caps.finance_fields?.cash_balance} cashAccess={caps.finance_fields?.cash} overviewAccess={caps.finance_fields?.cash_overview} canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={navigate} /> }] : []),
       { key: 'dashboard', label: '经营看板', children: <>{filters}<OperatingDashboard query={query} projects={choices} isFinance={caps.is_finance} navigate={navigate} /></> },
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },
+      ...(canViewFinance ? [{ key: 'cash', label: '财务概览', children: <CashOverview canViewBankAccounts={caps.can_view_bank_accounts === true} canViewBalance={caps.can_view_cash_balance} canViewJournal={caps.can_view_cash} balanceAccess={caps.finance_fields?.cash_balance} cashAccess={caps.finance_fields?.cash} overviewAccess={caps.finance_fields?.cash_overview} canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={navigate} /> }] : []),
     ]} />
     {creating && selected && <WeeklySupplementDrawer projectId={selected.id} projectName={selected.name} amountPermissions={selected.amount_permissions} onClose={() => setCreating(false)} onSaved={report => { setCreating(false); navigate(`/workbench/reports/${report.id}`); }} />}
   </div>;

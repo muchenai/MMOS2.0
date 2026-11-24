@@ -22,7 +22,7 @@ export const previewProjectResponses: Record<string, unknown> = {
   "/api/v1/annotation-projects/options/customers": nexerpRolloutResponses["/api/v1/annotation-projects/options/customers"],
   "/api/v1/approvals/todos/8": nexerpRolloutResponses["/api/v1/approvals/todos/8"],
   "/api/v1/annotation-projects/quotations": { count: 1, items: [quote], summary: { WAITING_QUOTE: 0, DRAFT: 0, RETURNED: 0, SUBMITTED: 1, SUCCEEDED: 0 } },
-  "/api/v1/annotation-projects/projects/12/quotation-context": {
+  "/api/v1/annotation-projects/projects/12/quotation-context": { flow_revision: 1,
     source: quote.source, latest_quote: quote, capabilities: quote.capabilities, blocked_reason: "", history: [], commercial_workflow_version: 1, eligible: true, pricing_methods: ["计件"], project_id: 12, requires_signing_confirmation: false,
   } satisfies PreviewRead<"/api/v1/annotation-projects/projects/{project_id}/quotation-context">,
   "/api/v1/annotation-projects/quotations/21": quote,

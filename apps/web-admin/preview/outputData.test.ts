@@ -1,0 +1,76 @@
+// @vitest-environment node
+import { it, expect } from 'vitest';
+import type { components } from '@mmos/api-client';
+import { DemoStore } from './demoStore';
+import { previewProjects } from '../../../tests/e2e/fixtures/preview/project-catalog';
+type Schemas = components['schemas'];
+const base = 'http://localhost/api/v1/';
+it('grants the local identity the catalog and composed web actions', () => {
+  const store = new DemoStore(),
+    read = (path: string) => store.dispatch('GET', new URL(path, base)).body;
+  const session = read('iam/session') as Schemas['SessionInfo'];
+  const caps = read('annotation-projects/capabilities') as Schemas['Capabilities'];
+  const administration = read('iam/authorization/state') as Schemas['AuthorizationState'];
+  const expected = administration.catalog
+    .filter((p) => !p.deprecated && p.integration_status === 'integrated')
+    .map((p) => p.code);
+  expect(expected.length).toBeGreaterThan(500);
+  for (const code of [
+    ...expected,
+    'annotation.manage_banks',
+    'annotation.import_bank_statements',
+    'organization.delete_position',
+  ]) {
+    expect(session.user?.permissions).toContain(code);
+    expect(caps.operations?.[code]).toBe(true);
+  }
+  expect(caps.manage_person_links).toBe(true);
+  expect(caps.position_costs?.create_position_costs).toBe(true);
+});
+it('reconciles monthly output, person scopes, attendance and workspace for every example project', () => {
+  const store = new DemoStore(),
+    read = (path: string) => store.dispatch('GET', new URL('annotation-projects/' + path, base)).body;
+  const workspace = read(
+    'output-workspace?date_from=2026-11-01&date_to=2026-11-30',
+  ) as Schemas['OutputWorkspacePage'];
+  for (const project of previewProjects) {
+    const id = project.project_id;
+    const metrics = (scope: string, month = '2026-11') =>
+      read(
+        'projects/' + id + '/metrics?month=' + month + '&person_scope=' + scope,
+      ) as Schemas['ProjectMetricsOut'];
+    const all = metrics('all'),
+      records = read(
+        'projects/' + id + '/output-records?date_from=2026-11-01&date_to=2026-11-30',
+      ) as Schemas['OutputFactPage'];
+    expect(records.count).toBeGreaterThan(0);
+    expect(all.output?.detail_count).toBe(records.count);
+    const total = records.items.reduce((s, r) => s + Number(r.normalized_fields['产出量']), 0);
+    expect(Number(all.output?.metrics.total_output.value)).toBe(total);
+    expect(
+      Number(metrics('internal').output?.metrics.total_output.value) +
+        Number(metrics('external').output?.metrics.total_output.value),
+    ).toBe(total);
+    const row = workspace.items.find((r) => r.project_id === id);
+    expect(row?.can_view_output).toBe(true);
+    expect(Number(row?.summary?.totals.output_quantity)).toBe(total);
+    const attendance = read(
+      'attendance/projects/' + id + '/effective?month=2026-11',
+    ) as Schemas['AttendanceEffectivePage'];
+    expect(Number(all.attendance?.total_days.value)).toBe(
+      attendance.items.reduce((s, r) => s + Number(r.values.attendance_days), 0),
+    );
+    const key = records.items[0].person_key,
+      person = read('projects/' + id + '/output-people/' + key + '/records') as Schemas['OutputFactPage'];
+    expect(person.items.every((r) => r.person_key === key)).toBe(true);
+    expect(metrics('all', '2025-11').output?.detail_count).toBe(0);
+    store.dispatch(
+      'PATCH',
+      new URL('annotation-projects/projects/' + id + '/output-config/metric-basis', base),
+      { version: 1, quantity_basis: 'EFFECTIVE' },
+    );
+    expect(Number(metrics('all').output?.metrics.total_output.value)).toBe(
+      records.items.reduce((s, r) => s + Number(r.effective_quantity), 0),
+    );
+  }
+});

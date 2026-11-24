@@ -132,6 +132,20 @@
   .commercial-work-card > .commercial-tabs > .ant-tabs-nav { top: calc(var(--mmos-header-height, 64px) + 92px); }
 }
 .project-list-count { display: block; margin: 0 0 12px; }
+.requirement-list .commercial-work-card > [data-sticky-layer="pinned"] {
+  position: sticky;
+  top: var(--mmos-sticky-top);
+  z-index: 7;
+  background: var(--mmos-surface);
+}
+.requirement-list .commercial-work-card > [data-sticky-layer="flow"],
+.requirement-list .commercial-work-card > .commercial-tabs > .ant-tabs-nav {
+  position: relative;
+  top: auto;
+}
+.requirement-list .ant-table-sticky-holder {
+  top: var(--mmos-sticky-table-top, 0px) !important;
+}
 .project-list-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .project-stage-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; color: var(--mmos-muted); }
 .project-stage-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }

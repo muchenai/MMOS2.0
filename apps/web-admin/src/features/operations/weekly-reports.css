@@ -34,7 +34,6 @@
 @media (max-width: 600px) {
   .weekly-report-section { padding: 16px; }
   .weekly-form-grid { grid-template-columns: 1fr; gap: 0; }
-  .weekly-supplement .ant-drawer-body { padding: 16px; }
   .weekly-report-toolbar h2 { font-size: 20px; }
 }
 .weekly-column-picker {
@@ -83,6 +82,10 @@
   .operations-workbench .weekly-report-list [class*="ant-table-cell-fix-"]::after { display: none; }
 }
 
+.weekly-project-link > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.weekly-history-toggle { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; border: 0; padding: 2px 0; background: transparent; color: #36578b; font: inherit; font-size: 12px; cursor: pointer; }
+.weekly-history-toggle > span:last-child:not(.anticon) { color: #89500d; }
+.weekly-history-pm { display: inline-block; margin-inline-start: 12px; padding-inline-start: 10px; border-inline-start: 2px solid #d8e1ed; color: #52647e; }
 .weekly-billing-value { display: inline-flex; align-items: baseline; gap: 4px; }
 .weekly-billing-basis { padding: 12px 14px; margin-block: 12px 16px; background: #f5f8ff; border-radius: 8px; }
 
