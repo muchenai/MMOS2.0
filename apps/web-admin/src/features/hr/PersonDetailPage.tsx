@@ -23,6 +23,10 @@ import { PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 
+const personTypeLabels: Record<string, string> = {
+  EMPLOYEE: '员工', INTERNAL: '内部人员', EXTERNAL: '外部人员',
+};
+
 class PersonDetailTabBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -81,8 +85,10 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       ] : []),
       { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
       { key: 'on-duty', label: '在岗时长', children: row.on_duty_days == null ? '待核实' : `${row.on_duty_days} 天` },
+      { key: 'person-type', label: '人员类型', children: row.person_type ? personTypeLabels[row.person_type] ?? row.person_type : '待核对' },
       { key: 'type', label: '用工类型', children: row.employment_type || '—' },
       { key: 'level', label: '职级', children: row.job_level || '—' },
+      { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status} /> },
       { key: 'stage', label: '人员阶段', children: <PersonnelStage value={row.personnel_stage} /> },
       { key: 'contract', label: '入职异常', children: <OnboardingContractStatus value={row.onboarding_contract_status} /> },
       { key: 'conversion', label: '转正日期', children: row.conversion_date ?? '—' },
