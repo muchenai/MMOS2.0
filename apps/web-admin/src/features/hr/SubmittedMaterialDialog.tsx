@@ -1,12 +1,21 @@
 import { useCallback, useState } from "react";
 import { MaterialCorrection } from "./MaterialContactCorrection";
-import { Alert, Button, Descriptions, Modal, Space, Spin } from "antd";
+import { Alert, Button, Descriptions, Modal, Space, Spin, Tag } from "antd";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
 import { materialCheckLabels, materialMatchIssues } from "./materialMatchIssues";
 import { hrApi } from "./api";
 
 const attachmentLabels = { identity_file: "证件附件", education_file: "学历证明", bank_file: "银行卡附件" };
+
+function materialFieldValue(value: unknown) {
+  const hasValue = value !== null && value !== undefined && value !== "";
+  const display = typeof value === "boolean" ? (value ? "有" : "没有") : hasValue ? String(value) : "—";
+  return <Space size={6} wrap>
+    <span>{display}</span>
+    <Tag color={hasValue ? "green" : undefined}>{hasValue ? "已提供" : "待补齐"}</Tag>
+  </Space>;
+}
 
 export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
   intakeId: number; close: () => void; onSaved?: () => void;
@@ -31,9 +40,7 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
         }] : []),
         ...(state.data.match_issue ? [{ key: "match-issue", label: "关联异常",
           children: materialMatchIssues[state.data.match_issue] ?? "请核对招聘来源" }] : []),
-        ...state.data.fields.map(({ label, value }) => ({
-          key: label, label, children: typeof value === "boolean" ? (value ? "有" : "没有") : value || "—",
-        })),
+        ...state.data.fields.map(({ label, value }) => ({ key: label, label, children: materialFieldValue(value) })),
       ]} />
       <Space wrap>{state.data.attachments.map(field => <Button key={field} href={
         "/api/v1/hr/onboarding-materials/" + intakeId + "/attachments/" + field + "/"

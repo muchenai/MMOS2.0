@@ -20,7 +20,10 @@ const access = {
 const detail: SubmittedOnboardingMaterial = {
   recruitment_number: "QA-CONTACT", match_status: "已关联", match_issue: "", has_registered_binding: false,
   material_check: { state: "INCOMPLETE", missing_fields: ["当前联系电话", "学历证明附件"] },
-  submitted_at: "2026-11-18T02:00:00Z", fields: [], attachments: [], contact_correction: access,
+  submitted_at: "2026-11-18T02:00:00Z", fields: [
+    { label: "当前联系电话", value: null },
+    { label: "工作地点", value: "线上" },
+  ], attachments: [], contact_correction: access,
 };
 beforeEach(() => { vi.resetAllMocks(); });
 
@@ -37,6 +40,8 @@ it("saves only changed contact fields, rereads missing items and opens restricte
   }] });
   const onSaved = vi.fn();
   render(<SubmittedMaterialDialog intakeId={9} close={() => {}} onSaved={onSaved} />);
+  expect(await screen.findByText("已提供")).toBeInTheDocument();
+  expect(screen.getByText("待补齐")).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button", { name: "更正联系资料" }));
   fireEvent.change(screen.getByLabelText("当前联系电话"), { target: { value: "0101" } });
   fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "本人核实" } });
