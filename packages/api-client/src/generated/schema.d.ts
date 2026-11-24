@@ -17397,6 +17397,8 @@ export interface components {
              * @default []
              */
             missing_items: string[];
+            /** New Contract Id */
+            new_contract_id?: number | null;
             /** Original Contract Id */
             original_contract_id?: number | null;
             /** Original Contract Number */
@@ -17428,6 +17430,10 @@ export interface components {
             renewal_starts_on?: string | null;
             /** Renewal Type */
             renewal_type?: string | null;
+            /** Replacement Effective On */
+            replacement_effective_on?: string | null;
+            /** Replacement Status */
+            replacement_status?: string | null;
             /** Round No */
             round_no: number;
             /** Signing Company */
@@ -25008,6 +25014,11 @@ export interface components {
              * @default []
              */
             daily: components["schemas"]["PersonAttendanceDay"][];
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["PersonAttendanceHistoryEntry"][];
             /** Month */
             month: string;
             /** Read At */
@@ -25037,6 +25048,20 @@ export interface components {
             values: {
                 [key: string]: unknown;
             };
+        };
+        /** PersonAttendanceHistoryEntry */
+        PersonAttendanceHistoryEntry: {
+            /**
+             * Read At
+             * Format: date-time
+             */
+            read_at: string;
+            /** Source */
+            source: string;
+            /** Total Days */
+            total_days?: string | null;
+            /** Total Hours */
+            total_hours?: string | null;
         };
         /** PersonBankAccountView */
         PersonBankAccountView: {

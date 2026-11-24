@@ -367,4 +367,7 @@ def test_contract_renewal_can_complete_from_archived_person_contract(settings, m
     assert result["stage"] == "已完成"
     assert result["contract_number"] == "NEW-RENEWAL-1"
     assert result["file_state"] == "已归档"
+    assert result["new_contract_id"] == contract.pk
+    assert result["replacement_status"] == "已建立"
+    assert result["replacement_effective_on"].isoformat() == "2026-11-20"
     assert result["history"][0]["result"] == "completed"

@@ -153,6 +153,13 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
           <Typography.Title level={5}>异常记录</Typography.Title>
           <Typography.Text type="secondary">异常记录来源待核实</Typography.Text>
         </section>
+        <section aria-label="出勤读取历史">
+          <Typography.Title level={5}>读取历史</Typography.Title>
+          {state.data?.history?.length
+            ? <Table size="small" rowKey="read_at" dataSource={state.data.history} pagination={false}
+              columns={[{ title: '读取时间', dataIndex: 'read_at', render: formatDateTime }, { title: '总工时', dataIndex: 'total_hours', render: value => value ?? '未取得' }, { title: '出勤天数', dataIndex: 'total_days', render: value => value ?? '未汇总' }, { title: '来源', dataIndex: 'source' }]} />
+            : <Typography.Text type="secondary">暂无读取历史</Typography.Text>}
+        </section>
       </Flex> },
       ...approvalTabs,
     ]} />

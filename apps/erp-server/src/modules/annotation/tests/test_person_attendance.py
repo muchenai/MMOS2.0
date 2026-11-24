@@ -48,6 +48,14 @@ def test_person_attendance_projects_hours_and_three_decimal_days(monkeypatch):
     assert result["total_days"] == "1.125"
     assert result["read_at"] == read_at
     assert result["daily"][0]["date"] == "2026-11-01"
+    assert result["history"] == [
+        {
+            "read_at": read_at,
+            "total_hours": "9.000",
+            "total_days": "1.125",
+            "source": "attendance_month",
+        }
+    ]
 
 
 def test_person_attendance_uses_latest_effective_snapshot(monkeypatch):
@@ -68,6 +76,7 @@ def test_person_attendance_uses_latest_effective_snapshot(monkeypatch):
 
     assert result["total_hours"] == "16.000"
     assert result["read_at"] == latest
+    assert [entry["total_hours"] for entry in result["history"]] == ["16.000", "8.000"]
 
 
 def test_person_attendance_keeps_missing_snapshot_as_not_connected(monkeypatch):
@@ -82,5 +91,6 @@ def test_person_attendance_keeps_missing_snapshot_as_not_connected(monkeypatch):
         "total_days": None,
         "read_at": None,
         "daily": [],
+        "history": [],
         "source": "attendance_month",
     }

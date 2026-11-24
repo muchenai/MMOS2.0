@@ -205,6 +205,10 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
           >查看原合同</Button>}
         </Space> },
         { key: 'renewal', label: '续签期限', children: `${row.renewal_starts_on || '待核对'} 至 ${row.renewal_ends_on || '待核对'}` },
+        { key: 'replacement', label: '合同替代关系', children: <Space orientation="vertical" size={2}>
+          <span>{row.original_contract_id ? `原合同 #${row.original_contract_id}` : '原合同待核对'} → {row.new_contract_id ? `新合同 #${row.new_contract_id}` : '新合同待关联'}</span>
+          <SmallText>{row.replacement_status || '待建立'}{row.replacement_effective_on ? ` · 替代生效日 ${row.replacement_effective_on}` : ''}</SmallText>
+        </Space> },
         { key: 'stage', label: '当前进度', children: <Tag color={row.stage === '已完成' ? 'green' : 'blue'}>{row.stage}</Tag> },
         { key: 'assignee', label: '待处理人', children: row.assignee_name || (row.assignee_kind === 'HR' ? '人事' : '待指定') },
         { key: 'contract', label: '合同归属/签署单位', children: [row.contract_affiliation, row.signing_company].filter(Boolean).join(' / ') || '待核对' },

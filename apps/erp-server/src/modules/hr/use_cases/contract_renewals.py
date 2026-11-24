@@ -181,6 +181,12 @@ def _detail(record, people, today):
     pm = pm if isinstance(pm, dict) else {}
     signing = _fact(details, "signing", "signing_result")
     signing = signing if isinstance(signing, dict) else {}
+    replacement = _fact(details, "replacement", "contract_replacement")
+    replacement = replacement if isinstance(replacement, dict) else {}
+    new_contract_id = _int_value(details.get("new_contract_id"))
+    if new_contract_id is None and row["stage"] == "已完成":
+        new_contract_id = _int_value(details.get("contract_id"))
+    original_contract_id = row["original_contract_id"]
     detail = {
         **row,
         "department_name": _text_value(_fact(details, "department_name", "department"))
@@ -206,6 +212,15 @@ def _detail(record, people, today):
         or _text_value(signing.get("status")),
         "contract_number": _text_value(_fact(details, "contract_number", "new_contract_number"))
         or _text_value(signing.get("contract_number")),
+        "new_contract_id": new_contract_id,
+        "replacement_effective_on": _date_value(
+            _fact(replacement, "effective_on", "replacement_effective_on")
+        ),
+        "replacement_status": (
+            "已建立"
+            if original_contract_id is not None and new_contract_id is not None
+            else "待建立"
+        ),
         "contract_completed_at": _datetime_value(
             _fact(details, "contract_completed_at", "completed_at")
         )
@@ -696,6 +711,11 @@ def complete_contract_renewal_from_contract(actor, renewal_id, *, contract_id, r
         if record is None:
             raise HttpError(404, "续签记录不存在")
         details = record.details if isinstance(record.details, dict) else {}
+        original = details.get("original_contract")
+        original = original if isinstance(original, dict) else {}
+        original_contract_id = _int_value(
+            _fact(details, "original_contract_id")
+        ) or _int_value(original.get("id"))
         person_id = _int_value(_fact(details, "person_id", "personId"))
         person = people.filter(pk=person_id).first() if person_id else None
         if person is None:
@@ -741,6 +761,12 @@ def complete_contract_renewal_from_contract(actor, renewal_id, *, contract_id, r
             "stage": "已完成",
             "decision": "已完成",
             "contract_id": contract.pk,
+            "new_contract_id": contract.pk,
+            "replacement": {
+                "original_contract_id": original_contract_id,
+                "new_contract_id": contract.pk,
+                "effective_on": starts_on.isoformat(),
+            },
             "contract_number": contract_number,
             "contract_completed_at": signed_at.isoformat(),
             "renewal_starts_on": starts_on.isoformat(),

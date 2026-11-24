@@ -21997,6 +21997,17 @@
             "title": "Missing Items",
             "type": "array"
           },
+          "new_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Contract Id"
+          },
           "original_contract_id": {
             "anyOf": [
               {
@@ -22152,6 +22163,29 @@
               }
             ],
             "title": "Renewal Type"
+          },
+          "replacement_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Effective On"
+          },
+          "replacement_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Status"
           },
           "round_no": {
             "title": "Round No",
@@ -45341,6 +45375,14 @@
             "title": "Daily",
             "type": "array"
           },
+          "history": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PersonAttendanceHistoryEntry"
+            },
+            "title": "History",
+            "type": "array"
+          },
           "month": {
             "title": "Month",
             "type": "string"
@@ -45429,6 +45471,48 @@
           "date"
         ],
         "title": "PersonAttendanceDay",
+        "type": "object"
+      },
+      "PersonAttendanceHistoryEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Days"
+          },
+          "total_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Hours"
+          }
+        },
+        "required": [
+          "read_at",
+          "source"
+        ],
+        "title": "PersonAttendanceHistoryEntry",
         "type": "object"
       },
       "PersonBankAccountView": {

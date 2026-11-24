@@ -145,6 +145,8 @@ it('records completion from an archived person contract reference', async () => 
   post.mockResolvedValue(ok({ ...row, stage: '已完成', decision: '已完成' }));
   render(<AppProviders><ContractRenewalsPage /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  expect(await screen.findByText('合同替代关系')).toBeInTheDocument();
+  expect(screen.getByText('原合同 #31 → 新合同待关联')).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: '登记已完成' }));
   const dialog = (await screen.findByText('登记已完成', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!;
   fireEvent.change(within(dialog).getByRole('spinbutton', { name: '人员合同记录编号' }), { target: { value: '22' } });

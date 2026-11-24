@@ -187,6 +187,13 @@ class PersonAttendanceDay(StrictSchema):
     values: dict[str, Any] = {}
 
 
+class PersonAttendanceHistoryEntry(StrictSchema):
+    read_at: datetime
+    total_hours: str | None = None
+    total_days: str | None = None
+    source: str
+
+
 class PersonAttendance(StrictSchema):
     state: Literal["AVAILABLE", "NOT_CONNECTED"]
     month: str
@@ -194,6 +201,7 @@ class PersonAttendance(StrictSchema):
     total_days: str | None = None
     read_at: datetime | None = None
     daily: list[PersonAttendanceDay] = []
+    history: list[PersonAttendanceHistoryEntry] = []
     source: str
 
 
@@ -261,6 +269,9 @@ class ContractRenewalDetail(ContractRenewalRow):
     pm_decided_at: datetime | None = None
     signing_task_status: str | None = None
     contract_number: str | None = None
+    new_contract_id: int | None = None
+    replacement_effective_on: date | None = None
+    replacement_status: str | None = None
     contract_completed_at: datetime | None = None
     file_state: str | None = None
 
