@@ -337,7 +337,7 @@ def record_local_training_pass(
     details = candidate.details
     training = details.get("local_training", {})
     first = training.get("day_1", {})
-    if day == 2 and (not first or first.get("outcome", "passed") != "passed"):
+    if day == 2 and (not first or first.get("outcome") != "passed"):
         raise HttpError(409, "须先记录第一天培训通过")
     day_key = f"day_{day}"
     previous = training.get(day_key)
@@ -377,6 +377,7 @@ def record_local_training_pass(
     now = timezone.now()
     schedule = _training_schedule(details, training.get("schedule"))
     result = {
+        "outcome": "passed",
         "passed_at": now.isoformat(),
         "passed_date": candidate_batch_date(now).isoformat(),
         "onboarding_id": None,
@@ -677,7 +678,7 @@ def verify_local_recruitment_number(actor, candidate_id, *, recruitment_number=N
     second = candidate.details.get("local_training", {}).get("day_2", {})
     if (
         second.get("passed_date")
-        and second.get("outcome", "passed") == "passed"
+        and second.get("outcome") == "passed"
         and not second.get("onboarding_id")
         and permits_onboarding_action(actor, "hr.add_pendingonboarding")
         and _retry_training_link(actor, candidate, second)["onboarding_id"] is not None

@@ -41,6 +41,54 @@ def _audit(actor, action, change):
     )
 
 
+# 保密、竞业类约定独立于劳动关系，离职不随之终止。
+_CONTRACT_KEPT_ON_RESIGNATION = ("保密", "NDA", "竞业")
+
+
+def _terminate_labor_contracts_on_resignation(actor, person, effective_date):
+    """离职生效时按生效日终止主劳动合同，保密与竞业约定继续按自身条件履行。"""
+    from django.db.models import Q
+
+    from ..contract_execution_policy import contract_execution
+    from ..models import EmploymentContract
+
+    contracts = (
+        EmploymentContract.objects.select_for_update()
+        .filter(Q(details__person_id=person.pk) | Q(details__personId=person.pk))
+        .filter(status="ACTIVE")
+        .order_by("pk")
+    )
+    for contract in contracts:
+        details = contract.details if isinstance(contract.details, dict) else {}
+        contract_type = str(details.get("contract_type") or "")
+        if any(marker in contract_type for marker in _CONTRACT_KEPT_ON_RESIGNATION):
+            continue
+        terms = dict(details.get("terms") or {})
+        if terms.get("termination_effective_on"):
+            # 已有人工核对过的终止登记，不覆盖既有结论。
+            continue
+        signing_status = details.get("signing_status") or (
+            "signed" if details.get("signed_at") else "unknown"
+        )
+        if contract_execution(signing_status, terms, today=effective_date)["state"] != "in_effect":
+            # 未签署、未生效或已到期的合同不按离职改写。
+            continue
+        before = dict(terms)
+        terms["termination_effective_on"] = effective_date.isoformat()
+        terms["revision"] = before.get("revision", 0) + 1
+        contract.details = {**details, "terms": terms}
+        contract.save(update_fields=["details", "updated_at"])
+        audit.record_business_operation(
+            actor=actor,
+            action="employment_contract.termination_recorded",
+            object_type="employment_contract",
+            object_id=contract.pk,
+            before=before,
+            after=terms,
+            reason="离职生效，主劳动合同按生效日终止",
+        )
+
+
 @transaction.atomic
 def stage_approval_change(evidence_id):
     lock_structure_mutation()
@@ -141,6 +189,7 @@ def apply_approval_change(change_id, evidence_id):
             effective_at=change.effective_at,
             source_change_id=change.pk,
         )
+        _terminate_labor_contracts_on_resignation(actor, person, effective_date)
     elif change.change_type == "POSITION_TRANSFER":
         company, department, position, manager = target_resources(
             person,
