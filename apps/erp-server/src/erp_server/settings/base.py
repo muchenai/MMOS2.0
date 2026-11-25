@@ -435,6 +435,10 @@ CELERY_BEAT_SCHEDULE["recover-contract-attachments"] = {
 }
 
 # Enable only after reviewed project-bot APPROVED sample and controlled-download validation.
+PROJECT_INCENTIVE_APPROVAL_CODE = (
+    os.getenv("PROJECT_INCENTIVE_APPROVAL_CODE", "3F3054C4-7F77-4C43-BA19-7D9C83726514").strip()
+    or "3F3054C4-7F77-4C43-BA19-7D9C83726514"
+)
 PROJECT_INCENTIVE_SYNC_ENABLED = (
     os.getenv("PROJECT_INCENTIVE_SYNC_ENABLED", "false").lower() == "true"
 )

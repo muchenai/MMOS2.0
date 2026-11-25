@@ -8,7 +8,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from ..feishu.apps import business_app
-from ..feishu.project_incentive_client import DEFINITION
+from ..feishu.project_incentive_client import configured_definition
 from ..models import ProjectIncentiveSource
 
 MANAGE = "integration.manage_project_incentive_sync"
@@ -60,7 +60,7 @@ def valid_source(source):
         and source.app_id == app.app_id
         and app.app_secret
         and source.tenant_key in settings.FEISHU_ALLOWED_TENANT_KEYS
-        and source.approval_code == DEFINITION
+        and source.approval_code == configured_definition()
         and Organization.objects.filter(
             pk=source.company_id,
             status="ACTIVE",
@@ -153,7 +153,7 @@ def create_source(actor, values):
                 company=company,
                 app_id=app.app_id,
                 tenant_key=values["tenant_key"],
-                approval_code=DEFINITION,
+                approval_code=configured_definition(),
                 activated_at=activated,
             )
             record_business_operation(
