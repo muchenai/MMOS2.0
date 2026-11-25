@@ -6,6 +6,7 @@ import { ConfigProvider } from "antd";
 import { ProjectDetail } from "./ProjectDetail";
 import type { Project } from "./api";
 import { projectFixture, legacyCapabilities } from "../../test/fixtures";
+import { acceptance } from "../../test/invoiceWorkflowFixture";
 import BusinessPages from "./BusinessPages";
 
 const { get, patch, post } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn() }));
@@ -211,7 +212,7 @@ it("places project identity and compact state nodes inside the summary before ca
   const stages = await screen.findByRole("navigation", { name: "项目状态节点" });
   expect(screen.queryByRole("tab", { name: "概况" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "刷新项目" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("tab", { name: "分期验收" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "阶段验收" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "变更记录" })).not.toBeInTheDocument();
   expect(screen.getAllByRole("tablist")).toHaveLength(1);
   const summary = screen.getByRole("region", { name: "项目摘要" });
@@ -256,8 +257,73 @@ it("retains existing invoice and receipt status for a financially authorized vie
   await screen.findByRole("heading", { name: "真实语音项目" });
   fireEvent.click(screen.getByRole("tab", { name: "验收与回款" }));
   const fields = screen.getByRole("region", { name: "按分类查看" });
-  expect(within(fields).getByText("部分完成")).toBeInTheDocument();
+  expect(within(fields).getByText("部分开票")).toBeInTheDocument();
   expect(within(fields).getByText("未回款")).toBeInTheDocument();
+  for (const name of ["验收记录", "开票记录", "回款记录"])
+    expect(within(fields).queryByRole("tab", { name })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => /\/settlement(?:\/|-summary)|\/acceptances$/.test(path))).toBe(false);
+});
+
+it("switches the current project's records in connected tabs while retaining visited panels", async () => {
+  const batch = { ...acceptance, project_id: 42, project_code: project.project_code, title: "首批交付", status: "ACCEPTED", amount: "150.00", can_review: false, can_approve: false, can_return: false };
+  const example = { project_id: 42, project_name: project.project_name, amount: "150.00", currency: "CNY", allocations: [] };
+  const pages: Record<string, unknown> = {
+    "/acceptances": { items: [batch], count: 1 },
+    "/settlement/invoices": { items: [{ ...example, id: 11, invoice_no: "INV-42-01", issued_on: "2026-11-14", status: "ISSUED" }], count: 1 },
+    "/settlement/receipts": { items: [{ ...example, id: 12, reference: "RCP-42-01", received_on: "2026-11-16", status: "POSTED", unallocated_amount: "0.00" }], count: 1 },
+    "/settlement-summary": { project_id: 42, invoice_status: "INVOICED", receipt_status: "PAID", acceptance_summary: "已通过1期", batches: [batch], accepted_amount: "150.00", invoiced_amount: "150.00", received_amount: "150.00", outstanding_amount: "0.00" },
+  };
+  get.mockImplementation(async (path: string) => {
+    const entry = Object.entries(pages).find(([suffix]) => path.endsWith(suffix));
+    return { data: entry ? entry[1] : path.endsWith("/children") ? { items: [], count: 0 } : {
+      ...project, can_view_acceptance: true, can_view_finance: true, can_view_settlement_summary: true,
+      can_view_settlement_invoice: true, can_view_settlement_receipt: true,
+    }, response: new Response() };
+  });
+  const navigate = vi.fn();
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={navigate} /></ConfigProvider>);
+  fireEvent.click(await screen.findByRole("tab", { name: "验收与回款" }));
+  expect(screen.getByRole("tab", { name: "验收记录" })).toHaveAttribute("aria-selected", "true");
+  expect(await within(screen.getByRole("tabpanel", { name: "验收记录" })).findByText("首批交付")).toBeVisible();
+  expect(screen.queryByRole("tabpanel", { name: "开票记录" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tabpanel", { name: "回款记录" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith("/settlement/invoices") || path.endsWith("/settlement/receipts"))).toBe(false);
+  expect(within(screen.getByRole("tabpanel", { name: "验收记录" })).getByText("阶段验收")).toBeVisible();
+  for (const [name, text] of [["验收记录", "首批交付"], ["开票记录", "INV-42-01"], ["回款记录", "RCP-42-01"]]) {
+    fireEvent.click(screen.getByRole("tab", { name }));
+    expect(await within(screen.getByRole("tabpanel", { name })).findByText(text)).toBeVisible();
+    expect(screen.getByRole("region", { name: "验收情况" })).toBeVisible();
+    for (const other of ["验收记录", "开票记录", "回款记录"].filter(label => label !== name))
+      expect(screen.queryByRole("tabpanel", { name: other })).not.toBeInTheDocument();
+  }
+  fireEvent.click(screen.getByRole("tab", { name: "开票记录" }));
+  const invoicePanel = screen.getByRole("tabpanel", { name: "开票记录" });
+  fireEvent.change(within(invoicePanel).getByLabelText("搜索台账"), { target: { value: "INV" } });
+  fireEvent.click(screen.getByRole("tab", { name: "回款记录" }));
+  fireEvent.click(screen.getByRole("tab", { name: "开票记录" }));
+  expect(within(screen.getByRole("tabpanel", { name: "开票记录" })).getByLabelText("搜索台账")).toHaveValue("INV");
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/settlement/invoices"))).toHaveLength(1);
+  expect(get.mock.calls.find(([path]) => path.endsWith("/acceptances"))?.[1].params.query.project_id).toBe(42);
+  for (const suffix of ["/settlement-summary", "/settlement/invoices", "/settlement/receipts"]) {
+    expect(get.mock.calls.find(([path]) => path.endsWith(suffix))?.[1].params.path.project_id).toBe(42);
+  }
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it("selects the first permitted record tab and omits inaccessible records", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/settlement/invoices")
+    ? { items: [], count: 0 }
+    : { ...project, can_view_finance: true, can_view_settlement_summary: false, can_view_acceptance: false,
+      can_create_acceptance: false, member_actions: [], can_view_settlement_invoice: true, can_view_settlement_receipt: false },
+    response: new Response() }));
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={vi.fn()} /></ConfigProvider>);
+  fireEvent.click(await screen.findByRole("tab", { name: "验收与回款" }));
+  expect(screen.getByRole("tab", { name: "开票记录" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tabpanel", { name: "开票记录" })).toBeVisible();
+  expect(screen.queryByRole("tab", { name: "验收记录" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "回款记录" })).not.toBeInTheDocument();
+  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/settlement/invoices"))).toBe(true));
+  expect(get.mock.calls.some(([path]) => path.endsWith("/acceptances") || path.endsWith("/settlement/receipts"))).toBe(false);
 });
 
 it("opens recruitment as a peer category and removes the old nested entry", async () => {
@@ -271,7 +337,7 @@ it("opens recruitment as a peer category and removes the old nested entry", asyn
 });
 
 it("keeps every category and distinguishes unfilled current data from unconnected metrics", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: { pricing_method: "计件", unit_price: "5.00" }, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"], sources: ["职责配置"], current_member: false }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
   const navigate = vi.fn();
   render(<ProjectDetail id={42} manageAll navigate={navigate} />);
   const fields = await screen.findByRole("region", { name: "按分类查看" });
@@ -293,23 +359,20 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
   expect(await within(people).findByText("李明")).toBeInTheDocument();
   const configuredPeople = within(people).getByRole("group", { name: "项目管理人员" });
-  const outputPeople = within(people).getByRole("group", { name: "项目成员" });
-  for (const title of ["人员编号", "姓名", "公司职位", "项目角色", "来源"])
+  const outputPeople = within(people).getByRole("group", { name: "在项人员" });
+  for (const title of ["姓名 / 人员编号", "公司职位", "项目角色", "来源"])
     expect(within(configuredPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
-  for (const title of ["首次参与日期", "最近参与日期"])
-    expect(within(outputPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
+  expect(within(outputPeople).getByRole("columnheader", { name: "参与日期（首次 / 最近）" })).toBeInTheDocument();
   expect(within(people).getByText("E008")).toBeInTheDocument();
   expect(within(people).getByText("主管")).toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "产量与出勤" }));
   expect(within(await screen.findByRole("region", { name: "项目产量与出勤" })).queryByText("暂未接入")).not.toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "基本信息" }));
-  fireEvent.click(within(fields).getByRole("button", { name: "查看报价记录" }));
-  expect(navigate).toHaveBeenLastCalledWith("/quotations/42");
+  expect(await within(fields).findByText("计件 · 5.00 元")).toBeVisible();
   fireEvent.click(within(fields).getByRole("tab", { name: "验收与回款" }));
-  fireEvent.click(within(fields).getByRole("button", { name: "查看分期验收" }));
-  expect(navigate).toHaveBeenLastCalledWith("/projects/42/acceptances");
-  fireEvent.click(within(fields).getByRole("button", { name: "查看开票与回款" }));
-  expect(navigate).toHaveBeenLastCalledWith("/projects/42/finance");
+  expect(within(fields).getByText("未开票")).toBeVisible();
+  expect(within(fields).getByText("未回款")).toBeVisible();
+  expect(navigate).not.toHaveBeenCalled();
   fireEvent.click(within(fields).getByRole("tab", { name: "文档与附件" }));
   expect(within(fields).getByRole("link", { name: "打开管理文档" })).toHaveAttribute("href", "https://example.com/project");
 }, 30_000); // Nine category transitions include asynchronous roster loads.
@@ -376,4 +439,19 @@ it("uses the project list for a direct project overview entry", async () => {
   render(<PilotNavigationProvider path="/projects/42"><ProjectDetail id={42} manageAll={false} navigate={navigate} /></PilotNavigationProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "返回项目列表" }));
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/projects");
+});
+
+it("shows the approved customer price directly in basic information", async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/")
+    ? { approved_quote: { pricing_method: "计件", unit_price: "5.00" } }
+    : { ...project, can_view_finance: true }, response: new Response() }));
+  const navigate = vi.fn();
+  render(<ProjectDetail id={42} manageAll={false} navigate={navigate} />);
+  const link = await screen.findByRole("link", { name: "计件 · 5.00 元" });
+  expect(link).toHaveAttribute("href", "/quotations/42");
+  fireEvent.mouseEnter(link);
+  expect(await screen.findByRole("tooltip", { hidden: true })).toHaveTextContent("点击查看详情");
+  fireEvent.click(link);
+  expect(navigate).toHaveBeenCalledWith("/quotations/42");
+  expect(screen.queryByRole("button", { name: "查看报价记录" })).not.toBeInTheDocument();
 });

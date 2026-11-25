@@ -5,9 +5,21 @@ import { AppProviders } from "../../app/AppProviders";
 import { ProjectMetrics } from "./ProjectMetrics";
 import { projectMetricsFixture } from "../../test/projectMetricsFixture";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
+import type { Schema } from "./api";
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
+const outputFact = (overrides: Partial<Schema["OutputFactOut"]> = {}): Schema["OutputFactOut"] => ({
+  id: 1, project_id: 7, logical_source_id: "source-1", record_kind: "DETAIL",
+  person_key: "person-1", person_name: "人员甲", employee_no: "E001", person_type: "INTERNAL",
+  person_category: "internal", can_view_person: true, person_view_reason: "",
+  work_date: "2026-10-01", work_type: "标注", confirmation_status: "已确认", quantity_unit: "条",
+  effective_quantity: "3", effective_quantity_basis: "SOURCE", source_effective_quantity: "3",
+  normalized_fields: { "产出量": "3", "出勤工时": "8", "项目结算工时": "7" },
+  source_record_key: "record-1", parent_record_key: "", subproject_identifier: "",
+  missing_columns: [], updated_at: "2026-10-01T18:00:00+08:00", ...overrides,
+});
+
 beforeEach(() => { get.mockReset(); get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? projectMetricsFixture : { count: 0, items: [] })); });
 const mount = () => render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectMetrics projectId={7} navigate={vi.fn()} /></AppProviders></ConfigProvider>);
 it("labels the selected effective quantity basis and offers numeric issue details", async () => {
@@ -55,9 +67,9 @@ it.each(["产出明细", "月度出勤"])("keeps the last result for the same fi
   get.mockImplementation(async (path: string) => {
     if (responseStatus !== 200) return { error: { detail: "本次请求未完成" }, response: new Response(null, { status: responseStatus }) };
     if (path.endsWith("/metrics")) return ok(projectMetricsFixture);
-    return ok({ count: 1, items: [{
-      id: 1, name, person_name: name, person_category: "internal", values: { attendance_days: "2" }, normalized_fields: { "产出量": "3" },
-    }] });
+    return ok({ count: 1, items: path.endsWith("/output-records")
+      ? [outputFact({ person_name: name })]
+      : [{ id: 1, name, person_category: "internal", values: { attendance_days: "2" } }] });
   });
   mount();
   fireEvent.click(await screen.findByRole("tab", { name: tab }));
@@ -86,7 +98,7 @@ it.each(["产出明细", "月度出勤"])("keeps the last result for the same fi
 it("clears saved summary and detail on denied refresh", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics")
     ? projectMetricsFixture
-    : { count: 1, items: [{ id: 1, person_name: "已失去权限的记录", normalized_fields: {} }] }));
+    : { count: 1, items: [outputFact({ person_name: "已失去权限的记录", normalized_fields: {} })] }));
   mount();
   await screen.findByText("已失去权限的记录");
   get.mockResolvedValue({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
@@ -133,19 +145,20 @@ it("applies one personnel scope to summary and both detail requests without rese
         output: {
           ...projectMetricsFixture.output,
           metrics: { external_output: { value: "32", reason: "" }, total_output: { value: "32", reason: "" } },
-          people_count: 21, detail_count: 23,
+          people_count: 21, detail_count: 23, data_issue_count: 1,
         },
         attendance: { row_count: 21, people_count: 21, total_days: { value: "42", reason: "" } },
       });
     }
     if (path.endsWith("/output-records") && grouped) return ok({
-      count: 23, items: [{ id: 9, person_name: "外部产出样例", person_category: "external",
-        normalized_fields: { "产出量": "32" }, quantity_unit: "条", effective_quantity: "32" }],
+      count: 1, items: [outputFact({ id: 9, person_name: "外部产出样例", person_category: "external",
+        normalized_fields: { "产出量": "32", "出勤工时": "8", "项目结算工时": "6.5" }, quantity_unit: "条", effective_quantity: "32" })],
     });
     if (path.endsWith("/effective") && grouped) return ok({
       count: 21, items: [{ id: 10, name: "外部出勤样例", person_category: "external",
         values: { attendance_days: "2" }, effective_at: "2026-10-30T01:00:00Z" }],
     });
+    if (path.endsWith("/data-issues") && grouped) return ok({ count: 1, items: [{ key: "fact:9:effective_quantity", work_date: "2026-10-01", employee_no: "E009", person_name: "外部异常样例", column: "有效产出量", reason: "MISSING_COLUMN", source_value: "", job_id: null }] });
     return ok({ count: 0, items: [] });
   });
   mount();
@@ -155,6 +168,9 @@ it("applies one personnel scope to summary and both detail requests without rese
   const choices = await screen.findAllByText("外部人员");
   fireEvent.click(choices.find(el => el.classList.contains("ant-select-item-option-content"))!);
   expect(await screen.findByText("外部产出样例")).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "结算工时" })).toBeVisible();
+  expect(screen.queryByRole("columnheader", { name: "产出单位" })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /外部产出样例/ })).getByText("6.5")).toBeVisible();
   expect(screen.queryByText("内部产量")).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/metrics$/), expect.objectContaining({
     params: { path: { project_id: 7 }, query: { ...initial, person_scope: "external" } },
@@ -172,6 +188,12 @@ it("applies one personnel scope to summary and both detail requests without rese
       month: initial.attendance_month, person_scope: "external", offset: 0,
     }) },
   }));
+  fireEvent.click(screen.getByRole("button", { name: "查看数据异常" }));
+  const issues = await screen.findByRole("dialog");
+  expect(await within(issues).findByText("外部异常样例")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/metrics\/data-issues$/), expect.objectContaining({
+    params: { path: { project_id: 7 }, query: expect.objectContaining({ date_from: initial.date_from, date_to: initial.date_to, person_scope: "external", offset: 0, limit: 20 }) },
+  }));
 });
 
 it.each(["output", "attendance"] as const)("only requests %s detail when the other domain is denied", async only => {
@@ -185,4 +207,65 @@ it.each(["output", "attendance"] as const)("only requests %s detail when the oth
   const denied = only === "output" ? "/effective" : "/output-records";
   await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith(allowed))).toBe(true));
   expect(get.mock.calls.some(([path]) => path.endsWith(denied))).toBe(false);
+});
+
+it("aggregates every output page by person before opening the audited daily history", async () => {
+  const facts = Array.from({ length: 21 }, (_, index) => outputFact({
+    id: index + 1, person_key: "person-history", person_name: "跨页人员", employee_no: "E021",
+    source_record_key: "history-" + index, work_date: index < 20 ? "2026-10-20" : "2026-10-19",
+    normalized_fields: { "产出量": "0.1", "出勤工时": "0.2", "项目结算工时": "0.15" },
+    effective_quantity: "0.08",
+  }));
+  const summary = outputFact({ id: 99, record_kind: "SUMMARY", person_key: "", person_name: "",
+    normalized_fields: { "产出量": "900" }, effective_quantity: "900" });
+  const records = [...facts, summary];
+  get.mockImplementation(async (path: string, options: { params: { query: { offset?: number; limit?: number } } }) => {
+    if (path.endsWith("/metrics")) return ok(projectMetricsFixture);
+    const { offset = 0, limit = 20 } = options.params.query;
+    const selected = path.includes("/output-people/") ? facts : records;
+    return ok({ count: selected.length, items: selected.slice(offset, offset + limit) });
+  });
+  mount();
+  const person = await screen.findByRole("button", { name: "跨页人员" });
+  const row = within(person.closest("tr")!);
+  for (const amount of ["2.1", "1.68", "4.2", "3.15"]) expect(row.getByText(amount)).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "跨页人员" })).toHaveLength(1);
+  expect(screen.queryByText("900")).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/output-records$/), expect.objectContaining({
+    params: { path: { project_id: 7 }, query: expect.objectContaining({
+      logical_source_id: "source-1", offset: 20, limit: 20, date_from: undefined, date_to: undefined,
+      person_scope: "all", confirmation_status: "",
+    }) },
+  }));
+  expect(get.mock.calls.some(([path]) => path.includes("/output-people/"))).toBe(false);
+  fireEvent.click(person);
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => expect(within(dialog).getByText("跨页人员 · 每日产量")).toBeVisible());
+  expect(await within(dialog).findByText("2026-10-20")).toBeVisible();
+  expect(await within(dialog).findByText("2026-10-19")).toBeVisible();
+  const dailyRows = within(dialog).getAllByRole("row").slice(1);
+  expect(dailyRows).toHaveLength(2);
+  const firstDay = dailyRows.find(row => row.textContent?.includes("2026-10-20"))!;
+  for (const amount of ["2", "1.6", "4", "3"]) expect(within(firstDay).getByText(amount)).toBeVisible();
+  expect(within(dialog).queryByText("900")).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/projects/{project_id}/output-people/{person_key}/records",
+    expect.objectContaining({ params: { path: { project_id: 7, person_key: "person-history" },
+      query: expect.objectContaining({ logical_source_id: "source-1", offset: 0, limit: 20,
+        date_from: undefined, date_to: undefined, confirmation_status: "" }) } }),
+  );
+  expect(get).toHaveBeenCalledWith(expect.stringContaining("/output-people/"), expect.objectContaining({
+    params: expect.objectContaining({ query: expect.objectContaining({ offset: 20, limit: 20 }) }),
+  }));
+  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it("shows a restricted person's aggregate without offering their daily history", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? projectMetricsFixture :
+    { count: 1, items: [outputFact({ person_name: "受限人员", can_view_person: false, person_view_reason: "未获逐人明细授权" })] }));
+  mount();
+  expect(await screen.findByText("受限人员")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "受限人员" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.includes("/output-people/"))).toBe(false);
 });

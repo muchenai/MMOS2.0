@@ -1,0 +1,37 @@
+.project-acceptance-finance { display: grid; gap: 8px; }
+.project-commercial-statuses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.project-commercial-status { padding: 20px; border: 1px solid var(--ant-color-border-secondary, #dce7f5); border-radius: 12px; background: var(--ant-color-bg-container, #fff); }
+.project-commercial-status h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: 14px; font-weight: 500; color: var(--ant-color-text-secondary, #657b99); }
+.project-commercial-status h3 .anticon { color: var(--ant-color-primary, #2864e8); }
+.project-commercial-state { min-height: 28px; font-size: 16px; line-height: 1.7; }
+.project-commercial-state .ant-tag { margin-inline-end: 0; }
+.project-commercial-amount { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.project-commercial-amount > span { color: var(--ant-color-text-secondary, #657b99); font-size: 13px; }
+.project-commercial-amount strong { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.project-commercial-amount small { font-size: 13px; font-weight: 400; margin-inline-start: 5px; }
+.project-commercial-status .ant-progress { margin: 10px 0 0; }
+.project-commercial-pending { color: var(--ant-color-text-secondary, #657b99); font-size: 13px; margin-top: 8px; }
+.project-commercial-pending > span { color: var(--ant-color-error, #cf3038); }
+.project-commercial-records { min-width: 0; }
+.project-commercial-records > .ant-tabs-nav { margin-bottom: 8px; }
+.project-commercial-records > .ant-tabs-nav::before { border-bottom: 0; }
+.project-commercial-records > .ant-tabs-nav .ant-tabs-nav-list {
+  padding: 3px;
+  border: 1px solid var(--pd-border, #dce7f5);
+  border-radius: 8px;
+  background: var(--pd-tint, #f3f7fc);
+}
+.project-commercial-records.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab {
+  margin: 0;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+}
+.project-commercial-records.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab-active {
+  background: var(--ant-color-bg-container, #fff);
+  box-shadow: 0 1px 3px rgb(20 45 80 / 14%);
+}
+.project-commercial-records .ant-pagination { margin-top: 16px; }
+.project-commercial-records .receipt-ledger-filters { margin-bottom: 16px; }
+@media (max-width: 900px) { .project-commercial-statuses { grid-template-columns: 1fr; } }

@@ -3,7 +3,7 @@ import type { State } from "./api";
 export type CatalogPermission = State["catalog"][number];
 export const permissionCategories = [
   { key: "projects", name: "项目管理" },
-  { key: "acceptances", name: "分期验收" },
+  { key: "acceptances", name: "阶段验收" },
   { key: "customers", name: "客户管理" },
   { key: "operations", name: "经营与日记账" },
   { key: "contracts", name: "合同管理" },
