@@ -4,7 +4,6 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
 from tests import test_granular_project_operations as granular_projects
 from tests.test_acceptance_v2 import action, setup_v2
 from tests.test_quotations import create, setup_quote
@@ -13,14 +12,10 @@ from granular_helpers import grant_operation
 from modules.annotation.models import (
     AcceptanceBillingRequest,
     Project,
-    ProjectMember,
     ProjectQuote,
-    ProjectTrial,
-    ProjectWorkRecord,
 )
 from modules.annotation.services import projects
 from modules.annotation.use_cases.access import project_result
-from modules.annotation.use_cases.preflight import downstream_blockers, preload_void_blockers
 from modules.iam.models import LoginGrant, User
 
 pytestmark = pytest.mark.django_db
@@ -90,9 +85,8 @@ def test_granular_list_scope_projection_and_revocation(ctx):
         projects(ctx.actor)
 
 
-def test_granular_void_projection_has_bounded_queries(ctx):
-    for code in ("view_project", "void_project"):
-        grant_operation(ctx.person, "annotation." + code, "all")
+def test_granular_project_projection_has_bounded_queries(ctx):
+    grant_operation(ctx.person, "annotation.view_project", "all")
     ctx.project.status = "WAITING_TRIAL"
     ctx.project.save()
     with CaptureQueriesContext(connection) as queries:
@@ -109,97 +103,8 @@ def test_granular_void_projection_has_bounded_queries(ctx):
     assert len(queries) <= baseline + 3
     for item in result["items"]:
         project = Project.objects.get(pk=item["project_id"])
-        assert item["can_void"] == project_result(ctx.actor, project)["can_void"]
-
-
-@pytest.mark.parametrize(
-    ("downstream", "blocked"),
-    [
-        ("subproject_work", [True, False]),
-        ("orphan_trial", [True, True]),
-        ("orphan_member", [True, True]),
-        ("orphan_work", [True, True]),
-        ("legacy_quote", [True, True]),
-        ("active_child", [True, False]),
-        ("voided_child", [False, False]),
-    ],
-)
-def test_batched_void_blockers_match_current_project_and_global_legacy_checks(
-    ctx, downstream, blocked
-):
-    # Removing the subproject predicate, conservative orphan checks, or child status
-    # exclusion would incorrectly enable/disable void on these independently known cases.
-    ctx.trial.delete()
-    ctx.project.status = "WAITING_TRIAL"
-    ctx.project.save(update_fields=["status"])
-    clean = Project.objects.create(
-        project_code="VOID-CLEAN",
-        project_name="无下游项目",
-        customer=ctx.customer,
-        requirement=ctx.requirement,
-        pm=ctx.person,
-        is_legacy=False,
-        status="WAITING_TRIAL",
-    )
-    if downstream in {"active_child", "voided_child"}:
-        Project.objects.create(
-            project_code="VOID-CHILD",
-            project_name="子项目",
-            customer=ctx.customer,
-            requirement=ctx.requirement,
-            pm=ctx.person,
-            parent=ctx.project,
-            is_legacy=False,
-            status="VOIDED" if downstream == "voided_child" else "OPERATING",
-        )
-    elif downstream == "orphan_trial":
-        ProjectTrial.objects.create(project=None, details={"historical": True})
-    elif downstream == "legacy_quote":
-        ProjectQuote.objects.create(project=None, details={"historical": True})
-    else:
-        owner = Project.objects.create(
-            project_code="VOID-WORK-OWNER",
-            project_name="工作归属项目",
-            customer=ctx.customer,
-            requirement=ctx.requirement,
-            pm=ctx.person,
-            is_legacy=False,
-            status="OPERATING",
-        )
-        member = ProjectMember.objects.create(
-            project=None if downstream == "orphan_member" else owner,
-            member_type="INTERNAL",
-            person=ctx.person,
-            project_role="ANNOTATOR",
-            work_type="ANNOTATION",
-            joined_at=timezone.now(),
-            status="ACTIVE",
-            name_snapshot=ctx.person.name,
-        )
-        if downstream in {"subproject_work", "orphan_work"}:
-            ProjectWorkRecord.objects.create(
-                project_member=member,
-                project=None if downstream == "orphan_work" else owner,
-                subproject_id=ctx.project.pk if downstream == "subproject_work" else None,
-                work_date=timezone.localdate(),
-                project_role="ANNOTATOR",
-                work_type="ANNOTATION",
-                pricing_type="HOURLY",
-                unit="HOUR",
-            )
-    targets = [ctx.project, clean]
-    assert [
-        project.children.exclude(status="VOIDED").exists() or downstream_blockers(project)
-        for project in targets
-    ] == blocked
-    preload_void_blockers(targets)
-    assert [project._void_blocked for project in targets] == blocked
-    for code in ("view_project", "void_project"):
-        grant_operation(ctx.person, "annotation." + code, "all")
-    items = {item["project_id"]: item for item in projects(ctx.actor)["items"]}
-    assert [items[project.pk]["can_void"] for project in targets] == [
-        not value for value in blocked
-    ]
+        assert item["can_void"] is False
+        assert project_result(ctx.actor, project)["can_void"] is False
 
 
 def test_legacy_list_quote_plan_matches_detail_and_explicit_plan_wins():

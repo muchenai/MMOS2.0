@@ -43,7 +43,7 @@ from .personnel_schemas import (
 )
 from .project_cost_api import router as project_cost_router
 from .project_incentive_api import router as project_incentive_router
-from .project_status import ProjectStatus
+from .project_status import ProjectStatusFilter
 from .quotation_amendment_api import router as quotation_amendment_router
 from .quotation_api import router as quotation_router
 from .reminder_api import router as reminder_router
@@ -92,7 +92,6 @@ from .schemas import (
     TrialResultInput,
     TrialRetrospectiveComplete,
     TrialRetrospectiveStart,
-    VoidInput,
 )
 from .settlement_api import router as settlement_router
 from .signing_api import router as signing_router
@@ -389,7 +388,7 @@ def trials(
     search: str = "",
     customer_id: PositiveId | None = None,
     pm_id: PositiveId | None = None,
-    project_status: ProjectStatus | None = None,
+    project_status: ProjectStatusFilter | None = None,
     started_from: date | None = None,
     started_to: date | None = None,
     updated_from: date | None = None,
@@ -443,7 +442,7 @@ def projects(
     search: str = "",
     offset: Offset = 0,
     limit: Limit = 50,
-    status: ProjectStatus | None = None,
+    status: ProjectStatusFilter | None = None,
     stage: Literal["TRIAL", "QUOTING", "OPERATING", "ACCEPTING"] | None = None,
     customer_id: PositiveId | None = None,
     pm_id: PositiveId | None = None,
@@ -481,7 +480,7 @@ def project_overview_summary(
     request,
     mine: bool = False,
     search: str = "",
-    status: ProjectStatus | Literal["SUBMITTED"] | None = None,
+    status: ProjectStatusFilter | Literal["SUBMITTED"] | None = None,
 ):
     return services.project_overview_summary(request.auth, mine=mine, search=search, status=status)
 
@@ -500,11 +499,9 @@ def project_overview(
         "SETTLING",
         "CLOSED",
         "ENDED",
-        "VOIDED",
-        "CANCELLED",
     ]
     | None = None,
-    status: ProjectStatus | Literal["SUBMITTED"] | None = None,
+    status: ProjectStatusFilter | Literal["SUBMITTED"] | None = None,
     offset: Offset = 0,
     limit: Limit = 50,
 ):
@@ -598,11 +595,6 @@ def update_project_member_permissions(
 @router.post("projects/{project_id}/reassign", response={200: ProjectOut, **ERRORS})
 def reassign_project(request, project_id: int, payload: ReassignInput):
     return services.reassign_project(request.auth, project_id, payload.model_dump())
-
-
-@router.post("projects/{project_id}/void", response={200: ProjectOut, **ERRORS})
-def void_project(request, project_id: int, payload: VoidInput):
-    return services.void_project(request.auth, project_id, payload.model_dump())
 
 
 @router.get("options/people", response={200: Options, **ERRORS})

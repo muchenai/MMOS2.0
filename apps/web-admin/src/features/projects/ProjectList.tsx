@@ -18,13 +18,11 @@ import { useResource } from "./useResource";
 import "./project-list.css";
 
 const projectPhases: Partial<Record<Project["status"], string>> = {
-  WAITING_TRIAL: "试标准备阶段", TRIAL: "试标阶段", TRIAL_SUCCEEDED: "试标阶段",
-  TRIAL_FAILED: "试标阶段", RETROSPECTIVE: "复盘阶段", QUOTING: "报价阶段",
-  WAITING_QUOTE: "报价阶段",
-  WAITING_START: "执行阶段", STAGE_DELIVERED: "执行阶段", FINAL_DELIVERED: "执行阶段",
-  ESTABLISHED: "立项阶段", OPERATING: "执行阶段", PAUSED: "执行暂停", DELIVERY_COMPLETED: "交付完成", ACCEPTING: "验收阶段",
-  SETTLING: "结算阶段", CLOSED: "项目结束", ENDED: "试标结束",
-  VOIDED: "已作废", CANCELLED: "已取消",
+  TRIAL: "试标阶段", RETROSPECTIVE: "复盘阶段", ENDED: "试标失败已结束",
+  WAITING_QUOTE: "报价阶段", QUOTING: "报价阶段", ESTABLISHED: "立项阶段",
+  WAITING_START: "执行阶段", OPERATING: "执行阶段", PAUSED: "执行暂停",
+  STAGE_DELIVERED: "执行阶段", FINAL_DELIVERED: "执行阶段", ACCEPTING: "验收阶段",
+  SETTLING: "结算阶段", CLOSED: "项目结束",
 };
 
 const statusOptions = (Object.keys(projectPhases) as Project["status"][]).map((value) => ({ value, label: enumLabel("project", value) }));
@@ -220,7 +218,7 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
           <Checkbox checked={draftFilters.overdue_only ?? false} onChange={(e) => updateDraftFilter("overdue_only", e.target.checked)}>存在逾期回款</Checkbox>
         </>}
         <DateRangePicker aria-label="项目起止日期" value={draftDates} onChange={setDraftDates} />
-        <Select aria-label="项目状态" placeholder="项目状态" allowClear options={statusOptions} value={draftFilters.status} onChange={(value) => updateDraftFilter("status", value)} style={{ minWidth: 150 }} />
+        <Select aria-label="项目状态" placeholder="项目状态" allowClear virtual={false} options={statusOptions} value={draftFilters.status} onChange={(value) => updateDraftFilter("status", value)} style={{ minWidth: 150 }} />
         <ProjectFilterSelect kind="customer" label="客户" value={draftFilters.customer} onChange={(value) => updateDraftFilter("customer", value)} />
         <ProjectFilterSelect kind="pm" label="PM" value={draftFilters.pm} onChange={(value) => updateDraftFilter("pm", value)} />
         <ProjectFilterSelect kind="risk" label="风险等级" value={draftFilters.risk} onChange={(value) => updateDraftFilter("risk", value)} />

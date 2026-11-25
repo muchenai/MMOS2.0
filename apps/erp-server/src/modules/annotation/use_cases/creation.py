@@ -260,7 +260,7 @@ def create_project(actor, data):
             pm=pm,
             parent=parent,
             project_code=next_code(customer.project_prefix),
-            status=ProjectStatus.WAITING_TRIAL,
+            status=ProjectStatus.TRIAL,
             is_legacy=False,
             commercial_workflow_version=2,
             business_type=requirement.business_type,
@@ -295,9 +295,14 @@ def create_project(actor, data):
     )
     ProjectStatusHistory.objects.create(
         project=project,
-        to_status=ProjectStatus.WAITING_TRIAL,
+        to_status=ProjectStatus.TRIAL,
         changed_by_id=actor.pk,
         reason="直接创建项目",
+    )
+    ProjectTrial.objects.create(
+        project=project,
+        status="IN_PROGRESS",
+        started_at=timezone.now(),
     )
     record_business_operation(
         actor=actor,

@@ -237,7 +237,6 @@ from .use_cases.projects import (
     projects,
     reassign_project,
     update_project,
-    void_project,
 )
 from .use_cases.quotation_queries import (
     quotation_context,
@@ -473,7 +472,6 @@ __all__ = [
     "project_member_permissions",
     "update_project_member_permissions",
     "member_project_ids",
-    "void_project",
     "trial_detail",
     "trials",
     "record_trial_result",

@@ -231,7 +231,6 @@ BUSINESS_CATALOG = {
     "annotation.reassign_project": PermissionDefinition(
         "改派 PM", "project", "reassign", ("self", "all")
     ),
-    "annotation.void_project": PermissionDefinition("作废项目", "project", "void", ("self", "all")),
     "annotation.view_trial": PermissionDefinition("查看试标", "trial", "view", ("self", "all")),
     "annotation.record_trial_result": PermissionDefinition(
         "登记试标结果", "trial", "record_result", ("self", "all")
@@ -641,7 +640,6 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.edit_project_basics",
         "annotation.update_project_progress",
         "annotation.reassign_project",
-        "annotation.void_project",
         "annotation.view_trial",
         "annotation.record_trial_result",
         "annotation.start_trial_retrospective",

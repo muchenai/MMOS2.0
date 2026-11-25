@@ -594,11 +594,6 @@ class ReassignInput(StrictSchema):
     reason: NonEmpty = Field(max_length=1000)
 
 
-class VoidInput(StrictSchema):
-    version: PositiveId
-    reason: NonEmpty = Field(max_length=1000)
-
-
 class ParentSummary(Schema):
     project_id: int | None = None
     project_code: str

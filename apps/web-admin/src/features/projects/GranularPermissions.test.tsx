@@ -121,32 +121,10 @@ it("does not expose direct personnel editing in granular mode", async () => {
   expect(await screen.findByText("员工")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "编辑人员" })).not.toBeInTheDocument();
 });
-it.each([false, true])("refreshes shell capabilities and removes the editor after a project 403 (unchanged capabilities: %s)", async (unchangedCapabilities) => {
-  let denied = false;
-  const session = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试", employee_no: "E1", permissions: [] } };
-  get.mockImplementation(async (path: string) => {
-    if (path.endsWith("/session")) return ok(session);
-    if (path.endsWith("/capabilities")) return ok({ ...caps, operations: denied && !unchangedCapabilities ? {} : { "annotation.view_project": true } });
-    if (path.endsWith("{project_id}")) return ok({ ...project, can_void: true });
-    if (path.endsWith("/personnel")) return ok([]);
-    if (path.endsWith("/history")) return forbidden();
-    return ok({ count: 0, items: [] });
-  });
-  post.mockImplementation(async () => { denied = true; return forbidden(); });
-  window.history.replaceState(null, "", "/projects/1");
-  mount(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "更多操作" }, { timeout: 10000 }));
-  fireEvent.click(await screen.findByRole("menuitem", { name: "作废项目" }));
-  fireEvent.change(screen.getByLabelText("作废原因"), { target: { value: "合成操作" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认作废" }));
-  await waitFor(() => expect(screen.queryByLabelText("作废原因")).not.toBeInTheDocument());
-  if (unchangedCapabilities) {
-    expect(await screen.findByText("当前无权访问或记录不存在，已清除页面资料。")).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "项目主库" })).toBeInTheDocument();
-    expect(get.mock.calls.filter(([path]) => String(path).endsWith("{project_id}"))).toHaveLength(1);
-  } else await waitFor(() => expect(screen.queryByRole("menuitem", { name: "项目主库" })).not.toBeInTheDocument());
-  // 清空拒绝对象先于 setTimeout(0) 权限通知；等待通知实际发生，不放宽次数断言。
-  await waitFor(() => expect(get.mock.calls.filter(([path]) => String(path).endsWith("/capabilities"))).toHaveLength(2));
+it("does not expose the retired project void action", async () => {
+  get.mockImplementation(async (path: string) => path.endsWith("/personnel") ? ok([]) : ok({ ...project, can_void: true }));
+  render(<AppProviders><ProjectDetail id={1} manageAll={false} navigate={vi.fn()} capabilities={{ ...caps, operations: { "annotation.view_project": true } }} /></AppProviders>);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument());
 });
 it("marks deprecated catalog actions read-only and shows actual integration", async () => {
   get.mockResolvedValue(ok({ ...baseState, catalog: [

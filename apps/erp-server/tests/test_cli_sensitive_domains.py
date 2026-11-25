@@ -7,7 +7,6 @@ from modules.iam.use_cases.cli_credentials import SCOPES
 COMMANDS = {
     "application.direct-initiate",
     "project.reassign",
-    "project.void",
     "trial.result",
     "acceptance.confirm",
     "acceptance.customer-return",
@@ -169,23 +168,6 @@ def test_acceptance_preview_and_execute(domain, command):
     project.refresh_from_db()
     if command == "acceptance.customer-return":
         assert project.status == "OPERATING"
-
-
-@pytest.mark.django_db
-def test_project_void_preview_and_execute(domain):
-    from modules.annotation import services
-
-    actor, _, _, project, trial = domain
-    trial.delete()
-    project.status = "WAITING_TRIAL"
-    project.save(update_fields=["status"])
-    preview = services.cli_sensitive_preview(
-        actor, "project.void", {"id": project.pk, "version": project.version, "reason": "取消"}
-    )
-    _, output = services.cli_sensitive_execute(
-        actor, "project.void", preview.canonical_params, key="void", prepared=None
-    )
-    assert output["status"] == "VOIDED"
 
 
 @pytest.mark.django_db

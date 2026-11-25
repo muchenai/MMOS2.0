@@ -14,7 +14,6 @@ from modules.annotation.services import (
     create_project,
     reassign_project,
     update_project,
-    void_project,
 )
 from modules.hr.models import Person
 from modules.iam.models import User, UserPersonLink
@@ -73,28 +72,10 @@ def test_simultaneous_first_sequence_issues_unique_codes(setup_project):
     assert sorted(code[-4:] for code in codes) == ["0001", "0002", "0003", "0004"]
 
 
-def test_parent_void_and_child_creation_cannot_both_succeed(setup_project):
-    _, _, _, payload = setup_project
-    actor = User.objects.get(is_superuser=True)
-    parent = create_project(actor, payload)
-    results = simultaneous(
-        lambda actor: create_project(
-            actor,
-            {
-                **payload,
-                "parent_id": parent["project_id"],
-                "idempotency_key": "child-race",
-                "project_name": "测试项目-child-race",
-            },
-        ),
-        lambda actor: void_project(actor, parent["project_id"], {"version": 1, "reason": "取消"}),
-    )
-    assert sum(isinstance(result, dict) for result in results) == 1
-    assert 409 in results
-    parent_row = Project.objects.get(pk=parent["project_id"])
-    assert not (
-        parent_row.status == "VOIDED" and parent_row.children.exclude(status="VOIDED").exists()
-    )
+def test_project_void_service_is_retired(setup_project):
+    from modules.annotation import services
+
+    assert not hasattr(services, "void_project")
 
 
 def test_child_creation_and_parent_reassignment_have_consistent_lock_order(setup_project):

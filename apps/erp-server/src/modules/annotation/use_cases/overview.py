@@ -1,39 +1,38 @@
 """Permission-scoped counts for the project management overview."""
 
 from django.db.models import CharField, Count, F, Value
+from ninja.errors import HttpError
 
 from ..models import ProjectInitiationRequest
-from ..project_status import ProjectStatus
+from ..project_status import CURRENT_PROJECT_STATUS_VALUES, ProjectStatus
 from .access import filter_project_list_search, visible_projects
 from .applications import visible_applications
 from .project_read_authorization import ProjectReadAuthorization
 
 PROJECT_STAGES = {
     "TRIAL": (
-        ProjectStatus.WAITING_TRIAL,
         ProjectStatus.TRIAL,
-        ProjectStatus.TRIAL_SUCCEEDED,
         ProjectStatus.RETROSPECTIVE,
-        ProjectStatus.TRIAL_FAILED,
+        ProjectStatus.ENDED,
     ),
     "QUOTING": (ProjectStatus.QUOTING, ProjectStatus.WAITING_QUOTE),
     "OPERATING": (
         ProjectStatus.ESTABLISHED,
         ProjectStatus.WAITING_START,
         ProjectStatus.OPERATING,
+        ProjectStatus.PAUSED,
         ProjectStatus.STAGE_DELIVERED,
         ProjectStatus.FINAL_DELIVERED,
     ),
     "ACCEPTING": (ProjectStatus.ACCEPTING,),
     "SETTLING": (ProjectStatus.SETTLING,),
     "CLOSED": (ProjectStatus.CLOSED,),
-    "ENDED": (ProjectStatus.ENDED,),
-    "VOIDED": (ProjectStatus.VOIDED,),
-    "CANCELLED": (ProjectStatus.CANCELLED,),
 }
 
 
 def _overview_sources(actor, *, mine=False, search="", status=None):
+    if status not in (None, "SUBMITTED") and status not in CURRENT_PROJECT_STATUS_VALUES:
+        raise HttpError(422, "项目状态筛选不合法")
     authorization = ProjectReadAuthorization(actor)
     person_id = authorization.person_id
     rows = visible_projects(actor, authorization=authorization, include_members=True)

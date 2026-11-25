@@ -42,7 +42,7 @@ function stageItemsForStatus(project: StageProject): StageProgressItem[] {
       if (["TRIAL_SUCCEEDED", "QUOTING", "WAITING_QUOTE"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
       if (["TRIAL_FAILED", "RETROSPECTIVE", "ENDED"].includes(status)) {
         tone = "error"; stateLabel = status === "RETROSPECTIVE" ? "试标失败，复盘中" : "试标失败";
-        if (status === "ENDED") stateLabel = "试标失败，复盘已完成";
+        if (status === "ENDED") stateLabel = "试标失败已结束";
       }
     }
     if (key === "closure" && status === "CLOSED") { tone = "complete"; stateLabel = "项目结束"; }

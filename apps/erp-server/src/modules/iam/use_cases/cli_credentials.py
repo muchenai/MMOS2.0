@@ -25,7 +25,6 @@ SCOPES = frozenset(
         "requirement:unpublish",
         "application:direct-initiate",
         "project:reassign",
-        "project:void",
         "trial:result",
         "acceptance:confirm",
         "acceptance:customer-return",

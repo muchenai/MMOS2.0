@@ -4842,23 +4842,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/projects/{project_id}/void": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Void Project */
-        post: operations["modules_annotation_api_void_project"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/quotation-adjustments/{adjustment_id}/resolution-context": {
         parameters: {
             query?: never;
@@ -29855,13 +29838,6 @@ export interface components {
             /** Status */
             status: string;
         };
-        /** VoidInput */
-        VoidInput: {
-            /** Reason */
-            reason: string;
-            /** Version */
-            version: number;
-        };
         /** WorkLocationCreate */
         WorkLocationCreate: {
             /**
@@ -47357,7 +47333,7 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
-                status?: components["schemas"]["ProjectStatus"] | null;
+                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;
                 customer_id?: number | null;
                 pm_id?: number | null;
@@ -47577,8 +47553,8 @@ export interface operations {
             query?: {
                 mine?: boolean;
                 search?: string;
-                stage?: ("applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "ENDED" | "VOIDED" | "CANCELLED") | null;
-                status?: components["schemas"]["ProjectStatus"] | "SUBMITTED" | null;
+                stage?: ("applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "ENDED") | null;
+                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | "SUBMITTED" | null;
                 offset?: number;
                 limit?: number;
             };
@@ -47649,7 +47625,7 @@ export interface operations {
             query?: {
                 mine?: boolean;
                 search?: string;
-                status?: components["schemas"]["ProjectStatus"] | "SUBMITTED" | null;
+                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | "SUBMITTED" | null;
             };
             header?: never;
             path?: never;
@@ -52243,77 +52219,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_api_void_project: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoidInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_quotation_amendment_api_quotation_adjustment_resolution_context: {
         parameters: {
             query?: {
@@ -55810,7 +55715,7 @@ export interface operations {
                 search?: string;
                 customer_id?: number | null;
                 pm_id?: number | null;
-                project_status?: components["schemas"]["ProjectStatus"] | null;
+                project_status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | null;
                 started_from?: string | null;
                 started_to?: string | null;
                 updated_from?: string | null;

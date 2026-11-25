@@ -382,19 +382,30 @@ def test_identity_link_checks_exact_employee_and_never_overwrites(admin):
 
 
 def test_create_is_immediate_atomic_and_idempotent(admin, setup_project):
-    from modules.annotation.models import Project, ProjectInitiationRequest, ProjectStatusHistory
+    from modules.annotation.models import (
+        Project,
+        ProjectInitiationRequest,
+        ProjectStatusHistory,
+        ProjectTrial,
+    )
 
     pm, _, _, payload = setup_project
     result = post(admin, BASE + "projects", payload)
     assert result.status_code == 200, result.content
     project = result.json()
-    assert project["status"] == "WAITING_TRIAL"
+    assert project["status"] == "TRIAL"
     assert project["version"] == 1
     assert project["project_code"].startswith(
         Project.objects.get(pk=project["project_id"]).customer.project_prefix
     )
     assert ProjectInitiationRequest.objects.filter(project_id=project["project_id"]).count() == 1
     assert ProjectStatusHistory.objects.filter(project_id=project["project_id"]).count() == 1
+    assert (
+        ProjectTrial.objects.filter(
+            project_id=project["project_id"], status="IN_PROGRESS"
+        ).count()
+        == 1
+    )
     assert post(admin, BASE + "projects", payload).json()["project_id"] == project["project_id"]
     assert Project.objects.count() == 1
     assert post(admin, BASE + "projects", {**payload, "purpose": "不同"}).status_code == 409
@@ -528,7 +539,8 @@ def test_overview_status_filters_preserve_scope_counts_and_pagination(admin, set
         snapshot={"project_name": "待审筛选项目"},
     )
     assert pm.get(BASE + "projects/overview", {"status": "TRIAL"}).json()["count"] == 0
-    assert other.get(BASE + "projects/overview", {"status": "WAITING_TRIAL"}).json()["count"] == 0
+    legacy_status = other.get(BASE + "projects/overview", {"status": "WAITING_TRIAL"})
+    assert legacy_status.status_code == 422
     response = admin.get(
         BASE + "projects/overview", {"stage": "TRIAL", "status": "TRIAL", "limit": 1}
     )
@@ -885,7 +897,7 @@ def test_reassignment_immediately_revokes_old_pm_and_preserves_history(admin, se
     assert any(event["action"] == "project.reassigned" for event in history.json()["operations"])
 
 
-def test_children_do_not_inherit_scope_and_parent_cannot_be_voided(admin, setup_project):
+def test_children_do_not_inherit_scope_and_project_void_is_retired(admin, setup_project):
     pm, _, _, payload = setup_project
     other = Person.objects.create(employee_no="OTHER", name="其他经理")
     parent = post(admin, BASE + "projects", {**payload, "pm_id": other.pk}).json()
@@ -916,45 +928,29 @@ def test_children_do_not_inherit_scope_and_parent_cannot_be_voided(admin, setup_
         == 422
     )
     assert (
-        post(
-            admin,
-            BASE + f"projects/{parent['project_id']}/void",
-            {
-                "version": 1,
-                "reason": "终止",
-            },
-        ).status_code
-        == 409
+        post(admin, BASE + f"projects/{parent['project_id']}/void", {"version": 1}).status_code
+        == 404
     )
 
 
-def test_void_keeps_code_history_and_blocks_future_edit(admin, setup_project):
+def test_project_void_endpoint_is_retired(admin, setup_project):
     _, _, _, payload = setup_project
     project = post(admin, BASE + "projects", payload).json()
     path = BASE + f"projects/{project['project_id']}"
-    result = post(admin, path + "/void", {"version": 1, "reason": "需求取消"})
-    assert result.status_code == 200, result.content
-    assert result.json()["status"] == "VOIDED"
-    assert result.json()["project_code"] == project["project_code"]
-    assert patch(admin, path, {"version": 2, "remarks": "后补"}).status_code == 409
+    assert post(admin, path + "/void", {"version": 1, "reason": "需求取消"}).status_code == 404
+    assert admin.get(path).json()["can_void"] is False
 
 
-def test_unresolved_legacy_downstream_blocks_void(admin, setup_project):
+def test_unresolved_legacy_downstream_does_not_reintroduce_void(admin, setup_project):
     from modules.annotation.models import ProjectTrial
 
     _, _, _, payload = setup_project
     project = post(admin, BASE + "projects", payload).json()
     ProjectTrial.objects.create(details={"unmapped": "private"})
     response = post(
-        admin,
-        BASE + f"projects/{project['project_id']}/void",
-        {
-            "version": 1,
-            "reason": "取消",
-        },
+        admin, BASE + f"projects/{project['project_id']}/void", {"version": 1}
     )
-    assert response.status_code == 409
-    assert "private" not in response.content.decode()
+    assert response.status_code == 404
 
 
 def test_api_rejects_extra_fields_and_empty_purpose(admin, setup_project):
@@ -1006,26 +1002,20 @@ def test_role_initialization_and_non_superuser_pmo(admin, setup_project):
     )
 
 
-def test_other_projects_typed_trial_does_not_block_void(admin, setup_project):
-    from modules.annotation.models import ProjectTrial
-
+def test_other_projects_typed_trial_does_not_reintroduce_void(admin, setup_project):
     _, _, _, payload = setup_project
     first = post(admin, BASE + "projects", payload).json()
-    other = post(
+    post(
         admin,
         BASE + "projects",
         {**payload, "idempotency_key": "other-trial", "project_name": "测试项目-other-trial"},
     ).json()
-    ProjectTrial.objects.create(project_id=other["project_id"])
     response = post(
         admin,
         BASE + f"projects/{first['project_id']}/void",
-        {
-            "version": first["version"],
-            "reason": "无关项目试标不阻塞作废",
-        },
+        {"version": first["version"]},
     )
-    assert response.status_code == 200, response.content
+    assert response.status_code == 404
 
 
 def test_child_pm_history_masks_parent_id(admin, setup_project):
