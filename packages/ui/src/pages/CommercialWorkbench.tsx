@@ -28,9 +28,9 @@ function ListCard({ label, toolbar, tabs, children }: ListCardProps) {
   </section>;
 }
 
-export function CommercialListPage({ pinStatusTabs = false, stickyLayers, ...content }: ListCardProps & { pinStatusTabs?: boolean; stickyLayers?: readonly string[] }) {
+export function CommercialListPage({ className, pinStatusTabs = false, stickyLayers, ...content }: ListCardProps & { className?: string; pinStatusTabs?: boolean; stickyLayers?: readonly string[] }) {
   const page = useListStack(content.tabs, pinStatusTabs, stickyLayers);
-  return <section ref={page} id="page-title" tabIndex={-1} aria-label={content.label} className="erp-workspace commercial-page">
+  return <section ref={page} id="page-title" tabIndex={-1} aria-label={content.label} className={["erp-workspace commercial-page", className].filter(Boolean).join(" ")}>
     <ListCard {...content} />
   </section>;
 }

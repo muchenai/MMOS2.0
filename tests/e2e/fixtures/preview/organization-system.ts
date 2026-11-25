@@ -20,8 +20,8 @@ export const previewCapabilities: Capabilities = {
 
 export const previewOrganizationSystemResponses: Record<string, unknown> = {
   "/api/v1/annotation-projects/capabilities": previewCapabilities,
-  "/api/v1/organization/departments": [{ organization_id: 2, organization_code: "SYNTH-D002", organization_name: "合成数据部", organization_type: "DEPARTMENT", parent_id: null, company_id: 1, company_name: "合成公司", status: "ACTIVE", version: 1 }] satisfies PreviewRead<"/api/v1/organization/departments">,
-  "/api/v1/organization/positions": [{ position_id: 3, position_code: "SYNTH-POS003", position_name: "合成标注员", position_type: "POSITION", organization_id: 2, company_id: 1, company_name: "合成公司", status: "ACTIVE", version: 1 }] satisfies PreviewRead<"/api/v1/organization/positions">,
+  "/api/v1/organization/departments": [{ remarks: "", sort_order: 1, organization_id: 2, organization_code: "SYNTH-D002", organization_name: "合成数据部", organization_type: "DEPARTMENT", parent_id: null, company_id: 1, company_name: "合成公司", status: "ACTIVE", version: 1 }] satisfies PreviewRead<"/api/v1/organization/departments">,
+  "/api/v1/organization/positions": [{ bonus_level: "", key_position_type: "", validity_mode: "ALWAYS_ENABLED", position_id: 3, position_code: "SYNTH-POS003", position_name: "合成标注员", position_type: "POSITION", organization_id: 2, company_id: 1, company_name: "合成公司", status: "ACTIVE", version: 1 }] satisfies PreviewRead<"/api/v1/organization/positions">,
   "/api/v1/integrations/feishu/configs": [],
   "/api/v1/integrations/feishu/directory/batches": [],
   "/api/v1/integrations/project-groups/configurations": [],

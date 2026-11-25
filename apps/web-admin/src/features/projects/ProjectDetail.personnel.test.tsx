@@ -42,8 +42,8 @@ async function choose(label: string, option: string) {
 it("configures PA and QA from the personnel tab and refreshes the roster without losing that tab", async () => {
   render(detail());
   await peopleTab();
-  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
-  const dialog = screen.getByRole("dialog", { name: "配置项目人员" });
+  fireEvent.click(await screen.findByRole("button", { name: "管理人员配置" }));
+  const dialog = screen.getByRole("dialog", { name: "管理人员配置" });
   expect(dialog).toHaveTextContent(initial.project_code);
   expect(within(dialog).queryByLabelText("项目名称")).not.toBeInTheDocument();
   expect(within(dialog).getByRole("combobox", { name: "带教 PM" })).toBeInTheDocument();
@@ -57,9 +57,9 @@ it("configures PA and QA from the personnel tab and refreshes the roster without
   expect(patch.mock.calls[0][1].body).toEqual({ version: 3, pa_ids: [77, 78], qa_lead_ids: [78, 77] });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.getByRole("tab", { name: "项目人员" })).toHaveAttribute("aria-selected", "true");
-  expect(await screen.findByRole("cell", { name: /^人员甲$/ })).toBeVisible();
+  expect(await within(await screen.findByRole("group", { name: "项目管理人员" })).findByText("人员甲")).toBeVisible();
   expect(get.mock.calls.filter(([path]) => path.endsWith("/personnel")).length).toBeGreaterThanOrEqual(2);
-  fireEvent.click(screen.getByRole("button", { name: "配置项目人员" }));
+  fireEvent.click(screen.getByRole("button", { name: "管理人员配置" }));
   const reopened = screen.getByRole("dialog");
   expect(within(reopened).getAllByText("人员甲 · E077", { selector: ".ant-select-selection-item-content" })).toHaveLength(2);
   expect(within(reopened).getAllByText("人员乙 · E078", { selector: ".ant-select-selection-item-content" })).toHaveLength(2);
@@ -69,7 +69,7 @@ it("configures PA and QA from the personnel tab and refreshes the roster without
   await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
   expect(patch.mock.calls[1][1].body).toEqual({ version: 4, pa_ids: [], qa_lead_ids: [] });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
+  fireEvent.click(await screen.findByRole("button", { name: "管理人员配置" }));
   expect(screen.getByRole("dialog").querySelectorAll(".ant-select-selection-item-content")).toHaveLength(0);
 });
 
@@ -92,8 +92,8 @@ it.each(["object-denied", "operation-denied", "progress-only", "ended"])("hides 
   if (kind === "ended") { current.status = "ENDED"; current.can_edit = false; current.can_edit_basics = false; }
   render(detail(kind === "operation-denied" ? { ...caps, operations: { "annotation.view_project": true } } : caps));
   await peopleTab();
-  expect(within(await screen.findByRole("group", { name: "配置人员" })).getByRole("columnheader", { name: "姓名" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "配置项目人员" })).not.toBeInTheDocument();
+  expect(within(await screen.findByRole("group", { name: "项目管理人员" })).getByRole("columnheader", { name: "姓名 / 人员编号" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "管理人员配置" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith("/people-options"))).toBe(false);
 });
 
@@ -101,14 +101,14 @@ it("supports the existing legacy editor permission", async () => {
   current.can_edit_basics = false;
   render(detail(legacyCapabilities));
   await peopleTab();
-  expect(await screen.findByRole("button", { name: "配置项目人员" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "管理人员配置" })).toBeVisible();
 });
 
 it("retains selected personnel on conflict and offers an explicit project reload", async () => {
   patch.mockResolvedValue({ error: { detail: "项目版本冲突" }, response: new Response(null, { status: 409 }) });
   render(detail());
   await peopleTab();
-  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
+  fireEvent.click(await screen.findByRole("button", { name: "管理人员配置" }));
   await choose("PA", "人员甲 · E077");
   await choose("PA", "人员乙 · E078");
   fireEvent.click(screen.getByRole("button", { name: "保存人员配置" }));
@@ -124,7 +124,7 @@ it("retains selected personnel on conflict and offers an explicit project reload
 it("closes an open personnel form when the current operation is revoked", async () => {
   const view = render(detail());
   await peopleTab();
-  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
+  fireEvent.click(await screen.findByRole("button", { name: "管理人员配置" }));
   view.rerender(detail({ ...caps, operations: { "annotation.view_project": true } }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(patch).not.toHaveBeenCalled();
@@ -135,7 +135,7 @@ it.each(["save", "conflict"])("keeps the selected personnel tab after %s from th
   render(detail(caps, "signing"));
   expect(await screen.findByRole("tab", { name: "客户标识与签单" })).toHaveAttribute("aria-selected", "true");
   await peopleTab();
-  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
+  fireEvent.click(await screen.findByRole("button", { name: "管理人员配置" }));
   await choose("PA", "人员甲 · E077");
   fireEvent.click(screen.getByRole("button", { name: "保存人员配置" }));
   if (action === "conflict") fireEvent.click(await screen.findByRole("button", { name: "重新加载项目" }));
@@ -148,7 +148,7 @@ it("locks repeated saves while a personnel update is pending", async () => {
   patch.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   render(detail());
   await peopleTab();
-  fireEvent.click(await screen.findByRole("button", { name: "配置项目人员" }));
+  fireEvent.click(await screen.findByRole("button", { name: "管理人员配置" }));
   await choose("PA", "人员甲 · E077");
   const save = screen.getByRole("button", { name: "保存人员配置" });
   fireEvent.click(save);

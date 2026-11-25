@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { nexerpPreviewResponses } from "../../tests/e2e/fixtures/nexerp-preview";
+import { operatingPreview } from "./preview/operations";
 
 function syntheticPreview(): Plugin {
   return {
@@ -9,7 +10,8 @@ function syntheticPreview(): Plugin {
     configureServer(server) {
       // Register before Vite's file serving, proxy and SPA fallback middleware.
       server.middlewares.use((req, res, next) => {
-        const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+        const url = new URL(req.url ?? "/", "http://127.0.0.1");
+        const { pathname } = url;
         if (pathname !== "/api" && !pathname.startsWith("/api/")) return next();
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -19,12 +21,13 @@ function syntheticPreview(): Plugin {
           res.end(JSON.stringify({ detail: "视觉样板禁止业务写入" }));
           return;
         }
-        if (!Object.hasOwn(nexerpPreviewResponses, pathname)) {
+        const body = operatingPreview(url) ?? nexerpPreviewResponses[pathname];
+        if (body === undefined) {
           res.statusCode = 404;
           res.end(JSON.stringify({ detail: "未配置的合成接口" }));
           return;
         }
-        res.end(JSON.stringify(nexerpPreviewResponses[pathname]));
+        res.end(JSON.stringify(body));
       });
     },
     transformIndexHtml() {

@@ -1,12 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { AppProviders } from '../../app/AppProviders';
+import { ConfigProvider } from 'antd';
+import type { PropsWithChildren } from 'react';
+import { AppProviders as ApplicationProviders } from '../../app/AppProviders';
 import { ApiError } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import WeeklyReportDetail from './WeeklyReportDetail';
 import WeeklyReportList from './WeeklyReportList';
 import WeeklyReportPreview from './WeeklyReportPreview';
+
+function AppProviders({ children }: PropsWithChildren) {
+  // jsdom does not play the modal entrance animation.
+  return <ApplicationProviders><ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider></ApplicationProviders>;
+}
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), comment: vi.fn() }));
 vi.mock('./reportApi', () => ({ reportApi: mocks }));
@@ -31,7 +38,7 @@ it.each([['NOT_REQUIRED', '本周无需填报'], ['RECONCILIATION_REQUIRED', '�
   expect(await screen.findByText(label, { exact: true })).toBeVisible();
   expect(screen.queryByText('本项目周尚未提交')).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: '周补充' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /填写本周|补报该周/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '填写周报' })).not.toBeInTheDocument();
 });
 
 it('backfills the displayed historical week and explains inclusion without changing the week', async () => {
@@ -43,10 +50,10 @@ it('backfills the displayed historical week and explains inclusion without chang
   const navigate = vi.fn();
   render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={navigate} /></AppProviders>);
   expect(await screen.findByText('本周结束')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '补报该周周报' }));
+  fireEvent.click(screen.getByRole('button', { name: '填写周报' }));
   fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '补录试标周' } });
   fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '核对源表' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 7, week_start: '2026-10-23' })));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('/workbench/reports/1'));
 });
@@ -64,38 +71,44 @@ beforeEach(() => {
   previewMocks.detail.mockResolvedValue({ ...report, id: null, project_name: '未交项目', first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: false, warnings: [] });
 });
 
-it('keeps a separate query bar and fixed header for each report list', async () => {
+it('uses one search toolbar and sticky header for all reports', async () => {
   render(<WeeklyReportList navigate={vi.fn()} />);
-  for (const [list, searchLabel] of [['详细周报', '搜索周报项目'], ['未提交项目周报', '搜索未提交周报']]) {
-    const section = screen.getByRole('region', { name: list });
-    const header = await within(section).findByRole('columnheader', { name: '业务周' });
-    expect(header.closest('.ant-table-sticky-holder')).toBeInTheDocument();
-    const queryBar = within(section).getByLabelText(searchLabel).closest('[data-sticky-layer]');
-    expect(queryBar?.parentElement).toBe(section);
-  }
+  const section = screen.getByRole('region', { name: '详细周报' });
+  const header = await within(section).findByRole('columnheader', { name: '业务周' });
+  expect(header.closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  expect(screen.getAllByRole('textbox')).toHaveLength(1);
+  expect(within(section).getByLabelText('搜索周报项目').closest('[data-sticky-layer]')?.parentElement).toBe(section);
 });
 
 it('preserves blank inputs and exact numeric strings on submit', async () => {
   render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  expect(screen.getByLabelText('人工核定计费量（选填）')).toHaveValue('');
+  expect(screen.getByLabelText('核对有效量（选填）')).toHaveValue('');
   expect(screen.getByLabelText('项目补贴（元）')).toHaveValue('');
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
   await screen.findByText('请填写关键偏差，无偏差也请说明');
   expect(mocks.create).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('人工核定计费量（选填）'), { target: { value: '12.3400000000001' } });
+  fireEvent.change(screen.getByLabelText('核对有效量（选填）'), { target: { value: '12.3400000000001' } });
   fireEvent.change(screen.getByLabelText('项目补贴（元）'), { target: { value: '0' } });
   fireEvent.change(screen.getByLabelText('额外成本（元）'), { target: { value: '-2.5' } });
   fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
   fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '持续核对' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ checked_quantity: '12.3400000000001', subsidy: '0', extra_cost: '-2.5', plan_quantity: null })));
+});
+
+it('sends the explicit current business week when creating from a project selection', async () => {
+  render(<AppProviders><WeeklySupplementDrawer projectId={7} weekStart="2026-10-23" onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
+  fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '持续核对' } });
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 7, week_start: '2026-10-23', idempotency_key: expect.any(String) })));
 });
 
 it('keeps conflict edits and sends only changed fields without clearing optional values', async () => {
   mocks.update.mockRejectedValue(new ApiError(409, '周报已被修改'));
   render(<AppProviders><WeeklySupplementDrawer projectId={7} report={report} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
   fireEvent.change(screen.getByLabelText('补充备注'), { target: { value: '保留我的输入' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await screen.findByText(/周报已被修改/);
   expect(screen.getByLabelText('补充备注')).toHaveValue('保留我的输入');
   expect(mocks.update).toHaveBeenCalledWith(1, { version: 1, remarks: '保留我的输入' });
@@ -104,12 +117,12 @@ it('keeps conflict edits and sends only changed fields without clearing optional
 it('keeps the same creation idempotency key after a failed network attempt', async () => {
   mocks.create.mockRejectedValueOnce(new Error('网络中断'));
   render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  for (const [label, value] of [['人工核定计费量（选填）', '1'], ['项目补贴（元）', '0'], ['额外成本（元）', '0'], ['关键偏差', '无'], ['应对措施', '持续关注']]) {
+  for (const [label, value] of [['核对有效量（选填）', '1'], ['项目补贴（元）', '0'], ['额外成本（元）', '0'], ['关键偏差', '无'], ['应对措施', '持续关注']]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
   await screen.findByText('网络中断');
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
   expect(mocks.create.mock.calls[0][0].idempotency_key).toBe(mocks.create.mock.calls[1][0].idempotency_key);
 });
@@ -121,12 +134,12 @@ it('closes the editor immediately when permissions change', async () => {
   expect(close).toHaveBeenCalledOnce();
 });
 
-it('can open the creation drawer on LAN HTTP without randomUUID', () => {
+it('can open the creation dialog on LAN HTTP without randomUUID', async () => {
   const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
   Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
   try {
     render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-    expect(screen.getByLabelText('人工核定计费量（选填）')).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText('核对有效量（选填）')).toBeVisible());
   } finally {
     if (original) Object.defineProperty(crypto, 'randomUUID', original);
     else Reflect.deleteProperty(crypto, 'randomUUID');
@@ -141,7 +154,7 @@ it('shows five detail groups and unknown values without granting write actions t
   fireEvent.click(screen.getByRole('tab', { name: '财务与记录' }));
   for (const name of ['开票与回款', '操作记录']) expect(screen.getByRole('heading', { name })).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: '来源与核对' }));
-  expect(screen.queryByRole('button', { name: '填写周补充' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '修改周报' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '保存批注' })).not.toBeInTheDocument();
   expect(screen.getByText('缺少报价')).toBeInTheDocument();
   expect(screen.queryByText('0.00%')).not.toBeInTheDocument();
@@ -150,7 +163,7 @@ it('shows five detail groups and unknown values without granting write actions t
 it('keeps the overview compact and opens source issues and cumulative finance on demand', async () => {
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole('tab', { name: '周报概览' })).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByText(/业务周：/).closest('[data-sticky-layer]')).toContainElement(screen.getByText('已确认'));
+  expect(screen.getByText(/业务周：/).closest('[data-sticky-layer]')).toContainElement(screen.getByText('已提交'));
   expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
   expect(screen.getByLabelText('本周经营指标').closest('[data-sticky-layer]')).toBeNull();
   expect(screen.queryByRole('heading', { name: '产值明细' })).not.toBeInTheDocument();
@@ -223,24 +236,121 @@ it('keeps a second comment draft when the first save refresh returns after editi
 it('requests server pagination and project filters and hides unauthorized editing', async () => {
   mocks.list.mockResolvedValue({ items: [{ ...report, can_edit: false }], total: 21 });
   const countChanged = vi.fn();
-  render(<AppProviders><WeeklyReportList navigate={vi.fn()} projectId={7} onCountChanged={countChanged} /></AppProviders>);
+  render(<AppProviders><WeeklyReportList navigate={vi.fn()} projectId={7} start="2026-10-23" end="2026-10-29" onCountChanged={countChanged} /></AppProviders>);
   await screen.findByText('甲项目');
   await waitFor(() => expect(countChanged).toHaveBeenLastCalledWith(21));
   expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ project_id: 7, offset: 0, limit: 20 }), expect.any(AbortSignal));
-  expect(screen.queryByRole('button', { name: '周补充' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '修改周报' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByTitle('2'));
   await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 20 }), expect.any(AbortSignal)));
 });
 
 it('includes unsubmitted weeks by default and switches submitted status filters on the server', async () => {
-  previewMocks.list.mockResolvedValue({ items: [{ ...report, id: null, project_id: 8, project_name: '未交项目', first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: false, warnings: [] }], total: 1 });
+  mocks.list.mockResolvedValue({ items: [report], total: 1 });
+  previewMocks.list.mockResolvedValue({ items: [{ ...report, id: null, project_id: 8, project_name: '未交项目', first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: false, inclusion_reasons: ['本周有试标记录'], warnings: [] }], total: 1 });
   const navigate = vi.fn();
   render(<AppProviders><WeeklyReportList navigate={navigate} /></AppProviders>);
   await screen.findByText('未交项目');
-  fireEvent.click(screen.getByRole('button', { name: '查看未提交周报' }));
+  const previewRow = screen.getByText('未交项目').closest('tr')!;
+  expect(previewRow.closest('tbody')).toBe(screen.getByText('甲项目').closest('tbody'));
+  expect(screen.queryByText('本周有试标记录')).not.toBeInTheDocument();
+  vi.useFakeTimers();
+  try {
+    fireEvent.mouseEnter(within(previewRow).getByText('未提交'));
+    await act(() => vi.advanceTimersByTimeAsync(499));
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('本周有试标记录');
+  } finally { vi.useRealTimers(); }
+  fireEvent.click(screen.getByRole('radio', { name: '已提交' }));
+  await screen.findByText('甲项目');
+  expect(screen.queryByText('未交项目')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: '未提交' }));
+  await screen.findByText('未交项目');
+  expect(screen.queryByText('甲项目')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '详情' }));
   expect(navigate).toHaveBeenCalledWith('/workbench/projects/8/weeks/2026-10-23');
   fireEvent.click(screen.getByText('数据或计算异常'));
   await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ has_issues: true }), expect.any(AbortSignal)));
+});
+
+it('opens the shared form from eligible list rows and keeps other previews view-only', async () => {
+  const preview = { ...report, id: null, project_id: 8, week_start: '2026-10-16', week_end: '2026-10-22', project_name: '可填项目', confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: true };
+  mocks.list.mockResolvedValue({ items: [report], total: 1 });
+  const previews = [preview, { ...preview, project_id: 9, project_name: '只读项目', can_create: false },
+    { ...preview, project_id: 10, project_name: '无需填报项目', confirmation_status: 'NOT_REQUIRED' },
+    { ...preview, project_id: 11, project_name: '来源待核对项目', confirmation_status: 'RECONCILIATION_REQUIRED' }];
+  previewMocks.list.mockResolvedValue({ items: previews, total: previews.length });
+  render(<AppProviders><WeeklyReportList navigate={vi.fn()} /></AppProviders>);
+  await screen.findByText('可填项目');
+  expect(screen.getAllByRole('button', { name: '详情' })).toHaveLength(5);
+  expect(screen.getAllByRole('button', { name: '填写周报' })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: '修改周报' }));
+  const editDialog = await screen.findByRole('dialog', { name: '修改周报' });
+  expect(editDialog.closest('.ant-modal-centered')).toBeInTheDocument();
+  const edit = within(editDialog);
+  await waitFor(() => expect(edit.getByRole('button', { name: '保存修改' })).toBeVisible());
+  fireEvent.click(edit.getByRole('button', { name: /取\s*消/ }));
+  fireEvent.click(screen.getByRole('button', { name: '填写周报' }));
+  const createDialog = await screen.findByRole('dialog', { name: '填写周报' });
+  expect(createDialog.closest('.ant-modal-centered')).toBeInTheDocument();
+  const create = within(createDialog);
+  fireEvent.change(create.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
+  fireEvent.change(create.getByLabelText('应对措施'), { target: { value: '持续核对' } });
+  fireEvent.click(create.getByRole('button', { name: '提交周报' }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ project_id: 8, week_start: '2026-10-16' })));
+  expect(mocks.update).not.toHaveBeenCalled();
+});
+
+it('pages a single week with unsubmitted rows first and no history toggles', async () => {
+  const submitted = Array.from({ length: 19 }, (_, i) => ({ ...report, id: i + 1, project_id: i + 1, project_name: `已交项目${i + 1}` }));
+  const previews = Array.from({ length: 4 }, (_, i) => ({ ...report, id: null, project_id: i + 100, project_name: `未交项目${i + 1}`, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW' }));
+  mocks.list.mockImplementation(({ offset, limit }) => Promise.resolve({ items: submitted.slice(offset, offset + limit), total: submitted.length }));
+  previewMocks.list.mockImplementation(({ offset, limit }) => Promise.resolve({ items: previews.slice(offset, offset + limit), total: previews.length }));
+  render(<AppProviders><WeeklyReportList navigate={vi.fn()} start="2026-10-23" end="2026-10-29" /></AppProviders>);
+  await screen.findByText('已交项目16');
+  const body = screen.getByText('未交项目1').closest('tbody')!;
+  expect(within(body).getAllByRole('row')[0]).toHaveTextContent('未交项目1');
+  expect(screen.queryByRole('button', { name: /历史/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('2'));
+  await screen.findByText('已交项目19');
+  expect(screen.queryByText('已交项目16')).not.toBeInTheDocument();
+  expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 16 }), expect.any(AbortSignal));
+});
+
+it('folds earlier project weeks, flags historical submissions and keeps history actions tied to their week', async () => {
+  const older = { ...report, id: 2, week_start: '2026-10-09', week_end: '2026-10-15' };
+  const pending = { ...report, id: null, week_start: '2026-10-16', week_end: '2026-10-22', pm_id: 10, pm_name: '周经理', confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: true };
+  mocks.list.mockResolvedValue({ items: [older, report], total: 2 });
+  previewMocks.list.mockResolvedValue({ items: [pending], total: 1 });
+  const navigate = vi.fn();
+  render(<AppProviders><WeeklyReportList navigate={navigate} /></AppProviders>);
+  const history = await screen.findByRole('button', { name: /历史 2 周.*1 份未提交/ });
+  expect(history).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('2026-10-09')).not.toBeInTheDocument();
+  fireEvent.click(history);
+  expect(screen.getByText('2026-10-09').closest('tr')!.cells[0].textContent).toBe('');
+  const historyRow = screen.getByText('当周 PM：周经理').closest('tr')!;
+  expect(historyRow).toHaveTextContent('2026-10-16');
+  fireEvent.click(within(historyRow).getByRole('button', { name: '详情' }));
+  expect(navigate).toHaveBeenCalledWith('/workbench/projects/7/weeks/2026-10-16');
+  fireEvent.click(screen.getByRole('radio', { name: '已提交' }));
+  expect(await screen.findByRole('button', { name: '历史 1 周' })).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(screen.getByRole('radio', { name: '未提交' }));
+  expect(await screen.findByText('2026-10-16')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /历史/ })).not.toBeInTheDocument();
+});
+
+it('finds historical weeks on later API pages before paginating projects', async () => {
+  const projects = Array.from({ length: 100 }, (_, i) => ({ ...report, project_id: i + 1, project_name: `项目${i + 1}`, id: i + 1 }));
+  const records = [...projects, { ...projects[0], id: 101, week_start: '2026-10-16', week_end: '2026-10-22' }];
+  mocks.list.mockImplementation(({ offset, limit }) => Promise.resolve({ items: records.slice(offset, offset + limit), total: records.length }));
+  render(<AppProviders><WeeklyReportList navigate={vi.fn()} /></AppProviders>);
+  const project = (await screen.findByText('项目1')).closest('tr')!;
+  fireEvent.click(within(project).getByRole('button', { name: /历史 1 周/ }));
+  expect(await screen.findByText('2026-10-16')).toBeVisible();
+  expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ offset: 100 }), expect.any(AbortSignal));
+  expect(screen.getByText('共 100 个项目')).toBeVisible();
 });
 
 it('preserves a successful report on transient refresh failure but clears it on access denial', async () => {
@@ -289,7 +399,7 @@ it('persists optional columns for the session while keeping project week and act
   expect(screen.getByRole('columnheader', { name: '项目补贴（元）' })).toBeVisible();
   expect(screen.queryByRole('columnheader', { name: '关键偏差' })).not.toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: '详细周报' })).getByRole('columnheader', { name: '项目 / PM' })).toBeVisible();
-  expect(screen.getAllByRole('columnheader', { name: '业务周' })).toHaveLength(2);
+  expect(screen.getAllByRole('columnheader', { name: '业务周' })).toHaveLength(1);
   expect(screen.getByRole('button', { name: '详情' })).toBeVisible();
 });
 
@@ -312,7 +422,7 @@ it('shows historical unsubmitted preview without fabricating a submission or ena
   render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2025-01-03" navigate={vi.fn()} /></AppProviders>);
   await screen.findByText('未交项目');
   expect(screen.getByText('本项目周尚未提交')).toBeVisible();
-  expect(screen.queryByRole('button', { name: '填写本周周补充' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '填写周报' })).not.toBeInTheDocument();
 });
 
 const partialCalculation = {
@@ -341,8 +451,23 @@ it('sets fees to exact zero only after explicit confirmation without submitting 
   expect(screen.getByLabelText('额外成本（元）')).toHaveValue('');
   fireEvent.click(screen.getByRole('button', { name: '确认无额外成本' }));
   expect(screen.getByLabelText('额外成本（元）')).toHaveValue('0');
-  expect(screen.getByLabelText('人工核定计费量（选填）')).toHaveValue('');
+  expect(screen.getByLabelText('核对有效量（选填）')).toHaveValue('');
   expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['SUCCEEDED', false, ['已提交']],
+  ['COMPLETE', false, ['已提交']],
+  ['RUNNING', false, ['已提交', '更新中']],
+  ['PENDING', false, ['已提交', '更新中']],
+  ['RUNNING', true, ['已提交', '需核对']],
+  ['FAILED', true, ['已提交', '结果未更新']],
+] as const)('limits list badges for %s with issues=%s', async (status, withIssues, labels) => {
+  mocks.list.mockResolvedValue({ items: [{ ...report, calculation_status: status, issues: withIssues ? report.issues : [], calculation_detail: null }], total: 1 });
+  render(<AppProviders><WeeklyReportList navigate={vi.fn()} /></AppProviders>);
+  const row = (await screen.findByRole('button', { name: '甲项目' })).closest('tr')!;
+  const cell = within(row).getByText('已提交').closest('td')!;
+  expect(cell.textContent).toBe(labels.join(''));
 });
 
 it('shows known list subtotals and missing counts separately from complete profit', async () => {
@@ -353,8 +478,8 @@ it('shows known list subtotals and missing counts separately from complete profi
   expect(within(row).getByText('14,608.82')).toBeVisible();
   expect(within(row).getAllByText(/已知小计/).length).toBeGreaterThan(0);
   expect(within(row).getAllByText(/缺14项/).length).toBeGreaterThan(0);
-  expect(within(row).getByText('已确认')).toBeVisible();
-  expect(within(row).getByText('数据不完整')).toBeVisible();
+  expect(within(row).getByText('已提交')).toBeVisible();
+  expect(within(row).getByText('需核对')).toBeVisible();
   expect(screen.queryByText('-9,061.65')).not.toBeInTheDocument();
   expect(screen.queryByText('-163.36%')).not.toBeInTheDocument();
 });
@@ -379,12 +504,12 @@ it('keeps preview unsubmitted while showing known values and no incomplete profi
   expect(screen.getByText('本项目周尚未提交')).toBeVisible();
   expect(screen.queryByText('-9,061.65')).not.toBeInTheDocument();
   expect(screen.queryByText(/2026\/10\/26/)).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '保存周补充' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '提交周报' })).not.toBeInTheDocument();
 });
 
 it('renders verified zero amounts and margin without treating null legacy values as zero', async () => {
   const calculation = { ...partialCalculation, status: 'COMPLETE', rows: [], issues: [], metrics: partialCalculation.metrics.map(metric => ({ ...metric, value: '0', subtotal: '0', complete: true, missing_count: 0, issues: [] })) };
-  mocks.list.mockResolvedValue({ items: [{ ...report, calculation_detail: calculation }, { ...report, id: 2, project_name: '旧版空值' }], total: 2 });
+  mocks.list.mockResolvedValue({ items: [{ ...report, calculation_detail: calculation }, { ...report, id: 2, project_id: 8, project_name: '旧版空值' }], total: 2 });
   render(<AppProviders><WeeklyReportList navigate={vi.fn()} /></AppProviders>);
   await screen.findByText('旧版空值');
   const zeroRow = screen.getByText('甲项目').closest('tr')!;
@@ -440,11 +565,11 @@ it.each(['submitted', 'preview'])('shows known staffing days with missing count 
 it('keeps preview subtotal context in the creation drawer without treating preview as submitted input', async () => {
   previewMocks.detail.mockResolvedValue({ ...report, id: null, first_submitted_at: null, confirmation_status: 'UNSUBMITTED', calculation_status: 'PREVIEW', can_create: true, warnings: [], calculation_detail: partialCalculation });
   render(<AppProviders><WeeklyReportPreview projectId={7} weekStart="2026-10-23" navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('button', { name: '填写本周周补充' }));
+  fireEvent.click(await screen.findByRole('button', { name: '填写周报' }));
   const drawer = screen.getByRole('dialog');
-  expect(within(drawer).getByText('294')).toBeVisible();
+  await waitFor(() => expect(within(drawer).getByText('294')).toBeVisible());
   expect(within(drawer).getByText('数据不完整')).toBeVisible();
-  expect(within(drawer).getByLabelText('人工核定计费量（选填）')).toHaveValue('');
+  expect(within(drawer).getByLabelText('核对有效量（选填）')).toHaveValue('');
   expect(within(drawer).getByLabelText('项目补贴（元）')).toHaveValue('');
   expect(within(drawer).queryByText('首次提交')).not.toBeInTheDocument();
   expect(mocks.create).not.toHaveBeenCalled();
@@ -474,14 +599,16 @@ it('shows the cost standard effective month and the exact hourly cost behind a r
 it('keeps the personnel column fixed while scrolling the cost detail table', async () => {
   const rows = [
     partialCalculation.rows[0],
-    { ...partialCalculation.rows[0], source_id: 62, employee_no: 'E002', person_name: '第二成员', cost: '60.00' },
+    { ...partialCalculation.rows[0], source_id: 62, employee_no: 'E002', person_name: '第二成员', cost: '208.58' },
   ];
   mocks.detail.mockResolvedValue({ ...report, calculation_status: 'SUCCEEDED', calculation_detail: { ...partialCalculation, rows } });
   render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole('tab', { name: '计算明细' }));
   const cost = (await screen.findByRole('heading', { name: '成本明细' })).closest('section')!;
   const personnelCell = within(cost).getByText('第二成员', { exact: true }).closest('td');
+  const amountCell = within(within(cost).getByText('第二成员', { exact: true }).closest('tr')!).getByText('208.58').closest('td');
   expect(personnelCell).toHaveClass('ant-table-cell-fix', 'ant-table-cell-fix-start');
+  expect(amountCell).toHaveClass('ant-table-cell-fix', 'ant-table-cell-fix-end');
 });
 
 
@@ -509,7 +636,7 @@ it('saves blank weekly numbers as automatic quantity and zero charges', async ()
   render(<AppProviders><WeeklySupplementDrawer projectId={7} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
   fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
   fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '持续核对' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ checked_quantity: '', subsidy: '0', extra_cost: '0' })));
 });
 
@@ -520,12 +647,12 @@ it('keeps monthly system hours distinct from manual person-months and uses an ex
   expect(await screen.findByText('本周产值采用：人工核定 0 人月')).toBeVisible();
   expect(screen.getByText('160').closest('span.weekly-billing-value')).toHaveTextContent('160 小时');
   expect(screen.getByText('来源：结算工时')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '填写周补充' }));
-  expect(screen.getByText('人工核定单位：人月；系统统计单位：小时。')).toBeVisible();
-  const input = screen.getByLabelText('人工核定计费量（选填）');
+  fireEvent.click(screen.getByRole('button', { name: '修改周报' }));
+  await waitFor(() => expect(screen.getByText('人工核定单位：人月；系统统计单位：小时。')).toBeVisible());
+  const input = screen.getByLabelText('核对有效量（选填）');
   fireEvent.change(input, { target: { value: '' } });
   await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('本周产值采用：系统统计 160 小时')).toBeVisible());
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(1, { version: 1, checked_quantity: '' }));
 });
 
@@ -555,8 +682,19 @@ it('shows blank manual quantity as system fallback and labels list values with b
   render(<AppProviders><WeeklyReportList navigate={vi.fn()} /></AppProviders>);
   const row = (await screen.findByText('甲项目')).closest('tr')!;
   expect(within(row).getByText('80').closest('td')).toHaveTextContent('80 小时');
-  expect(within(row).getByText('未填写')).toBeVisible();
-  expect(within(row).getByText('采用系统统计')).toBeVisible();
+  const quantity = within(row).getByText('未填写');
+  expect(quantity).toBeVisible();
+  expect(screen.queryByText('采用系统统计')).not.toBeInTheDocument();
+  vi.useFakeTimers();
+  try {
+    fireEvent.mouseEnter(quantity);
+    await act(() => vi.advanceTimersByTimeAsync(499));
+    expect(screen.queryByText('采用系统统计')).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('采用系统统计');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('keeps trial value at zero regardless of manual billable quantity', async () => {
@@ -572,19 +710,19 @@ it('keeps unquoted revenue at zero while manual quantity changes and identifies 
   expect(await screen.findByText('本周产值采用：尚未报价，产值为 0')).toBeVisible();
   expect(screen.getByText('来源：出勤工时 · 产值为0')).toBeVisible();
   expect(screen.queryByText('用于本周产值')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '填写周补充' }));
-  fireEvent.change(screen.getByLabelText('人工核定计费量（选填）'), { target: { value: '20' } });
+  fireEvent.click(screen.getByRole('button', { name: '修改周报' }));
+  fireEvent.change(screen.getByLabelText('核对有效量（选填）'), { target: { value: '20' } });
   const drawer = within(screen.getByRole('dialog'));
-  expect(drawer.getByText('本周产值采用：尚未报价，产值为 0')).toBeVisible();
+  await waitFor(() => expect(drawer.getByText('本周产值采用：尚未报价，产值为 0')).toBeVisible());
   expect(drawer.queryByText(/填写后优先用于本周产值/)).not.toBeInTheDocument();
 });
 
 
 it('saves explicit zero as manual quantity without changing weekly cost inputs', async () => {
   render(<AppProviders><WeeklySupplementDrawer projectId={7} report={report} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  fireEvent.change(screen.getByLabelText('人工核定计费量（选填）'), { target: { value: '0' } });
-  await waitFor(() => expect(screen.getByText('本周产值采用：人工核定 0 件')).toBeVisible());
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.change(screen.getByLabelText('核对有效量（选填）'), { target: { value: '0' } });
+  await waitFor(() => expect(screen.getByText('本周产值采用：人工核定 0')).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(1, { version: 1, checked_quantity: '0' }));
 });
 
@@ -616,7 +754,7 @@ it('omits hidden cost inputs instead of overwriting them during report edits', a
   expect(screen.queryByLabelText('项目补贴（元）')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('额外成本（元）')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '只修改业务说明' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await waitFor(() => expect(mocks.update).toHaveBeenCalled());
   const body = mocks.update.mock.calls[0][1];
   expect(body).toMatchObject({ deviation: '只修改业务说明' });
@@ -630,7 +768,7 @@ it('omits unpermitted cost inputs when creating directly from a project selectio
   expect(screen.queryByLabelText('项目补贴（元）')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('关键偏差'), { target: { value: '无偏差' } });
   fireEvent.change(screen.getByLabelText('应对措施'), { target: { value: '保持' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存周补充' }));
+  fireEvent.click(screen.getByRole('button', { name: '提交周报' }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalled());
   expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('subsidy');
   expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('extra_cost');
@@ -643,7 +781,7 @@ it('shows permission denial instead of missing-cost warnings or retained monetar
   expect((await screen.findAllByText('无权限')).length).toBeGreaterThanOrEqual(4);
   expect(screen.queryByText('98,765.00')).not.toBeInTheDocument();
   expect(screen.queryByText('87,654.00')).not.toBeInTheDocument();
-  expect(screen.getByText('部分金额无权限')).toBeVisible();
+  expect(screen.queryByText('需核对')).not.toBeInTheDocument();
   expect(screen.queryByText('数据不完整')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', {name:'计算明细'}));
   expect(await screen.findByText('无产值查看权限')).toBeVisible();

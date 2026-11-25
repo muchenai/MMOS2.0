@@ -27,7 +27,7 @@ export function RequirementTableLoading({ readOnly = false }: { readOnly?: boole
 
 export function RequirementsListLoading({ readOnly = true, fixedStatus }: { readOnly?: boolean; fixedStatus?: RequirementQuery["status"] }) {
   return (
-    <CommercialListPage label="需求列表" pinStatusTabs
+    <CommercialListPage label="需求列表" className="requirement-list"
       toolbar={<>
         <Select disabled aria-label="客户" placeholder="全部客户" style={{ width: 240, maxWidth: "100%" }} />
         {!readOnly && !fixedStatus && <Select disabled value="ALL" style={{ minWidth: 160 }} options={[{ value: "ALL", label: "全部状态" }]} />}

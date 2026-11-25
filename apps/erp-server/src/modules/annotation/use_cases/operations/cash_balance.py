@@ -400,8 +400,49 @@ def _account_running_balances(actor, items):
     from ..banking.balances import calculate_account
 
     accounts = {row.pk: row for row in BankAccount.objects.all()}
+    rows = list(
+        CashJournalEntry.objects.order_by("business_date", "pk").values(
+            "id",
+            "bank_account_id",
+            "business_date",
+            "income",
+            "expense",
+            "status",
+            "is_opening",
+            "inclusion_state",
+            "version",
+        )
+    )
+    rows_by_account = {}
+    for row in rows:
+        rows_by_account.setdefault(row["bank_account_id"], []).append(
+            {
+                key: row[key]
+                for key in (
+                    "id",
+                    "business_date",
+                    "income",
+                    "expense",
+                    "status",
+                    "is_opening",
+                    "inclusion_state",
+                    "version",
+                )
+            }
+        )
+    from ...models.banking import BankTransferIntent
+    from ..banking.transfers import transfer_ids
+
+    internal = transfer_ids() | set(
+        BankTransferIntent.objects.filter(status="ACTIVE").values_list("entry_id", flat=True)
+    )
     incomplete = {
-        key for key, row in accounts.items() if calculate_account(row)["readiness"] != "READY"
+        key
+        for key, account in accounts.items()
+        if calculate_account(account, rows=rows_by_account.get(key, []), internal=internal)[
+            "readiness"
+        ]
+        != "READY"
     }
     source_times = {
         row["entry_id"]: timezone.localtime(row["transaction_at"]).time().replace(tzinfo=None)
@@ -415,18 +456,6 @@ def _account_running_balances(actor, items):
     selected = {item["id"]: item for item in items}
     totals = {key: row.opening_amount for key, row in accounts.items()}
     pending = set()
-    rows = list(
-        CashJournalEntry.objects.order_by("business_date", "pk").values(
-            "id",
-            "bank_account_id",
-            "business_date",
-            "income",
-            "expense",
-            "status",
-            "is_opening",
-            "inclusion_state",
-        )
-    )
     rows.sort(
         key=lambda row: (row["business_date"], source_times.get(row["id"], time.min), row["id"])
     )

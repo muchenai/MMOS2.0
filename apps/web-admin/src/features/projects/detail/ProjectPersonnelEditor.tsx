@@ -14,7 +14,7 @@ export function ProjectPersonnelEditor({ project, onChanged, onDenied }: Props) 
   const reload = () => { setOpen(false); onChanged(); };
   return <>
     <div className="pd-section-heading pd-section-heading--actions">
-      <Button icon={<TeamOutlined aria-hidden />} onClick={() => setOpen(true)}>配置项目人员</Button>
+      <Button icon={<TeamOutlined aria-hidden />} onClick={() => setOpen(true)}>管理人员配置</Button>
     </div>
     {open && <PersonnelModal project={project} onDenied={onDenied} onCancel={() => setOpen(false)} onReload={reload} onSaved={() => {
       reload();
@@ -27,7 +27,7 @@ function PersonnelModal({ project, onDenied, onSaved, onCancel, onReload }: Omit
   const conflict = mutation.error instanceof ApiError && mutation.error.status === 409;
   const loadPeople = useCallback((_kind: OptionKind, query: Query, signal: AbortSignal) =>
     api.projectPeople(project.project_id, query, signal), [project.project_id]);
-  return <Modal open title="配置项目人员" footer={null} width={640} onCancel={onCancel}
+  return <Modal open title="管理人员配置" footer={null} width={640} onCancel={onCancel}
     closable={!mutation.pending} keyboard={!mutation.pending} mask={{ closable: !mutation.pending }}>
     <Typography.Paragraph type="secondary">{project.project_code} · {project.project_name}</Typography.Paragraph>
     <Form layout="vertical" disabled={mutation.pending} initialValues={applicationBusinessValues(project)}

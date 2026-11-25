@@ -59,7 +59,7 @@ export function RequirementsList({
   );
   const state = useResource(loader);
   return (
-    <CommercialListPage label="需求列表" pinStatusTabs
+    <CommercialListPage label="需求列表" className="requirement-list"
       toolbar={<>
         <RequirementCustomerFilter value={customerId} onChange={value => changeFilters({ customerId: value, page: 1 })} />
         {!readOnly && !fixedStatus && <Select

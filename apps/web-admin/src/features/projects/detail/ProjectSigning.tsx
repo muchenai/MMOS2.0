@@ -22,10 +22,9 @@ export function ProjectSigningCell({ projectId, summary, navigate }: {
 }) {
   if (!summary) return <>—</>;
   if (!summary.required) return <ProjectSigningStatus summary={summary} />;
-  return <Button type="link" className="project-signing-cell" aria-label="查看签单情况" onClick={() => navigate(`/projects/${projectId}/signing`)}><span>
+  return <Button type="link" className="project-signing-cell" aria-label="查看签单情况" onClick={() => navigate(`/projects/${projectId}/signing`)}>
     <ProjectSigningStatus summary={summary} />
-    {summary.signing_confirmed_at && <small>{formatDateTime(summary.signing_confirmed_at)}</small>}
-  </span></Button>;
+  </Button>;
 }
 
 type Props = { projectId: number; summary: Summary | null | undefined; navigate: (path: string) => void; onDenied: (e: Error) => void; onChanged: () => void; canManage?: boolean };

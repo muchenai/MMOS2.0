@@ -5,14 +5,13 @@ import { ResourceState } from "../projects/ResourceState";
 import { useMutation, useResource } from "../projects/useResource";
 import { externalPeopleApi } from "./api";
 
-export function ProjectExternalPeopleTools({ projectId, navigate, onDenied, onApplied }: { projectId: number; navigate: (path: string) => void; onDenied: (error: Error) => void; onApplied: () => void }) {
+export function ProjectExternalPeopleTools({ projectId, onDenied, onApplied }: { projectId: number; onDenied: (error: Error) => void; onApplied: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => externalPeopleApi.reconcileCapabilities(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
   }, [state.error, onDenied]);
   return <Flex wrap gap={8}>
-    <Button onClick={() => navigate(`/external-people?project_id=${projectId}`)}>查看项目外部人员</Button>
     {state.data?.can_reconcile && <Button onClick={() => setOpen(true)}>历史外部人员补齐</Button>}
     {state.error && <ResourceState error={state.error} reload={state.reload} />}
     {open && state.data?.can_reconcile && <ReconcileDialog key={projectId} projectId={projectId} onClose={() => setOpen(false)} onDenied={error => { setOpen(false); state.deny(error); onDenied(error); }} onApplied={() => { setOpen(false); onApplied(); }} />}

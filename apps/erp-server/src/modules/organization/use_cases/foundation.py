@@ -199,7 +199,11 @@ def save_position_profile(actor, payload, *, position_id=None):
     else:
         check_version(row, data["expected_version"])
         # 有人员或授权的旧岗位不可直接改归属；不借编辑配置替员工调岗。
-        if row.department_id != department.pk and first_reference_label(row):
+        if (
+            row.department_id is not None
+            and row.department_id != department.pk
+            and first_reference_label(row)
+        ):
             raise HttpError(409, "岗位已有人员或其他引用，请先核对归属，不能直接移动")
     if data["default_manager_id"] is not None and (
         row is None or row.default_manager_id != data["default_manager_id"]

@@ -68,6 +68,18 @@ it("places scoped external people under HR for project readers without granting 
   expect(findNavigationLabel(items, "/external-people/3")).toBe("外部人员库");
 });
 
+it("nests the project roster under management and places the allocation pool before settings", () => {
+  const capabilities: Capabilities = {
+    ...base, permissions_mode: "GRANULAR",
+    operations: { "annotation.read_personnel_schedule": true, "integration.configure_project_groups": true },
+  };
+  const center = buildNavigation({ capabilities, canReadAudit: false }).find(item => item.key === "project-center");
+  expect(center?.children?.map(item => item.key)).toEqual(["project-management", "/project-intern-pool", "/project-group-settings"]);
+  expect(center?.children?.find(item => item.key === "project-management")?.children).toContainEqual(
+    expect.objectContaining({ key: "/project-people", label: "在项人员" }),
+  );
+});
+
 it("uses the calendar permission in granular mode and ignores the legacy source grant", () => {
   const granular = { ...base, permissions_mode: "GRANULAR" as const };
   const menu = (operations: Capabilities["operations"]) =>
