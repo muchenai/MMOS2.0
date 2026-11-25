@@ -1,6 +1,23 @@
 import { signing } from '../../../tests/e2e/fixtures/preview/project-catalog';
 import { recruitRecord } from './recruitment';
+import { memberPolicy } from './memberPolicy';
 import { sample, reference, type Row } from './contractSamples';
+
+const rolePeople = ['林清','周然','沈晓','陈宁','许安','宋言'].map((name,i) => ({
+  id:7+i, name, employee_no:'DEMO-E'+String(7+i).padStart(3,'0'), employment_status:'ACTIVE', status:'ACTIVE',
+}));
+
+export function roleLabels(row: Row) {
+  for (const role of ['pa','qa_lead']) {
+    const ids = row[role+'_ids'];
+    const people = rolePeople.filter(person => Array.isArray(ids) && ids.includes(person.id));
+    row[role+'_people'] = people;
+    row[role+'_name'] = people.map(person => person.name).join('、');
+  }
+  for (const role of ['deputy_pm','mentor_pm'])
+    row[role+'_name'] = rolePeople.find(person => person.id === row[role+'_id'])?.name ?? '';
+  return row;
+}
 
 type Project = { project_id: number; project_code: string; project_name: string; customer_name: string; pm_name: string; status: string; business_type: string; started_on: string; ended_on: string; parent?: { project_id?: number | null } | null };
 
@@ -12,6 +29,9 @@ export function seedProjectDetails(fixed: Record<string, unknown>, projects: Pro
   for (const p of projects) {
     const id = p.project_id;
     const path = root + 'projects/' + id;
+    const rolesForProject = roleLabels({pa_ids:[10],qa_lead_ids:[11],deputy_pm_id:null,mentor_pm_id:null});
+    fixed[path+'/people-options'] = {count:rolePeople.length,items:rolePeople.map(p=>({id:p.id,label:p.name+' · '+p.employee_no}))};
+    fixed[path + '/member-permissions'] = memberPolicy();
     const signed = ['OPERATING', 'ACCEPTING', 'ESTABLISHED'].includes(p.status);
     const accepted = p.status === 'ACCEPTING';
     const documentUrl = 'http://127.0.0.1:4175/demo-documents/' + id;
@@ -45,7 +65,7 @@ export function seedProjectDetails(fixed: Record<string, unknown>, projects: Pro
       invoiced_amount:accepted?'6000.00':'0.00',received_amount:accepted?'6000.00':'0.00',outstanding_amount:accepted?'6000.00':'0.00',
       overdue_amount:'0.00',unallocated_amount:'0.00',invoice_status:accepted?'PARTIAL':'UNINVOICED',receipt_status:accepted?'PARTIAL':'UNPAID' };
     fixed[path + '/children'] = {count: children.length, items: children};
-    fixed[path] = { ...(fixed[path] as Row), ...contacts, terminal: '桌面标注工作台', project_tag: p.business_type + ' · 双人复核',
+    fixed[path] = { ...(fixed[path] as Row), ...contacts, ...rolesForProject, terminal: '桌面标注工作台', project_tag: p.business_type + ' · 双人复核',
       key_progress: ({ OPERATING: '本批次按日交付，质检组正在复核争议样本。', ACCEPTING: '已送验两批，正在整理客户反馈。', TRIAL: '首轮试标样本已发放，等待抽检反馈。', ESTABLISHED: '已完成启动准备，等待首批排班。', QUOTING: '试标已通过，正在核对计价范围。' } as Record<string,string>)[p.status],
       risk_level:(fixed[path] as Row).risk_level || (accepted ? '中' : '低'),
       remarks: '交付前抽检 10%，争议样本由项目经理与客户逐条确认。', management_document_url: documentUrl,
@@ -55,7 +75,7 @@ export function seedProjectDetails(fixed: Record<string, unknown>, projects: Pro
     fixed[path + '/personnel'] = people.map((name,i) => ({
       key: id + '-' + i, employee_no: 'DEMO-' + id + '-' + (i+1), name, position: roles[i], roles: [roles[i]],
       sources: i < 3 ? ['职责配置','项目成员'] : ['产出同步'], current_member: i !== 4,
-      member_type: i === 3 ? 'EXTERNAL' : 'INTERNAL', identity_status: 'VERIFIED', work_types: [i < 2 ? '交付协调' : p.business_type],
+      member_type: i === 3 ? 'EXTERNAL' : 'INTERNAL', identity_status: i === 3 ? 'VERIFIED' : null, work_types: [i < 2 ? '交付协调' : p.business_type],
       relation_review_state: i === 4 ? 'HISTORICAL' : 'NORMAL', first_work_date: p.started_on,
       last_work_date: [p.ended_on,'2026-11-23'].sort()[0], external_subject_id: null,
     }));

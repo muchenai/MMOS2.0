@@ -34,3 +34,21 @@
   .project-master-page .project-list-summary { padding: 12px; }
 }
 .project-signing-cell.ant-btn { height: auto; padding: 4px 0; text-align: left; white-space: normal; }
+.project-filter-dialog .project-filter-form { display: grid; gap: 20px; padding-block: 12px; }
+.project-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.project-filter-field { min-width: 0; display: grid; gap: 6px; align-content: start; }
+.project-filter-field > span:first-child { font-size: 13px; color: var(--mmos-muted); }
+.project-filter-wide { grid-column: 1 / -1; }
+.project-filter-form .project-filter-field .ant-picker,
+.project-filter-form .project-filter-field .ant-select,
+.project-filter-form .project-filter-choice { width: 100%; min-width: 0; }
+.project-filter-secondary { display: grid; gap: 16px; border-top: 1px solid var(--commercial-line); padding-top: 18px; }
+.project-filter-finance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.project-filter-checks { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.project-filter-dialog .ant-modal-body { max-height: 65vh; overflow-y: auto; }
+@media (max-width: 640px) {
+  .project-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .project-filter-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -16,7 +16,7 @@ export function Harness() {
     {entry === "documents" ? <ProjectDocuments projectId={7} projectCode="SYNTH-7" projectName="合成产出项目" focusKind="OUTPUT" onChanged={() => undefined} onDenied={() => undefined} />
       : entry === "trial" ? <TrialActions trial={{ ...trialFixture, project_id: 7, can_configure_output: true }} mutation={mutation} onChanged={() => undefined} />
       : entry === "detail" ? <OutputDetail projectId={7} canConfigure navigate={() => undefined} />
-      : entry === "metrics" ? <ProjectMetrics projectId={7} navigate={() => undefined} onDocuments={() => undefined} />
+      : entry === "metrics" ? <ProjectMetrics projectId={7} navigate={() => undefined} />
       : <OutputPage />}
   </main></AppProviders>;
 }

@@ -10,6 +10,13 @@ export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
 export type PeopleQuery = Query & NonNullable<paths["/api/v1/hr/people"]["get"]["parameters"]["query"]>;
 export type ProjectQuery = Query & {
+  statuses?: Schema["ProjectStatus"][];
+  customer_ids?: number[];
+  pm_ids?: number[];
+  risk_levels?: string[];
+  confidentiality_levels?: string[];
+  invoice_statuses?: ("UNINVOICED" | "PARTIAL" | "INVOICED")[];
+  receipt_statuses?: ("UNPAID" | "PARTIAL" | "PAID")[];
   pending_acceptance?: boolean;
   invoice_status?: "UNINVOICED" | "PARTIAL" | "INVOICED";
   receipt_status?: "UNPAID" | "PARTIAL" | "PAID";

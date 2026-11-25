@@ -9,7 +9,7 @@ const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { get.mockReset(); get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? projectMetricsFixture : { count: 0, items: [] })); });
-const mount = () => render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectMetrics projectId={7} navigate={vi.fn()} onDocuments={vi.fn()} /></AppProviders></ConfigProvider>);
+const mount = () => render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectMetrics projectId={7} navigate={vi.fn()} /></AppProviders></ConfigProvider>);
 it("labels the selected effective quantity basis and offers numeric issue details", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? {
     ...projectMetricsFixture, output: { ...projectMetricsFixture.output, quantity_basis: "EFFECTIVE", data_issue_count: 1,
@@ -28,7 +28,7 @@ it("shows zero and explains missing values while records use the same current so
   expect(await screen.findByText("内部产量")).toBeVisible();
   expect(screen.getAllByText("0").length).toBeGreaterThan(0);
   expect(screen.getAllByText("源表字段缺失或数值不完整").length).toBeGreaterThan(0);
-  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/output-records", expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ logical_source_id: "source-1", date_from: "2026-10-01", date_to: "2026-10-31" }) } })));
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/output-records", expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ logical_source_id: "source-1", date_from: undefined, date_to: undefined }) } })));
   expect(get.mock.calls.some(([path]) => path.endsWith("/effective"))).toBe(false);
   fireEvent.click(screen.getByRole("tab", { name: "月度出勤" }));
   await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/effective"))).toBe(true));
@@ -114,7 +114,7 @@ it("shows issue counts, known subtotals and scoped issue details", async () => {
   await waitFor(() => expect(within(dialog).getByText("人员类型待核对")).toBeVisible());
   expect(await within(dialog).findByText("待核对人员")).toBeVisible();
   expect(within(dialog).getByText("源表与人员主库类型冲突")).toBeVisible();
-  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues", expect.objectContaining({ params: { path: { project_id: 7 }, query: { month: expect.any(String), confirmation_status: "", offset: 0, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues", expect.objectContaining({ params: { path: { project_id: 7 }, query: { date_from: undefined, date_to: undefined, confirmation_status: "", offset: 0, limit: 20 } } })));
   get.mockResolvedValue(ok({ ...projectMetricsFixture, output: null, attendance: null }));
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -161,7 +161,7 @@ it("applies one personnel scope to summary and both detail requests without rese
   }));
   expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/output-records$/), expect.objectContaining({
     params: { path: { project_id: 7 }, query: expect.objectContaining({
-      person_scope: "external", date_from: "2026-10-01", date_to: "2026-10-31", offset: 0,
+      person_scope: "external", date_from: undefined, date_to: undefined, offset: 0,
     }) },
   }));
   fireEvent.click(screen.getByRole("tab", { name: "月度出勤" }));
@@ -169,7 +169,7 @@ it("applies one personnel scope to summary and both detail requests without rese
   expect(screen.getByText(/涉及 21 人.*合计 42 天/)).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/effective$/), expect.objectContaining({
     params: { path: { project_id: 7 }, query: expect.objectContaining({
-      month: initial.month, person_scope: "external", offset: 0,
+      month: initial.attendance_month, person_scope: "external", offset: 0,
     }) },
   }));
 });

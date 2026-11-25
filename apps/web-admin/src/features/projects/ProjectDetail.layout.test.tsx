@@ -1,3 +1,4 @@
+import { AppProviders } from "../../app/AppProviders";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -291,7 +292,7 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   const people = within(fields).getByRole("region", { name: "项目人员" });
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
   expect(await within(people).findByText("李明")).toBeInTheDocument();
-  const configuredPeople = within(people).getByRole("group", { name: "配置人员" });
+  const configuredPeople = within(people).getByRole("group", { name: "项目管理人员" });
   const outputPeople = within(people).getByRole("group", { name: "项目成员" });
   for (const title of ["人员编号", "姓名", "公司职位", "项目角色", "来源"])
     expect(within(configuredPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
@@ -346,20 +347,21 @@ it("keeps acceptance as the only primary header action", async () => {
   expect(screen.getByRole("button", { name: "发起验收" })).toHaveClass("ant-btn-primary");
   expect(edit.closest(".pd-screen-actions")?.querySelectorAll(".ant-btn-primary")).toHaveLength(1);
 });
-it("opens document maintenance from project metrics without losing the project context", async () => {
+it("opens the inline output configuration dialog from project metrics without losing the project context", async () => {
   const { projectMetricsFixture } = await import("../../test/projectMetricsFixture");
   get.mockImplementation(async (path: string) => ({ data:
-    path.endsWith("/metrics") ? projectMetricsFixture :
+    path.endsWith("/metrics") ? projectMetricsFixture : path.endsWith("/output-config") ? { project_id: 42, kind: "FEISHU", status: "UNCONFIGURED", missing_columns: [], present_columns: [], can_edit: true, table_url: "", version: 1 } :
     path.endsWith("/startup") ? { project_id: 42, project_version: 1, flow_revision: 7, project_status: "OPERATING", links: {}, management_document_url: "https://example.com/manage", latest_attendance_url: "", missing_conditions: [], progression_status: "COMPLETE", can_submit: false } :
     path.endsWith("/output-records") ? { count: 0, items: [] } : project,
     response: new Response(),
   }));
-  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  const navigate = vi.fn();
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={navigate} /></ConfigProvider></AppProviders>);
   await screen.findByRole("heading", { name: project.project_name });
   fireEvent.click(screen.getByRole("tab", { name: "产量与出勤" }));
-  fireEvent.click(await screen.findByRole("button", { name: "维护文档" }));
-  expect(screen.getByRole("tab", { name: "文档与附件" })).toHaveAttribute("aria-selected", "true");
-  expect(await screen.findByRole("link", { name: "打开管理文档" })).toHaveAttribute("href", "https://example.com/manage");
+  fireEvent.click(await screen.findByRole("button", { name: "配置产出表" }));
+  expect((await screen.findByText("产出来源配置")).closest('[role="dialog"]')).toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
 });
 
 it.each([["/quotations", "返回报价列表"], ["/acceptances", "返回验收列表"]])("returns project overview to its committed %s origin", async (origin, label) => {

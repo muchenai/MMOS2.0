@@ -156,13 +156,13 @@ function effective(id: number, q: URLSearchParams) {
   });
 }
 function metrics(p: Project, q: URLSearchParams, basis: unknown) {
-  const requested = q.get('month') || '';
+  const requested = q.get('attendance_month') || q.get('month') || '';
   const query = new URLSearchParams(q),
     month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : today.slice(0, 7);
   const quantity = basis === 'EFFECTIVE' ? '有效产出量' : '产出量';
-  query.set('month', month);
+  const attendanceQuery = new URLSearchParams({ month, person_scope: q.get('person_scope') || 'all' });
   const rows = selected(p.project_id, query),
-    attendance = effective(p.project_id, query);
+    attendance = effective(p.project_id, attendanceQuery);
   const internal = rows.filter((r) => r.person_category === 'internal'),
     external = rows.filter((r) => r.person_category === 'external');
   const total = sum(rows, quantity),

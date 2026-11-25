@@ -16,7 +16,7 @@ beforeEach(() => personnel.mockResolvedValue(rows));
 
 it("separates configuration and output participation, retaining a person in both when applicable", async () => {
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
-  const configured = within(await screen.findByRole("group", { name: "配置人员" }));
+  const configured = within(await screen.findByRole("group", { name: "项目管理人员" }));
   const output = within(screen.getByRole("group", { name: "在项人员" }));
   expect(configured.getByText("参与人员")).toBeVisible();
   expect(configured.queryByText("历史参与人员")).not.toBeInTheDocument();
@@ -32,12 +32,13 @@ it("separates configuration and output participation, retaining a person in both
   expect(screen.queryByText("标注员")).not.toBeInTheDocument();
 });
 
-it("keeps the current roster beside configuration and opens history on demand", async () => {
+it("places the current roster above configuration and opens history on demand", async () => {
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
-  const configured = await screen.findByRole("group", { name: "配置人员" });
+  const configured = await screen.findByRole("group", { name: "项目管理人员" });
   const current = screen.getByRole("group", { name: "在项人员" });
   expect(configured).toHaveClass("project-personnel-config");
   expect(current).toHaveClass("project-personnel-current");
+  expect(current.nextElementSibling).toBe(configured);
   expect(screen.getByRole("button", { name: /查看历史参与人员/ })).toHaveTextContent("1");
   expect(screen.queryByRole("group", { name: "历史参与人员" })).not.toBeInTheDocument();
 });
@@ -48,7 +49,7 @@ it("paginates each section independently with ten people per page", async () => 
     ...Array.from({ length: 12 }, (_, index) => ({ ...rows[1], key: `o${index}`, name: `同步成员${index}`, current_member: true })),
   ]);
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
-  const configured = within(await screen.findByRole("group", { name: "配置人员" }));
+  const configured = within(await screen.findByRole("group", { name: "项目管理人员" }));
   const output = within(screen.getByRole("group", { name: "在项人员" }));
   expect(configured.getByText("配置成员0")).toBeVisible();
   expect(configured.queryByText("配置成员10")).not.toBeInTheDocument();
@@ -65,16 +66,16 @@ it("paginates each section independently with ten people per page", async () => 
 it("shows separate empty states", async () => {
   personnel.mockResolvedValue([]);
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
-  expect(await screen.findByText("暂无配置人员")).toBeVisible();
+  expect(await screen.findByText("暂无项目管理人员")).toBeVisible();
   expect(screen.getByText("暂无在项人员")).toBeVisible();
 });
 
 it("shows external identifiers without inventing company positions and filters output without losing configured people", async () => {
   personnel.mockResolvedValue([...rows, { ...rows[1], key: "external:3", employee_no: "EXT0003", name: "外部张三", member_type: "EXTERNAL", external_subject_id: 3, current_member: true, identity_status: "UNVERIFIED" }]);
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
-  const configured = within(await screen.findByRole("group", { name: "配置人员" }));
+  const configured = within(await screen.findByRole("group", { name: "项目管理人员" }));
   const output = within(screen.getByRole("group", { name: "在项人员" }));
-  expect(output.getByRole("columnheader", { name: "人员编号" })).toBeVisible();
+  expect(output.getByRole("columnheader", { name: "姓名 / 人员编号" })).toBeVisible();
   expect(output.getByText("EXT0003")).toBeVisible();
   expect(output.getByText("未核实")).toBeVisible();
   const externalRow = output.getByText("外部张三").closest("tr")!;
@@ -101,7 +102,7 @@ it("shows pending relation review separately from historical participation", asy
 it("filters external participation independently of configured internal staff", async () => {
   personnel.mockResolvedValue([...rows, { ...rows[1], key: "external:3", employee_no: "EXT0003", name: "外部张三", member_type: "EXTERNAL", external_subject_id: 3, current_member: true, identity_status: "UNVERIFIED" }]);
   render(<ProjectPersonnel projectId={1} onDenied={vi.fn()} />);
-  const configured = within(await screen.findByRole("group", { name: "配置人员" }));
+  const configured = within(await screen.findByRole("group", { name: "项目管理人员" }));
   const output = within(screen.getByRole("group", { name: "在项人员" }));
   fireEvent.mouseDown(output.getByRole("combobox", { name: "人员性质" }));
   fireEvent.click(await screen.findByText("外部人员", { selector: ".ant-select-item-option-content" }));

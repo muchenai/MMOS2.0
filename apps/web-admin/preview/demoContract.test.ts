@@ -41,7 +41,8 @@ it('returns contract-shaped JSON for declared read and write operations', () => 
   const failures: string[] = [];
   for (const r of routes.filter((r) => r.shape && r.shape.format !== 'binary')) {
     const path = resolvePath(r.path, sampleParams(r)),
-      response = new DemoStore().dispatch(r.method, new URL(path, 'http://localhost'));
+      response = new DemoStore().dispatch(r.method, new URL(path, 'http://localhost'),
+        r.method === 'PUT' && path.endsWith('/member-permissions') ? {version:1,defaults:{PA:[],QA:[]},members:[]} : {});
     if (response.type || response.status === 302) continue;
     for (const msg of violations(response.body, r.shape!, path).slice(0, 4)) failures.push(msg);
   }

@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { recruitmentOptions } from './recruitment';
 import { requirementSamples, requirementsPath } from './requirements';
 import { projectMasterPath, projectMasterSamples } from './projectMaster';
+import { memberPolicy } from './memberPolicy';
+import { roleLabels } from './projectDetails';
 import { cashActivity, cashJournalPath, cashOverviewPath } from './cashJournal';
 import { weeklyBillingSample } from './operations';
 import { dirname } from 'node:path';
@@ -133,9 +135,12 @@ export class DemoStore {
     const saved = this.state.pages[requirementsPath];
     const master = this.state.pages[projectMasterPath];
     const projects = arrayOf(master);
-    const repairHistory = (row: unknown) => {
-      if (!isRow(row)) return row;
+    const repairHistory = (input: unknown) => {
+      if (!isRow(input)) return input;
+      let row = input;
       const seed = masterProjects.find(p => p.project_id === row.project_id && p.status === row.status);
+      if (seed && row.pm_id === 1 && row.pm_name === seed.pm_name) row = { ...row, pm_id: seed.pm_id };
+      if (seed && row.customer_id === 1 && row.customer_name === seed.customer_name) row = { ...row, customer_id: seed.customer_id };
       const history = row.stage_history;
       if (!seed || (history != null && !(Array.isArray(history) && history.every(h => isRow(h) && h.from_status === 'ACTIVE' && h.to_status === 'ACTIVE')))) return row;
       return { ...row, stage_history: seed.stage_history };
@@ -205,6 +210,21 @@ export class DemoStore {
       if (!m.route.shape || m.route.shape.format === 'binary')
         return { status: 200, type: 'application/pdf', body: demoPdf };
       let data = this.read(m, url);
+      if (path.startsWith(projectMasterPath + '/filter-options/')) {
+        const fields: Record<string, [string, string]> = {
+          customer: ['customer_id', 'customer_name'], pm: ['pm_id', 'pm_name'],
+          risk: ['risk_level', 'risk_level'], security: ['confidentiality_level', 'confidentiality_level'],
+        };
+        const pair = fields[m.params.kind];
+        if (pair) {
+          const projects = arrayOf(this.state.pages[projectMasterPath] ?? fixed[projectMasterPath]) ?? [];
+          const options = new Map<string, string>();
+          for (const row of projects) {
+            if (isRow(row) && row[pair[0]] && row[pair[1]]) options.set(String(row[pair[0]]), String(row[pair[1]]));
+          }
+          data = withItems(data, Array.from(options, ([value, label]) => ({ value, label })));
+        }
+      }
       if (path === cashOverviewPath && isRow(data)) {
         const journalUrl = new URL(cashJournalPath, url);
         const journal = this.read(match('GET', cashJournalPath)!, journalUrl);
@@ -292,6 +312,27 @@ export class DemoStore {
     }
     const readAt = (p: string, found = match('GET', p)) =>
       found ? this.read(found, new URL(p, url), state) : undefined;
+    if (method === 'PUT' && action === 'member-permissions') {
+      const current = readAt(path);
+      if (!isRow(current) || clean.version !== current.version) return failure(409, '权限已变化，请重新加载');
+      const policy = memberPolicy();
+      if (!isRow(clean.defaults) || !Array.isArray(clean.members)) return failure(422, '缺少角色或成员设置');
+      for (const role of ['PA','QA'] as const) {
+        const requested = clean.defaults[role];
+        if (!Array.isArray(requested)) return failure(422, '缺少默认权限');
+        policy.defaults[role] = policy.actions.filter(a => (a.key === 'project_read' || requested.includes(a.key)) && (role === 'PA' || a.kind === 'read')).map(a => a.key);
+      }
+      for (const member of policy.members) {
+        const draft = clean.members.find(row => isRow(row) && row.person_id === member.person_id);
+        const overrides = isRow(draft) && isRow(draft.overrides) ? draft.overrides : {};
+        const allowed = policy.actions.filter(a => member.roles.includes('PA') || a.qa_allowed);
+        member.overrides = Object.fromEntries(allowed.filter(a => a.key !== 'project_read' && typeof overrides[a.key] === 'boolean').map(a => [a.key,overrides[a.key]]));
+        member.effective = allowed.filter(a => a.key === 'project_read' || (overrides[a.key] ?? policy.defaults[member.roles[0]].includes(a.key))).map(a => a.key);
+      }
+      policy.version = Number(current.version) + 1;
+      state.pages[path] = policy;
+      return answer(policy);
+    }
     if (path === '/api/v1/hr/recruitment-requests/assign') {
       const group = path.slice(0, path.lastIndexOf('/')),
         list = readAt(group),
@@ -576,6 +617,14 @@ export class DemoStore {
     )
       return failure(409, '演示记录已更新，请刷新后重试');
     const updated: Row = mergeFields(current, clean);
+    if (method === 'PATCH' && m.route.path === projectMasterPath + '/{project_id}') {
+      // The list projection can have fewer role details than the authoritative project.
+      if (isRow(original)) {
+        for (const field of ['pa_ids','qa_lead_ids','deputy_pm_id','mentor_pm_id'])
+          updated[field] = Object.hasOwn(clean,field) ? clean[field] : original[field];
+      }
+      roleLabels(updated);
+    }
     if (create && path === '/api/v1/annotation-projects/operations/reports') {
       const previewsPath = path.replace(/reports$/, 'unsubmitted');
       const previews = readAt(previewsPath);

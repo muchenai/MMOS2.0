@@ -34,7 +34,7 @@ function StaleMetricsNotice({ reload }: { reload: () => void }) {
 }
 
 export function ProjectOutputRows({ projectId, source, from, to, confirmation, scope, refreshToken }: {
-  projectId: number; source: string; from: string; to: string; confirmation: string; scope: MetricPersonScope; refreshToken: string;
+  projectId: number; source: string; from?: string; to?: string; confirmation: string; scope: MetricPersonScope; refreshToken: string;
 }) {
   const [page, setPage] = useState(1);
   const state = useMetricRows(useCallback((signal: AbortSignal) => outputApi.records(projectId, { offset: (page - 1) * 20, limit: 20, logical_source_id: source, date_from: from, date_to: to, confirmation_status: confirmation, person_scope: scope }, signal), [projectId, page, source, from, to, confirmation, scope]), refreshToken);

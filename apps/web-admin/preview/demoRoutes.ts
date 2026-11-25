@@ -619,8 +619,15 @@ export function filterPage(data: unknown, url: URL, parameters: Route['parameter
   const rows = arrayOf(data);
   if (!rows) return data;
   const q = url.searchParams;
+  const projectFilters = url.pathname === projectMasterPath
+    ? Object.entries({
+        status: 'statuses', customer_id: 'customer_ids', pm_id: 'pm_ids', risk_level: 'risk_levels',
+        confidentiality_level: 'confidentiality_levels', invoice_status: 'invoice_statuses', receipt_status: 'receipt_statuses',
+      }).map(([field, plural]) => ({ field, values: [...q.getAll(field), ...q.getAll(plural)] }))
+    : [];
   const filtered = rows.filter((row) => {
     if (!isRow(row)) return true;
+    if (projectFilters.some(({ field, values }) => values.length && !values.includes(String(row[field])))) return false;
     if (url.pathname === requirementsPath + '/customer-options' && q.get('customer_id') && String(row.id) !== q.get('customer_id')) return false;
     if (url.pathname === previewRoot + 'reports' && q.get('has_issues') === 'true') {
       const detail = isRow(row.calculation_detail) ? row.calculation_detail : {};

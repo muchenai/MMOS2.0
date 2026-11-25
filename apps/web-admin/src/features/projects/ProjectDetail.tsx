@@ -90,7 +90,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={!capabilities || capabilities.operations?.["annotation.manage_operating_sources"] === true || capabilities.operations?.["annotation.manage_operating_external_rates"] === true} />,
     "产量与出勤": memberRead && !project.can_view_full_output
       ? (memberActions.includes("output_read") && <ProjectMemberProgress projectId={id} section="output" />)
-      : <ProjectMetrics projectId={id} navigate={navigate} active={activeCategory === "产量与出勤"} initialScope={fromExternalPeople ? "external" : "all"} onDocuments={() => setCategory({ projectId: id, title: "文档与附件" })} />,
+      : <ProjectMetrics projectId={id} navigate={navigate} active={activeCategory === "产量与出勤"} initialScope={fromExternalPeople ? "external" : "all"} />,
     "文档与附件": project.member_only_read ? (memberActions.includes("output_config") &&
       <ProjectOutputConfig key={id} projectId={id} projectCode={project.project_code} projectName={project.project_name} onSaved={refresh} onDenied={state.deny} />)
       : <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,
