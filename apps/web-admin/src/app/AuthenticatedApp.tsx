@@ -21,6 +21,7 @@ import { activeNavigationKey, normalizePath } from "./router";
 import { canLeavePage } from "../shared/navigationGuard";
 import { canGroupFinanceApprovals } from "../features/finance-approvals/access";
 import { AttendanceTestClockProvider } from "../features/attendance-test-clock/AttendanceTestClockProvider";
+import { OperationsWorkbenchLoadingState } from "../features/operations/OperationsWorkbenchLoadingState";
 
 export function AuthenticatedApp({
   auth,
@@ -140,7 +141,7 @@ export function AuthenticatedApp({
           style={{ marginBottom: 16 }}
         />
       )}
-      <Suspense fallback={<PageState state="loading" />}>
+      <Suspense fallback={path === "/" || /^\/workbench(?:\/|$)/.test(path) ? <OperationsWorkbenchLoadingState /> : <PageState state="loading" />}>
         <AppRoutes
           path={path}
           user={user}

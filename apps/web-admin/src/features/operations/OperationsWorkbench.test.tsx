@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import OperationsWorkbench from './OperationsWorkbench';
 
@@ -6,6 +6,14 @@ vi.mock('./OperatingDashboard', () => ({ OperatingDashboard: () => null }));
 vi.mock('./CashOverview', () => ({ CashOverview: () => null }));
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => { resolve = nextResolve; });
+  return { promise, resolve };
+}
+function ok<T>(data: T) {
+  return { response: new Response(), data };
+}
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-30T04:00:00Z'));
@@ -23,6 +31,28 @@ it('uses automatic periods without a date picker and displays the actual range',
   expect(screen.queryByPlaceholderText('开始日期')).not.toBeInTheDocument();
   expect(screen.getByText(/周五至周四/)).toBeVisible();
   expect(screen.getByLabelText('实际统计范围')).toHaveTextContent('2026-10-30 至 2026-11-05');
+});
+
+it('keeps the workbench loading frame stable until capabilities arrive', async () => {
+  const capabilitiesResponse = {
+    can_view: true,
+    can_view_cash: false,
+    scope: 'self' as const,
+    can_submit: false,
+  };
+  const pending = deferred<{ response: Response; data: typeof capabilitiesResponse }>();
+  get.mockImplementation((path: string) =>
+    path.endsWith('operations/capabilities')
+      ? pending.promise
+      : Promise.resolve(ok({ items: [] })),
+  );
+
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  expect(screen.getByRole('region', { name: '工作台正在加载' })).toBeVisible();
+  expect(screen.queryByText('经营看板')).not.toBeInTheDocument();
+
+  await act(async () => pending.resolve(ok(capabilitiesResponse)));
+  expect(await screen.findByRole('tab', { name: '经营看板' })).toBeVisible();
 });
 
 it('keeps the dashboard query in normal flow below the primary tab bar', async () => {
