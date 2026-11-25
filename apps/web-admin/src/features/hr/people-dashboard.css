@@ -1,0 +1,23 @@
+.people-dashboard-page {
+  display: grid;
+  gap: 16px;
+}
+
+.people-dashboard-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.people-dashboard-card {
+  height: auto;
+  padding: 16px;
+  border: 1px solid var(--ant-color-border);
+  text-align: left;
+}
+
+@media (max-width: 720px) {
+  .people-dashboard-cards {
+    grid-template-columns: 1fr;
+  }
+}

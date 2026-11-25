@@ -45094,6 +45094,609 @@
         "title": "PartTimeSettlementPage",
         "type": "object"
       },
+      "PeopleDashboardCard": {
+        "additionalProperties": false,
+        "properties": {
+          "event_count": {
+            "title": "Event Count",
+            "type": "integer"
+          },
+          "people_count": {
+            "title": "People Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "people_count",
+          "event_count"
+        ],
+        "title": "PeopleDashboardCard",
+        "type": "object"
+      },
+      "PeopleDashboardDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "business_date": {
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
+          "event_type": {
+            "enum": [
+              "ACTIVE",
+              "HIRE",
+              "LEAVE"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_duty_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Duty Days"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          },
+          "validity": {
+            "enum": [
+              "VALID",
+              "UNFILLED",
+              "HISTORY_UNVERIFIED"
+            ],
+            "title": "Validity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "name",
+          "event_type",
+          "business_date",
+          "period",
+          "on_duty_days",
+          "department_id",
+          "department_name",
+          "position_id",
+          "position_name",
+          "employment_type",
+          "source_type",
+          "source_id",
+          "source_version",
+          "validity"
+        ],
+        "title": "PeopleDashboardDetail",
+        "type": "object"
+      },
+      "PeopleDashboardDetailsPage": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "data_state": {
+            "enum": [
+              "COMPLETE",
+              "INCOMPLETE"
+            ],
+            "title": "Data State",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardDetail"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "people_count": {
+            "title": "People Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "people_count",
+          "data_state",
+          "issues",
+          "items"
+        ],
+        "title": "PeopleDashboardDetailsPage",
+        "type": "object"
+      },
+      "PeopleDashboardDetailsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "dimension": {
+            "default": "department",
+            "enum": [
+              "department",
+              "employment_type",
+              "position"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "event_type": {
+            "default": "hire",
+            "enum": [
+              "active",
+              "hire",
+              "leave"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "granularity": {
+            "default": "month",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Granularity",
+            "type": "string"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "preset": {
+            "default": "month",
+            "enum": [
+              "today",
+              "week",
+              "month",
+              "year",
+              "all",
+              "custom"
+            ],
+            "title": "Preset",
+            "type": "string"
+          }
+        },
+        "title": "PeopleDashboardDetailsQuery",
+        "type": "object"
+      },
+      "PeopleDashboardGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "people_count": {
+            "title": "People Count",
+            "type": "integer"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "VALID",
+              "UNFILLED",
+              "HISTORY_UNVERIFIED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "people_count",
+          "ratio",
+          "state"
+        ],
+        "title": "PeopleDashboardGroup",
+        "type": "object"
+      },
+      "PeopleDashboardIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "count",
+          "message"
+        ],
+        "title": "PeopleDashboardIssue",
+        "type": "object"
+      },
+      "PeopleDashboardOut": {
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PeopleDashboardCard"
+            },
+            "title": "Cards",
+            "type": "object"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "data_state": {
+            "enum": [
+              "COMPLETE",
+              "INCOMPLETE"
+            ],
+            "title": "Data State",
+            "type": "string"
+          },
+          "dimension": {
+            "enum": [
+              "department",
+              "employment_type",
+              "position"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeopleDashboardPeriod"
+          },
+          "source_field_status": {
+            "additionalProperties": {
+              "enum": [
+                "VERIFIED",
+                "NEEDS_CONFIRMATION"
+              ],
+              "type": "string"
+            },
+            "title": "Source Field Status",
+            "type": "object"
+          },
+          "source_fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source Fields",
+            "type": "object"
+          },
+          "source_status": {
+            "enum": [
+              "AVAILABLE",
+              "PARTIAL",
+              "NEEDS_CONFIRMATION"
+            ],
+            "title": "Source Status",
+            "type": "string"
+          },
+          "structure": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardGroup"
+            },
+            "title": "Structure",
+            "type": "array"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardTrendPoint"
+            },
+            "title": "Trend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "computed_at",
+          "data_state",
+          "source_status",
+          "source_fields",
+          "source_field_status",
+          "cards",
+          "dimension",
+          "structure",
+          "trend",
+          "issues"
+        ],
+        "title": "PeopleDashboardOut",
+        "type": "object"
+      },
+      "PeopleDashboardPeriod": {
+        "additionalProperties": false,
+        "properties": {
+          "available_until": {
+            "format": "date",
+            "title": "Available Until",
+            "type": "string"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "available_until",
+          "timezone"
+        ],
+        "title": "PeopleDashboardPeriod",
+        "type": "object"
+      },
+      "PeopleDashboardQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "dimension": {
+            "default": "department",
+            "enum": [
+              "department",
+              "employment_type",
+              "position"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "granularity": {
+            "default": "month",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Granularity",
+            "type": "string"
+          },
+          "preset": {
+            "default": "month",
+            "enum": [
+              "today",
+              "week",
+              "month",
+              "year",
+              "all",
+              "custom"
+            ],
+            "title": "Preset",
+            "type": "string"
+          }
+        },
+        "title": "PeopleDashboardQuery",
+        "type": "object"
+      },
+      "PeopleDashboardTrendPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "hire_people": {
+            "title": "Hire People",
+            "type": "integer"
+          },
+          "leave_people": {
+            "title": "Leave People",
+            "type": "integer"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_start",
+          "period_end",
+          "hire_people",
+          "leave_people"
+        ],
+        "title": "PeopleDashboardTrendPoint",
+        "type": "object"
+      },
       "PeopleFilterOptions": {
         "additionalProperties": false,
         "properties": {
@@ -121862,6 +122465,364 @@
           }
         ],
         "summary": "Create Person",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people-dashboard": {
+      "get": {
+        "operationId": "modules_hr_api_people_dashboard",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "today",
+                "week",
+                "month",
+                "year",
+                "all",
+                "custom"
+              ],
+              "title": "Preset",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dimension",
+            "required": false,
+            "schema": {
+              "default": "department",
+              "enum": [
+                "department",
+                "employment_type",
+                "position"
+              ],
+              "title": "Dimension",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Granularity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleDashboardOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "People Dashboard",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people-dashboard/details": {
+      "get": {
+        "operationId": "modules_hr_api_people_dashboard_details",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "today",
+                "week",
+                "month",
+                "year",
+                "all",
+                "custom"
+              ],
+              "title": "Preset",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dimension",
+            "required": false,
+            "schema": {
+              "default": "department",
+              "enum": [
+                "department",
+                "employment_type",
+                "position"
+              ],
+              "title": "Dimension",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Granularity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_type",
+            "required": false,
+            "schema": {
+              "default": "hire",
+              "enum": [
+                "active",
+                "hire",
+                "leave"
+              ],
+              "title": "Event Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleDashboardDetailsPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "People Dashboard Details",
         "tags": [
           "hr"
         ]

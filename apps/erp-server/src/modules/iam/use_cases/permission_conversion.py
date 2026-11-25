@@ -159,6 +159,7 @@ DJANGO_ACTIONS = {
     "audit.view_all_audit_events": ("audit.view_all_audit_events",),
     "hr.manage_people": (
         "hr.view_people",
+        "hr.view_people_dashboard",
         "hr.create_person",
         "hr.edit_person",
         "hr.set_person_status",
