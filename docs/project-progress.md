@@ -1659,3 +1659,10 @@
 - 合同执行投影现在按替代生效日前一天返回旧合同最终截止日，同时保留原合同期限用于到期和终止判断。提前签署与补签均在 11 月 19 日结束旧约，11 月 20 日进入 `superseded`，独立保密协议不受影响。
 - 续签专项回归和完整 HR 测试集已再次通过，待提交后推送远端分支。
 
+
+### 2026-11-25 项目专项激励审批定义配置切换与局域网部署（d3e1bc59）
+
+- 新增 `PROJECT_INCENTIVE_APPROVAL_CODE` 配置项，默认仍为正式审批定义。项目专项激励客户端的实例校验、来源校验、定义读取、实例列表查询及新来源创建统一使用该配置；测试回归 `test_project_incentive_source.py` 15/15 通过，Ruff、Django check、目标 Python 编译和差异检查通过。
+- 已将局域网运行配置切换为测试审批 `1B71D58F-F03B-4401-91A8-97EC50DEFA20`，项目专项激励来源记录 #1 同步切换到该定义并提升 generation 到 2。来源保持停用，`PROJECT_INCENTIVE_SYNC_ENABLED=false`、`PROJECT_INCENTIVE_LIVE_VERIFIED=false`，没有启动真实激励同步。
+- 已将 main 合并提交推送到远端 `d3e1bc5983af1555aec81cd36789eb8815894958`，服务器后端和后台 worker/beat 使用 release `deploy-d3e1bc59-20261125`。部署前执行并应用 `hr.0057_explicit_training_outcome`，迁移检查通过；重建前端网关刷新 ERP upstream 后 `/health/ready` 返回 200，数据库和缓存检查正常。
+- 服务器既有 `attendance-test-web` 与 `attendance-test-worker` 仍处于重启状态，本轮未修改其版本或配置。前端静态 `runtime-version.json` 仍显示上一版前端构建，后端运行版本通过 compose 镜像和 `/health/ready` 核对。
