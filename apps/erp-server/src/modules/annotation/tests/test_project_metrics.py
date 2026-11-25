@@ -190,6 +190,129 @@ def test_invalid_month_is_rejected(metrics_fixture):
     assert error.value.status_code == 422
 
 
+def test_output_date_range_is_independent_from_attendance_month(metrics_fixture, monkeypatch):
+    from modules.annotation import services
+    from modules.annotation.models import ProjectOutputFact, ProjectOutputSyncJob
+    from modules.annotation.use_cases import project_metrics as domain
+
+    f = metrics_fixture
+    config = f.configure()
+    source = config["logical_source_id"]
+    job = ProjectOutputSyncJob.objects.create(
+        project=f.project,
+        actor=f.actor,
+        status="SUCCEEDED",
+        source_version=1,
+        logical_source_id=source,
+        date_from=date(2026, 9, 1),
+        date_to=date(2026, 11, 30),
+    )
+    for key, work_date, quantity in (
+        ("before", date(2026, 9, 30), "3"),
+        ("in-range", date(2026, 10, 15), "7"),
+        ("after", date(2026, 11, 1), "11"),
+    ):
+        ProjectOutputFact.objects.create(
+            project=f.project,
+            last_job=job,
+            logical_source_id=source,
+            source_record_key=key,
+            business_key=key,
+            person_key=key,
+            source_version=1,
+            work_date=work_date,
+            work_type="标注",
+            person_type="内部",
+            output_quantity=quantity,
+            attendance_hours="1",
+            confirmation_status="已确认",
+        )
+    attendance_starts = []
+    monkeypatch.setattr(
+        domain,
+        "legacy_metric_attendance",
+        lambda project_id, start, person_scope: attendance_starts.append(start) or [],
+    )
+    monkeypatch.setattr(domain, "allowed", lambda *args, **kwargs: True)
+
+    result = services.project_metrics(
+        f.actor,
+        f.project.pk,
+        attendance_month="2026-11",
+        date_from=date(2026, 10, 1),
+        date_to=date(2026, 10, 31),
+    )
+
+    assert result["date_from"] == date(2026, 10, 1)
+    assert result["date_to"] == date(2026, 10, 31)
+    assert result["output"]["metrics"]["total_output"]["value"] == "7.000000"
+    assert attendance_starts == [date(2026, 11, 1)]
+
+
+def test_metrics_without_output_dates_use_all_history_and_validate_date_pairs(metrics_fixture):
+    from ninja.errors import HttpError
+
+    from modules.annotation import services
+    from modules.annotation.models import ProjectOutputFact, ProjectOutputSyncJob
+
+    f = metrics_fixture
+    config = f.configure()
+    job = ProjectOutputSyncJob.objects.create(
+        project=f.project,
+        actor=f.actor,
+        status="SUCCEEDED",
+        source_version=1,
+        logical_source_id=config["logical_source_id"],
+        date_from=date(2026, 9, 1),
+        date_to=date(2026, 11, 30),
+    )
+    for key, work_date, quantity in (
+        ("old", date(2026, 9, 30), "3"),
+        ("new", date(2026, 11, 1), "11"),
+    ):
+        ProjectOutputFact.objects.create(
+            project=f.project,
+            last_job=job,
+            logical_source_id=config["logical_source_id"],
+            source_record_key=key,
+            business_key=key,
+            person_key=key,
+            source_version=1,
+            work_date=work_date,
+            work_type="标注",
+            person_type="内部",
+            output_quantity=quantity,
+            attendance_hours="1",
+        )
+
+    result = services.project_metrics(f.actor, f.project.pk, attendance_month="2026-11")
+
+    assert result["date_from"] is None and result["date_to"] is None
+    assert result["output"]["metrics"]["total_output"]["value"] == "14.000000"
+    with pytest.raises(HttpError) as error:
+        services.project_metrics(f.actor, f.project.pk, date_from=date(2026, 10, 1))
+    assert error.value.status_code == 422
+
+
+def test_metric_issue_endpoints_share_explicit_output_date_range(metrics_fixture):
+    from modules.annotation import services
+
+    f = metrics_fixture
+    f.configure()
+    query = {
+        "date_from": date(2026, 10, 1),
+        "date_to": date(2026, 10, 31),
+        "offset": 0,
+        "limit": 20,
+    }
+
+    data_issues = services.project_metric_data_issues(f.actor, f.project.pk, **query)
+    person_issues = services.project_person_type_issues(f.actor, f.project.pk, **query)
+
+    assert data_issues == {"count": 0, "items": []}
+    assert person_issues == {"count": 0, "items": []}
+
+
 def test_metrics_http_contract(metrics_fixture):
     from ninja.testing import TestClient
 

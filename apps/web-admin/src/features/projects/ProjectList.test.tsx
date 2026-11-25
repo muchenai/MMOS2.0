@@ -178,6 +178,22 @@ it("applies a status filter to the server result and clears all conditions", asy
   await screen.findByText("报价项目");
 });
 
+it("serializes multiple values for one project filter as a repeated array", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
+  fireEvent.click(screen.getAllByText("试标中").find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
+  fireEvent.click(screen.getAllByText("报价中").find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ statuses: ["TRIAL", "QUOTING"] }) } }),
+  ));
+});
+
 it("applies column visibility only on save and restores it for the same browser user", async () => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   const page = render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);

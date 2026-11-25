@@ -6,12 +6,12 @@ import { Button, Checkbox, Input, Modal, Select, Space, Table, Typography, type 
 import type { Dayjs } from "dayjs";
 import { DateRangePicker, EntityListPage, FilterPanel, ProjectNameCell, StageProgress, StageProgressLegend, ValueTag } from "@mmos/ui";
 import { projectStageItems } from "./projectStages";
-import { api, type Project } from "./api";
+import { api, type Project, type ProjectQuery } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { ProjectGroupLink } from "../project-groups/ProjectGroupLink";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
-import { ProjectMultiFilterSelect, type FilterOption } from "./ProjectFilterSelect";
+import { ProjectFilterSelect, type ProjectFilterOption } from "./ProjectFilterSelect";
 import { allProjectColumnKeys, defaultProjectColumnKeys, readProjectColumns, saveProjectColumns, type ProjectColumnKey } from "./projectColumnPreferences";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
@@ -50,16 +50,13 @@ type Filters = {
   receipt_status?: ("UNPAID" | "PARTIAL" | "PAID")[];
   overdue_only?: boolean;
   status?: Project["status"][];
-  customer?: FilterOption[];
-  pm?: FilterOption[];
-  risk?: FilterOption[];
-  security?: FilterOption[];
+  customer?: string[];
+  pm?: string[];
+  risk?: string[];
+  security?: string[];
 };
 
-function selection<S extends string, P extends string, T>(single: S, plural: P, values?: T[]) {
-  if (!values?.length) return {};
-  return values.length === 1 ? { [single]: values[0] } : { [plural]: values };
-}
+type ProjectOptionSelections = Partial<Record<"customer" | "pm" | "risk" | "security", ProjectFilterOption[]>>;
 
 const masterStickyLayers = [
   ":scope > .erp-table-region > .erp-filter-panel",
@@ -78,8 +75,10 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   const [typedSearch, setTypedSearch] = useState(search);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Filters>({});
+  const [filterOptions, setFilterOptions] = useState<ProjectOptionSelections>({});
   const [dates, setDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [draftFilters, setDraftFilters] = useState<Filters>({});
+  const [draftFilterOptions, setDraftFilterOptions] = useState<ProjectOptionSelections>({});
   const [draftDates, setDraftDates] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [visibleKeys, setVisibleKeys] = useState<ProjectColumnKey[]>(() => readProjectColumns(userId));
@@ -90,47 +89,66 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   const updateDraftFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     setDraftFilters((current) => ({ ...current, [key]: Array.isArray(value) && !value.length ? undefined : value }));
   };
+  const updateDraftFilterOptions = (key: keyof ProjectOptionSelections, values: string[] | undefined, options: ProjectFilterOption[] | undefined) => {
+    updateDraftFilter(key as keyof Filters, values as Filters[keyof Filters]);
+    setDraftFilterOptions((current) => ({ ...current, [key]: options ?? [] }));
+  };
   const openFilters = () => {
     setDraftFilters(filters);
+    setDraftFilterOptions(filterOptions);
     setDraftDates(dates);
     setShowFilters(true);
   };
   const applyDraftFilters = () => {
     setFilters(draftFilters);
+    setFilterOptions(draftFilterOptions);
     setDates(draftDates);
     setPage(1);
     setShowFilters(false);
   };
   const resetDraftFilters = () => {
     setDraftFilters({});
+    setDraftFilterOptions({});
     setDraftDates(null);
   };
   const clear = () => {
     setTypedSearch("");
     setSearch("");
     setFilters({});
+    setFilterOptions({});
     setDates(null);
     setDraftFilters({});
+    setDraftFilterOptions({});
     setDraftDates(null);
     setShowFilters(false);
     setPage(1);
   };
-  const loader = useCallback((signal: AbortSignal) => api.projects({
-    search, offset: (page - 1) * 20, limit: 20,
-    ...(quoting ? { status: "QUOTING" as const } : {
-      ...selection("status", "statuses", filters.status),
-      pending_acceptance: filters.pending_acceptance,
-      ...selection("invoice_status", "invoice_statuses", canViewFinance ? filters.invoice_status : undefined),
-      ...selection("receipt_status", "receipt_statuses", canViewFinance ? filters.receipt_status : undefined),
-      overdue_only: filters.overdue_only,
-      ...selection("customer_id", "customer_ids", filters.customer?.map(item => Number(item.value))),
-      ...selection("pm_id", "pm_ids", filters.pm?.map(item => Number(item.value))),
-      ...selection("risk_level", "risk_levels", filters.risk?.map(item => item.value)),
-      ...selection("confidentiality_level", "confidentiality_levels", filters.security?.map(item => item.value)),
-      date_from: dates?.[0]?.format("YYYY-MM-DD"),
-      date_to: dates?.[1]?.format("YYYY-MM-DD"),
-    }),
-  }, signal), [search, page, quoting, filters, dates, canViewFinance]);
+  const loader = useCallback((signal: AbortSignal) => {
+    const query: ProjectQuery = { search, offset: (page - 1) * 20, limit: 20 };
+    if (quoting) {
+      query.status = "QUOTING";
+    } else {
+      query.pending_acceptance = filters.pending_acceptance;
+      query.overdue_only = filters.overdue_only;
+      if (filters.status?.length === 1) query.status = filters.status[0];
+      else if (filters.status?.length) query.statuses = filters.status;
+      if (canViewFinance && filters.invoice_status?.length === 1) query.invoice_status = filters.invoice_status[0];
+      else if (canViewFinance && filters.invoice_status?.length) query.invoice_statuses = filters.invoice_status;
+      if (canViewFinance && filters.receipt_status?.length === 1) query.receipt_status = filters.receipt_status[0];
+      else if (canViewFinance && filters.receipt_status?.length) query.receipt_statuses = filters.receipt_status;
+      if (filters.customer?.length === 1) query.customer_id = Number(filters.customer[0]);
+      else if (filters.customer?.length) query.customer_ids = filters.customer.map(Number);
+      if (filters.pm?.length === 1) query.pm_id = Number(filters.pm[0]);
+      else if (filters.pm?.length) query.pm_ids = filters.pm.map(Number);
+      if (filters.risk?.length === 1) query.risk_level = filters.risk[0];
+      else if (filters.risk?.length) query.risk_levels = filters.risk;
+      if (filters.security?.length === 1) query.confidentiality_level = filters.security[0];
+      else if (filters.security?.length) query.confidentiality_levels = filters.security;
+      query.date_from = dates?.[0]?.format("YYYY-MM-DD");
+      query.date_to = dates?.[1]?.format("YYYY-MM-DD");
+    }
+    return api.projects(query, signal);
+  }, [search, page, quoting, filters, dates, canViewFinance]);
   const state = useResource(loader, { refreshOnPermissionsChanged: true });
 
   const projectNameColumn = {
@@ -169,8 +187,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     { key: "confidentiality_level", title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <EnumTag domain="security" value={value} /> },
     { key: "status", title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="project" value={value} /> },
   ];
-  const activeFilter = Boolean(search || Object.values(filters).some(Boolean) || dates?.[0] || dates?.[1]);
-  const filterCount = Object.values(filters).filter(Boolean).length + (dates?.[0] || dates?.[1] ? 1 : 0);
+  const activeFilter = Boolean(search || Object.values(filters).some(value => Array.isArray(value) ? value.length > 0 : Boolean(value)) || dates?.[0] || dates?.[1]);
+  const filterCount = Object.values(filters).filter(value => Array.isArray(value) ? value.length > 0 : Boolean(value)).length + (dates?.[0] || dates?.[1] ? 1 : 0);
 
   return <div {...(quoting ? {} : dragHandlers)} className={quoting ? "project-master-page" : "project-master-page project-master-sticky"}><EntityListPage
     variant="commercial"
@@ -243,16 +261,16 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
             <Select mode="multiple" maxTagCount="responsive" showSearch={{ optionFilterProp: "label" }} virtual={false} aria-label="项目状态" placeholder="全部状态" allowClear options={statusOptions} value={draftFilters.status} onChange={(value) => updateDraftFilter("status", value)} />
           </div>
           <div className="project-filter-field"><span>客户</span>
-            <ProjectMultiFilterSelect kind="customer" label="客户" value={draftFilters.customer} onChange={(value) => updateDraftFilter("customer", value)} />
+            <ProjectFilterSelect kind="customer" label="客户" value={draftFilters.customer} selectedOptions={draftFilterOptions.customer} onChange={(value, options) => updateDraftFilterOptions("customer", value, options)} />
           </div>
           <div className="project-filter-field"><span>项目经理</span>
-            <ProjectMultiFilterSelect kind="pm" label="PM" value={draftFilters.pm} onChange={(value) => updateDraftFilter("pm", value)} />
+            <ProjectFilterSelect kind="pm" label="PM" value={draftFilters.pm} selectedOptions={draftFilterOptions.pm} onChange={(value, options) => updateDraftFilterOptions("pm", value, options)} />
           </div>
           <div className="project-filter-field"><span>风险等级</span>
-            <ProjectMultiFilterSelect kind="risk" label="风险等级" value={draftFilters.risk} onChange={(value) => updateDraftFilter("risk", value)} />
+            <ProjectFilterSelect kind="risk" label="风险等级" value={draftFilters.risk} selectedOptions={draftFilterOptions.risk} onChange={(value, options) => updateDraftFilterOptions("risk", value, options)} />
           </div>
           <div className="project-filter-field"><span>密级</span>
-            <ProjectMultiFilterSelect kind="security" label="密级" value={draftFilters.security} onChange={(value) => updateDraftFilter("security", value)} />
+            <ProjectFilterSelect kind="security" label="密级" value={draftFilters.security} selectedOptions={draftFilterOptions.security} onChange={(value, options) => updateDraftFilterOptions("security", value, options)} />
           </div>
         </section>
         <section aria-label="验收与财务条件" className="project-filter-secondary">

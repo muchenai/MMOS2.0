@@ -27482,16 +27482,10 @@ export interface components {
         /** ProjectMetricsOut */
         ProjectMetricsOut: {
             attendance: components["schemas"]["ProjectAttendanceMetrics"] | null;
-            /**
-             * Date From
-             * Format: date
-             */
-            date_from: string;
-            /**
-             * Date To
-             * Format: date
-             */
-            date_to: string;
+            /** Date From */
+            date_from: string | null;
+            /** Date To */
+            date_to: string | null;
             /** Month */
             month: string;
             output: components["schemas"]["ProjectOutputMetrics"] | null;
@@ -50735,16 +50729,23 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 status?: components["schemas"]["ProjectStatus"] | null;
+                statuses?: components["schemas"]["ProjectStatus"][] | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;
                 customer_id?: number | null;
+                customer_ids?: number[] | null;
                 pm_id?: number | null;
+                pm_ids?: number[] | null;
                 risk_level?: string | null;
+                risk_levels?: string[] | null;
                 confidentiality_level?: string | null;
+                confidentiality_levels?: string[] | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 pending_acceptance?: boolean;
                 invoice_status?: ("UNINVOICED" | "PARTIAL" | "INVOICED") | null;
+                invoice_statuses?: ("UNINVOICED" | "PARTIAL" | "INVOICED")[] | null;
                 receipt_status?: ("UNPAID" | "PARTIAL" | "PAID") | null;
+                receipt_statuses?: ("UNPAID" | "PARTIAL" | "PAID")[] | null;
                 overdue_only?: boolean;
             };
             header?: never;
@@ -52896,6 +52897,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 person_scope?: "all" | "internal" | "external";
             };
@@ -52967,6 +52971,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 offset?: number;
                 limit?: number;
@@ -53040,6 +53047,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 offset?: number;
                 limit?: number;

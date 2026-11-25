@@ -131,21 +131,42 @@ def summarize_metrics(rows, *, quantity_basis="OUTPUT", rejected_issues=(), pers
     }
 
 
-def metric_period(month, confirmation_status):
+def metric_period(
+    month="",
+    confirmation_status="",
+    *,
+    attendance_month="",
+    date_from=None,
+    date_to=None,
+):
     if len(confirmation_status) > 64:
         raise HttpError(422, "确认状态过长")
+    if (date_from is None) != (date_to is None):
+        raise HttpError(422, "产出日期必须同时填写开始和结束日期")
+    if date_from and date_to and date_from > date_to:
+        raise HttpError(422, "产出日期的开始日期不能晚于结束日期")
     today = timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date()
-    start = month_date(month or today.strftime("%Y-%m"))
-    return start, start.replace(day=monthrange(start.year, start.month)[1])
+    if date_from is not None:
+        output_start, output_end = date_from, date_to
+    elif month:
+        output_start = month_date(month)
+        output_end = output_start.replace(day=monthrange(output_start.year, output_start.month)[1])
+    else:
+        output_start = output_end = None
+    attendance_start = month_date(attendance_month or month or today.strftime("%Y-%m"))
+    return output_start, output_end, attendance_start
 
 
 def metric_rows(project, source, start, end):
+    filters = {"project": project, "logical_source_id": source}
+    if start is not None:
+        filters["work_date__gte"] = start
+    if end is not None:
+        filters["work_date__lte"] = end
     return (
         ProjectOutputFact.objects.filter(
             trial_output_filter(),
-            project=project,
-            logical_source_id=source,
-            work_date__range=(start, end),
+            **filters,
         )
         .select_related("person")
         .only(
@@ -176,14 +197,29 @@ def metric_rows(project, source, start, end):
 
 
 def project_person_type_issues(
-    actor, project_id, *, month="", confirmation_status="", offset=0, limit=20
+    actor,
+    project_id,
+    *,
+    month="",
+    attendance_month="",
+    date_from=None,
+    date_to=None,
+    confirmation_status="",
+    offset=0,
+    limit=20,
 ):
     project = project_for_actor(actor, project_id)
     if not output_project_allowed(actor, project):
         raise PermissionDenied
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页范围无效")
-    start, end = metric_period(month, confirmation_status)
+    start, end, _ = metric_period(
+        month,
+        confirmation_status,
+        attendance_month=attendance_month,
+        date_from=date_from,
+        date_to=date_to,
+    )
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
     rows = metric_rows(project, config.logical_source_id if config else "", start, end)
     if confirmation_status:
@@ -215,14 +251,30 @@ def project_person_type_issues(
 
 
 def project_metric_data_issues(
-    actor, project_id, *, month="", confirmation_status="", offset=0, limit=20, person_scope="all"
+    actor,
+    project_id,
+    *,
+    month="",
+    attendance_month="",
+    date_from=None,
+    date_to=None,
+    confirmation_status="",
+    offset=0,
+    limit=20,
+    person_scope="all",
 ):
     project = project_for_actor(actor, project_id)
     if not output_project_allowed(actor, project):
         raise PermissionDenied
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页范围无效")
-    start, end = metric_period(month, confirmation_status)
+    start, end, _ = metric_period(
+        month,
+        confirmation_status,
+        attendance_month=attendance_month,
+        date_from=date_from,
+        date_to=date_to,
+    )
     config = ProjectOutputConfiguration.objects.filter(project=project).first()
     source = config.logical_source_id if config else ""
     rows = metric_rows(project, source, start, end)
@@ -244,12 +296,28 @@ def project_metric_data_issues(
     return {"count": len(issues), "items": issues[offset : offset + limit]}
 
 
-def project_metrics(actor, project_id, *, month="", confirmation_status="", person_scope="all"):
+def project_metrics(
+    actor,
+    project_id,
+    *,
+    month="",
+    attendance_month="",
+    date_from=None,
+    date_to=None,
+    confirmation_status="",
+    person_scope="all",
+):
     project = project_for_actor(actor, project_id)
-    start, end = metric_period(month, confirmation_status)
+    start, end, attendance_start = metric_period(
+        month,
+        confirmation_status,
+        attendance_month=attendance_month,
+        date_from=date_from,
+        date_to=date_to,
+    )
     result = dict(
         project_id=project.pk,
-        month=start.strftime("%Y-%m"),
+        month=attendance_start.strftime("%Y-%m"),
         date_from=start,
         date_to=end,
         output=None,
@@ -303,12 +371,12 @@ def project_metrics(actor, project_id, *, month="", confirmation_status="", pers
     modern = getattr(settings, "ATTENDANCE_MONTH_ENABLED", False)
     try:
         if modern:
-            attendance = modern_metric_attendance(actor, project.pk, start, person_scope)
+            attendance = modern_metric_attendance(actor, project.pk, attendance_start, person_scope)
         else:
             _, scopes, person = authorization(actor)
             if not allowed(project, scopes, person, VIEW):
                 return result
-            attendance = legacy_metric_attendance(project.pk, start, person_scope)
+            attendance = legacy_metric_attendance(project.pk, attendance_start, person_scope)
         result["attendance"] = summarize_attendance(attendance, modern=modern)
     except PermissionDenied:
         pass

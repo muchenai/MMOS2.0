@@ -37,7 +37,7 @@ export function ProjectOutputRows({ projectId, source, from, to, confirmation, s
   projectId: number; source: string; from?: string; to?: string; confirmation: string; scope: MetricPersonScope; refreshToken: string;
 }) {
   const [page, setPage] = useState(1);
-  const state = useMetricRows(useCallback((signal: AbortSignal) => outputApi.records(projectId, { offset: (page - 1) * 20, limit: 20, logical_source_id: source, date_from: from, date_to: to, confirmation_status: confirmation, person_scope: scope }, signal), [projectId, page, source, from, to, confirmation, scope]), refreshToken);
+  const state = useMetricRows(useCallback((signal: AbortSignal) => outputApi.records(projectId, { offset: (page - 1) * 20, limit: 20, logical_source_id: source, confirmation_status: confirmation, person_scope: scope, ...(from && to ? { date_from: from, date_to: to } : {}) }, signal), [projectId, page, source, from, to, confirmation, scope]), refreshToken);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <>{state.error && <StaleMetricsNotice reload={state.reload} />}<Table<Schema["OutputFactOut"]> size="small" rowKey="id" scroll={{ x: 1050 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
     { title: "日期", dataIndex: "work_date" },

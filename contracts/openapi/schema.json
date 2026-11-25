@@ -53248,14 +53248,28 @@
             ]
           },
           "date_from": {
-            "format": "date",
-            "title": "Date From",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
           },
           "date_to": {
-            "format": "date",
-            "title": "Date To",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
           },
           "month": {
             "title": "Month",
@@ -96975,6 +96989,25 @@
           },
           {
             "in": "query",
+            "name": "statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectStatus"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statuses"
+            }
+          },
+          {
+            "in": "query",
             "name": "stage",
             "required": false,
             "schema": {
@@ -97014,6 +97047,26 @@
           },
           {
             "in": "query",
+            "name": "customer_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "pm_id",
             "required": false,
             "schema": {
@@ -97027,6 +97080,26 @@
                 }
               ],
               "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pm_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pm Ids"
             }
           },
           {
@@ -97047,6 +97120,25 @@
           },
           {
             "in": "query",
+            "name": "risk_levels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Risk Levels"
+            }
+          },
+          {
+            "in": "query",
             "name": "confidentiality_level",
             "required": false,
             "schema": {
@@ -97059,6 +97151,25 @@
                 }
               ],
               "title": "Confidentiality Level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confidentiality_levels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confidentiality Levels"
             }
           },
           {
@@ -97128,6 +97239,30 @@
           },
           {
             "in": "query",
+            "name": "invoice_statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "UNINVOICED",
+                      "PARTIAL",
+                      "INVOICED"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Invoice Statuses"
+            }
+          },
+          {
+            "in": "query",
             "name": "receipt_status",
             "required": false,
             "schema": {
@@ -97145,6 +97280,30 @@
                 }
               ],
               "title": "Receipt Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "receipt_statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "UNPAID",
+                      "PARTIAL",
+                      "PAID"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Receipt Statuses"
             }
           },
           {
@@ -100457,6 +100616,50 @@
           },
           {
             "in": "query",
+            "name": "attendance_month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Attendance Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
             "name": "confirmation_status",
             "required": false,
             "schema": {
@@ -100576,6 +100779,50 @@
               "default": "",
               "title": "Month",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Attendance Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
             }
           },
           {
@@ -100719,6 +100966,50 @@
               "default": "",
               "title": "Month",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Attendance Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
             }
           },
           {
