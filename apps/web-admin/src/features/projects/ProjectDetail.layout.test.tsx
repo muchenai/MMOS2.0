@@ -27,8 +27,10 @@ const project: Project = {
 it("opens project pricing deep links inside rules and operating without basic-edit permission", async () => {
   get.mockImplementation(async (path: string) => ({ data: path.includes("/operating-sources/") ? { can_manage: false, approved_quote: { id: 3, pricing_method: "包月", unit_price: "2300" }, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/history") ? { statuses: [], operations: [], application: null } : project, response: new Response() }));
   render(<BusinessPages path="/projects/42/pricing" capabilities={{ ...legacyCapabilities, can_view_projects: true }} userId={1} navigate={vi.fn()} />);
-  expect(await screen.findByText("2300")).toBeInTheDocument();
+  await screen.findByRole("tab", { name: "规则与经营" });
   expect(screen.getByRole("tab", { name: "规则与经营" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByText("2300")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "客户计价" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "新增费率" })).not.toBeInTheDocument();
 });
 
@@ -92,6 +94,33 @@ beforeEach(() => {
   get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : path.endsWith("/history") ? {
     application: { id: 1, snapshot: {} }, operations: [], statuses: [{ history_id: 1, changed_at: "2026-10-02T00:00:00Z", from_status: "TRIAL", to_status: "WAITING_QUOTE", changed_by_name: "李明", reason: "样本通过" }],
   } : project, response: new Response() }));
+});
+
+it("shows the latest approved pricing inline in basic information", async () => {
+  const navigate = vi.fn();
+  const pricedProject = {
+    ...project,
+    can_view_finance: true,
+    quotation_summary: {
+      quote_id: 8,
+      quote_round: 2,
+      latest_quote_status: "SUCCEEDED",
+      has_newer_quote: false,
+      pricing_method: "计件",
+      unit_price: "1.25",
+    },
+  };
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/personnel") ? [] : path.endsWith("/history") ? { application: null, operations: [], statuses: [] } : pricedProject,
+    response: new Response(),
+  }));
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectDetail id={42} manageAll={false} navigate={navigate} /></ConfigProvider>);
+  await screen.findByRole("heading", { name: pricedProject.project_name });
+  expect(screen.getByText("计价方式")).toBeInTheDocument();
+  expect(screen.getByText("计件")).toBeInTheDocument();
+  expect(screen.getByText("单价（元）")).toBeInTheDocument();
+  expect(screen.getByText("1.25")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "查看报价记录" })).not.toBeInTheDocument();
 });
 
 it("loads startup documents and lifecycle tools in their categories and discards a cancelled document edit", async () => {
@@ -287,7 +316,7 @@ it("opens recruitment as a peer category and removes the old nested entry", asyn
 });
 
 it("keeps every category and distinguishes unfilled current data from unconnected metrics", async () => {
-  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith('/cost-profit') ? { project_id: 42, scope: 'all', date_from: null, date_to: null, totals: {}, components: {}, can_view_details: false, rows: [], row_count: 0, offset: 0, limit: 50, issues: [], missing_week_count: 0, computed_at: null } : path.includes("/operating-sources/") ? { can_manage: false, approved_quote: null, person_types: [], pricing_methods: [], rates: [], monthly_days: [], logical_source_id: null, source_version: null, present_columns: [] } : path.endsWith("/personnel") ? [{ key: "person:8", employee_no: "E008", name: "李明", position: "主管", roles: ["PM", "PA"], current_member: true, sources: ["项目成员"] }] : { ...project, can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID" }, response: new Response() }));
   const navigate = vi.fn();
   render(<ProjectDetail id={42} manageAll navigate={navigate} />);
   const fields = await screen.findByRole("region", { name: "按分类查看" });
@@ -309,18 +338,17 @@ it("keeps every category and distinguishes unfilled current data from unconnecte
   expect(within(people).queryByRole("heading", { name: "项目人员" })).not.toBeInTheDocument();
   expect(await within(people).findByText("李明")).toBeInTheDocument();
   const configuredPeople = within(people).getByRole("group", { name: "项目管理人员" });
-  const outputPeople = within(people).getByRole("group", { name: "项目成员" });
-  for (const title of ["人员编号", "姓名", "公司职位", "项目角色", "来源"])
+  const outputPeople = within(people).getByRole("group", { name: "在项人员" });
+  for (const title of ["姓名 / 人员编号", "公司职位", "项目角色", "来源"])
     expect(within(configuredPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
-  for (const title of ["首次参与日期", "最近参与日期"])
+  for (const title of ["人员身份", "工作类型", "关系状态", "参与日期（首次 / 最近）"])
     expect(within(outputPeople).getByRole("columnheader", { name: title })).toBeInTheDocument();
   expect(within(people).getByText("E008")).toBeInTheDocument();
   expect(within(people).getByText("主管")).toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "产量与出勤" }));
   expect(within(await screen.findByRole("region", { name: "项目产量与出勤" })).queryByText("暂未接入")).not.toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "基本信息" }));
-  fireEvent.click(within(fields).getByRole("button", { name: "查看报价记录" }));
-  expect(navigate).toHaveBeenLastCalledWith("/quotations/42");
+  expect(within(fields).queryByRole("button", { name: "查看报价记录" })).not.toBeInTheDocument();
   fireEvent.click(within(fields).getByRole("tab", { name: "验收与回款" }));
   fireEvent.click(within(fields).getByRole("button", { name: "查看分期验收" }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/42/acceptances");

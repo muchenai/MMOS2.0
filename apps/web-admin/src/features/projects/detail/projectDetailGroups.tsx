@@ -27,7 +27,9 @@ export function projectRisk(value: string | null) {
 
 /** Display projection only: retains the original fields, routes and finance gate. */
 export function projectDetailGroups(p: Project, navigate: (path: string) => void, canViewOperating = p.can_view_finance): DetailGroup[] {
-  const quoteLink = <Button type="link" icon={<FileTextOutlined aria-hidden />} onClick={() => navigate(`/quotations/${p.project_id}`)}>查看报价记录</Button>;
+  const pricingSummary = p.quotation_summary;
+  const pricingMethod = pricingSummary ? pricingSummary.pricing_method ?? "未报价" : "—";
+  const unitPrice = pricingSummary ? pricingSummary.unit_price ?? "未报价" : "—";
   return [
     { title: "基本信息", icon: <IdcardOutlined />, fields: [
       field("项目编号", p.project_code), field("项目名称", text(p.project_name)),
@@ -38,7 +40,7 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
       field("客户", text(p.customer_name)), field("任务类型", <EnumTag domain="businessType" value={p.business_type} />),
       field("密级", p.confidentiality_level ? <EnumTag domain="security" value={p.confidentiality_level} /> : unfilled),
       field("终端", text(p.terminal)), field("项目标签", text(p.project_tag)),
-      ...(p.can_view_finance ? [field("计价方式 / 单价", quoteLink)] : []),
+      ...(p.can_view_finance ? [field("计价方式", pricingMethod), field("单价（元）", unitPrice)] : []),
     ] },
     { title: "项目人员", icon: <TeamOutlined />, kind: "people", wide: true, fields: [] },
     { title: "招聘", icon: <TeamOutlined />, wide: true, fields: [] },
