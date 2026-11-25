@@ -27993,10 +27993,14 @@ export interface components {
             has_newer_quote: boolean;
             /** Latest Quote Status */
             latest_quote_status: string | null;
+            /** Pricing Method */
+            pricing_method: string | null;
             /** Quote Id */
             quote_id: number | null;
             /** Quote Round */
             quote_round: number | null;
+            /** Unit Price */
+            unit_price: string | null;
         };
         /** ProjectRolePerson */
         ProjectRolePerson: {

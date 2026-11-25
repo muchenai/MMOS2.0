@@ -54553,6 +54553,17 @@
             ],
             "title": "Latest Quote Status"
           },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Method"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -54574,13 +54585,27 @@
               }
             ],
             "title": "Quote Round"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
           }
         },
         "required": [
           "quote_id",
           "quote_round",
           "latest_quote_status",
-          "has_newer_quote"
+          "has_newer_quote",
+          "pricing_method",
+          "unit_price"
         ],
         "title": "ProjectQuotationSummary",
         "type": "object"

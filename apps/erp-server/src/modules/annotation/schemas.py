@@ -616,6 +616,8 @@ class ProjectQuotationSummary(Schema):
     quote_round: int | None
     latest_quote_status: str | None
     has_newer_quote: bool
+    pricing_method: str | None
+    unit_price: Decimal | None
 
 
 class ProjectSigningSummary(Schema):
