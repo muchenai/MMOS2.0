@@ -226,6 +226,31 @@ def recover_contract_syncs_task():
 
 
 @shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def run_candidate_sync_task(pk):
+    services.run_candidate_sync(pk)
+
+
+@shared_task(max_retries=0)
+def schedule_candidate_syncs_task():
+    return services.schedule_candidate_syncs()
+
+
+@shared_task(max_retries=0)
+def recover_candidate_syncs_task():
+    return services.recover_candidate_syncs()
+
+
+@shared_task(max_retries=0)
+def queue_due_outing_tests_task():
+    return services.queue_due_outing_tests()
+
+
+@shared_task(max_retries=0)
+def advance_outing_test_task(request_id):
+    services.advance_outing_test(request_id)
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
 def process_project_incentive_job_task(job_id):
     return services.process_project_incentive_job(job_id)
 
