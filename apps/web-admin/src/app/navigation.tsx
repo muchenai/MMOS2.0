@@ -90,6 +90,7 @@ export function buildNavigation({
   if (personnelChanges.length) hrItems.push({ key: "hr-personnel-changes", label: "人事变动", children: personnelChanges });
   if (can("hr.view_onboarding_cases") || can("hr.view_employmentcontract")) hrItems.push({ key: "/hr/contracts", label: "人员合同管理" });
   if (can("hr.view_people")) hrItems.push({ key: "/people", label: "人员主库" });
+  if (can("hr.view_people_dashboard")) hrItems.push({ key: "/hr/people-dashboard", label: "人事看板" });
   if (can("annotation.view_external_people") && can("annotation.view_project")) hrItems.push({ key: "/external-people", label: "外部人员库" });
   if (canReadApprovals(capabilities) && approvalDefinitions !== null) hrItems.push({
     key: HR_APPROVAL_ROOT,
@@ -152,6 +153,7 @@ const navigationIcons = {
   "/workbench/cash": FileTextOutlined,
   "/hr/candidates": TeamOutlined,
   "/people": TeamOutlined,
+  "/hr/people-dashboard": TeamOutlined,
   "/external-people": TeamOutlined,
   "/organization": ApartmentOutlined,
   "/position-costs": WalletOutlined,

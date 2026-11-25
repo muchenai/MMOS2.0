@@ -186,6 +186,7 @@ describe("buildNavigation", () => {
       "hr-personnel-changes",
       "/hr/contracts",
       "/people",
+      "/hr/people-dashboard",
     ]);
     const changes = items.find(item => item.key === "hr-management")?.children?.find(item => item.key === "hr-personnel-changes");
     expect(changes?.children?.map(item => item.key)).toEqual(["/hr/onboarding"]);
