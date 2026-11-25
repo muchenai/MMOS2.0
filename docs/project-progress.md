@@ -1666,3 +1666,10 @@
 - 已将局域网运行配置切换为测试审批 `1B71D58F-F03B-4401-91A8-97EC50DEFA20`，项目专项激励来源记录 #1 同步切换到该定义并提升 generation 到 2。来源保持停用，`PROJECT_INCENTIVE_SYNC_ENABLED=false`、`PROJECT_INCENTIVE_LIVE_VERIFIED=false`，没有启动真实激励同步。
 - 已将 main 合并提交推送到远端 `d3e1bc5983af1555aec81cd36789eb8815894958`，服务器后端和后台 worker/beat 使用 release `deploy-d3e1bc59-20261125`。部署前执行并应用 `hr.0057_explicit_training_outcome`，迁移检查通过；重建前端网关刷新 ERP upstream 后 `/health/ready` 返回 200，数据库和缓存检查正常。
 - 服务器既有 `attendance-test-web` 与 `attendance-test-worker` 仍处于重启状态，本轮未修改其版本或配置。前端静态 `runtime-version.json` 仍显示上一版前端构建，后端运行版本通过 compose 镜像和 `/health/ready` 核对。
+
+### 2026-11-25 attendance 测试服务恢复
+
+- 服务器 `attendance-test-web` 和 `attendance-test-worker` 循环重启的根因是测试专用 PostgreSQL 与 Redis 容器已退出，`attendance_test_guard` 无法解析其 Docker DNS，报 `socket.gaierror: [Errno -3] Temporary failure in name resolution`。
+- 已按现有 `attendance-test` profile 启动 `attendance-test-postgres`、`attendance-test-redis`、`attendance-test-web` 和 `attendance-test-worker`，不改代码、镜像、正式数据库或测试数据卷。
+- 当前 PostgreSQL、Redis healthy，Web running/healthy，Worker running。Web 容器内 `/health/ready` 返回 200，最近 2 分钟 Web/Worker 无 DNS、Traceback 或 Worker boot 错误。
+- 本次是服务器运行状态修复，没有新增代码提交。业务实现仍对应远端 main `22cef237`。
