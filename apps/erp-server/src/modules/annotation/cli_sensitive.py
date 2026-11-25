@@ -56,7 +56,6 @@ INPUTS = {
     "project.reassign": _input(
         "CliReassign", schemas.ReassignInput, ("version", "pm_id", "reason")
     ),
-    "project.void": _input("CliVoid", schemas.VoidInput, ("version", "reason")),
     "trial.result": _input(
         "CliTrialResult",
         schemas.TrialResultInput,
@@ -157,7 +156,6 @@ def operations():
                 + {
                     "application.direct-initiate": "applications/{application_id}/direct-initiate",
                     "project.reassign": "projects/{project_id}/reassign",
-                    "project.void": "projects/{project_id}/void",
                     "trial.result": "trials/{trial_id}/result",
                     "acceptance.confirm": "acceptances/{acceptance_id}/confirm",
                     "acceptance.customer-return": "acceptances/{acceptance_id}/confirm",
@@ -266,7 +264,6 @@ def execute(actor, command_id, params, *, key, prepared):
             else {
                 "application.direct-initiate": "direct_initiate_application",
                 "project.reassign": "reassign_project",
-                "project.void": "void_project",
                 "trial.result": "record_trial_result",
                 "acceptance.confirm": "acceptance_confirm",
                 "acceptance.customer-return": "acceptance_confirm",

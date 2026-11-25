@@ -289,7 +289,7 @@ it("shows actual integration states and permission descriptions in a read-only c
   expect(screen.getByText("人事管理")).toBeInTheDocument();
   expect(screen.getAllByText("已接入")).toHaveLength(2);
   expect(screen.getByText("待接入 · 不可新增授权")).toBeInTheDocument();
-  expect(screen.getByText(/不包含改派 PM 或作废项目/)).toBeInTheDocument();
+  expect(screen.getByText(/不包含改派 PM/)).toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 });
 

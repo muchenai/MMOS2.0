@@ -85,7 +85,7 @@ it.each(["VOIDED", "CANCELLED", "ENDED"] as const)("does not turn %s into succes
 
 it("keeps the failed trial visible after its retrospective ends the project", () => {
   const trial = projectStageItems({ project_id: 8, can_view_trial: true, status: "ENDED" }).find((item) => item.key === "trial");
-  expect(trial).toMatchObject({ tone: "error", stateLabel: "试标失败，复盘已完成", href: "/trials/8" });
+  expect(trial).toMatchObject({ tone: "error", stateLabel: "试标失败已结束", href: "/trials/8" });
 });
 
 it("links new waiting-quote projects to quotations and keeps successful trial evidence", () => {

@@ -67,8 +67,8 @@ def test_failure_can_be_completed_in_parts_without_ending_project():
     assert item.status == "DONE"
     assert item.title == "试标复盘资料已补齐"
     assert ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW").count() == 1
-    assert project.status == "TRIAL_FAILED"
-    assert project.ended_on is None
+    assert project.status == "ENDED"
+    assert project.ended_on is not None
 
 
 def test_only_missing_responsibility_is_requested_and_retry_repairs_old_title():
@@ -104,9 +104,9 @@ def test_all_failure_material_can_be_submitted_at_once():
         material_url="https://example.com/review",
     )
     assert response.status_code == 200, response.content
-    assert response.json()["status"] == "FAILED"
+    assert response.json()["status"] == "RETROSPECTIVE"
     project.refresh_from_db()
-    assert project.status == "TRIAL_FAILED"
+    assert project.status == "RETROSPECTIVE"
     assert project.ended_on is None
 
 

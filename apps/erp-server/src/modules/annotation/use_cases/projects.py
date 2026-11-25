@@ -21,8 +21,8 @@ from ..models import (
     ProjectStatusHistory,
 )
 from ..project_roles import assignment_people, snapshot_projection, write_assignments
-from ..project_status import ProjectStatus
-from ..schemas import ProjectUpdate, ReassignInput, VoidInput
+from ..project_status import CURRENT_PROJECT_STATUS_VALUES, ProjectStatus
+from ..schemas import ProjectUpdate, ReassignInput
 from .access import (
     check_dates,
     check_url,
@@ -41,12 +41,10 @@ from .application_people import role_snapshots
 from .creation import valid_pm
 from .delivery import annotated_progress, finance_project_filter, read_project_filter
 from .overview import PROJECT_STAGES
-from .preflight import downstream_blockers, preload_void_blockers
 from .project_names import project_name_write, validate_project_name
 from .project_read_authorization import ProjectReadAuthorization
 from .project_signing import project_quotation_summaries, project_signing_summaries
 from .settlement_access import operation_allowed
-from .status import transition_project_status
 
 
 def project_children(actor, parent_id, *, offset=0, limit=20):
@@ -112,6 +110,8 @@ def projects(
     offset=0,
     limit=50,
 ):
+    if status is not None and status not in CURRENT_PROJECT_STATUS_VALUES:
+        raise HttpError(422, "项目状态筛选不合法")
     if date_from and date_to and date_from > date_to:
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
     authorization = ProjectReadAuthorization(actor)
@@ -129,6 +129,8 @@ def projects(
     invoice_values = _filter_values(invoice_statuses, invoice_status)
     receipt_values = _filter_values(receipt_statuses, receipt_status)
     status_values = _filter_values(statuses, status)
+    if any(value not in CURRENT_PROJECT_STATUS_VALUES for value in status_values):
+        raise HttpError(422, "项目状态筛选不合法")
     customer_values = _filter_values(customer_ids, customer_id)
     pm_values = _filter_values(pm_ids, pm_id)
     risk_values = _filter_values(risk_levels, risk_level)
@@ -230,15 +232,6 @@ def projects(
         actor, page, authorization=authorization, quotation_summaries=quotation_summaries
     )
     group_summaries = project_group_summaries([project.pk for project in page])
-    if authorization.granular:
-        preload_void_blockers(
-            [
-                project
-                for project in page
-                if project.status == ProjectStatus.WAITING_TRIAL
-                and project_operation(actor, project, "void_project", authorization=authorization)
-            ]
-        )
     # Project visibility alone does not grant independent milestone history.
     histories = {project.pk: [] for project in page}
     history_ids = [
@@ -585,31 +578,5 @@ def reassign_project(actor, project_id, data):
         before=before,
         after={"pm_id": pm.pk, "version": project.version},
         reason=data["reason"],
-    )
-    return project_result(actor, project)
-
-
-@transaction.atomic
-def void_project(actor, project_id, data):
-    lock_structure_mutation()
-    if not business_permissions_enabled():
-        require_pmo(actor)
-    data = validated(VoidInput, data)
-    project = project_for_actor(actor, project_id, lock=True)
-    require_project_operation(actor, project, "void_project")
-    check_version(project, data["version"])
-    if project.status != ProjectStatus.WAITING_TRIAL:
-        raise HttpError(409, "仅待试标项目可以作废")
-    if project.children.exclude(status=ProjectStatus.VOIDED).exists():
-        raise HttpError(409, "存在有效子项目，不能作废")
-    if downstream_blockers(project):
-        raise HttpError(409, "存在下游业务或未回填的历史关联；请执行 project_v1_preflight 检查")
-    transition_project_status(
-        actor,
-        project,
-        to_status=ProjectStatus.VOIDED,
-        expected_version=data["version"],
-        reason=data["reason"],
-        action="project.voided",
     )
     return project_result(actor, project)

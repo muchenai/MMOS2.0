@@ -20,7 +20,6 @@ const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ defau
 const HistoricalProjectImport = lazy(() => import("./HistoricalProjectImport").then(module => ({ default: module.HistoricalProjectImport })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
 const ProjectPricingSettings = lazy(() => import("../operations/ProjectPricingSettings").then(module => ({ default: module.ProjectPricingSettings })));
-const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ default: module.ProjectCreate })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
 const CustomerSummaryPage = lazy(() => import("./CustomerSummaryPage").then(module => ({ default: module.CustomerSummaryPage })));
 const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
@@ -234,18 +233,7 @@ function BusinessRoute({
       />
     );
   if (path === "/projects/new" && can("annotation.direct_create_project"))
-    if (capabilities.permissions_mode === "GRANULAR" || !capabilities.can_direct_create_project) return <ObjectDetailPage title="创建项目"><Alert type="info" title="请从需求发起本人立项申请" description={capabilities.can_pmo_ordinary_initiate ? "在申请中明确选择直接立项或提交审核；项目编号由系统生成。" : "普通立项须提交其他审核人审核；项目编号由系统生成。"} /><Space>{can("annotation.view_application") && <Button onClick={() => navigate("/applications")}>前往立项申请</Button>}{canViewRequirements(capabilities) && <Button onClick={() => navigate("/requirements")}>前往需求列表</Button>}</Space></ObjectDetailPage>;
-    else
-    return (
-      <ObjectDetailPage
-        title="创建项目"
-        back={{ label: "返回项目列表", onClick: () => navigate("/projects") }}
-      >
-        <ProjectCreate
-          onCreated={(project) => navigate(`/projects/${project.project_id}`)}
-        />
-      </ObjectDetailPage>
-    );
+    return <ObjectDetailPage title="创建项目"><Alert type="info" title="请从需求发起本人立项申请" /><Space>{can("annotation.view_application") && <Button onClick={() => navigate("/applications")}>前往立项申请</Button>}{canViewRequirements(capabilities) && <Button onClick={() => navigate("/requirements")}>前往需求列表</Button>}</Space></ObjectDetailPage>;
   const startupMatch = /^\/projects\/(\d+)\/startup\/(MANAGEMENT|OUTPUT)$/.exec(path);
   if (startupMatch && can("annotation.view_project"))
     return <ProjectDetail key={path} id={Number(startupMatch[1])} section="startup" startupKind={startupMatch[2] as "MANAGEMENT" | "OUTPUT"} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;

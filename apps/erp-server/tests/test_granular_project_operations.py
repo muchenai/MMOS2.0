@@ -720,7 +720,7 @@ def test_force_only_actor_can_withdraw_another_initiators_application(ctx, clien
 
 
 def test_reassign_and_void_do_not_need_basics_edit(ctx):
-    grant(ctx, "view_project", "reassign_project", "void_project")
+    grant(ctx, "view_project", "reassign_project")
     result = services.reassign_project(
         ctx.actor,
         ctx.project.pk,
@@ -730,7 +730,7 @@ def test_reassign_and_void_do_not_need_basics_edit(ctx):
     ctx.project.refresh_from_db()
     ctx.project.status = "WAITING_TRIAL"
     ctx.project.save()
-    # The pre-existing trial is a downstream blocker; flags must not advertise a usable action.
+    # The retired action is never advertised, including on legacy rows.
     assert services.project_detail(ctx.actor, ctx.project.pk)["can_void"] is False
 
 
@@ -895,17 +895,15 @@ def test_conversion_projection_models_application_scopes_without_project_read(ct
     assert result["annotation.force_withdraw_application"] == "self"
 
 
-def test_trial_start_complete_and_correct_each_need_their_own_action(ctx):
-    grant(ctx, "view_project", "view_trial", "start_trial_retrospective")
-    ctx.project.status = "TRIAL_FAILED"
+def test_trial_complete_requires_its_own_action(ctx):
+    grant(ctx, "view_project", "view_trial")
+    ctx.project.status = "RETROSPECTIVE"
     ctx.project.save()
     ctx.trial.status = "RETROSPECTIVE"
     ctx.trial.result = "FAILURE"
     ctx.trial.save()
-    result = services.start_trial_retrospective(ctx.actor, ctx.trial.pk, {"version": 1})
-    assert result["project_status"] == "RETROSPECTIVE"
     data = {
-        "version": 2,
+        "version": 1,
         "failure_reason": "原因",
         "retrospective_content": "复盘",
         "material_url": "",

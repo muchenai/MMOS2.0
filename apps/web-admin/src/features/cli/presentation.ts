@@ -6,7 +6,6 @@ export const scopeLabels: Record<string, string> = {
   'requirement:unpublish': '下架需求',
   'application:direct-initiate': '直接立项',
   'project:reassign': '改派项目经理',
-  'project:void': '作废项目',
   'trial:result': '登记试标结果',
   'acceptance:confirm': '确认客户验收',
   'acceptance:customer-return': '登记客户退回验收',

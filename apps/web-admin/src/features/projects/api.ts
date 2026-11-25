@@ -148,8 +148,6 @@ export const api = {
         signal,
       }),
     ),
-  create: (body: Schema["ProjectCreate"]) =>
-    result(erpApi.POST("/api/v1/annotation-projects/projects", { body })),
   update: (project_id: number, body: Schema["ProjectUpdate"]) =>
     result(
       erpApi.PATCH("/api/v1/annotation-projects/projects/{project_id}", {
@@ -163,13 +161,6 @@ export const api = {
         "/api/v1/annotation-projects/projects/{project_id}/reassign",
         { params: { path: { project_id } }, body },
       ),
-    ),
-  void: (project_id: number, body: Schema["VoidInput"]) =>
-    result(
-      erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/void", {
-        params: { path: { project_id } },
-        body,
-      }),
     ),
   requirementCustomers: (query: Query & { customer_id?: number }, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/requirements/customer-options", { params: { query }, signal })),

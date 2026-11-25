@@ -41,7 +41,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const listReturn = useProjectListReturn(id);
   const [category, setCategory] = useState<{ projectId: number; title: string }>();
   const [financeTab, setFinanceTab] = useState<{ projectId: number; key: string }>();
-  const [mode, setMode] = useState<"edit" | "reassign" | "void" | null>(null);
+  const [mode, setMode] = useState<"edit" | "reassign" | null>(null);
   const [authority, setAuthority] = useState(capabilities);
   const startupIntentKey = `${id}:${section}:${stageKey || ""}:${startupKind || ""}`;
   const [startupIntent, setStartupIntent] = useState({ key: startupIntentKey, consumed: false });
@@ -63,8 +63,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const legacy = capabilities?.permissions_mode !== "GRANULAR";
   const canEditBasics = canUseObjectAction(capabilities, "annotation.edit_project_basics", legacy ? project.can_edit : project.can_edit_basics);
   const canEditProgress = canUseObjectAction(capabilities, "annotation.update_project_progress", legacy ? project.can_edit : project.can_update_progress);
-  const modeAllowed = mode === "edit" ? canEditBasics
-    : mode === "reassign" ? project.can_reassign : mode === "void" ? project.can_void : true;
+  const modeAllowed = mode === "edit" ? canEditBasics : mode === "reassign" ? project.can_reassign : true;
   if (mode && !modeAllowed) setMode(null);
   const canViewAcceptance = currentRead(project.can_view_acceptance, "annotation.view_acceptance");
   const canCreateAcceptance = project.can_create_acceptance && (memberAcceptance || !capabilities || can("annotation.create_acceptance"));
@@ -112,7 +111,7 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
           <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version} flowRevision={project.flow_revision}
             canCreateChild={can("annotation.create_subproject") && ((capabilities?.flow_revision ?? 1) >= 7 || capabilities?.operations?.["annotation.assign_application_pm"] === true) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
             canAmend={Boolean(project.quotation_summary?.quote_id && !project.quotation_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && (can("annotation.apply_quotation_amendment") || can("annotation.request_quotation_amendment")))}
-            canViewHistory={project.can_view_history} canReassign={project.can_reassign} canVoid={project.can_void}
+            canViewHistory={project.can_view_history} canReassign={project.can_reassign}
             lifecycleActions={["OPERATING", "PAUSED"].includes(project.status) ? lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME") : []}
             navigate={navigate} onMode={setMode} onChanged={refresh} onDenied={state.deny} />
         </Space>
@@ -133,8 +132,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
     <div className={`pd-page-content${activeSection !== "overview" ? " pd-page-content--nested" : ""}`}>
       {content}
     </div>
-    <Modal title={mode === "edit" ? "编辑项目资料" : mode === "reassign" ? "改派 PM" : "作废项目"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={mode === "edit" ? 880 : 640}>
-      {mode === "edit" ? <ProjectEdit project={project} allowProgress={canEditProgress} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} action={mode} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
+    <Modal title={mode === "edit" ? "编辑项目资料" : "改派 PM"} open={Boolean(mode)} footer={null} onCancel={() => setMode(null)} destroyOnHidden width={mode === "edit" ? 880 : 640}>
+      {mode === "edit" ? <ProjectEdit project={project} allowProgress={canEditProgress} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} /> : mode && <ProjectAction project={project} onSaved={refresh} onDenied={state.deny} onCancel={() => setMode(null)} />}
     </Modal>
   </div>;
 }

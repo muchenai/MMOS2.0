@@ -355,24 +355,14 @@ def domain_preview(actor, command_id, params, *, lock=False):
         elif project.flow_revision < 7:
             target = "ENDED"
         else:
-            responsibility = (
-                data["responsibility"]
-                if data.get("responsibility") is not None
-                else trial.responsibility
-            )
-            material = (
-                data["material_url"] if data.get("material_url") is not None else trial.material_url
-            )
-            target = (
-                "TRIAL_FAILED" if responsibility.strip() and material.strip() else "RETROSPECTIVE"
-            )
+            target = "RETROSPECTIVE"
         impact.update(to_status=target)
         return SensitivePreview(canonical_params, bindings, impact)
     if command_id == "settlement.billing-request.complete-zero":
         raise HttpError(409, "请通过 PMO 开票申请办理")
     project = project_for_actor(actor, params["id"], lock=lock)
     bindings["project"] = _project_facts(project)
-    if command_id in {"project.reassign", "project.void"}:
+    if command_id == "project.reassign":
         from . import projects
 
         if not business_permissions_enabled():
@@ -380,7 +370,7 @@ def domain_preview(actor, command_id, params, *, lock=False):
         projects.require_project_operation(
             actor,
             project,
-            "reassign_project" if command_id == "project.reassign" else "void_project",
+            "reassign_project",
         )
         check_version(project, params["version"])
         if command_id == "project.reassign":
@@ -389,15 +379,6 @@ def domain_preview(actor, command_id, params, *, lock=False):
                 raise HttpError(422, "新 PM 与当前 PM 相同")
             bindings["target_pm"] = _people_facts([pm.pk])
             impact.update(pm_id=pm.pk, sync_revision7_work_items=project.flow_revision == 7)
-        else:
-            if project.status != "WAITING_TRIAL":
-                raise HttpError(409, "仅待试标项目可以作废")
-            children = _facts(project.children.all(), "id", "version", "status")
-            blocked = projects.downstream_blockers(project)
-            if any(row["status"] != "VOIDED" for row in children) or blocked:
-                raise HttpError(409, "存在有效子项目或下游业务")
-            bindings.update(children=children, downstream_blocked=blocked)
-            impact["to_status"] = "VOIDED"
     elif command_id.startswith("project.delivery."):
         from .delivery import execution_plan, validate_delivery_action
         from .project_maintenance import maintenance_actions, maintenance_allowed

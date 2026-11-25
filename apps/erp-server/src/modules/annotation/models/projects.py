@@ -37,7 +37,7 @@ class Project(models.Model):
     status = models.CharField(
         max_length=32,
         choices=ProjectStatus.choices,
-        default=ProjectStatus.WAITING_TRIAL,
+        default=ProjectStatus.TRIAL,
     )
     started_on = models.DateField(null=True, blank=True)
     ended_on = models.DateField(null=True, blank=True)
@@ -103,7 +103,6 @@ class Project(models.Model):
             ("edit_project_basics", "维护基础资料"),
             ("update_project_progress", "更新项目进展"),
             ("reassign_project", "改派 PM"),
-            ("void_project", "作废项目"),
             ("view_settlement_summary", "查看财务汇总"),
             ("establish_project", "确认立项"),
             ("start_project_execution", "开始执行"),

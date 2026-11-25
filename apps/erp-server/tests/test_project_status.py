@@ -1,10 +1,24 @@
 from modules.annotation.project_status import (
+    CURRENT_PROJECT_STATUS_VALUES,
     OPEN_PROJECT_STATUS_TRANSITIONS,
     PROJECT_STATUS_TRANSITIONS,
     ProjectStatus,
     can_transition_project_status,
     is_open_project_status_transition,
 )
+
+
+def test_current_status_set_excludes_legacy_values():
+    assert not set(CURRENT_PROJECT_STATUS_VALUES).intersection(
+        {
+            ProjectStatus.WAITING_TRIAL,
+            ProjectStatus.TRIAL_SUCCEEDED,
+            ProjectStatus.TRIAL_FAILED,
+            ProjectStatus.DELIVERY_COMPLETED,
+            ProjectStatus.VOIDED,
+            ProjectStatus.CANCELLED,
+        }
+    )
 
 
 def test_operating_project_display_uses_current_label_without_changing_code():
@@ -15,83 +29,63 @@ def test_operating_project_display_uses_current_label_without_changing_code():
     assert project.status == "OPERATING"
 
 
-def test_project_status_matrix_preserves_legacy_states_and_adds_revision7():
-    legacy_states = {
-        ProjectStatus.WAITING_TRIAL,
+def test_project_status_matrix_uses_the_current_application_lifecycle():
+    current_states = {
         ProjectStatus.TRIAL,
-        ProjectStatus.TRIAL_SUCCEEDED,
         ProjectStatus.RETROSPECTIVE,
-        ProjectStatus.TRIAL_FAILED,
         ProjectStatus.ENDED,
         ProjectStatus.QUOTING,
         ProjectStatus.WAITING_QUOTE,
         ProjectStatus.ESTABLISHED,
+        ProjectStatus.WAITING_START,
         ProjectStatus.OPERATING,
         ProjectStatus.PAUSED,
-        ProjectStatus.DELIVERY_COMPLETED,
+        ProjectStatus.STAGE_DELIVERED,
+        ProjectStatus.FINAL_DELIVERED,
         ProjectStatus.ACCEPTING,
         ProjectStatus.SETTLING,
         ProjectStatus.CLOSED,
-        ProjectStatus.VOIDED,
-        ProjectStatus.CANCELLED,
     }
-    revision7_states = {
+    guarded_command_states = {
         ProjectStatus.WAITING_START,
         ProjectStatus.STAGE_DELIVERED,
         ProjectStatus.FINAL_DELIVERED,
     }
-    assert set(ProjectStatus) == legacy_states | revision7_states
-    # New states use their guarded business commands, never the old generic transition entry.
-    assert set(PROJECT_STATUS_TRANSITIONS) == legacy_states
-    assert all(targets <= legacy_states for targets in PROJECT_STATUS_TRANSITIONS.values())
-    assert not any(
-        can_transition_project_status(source, target)
-        for source in revision7_states
-        for target in ProjectStatus
-    )
+    assert set(CURRENT_PROJECT_STATUS_VALUES) == current_states
+    assert set(PROJECT_STATUS_TRANSITIONS) >= current_states - guarded_command_states
+    assert not can_transition_project_status(ProjectStatus.WAITING_TRIAL, ProjectStatus.TRIAL)
+    assert not can_transition_project_status(ProjectStatus.TRIAL, ProjectStatus.CANCELLED)
     assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.SETTLING] == frozenset({ProjectStatus.CLOSED})
     assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.TRIAL] >= {
         ProjectStatus.QUOTING,
         ProjectStatus.RETROSPECTIVE,
     }
-    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.TRIAL_FAILED] >= {ProjectStatus.RETROSPECTIVE}
     assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.RETROSPECTIVE] >= {ProjectStatus.ENDED}
     assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.OPERATING] >= {
         ProjectStatus.PAUSED,
-        ProjectStatus.DELIVERY_COMPLETED,
     }
-    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.PAUSED] >= {
-        ProjectStatus.OPERATING,
-        ProjectStatus.DELIVERY_COMPLETED,
-    }
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.PAUSED] >= {ProjectStatus.OPERATING}
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.DELIVERY_COMPLETED] == frozenset(
+        {ProjectStatus.CLOSED}
+    )
 
 
 def test_terminal_states_have_no_outgoing_transitions():
-    for status in (
-        ProjectStatus.ENDED,
-        ProjectStatus.VOIDED,
-        ProjectStatus.CANCELLED,
-    ):
-        assert PROJECT_STATUS_TRANSITIONS[status] == frozenset()
-
-
-def test_only_v1_status_transition_is_open():
-    assert {
-        ProjectStatus.WAITING_TRIAL: frozenset({ProjectStatus.VOIDED})
-    } == OPEN_PROJECT_STATUS_TRANSITIONS
-    assert can_transition_project_status(ProjectStatus.WAITING_TRIAL, ProjectStatus.TRIAL)
-    assert (
-        is_open_project_status_transition(ProjectStatus.WAITING_TRIAL, ProjectStatus.TRIAL) is False
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.ENDED] == frozenset()
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.CLOSED] == frozenset(
+        {ProjectStatus.DELIVERY_COMPLETED}
     )
-    assert is_open_project_status_transition(ProjectStatus.WAITING_TRIAL, ProjectStatus.VOIDED)
 
 
-def test_billing_completion_can_close_and_invoice_reversal_can_reopen_billing():
-    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.DELIVERY_COMPLETED] == {ProjectStatus.CLOSED}
-    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.CLOSED] == {ProjectStatus.DELIVERY_COMPLETED}
-    assert not is_open_project_status_transition(
-        ProjectStatus.DELIVERY_COMPLETED, ProjectStatus.CLOSED
+def test_legacy_entry_status_transitions_are_closed():
+    assert OPEN_PROJECT_STATUS_TRANSITIONS == {}
+    assert not is_open_project_status_transition(ProjectStatus.WAITING_TRIAL, ProjectStatus.TRIAL)
+    assert not is_open_project_status_transition(ProjectStatus.WAITING_TRIAL, ProjectStatus.VOIDED)
+
+
+def test_billing_completion_closes_the_current_lifecycle():
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.SETTLING] == {ProjectStatus.CLOSED}
+    assert PROJECT_STATUS_TRANSITIONS[ProjectStatus.CLOSED] == frozenset(
+        {ProjectStatus.DELIVERY_COMPLETED}
     )
-    assert not is_open_project_status_transition(
-        ProjectStatus.CLOSED, ProjectStatus.DELIVERY_COMPLETED
-    )
+    assert not is_open_project_status_transition(ProjectStatus.SETTLING, ProjectStatus.CLOSED)

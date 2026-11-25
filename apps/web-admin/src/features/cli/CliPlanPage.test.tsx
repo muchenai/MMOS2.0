@@ -4,10 +4,10 @@ import { CliPlanPage } from './CliPlanPage';
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: api }));
 const id = 'f365e6ba-1800-4ec0-a9d2-0d5cb69400a1';
-const plan = { id, command_id: 'project.void', operation_revision: '1', status: 'PENDING',
+const plan = { id, command_id: 'project.reassign', operation_revision: '1', status: 'PENDING',
   expires_at: '2099-01-01T00:00:00Z', params: { id: 3, version: 7, reason: '<img src=x onerror=alert(1)>' },
   bindings: { members: [12], evidence: '合同', downstream: ['财务交接'] },
-  impact: { action: 'project.void', to_status: 'VOIDED', amount: '9007199254740993.01', creates: ['group'] } };
+  impact: { action: 'project.reassign', to_status: 'TRIAL', amount: '9007199254740993.01', creates: ['group'] } };
 const result = (data: unknown) => ({ data: { ok: true, data }, response: { ok: true } });
 beforeEach(() => { vi.resetAllMocks(); api.GET.mockResolvedValue(result(plan)); });
 it('shows server facts escaped and confirms only after explicit acknowledgement with empty body', async () => {

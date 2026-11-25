@@ -24,7 +24,12 @@ from ..models import (
     TrialResult,
     TrialStatus,
 )
-from ..project_status import TERMINAL_PROJECT_STATUSES, ProjectStatus, can_transition_project_status
+from ..project_status import (
+    CURRENT_PROJECT_STATUS_VALUES,
+    TERMINAL_PROJECT_STATUSES,
+    ProjectStatus,
+    can_transition_project_status,
+)
 from ..schemas import (
     TrialCorrection,
     TrialResultInput,
@@ -277,6 +282,8 @@ def trials(
     updated_from=None,
     updated_to=None,
 ):
+    if project_status is not None and project_status not in CURRENT_PROJECT_STATUS_VALUES:
+        raise HttpError(422, "项目状态筛选不合法")
     from .output_binding import validated_output_configurations
     from .trial_output import trial_binding_capabilities
 

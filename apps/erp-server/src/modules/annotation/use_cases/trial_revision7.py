@@ -165,9 +165,17 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         if not trial.failure_reason:
             raise HttpError(422, "请填写试标失败原因")
         check_url(trial.material_url)
-        trial.status = "FAILED" if trial.responsibility and trial.material_url else "RETROSPECTIVE"
-        trial.retrospective_completed_at = timezone.now() if trial.status == "FAILED" else None
-        target = "TRIAL_FAILED" if trial.status == "FAILED" else "RETROSPECTIVE"
+        # The current project lifecycle has one failure branch. The project
+        # enters retrospective as soon as failure evidence is recorded, then
+        # moves to ENDED only when the retrospective is complete.
+        if completing and trial.responsibility and trial.material_url:
+            trial.status = "FAILED"
+            trial.retrospective_completed_at = timezone.now()
+            target = "ENDED"
+        else:
+            trial.status = "RETROSPECTIVE"
+            trial.retrospective_completed_at = None
+            target = "RETROSPECTIVE"
     else:
         trial.status = "SUCCEEDED"
         target = "WAITING_QUOTE"
@@ -200,6 +208,7 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
             target,
             reason="试标结果及复盘资料更新",
             action="project.trial_result_recorded",
+            ended_at=trial.retrospective_completed_at if target == "ENDED" else None,
         )
     _audit_trial(actor, trial, action="trial.result_recorded", before=before)
     ProjectFlowCommand.objects.create(

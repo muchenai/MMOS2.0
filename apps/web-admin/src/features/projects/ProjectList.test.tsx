@@ -27,7 +27,7 @@ it("keeps permitted master list actions visible with the project search", async 
 
 it.each([
   ["WAITING_START", "待启动"],
-  ["STAGE_DELIVERED", "阶段验收"],
+  ["STAGE_DELIVERED", "阶段交付"],
   ["FINAL_DELIVERED", "最终交付"],
 ])("filters the revision7 %s state through the server", async (status, label) => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
@@ -42,6 +42,17 @@ it.each([
     "/api/v1/annotation-projects/projects",
     expect.objectContaining({ params: { query: expect.objectContaining({ status }) } }),
   ));
+});
+
+it("keeps legacy project statuses out of the master filter", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
+  expect(screen.getAllByText("试标中").some(item => item.classList.contains("ant-select-item-option-content"))).toBe(true);
+  for (const label of ["待试标", "试标成功", "试标失败", "业务交付完成", "已作废", "已取消"])
+    expect(screen.queryByText(label, { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
 });
 
 it("opens only verified project groups from the master list", async () => {

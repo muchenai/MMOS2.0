@@ -20,7 +20,7 @@ from modules.iam.services import (
 )
 
 from ..models import Project
-from ..project_status import TERMINAL_PROJECT_STATUSES, ProjectStatus
+from ..project_status import TERMINAL_PROJECT_STATUSES
 
 
 def scoped_rows(actor, rows, code, owner_field, *, authorization=None):
@@ -180,7 +180,6 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         for code in (
             "edit_project_basics",
             "reassign_project",
-            "void_project",
             "start_trial_retrospective",
             "correct_trial_result",
         ):
@@ -834,7 +833,7 @@ def project_result(
         can_edit=mutable
         and permitted(actor, "annotation.change_project", owner_person_id=project.pm_id),
         can_reassign=can_edit and pmo,
-        can_void=can_edit and pmo and project.status == ProjectStatus.WAITING_TRIAL,
+        can_void=False,
     )
     result.update(
         can_view_history=operation(actor, project, "view_project_history"),
@@ -845,23 +844,11 @@ def project_result(
         can_update_progress=mutable and operation(actor, project, "update_project_progress"),
     )
     if granular:
-        from .preflight import downstream_blockers
-
         result.update(
             can_view_finance=result["can_view_settlement_summary"],
             can_edit=result["can_edit_basics"] or result["can_update_progress"],
             can_reassign=mutable and operation(actor, project, "reassign_project"),
-            can_void=mutable
-            and project.status == ProjectStatus.WAITING_TRIAL
-            and operation(actor, project, "void_project")
-            and not (
-                project._void_blocked
-                if hasattr(project, "_void_blocked")
-                else (
-                    project.children.exclude(status=ProjectStatus.VOIDED).exists()
-                    or downstream_blockers(project)
-                )
-            ),
+            can_void=False,
         )
     if project.project_type == "SUBPROJECT":
         result["can_view_trial"] = False

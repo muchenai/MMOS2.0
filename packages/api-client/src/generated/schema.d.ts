@@ -50728,8 +50728,8 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
-                status?: components["schemas"]["ProjectStatus"] | null;
-                statuses?: components["schemas"]["ProjectStatus"][] | null;
+                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | null;
+                statuses?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED")[] | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;
                 customer_id?: number | null;
                 customer_ids?: number[] | null;

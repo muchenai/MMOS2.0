@@ -548,7 +548,7 @@ def with_effective_actions(kind, result):
     )
     candidates = []
     if kind == "project":
-        for flag, action in (("can_reassign", "reassign"), ("can_void", "void")):
+        for flag, action in (("can_reassign", "reassign"),):
             if get(flag):
                 candidates.append("project." + action)
         candidates.extend(
@@ -582,7 +582,6 @@ def with_effective_actions(kind, result):
             for flag, action in (
                 ("can_confirm", "confirm"),
                 ("can_customer_return", "customer-return"),
-                ("can_void", "void"),
             ):
                 if get(flag):
                     candidates.append("acceptance." + action)

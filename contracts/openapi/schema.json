@@ -20510,7 +20510,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 57,
+            "maxItems": 56,
             "title": "Scopes",
             "type": "array"
           }
@@ -26834,7 +26834,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 57,
+            "maxItems": 56,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
@@ -69904,28 +69904,6 @@
         "title": "UserPreview",
         "type": "object"
       },
-      "VoidInput": {
-        "additionalProperties": false,
-        "properties": {
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "version": {
-            "exclusiveMinimum": 0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "reason"
-        ],
-        "title": "VoidInput",
-        "type": "object"
-      },
       "WorkLocationCreate": {
         "additionalProperties": false,
         "properties": {
@@ -96979,12 +96957,29 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/ProjectStatus"
+                  "enum": [
+                    "TRIAL",
+                    "RETROSPECTIVE",
+                    "ENDED",
+                    "WAITING_QUOTE",
+                    "QUOTING",
+                    "ESTABLISHED",
+                    "WAITING_START",
+                    "OPERATING",
+                    "PAUSED",
+                    "STAGE_DELIVERED",
+                    "FINAL_DELIVERED",
+                    "ACCEPTING",
+                    "SETTLING",
+                    "CLOSED"
+                  ],
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "title": "Status"
             }
           },
           {
@@ -97640,9 +97635,7 @@
                     "ACCEPTING",
                     "SETTLING",
                     "CLOSED",
-                    "ENDED",
-                    "VOIDED",
-                    "CANCELLED"
+                    "ENDED"
                   ],
                   "type": "string"
                 },
@@ -97660,7 +97653,23 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/ProjectStatus"
+                  "enum": [
+                    "TRIAL",
+                    "RETROSPECTIVE",
+                    "ENDED",
+                    "WAITING_QUOTE",
+                    "QUOTING",
+                    "ESTABLISHED",
+                    "WAITING_START",
+                    "OPERATING",
+                    "PAUSED",
+                    "STAGE_DELIVERED",
+                    "FINAL_DELIVERED",
+                    "ACCEPTING",
+                    "SETTLING",
+                    "CLOSED"
+                  ],
+                  "type": "string"
                 },
                 {
                   "const": "SUBMITTED",
@@ -97801,7 +97810,23 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/ProjectStatus"
+                  "enum": [
+                    "TRIAL",
+                    "RETROSPECTIVE",
+                    "ENDED",
+                    "WAITING_QUOTE",
+                    "QUOTING",
+                    "ESTABLISHED",
+                    "WAITING_START",
+                    "OPERATING",
+                    "PAUSED",
+                    "STAGE_DELIVERED",
+                    "FINAL_DELIVERED",
+                    "ACCEPTING",
+                    "SETTLING",
+                    "CLOSED"
+                  ],
+                  "type": "string"
                 },
                 {
                   "const": "SUBMITTED",
@@ -104926,103 +104951,6 @@
         ]
       }
     },
-    "/api/v1/annotation-projects/projects/{project_id}/void": {
-      "post": {
-        "operationId": "modules_annotation_api_void_project",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VoidInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectOut"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "security": [
-          {
-            "ErpSessionAuth": []
-          }
-        ],
-        "summary": "Void Project",
-        "tags": [
-          "annotation-projects"
-        ]
-      }
-    },
     "/api/v1/annotation-projects/quotation-adjustments/{adjustment_id}/resolution-context": {
       "get": {
         "operationId": "modules_annotation_quotation_amendment_api_quotation_adjustment_resolution_context",
@@ -110785,12 +110713,29 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/ProjectStatus"
+                  "enum": [
+                    "TRIAL",
+                    "RETROSPECTIVE",
+                    "ENDED",
+                    "WAITING_QUOTE",
+                    "QUOTING",
+                    "ESTABLISHED",
+                    "WAITING_START",
+                    "OPERATING",
+                    "PAUSED",
+                    "STAGE_DELIVERED",
+                    "FINAL_DELIVERED",
+                    "ACCEPTING",
+                    "SETTLING",
+                    "CLOSED"
+                  ],
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "title": "Project Status"
             }
           },
           {

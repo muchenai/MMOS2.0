@@ -444,7 +444,6 @@ def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, re
         "annotation.edit_project_basics",
         "annotation.update_project_progress",
         "annotation.reassign_project",
-        "annotation.void_project",
         "annotation.view_trial",
         "annotation.record_trial_result",
         "annotation.start_trial_retrospective",

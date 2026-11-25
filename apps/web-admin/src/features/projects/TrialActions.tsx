@@ -111,7 +111,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
         cancelButtonProps={{ disabled: mutation.pending }} closable={!mutation.pending}
         mask={{ closable: !mutation.pending }} keyboard={!mutation.pending}
         onCancel={() => { if (!mutation.pending) { setReviewMode(null); form.resetFields(); } }} destroyOnHidden>
-        {!reasonOnly && <p>{revision7 ? "资料未齐时保持复盘中；补齐后试标失败，项目不结束。" : "提交成功后，试标记为失败，项目结束。"}</p>}
+        {!reasonOnly && <p>{revision7 ? "资料未齐时保持复盘中；补齐后项目结束。" : "提交成功后，试标记为失败，项目结束。"}</p>}
         {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
         <Form<ReviewFields> form={form} layout="vertical" disabled={mutation.pending}>
           <Form.Item name="failure_reason" label="试标失败原因"
