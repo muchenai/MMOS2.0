@@ -31,9 +31,11 @@ it('displays current names and preserves immutable billing keys including disabl
   await waitFor(() => expect(post).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ body: expect.objectContaining({ person_type: 'TYPE_NEW' }) })));
 });
 
-it("loads the current project without another project selector and shows approved pricing", async () => {
+it("removes customer pricing from operating rules while keeping current project cost settings", async () => {
   render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} canViewQuote />);
-  expect(await screen.findByText("3000.000000")).toBeInTheDocument();
+  expect(await screen.findByText("1.25")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "客户计价" })).not.toBeInTheDocument();
+  expect(screen.queryByText("3000.000000")).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "选择经营项目" })).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(expect.stringContaining("/{project_id}"), expect.objectContaining({ params: { path: { project_id: 3 } } }));
 });
@@ -171,7 +173,8 @@ it.each([
 it('keeps month-day configuration available without revealing the customer quote amount', async () => {
   get.mockResolvedValue(ok({...data,pricing_method:'包月',approved_quote:null,can_manage_external_rates:false,can_manage_month_days:true,amount_permissions:{value:false,cost:false,profit:false},rates:[]}));
   render(<AppProviders><ProjectPricingSettings projectId={3} navigate={vi.fn()}/></AppProviders>);
-  expect(await screen.findByText('无产值及报价金额查看权限')).toBeVisible();
+  expect(await screen.findByText('无成本费率查看权限')).toBeVisible();
+  expect(screen.queryByRole('heading', { name: '客户计价' })).not.toBeInTheDocument();
   expect(screen.getByRole('button',{name:'新增月份天数'})).toBeVisible();
   expect(screen.queryByRole('button',{name:'新增费率'})).not.toBeInTheDocument();
   expect(screen.queryByText('暂无有效的已通过报价')).not.toBeInTheDocument();
