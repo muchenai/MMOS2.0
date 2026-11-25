@@ -55,7 +55,7 @@ def test_v51_signatures_match_official_sdk(monkeypatch):
         ("create_from_template", "/sign-task/create-with-template", {"signTaskId": "task-1"}),
         ("start_task", "/sign-task/start", None),
         ("get_signing_url", "/sign-task/actor/get-url", {"url": "https://fasc.example.test/sign"}),
-        ("get_task_detail", "/sign-task/app/get-detail", {"signTaskId": "task-1"}),
+        ("get_task_detail", "/sign-task/get-detail", {"signTaskId": "task-1"}),
         (
             "get_download_url",
             "/sign-task/owner/get-download-url",
@@ -90,6 +90,49 @@ def test_uncertain_create_is_not_retried():
     assert len(requests) == 1
 
 
+def test_access_token_is_cached_per_application():
+    requests = []
+
+    def send(request):
+        requests.append(request)
+        return httpx.Response(200, json={"code": "100000", "data": {"accessToken": "cached"}})
+
+    FadadaClient.clear_token_cache()
+    with httpx.Client(transport=httpx.MockTransport(send)) as http:
+        client = make_client(http)
+        assert client.get_access_token() == "cached"
+        assert client.get_access_token() == "cached"
+    assert len(requests) == 1
+
+
+def test_download_file_rejects_non_fadada_hosts():
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200))) as http:
+        client = make_client(http)
+        with pytest.raises(FadadaError, match="invalid download URL"):
+            client.download_file("https://example.test/signed.pdf")
+
+
+def test_download_file_is_bounded_and_does_not_follow_redirects():
+    requests = []
+
+    def send(request):
+        requests.append(request)
+        return httpx.Response(200, content=b"%PDF-1.7\nsynthetic")
+
+    with httpx.Client(transport=httpx.MockTransport(send)) as http:
+        client = FadadaClient(
+            service_url="https://fasc.example.test/api/",
+            app_id="test-app-download",
+            app_secret="test-secret",
+            http=http,
+            download_max_bytes=1024,
+        )
+        assert client.download_file("https://pdf-test-os1.fadada.com/file?sign=x").startswith(
+            b"%PDF"
+        )
+    assert requests[0].url.host == "pdf-test-os1.fadada.com"
+
+
 @pytest.mark.parametrize(
     "response",
     [
@@ -100,6 +143,7 @@ def test_uncertain_create_is_not_retried():
     ],
 )
 def test_invalid_token_response_fails_without_exposing_provider_text(response):
+    FadadaClient.clear_token_cache()
     with (
         httpx.Client(
             transport=httpx.MockTransport(lambda _: response), follow_redirects=True

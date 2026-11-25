@@ -525,7 +525,21 @@ if RECRUITMENT_REQUESTS_ENABLED:
 
 
 # An approved company provider maps verified onboarding evidence and FASC results.
+# Keep the provider factory empty until the private UAT/production configuration and
+# template/actor mapping have passed the integration preflight.
 FADADA_ONBOARDING_PROVIDER_FACTORY = os.getenv("FADADA_ONBOARDING_PROVIDER_FACTORY", "")
+FADADA_SERVICE_URL = os.getenv("FADADA_SERVICE_URL", "https://uat-api.fadada.com/api/v5").rstrip(
+    "/"
+)
+FADADA_APP_ID = os.getenv("FADADA_APP_ID", "")
+FADADA_APP_SECRET = os.getenv("FADADA_APP_SECRET", "")
+FADADA_OPEN_CORP_ID = os.getenv("FADADA_OPEN_CORP_ID", "")
+FADADA_OWNER_OPEN_ID = os.getenv("FADADA_OWNER_OPEN_ID", "")
+FADADA_SIGN_TEMPLATE_ID = os.getenv("FADADA_SIGN_TEMPLATE_ID", "")
+FADADA_ONBOARDING_TEMPLATE_PAYLOAD = env_object("FADADA_ONBOARDING_TEMPLATE_PAYLOAD")
+FADADA_RESULT_CONTRACT_NUMBER_PATH = os.getenv("FADADA_RESULT_CONTRACT_NUMBER_PATH", "")
+FADADA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("FADADA_REQUEST_TIMEOUT_SECONDS", "15"))
+FADADA_DOWNLOAD_MAX_BYTES = int(os.getenv("FADADA_DOWNLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
 if FADADA_ONBOARDING_PROVIDER_FACTORY:
     CELERY_BEAT_SCHEDULE["follow-up-onboarding-contracts"] = {
         "task": "modules.hr.tasks.queue_direct_contract_followups_task",

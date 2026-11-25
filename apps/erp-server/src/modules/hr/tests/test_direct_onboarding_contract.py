@@ -128,7 +128,7 @@ def test_direct_contract_launch_writeback_and_archive(
         {
             "signTemplateId": "synthetic-template",
             "autoStart": True,
-            "businessScene": {"transReferenceId": reference},
+            "transReferenceId": reference,
         }
     ]
     provider.result = DirectContractResult(
@@ -169,6 +169,7 @@ def test_direct_contract_launch_writeback_and_archive(
     assert listed["contract_number"] == "contract-1"
     assert listed["archive_status"] == "archived"
     assert listed["execution"]["issue"] == "term_type_missing"
+
     assert listed["can_record_terms"] is True
     terms = LocalContractTermsInput(
         term_type="fixed",
@@ -254,6 +255,28 @@ def test_direct_contract_launch_writeback_and_archive(
     provider.result = replace(provider.result, completed_at=None)
     assert process(onboarding.pk) == "archived"
     assert len(provider.payloads) == EmploymentContract.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_terminal_provider_status_is_written_as_review_and_stops_polling(
+    onboarding, provider, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        services.request_direct_onboarding_contract(onboarding.pk)
+    contract = EmploymentContract.objects.get()
+    provider.result = DirectContractResult(
+        task_id="task-1",
+        person_id=onboarding.person_id,
+        reference=contract.details["reference"],
+        raw_status="expired",
+        task_completed=False,
+    )
+
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "needs_review"
+    contract.refresh_from_db()
+    assert contract.details["state"] == "needs_review"
+    assert contract.details["provider_status"] == "expired"
+    assert contract.details["provider_terminal"] is True
 
 
 @pytest.mark.django_db
@@ -532,9 +555,7 @@ def test_contract_retry_requires_final_non_creation_and_survives_a_lost_publish(
     assert contract.details["non_creation_confirmations"][0]["reference"] == original_reference
     assert EmploymentContract.objects.count() == 1
     assert len(provider.payloads) == 2
-    assert (
-        provider.payloads[1]["businessScene"]["transReferenceId"] == contract.details["reference"]
-    )
+    assert provider.payloads[1]["transReferenceId"] == contract.details["reference"]
     assert services.approve_direct_contract_retry(hr, onboarding.pk, **request)
     audit = BusinessOperation.objects.get(
         action="employment_contract.direct_retry_approved", object_id=contract.pk

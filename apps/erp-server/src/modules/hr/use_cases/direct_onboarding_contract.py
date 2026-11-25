@@ -93,6 +93,10 @@ def queue_direct_contract_followups():
 
     if not settings.FADADA_ONBOARDING_PROVIDER_FACTORY:
         return 0
+    provider = integration_services.get_direct_contract_provider()
+    if provider is None:
+        return 0
+    supports_contract_number = getattr(provider, "supports_contract_number", True)
     now = timezone.now()
     current_onboardings = (
         PendingOnboarding.objects.annotate(
@@ -115,6 +119,11 @@ def queue_direct_contract_followups():
     pending_people = current_onboardings.filter(
         person__employment_status=Person.EmploymentStatus.PENDING_ONBOARDING
     )
+    archived_needs_followup = Q(details__state="archived") & Exists(pending_people)
+    if supports_contract_number:
+        archived_needs_followup |= Q(details__state="archived") & ~Q(
+            details__contract_number__gt=""
+        )
     contracts = list(
         EmploymentContract.objects.filter(
             status="ACTIVE", details__source=SOURCE, details__has_key="task_id"
@@ -125,13 +134,7 @@ def queue_direct_contract_followups():
             contract_key=Cast("pk", CharField()),
         )
         .filter(Exists(current_onboardings))
-        .filter(
-            Q(details__state__in=["launched", "signed"])
-            | (
-                Q(details__state="archived")
-                & (~Q(details__contract_number__gt="") | Exists(pending_people))
-            )
-        )
+        .filter(Q(details__state__in=["launched", "signed"]) | archived_needs_followup)
         .filter(Q(next_followup_at__isnull=True) | Q(next_followup_at__lte=now))
         .order_by(F("next_followup_at").asc(nulls_first=True), "pk")
         .select_for_update(skip_locked=True)[:FOLLOWUP_BATCH_SIZE]
@@ -586,6 +589,19 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
         if not result.completed_at and (task_complete or details.get("signed_at")):
             return "needs_review"
 
+    if result.task_completed is False:
+        next_details = {
+            **details,
+            "state": "needs_review",
+            "provider_status": result.raw_status,
+            "provider_terminal": True,
+            "result_read_at": timezone.now().isoformat(),
+        }
+        if next_details != details:
+            contract.details = next_details
+            contract.save(update_fields=["details", "updated_at"])
+        return "needs_review"
+
     state = "signed" if result.completed_at else "launched"
     if (
         formal
@@ -673,10 +689,8 @@ def process_direct_onboarding_contract(onboarding_id, *, followup_only=False):
     if state == "claimed":
         payload = deepcopy(preparation.template_payload)
         payload["autoStart"] = True
-        payload["businessScene"] = {
-            **payload.get("businessScene", {}),
-            "transReferenceId": details["reference"],
-        }
+        # FASC v5.1 receives the MMOS business reference at the request root.
+        payload["transReferenceId"] = details["reference"]
         try:
             task_id = _contract_step(onboarding_id, contract_id, "launch", provider.launch, payload)
         except Exception:
