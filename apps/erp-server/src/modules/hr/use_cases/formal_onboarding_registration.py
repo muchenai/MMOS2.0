@@ -188,7 +188,7 @@ def _source_facts(row, result):
     if (
         not day.get("passed_date")
         or day.get("passed_date") != row.details.get("training_passed_date")
-        or day.get("outcome", "passed") != "passed"
+        or day.get("outcome") != "passed"
         or day.get("onboarding_id") != row.pk
         or day.get("onboarding_link_issue")
     ):
