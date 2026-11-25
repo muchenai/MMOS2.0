@@ -17,7 +17,7 @@ it("keeps permitted master list actions visible with the project search", async 
   const navigate = vi.fn();
   render(<ProjectList manageAll navigate={navigate} userId={7} />);
   await screen.findByText("暂无项目");
-  expect(screen.getByRole("heading", { name: "项目主库" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "项目主库" })).not.toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "历史项目导入" }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/historical-import");
@@ -272,4 +272,20 @@ it("restores the submitted search after returning from detail", async () => {
 
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
     expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword }) } })));
+});
+
+it("searches and combines two status options before applying", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  const input = screen.getByRole("combobox", { name: "项目状态" });
+  fireEvent.mouseDown(input);
+  for (const label of ["试标中", "已暂停"]) {
+    fireEvent.change(input, { target: { value: label } });
+    fireEvent.click(screen.getAllByText(label).find(item => item.classList.contains("ant-select-item-option-content"))!);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ statuses: ["TRIAL", "PAUSED"], offset: 0 }) } })));
 });

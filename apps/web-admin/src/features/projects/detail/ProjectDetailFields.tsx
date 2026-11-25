@@ -1,14 +1,54 @@
 import { ProjectChildren } from "./ProjectChildren";
 import { ProjectCustomerInformation } from "../ProjectCustomerInformation";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Tabs, Tooltip } from "antd";
-import { InfoCircleOutlined, LinkOutlined } from "@ant-design/icons";
+import { InfoCircleOutlined, LeftOutlined, RightOutlined, LinkOutlined } from "@ant-design/icons";
 import type { Project } from "../api";
 import { projectDetailGroups } from "./projectDetailGroups";
 import { ProjectPersonnel } from "./ProjectPersonnel";
 import { ProjectMemberPermissions } from "./ProjectMemberPermissions";
 import { ProjectPersonnelEditor } from "./ProjectPersonnelEditor";
 import { ProjectSigningDetails } from "./ProjectSigning";
+
+function ScrollableTabBar({ active, children }: { active: string; children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ overflow: false, left: false, right: false });
+
+  useLayoutEffect(() => {
+    const frame = bar.current!;
+    const view = viewport.current!;
+    const tabs = view.firstElementChild!;
+    const measure = () => {
+      const overflow = tabs.getBoundingClientRect().width > frame.clientWidth + 1;
+      setEdges({ overflow, left: view.scrollLeft > 1, right: view.scrollLeft + view.clientWidth < view.scrollWidth - 1 });
+    };
+    const observer = new ResizeObserver(measure);
+    [frame, view, tabs].forEach(element => observer.observe(element));
+    view.addEventListener("scroll", measure);
+    measure();
+    return () => { observer.disconnect(); view.removeEventListener("scroll", measure); };
+  }, []);
+
+  useLayoutEffect(() => {
+    const view = viewport.current!;
+    const tab = view.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
+    if (!tab) return;
+    const bounds = view.getBoundingClientRect();
+    if (tab.left < bounds.left) view.scrollLeft += tab.left - bounds.left;
+    else if (tab.right > bounds.right) view.scrollLeft += tab.right - bounds.right;
+  }, [active, edges.overflow]);
+
+  const move = (direction: number) => {
+    const view = viewport.current!;
+    view.scrollBy({ left: direction * Math.max(1, view.clientWidth * 0.8), behavior: "auto" });
+  };
+  return <div className="pd-tab-bar" ref={bar}>
+    {edges.overflow && <Button type="text" aria-label="向左滚动页签" disabled={!edges.left} icon={<LeftOutlined />} onClick={() => move(-1)} />}
+    <div ref={viewport} className="pd-tab-viewport">{children}</div>
+    {edges.overflow && <Button type="text" aria-label="向右滚动页签" disabled={!edges.right} icon={<RightOutlined />} onClick={() => move(1)} />}
+  </div>;
+}
 
 export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, onDenied, onChanged, onCategoryChange, canManageSigning, canConfigurePeople, canViewOperating, relatedContent, initialCategory = "基本信息", categoryContent }: { project: Project; navigate: (path: string) => void; sourcePath: string; manageAll: boolean; onDenied: (error: Error) => void; onChanged: () => void; onCategoryChange: (title: string) => void; canConfigurePeople: boolean; canManageSigning: boolean; canViewOperating?: boolean; relatedContent: ReactNode; initialCategory?: string; categoryContent?: Record<string, ReactNode> }) {
   const [selected, setSelected] = useState(initialCategory);
@@ -35,11 +75,11 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
   const visible = groups.filter(group => group.title === active);
   return <section className="pd-section pd-details" aria-label="按分类查看">
     <div className="pd-category-navigation">
-      <Tabs className="pd-category-tabs" type="card" activeKey={active} onChange={title => { setSelected(title); setVisited(current => current.includes(title) ? current : [...current, title]); onCategoryChange(title); }} size="small"
+      <ScrollableTabBar active={active}><Tabs className="pd-category-tabs" type="card" activeKey={active} onChange={title => { setSelected(title); setVisited(current => current.includes(title) ? current : [...current, title]); onCategoryChange(title); }} size="small"
         items={[
         ...groups.map(group => ({ key: group.title, label: displayTitle(group.title) })),
         ...(showRelated ? [{ key: "关联记录与配置", label: "关联记录与配置" }] : []),
-      ]} />
+      ]} /></ScrollableTabBar>
       {showRelated && <Button className="pd-source-link" type="link" icon={<LinkOutlined aria-hidden />} onClick={() => navigate(sourcePath)}>{project.project_type === "SUBPROJECT" ? "查看子项目立项记录" : manageAll ? "查看来源需求" : "查看需求快照"}</Button>}
     </div>
     {/* Load category tools on first use; keep drafts mounted while their tab is hidden. */}
@@ -53,8 +93,8 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
         {group.kind === "people" ? <>
           <ProjectPersonnel key={`${project.project_id}:${project.version}`} projectId={project.project_id} onDenied={onDenied} navigate={navigate}
             configuredActions={<div className="pd-personnel-actions">
-              {project.can_manage_member_permissions && <ProjectMemberPermissions key={project.project_id} projectId={project.project_id} pmId={project.pm_id} />}
               {canConfigurePeople && <ProjectPersonnelEditor key={`editor:${project.project_id}:${project.version}`} project={project} onChanged={onChanged} onDenied={onDenied} />}
+              {project.can_manage_member_permissions && <ProjectMemberPermissions key={project.project_id} projectId={project.project_id} pmId={project.pm_id} />}
             </div>} />
         </> : group.fields.length > 0 && <dl className="pd-field-grid">
           {group.fields.map(({ label, value, wide }) => <div className={`pd-field${wide ? " pd-field--wide" : ""}`} key={label}>

@@ -11,6 +11,18 @@ import { isRow } from './contractSamples';
 const url = (path: string) => new URL(path, 'http://127.0.0.1');
 const requireBase = '/api/v1/annotation-projects/requirements';
 describe('offline preview API', () => {
+  it('persists PA defaults and individual QA overrides for one demo project', () => {
+    const store = new DemoStore();
+    const path = url('/api/v1/annotation-projects/projects/13/member-permissions');
+    const body = { version:1, defaults:{ PA:['weekly_read','acceptance'], QA:['weekly_read'] },
+      members:[{person_id:11,overrides:{weekly_read:false,output_read:true}}] };
+    expect(store.dispatch('PUT', path, body).status).toBe(200);
+    expect(store.dispatch('GET', path).body).toMatchObject({version:2, members:[
+      {name:'陈宁',effective:['project_read','weekly_read','acceptance']},
+      {name:'许安',overrides:{weekly_read:false,output_read:true},effective:['project_read','output_read']},
+    ]});
+    expect(store.dispatch('PUT', path, body).status).toBe(409);
+  });
   it('repairs numeric units in saved reports without replacing a manual zero', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mmos-weekly-unit-'));
     try {
@@ -50,7 +62,8 @@ describe('offline preview API', () => {
       try {
         const actual = match(r.method, p);
         if (actual?.route.path !== r.path) throw Error('matched ' + actual?.route.path);
-        const reply = new DemoStore().dispatch(r.method, url(p));
+        const reply = new DemoStore().dispatch(r.method, url(p),
+          r.method === 'PUT' && p.endsWith('/member-permissions') ? {version:1,defaults:{PA:[],QA:[]},members:[]} : {});
         if (reply.status >= 400) throw Error(JSON.stringify(reply));
         if (r.shape && r.status !== 204 && reply.body === undefined) throw Error('missing body');
       } catch (e) {

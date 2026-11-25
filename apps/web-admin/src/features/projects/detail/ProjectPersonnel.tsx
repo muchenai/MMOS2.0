@@ -7,25 +7,31 @@ import { ProjectExternalPeopleTools } from "../../external-people/ProjectExterna
 
 type Person = Schema["ProjectPersonnelOut"];
 const identityColumns: TableColumnsType<Person> = [
-  { title: "人员编号", dataIndex: "employee_no", width: 160, render: (value: string) => value || "—" },
-  { title: "姓名", dataIndex: "name", width: 140 },
-  { title: "公司职位", dataIndex: "position", width: 220, render: (value: string) => value || "—" },
+  { title: "姓名 / 人员编号", key: "identity", width: 152, render: (_, row) => <div className="roster-identity">
+    <strong>{row.name}</strong><small>{row.employee_no || "—"}</small>
+  </div> },
+  { title: "公司职位", dataIndex: "position", width: 120, render: (value: string) => value || "—" },
 ];
 const configuredColumns: TableColumnsType<Person> = [
   ...identityColumns,
-  { title: "项目角色", dataIndex: "roles", width: 160, render: (roles: string[]) => roles.length ? roles.map(role => <Tag key={role}>{role}</Tag>) : "—" },
-  { title: "来源", dataIndex: "sources", width: 160, render: (sources?: string[]) => sources?.filter(source => source !== "产出同步").map(source => <Tag key={source}>{source}</Tag>) },
+  { title: "项目角色", dataIndex: "roles", width: 140, render: (roles: string[]) => roles.join("、") || "—" },
+  { title: "来源", dataIndex: "sources", width: 160, render: (sources?: string[]) => <Flex wrap gap={8}>{sources?.filter(source => source !== "产出同步").map(source => <span key={source}>{source}</span>)}</Flex> },
 ];
 const outputColumns: TableColumnsType<Person> = [
   ...identityColumns,
-  { title: "人员性质", dataIndex: "member_type", width: 100, render: (value: string) => value === "EXTERNAL" ? "外部" : "内部" },
-  { title: "身份状态", dataIndex: "identity_status", width: 100, render: (value: string | null) => value === "VERIFIED" ? "已核实" : value === "UNVERIFIED" ? "未核实" : "—" },
-  { title: "项目岗位", dataIndex: "roles", width: 140, render: (values: string[]) => values.join("、") || "—" },
-  { title: "产出工作类型", dataIndex: "work_types", width: 170, render: (values?: string[]) => values?.join("、") || "—" },
-  { title: "来源", dataIndex: "sources", width: 130, render: (values?: string[]) => values?.join("、") || "—" },
+  { title: "人员身份", key: "identity-status", width: 94, render: (_, row) => <div className="roster-stack">
+    <span>{row.member_type === "EXTERNAL" ? "外部" : "内部"}</span>
+    {row.member_type === "EXTERNAL" && (row.identity_status === "UNVERIFIED"
+      ? <span><Tag color="orange">未核实</Tag></span>
+      : row.identity_status === "VERIFIED" && <small>已核实</small>)}
+  </div> },
+  { title: "项目角色", dataIndex: "roles", width: 120, render: (roles: string[]) => roles.join("、") || "—" },
+  { title: "工作类型", dataIndex: "work_types", width: 130, render: (types?: string[]) => types?.join("、") || "—" },
+  { title: "来源", dataIndex: "sources", width: 148, render: (values?: string[]) => values?.join("、") || "—" },
   { title: "关系状态", dataIndex: "relation_review_state", width: 110, render: (value?: string) => value === "PENDING_REVIEW" ? <Tag color="orange">待核对</Tag> : value === "HISTORICAL" ? <Tag>历史关系</Tag> : "正常" },
-  { title: "首次参与日期", dataIndex: "first_work_date", width: 130, render: (value?: string | null) => value || "—" },
-  { title: "最近参与日期", dataIndex: "last_work_date", width: 130, render: (value?: string | null) => value || "—" },
+  { title: "参与日期（首次 / 最近）", key: "dates", width: 165, render: (_, row) => <div className="roster-stack roster-dates">
+    <span>{row.first_work_date || "—"}</span><small>{row.last_work_date || "—"}</small>
+  </div> },
 ];
 
 function PersonnelSection({ title, rows, columns, actions, width, filters, className }: { title: string; rows: Person[]; columns: TableColumnsType<Person>; actions?: ReactNode; width: number; filters?: ReactNode; className?: string }) {
@@ -38,7 +44,7 @@ function PersonnelSection({ title, rows, columns, actions, width, filters, class
       {actions}
     </Flex>
     {filters}
-    <Table<Person> bordered rowKey="key" size="small" dataSource={rows} columns={columns}
+    <Table<Person> className="project-roster-table" rowKey="key" size="small" dataSource={rows} columns={columns}
       scroll={{ x: width }} locale={{ emptyText: `暂无${title}` }}
       pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: rows.length <= 10, showTotal: total => `共 ${total} 人` }} />
   </Flex>;
@@ -63,15 +69,15 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   const historyRows = past.filter(person => (historyMemberType === "ALL" || person.member_type === historyMemberType)
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()));
   return <>
-    <Flex className="project-personnel-layout" gap={16}>
-    <PersonnelSection className="project-personnel-config" title="配置人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={840} />
-    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={outputColumns} width={1480} actions={<Flex wrap gap={8}>
+    <Flex vertical className="project-personnel-layout" gap={16}>
+    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={outputColumns} width={960} actions={<Flex wrap gap={8}>
       <Button onClick={() => setHistoryOpen(true)}>查看历史参与人员（{past.length}）</Button>
-      {navigate && <ProjectExternalPeopleTools projectId={projectId} navigate={navigate} onDenied={onDenied} onApplied={state.reload} />}
+      {navigate && <ProjectExternalPeopleTools projectId={projectId} onDenied={onDenied} onApplied={state.reload} />}
     </Flex>} filters={<Flex wrap gap={12}>
       <Input aria-label="搜索项目成员" placeholder="搜索人员编号或姓名" allowClear value={search} onChange={event => setSearch(event.target.value)} style={{ maxWidth: 300 }} />
       <Select id={`project-personnel-type-${projectId}`} aria-label="人员性质" value={memberType} onChange={setMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
     </Flex>} />
+    <PersonnelSection className="project-personnel-config" title="项目管理人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={572} />
     </Flex>
     <Modal title={`历史参与人员（${past.length}）`} open={historyOpen} width={1100} footer={null} destroyOnHidden onCancel={() => setHistoryOpen(false)}>
       <Flex vertical gap={12}>
@@ -79,8 +85,8 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
           <Input aria-label="搜索历史参与人员" placeholder="搜索人员编号或姓名" allowClear value={historySearch} onChange={event => setHistorySearch(event.target.value)} style={{ maxWidth: 300 }} />
           <Select aria-label="历史人员性质" value={historyMemberType} onChange={setHistoryMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
         </Flex>
-        <Table<Person> bordered rowKey="key" size="small" dataSource={historyRows} columns={outputColumns}
-          scroll={{ x: 1480 }} locale={{ emptyText: "暂无历史参与人员" }}
+        <Table<Person> className="project-roster-table" rowKey="key" size="small" dataSource={historyRows} columns={outputColumns}
+          scroll={{ x: 960 }} locale={{ emptyText: "暂无历史参与人员" }}
           pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: historyRows.length <= 10, showTotal: total => `共 ${total} 人` }} />
       </Flex>
     </Modal>

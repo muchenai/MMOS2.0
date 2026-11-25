@@ -21,6 +21,8 @@ import { outputPreview } from './outputData';
 import { demoAuthorization } from './demoAccess';
 import { recruitRecord, recruitmentOptions } from './recruitment';
 import { requirementCustomers, requirementSamples, requirementsPath } from './requirements';
+import { projectMasterPath, projectMasterSamples } from './projectMaster';
+import { seedProjectDetails } from './projectDetails';
 
 export const fixed = { ...nexerpRolloutResponses, ...nexerpPreviewResponses };
 fixed['/api/v1/hr/recruitment-requests/options'] = recruitmentOptions;
@@ -124,7 +126,16 @@ fixed[annotation + 'operations/capabilities'] = {
   can_view_bank_accounts: true,
   finance_fields: readFields,
 };
-for (const p of previewProjects)
+export const masterProjects = [...previewProjects, ...projectMasterSamples].map(project => {
+  const path = ['WAITING_TRIAL', 'TRIAL', 'QUOTING', 'ESTABLISHED', 'OPERATING', 'ACCEPTING']
+    .filter(status => project.project_type !== 'SUBPROJECT' || !['WAITING_TRIAL', 'TRIAL', 'QUOTING'].includes(status));
+  const stages = path.slice(0, path.indexOf(project.status) + 1);
+  return { ...project, stage_history: stages.slice(1).map((to_status, index) => ({
+    history_id: index + 1, from_status: stages[index], to_status,
+  })) };
+});
+fixed[projectMasterPath] = { count: masterProjects.length, items: masterProjects };
+for (const p of masterProjects)
   fixed[annotation + 'projects/' + p.project_id] = {
     ...p,
     can_view_history: true,
@@ -171,6 +182,7 @@ for (const path of [
   delete fixed[annotation + path];
 }
 delete fixed['/api/v1/hr/personnel-changes'];
+seedProjectDetails(fixed, masterProjects);
 delete fixed['/api/v1/integrations/feishu/approvals'];
 const previewRoot = annotation + 'operations/';
 function weeklySample(i: number, anchor: string, model: string) {
@@ -607,8 +619,15 @@ export function filterPage(data: unknown, url: URL, parameters: Route['parameter
   const rows = arrayOf(data);
   if (!rows) return data;
   const q = url.searchParams;
+  const projectFilters = url.pathname === projectMasterPath
+    ? Object.entries({
+        status: 'statuses', customer_id: 'customer_ids', pm_id: 'pm_ids', risk_level: 'risk_levels',
+        confidentiality_level: 'confidentiality_levels', invoice_status: 'invoice_statuses', receipt_status: 'receipt_statuses',
+      }).map(([field, plural]) => ({ field, values: [...q.getAll(field), ...q.getAll(plural)] }))
+    : [];
   const filtered = rows.filter((row) => {
     if (!isRow(row)) return true;
+    if (projectFilters.some(({ field, values }) => values.length && !values.includes(String(row[field])))) return false;
     if (url.pathname === requirementsPath + '/customer-options' && q.get('customer_id') && String(row.id) !== q.get('customer_id')) return false;
     if (url.pathname === previewRoot + 'reports' && q.get('has_issues') === 'true') {
       const detail = isRow(row.calculation_detail) ? row.calculation_detail : {};
