@@ -13,6 +13,18 @@ from modules.hr.use_cases.recruitment_requests import (
 )
 
 
+def test_reassign_recruitment_request_service_delegates(monkeypatch):
+    from modules.hr import services
+
+    expected = {"status": "ACTIVE"}
+    monkeypatch.setattr(
+        "modules.hr.use_cases.recruitment_requests.reassign_recruitment_request",
+        lambda *args, **kwargs: expected,
+    )
+
+    assert services.reassign_recruitment_request("actor", 458, {"reason": "调整"}) == expected
+
+
 @pytest.fixture
 def project_recruitment_context(recruitment_context, monkeypatch):
     from modules.annotation.models import Customer, Project

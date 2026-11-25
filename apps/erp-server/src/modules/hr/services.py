@@ -165,6 +165,7 @@ __all__ += [
     "recruitment_request_detail",
     "recruitment_request_options",
     "recruitment_requests_page",
+    "reassign_recruitment_request",
     "recruitment_task_scope",
     "resubmit_recruitment_request",
     "retry_recruitment_request",
@@ -264,6 +265,12 @@ def recruitment_request_options(*args, **kwargs):
 
 def recruitment_requests_page(*args, **kwargs):
     from .use_cases.recruitment_requests import recruitment_requests_page as execute
+
+    return execute(*args, **kwargs)
+
+
+def reassign_recruitment_request(*args, **kwargs):
+    from .use_cases.recruitment_requests import reassign_recruitment_request as execute
 
     return execute(*args, **kwargs)
 
