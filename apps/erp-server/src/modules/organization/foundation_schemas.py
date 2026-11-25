@@ -30,15 +30,17 @@ class PositionProfileInput(CompanyResourceCommandInput):
     @model_validator(mode="after")
     def dates(self):
         # 与地点采用同样规则，不把小时、时区当成日期范围。
-        from .use_cases.resource_validity import ValidityMode, resource_is_selectable
-
-        resource_is_selectable(
-            business_enabled=self.status == "ACTIVE",
-            mode=ValidityMode(self.validity_mode),
-            business_day=date.today(),
-            valid_from=self.valid_from,
-            valid_until=self.valid_until,
-        )
+        # 永久模式必须不带日期，时间段必须成对且有序。组合非法时在写库前返回 422，
+        # 不能留给 position_validity_config_valid 约束兜底成 500。
+        if self.validity_mode == "DATE_RANGE":
+            if (
+                self.valid_from is None
+                or self.valid_until is None
+                or self.valid_from > self.valid_until
+            ):
+                raise ValueError("时间段须填写有效起止日期，起日不能晚于止日")
+        elif self.valid_from is not None or self.valid_until is not None:
+            raise ValueError("永久模式不接受起止日期")
         return self
 
 

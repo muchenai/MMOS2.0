@@ -5,7 +5,7 @@ from ninja.errors import HttpError
 
 from modules.organization.models import Organization, Position
 
-from ..models import Person
+from ..models import EmploymentAssignment, Person
 
 
 def valid_employee(person, *, allow_leaving=False):
@@ -46,6 +46,28 @@ def check_projection(person, current, today, *, allow_leaving=False):
         raise HttpError(409, "当前任职事实、日期或人员投影冲突，请先核实")
 
 
+def _require_no_same_name_position_in_department(department, position):
+    """同部门不接受同名但编号不同的岗位，否则任职记录无法区分在用岗位。"""
+    if position is None:
+        return
+    name = (position.position_name or "").strip()
+    if not name:
+        return
+    rows = (
+        EmploymentAssignment.objects.filter(
+            organization=department,
+            status="ACTIVE",
+            effective_to__isnull=True,
+            position__isnull=False,
+        )
+        .exclude(position_id=position.pk)
+        .select_related("position")
+    )
+    for row in rows:
+        if (row.position.position_name or "").strip() == name:
+            raise HttpError(422, "同部门已有人使用同名岗位，请先合并岗位后再分配")
+
+
 def target_resources(person, data, *, business_day=None):
     company = get_object_or_404(Organization.objects.select_for_update(), pk=data["company_id"])
     if company.organization_type != "COMPANY" or company.status != "ACTIVE":
@@ -84,6 +106,7 @@ def target_resources(person, data, *, business_day=None):
     )
     if position and (position.status != "ACTIVE" or position.company_id != company.pk):
         raise HttpError(422, "职位未启用或不属于本公司")
+    _require_no_same_name_position_in_department(department, position)
     if position and position.department_id is not None:
         from datetime import datetime
         from zoneinfo import ZoneInfo
