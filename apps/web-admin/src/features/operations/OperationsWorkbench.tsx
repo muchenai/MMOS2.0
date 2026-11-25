@@ -16,7 +16,6 @@ import { CashOverview } from './CashOverview';
 import { CashJournalPage } from './CashJournalPage';
 import { OperationsWorkbenchLoadingState } from './OperationsWorkbenchLoadingState';
 import type { Schema } from '../projects/api';
-import './operations.css';
 
 const OperatingSourcesPage = lazy(() => import('./OperatingSourcesPage').then(module => ({ default: module.OperatingSourcesPage })));
 const primaryLayers = ['.operating-primary-tabs > .ant-tabs-nav'];

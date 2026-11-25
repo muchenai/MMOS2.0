@@ -1,4 +1,5 @@
 import { Skeleton } from 'antd';
+import './operations.css';
 
 export function OperationsWorkbenchLoadingState() {
   return (
