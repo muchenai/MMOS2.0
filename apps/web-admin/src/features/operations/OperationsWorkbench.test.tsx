@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import OperationsWorkbench from './OperationsWorkbench';
 
-vi.mock('./OperatingDashboard', () => ({ OperatingDashboard: () => null }));
+vi.mock('./OperatingDashboard', () => ({ OperatingDashboard: ({ navigate }: { navigate: (url: string) => void }) => <><button onClick={() => navigate('/workbench?tab=reports')}>same-path</button><button onClick={() => navigate('/workbench/reports/1')}>cross-path</button></> }));
 vi.mock('./CashOverview', () => ({ CashOverview: () => null }));
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
@@ -83,4 +83,21 @@ it('shows a range only for custom and resets its anchor when switching to day', 
   expect(new URLSearchParams(window.location.search).get('date')).toBe(now);
   expect(screen.queryByPlaceholderText('开始日期')).not.toBeInTheDocument();
   expect(screen.queryByPlaceholderText('结束日期')).not.toBeInTheDocument();
+});
+
+it('notifies mounted workbench only for same-path query navigation', async () => {
+  const popstate = vi.fn();
+  const navigate = vi.fn((url: string) => window.history.pushState({}, '', url));
+  window.addEventListener('popstate', popstate);
+  try {
+    render(<OperationsWorkbench path="/workbench" navigate={navigate} />);
+    await screen.findByRole('button', { name: 'same-path' });
+    fireEvent.click(screen.getByRole('button', { name: 'cross-path' }));
+    expect(popstate).toHaveBeenCalledTimes(0);
+    window.history.replaceState({}, '', '/workbench');
+    fireEvent.click(screen.getByRole('button', { name: 'same-path' }));
+    expect(popstate).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener('popstate', popstate);
+  }
 });

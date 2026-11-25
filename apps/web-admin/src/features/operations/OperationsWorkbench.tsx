@@ -41,7 +41,11 @@ export default function OperationsWorkbench({ path, navigate }: { path: string; 
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, reloadCapabilities);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, reloadCapabilities);
   }, [reloadCapabilities]);
-  const go = (url: string) => { navigate(url); window.dispatchEvent(new PopStateEvent('popstate')); };
+  const go = (url: string) => {
+    const previousPath = window.location.pathname;
+    navigate(url);
+    if (previousPath === window.location.pathname) window.dispatchEvent(new PopStateEvent('popstate'));
+  };
   if (!state.data) return state.error ? <ResourceState error={state.error} reload={state.reload} /> : <OperationsWorkbenchLoadingState />;
   const caps = { ...state.data, can_view_bank_accounts: financeAllowed(state.data) && state.data.can_view_bank_accounts, can_view_cash: financeAllowed(state.data) && state.data.can_view_cash, can_view_cash_balance: financeAllowed(state.data) && state.data.can_view_cash_balance };
   if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage fieldAccess={caps.finance_fields?.cash} canCreate={caps.can_create_cash} canAllocate={caps.can_allocate_cash} navigate={go} /> : <PageState state="forbidden" />;
