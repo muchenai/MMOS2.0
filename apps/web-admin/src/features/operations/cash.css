@@ -4,7 +4,40 @@
 .cash-journal-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .cash-journal-heading h5.ant-typography { margin: 0; }
 .cash-journal-heading .ant-btn { color: var(--mmos-text-secondary, #64748b); }
-.cash-journal-page > .cash-journal-records { overflow: visible; }
+.cash-journal-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--mmos-header-height, 64px) - 48px);
+  min-height: 0;
+  overflow: hidden;
+}
+.cash-journal-page > .cash-journal-records {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.cash-journal-heading,
+.cash-journal-records > .cash-filters { flex: 0 0 auto; }
+.cash-records-shell {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cash-records-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cash-records-viewport > .ant-table-wrapper { max-width: 100%; }
+.cash-records-viewport > .ant-spin { display: grid; min-height: 180px; place-items: center; }
+.cash-records-pagination { flex: 0 0 auto; margin: 16px 0 0 !important; }
 .cash-journal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .cash-journal-records > .cash-filters { margin-bottom: 16px; }
 .cash-journal-records > .cash-filters:empty { display: none; }
@@ -52,6 +85,7 @@
 .cash-business-document > a .anticon { margin-left: 6px; font-size: 12px; }
 .cash-business-document .ant-typography-secondary { font-size: 12px; }
 @media (max-width: 767px) { .cash-kpis, .cash-charts, .cash-form-amounts { grid-template-columns: 1fr; } .cash-kpi { padding: 16px; } .cash-filters .ant-space-item { max-width: 100%; } .cash-filters .ant-input-search { max-width: 100%; } }
+@media (max-width: 767px) { .cash-journal-page { height: calc(100dvh - var(--mmos-header-height, 64px) - 32px); } }
 
 /* Match the workbench's quiet hierarchy without changing journal controls. */
 .operations-workbench .cash-kpi { border-color: #e3e9f2; border-top: 3px solid #3563e9; padding: 20px 24px; transition: border-color 150ms ease; }
