@@ -128,7 +128,7 @@ it("supports home and personal pages without business capabilities", () => {
   expect(buildBreadcrumbs("/settings", "MMOS", []).at(-1)).toEqual({ label: "我的设置" });
 });
 
-it.each([["acceptances", "分期验收"], ["finance", "开票与回款"], ["history", "变更记录"], ["stages", "概况"]])("links project section %s to its overview", (key, label) => {
+it.each([["acceptances", "阶段验收"], ["finance", "开票与回款"], ["history", "变更记录"], ["stages", "概况"]])("links project section %s to its overview", (key, label) => {
   expect(buildBreadcrumbs(`/projects/12/${key}`, "MMOS", [{ key: "/projects", label: "项目主库" }])).toEqual([
     { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" }, { label: "项目详情", href: "/projects/12" }, { label },
   ]);

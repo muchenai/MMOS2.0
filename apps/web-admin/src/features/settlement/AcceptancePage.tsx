@@ -31,7 +31,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     ...(!projectScoped ? [{ title: "项目", width: 280, render: (_: unknown, row: Acceptance) => <ProjectNameCell name={row.project_name} subtitle={row.project_code} icon={<FileTextOutlined />} onClick={() => onSelect ? onSelect(row.acceptance_id) : navigate(`/projects/${row.project_id}`)} /> }] : []),
     { title: "验收编号 / 批次", width: 210, ellipsis: true, render: (_, row) => row.workflow_version === 2 ? `${row.acceptance_no || "提交后生成"} · 第 ${row.sequence} 批` : `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
     { title: "名称", width: 180, ellipsis: true, dataIndex: "title" },
-    { title: "类型", width: 80, render: (_, row) => row.is_final ? "最终" : "阶段" },
+    { title: "类型", width: 100, render: (_, row) => row.is_final ? "最终验收" : "阶段验收" },
     { title: "周期", width: 220, render: (_, row) => row.workflow_version === 2 ? `${row.period_start || "—"} 至 ${row.period_end || "—"}` : "历史流程" },
     { title: "申报金额（CNY）", width: 160, dataIndex: "amount" }, { title: "验收状态", width: 130, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status} /> },
     { title: "项目状态", width: 120, dataIndex: "project_status", render: (value: string) => <EnumTag domain="project" value={value} /> },

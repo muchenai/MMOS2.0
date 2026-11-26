@@ -1,3 +1,6 @@
+import { demoQuote } from './billingSamples';
+import { outputBillingEntries } from './outputData';
+import { projectMasterSamples } from './projectMaster';
 import type { components } from '@mmos/api-client';
 import { previewProjects } from '../../../tests/e2e/fixtures/preview/project-catalog';
 
@@ -16,7 +19,8 @@ const production: Record<number, { units: number; price: number; hours: number; 
   16: { units: 1260, price: 965, hours: 216, hourlyRate: 4820 },
 };
 const managerIds: Record<string, number> = { '林清': 7, '周然': 8, '沈晓': 9 };
-const projects = previewProjects.map(p => ({
+const operatingProjects = [...previewProjects, ...projectMasterSamples.filter(p => demoQuote(p.project_id).method !== '计件')];
+const projects = operatingProjects.map(p => ({
   id: p.project_id, name: p.project_name, code: p.project_code, pm_name: p.pm_name,
   pm_id: managerIds[p.pm_name], can_submit: false,
 })) satisfies Schema['OperatingProject'][];
@@ -37,7 +41,8 @@ function dateRange(kind: string, anchor: string, customEnd: string): Range {
 
 // One row per project and delivery day. Lower weekend staffing and changing
 // acceptance volume produce repeatable variation without inventing new totals per request.
-const entries: Entry[] = previewProjects.flatMap(p => {
+const entries: Entry[] = operatingProjects.flatMap(p => {
+  if (demoQuote(p.project_id).method !== "计件") return outputBillingEntries(p.project_id);
   const seed = production[p.project_id];
   if (!seed) return [];
   const rows: Entry[] = [];
@@ -56,12 +61,15 @@ const entries: Entry[] = previewProjects.flatMap(p => {
 const within = (rows: Entry[], r: Range) => rows.filter(e => e.date >= r.start && e.date <= r.end);
 export function weeklyBillingSample(projectId: number, week: string) {
   const seed = production[projectId];
-  if (!seed) return undefined;
+  const quote = demoQuote(projectId);
+  if (!seed && quote.method === '计件') return undefined;
   const period = dateRange('week', week, week);
   const selected = within(entries.filter(row => row.project === projectId), period);
   return {
     automatic_quantity: String(selected.reduce((sum, row) => sum + row.quantity, 0)),
-    quantity_unit: '件', reference_unit: '件', unit_price: (seed.price / 100).toFixed(2),
+    pricing_method: quote.method, quantity_unit: quote.method === '包月' ? '人月' : quote.method === '计件' ? '件' : '小时',
+    reference_unit: quote.method === '计件' ? '件' : '小时',
+    unit_price: (quote.method === '计件' ? seed.price / 100 : quote.price).toFixed(2),
   };
 }
 function totals(rows: Entry[]): Schema['OperatingTotals'] {
