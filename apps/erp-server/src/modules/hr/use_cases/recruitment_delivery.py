@@ -127,6 +127,7 @@ def _dispatch_locked(job_id):
             job.hr_snapshot["id"],
             update_only=bool(record_id),
             hr_snapshot=job.hr_snapshot,
+            recruitment_request_id=request.pk,
         )
         with transaction.atomic():
             request = RecruitmentRequest.objects.select_for_update().get(pk=job.request_id)

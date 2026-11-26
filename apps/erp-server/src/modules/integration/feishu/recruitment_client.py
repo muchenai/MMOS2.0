@@ -2,6 +2,7 @@
 
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 from uuid import UUID
 
@@ -18,6 +19,7 @@ TABLE_ID = "tblA0i6k1AJQ6YpX"
 BASE_ID = getattr(settings, "FEISHU_RECRUITMENT_BASE_ID", BASE_ID)
 TABLE_ID = getattr(settings, "FEISHU_RECRUITMENT_TABLE_ID", TABLE_ID)
 TABLE_URL = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{BASE_ID}/tables/{TABLE_ID}"
+NUMBER_FIELD_ID = "fldU4ZpYnR"
 
 
 class RecruitmentDeliveryError(Exception):
@@ -270,7 +272,10 @@ def validate_fields(fields, metadata, *, update_only=False):
         if not isinstance(field, dict):
             raise RecruitmentDeliveryError("metadata_invalid")
         field_id = field.get("field_id")
-        if field_id in expected and field_type_matches(expected[field_id], field.get("type")):
+        expected_type = expected.get(field_id)
+        if expected_type is None and not update_only and field_id == NUMBER_FIELD_ID:
+            expected_type = 1
+        if expected_type is not None and field_type_matches(expected_type, field.get("type")):
             name = field.get("field_name")
             if not isinstance(name, str) or not name or name in writable:
                 raise RecruitmentDeliveryError("metadata_invalid")
@@ -294,7 +299,7 @@ def _number_name(metadata):
     matches = [
         item.get("field_name")
         for item in metadata
-        if isinstance(item, dict) and item.get("field_id") == "fldU4ZpYnR"
+        if isinstance(item, dict) and item.get("field_id") == NUMBER_FIELD_ID
     ]
     if len(matches) != 1 or not isinstance(matches[0], str) or not matches[0]:
         raise RecruitmentDeliveryError("number_field_missing")
@@ -305,10 +310,23 @@ def verify_record(fields, record, *, number_name="需求提报ID"):
     actual = record.get("fields")
     record_id = record["record_id"]
     if not isinstance(actual, dict) or any(
-        _value(actual.get(key)) != _value(value) for key, value in fields.items()
+        not _values_equal(actual.get(key), value) for key, value in fields.items()
     ):
         raise RecruitmentDeliveryError("readback_mismatch", unknown=True, record_id=record_id)
     number = _value(actual.get(number_name))
     if not isinstance(number, (str, int)) or isinstance(number, bool) or number == "":
         raise RecruitmentDeliveryError("number_unavailable", unknown=True, record_id=record_id)
     return {"record_id": record_id, "external_number": str(number)}
+
+
+def _values_equal(actual, expected):
+    if isinstance(expected, (int, float)) and not isinstance(expected, bool):
+        try:
+            actual_number = Decimal(str(actual))
+            expected_number = Decimal(str(expected))
+        except (InvalidOperation, ValueError):
+            pass
+        else:
+            if actual_number.is_finite() and expected_number.is_finite():
+                return actual_number == expected_number
+    return _value(actual) == _value(expected)

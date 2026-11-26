@@ -9,6 +9,7 @@ from ..feishu.apps import business_app
 from ..feishu.bot_client import FeishuBotClient
 from ..feishu.oauth_client import FeishuError
 from ..feishu.recruitment_client import (
+    NUMBER_FIELD_ID,
     FeishuRecruitmentClient,
     RecruitmentDeliveryError,
     field_type_matches,
@@ -70,7 +71,14 @@ def _milliseconds(value):
         raise RecruitmentDeliveryError("date_invalid") from None
 
 
-def prepare_recruitment_delivery(snapshot, hr_person_id, *, update_only=False, hr_snapshot=None):
+def prepare_recruitment_delivery(
+    snapshot,
+    hr_person_id,
+    *,
+    update_only=False,
+    hr_snapshot=None,
+    recruitment_request_id=None,
+):
     _configuration()
     if hr_snapshot and hr_snapshot.get("id") != hr_person_id:
         raise RecruitmentDeliveryError("snapshot_invalid", "招聘HR分配快照与人员标识不一致")
@@ -145,6 +153,14 @@ def prepare_recruitment_delivery(snapshot, hr_person_id, *, update_only=False, h
         elif field_type == 5:
             value = _milliseconds(value)
         result[field["field_name"]] = value
+    number_field = by_id.get(NUMBER_FIELD_ID)
+    if (
+        not update_only
+        and recruitment_request_id is not None
+        and number_field
+        and field_type_matches(1, number_field.get("type"))
+    ):
+        result[number_field["field_name"]] = str(recruitment_request_id)
     return result
 
 
