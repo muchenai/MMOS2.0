@@ -19,6 +19,7 @@ _TOKEN_CACHE_LOCK = RLock()
 _TOKEN_TTL_SECONDS = 7200
 _TOKEN_REFRESH_SKEW_SECONDS = 60
 _DEFAULT_DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024
+_DEFAULT_UPLOAD_MAX_BYTES = 50 * 1024 * 1024
 
 
 class FadadaError(RuntimeError):
@@ -47,6 +48,7 @@ class FadadaClient:
         http: httpx.Client | None = None,
         timeout: float = 15.0,
         download_max_bytes: int = _DEFAULT_DOWNLOAD_MAX_BYTES,
+        upload_max_bytes: int = _DEFAULT_UPLOAD_MAX_BYTES,
     ):
         url = httpx.URL(service_url)
         if (
@@ -59,6 +61,7 @@ class FadadaClient:
             or not app_secret.strip()
             or timeout <= 0
             or download_max_bytes <= 0
+            or upload_max_bytes <= 0
         ):
             raise ValueError("Invalid Fadada application configuration")
         self._service_url = str(url).rstrip("/")
@@ -67,6 +70,7 @@ class FadadaClient:
         self._http = http
         self._timeout = timeout
         self._download_max_bytes = download_max_bytes
+        self._upload_max_bytes = upload_max_bytes
 
     @classmethod
     def clear_token_cache(cls):
@@ -113,6 +117,81 @@ class FadadaClient:
 
     def get_download_url(self, token: str, payload: dict) -> dict:
         return self._post("/sign-task/owner/get-download-url", token, payload)
+
+    def list_templates(
+        self, token: str, payload: dict | None = None, *, owner_id: dict | None = None
+    ) -> dict:
+        """Return one page of sign templates owned by ``owner_id``.
+
+        The owner filter is not optional in practice: without ``ownerId`` the API
+        answers ``totalCount=0`` even when the template is published and valid under
+        the application's own enterprise. Pass ``{"idType": "corp", "openId": ...}``.
+        """
+
+        body = dict(payload or {"pageNo": 1, "pageSize": 100})
+        if owner_id and "ownerId" not in body:
+            body["ownerId"] = owner_id
+        return self._post("/sign-template/get-list", token, body)
+
+    def get_template_detail(
+        self, token: str, template_id: str, *, owner_id: dict | None = None
+    ) -> dict:
+        """Return one template; ``owner_id`` is required for the same reason as above.
+
+        Without it the API reports ``211403 签署模板不存在`` for a template that exists.
+        """
+
+        payload: dict = {"signTemplateId": template_id}
+        if owner_id:
+            payload["ownerId"] = owner_id
+        return self._post("/sign-template/get-detail", token, payload)
+
+    def get_upload_url(self, token: str, *, file_type: str = "doc") -> dict:
+        return self._post("/file/get-upload-url", token, {"fileType": file_type})
+
+    def process_file(self, token: str, payload: dict) -> dict:
+        return self._post("/file/process", token, payload)
+
+    def create_task(self, token: str, payload: dict) -> dict:
+        """Create a sign task from processed files, without any Fadada template."""
+
+        return self._post("/sign-task/create", token, payload)
+
+    def upload_file(
+        self,
+        upload_url: str,
+        content: bytes,
+        *,
+        content_type: str = "application/pdf",
+    ) -> None:
+        """PUT bytes to the short-lived upload URL returned by ``get_upload_url``.
+
+        The URL is a signed object-storage URL on a Fadada host, so a query string is
+        expected. Anything else is rejected for the same reason as downloads.
+        """
+
+        url = httpx.URL(upload_url)
+        host = (url.host or "").lower().rstrip(".")
+        if (
+            url.scheme != "https"
+            or not host
+            or url.userinfo
+            or not (host == "fadada.com" or host.endswith(".fadada.com"))
+        ):
+            raise FadadaError("Fadada returned an invalid upload URL")
+        if not isinstance(content, (bytes, bytearray)) or not content:
+            raise FadadaError("Fadada upload content is empty")
+        if len(content) > self._upload_max_bytes:
+            raise FadadaError("Fadada upload content is too large")
+        try:
+            response = self._request_put(
+                str(url), headers={"Content-Type": content_type}, content=bytes(content)
+            )
+        except httpx.RequestError:
+            raise FadadaError("Fadada upload outcome is unknown") from None
+        if not response.is_success:
+            logger.warning("fadada_upload result=http_error status=%s", response.status_code)
+            raise FadadaError(f"Fadada upload failed with HTTP status {response.status_code}")
 
     def download_file(self, download_url: str) -> bytes:
         """Download a vendor URL after checking its scheme and host.
@@ -162,6 +241,12 @@ class FadadaClient:
             return self._http.post(url, headers=headers, data=data, follow_redirects=False)
         with httpx.Client(timeout=self._timeout, follow_redirects=False) as client:
             return client.post(url, headers=headers, data=data)
+
+    def _request_put(self, url: str, *, headers: dict[str, str], content: bytes) -> httpx.Response:
+        if self._http is not None:
+            return self._http.put(url, headers=headers, content=content, follow_redirects=False)
+        with httpx.Client(timeout=self._timeout, follow_redirects=False) as client:
+            return client.put(url, headers=headers, content=content)
 
     def _post(
         self,
