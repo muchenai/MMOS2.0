@@ -1,7 +1,6 @@
 import { BalanceAction } from './BankBalanceAction';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Pagination, Select, Space, Steps, Table, Tag } from 'antd';
-import { ledgerSlot } from '../../shared/finance/ledgerSlot';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, Steps, Table, Tag, Typography } from 'antd';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { canReadField } from '../../shared/finance/fieldAccess';
 import { formatCashDisplay } from '../operations/cashDisplay';
@@ -27,6 +26,7 @@ export function BankImportWizard({ onClose, onChanged }: { onClose: () => void; 
   useEffect(() => { const close = () => onClose(); window.addEventListener(PERMISSIONS_CHANGED_EVENT, close); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close); }, [onClose]);
   return <Modal open title="导入流水" width={1200} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}>
     <Steps className="banking-import-steps" current={step} items={['选择账户', '上传文件', '预览流水', '完成入账'].map(title => ({ title }))} />
+    {step >= 2 && <Typography.Paragraph type="secondary">本次导入可在“银行账户 → 账户详情 → 导入记录”中查看和继续处理。</Typography.Paragraph>}
     {step === 0 && <><Form layout="vertical"><Form.Item label="银行账户" required><BankAccountSelect value={accountId} onChange={setAccountId} /></Form.Item></Form><Button type="primary" disabled={!accountId} onClick={() => setStep(1)}>下一步</Button></>}
     {step === 1 && <><Form layout="vertical"><Form.Item label="流水文件" required><input type="file" aria-label="流水文件" accept=".xlsx" disabled={mutation.pending} onChange={event => { setFile(event.target.files?.[0]); }} /></Form.Item></Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}<Space><Button disabled={mutation.pending} onClick={() => setStep(0)}>上一步</Button><Button type="primary" disabled={!file || !accountId} loading={mutation.pending} onClick={() => void mutation.run(async () => {
       if (!file || !accountId) throw new Error('请选择账户和文件');
@@ -76,16 +76,12 @@ export function BankBatchReview({ batch, onChanged }: { batch: BankBatch; onChan
     {entryId != null && <CashDetail entryId={entryId} canManage={false} onClose={() => setEntryId(undefined)} onChanged={() => undefined} />}
   </>;
 }
-export function BankImportHistory({ accountId, sticky, pager }: { accountId?: number; sticky?: boolean; pager?: RefObject<HTMLDivElement | null> } = {}) {
+/** One account's import batches, shown under 账户详情 → 导入记录. */
+export function BankImportHistory({ accountId }: { accountId: number }) {
   const [page, setPage] = useState(1);
   const [id, setId] = useState<number>();
   const state = useResource(useCallback(signal => bankingApi.batches({ account_id: accountId, offset: (page - 1) * 20, limit: 20 }, signal), [page, accountId]), { refreshOnPermissionsChanged: true });
-  const pagination = pager ? false as const : { current: page, pageSize: 20, total: state.data?.count, onChange: setPage, showSizeChanger: false };
-  return <>{state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<BankBatch> sticky={sticky} rowKey="id" dataSource={state.data?.items ?? []} loading={state.loading} locale={{ emptyText: '暂无批次' }} pagination={pagination} columns={[{ title: '批次', dataIndex: 'id' }, { title: '原文件', dataIndex: 'original_name' }, { title: '银行', dataIndex: 'bank_name' }, { title: '来源条数', dataIndex: 'source_count', align: 'right' }, { title: '状态', dataIndex: 'status', render: value => states[value] ?? value }, { title: '操作', width: 90, render: (_, row) => <Button onClick={() => setId(row.id)}>查看</Button> }]} />}
-    {pager && state.data && ledgerSlot(pager, <>
-      <Pagination size="small" current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={setPage} />
-      <span className="erp-scroll-list-total">共 {state.data.count} 条</span>
-    </>)}
+  return <>{state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<BankBatch> rowKey="id" dataSource={state.data?.items ?? []} loading={state.loading} locale={{ emptyText: '暂无导入记录' }} pagination={{ current: page, pageSize: 20, total: state.data?.count, onChange: setPage, showSizeChanger: false }} columns={[{ title: '批次', dataIndex: 'id' }, { title: '原文件', dataIndex: 'original_name' }, { title: '来源条数', dataIndex: 'source_count', align: 'right' }, { title: '状态', dataIndex: 'status', render: value => states[value] ?? value }, { title: '操作', width: 90, render: (_, row) => <Button onClick={() => setId(row.id)}>查看</Button> }]} />}
     {id != null && <BankImportDetail id={id} onClose={() => setId(undefined)} onChanged={state.reload} />}</>;
 }
 export function BankImportDetail({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
