@@ -52,7 +52,7 @@ export default function OperationsWorkbench({ path, navigate, canViewPeopleDashb
   };
   if (!state.data) return state.error ? <ResourceState error={state.error} reload={state.reload} /> : <OperationsWorkbenchLoadingState />;
   const caps = { ...state.data, can_view_bank_accounts: financeAllowed(state.data) && state.data.can_view_bank_accounts, can_view_cash: financeAllowed(state.data) && state.data.can_view_cash, can_view_cash_balance: financeAllowed(state.data) && state.data.can_view_cash_balance };
-  if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage fieldAccess={caps.finance_fields?.cash} canCreate={caps.can_create_cash} canAllocate={caps.can_allocate_cash} navigate={go} /> : <PageState state="forbidden" />;
+  if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage fieldAccess={caps.finance_fields?.cash} canCreate={caps.can_create_cash} canAllocate={caps.can_allocate_cash} /> : <PageState state="forbidden" />;
   if (path === '/workbench/sources') return caps.can_manage_sources ? <Suspense fallback={<PageState state="loading" />}><OperatingSourcesPage canManageCalendar={caps.can_manage_calendar === true} navigate={go} /></Suspense> : <PageState state="forbidden" />;
   const match = /^\/workbench\/reports\/(\d+)$/.exec(path);
   if (match) return caps.can_view ? <WeeklyReportDetail id={Number(match[1])} navigate={go} /> : <PageState state="forbidden" />;

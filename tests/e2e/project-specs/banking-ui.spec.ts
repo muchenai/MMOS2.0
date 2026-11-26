@@ -145,7 +145,7 @@ for (const width of [1280, 390]) test(`preview and explicitly post one statement
   await page.getByRole('button', { name: '导入流水', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '导入流水', exact: true });
   await dialog.getByRole('combobox', { name: '银行账户', exact: true }).click();
-  await page.getByText('合成银行 · 合成基本户 · 000123456789', { exact: true }).click();
+  await page.locator('.ant-select-dropdown:visible').getByTitle('合成银行 · 合成基本户 · 0001…6789', { exact: true }).click();
   await dialog.getByRole('button', { name: '下一步' }).click();
   await dialog.getByLabel('流水文件', { exact: true }).setInputFiles({ name: 'synthetic.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('synthetic frontend fixture; parser separately tested') });
   await expect(dialog.getByRole('checkbox', { name: '确认本方账户' })).toHaveCount(0);

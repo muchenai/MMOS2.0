@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { fullFinanceAccess } from '../../test/financeFixtures';
 import { CashJournalEditor } from '../operations/CashJournalEditor';
+import { maskAccountNumber } from './accountLabels';
 import { BankAccountSelect } from './BankAccountField';
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post } }));
@@ -24,8 +25,47 @@ it.each([true, false])('requests inactive options only for historical filtering 
   render(<AppProviders><BankAccountSelect includeClosed={includeClosed} /></AppProviders>);
   await waitFor(() => expect(screen.getByRole('combobox', { name: '银行账户' })).not.toBeDisabled());
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '银行账户' }));
-  expect(await screen.findByText('合成行 · 启用户')).toBeInTheDocument();
-  if (includeClosed) expect(screen.getByText('合成行 · 历史户（已关闭）')).toBeInTheDocument();
+  expect(await screen.findByTitle('合成行 · 启用户')).toBeInTheDocument();
+  if (includeClosed) expect(screen.getByTitle('合成行 · 历史户（已关闭）')).toBeInTheDocument();
   else expect(screen.queryByText(/历史户/)).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-account-options', expect.objectContaining({ params: { query: { offset: 0, limit: 100, include_inactive: includeClosed } } }));
+});
+
+it.each([
+  ['6214 8301 2345 1234', '6214…1234'],
+  ['00001', '…0001'],
+  ['1234', '1234'],
+  [null, ''],
+])('never prints a full account number %s', (number, masked) => {
+  expect(maskAccountNumber(number)).toBe(masked);
+});
+
+it('lists accounts on two readable lines and keeps a distinguishing short value in a compact selector', async () => {
+  const holder = '重庆合成人工智能科技有限公司';
+  get.mockResolvedValue({ data: { items: [
+    { id: 1, name: holder, bank_name: '招商银行', account_number: '6214830123451234', status: 'ACTIVE', field_access: fullFinanceAccess('bank') },
+    { id: 2, name: holder, bank_name: '招商银行', account_number: '6214830123455678', status: 'CLOSED', field_access: fullFinanceAccess('bank') },
+    { id: 3, name: '无账号户', bank_name: '合成行', account_number: null, status: 'ACTIVE', field_access: fullFinanceAccess('bank') },
+  ], count: 3, field_access: fullFinanceAccess('bank') }, response: new Response() });
+  render(<AppProviders><BankAccountSelect includeClosed compact value={2} /></AppProviders>);
+  const select = screen.getByRole('combobox', { name: '银行账户' });
+  await waitFor(() => expect(select).not.toBeDisabled());
+  const selected = await screen.findByText('招商银行 · 尾号5678');
+  expect(selected.closest('[title]')).toHaveAttribute('title', `招商银行 · ${holder} · 6214…5678（已关闭）`);
+  fireEvent.mouseDown(select);
+  const first = await screen.findByTitle(`招商银行 · ${holder} · 6214…1234`);
+  expect(first).toHaveTextContent(`招商银行${holder} · 6214…1234`);
+  const popup = within(first.closest<HTMLElement>('.ant-select-dropdown')!);
+  expect(within(popup.getByTitle(`招商银行 · ${holder} · 6214…5678（已关闭）`)).getByText('已关闭')).toBeInTheDocument();
+  expect(popup.getByTitle('合成行 · 无账号户')).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/6214830123/);
+  fireEvent.change(select, { target: { value: '1234' } });
+  await waitFor(() => expect(popup.queryByTitle(`招商银行 · ${holder} · 6214…5678（已关闭）`)).not.toBeInTheDocument());
+  expect(popup.getByTitle(`招商银行 · ${holder} · 6214…1234`)).toBeInTheDocument();
+});
+
+it('keeps the full masked label in a regular selector', async () => {
+  render(<AppProviders><BankAccountSelect value={1} /></AppProviders>);
+  await waitFor(() => expect(screen.getByRole('combobox', { name: '银行账户' })).not.toBeDisabled());
+  expect(await screen.findByText('测试行 · 基本户 · …0001')).toBeInTheDocument();
 });
