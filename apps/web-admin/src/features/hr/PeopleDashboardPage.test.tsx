@@ -65,8 +65,7 @@ it("renders shared period cards, source status, structure and drill-down details
     </AppProviders>,
   );
 
-  expect(await screen.findByRole("heading", { name: "人事看板" })).toBeVisible();
-  expect(screen.getByText("部分人员缺少可核实的入职日期")).toBeVisible();
+  expect(await screen.findByText("部分人员缺少可核实的入职日期")).toBeVisible();
   expect(screen.getAllByText("研发").length).toBeGreaterThan(0);
   expect(screen.getAllByText("2").length).toBeGreaterThan(0);
 

@@ -4,6 +4,7 @@ import OperationsWorkbench from './OperationsWorkbench';
 
 vi.mock('./OperatingDashboard', () => ({ OperatingDashboard: ({ navigate }: { navigate: (url: string) => void }) => <><button onClick={() => navigate('/workbench?tab=reports')}>same-path</button><button onClick={() => navigate('/workbench/reports/1')}>cross-path</button></> }));
 vi.mock('./CashOverview', () => ({ CashOverview: () => null }));
+vi.mock('../hr/PeopleDashboardPage', () => ({ PeopleDashboardPage: () => <div>people-dashboard-content</div> }));
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
 function deferred<T>() {
@@ -83,6 +84,38 @@ it('shows a range only for custom and resets its anchor when switching to day', 
   expect(new URLSearchParams(window.location.search).get('date')).toBe(now);
   expect(screen.queryByPlaceholderText('开始日期')).not.toBeInTheDocument();
   expect(screen.queryByPlaceholderText('结束日期')).not.toBeInTheDocument();
+});
+
+it('adds the people dashboard tab after finance overview only with HR dashboard access', async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
+    ? { can_view: true, can_view_cash: true, finance_access: true, scope: 'self', can_submit: false }
+    : { total: 0, items: [] }));
+  const { unmount } = render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewPeopleDashboard />);
+  await screen.findByRole('tab', { name: '经营看板' });
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['经营看板', '详细周报', '财务概览', '人事看板']);
+  fireEvent.click(screen.getByRole('tab', { name: '人事看板' }));
+  expect(await screen.findByText('people-dashboard-content')).toBeVisible();
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBe('people'));
+  unmount();
+
+  window.history.replaceState({}, '', '/workbench?tab=people');
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewPeopleDashboard={false} />);
+  await screen.findByRole('tab', { name: '经营看板' });
+  expect(screen.queryByRole('tab', { name: '人事看板' })).not.toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('opens the workbench for HR-only users with just the people dashboard tab', async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
+    ? { can_view: false, can_view_cash: false, scope: 'self', can_submit: false }
+    : { total: 0, items: [] }));
+  const { unmount } = render(<OperationsWorkbench path="/" navigate={vi.fn()} canViewPeopleDashboard />);
+  expect(await screen.findByText('people-dashboard-content')).toBeVisible();
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['人事看板']);
+  unmount();
+
+  render(<OperationsWorkbench path="/" navigate={vi.fn()} canViewPeopleDashboard={null} />);
+  expect(await screen.findByRole('region', { name: '工作台正在加载' })).toBeVisible();
 });
 
 it('notifies mounted workbench only for same-path query navigation', async () => {
