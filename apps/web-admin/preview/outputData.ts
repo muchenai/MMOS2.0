@@ -1,3 +1,4 @@
+import { demoQuote, timeBillingValue } from './billingSamples';
 import { previewProjects } from '../../../tests/e2e/fixtures/preview/project-catalog';
 import { projectMasterSamples } from './projectMaster';
 import { type Row, reference, sample } from './contractSamples';
@@ -49,7 +50,7 @@ function makeFacts(p: Project) {
           项目角色: person.role,
           备注: '已完成当日批次复核',
           出勤工时: String(hours),
-          项目结算工时: String(hours),
+          项目结算工时: String(hours - (i === 0 ? 1 : i === 2 ? 0.5 : 0)),
           产出量: String(quantity),
           有效产出量: String(quantity - 2),
           待确认量: String(pending ? quantity : 0),
@@ -243,7 +244,7 @@ function configuration(p: Project) {
     file_id: 1,
     file_name: p.project_name + '产出明细.xlsx',
     sheet_name: '每日产出',
-    field_mapping: Object.fromEntries(columns.map((k) => [k, k])),
+    field_mapping: Object.fromEntries(columns.map((k) => [k, k === "项目结算工时" ? "结算时长" : k])),
     present_columns: columns,
     missing_columns: [],
     validated_at: today + 'T18:00:00+08:00',
@@ -327,6 +328,20 @@ export function outputPreview(url: URL, params: Record<string, string>, config?:
   }
 }
 
+function outputBilling(row: Fact) {
+  const hours = Number(row.normalized_fields['项目结算工时']);
+  const output = Number(row.effective_quantity);
+  const quote = demoQuote(row.project_id);
+  const value = quote.method === '计件' ? output * quote.price : timeBillingValue(row.project_id, hours);
+  const cost = row.person_category === 'external' ? output * 2 : Number(row.normalized_fields['出勤工时']) * 32;
+  return { date: row.work_date, project: row.project_id, quantity: quote.method === '计件' ? output : hours,
+    value: Math.round(value * 100), cost: Math.round(cost * 100) };
+}
+
+export function outputBillingEntries(projectId: number) {
+  return (facts.get(projectId) ?? []).map(outputBilling);
+}
+
 export function projectCosts(projectId: number, q: URLSearchParams) {
   const records = selected(projectId,q);
   let internal = 0, external = 0, value = 0;
@@ -334,10 +349,11 @@ export function projectCosts(projectId: number, q: URLSearchParams) {
     const hours = Number(r.normalized_fields['出勤工时']);
     const quantity = Number(r.effective_quantity);
     const outsourced = r.person_category === 'external';
-    const amount = outsourced ? quantity * 2 : hours * 32;
+    const billing = outputBilling(r);
+    const amount = billing.cost / 100;
     if (outsourced) external += amount;
     else internal += amount;
-    value += quantity * 5;
+    value += billing.value / 100;
     return { id:r.id, employee_no:r.employee_no, person_name:r.person_name, position_name:r.work_type,
       work_date:r.work_date, cost_month:r.work_date.slice(0,7), source_kind:r.person_category,
       amount:amount.toFixed(2), attendance_hours:String(hours), output_quantity:String(quantity),

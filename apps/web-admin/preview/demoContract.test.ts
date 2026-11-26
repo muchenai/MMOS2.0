@@ -44,6 +44,13 @@ it('returns contract-shaped JSON for declared read and write operations', () => 
       response = new DemoStore().dispatch(r.method, new URL(path, 'http://localhost'),
         r.method === 'PUT' && path.endsWith('/member-permissions') ? {version:1,defaults:{PA:[],QA:[]},members:[]} : {});
     if (response.type || response.status === 302) continue;
+    // These commands validate versions, required fields and the current workflow state.
+    // Their success responses are covered by the acceptance and receipt workflow tests.
+    if (r.method !== 'GET' && (/\/acceptances(?:\/|$)/.test(path) || /\/settlement\/invoices\/\d+\/receipts$/.test(path)) && response.status >= 400) {
+      expect([409, 422]).toContain(response.status);
+      expect(response.body).toMatchObject({ detail: expect.any(String) });
+      continue;
+    }
     for (const msg of violations(response.body, r.shape!, path).slice(0, 4)) failures.push(msg);
   }
   expect(failures).toEqual([]);

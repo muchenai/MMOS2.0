@@ -15,6 +15,7 @@ import { ProjectDetailMoreActions } from "./ProjectDetailMoreActions";
 import { ProjectPricingSettings } from "../operations/ProjectPricingSettings";
 import { ProjectMetrics } from "./ProjectMetrics";
 import { ProjectCostProfit } from "./ProjectCostProfit";
+import { ProjectAcceptanceFinance } from "./ProjectAcceptanceFinance";
 import { ProjectDocuments } from "./ProjectDocuments";
 import { ProjectOutputConfig } from "./ProjectOutputConfig";
 import { ProjectMaintenance } from "./ProjectMaintenance";
@@ -85,7 +86,9 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const activeSection = section === "signing" || section === "startup" || section === "pricing" || fromExternalPeople ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
   const activeCategory = category?.projectId === id ? category.title : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : fromExternalPeople ? "产量与出勤" : undefined;
   const categoryContent = {
-    ...(memberRead ? { "验收与回款": <MemberFinancialSummary key={id} projectId={id} actions={memberActions} /> } : {}),
+    "验收与回款": memberRead
+      ? <MemberFinancialSummary key={id} projectId={id} actions={memberActions} />
+      : <ProjectAcceptanceFinance project={project} capabilities={capabilities} canViewAcceptance={canViewAcceptance} canCreateAcceptance={canCreateAcceptance} navigate={navigate} onChanged={refresh} onDenied={state.deny} />,
     "成本与利润": <ProjectCostProfit projectId={id} navigate={navigate} />,
     "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={!capabilities || capabilities.operations?.["annotation.manage_operating_sources"] === true || capabilities.operations?.["annotation.manage_operating_external_rates"] === true} />,
     "产量与出勤": memberRead && !project.can_view_full_output

@@ -1,16 +1,120 @@
-.project-cost-profit { display: grid; gap: 16px; min-width: 0; }
-.project-cost-toolbar, .project-cost-context { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.project-cost-profit h3 { margin: 0 0 12px; font-size: 15px; }
-.project-cost-profit section, .project-cost-profit .ant-table-wrapper { min-width: 0; }
+.project-cost-profit {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  container: project-cost / inline-size;
+}
+.project-cost-profit section,
+.project-cost-profit .ant-table-wrapper { min-width: 0; }
 .project-cost-profit .ant-typography { margin-bottom: 0; }
-.project-cost-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--ant-color-border-secondary); border-radius: 8px; }
-.project-cost-total { display: grid; align-content: start; gap: 8px; padding: 16px; min-width: 0; border-right: 1px solid var(--ant-color-border-secondary); }
-.project-cost-total:last-child { border-right: 0; }
-.project-cost-total strong { font-size: 24px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .project-cost-profit ul { padding-left: 20px; margin: 4px 0; }
-@media (max-width: 700px) {
+
+.project-cost-profit .project-cost-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  background: var(--mmos-surface);
+}
+.project-cost-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.project-cost-report-slot:empty { display: none; }
+.project-cost-toolbar .ant-picker { max-width: 100%; }
+
+.project-cost-summary,
+.project-cost-breakdown,
+.project-cost-profit .project-cost-panels {
+  min-width: 0;
+  border: 1px solid var(--mmos-atmosphere-line);
+  border-radius: var(--mmos-radius);
+  background: var(--mmos-surface);
+}
+.project-cost-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 11px 20px;
+  border-bottom: 1px solid var(--mmos-divider);
+  border-radius: var(--mmos-radius) var(--mmos-radius) 0 0;
+  background: var(--mmos-subtle);
+  color: var(--mmos-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.project-cost-context span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.project-cost-context b { color: var(--mmos-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.project-cost-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px; }
+.project-cost-total {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px clamp(12px, 2cqi, 32px);
+}
+.project-cost-total > .ant-typography { font-size: 13px; }
+.project-cost-total strong {
+  font-size: clamp(22px, 2.5cqi, 34px);
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--mmos-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.project-cost-total[data-metric='profit'],
+.project-cost-total[data-metric='margin'] { background: var(--mmos-subtle); }
+.project-cost-total[data-metric='profit'] { border-radius: 8px 0 0 8px; }
+.project-cost-total[data-metric='margin'] { border-radius: 0 8px 8px 0; }
+.project-cost-total [data-tone='positive'] { color: var(--status-green-text); }
+.project-cost-total [data-tone='negative'] { color: var(--status-red-text); }
+.project-cost-total [data-tone='muted'] { color: var(--mmos-muted); font-size: 18px; }
+
+.project-cost-breakdown { padding: 18px 20px; }
+.project-cost-profit h3 { margin: 0; font-size: 16px; line-height: 1.5; color: var(--mmos-heading, var(--mmos-text)); }
+.project-cost-breakdown h3 { margin-bottom: 14px; }
+.project-cost-breakdown-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 20%) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+}
+.project-cost-chart { display: grid; place-items: center; }
+.project-cost-item,
+.project-cost-checked,
+.project-cost-panels h3 { display: inline-flex; align-items: center; gap: 8px; }
+.project-cost-item { font-weight: 500; }
+.project-cost-swatch { width: 9px; height: 9px; flex-shrink: 0; border-radius: 3px; }
+.project-cost-checked { gap: 5px; white-space: nowrap; color: var(--status-green-text); font-size: 12px; }
+.project-cost-number,
+.project-cost-share { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.project-cost-number { font-weight: 600; }
+td.project-cost-share,
+td.project-cost-basis { color: var(--mmos-muted); }
+.project-cost-breakdown .project-cost-info { display: none; }
+
+.project-cost-panels h3 { gap: 10px; font-size: 15px; }
+.project-cost-panels h3 .anticon { color: var(--mmos-muted); }
+.project-cost-panels .ant-collapse-header { align-items: center; }
+.project-cost-panels .ant-collapse-header:hover { background: var(--mmos-subtle); }
+.project-cost-panels .ant-collapse-item:first-child .ant-collapse-header { border-radius: var(--mmos-radius) var(--mmos-radius) 0 0; }
+
+@container project-cost (max-width: 940px) {
+  .project-cost-breakdown .project-cost-basis { display: none; }
+  .project-cost-breakdown .project-cost-info { display: inline-flex; width: 22px; min-width: 22px; color: var(--mmos-muted); }
+  .project-cost-item { gap: 4px; }
+}
+@container project-cost (max-width: 640px) {
+  .project-cost-profit .project-cost-toolbar { position: static; }
+  .project-cost-context { align-items: start; flex-direction: column; padding: 10px 14px; }
   .project-cost-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .project-cost-total:nth-child(2) { border-right: 0; }
-  .project-cost-total:nth-child(-n+2) { border-bottom: 1px solid var(--ant-color-border-secondary); }
-  .project-cost-toolbar .ant-picker { max-width: 100%; }
+  .project-cost-total { padding: 12px; }
+  .project-cost-total strong { font-size: clamp(18px, 5.4cqi, 26px); }
+  .project-cost-breakdown { padding: 14px 10px 8px; }
+  .project-cost-breakdown h3 { margin: 0 4px 10px; }
+  .project-cost-breakdown-grid { display: block; }
+  .project-cost-chart { display: none; }
+  .project-cost-breakdown .ant-table-cell { padding-inline: 5px; }
+  .project-cost-breakdown .ant-table { font-size: 12px; }
 }
