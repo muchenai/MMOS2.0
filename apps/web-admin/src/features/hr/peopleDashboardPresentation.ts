@@ -1,0 +1,69 @@
+import dayjs from "dayjs";
+import type { Schema } from "../projects/api";
+import type { PeopleDashboardDetailsQuery, PeopleDashboardQuery } from "./peopleDashboardApi";
+
+export type Granularity = NonNullable<PeopleDashboardQuery["granularity"]>;
+export type EventType = NonNullable<PeopleDashboardDetailsQuery["event_type"]>;
+type Group = Schema["PeopleDashboardGroup"];
+
+/** Validated categorical order (brand blue first); text never wears these colors. */
+export const seriesColors = ["#3563E9", "#F47230", "#00B894", "#F2A600", "#EE7FAC"] as const;
+/** Neutral slices: folded remainder and records that cannot be attributed yet. */
+export const otherColor = "#8299B3";
+export const unverifiedColor = "#C3CCD8";
+export const hireColor = seriesColors[0];
+export const leaveColor = seriesColors[1];
+
+export const eventLabels: Record<EventType, string> = { active: "在职", hire: "入职", leave: "离职" };
+const detailEventLabels: Record<string, string> = { ACTIVE: "在职", HIRE: "入职", LEAVE: "离职" };
+const sourceLabels: Record<string, string> = {
+  ASSIGNMENT: "任职记录",
+  PERSON_CURRENT: "人员档案",
+  PERSON_HIRE_DATE: "入职日期",
+  RESIGNATION: "离职办理",
+};
+const stateLabels: Record<Group["state"], string> = { VALID: "有效", UNFILLED: "未填写", HISTORY_UNVERIFIED: "历史待核实" };
+
+export const detailEventLabel = (value: string) => detailEventLabels[value] ?? "未知类型";
+export const sourceLabel = (value: string) => sourceLabels[value] ?? "其他来源";
+export const stateLabel = (value: Group["state"]) => stateLabels[value] ?? "待核实";
+export const percent = (ratio: number) => `${(ratio * 100).toFixed(ratio > 0 && ratio < 0.001 ? 2 : 1)}%`;
+
+/** Daily points for a month or less, weekly up to about half a year, monthly beyond. */
+export function granularityFor(preset: PeopleDashboardQuery["preset"], range?: [string, string]): Granularity {
+  if (preset === "today" || preset === "week" || preset === "month") return "day";
+  if (preset === "year") return "week";
+  if (preset === "all" || !range) return "month";
+  const days = dayjs(range[1]).diff(dayjs(range[0]), "day") + 1;
+  return days <= 31 ? "day" : days <= 183 ? "week" : "month";
+}
+
+export function periodLabel(start: string, granularity: Granularity) {
+  return granularity === "month" ? dayjs(start).format("YYYY-MM") : dayjs(start).format("MM-DD");
+}
+
+export type StructureSlice = { key: string; label: string; people_count: number; ratio: number; color: string; note?: string };
+
+/**
+ * The top five attributable groups keep their own color; the rest fold into one
+ * neutral "其余" slice, and unfilled / unverified records stay in a separate neutral
+ * slice so they are never read as a real category.
+ */
+export function foldStructure(groups: readonly Group[], top = 5) {
+  const valid = groups.filter(group => group.state === "VALID").sort((a, b) => b.people_count - a.people_count);
+  const pending = groups.filter(group => group.state !== "VALID");
+  const slices: StructureSlice[] = valid.slice(0, top).map((group, index) => ({ ...group, color: seriesColors[index] }));
+  const rest = valid.slice(top);
+  if (rest.length) slices.push({
+    key: "other", label: `其余 ${rest.length} 项`, color: otherColor,
+    people_count: rest.reduce((sum, group) => sum + group.people_count, 0),
+    ratio: rest.reduce((sum, group) => sum + group.ratio, 0),
+  });
+  if (pending.length) slices.push({
+    key: "pending", label: "待核实/未填写", color: unverifiedColor,
+    people_count: pending.reduce((sum, group) => sum + group.people_count, 0),
+    ratio: pending.reduce((sum, group) => sum + group.ratio, 0),
+    note: pending.map(group => `${group.label}（${stateLabel(group.state)}）`).join("、"),
+  });
+  return { slices, valid, total: groups.reduce((sum, group) => sum + group.people_count, 0) };
+}
