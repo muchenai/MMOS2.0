@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { peopleDashboardApi } from "./peopleDashboardApi";
 import { PeopleDashboardPage } from "./PeopleDashboardPage";
 
@@ -116,12 +117,41 @@ it("keeps unverified groups out of the ranked structure and lists every group on
   expect(within(row).getByText("5")).toBeInTheDocument();
 });
 
+it("keeps the dashboard on screen while a new structure dimension loads", async () => {
+  let resolve!: (value: unknown) => void;
+  mount();
+  await screen.findByRole("region", { name: "在职人数" });
+  vi.mocked(peopleDashboardApi.read).mockImplementationOnce(() => new Promise(done => { resolve = done; }) as never);
+  fireEvent.click(screen.getByText("岗位"));
+  await waitFor(() => expect(peopleDashboardApi.read).toHaveBeenLastCalledWith(expect.objectContaining({ dimension: "position" }), expect.anything()));
+  // The previous result stays in place; only the structure area reports that it is refreshing.
+  expect(within(screen.getByRole("region", { name: "在职人数" })).getByText("148")).toBeVisible();
+  expect(screen.getByRole("region", { name: "入离职趋势" })).toBeInTheDocument();
+  const structure = screen.getByRole("region", { name: "人员结构" });
+  expect(structure).toHaveAttribute("aria-busy", "true");
+  expect(within(structure).getByRole("heading", { name: "部门占比" })).toBeInTheDocument();
+  resolve({ ...summary, dimension: "position", structure: [{ key: "position:1", label: "工程师", people_count: 120, ratio: 1, state: "VALID" }] });
+  expect(await within(structure).findByRole("heading", { name: "岗位占比" })).toBeInTheDocument();
+  expect(structure).toHaveAttribute("aria-busy", "false");
+  expect(within(screen.getByRole("list", { name: "岗位占比明细" })).getByText("工程师")).toBeVisible();
+});
+
+it("drops the cached dashboard when permissions change", async () => {
+  mount();
+  await screen.findByRole("region", { name: "在职人数" });
+  vi.mocked(peopleDashboardApi.read).mockImplementationOnce(() => new Promise(() => undefined) as never);
+  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  await waitFor(() => expect(screen.queryByRole("region", { name: "在职人数" })).not.toBeInTheDocument());
+});
+
 it("switches the structure dimension and custom dates through the dashboard query", async () => {
   mount();
   await screen.findByRole("region", { name: "人员结构" });
   fireEvent.click(screen.getByText("岗位"));
   await waitFor(() => expect(peopleDashboardApi.read).toHaveBeenLastCalledWith(expect.objectContaining({ dimension: "position" }), expect.anything()));
   const start = screen.getByRole("textbox", { name: "开始日期" });
+  // A real click focuses the input; jsdom's mouseDown does not, so focus it explicitly.
+  act(() => start.focus());
   fireEvent.mouseDown(start);
   fireEvent.change(start, { target: { value: "2026-10-01" } });
   fireEvent.keyDown(start, { key: "Enter" });

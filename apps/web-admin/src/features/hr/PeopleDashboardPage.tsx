@@ -1,6 +1,8 @@
 import dayjs, { type Dayjs } from "dayjs";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { Alert, Button, DatePicker, Empty, Modal, Segmented, Select, Table, Tag } from "antd";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Alert, Button, DatePicker, Empty, Modal, Segmented, Select, Spin, Table, Tag } from "antd";
+import { ApiError } from "../projects/api";
+import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { RightOutlined, TeamOutlined, UserAddOutlined, UserDeleteOutlined } from "@ant-design/icons";
 import type { EChartsOption } from "echarts";
 import { OperatingChart } from "../operations/OperatingChart";
@@ -58,7 +60,19 @@ export function PeopleDashboardPage() {
     useCallback((signal: AbortSignal) => peopleDashboardApi.read(query, signal), [query]),
     { preserveDataOnReload: true, preserveDataOnError: true, refreshOnPermissionsChanged: true },
   );
-  const data = state.data;
+  // useResource clears its data whenever the query changes, which would blank the
+  // whole dashboard for a dimension or period switch. Keep the last result on screen
+  // while the next one loads, but never across a permission change or a denial.
+  const [lastData, setLastData] = useState(state.data);
+  if (state.data && state.data !== lastData) setLastData(state.data);
+  useEffect(() => {
+    const clear = () => setLastData(undefined);
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
+  }, []);
+  const denied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
+  const data = state.data ?? (denied ? undefined : lastData);
+  const refreshing = state.loading && Boolean(data);
   const period = data?.period;
   const shownRange: [string, string] | undefined = custom ?? (period ? [period.date_from, period.date_to] : undefined);
 
@@ -75,8 +89,11 @@ export function PeopleDashboardPage() {
   };
   const lastDay = dayjs(period?.available_until);
 
+  // A dimension switch returns an identical trend in a new array; key the chart on
+  // content so the trend is not torn down and redrawn for it.
+  const trendKey = JSON.stringify(data?.trend ?? []);
   const trendOption = useMemo<EChartsOption>(() => {
-    const points = data?.trend ?? [];
+    const points = JSON.parse(trendKey) as NonNullable<typeof data>["trend"];
     return {
       color: [hireColor, leaveColor],
       tooltip: { trigger: "axis" },
@@ -89,10 +106,14 @@ export function PeopleDashboardPage() {
         { name: "离职", type: "line", symbol: "circle", symbolSize: 8, lineStyle: { width: 2, type: "dashed" }, data: points.map(item => item.leave_people) },
       ],
     };
-  }, [data?.trend, granularity]);
+  }, [trendKey, granularity]);
 
   const structure = useMemo(() => foldStructure(data?.structure ?? []), [data?.structure]);
-  const dimensionLabel = dimensions.find(item => item.value === dimension)!.label;
+  // Label the structure by the dimension the shown data was computed for, not the
+  // one just requested, so a pending switch never pairs new titles with old groups.
+  const shownDimension = data?.dimension ?? dimension;
+  const dimensionLabel = dimensions.find(item => item.value === shownDimension)!.label;
+  const structureRefreshing = refreshing && dimension !== shownDimension;
   const pieOption = useMemo<EChartsOption>(() => ({
     tooltip: { trigger: "item", formatter: "{b}：{c} 人（{d}%）" },
     series: [{
@@ -182,7 +203,7 @@ export function PeopleDashboardPage() {
           <p className="people-dashboard-hint">点击数据点，查看该期间的入职或离职明细。</p>
         </section>
 
-        <section className="people-dashboard-structure" aria-label="人员结构">
+        <section className="people-dashboard-structure" aria-label="人员结构" aria-busy={structureRefreshing}>
           <header className="people-dashboard-section-head">
             <div>
               <h3>人员结构</h3>
@@ -190,6 +211,7 @@ export function PeopleDashboardPage() {
             </div>
             <Segmented aria-label="结构维度" options={dimensions} value={dimension} onChange={value => setDimension(value as PeopleDashboardQuery["dimension"])} />
           </header>
+          <Spin spinning={structureRefreshing} description="正在切换统计维度">
           {!data.structure.length ? <div className="people-dashboard-panel"><Empty description="暂无结构数据" /></div> : (
             <div className="people-dashboard-structure-grid">
               <section className="people-dashboard-panel" aria-label={`${dimensionLabel}占比`}>
@@ -218,6 +240,7 @@ export function PeopleDashboardPage() {
               </section>
             </div>
           )}
+          </Spin>
         </section>
 
         <Modal open={structureOpen} title={`全部${dimensionLabel}（${data.structure.length} 项）`} footer={null} onCancel={() => setStructureOpen(false)} destroyOnHidden width={640}>
