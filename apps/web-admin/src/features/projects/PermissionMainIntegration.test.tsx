@@ -32,7 +32,8 @@ it.each(["application", "trial"])("invalidates mounted %s summary and never rest
 
 it("clears mounted current-personnel rows before a revoked reload resolves", async () => {
   let complete!: (value: ReturnType<typeof forbidden>) => void;
-  get.mockResolvedValueOnce(ok([{ key: "person:7", employee_no: "E007", name: "私有角色人员", position: "专员", roles: ["PA"] }]))
+  // The current roster only lists rows the server marks as current members.
+  get.mockResolvedValueOnce(ok([{ key: "person:7", employee_no: "E007", name: "私有角色人员", position: "专员", roles: ["PA"], current_member: true, member_type: "INTERNAL", sources: ["项目成员"] }]))
     .mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
   const denied = vi.fn();
   render(<AppProviders><ProjectPersonnel projectId={7} onDenied={denied} /></AppProviders>);
