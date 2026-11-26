@@ -1,6 +1,6 @@
 import type { Schema } from "../features/projects/api";
 export const projectMetricsFixture: Schema["ProjectMetricsOut"] = {
-  project_id: 7, month: "2026-10", date_from: "2026-10-01", date_to: "2026-10-31",
+  project_id: 7, month: "2026-10", date_from: null, date_to: null,
   output: { quantity_basis: "OUTPUT", data_issue_count: 0, data_issue_summary: [], metrics: {
     internal_output: { value: "0", reason: "", partial: false }, external_output: { value: "10", reason: "", partial: false }, total_output: { value: "10", reason: "", partial: false },
     efficiency: { value: null, reason: "MISSING_FIELD", partial: false }, internal_hours: { value: "0", reason: "", partial: false }, external_hours: { value: null, reason: "MISSING_FIELD", partial: false },

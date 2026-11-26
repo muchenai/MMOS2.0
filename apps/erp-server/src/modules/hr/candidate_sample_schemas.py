@@ -66,9 +66,16 @@ class LocalContractReceiptInput(Schema):
 
 class LocalContractExecution(Schema):
     state: Literal[
-        "needs_review", "awaiting_signature", "not_effective", "expired", "in_effect", "terminated"
+        "needs_review",
+        "awaiting_signature",
+        "not_effective",
+        "expired",
+        "in_effect",
+        "terminated",
+        "superseded",
     ]
     termination_effective_on: date | None = None
+    replacement_effective_on: date | None = None
     term_type: Literal["fixed", "open_ended"] | None
     starts_on: date | None
     ends_on: date | None
@@ -225,6 +232,20 @@ class FormalRegistrationInfo(Schema):
     person_id: int | None = None
 
 
+class LocalOnboardingTrainingSchedule(Schema):
+    day_one: date | None = None
+    day_two: date | None = None
+    issue: (
+        Literal[
+            "arrival_date_missing",
+            "calendar_company_unknown",
+            "calendar_incomplete",
+            "next_workday_missing",
+        ]
+        | None
+    ) = None
+
+
 class TrainingSubsidyBasis(Schema):
     days: str
     amount: int
@@ -289,6 +310,7 @@ class LocalOnboardingRow(LocalContractResult):
     work_location: str | None = None
     department: str | None = None
     arrival_date: date | None = None
+    training_schedule: LocalOnboardingTrainingSchedule | None = None
     hiring_confirmed: bool
     hiring_intent: HiringIntent | None = None
     can_prepare: bool | None = None

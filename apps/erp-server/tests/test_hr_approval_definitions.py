@@ -6,6 +6,7 @@ from celery.app.task import Task
 
 from granular_helpers import grant_operation
 from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
+from modules.integration.feishu.outing import OUTING_CODE
 from modules.integration.models import FeishuSyncConfig, FeishuTenant, IntegrationInboxEvent
 from modules.integration.use_cases.hr_approval_definitions import DEFINITIONS
 from test_hr_display import BASE, allow, event, roster  # noqa: F401 -- roster fixture
@@ -13,7 +14,7 @@ from test_sync_queries import sync_roster  # noqa: F401 -- transitive fixture
 
 CATALOG = "/api/v1/integrations/feishu/hr-approval-definitions"
 EXPECTED = [
-    ("OUTING_REQUEST", "外出申请", "F6171FB8-444A-48F9-9064-691D17B25975", "SUPPORTED"),
+    ("OUTING_REQUEST", "外出申请", OUTING_CODE, "SUPPORTED"),
     ("PERSONAL_INFO_CHANGE", "主库个人信息变更申请/提交", None, "PAUSED"),
     ("BUSINESS_TRIP", "出差申请", "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119", "SUPPORTED"),
     ("SALARY_ADJUSTMENT", "薪资变动审批", "0E7CBCF2-DDE3-4E99-BF95-0349160D0920", "SUPPORTED"),

@@ -48,6 +48,7 @@ export function hasBusinessAccess(capabilities: Capabilities, code: string): boo
     case "annotation.create_settlement_receipt":
     case "annotation.allocate_settlement_receipt": return capabilities.can_view_projects && capabilities.can_view_settlement && capabilities.can_record_receipt;
     case "hr.view_people":
+    case "hr.view_people_dashboard":
     case "hr.create_person":
     case "hr.edit_person":
     case "hr.set_person_status": return capabilities.manage_people;

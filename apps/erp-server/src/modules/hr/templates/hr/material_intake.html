@@ -6,11 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>填写入职资料</title>
   <link rel="stylesheet" href="{% static 'hr/material_intake.css' %}">
-  <script defer src="{% static 'hr/material_intake.js' %}"></script>
+  <script defer src="{% static 'hr/material_intake.js' %}?v=2"></script>
 </head>
 <body>
 <main>
-  <h1>填写入职资料</h1>
+  <p class="eyebrow">人事基础管理</p>
+  <h1>入职资料收集</h1>
   <form method="post" id="material-exchange" hidden>
     {% csrf_token %}
     <input type="hidden" name="intent" value="exchange">
@@ -18,15 +19,69 @@
   </form>
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
   {% if submitted %}
-    <p role="status">你的入职资料已提交。如需补充或更正，请联系人事处理。</p>
+    <section class="notice success" role="status">
+      <h2>资料已提交</h2>
+      <p>你的入职资料已提交。如需补充或更正，请联系人事处理。</p>
+    </section>
   {% elif form %}
-    <p>请填写本人资料并上传附件。招聘编号和工作地点由公司维护。</p>
+    <section class="notice">
+      <h2>填写入职资料</h2>
+      <p>招聘编号由填写链接自动带入。缺少编号时可先提交资料，等待来源补齐。</p>
+    </section>
     <form method="post" enctype="multipart/form-data" id="materials">
       {% csrf_token %}
       <input type="hidden" name="intake_id" value="{{ intake.pk }}">
-      <div id="material-feedback" role="alert" tabindex="-1" hidden></div>
-      {{ form.as_p }}
-      <button type="submit">提交资料</button>
+      <div id="material-feedback" class="notice error" role="alert" tabindex="-1" hidden></div>
+      {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors }}</div>{% endif %}
+      <section class="form-card">
+        <h2>入职匹配信息</h2>
+        <div class="field full"><label for="recruitment-number">招聘编号</label><input id="recruitment-number" value="{{ intake.recruitment_number }}" readonly placeholder="等待来源自动带入"><p class="help">尚未带入招聘编号时，资料可先提交并保留待匹配，请联系人事核对来源。</p></div>
+      </section>
+      <section class="form-card">
+        <h2>基本与身份</h2>
+        <div class="form-grid">
+          {% include "hr/material_intake_field.html" with field=form.name help="按本人有效身份证件填写姓名。" %}
+          {% include "hr/material_intake_field.html" with field=form.phone help="填写本人当前可联系的电话号码。" %}
+          {% include "hr/material_intake_field.html" with field=form.identity_type help="按适用证件类型选择。" %}
+          {% include "hr/material_intake_field.html" with field=form.gender help="按本人资料选择。" %}
+          {% include "hr/material_intake_field.html" with field=form.has_previous_name help="有曾用名时须填写曾用名。" %}
+          {% include "hr/material_intake_field.html" with field=form.previous_name help="没有曾用名时无需填写。" %}
+          {% include "hr/material_intake_field.html" with field=form.identity_number help="按证件原件填写。" %}
+          {% include "hr/material_intake_field.html" with field=form.entered_on help="外籍或港澳台证件按实际情况填写。" %}
+          {% include "hr/material_intake_field.html" with field=form.leaves_on help="外籍或港澳台证件按实际情况填写。" %}
+          {% include "hr/material_intake_field.html" with field=form.identity_file help="提供当前证件对应的 PDF、PNG 或 JPG 附件。" %}
+        </div>
+      </section>
+      <section class="form-card">
+        <h2>联系信息</h2>
+        <div class="form-grid">
+          {% include "hr/material_intake_field.html" with field=form.address help="填写当前联系地址。" %}
+          {% include "hr/material_intake_field.html" with field=form.emergency_name help="填写可联系的紧急联系人姓名。" %}
+          {% include "hr/material_intake_field.html" with field=form.emergency_relationship help="填写与紧急联系人的关系。" %}
+          {% include "hr/material_intake_field.html" with field=form.emergency_phone help="填写紧急联系人的电话号码。" %}
+        </div>
+      </section>
+      <section class="form-card">
+        <h2>教育与能力</h2>
+        <div class="form-grid">
+          {% include "hr/material_intake_field.html" with field=form.education %}
+          {% include "hr/material_intake_field.html" with field=form.school %}
+          {% include "hr/material_intake_field.html" with field=form.major %}
+          {% include "hr/material_intake_field.html" with field=form.graduation %}
+          {% include "hr/material_intake_field.html" with field=form.english %}
+          {% include "hr/material_intake_field.html" with field=form.education_file help="提供学历证明 PDF、PNG 或 JPG 附件。" %}
+        </div>
+      </section>
+      <section class="form-card">
+        <h2>银行资料</h2>
+        <div class="form-grid">
+          {% include "hr/material_intake_field.html" with field=form.bank %}
+          {% include "hr/material_intake_field.html" with field=form.bank_account %}
+          {% include "hr/material_intake_field.html" with field=form.bank_branch %}
+          {% include "hr/material_intake_field.html" with field=form.bank_file help="银行卡附件必须提供正反面，并合并为一个 PDF。" %}
+        </div>
+      </section>
+      <div class="submit-row"><button type="submit">提交本人资料</button><span>提交前请核对证件、联系方式和银行资料。</span><button type="button" class="secondary" id="return-to-hr" data-return-url="{{ return_to|default:'/hr/onboarding-materials' }}">返回</button></div>
     </form>
   {% endif %}
 </main>

@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime, timedelta
 from importlib.util import find_spec
 
 import pytest
@@ -58,7 +59,7 @@ def test_attachment_url_host_and_redirect_target_fail_closed(settings):
             parse_attachment_control({"value": [url]}, "rules")
 
 
-def instance_body(status="APPROVED", **changes):
+def instance_body(status="APPROVED", approval_code=None, **changes):
     from modules.integration.feishu.project_incentive_client import DEFINITION, WIDGETS
 
     values = {
@@ -77,7 +78,7 @@ def instance_body(status="APPROVED", **changes):
     ]
     return {
         "instance_code": "instance-one",
-        "approval_code": DEFINITION,
+        "approval_code": approval_code or DEFINITION,
         "status": status,
         "reverted": False,
         "serial_number": "SN-1",
@@ -95,6 +96,70 @@ def test_real_confirmed_wire_shape_normalizes_date_and_optional_absence(settings
     assert row["values"]["applicant_name"] == ""
     assert [file["group"] for file in row["attachments"]] == ["rules", "financial"]
     assert row["attachment_errors"] == []
+
+
+def test_configured_approval_definition_is_used_for_instance_normalization(settings):
+    from modules.integration.feishu.project_incentive_client import normalize_instance
+
+    settings.PROJECT_INCENTIVE_APPROVAL_CODE = "TEST-DEFINITION"
+
+    row = normalize_instance(
+        instance_body(approval_code="TEST-DEFINITION"),
+        "instance-one",
+    )
+
+    assert row["values"]["project_name"] == "项目"
+
+
+def test_formal_approval_definition_is_rejected_when_test_definition_is_configured(settings):
+    from modules.integration.feishu.project_incentive_client import (
+        ProjectIncentiveError,
+        normalize_instance,
+    )
+
+    settings.PROJECT_INCENTIVE_APPROVAL_CODE = "TEST-DEFINITION"
+
+    with pytest.raises(ProjectIncentiveError, match="source_identity_invalid"):
+        normalize_instance(instance_body(), "instance-one")
+
+
+def test_feishu_instance_list_uses_configured_approval_definition(settings):
+    import httpx
+
+    from modules.integration.feishu.project_incentive_client import (
+        FeishuProjectIncentiveClient,
+    )
+
+    settings.PROJECT_INCENTIVE_APPROVAL_CODE = "TEST-DEFINITION"
+    settings.FEISHU_PROJECT_APP_ID = "project-app"
+    settings.FEISHU_PROJECT_APP_SECRET = "project-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    source = type(
+        "Source",
+        (),
+        {"app_id": "project-app", "tenant_key": "tenant", "approval_code": "TEST-DEFINITION"},
+    )()
+    requested = []
+
+    def handle(request):
+        if "tenant_access_token" in request.url.path:
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/v2/tenant/query"):
+            return httpx.Response(
+                200,
+                json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}},
+            )
+        requested.append(request.url.params["approval_code"])
+        return httpx.Response(
+            200,
+            json={"code": 0, "data": {"instance_code_list": [], "has_more": False}},
+        )
+
+    client = FeishuProjectIncentiveClient(source, transport=httpx.MockTransport(handle))
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    client.list_instances(start, start + timedelta(hours=1))
+
+    assert requested == ["TEST-DEFINITION"]
 
 
 def test_source_reverted_never_parses_or_imports_files():

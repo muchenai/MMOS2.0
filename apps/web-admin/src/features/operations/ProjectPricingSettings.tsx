@@ -1,6 +1,6 @@
 import { amountAllowed } from './amountVisibility';
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Form, Input, Modal, Select, Table } from "antd";
+import { Alert, Button, Form, Input, Modal, Select, Table } from "antd";
 import { DateInput, DetailPageHeader } from "@mmos/ui";
 import { Typography } from "antd";
 import type { Schema } from "../projects/api";
@@ -35,7 +35,7 @@ function PricingLoader(props: Props) {
     <PricingContents {...props} data={state.data} saved={saved} onSaved={() => { setSaved(true); state.reload(); }} onDenied={state.deny} />
   </>;
 }
-function PricingContents({ projectId, navigate, canViewQuote, allowManage = true, data, saved, onSaved, onDenied }: Props & { data: OperatingSources; saved: boolean; onSaved: () => void; onDenied: (error: Error) => void }) {
+function PricingContents({ projectId, allowManage = true, data, saved, onSaved, onDenied }: Props & { data: OperatingSources; saved: boolean; onSaved: () => void; onDenied: (error: Error) => void }) {
   const [rate, setRate] = useState<ExternalRate | "new">();
   const [month, setMonth] = useState<MonthDays | "new">();
   const canManageRates = allowManage && data.can_manage_external_rates === true;
@@ -46,14 +46,6 @@ function PricingContents({ projectId, navigate, canViewQuote, allowManage = true
   const conflicts = conflictingRates(data.rates.filter(row => row.work_stage !== "TRIAL"), personTypeLabel);
   return <section className="project-pricing" aria-label="项目计费参数">
     {saved && <Alert type="success" showIcon title="已保存，相关经营结果已进入重算队列" />}
-    <section aria-label="客户计价">
-      <header><h3>客户计价</h3>{canViewQuote && data.approved_quote && <Button onClick={() => navigate(`/quotations/${projectId}`)}>查看报价</Button>}</header>
-      {!amountAllowed(data, 'value') ? <p className="project-pricing-note">无产值及报价金额查看权限</p> : data.approved_quote ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
-        { key: "method", label: "计价方式", children: data.approved_quote.pricing_method },
-        { key: "price", label: "客户单价（元）", children: data.approved_quote.unit_price ?? "未填写" },
-      ]} /> : <Alert type="info" title="暂无有效的已通过报价" />}
-      <p className="project-pricing-note">客户报价用于产值；外包与兼职按各自成本结算方式计算，不跟随客户计价方式。</p>
-    </section>
     <section aria-label="外包与兼职费率">
       <header><h3>外包与兼职费率</h3>{canManageRates && <Button onClick={() => setRate("new")}>新增费率</Button>}</header>
 

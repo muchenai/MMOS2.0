@@ -79,7 +79,7 @@ function DailyOutputRows({ projectId, person, filters }: {
 export function ProjectOutputRows({ projectId, source, from, to, confirmation, scope, refreshToken }: {
   projectId: number; source: string; from?: string; to?: string; confirmation: string; scope: MetricPersonScope; refreshToken: string;
 }) {
-  const filters = useMemo(() => ({ logical_source_id: source, date_from: from, date_to: to, confirmation_status: confirmation }), [source, from, to, confirmation]);
+  const filters = useMemo(() => ({ logical_source_id: source, ...(from && to ? { date_from: from, date_to: to } : {}), confirmation_status: confirmation }), [source, from, to, confirmation]);
   const state = useMetricRows(useCallback(async (signal: AbortSignal) => {
     const facts = await allOutputFacts(offset => outputApi.records(projectId,
       { ...filters, person_scope: scope, offset, limit: outputPageSize }, signal), signal);

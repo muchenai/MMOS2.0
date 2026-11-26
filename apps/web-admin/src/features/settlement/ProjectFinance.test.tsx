@@ -21,7 +21,7 @@ function mountFinanceDetail(project_type: Project["project_type"], permissions_m
     ...permissions, project_type, project_id: 7, project_name: "有权查看的财务项目", status: "OPERATING",
     parent: project_type === "SUBPROJECT" ? { project_code: "PARENT-1", project_name: "主项目" } : null,
     requirement_id: project_type === "SUBPROJECT" ? null : 1,
-    quotation_summary: canViewQuotation ? { quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false } : null,
+    quotation_summary: canViewQuotation ? { quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false, pricing_method: "计件", unit_price: "1.25" } : null,
     signing_summary: canViewSigning ? {
       required: false, version: 1, can_manage: false, can_view_quotation: false, state: "NOT_REQUIRED", quote_id: 21, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false,
       aidp_project_id: "", aidp_subproject_id: "", signing_confirmation_result: "", signing_confirmed_at: null,

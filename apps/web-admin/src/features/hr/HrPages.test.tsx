@@ -65,15 +65,20 @@ it('displays verified personnel file values and distinguishes empty and unconnec
   get.mockResolvedValue(ok({ ...person, dossier }));
   const view = page('/people/7');
   expect(await screen.findByText('000-2001')).toBeInTheDocument();
+  expect(screen.getByText('员工')).toBeInTheDocument();
+  expect(screen.getByText('待确认')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));
   expect(await screen.findByText('测试联系人')).toBeInTheDocument();
   expect(screen.getByText('核对后测试大学')).toBeInTheDocument();
+  expect(screen.getByText('来源已核验')).toBeInTheDocument();
+  expect(screen.getAllByText('已提供').length).toBeGreaterThan(0);
   expect(screen.getAllByText('暂无资料').length).toBeGreaterThan(0);
   view.unmount();
   get.mockResolvedValue(ok({ ...person, dossier: { state: 'NOT_CONNECTED' } }));
   page('/people/7');
   fireEvent.click(await screen.findByRole('tab', { name: '人员档案' }));
   expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '去入职资料表核对来源' })).toHaveAttribute('href', '/hr/onboarding-materials');
   expect(screen.queryByText('测试联系人')).not.toBeInTheDocument();
 });
 
@@ -97,6 +102,7 @@ it('keeps the personnel file tab when the detail has no dossier payload', async 
   expect(await screen.findByRole('tab', { name: '人员档案' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));
   expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '去入职资料表核对来源' })).toBeInTheDocument();
 });
 
 it('hides sensitive dossier fields and attachments without their dedicated permissions', async () => {
@@ -144,6 +150,7 @@ it('shows source states for benefits and an empty recruitment association withou
         ...person,
         dossier: { state: 'NOT_CONNECTED' },
         benefits: {
+          bank_accounts: [{ account_id: 5, bank_name: '招商银行', account_number: '******1234', branch_name: '测试支行', attachment: '已提交', attachment_url: '/api/v1/hr/onboarding-materials/12/attachments/bank_file/', source: '入职资料', state: 'VERIFIED', reason: null, source_records: ['intake:12'] }],
           bank: {
             bank_name: null, account_number: null, branch_name: null,
             attachment: '已提交', attachment_url: '/api/v1/hr/onboarding-materials/12/attachments/bank_file/', source: '入职资料',
@@ -156,6 +163,10 @@ it('shows source states for benefits and an empty recruitment association withou
   fireEvent.click(await screen.findByRole('tab', { name: '银行与薪资保障' }));
   expect(await screen.findByText('资料来源：入职资料')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', '/api/v1/hr/onboarding-materials/12/attachments/bank_file/');
+  expect(screen.getByText('账户状态')).toBeInTheDocument();
+  expect(screen.getByText('已核实')).toBeInTheDocument();
+  expect(screen.getAllByText('已提供').length).toBeGreaterThan(0);
+  expect(screen.getByText('intake:12')).toBeInTheDocument();
   expect(screen.getByText('资料来源：待接入或待核对')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
   expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
@@ -233,6 +244,7 @@ it('sends ISO reception days and clears previous rows on a permission denial', a
 it('shows safe approval details and explicitly distinguishes observation from execution', async () => {
   page('/hr-approvals/instance-A');
   expect(await screen.findByText("仅观察，未变更人事资料。")).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '去人员主库核对' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '事件时间线' })).toBeInTheDocument();
   expect(screen.getAllByText('2026-10-13 08:00').length).toBeGreaterThan(0);
 });
@@ -261,12 +273,13 @@ it('does not expose tabs or load sections for denied permissions', async () => {
 });
 it('shows the attendance framework and loads only the selected person’s recruitment records', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path === '/api/v1/hr/onboarding-samples'
-    ? [{ id: 77, recruitment_number: 'RC-007', project: '授权项目', recruiter: '联络员甲', role: '数据标注员', work_location: '线上', department: '交付部', arrival_date: '2026-11-08', training_passed_date: '2026-11-12' }]
+    ? [{ id: 77, candidate_id: 88, recruitment_number: 'RC-007', project: '授权项目', recruiter: '联络员甲', role: '数据标注员', work_location: '线上', department: '交付部', arrival_date: '2026-11-08', training_schedule: { day_one: '2026-11-08', day_two: '2026-11-09', issue: null }, training_passed_date: '2026-11-12', recruitment_link_verified: true, hiring_confirmed: true, hiring_intent: 'CONFIRMED', account: { status: 'activated' }, contract_status: 'signed', material_check: { state: 'COMPLETE' }, formal_registration: { state: 'registered' }, training_subsidy: { state: 'generated', basis: 'day_one', can_retry: false, money: { days: '1', unit_rate: 80, amount: 80, history: [] } } }]
     : person)));
   page('/people/7', { ...capabilities, operations: { ...capabilities.operations, 'hr.view_onboarding_cases': true } });
   fireEvent.click(await screen.findByRole('tab', { name: '出勤记录' }));
   expect(screen.getByLabelText('统计月份')).toHaveAttribute('id', 'person-7-attendance-month');
   expect(screen.getByText('未取得数据')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /刷新本月出勤/ })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '异常记录' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '请假记录' }));
   expect(screen.getByText('请假记录待接入')).toBeInTheDocument();
@@ -282,6 +295,13 @@ it('shows the attendance framework and loads only the selected person’s recrui
     expect.objectContaining({ params: { query: { person_id: 7 } } }));
   fireEvent.click(screen.getByRole('button', { name: '查看入职办理' }));
   expect(navigate).toHaveBeenCalledWith('/hr/onboarding/77');
+  fireEvent.click(screen.getByRole('button', { name: '展开行' }));
+  expect(await screen.findByText('已确认入职')).toBeInTheDocument();
+  expect(screen.getByText('企业账号')).toBeInTheDocument();
+  expect(screen.getByText('资料完整')).toBeInTheDocument();
+  expect(screen.getByText('次日培训日期')).toBeInTheDocument();
+  expect(screen.getByText('2026-11-09')).toBeInTheDocument();
+  expect(screen.getByText('应发金额')).toBeInTheDocument();
 });
 
 it('shows real before/after change evidence without inventing a source approval', async () => {
@@ -514,12 +534,16 @@ it('preserves assignment warnings and paginates assignment records', async () =>
     assignment_id: index + 1, effective_from: '2026-01-01', effective_to: index === 0 ? '2026-11-20' : null,
     company_name_snapshot: '测试公司', department_name_snapshot: '测试部门',
     position_name_snapshot: '岗位' + (index + 1), manager_name_snapshot: null,
+    status: index === 0 ? 'ACTIVE' : 'CLOSED', change_reason: '调岗审批', created_at: '2026-01-01T00:00:00Z',
   }));
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/assignments') ? { count: 11, items } : { ...person, assignment_issue: '部门信息需核实' })));
   page('/people/7');
   expect(await screen.findByText('部门信息需核实')).toBeVisible();
+  expect(screen.getByText('暂无当前任职')).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: '任职记录' }));
   await screen.findByRole('cell', { name: '岗位1' });
+  expect(screen.getByRole('cell', { name: '当前任职' })).toBeVisible();
+  expect(screen.getAllByRole('cell', { name: '调岗审批' }).length).toBeGreaterThan(0);
   expect(screen.getByRole('cell', { name: '2026-11-19' })).toBeVisible();
   expect(screen.queryByRole('cell', { name: '岗位11' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByTitle('2'));

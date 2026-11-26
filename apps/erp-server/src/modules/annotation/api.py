@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from ninja import Router
+from ninja import Query, Router
 
 from erp_server.business import ERRORS, PositiveId
 
@@ -103,6 +103,7 @@ from .trial_resources_api import router as trial_resources_router
 from .workflow_summary_schemas import ApplicationSummary, TrialSummary
 
 router = Router(tags=["annotation-projects"])
+_LIST_QUERY = Query(None)
 router.add_router("", customer_contacts_router)
 router.add_router("", cash_router)
 router.add_router("", bank_router)
@@ -446,32 +447,46 @@ def projects(
     offset: Offset = 0,
     limit: Limit = 50,
     status: ProjectStatus | None = None,
+    statuses: list[ProjectStatus] | None = _LIST_QUERY,
     stage: Literal["TRIAL", "QUOTING", "OPERATING", "ACCEPTING"] | None = None,
     customer_id: PositiveId | None = None,
+    customer_ids: list[PositiveId] | None = _LIST_QUERY,
     pm_id: PositiveId | None = None,
+    pm_ids: list[PositiveId] | None = _LIST_QUERY,
     risk_level: str | None = None,
+    risk_levels: list[str] | None = _LIST_QUERY,
     confidentiality_level: str | None = None,
+    confidentiality_levels: list[str] | None = _LIST_QUERY,
     date_from: date | None = None,
     date_to: date | None = None,
     pending_acceptance: bool = False,
     invoice_status: Literal["UNINVOICED", "PARTIAL", "INVOICED"] | None = None,
+    invoice_statuses: list[Literal["UNINVOICED", "PARTIAL", "INVOICED"]] | None = _LIST_QUERY,
     receipt_status: Literal["UNPAID", "PARTIAL", "PAID"] | None = None,
+    receipt_statuses: list[Literal["UNPAID", "PARTIAL", "PAID"]] | None = _LIST_QUERY,
     overdue_only: bool = False,
 ):
     return services.projects(
         request.auth,
         search=search,
         status=status,
+        statuses=statuses,
         stage=stage,
         customer_id=customer_id,
+        customer_ids=customer_ids,
         pm_id=pm_id,
+        pm_ids=pm_ids,
         risk_level=risk_level,
+        risk_levels=risk_levels,
         confidentiality_level=confidentiality_level,
+        confidentiality_levels=confidentiality_levels,
         date_from=date_from,
         date_to=date_to,
         pending_acceptance=pending_acceptance,
         invoice_status=invoice_status,
+        invoice_statuses=invoice_statuses,
         receipt_status=receipt_status,
+        receipt_statuses=receipt_statuses,
         overdue_only=overdue_only,
         offset=offset,
         limit=limit,

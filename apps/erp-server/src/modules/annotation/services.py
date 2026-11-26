@@ -2457,6 +2457,9 @@ from .use_cases.part_time_settlement_queries import (  # noqa: E402
 from .use_cases.part_time_settlement_queries import (  # noqa: E402
     part_time_settlements as part_time_settlements,
 )
+from .use_cases.person_attendance import (  # noqa: E402
+    person_attendance as person_attendance,
+)
 from .use_cases.personnel_backfills import (  # noqa: E402
     decide_personnel_backfills as decide_personnel_backfills,
 )

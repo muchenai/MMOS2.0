@@ -21833,6 +21833,16 @@
             ],
             "title": "Assignee Name"
           },
+          "can_record_employee_decision": {
+            "default": false,
+            "title": "Can Record Employee Decision",
+            "type": "boolean"
+          },
+          "can_record_pm_decision": {
+            "default": false,
+            "title": "Can Record Pm Decision",
+            "type": "boolean"
+          },
           "contract_affiliation": {
             "anyOf": [
               {
@@ -21987,6 +21997,17 @@
             "title": "Missing Items",
             "type": "array"
           },
+          "new_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Contract Id"
+          },
           "original_contract_id": {
             "anyOf": [
               {
@@ -22100,6 +22121,14 @@
             ],
             "title": "Position Name"
           },
+          "reminders": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContractRenewalReminder"
+            },
+            "title": "Reminders",
+            "type": "array"
+          },
           "renewal_ends_on": {
             "anyOf": [
               {
@@ -22134,6 +22163,29 @@
               }
             ],
             "title": "Renewal Type"
+          },
+          "replacement_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Effective On"
+          },
+          "replacement_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Status"
           },
           "round_no": {
             "title": "Round No",
@@ -22379,6 +22431,62 @@
           "decision"
         ],
         "title": "ContractRenewalPmDecisionInput",
+        "type": "object"
+      },
+      "ContractRenewalReminder": {
+        "additionalProperties": false,
+        "properties": {
+          "due_days": {
+            "title": "Due Days",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "original_ends_on": {
+            "format": "date",
+            "title": "Original Ends On",
+            "type": "string"
+          },
+          "recipient_kind": {
+            "title": "Recipient Kind",
+            "type": "string"
+          },
+          "recipient_name": {
+            "title": "Recipient Name",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "format": "date-time",
+            "title": "Scheduled For",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "due_days",
+          "original_ends_on",
+          "stage",
+          "recipient_kind",
+          "recipient_name",
+          "scheduled_for",
+          "state"
+        ],
+        "title": "ContractRenewalReminder",
         "type": "object"
       },
       "ContractRenewalRestartInput": {
@@ -33671,6 +33779,18 @@
             ],
             "title": "Issue"
           },
+          "replacement_effective_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Effective On"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -33694,7 +33814,8 @@
               "not_effective",
               "expired",
               "in_effect",
-              "terminated"
+              "terminated",
+              "superseded"
             ],
             "title": "State",
             "type": "string"
@@ -34726,6 +34847,16 @@
             ],
             "title": "Training Passed Date"
           },
+          "training_schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalOnboardingTrainingSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "training_subsidy": {
             "anyOf": [
               {
@@ -34797,6 +34928,53 @@
           "stage"
         ],
         "title": "LocalOnboardingSimulationInput",
+        "type": "object"
+      },
+      "LocalOnboardingTrainingSchedule": {
+        "properties": {
+          "day_one": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day One"
+          },
+          "day_two": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Two"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "enum": [
+                  "arrival_date_missing",
+                  "calendar_company_unknown",
+                  "calendar_incomplete",
+                  "next_workday_missing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          }
+        },
+        "title": "LocalOnboardingTrainingSchedule",
         "type": "object"
       },
       "LocalRegistrationOption": {
@@ -41684,6 +41862,13 @@
             "title": "Missing Columns",
             "type": "array"
           },
+          "missing_required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Required Columns",
+            "type": "array"
+          },
           "present_columns": {
             "items": {
               "type": "string"
@@ -41703,6 +41888,13 @@
             ],
             "title": "Quantity Basis",
             "type": "string"
+          },
+          "required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Columns",
+            "type": "array"
           },
           "resource_kind": {
             "title": "Resource Kind",
@@ -42610,6 +42802,13 @@
             "title": "Missing Columns",
             "type": "array"
           },
+          "missing_required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Required Columns",
+            "type": "array"
+          },
           "read_mode": {
             "default": "STANDARD",
             "enum": [
@@ -42618,6 +42817,13 @@
             ],
             "title": "Read Mode",
             "type": "string"
+          },
+          "required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Columns",
+            "type": "array"
           },
           "suggested_mapping": {
             "additionalProperties": {
@@ -43657,6 +43863,13 @@
             "title": "Missing Columns",
             "type": "array"
           },
+          "missing_required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Required Columns",
+            "type": "array"
+          },
           "pa_name": {
             "title": "Pa Name",
             "type": "string"
@@ -43692,6 +43905,13 @@
             ],
             "title": "Quantity Basis",
             "type": "string"
+          },
+          "required_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Columns",
+            "type": "array"
           },
           "resource_kind": {
             "title": "Resource Kind",
@@ -44874,6 +45094,609 @@
         "title": "PartTimeSettlementPage",
         "type": "object"
       },
+      "PeopleDashboardCard": {
+        "additionalProperties": false,
+        "properties": {
+          "event_count": {
+            "title": "Event Count",
+            "type": "integer"
+          },
+          "people_count": {
+            "title": "People Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "people_count",
+          "event_count"
+        ],
+        "title": "PeopleDashboardCard",
+        "type": "object"
+      },
+      "PeopleDashboardDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "business_date": {
+            "format": "date",
+            "title": "Business Date",
+            "type": "string"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
+          "event_type": {
+            "enum": [
+              "ACTIVE",
+              "HIRE",
+              "LEAVE"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_duty_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Duty Days"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "position_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Id"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Version"
+          },
+          "validity": {
+            "enum": [
+              "VALID",
+              "UNFILLED",
+              "HISTORY_UNVERIFIED"
+            ],
+            "title": "Validity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "name",
+          "event_type",
+          "business_date",
+          "period",
+          "on_duty_days",
+          "department_id",
+          "department_name",
+          "position_id",
+          "position_name",
+          "employment_type",
+          "source_type",
+          "source_id",
+          "source_version",
+          "validity"
+        ],
+        "title": "PeopleDashboardDetail",
+        "type": "object"
+      },
+      "PeopleDashboardDetailsPage": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "data_state": {
+            "enum": [
+              "COMPLETE",
+              "INCOMPLETE"
+            ],
+            "title": "Data State",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardDetail"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "people_count": {
+            "title": "People Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "people_count",
+          "data_state",
+          "issues",
+          "items"
+        ],
+        "title": "PeopleDashboardDetailsPage",
+        "type": "object"
+      },
+      "PeopleDashboardDetailsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "dimension": {
+            "default": "department",
+            "enum": [
+              "department",
+              "employment_type",
+              "position"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "event_type": {
+            "default": "hire",
+            "enum": [
+              "active",
+              "hire",
+              "leave"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "granularity": {
+            "default": "month",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Granularity",
+            "type": "string"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "preset": {
+            "default": "month",
+            "enum": [
+              "today",
+              "week",
+              "month",
+              "year",
+              "all",
+              "custom"
+            ],
+            "title": "Preset",
+            "type": "string"
+          }
+        },
+        "title": "PeopleDashboardDetailsQuery",
+        "type": "object"
+      },
+      "PeopleDashboardGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "people_count": {
+            "title": "People Count",
+            "type": "integer"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "VALID",
+              "UNFILLED",
+              "HISTORY_UNVERIFIED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "people_count",
+          "ratio",
+          "state"
+        ],
+        "title": "PeopleDashboardGroup",
+        "type": "object"
+      },
+      "PeopleDashboardIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "count",
+          "message"
+        ],
+        "title": "PeopleDashboardIssue",
+        "type": "object"
+      },
+      "PeopleDashboardOut": {
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PeopleDashboardCard"
+            },
+            "title": "Cards",
+            "type": "object"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "data_state": {
+            "enum": [
+              "COMPLETE",
+              "INCOMPLETE"
+            ],
+            "title": "Data State",
+            "type": "string"
+          },
+          "dimension": {
+            "enum": [
+              "department",
+              "employment_type",
+              "position"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeopleDashboardPeriod"
+          },
+          "source_field_status": {
+            "additionalProperties": {
+              "enum": [
+                "VERIFIED",
+                "NEEDS_CONFIRMATION"
+              ],
+              "type": "string"
+            },
+            "title": "Source Field Status",
+            "type": "object"
+          },
+          "source_fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Source Fields",
+            "type": "object"
+          },
+          "source_status": {
+            "enum": [
+              "AVAILABLE",
+              "PARTIAL",
+              "NEEDS_CONFIRMATION"
+            ],
+            "title": "Source Status",
+            "type": "string"
+          },
+          "structure": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardGroup"
+            },
+            "title": "Structure",
+            "type": "array"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardTrendPoint"
+            },
+            "title": "Trend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "computed_at",
+          "data_state",
+          "source_status",
+          "source_fields",
+          "source_field_status",
+          "cards",
+          "dimension",
+          "structure",
+          "trend",
+          "issues"
+        ],
+        "title": "PeopleDashboardOut",
+        "type": "object"
+      },
+      "PeopleDashboardPeriod": {
+        "additionalProperties": false,
+        "properties": {
+          "available_until": {
+            "format": "date",
+            "title": "Available Until",
+            "type": "string"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "available_until",
+          "timezone"
+        ],
+        "title": "PeopleDashboardPeriod",
+        "type": "object"
+      },
+      "PeopleDashboardQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "dimension": {
+            "default": "department",
+            "enum": [
+              "department",
+              "employment_type",
+              "position"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "granularity": {
+            "default": "month",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Granularity",
+            "type": "string"
+          },
+          "preset": {
+            "default": "month",
+            "enum": [
+              "today",
+              "week",
+              "month",
+              "year",
+              "all",
+              "custom"
+            ],
+            "title": "Preset",
+            "type": "string"
+          }
+        },
+        "title": "PeopleDashboardQuery",
+        "type": "object"
+      },
+      "PeopleDashboardTrendPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "hire_people": {
+            "title": "Hire People",
+            "type": "integer"
+          },
+          "leave_people": {
+            "title": "Leave People",
+            "type": "integer"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_start",
+          "period_end",
+          "hire_people",
+          "leave_people"
+        ],
+        "title": "PeopleDashboardTrendPoint",
+        "type": "object"
+      },
       "PeopleFilterOptions": {
         "additionalProperties": false,
         "properties": {
@@ -45210,6 +46033,14 @@
             "title": "Daily",
             "type": "array"
           },
+          "history": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PersonAttendanceHistoryEntry"
+            },
+            "title": "History",
+            "type": "array"
+          },
           "month": {
             "title": "Month",
             "type": "string"
@@ -45298,6 +46129,48 @@
           "date"
         ],
         "title": "PersonAttendanceDay",
+        "type": "object"
+      },
+      "PersonAttendanceHistoryEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Days"
+          },
+          "total_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Hours"
+          }
+        },
+        "required": [
+          "read_at",
+          "source"
+        ],
+        "title": "PersonAttendanceHistoryEntry",
         "type": "object"
       },
       "PersonBankAccountView": {
@@ -47244,6 +48117,39 @@
               }
             ],
             "title": "Delivery Line"
+          },
+          "delivery_line_auto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Auto"
+          },
+          "delivery_line_backup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Backup"
+          },
+          "delivery_line_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Line Note"
           },
           "membership_status": {
             "default": "CURRENT",
@@ -52342,14 +53248,28 @@
             ]
           },
           "date_from": {
-            "format": "date",
-            "title": "Date From",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
           },
           "date_to": {
-            "format": "date",
-            "title": "Date To",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
           },
           "month": {
             "title": "Month",
@@ -53647,6 +54567,17 @@
             ],
             "title": "Latest Quote Status"
           },
+          "pricing_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Method"
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -53668,13 +54599,27 @@
               }
             ],
             "title": "Quote Round"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
           }
         },
         "required": [
           "quote_id",
           "quote_round",
           "latest_quote_status",
-          "has_newer_quote"
+          "has_newer_quote",
+          "pricing_method",
+          "unit_price"
         ],
         "title": "ProjectQuotationSummary",
         "type": "object"
@@ -96044,6 +96989,25 @@
           },
           {
             "in": "query",
+            "name": "statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectStatus"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Statuses"
+            }
+          },
+          {
+            "in": "query",
             "name": "stage",
             "required": false,
             "schema": {
@@ -96083,6 +97047,26 @@
           },
           {
             "in": "query",
+            "name": "customer_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "pm_id",
             "required": false,
             "schema": {
@@ -96096,6 +97080,26 @@
                 }
               ],
               "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pm_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pm Ids"
             }
           },
           {
@@ -96116,6 +97120,25 @@
           },
           {
             "in": "query",
+            "name": "risk_levels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Risk Levels"
+            }
+          },
+          {
+            "in": "query",
             "name": "confidentiality_level",
             "required": false,
             "schema": {
@@ -96128,6 +97151,25 @@
                 }
               ],
               "title": "Confidentiality Level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confidentiality_levels",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confidentiality Levels"
             }
           },
           {
@@ -96197,6 +97239,30 @@
           },
           {
             "in": "query",
+            "name": "invoice_statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "UNINVOICED",
+                      "PARTIAL",
+                      "INVOICED"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Invoice Statuses"
+            }
+          },
+          {
+            "in": "query",
             "name": "receipt_status",
             "required": false,
             "schema": {
@@ -96214,6 +97280,30 @@
                 }
               ],
               "title": "Receipt Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "receipt_statuses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "UNPAID",
+                      "PARTIAL",
+                      "PAID"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Receipt Statuses"
             }
           },
           {
@@ -99526,6 +100616,50 @@
           },
           {
             "in": "query",
+            "name": "attendance_month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Attendance Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
             "name": "confirmation_status",
             "required": false,
             "schema": {
@@ -99645,6 +100779,50 @@
               "default": "",
               "title": "Month",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Attendance Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
             }
           },
           {
@@ -99788,6 +100966,50 @@
               "default": "",
               "title": "Month",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Attendance Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
             }
           },
           {
@@ -118974,6 +120196,83 @@
         ]
       }
     },
+    "/api/v1/hr/onboarding-materials/manual-link": {
+      "post": {
+        "operationId": "issueManualOnboardingMaterialLink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialIntakeLink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Issue Manual Material Link",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/onboarding-materials/offer-sources": {
       "get": {
         "operationId": "listOnboardingMaterialOfferSources",
@@ -121482,6 +122781,364 @@
           }
         ],
         "summary": "Create Person",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people-dashboard": {
+      "get": {
+        "operationId": "modules_hr_api_people_dashboard",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "today",
+                "week",
+                "month",
+                "year",
+                "all",
+                "custom"
+              ],
+              "title": "Preset",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dimension",
+            "required": false,
+            "schema": {
+              "default": "department",
+              "enum": [
+                "department",
+                "employment_type",
+                "position"
+              ],
+              "title": "Dimension",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Granularity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleDashboardOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "People Dashboard",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people-dashboard/details": {
+      "get": {
+        "operationId": "modules_hr_api_people_dashboard_details",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "preset",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "today",
+                "week",
+                "month",
+                "year",
+                "all",
+                "custom"
+              ],
+              "title": "Preset",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dimension",
+            "required": false,
+            "schema": {
+              "default": "department",
+              "enum": [
+                "department",
+                "employment_type",
+                "position"
+              ],
+              "title": "Dimension",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Granularity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_type",
+            "required": false,
+            "schema": {
+              "default": "hire",
+              "enum": [
+                "active",
+                "hire",
+                "leave"
+              ],
+              "title": "Event Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleDashboardDetailsPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "People Dashboard Details",
         "tags": [
           "hr"
         ]

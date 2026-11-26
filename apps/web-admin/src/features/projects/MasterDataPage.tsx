@@ -53,6 +53,7 @@ type Row = {
   personnelStage?: Schema["PersonDetail"]["personnel_stage"];
   onboardingContractStatus?: Schema["PersonDetail"]["onboarding_contract_status"];
   conversionDate?: string | null;
+  onDutyDays?: number | null;
   prefix?: string | null;
   customerFullName?: string | null;
   taxpayerId?: string | null;
@@ -255,6 +256,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             personnelStage: row.personnel_stage,
             onboardingContractStatus: row.onboarding_contract_status,
             conversionDate: row.conversion_date,
+            onDutyDays: row.on_duty_days,
             identity: identities?.items.find(identity => identity.person_id === row.person_id),
           })),
         };
@@ -536,11 +538,15 @@ function LoadedMasterDataPage({
                 { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
                 { title: "工作地点", dataIndex: "workLocationName", render: (value: string | null | undefined) => value ?? "未指定" },
                 { title: "直属经理", dataIndex: "managerName", render: (value: string | null | undefined) => value ?? "—" },
-                ...(!standardPeople ? [{ title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" }] : []),
+                ...(!standardPeople ? [
+                  { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
+                  { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined) => value == null ? "待核实" : `${value} 天` },
+                ] : []),
                 { title: "在职状态", dataIndex: "employmentStatus", render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
                 ...(standardPeople ? [
                   { title: "人员阶段", render: (_: unknown, row: Row) => <PersonnelStage value={row.personnelStage} /> },
                   { title: "入职日期", dataIndex: "hireDate", render: (value: string | null | undefined) => value ?? "—" },
+                  { title: "在岗时长", dataIndex: "onDutyDays", render: (value: number | null | undefined) => value == null ? "待核实" : `${value} 天` },
                   { title: "入职异常", render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
                 ] : []),
               ]

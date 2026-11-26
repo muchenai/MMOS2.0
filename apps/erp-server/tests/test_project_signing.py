@@ -67,6 +67,45 @@ def test_project_list_and_detail_expose_the_same_approved_five_fields():
     assert "storage_key" not in str(detail)
 
 
+def test_project_list_and_detail_expose_pricing_from_latest_successful_quote():
+    pmo, pm, project, _, payload = setup_quote()
+    first = create(pm, payload)
+    assert review(pmo, first).status_code == 200
+
+    latest_approved = ProjectQuote.objects.get(pk=first["quote_id"])
+    latest_approved.pk = None
+    latest_approved.round = 2
+    latest_approved.status = "SUCCEEDED"
+    latest_approved.idempotency_key = "approved-round-2"
+    latest_approved.submit_idempotency_key = "approved-submit-round-2"
+    latest_approved.pricing_method = "包天"
+    latest_approved.unit_price = "8.500000"
+    latest_approved.save()
+
+    newer_draft = ProjectQuote.objects.get(pk=latest_approved.pk)
+    newer_draft.pk = None
+    newer_draft.round = 3
+    newer_draft.status = "DRAFT"
+    newer_draft.idempotency_key = "draft-round-3"
+    newer_draft.submit_idempotency_key = None
+    newer_draft.pricing_method = "计件"
+    newer_draft.unit_price = "99.000000"
+    newer_draft.save()
+
+    expected = {
+        "quote_id": latest_approved.pk,
+        "quote_round": 2,
+        "latest_quote_status": "DRAFT",
+        "has_newer_quote": True,
+        "pricing_method": "包天",
+        "unit_price": "8.500000",
+    }
+    detail = pm.get(f"{PROJECTS}/{project.pk}").json()["quotation_summary"]
+    page = pm.get(PROJECTS).json()["items"][0]["quotation_summary"]
+    assert detail == expected
+    assert page == expected
+
+
 def test_new_quote_draft_and_approval_do_not_replace_project_signing():
     pm, project, quote = approved_signing()
     newer = ProjectQuote.objects.get(pk=quote["quote_id"])
@@ -134,11 +173,20 @@ def test_project_distinguishes_historical_missing_data_from_no_signing_required(
 def test_project_without_approved_quote_only_exposes_pending_not_draft_fields():
     _, pm, project, quote = signing.signing_quote()
     ProjectQuote.objects.filter(pk=quote["quote_id"]).update(aidp_project_id="DRAFT-SECRET")
-    result = pm.get(f"{PROJECTS}/{project.pk}").json()["signing_summary"]
+    response = pm.get(f"{PROJECTS}/{project.pk}").json()
+    result = response["signing_summary"]
     assert result["state"] == "PENDING"
     assert result["quote_id"] is None
     assert result["latest_quote_status"] == "SUBMITTED"
     assert result["aidp_project_id"] == ""
+    assert response["quotation_summary"] == {
+        "quote_id": None,
+        "quote_round": None,
+        "latest_quote_status": "SUBMITTED",
+        "has_newer_quote": False,
+        "pricing_method": None,
+        "unit_price": None,
+    }
 
 
 def test_signing_visibility_is_independent_of_quote_scope_and_revokes_on_next_read(ctx):

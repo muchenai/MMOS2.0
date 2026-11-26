@@ -42,6 +42,12 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {row.instance_code.startsWith('LOCAL-TEST-') && <Alert type="info" showIcon title="本地测试数据" description="该记录仅用于本地只读验收，不代表真实飞书审批。" />}
       {row.erp_status === 'PROCESSED' && <p className="ant-typography-secondary">事件已处理；是否生效请查看人事异动结果。</p>}
       {row.metadata_status !== 'READ' && <Alert type={row.metadata_status === 'FAILED' ? 'warning' : 'info'} showIcon title={row.metadata_status === 'FAILED' ? '审批展示资料读取失败' : '审批展示资料待读取'} description={row.metadata_error_code || '审批编号、人员和生效信息尚未完整读取。'} />}
+      {!row.person_id && <Alert type="info" showIcon title="审批记录尚未匹配人员"
+        description="系统不会按姓名自动绑定人员，请在人事主库中按现有工号或姓名核对。"
+        action={<Button type="link" onClick={() => {
+          const value = row.employee_no || row.person_name;
+          navigate(value ? `/people?search=${encodeURIComponent(value)}` : '/people');
+        }}>去人员主库核对</Button>} />}
       <Descriptions bordered column={{ xs: 1, md: 2 }} items={[
         { key: 'serial', label: '审批编号', children: row.serial_number ?? '待读取' }, { key: 'type', label: '审批类型', children: <EnumTag domain="hrApprovalType" value={row.approval_type} /> },
         { key: 'employee', label: '工号', children: row.employee_no ?? '未匹配' }, { key: 'person', label: '姓名', children: row.person_id ? <Button type="link" style={{ whiteSpace: 'normal', height: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' }} onClick={() => navigate(`/people/${row.person_id}`)}>{row.person_name ?? '未匹配'}</Button> : row.person_name ?? '未匹配' },

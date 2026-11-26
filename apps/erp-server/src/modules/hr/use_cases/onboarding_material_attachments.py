@@ -134,9 +134,7 @@ def attachment_history(actor, intake_id: int, *, field: str):
         raise HttpError(422, "不支持的资料附件类型")
     intake, _ = _intake(actor, intake_id, ATTACHMENT)
     rows = (
-        intake.attachment_versions.filter(field=field)
-        .select_related("actor")
-        .order_by("-version")
+        intake.attachment_versions.filter(field=field).select_related("actor").order_by("-version")
     )
     return {
         "count": rows.count(),

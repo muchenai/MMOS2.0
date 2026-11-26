@@ -90,6 +90,10 @@ from .schemas import (
     HistoricalPersonPreview,
     HistoricalPersonResult,
     HistoricalPersonSubmit,
+    PeopleDashboardDetailsPage,
+    PeopleDashboardDetailsQuery,
+    PeopleDashboardOut,
+    PeopleDashboardQuery,
     PeoplePage,
     PersonAttendance,
     PersonBankAccountView,
@@ -240,6 +244,16 @@ def people(
         hire_from=hire_from,
         hire_to=hire_to,
     )
+
+
+@router.get("people-dashboard", response={200: PeopleDashboardOut, **ERRORS})
+def people_dashboard(request, query: Query[PeopleDashboardQuery]):
+    return services.people_dashboard(request.auth, query)
+
+
+@router.get("people-dashboard/details", response={200: PeopleDashboardDetailsPage, **ERRORS})
+def people_dashboard_details(request, query: Query[PeopleDashboardDetailsQuery]):
+    return services.people_dashboard_details(request.auth, query)
 
 
 @router.get("historical-person-check", response={200: HistoricalPersonCheck, **ERRORS})
@@ -911,6 +925,17 @@ def material_offer_sources(request, search: str = ""):
 def issue_offer_material_link(request, source_id: int, response: HttpResponse):
     response["Cache-Control"] = "private, no-store"
     return services.issue_offer_material_link(request.auth, source_id)
+
+
+@router.post(
+    "onboarding-materials/manual-link",
+    response={200: MaterialIntakeLink, **ERRORS},
+    operation_id="issueManualOnboardingMaterialLink",
+)
+@sensitive_variables()
+def issue_manual_material_link(request, response: HttpResponse):
+    response["Cache-Control"] = "private, no-store"
+    return services.issue_manual_material_link(request.auth)
 
 
 @router.get(

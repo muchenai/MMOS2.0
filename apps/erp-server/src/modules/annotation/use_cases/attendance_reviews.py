@@ -40,12 +40,6 @@ def open_attendance_review(s):
 
 def monthly_attendance_task_scope(actor, *, review=False, authorization_snapshot=None):
     actor, scopes, person = authorization_snapshot or authorization(actor)
-    if authorization_snapshot is not None and not review and scopes.get(VIEW) == "self":
-        from modules.iam.services import business_permissions_enabled
-
-        from ..attendance_access import attendance_read_scopes
-
-        scopes = attendance_read_scopes(actor, scopes, granular=business_permissions_enabled())
     own = operator_filter(person, "project__")
 
     def scope_filter(code):
@@ -129,7 +123,12 @@ def review_monthly_attendance(actor, submission_id, data, *, task_id=None):
         raise HttpError(409, "审批待办已更新")
     at = timezone.now()
     if payload["decision"] == "APPROVE":
-        _apply_rows(s, list(s.rows.order_by("ordinal")), at)
+        _apply_rows(
+            s,
+            list(s.rows.order_by("ordinal")),
+            at,
+            replace_missing=(s.source_kind == "ONLINE" and s.kind == "WHOLE" and not s.error_count),
+        )
     s.approval_status = "APPROVED" if payload["decision"] == "APPROVE" else "REJECTED"
     s.version += 1
     s.review_intent = intent

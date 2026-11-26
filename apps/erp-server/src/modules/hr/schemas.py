@@ -176,6 +176,9 @@ class PersonProjectAssociation(StrictSchema):
     project_status: str
     project_manager: str | None = None
     delivery_line: str | None = None
+    delivery_line_auto: str | None = None
+    delivery_line_backup: str | None = None
+    delivery_line_note: str | None = None
     roles: list[str]
     source: str
     membership_status: Literal["CURRENT", "HISTORICAL"] = "CURRENT"
@@ -187,6 +190,13 @@ class PersonAttendanceDay(StrictSchema):
     values: dict[str, Any] = {}
 
 
+class PersonAttendanceHistoryEntry(StrictSchema):
+    read_at: datetime
+    total_hours: str | None = None
+    total_days: str | None = None
+    source: str
+
+
 class PersonAttendance(StrictSchema):
     state: Literal["AVAILABLE", "NOT_CONNECTED"]
     month: str
@@ -194,6 +204,7 @@ class PersonAttendance(StrictSchema):
     total_days: str | None = None
     read_at: datetime | None = None
     daily: list[PersonAttendanceDay] = []
+    history: list[PersonAttendanceHistoryEntry] = []
     source: str
 
 
@@ -230,9 +241,24 @@ class ContractRenewalHistoryEntry(StrictSchema):
     decision: str | None = None
 
 
+class ContractRenewalReminder(StrictSchema):
+    key: str
+    kind: str
+    due_days: int
+    original_ends_on: date
+    stage: str
+    recipient_kind: str
+    recipient_name: str
+    scheduled_for: datetime
+    state: str
+
+
 class ContractRenewalDetail(ContractRenewalRow):
     missing_items: list[str] = []
     history: list[ContractRenewalHistoryEntry] = []
+    reminders: list[ContractRenewalReminder] = []
+    can_record_employee_decision: bool = False
+    can_record_pm_decision: bool = False
     department_name: str | None = None
     position_name: str | None = None
     work_location: str | None = None
@@ -246,6 +272,9 @@ class ContractRenewalDetail(ContractRenewalRow):
     pm_decided_at: datetime | None = None
     signing_task_status: str | None = None
     contract_number: str | None = None
+    new_contract_id: int | None = None
+    replacement_effective_on: date | None = None
+    replacement_status: str | None = None
     contract_completed_at: datetime | None = None
     file_state: str | None = None
 
@@ -280,6 +309,94 @@ class ContractRenewalPage(StrictSchema):
     items: list[ContractRenewalRow]
     count: int
     source_state: Literal["AVAILABLE", "NO_RECORDS"]
+
+
+class PeopleDashboardQuery(StrictSchema):
+    preset: Literal["today", "week", "month", "year", "all", "custom"] = "month"
+    date_from: date | None = None
+    date_to: date | None = None
+    dimension: Literal["department", "employment_type", "position"] = "department"
+    granularity: Literal["day", "week", "month"] = "month"
+
+
+class PeopleDashboardDetailsQuery(PeopleDashboardQuery):
+    event_type: Literal["active", "hire", "leave"] = "hire"
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=50, ge=1, le=100)
+
+
+class PeopleDashboardCard(StrictSchema):
+    people_count: int
+    event_count: int
+
+
+class PeopleDashboardGroup(StrictSchema):
+    key: str
+    label: str
+    people_count: int
+    ratio: float
+    state: Literal["VALID", "UNFILLED", "HISTORY_UNVERIFIED"]
+
+
+class PeopleDashboardTrendPoint(StrictSchema):
+    period_start: date
+    period_end: date
+    hire_people: int
+    leave_people: int
+
+
+class PeopleDashboardIssue(StrictSchema):
+    code: str
+    count: int
+    message: str
+
+
+class PeopleDashboardPeriod(StrictSchema):
+    date_from: date
+    date_to: date
+    available_until: date
+    timezone: str
+
+
+class PeopleDashboardOut(StrictSchema):
+    period: PeopleDashboardPeriod
+    computed_at: datetime
+    data_state: Literal["COMPLETE", "INCOMPLETE"]
+    source_status: Literal["AVAILABLE", "PARTIAL", "NEEDS_CONFIRMATION"]
+    source_fields: dict[str, str]
+    source_field_status: dict[str, Literal["VERIFIED", "NEEDS_CONFIRMATION"]]
+    cards: dict[str, PeopleDashboardCard]
+    dimension: Literal["department", "employment_type", "position"]
+    structure: list[PeopleDashboardGroup]
+    trend: list[PeopleDashboardTrendPoint]
+    issues: list[PeopleDashboardIssue]
+
+
+class PeopleDashboardDetail(StrictSchema):
+    person_id: int
+    employee_no: str | None
+    name: str
+    event_type: Literal["ACTIVE", "HIRE", "LEAVE"]
+    business_date: date
+    period: str
+    on_duty_days: int | None
+    department_id: int | None
+    department_name: str | None
+    position_id: int | None
+    position_name: str | None
+    employment_type: str | None
+    source_type: str
+    source_id: int | None
+    source_version: int | None
+    validity: Literal["VALID", "UNFILLED", "HISTORY_UNVERIFIED"]
+
+
+class PeopleDashboardDetailsPage(StrictSchema):
+    count: int
+    people_count: int
+    data_state: Literal["COMPLETE", "INCOMPLETE"]
+    issues: list[PeopleDashboardIssue]
+    items: list[PeopleDashboardDetail]
 
 
 class PersonDetail(PersonnelDirectoryEntry):

@@ -47,6 +47,23 @@ it('does not clear a configured manager when manager choices fail to load', asyn
   expect(put).not.toHaveBeenCalled();
 });
 
+it('does not turn the selected department into a move when editing an unassigned position', async () => {
+  put.mockResolvedValue(ok({}));
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/department-options')
+    ? [{ id: 1, name: '测试公司', company_id: 1, kind: 'COMPANY', version: 0 }, { id: 2, name: '开发部', company_id: 1, kind: 'DEPARTMENT', version: 0 }]
+    : [])));
+  render(<AppProviders><FoundationEditor {...callbacks} kind="position" selectedDepartment={2} position={{
+    position_id: 9, position_code: 'P9', position_name: '工程师', position_type: 'REGULAR', organization_id: null, company_id: 1,
+    company_name: '测试公司', department_id: null, department_name: null, default_manager_id: null,
+    validity_mode: 'ALWAYS_ENABLED', valid_from: null, valid_until: null, status: 'ACTIVE', version: 4,
+    key_position_type: '', bonus_level: '',
+  }} canSetStatus={false} /></AppProviders>);
+  await waitFor(() => expect(screen.getByRole('button', { name: /^保\s*存$/ })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+  await waitFor(() => expect(put).not.toHaveBeenCalled());
+  expect(callbacks.onSaved).not.toHaveBeenCalled();
+});
+
 it('requires confirmation and keeps the record when deletion is rejected', async () => {
   remove.mockResolvedValue(denied('仍有人员关联'));
   render(<AppProviders><StructureDeleteDialog {...callbacks} kind="department" id={2} name="开发部" version={3} /></AppProviders>);

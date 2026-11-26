@@ -11,7 +11,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
-from ..feishu.outing import OUTING_CODE
+from ..feishu.outing import OUTING_CODES
 from ..models import ApprovalDisplayMetadata, ApprovalTargetMapping, FeishuPersonMapping
 from .approval_display_access import current_event, display_events, display_metadata
 
@@ -165,14 +165,14 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             client or FeishuApprovalClient(app_id=event.app_id)
         ).fetch_display_metadata(event.instance_code, event.approval_code)
         detail = payload.instance
-        outing = event.approval_code == OUTING_CODE
+        outing = event.approval_code in OUTING_CODES
         mapping = next(
             (m for m in DISPLAY_MAPPINGS.values() if m.approval_code == event.approval_code), None
         )
         effective_at = None if outing else _effective(detail, mapping)
         if outing and (
             detail.instance_code != event.instance_code
-            or detail.approval_code != OUTING_CODE
+            or detail.approval_code not in OUTING_CODES
             or not payload.outing_fields
         ):
             raise ApprovalReadError("approval_display_invalid")

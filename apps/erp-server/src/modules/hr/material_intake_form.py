@@ -73,7 +73,7 @@ class MaterialIntakeForm(forms.Form):
     bank = forms.ChoiceField(label="银行", choices=choices("招商银行", "浙商银行", "其他银行"))
     bank_account = forms.CharField(label="银行卡号", max_length=64)
     bank_branch = forms.CharField(label="开户行（其他银行请包含银行名称）", max_length=200)
-    bank_file = forms.FileField(label="银行卡附件（PDF）")
+    bank_file = forms.FileField(label="银行卡附件（正反面 PDF）")
 
     def clean(self):
         data = super().clean()

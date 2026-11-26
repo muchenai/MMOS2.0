@@ -22,6 +22,7 @@ from .output_person_types import (
     classify_output_person,
     external_category,
 )
+from .output_source_validation import OUTPUT_WORK_TYPES
 from .output_trial_scope import is_trial_project, is_trial_work
 
 NUMBERS = {
@@ -199,6 +200,31 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
     if not project_row_matches(project, row):
         raise RowError("project_name_mismatch")
     raw = {k: json_value(v) for k, v in row.values.items() if k in integration.OUTPUT_COLUMNS}
+    person_type = text(raw.get("人员类型"))
+    category = text(raw.get("外部人员类型"))
+    kind = "SUMMARY" if person_type == "项目汇总" else row.record_kind
+    if kind not in {"DETAIL", "SUMMARY"}:
+        raise RowError("unknown_hierarchy")
+    day = work_date(raw.get("日期"), source_kind=source_kind)
+    if kind == "DETAIL":
+        name = text(raw.get("姓名"))
+        if not name:
+            raise RowError("missing_person_name")
+        work = work_type_text(raw.get("工作类型"))
+        if not work:
+            raise RowError("missing_work_type")
+        if work not in OUTPUT_WORK_TYPES:
+            raise RowError("invalid_work_type")
+        attendance = raw.get("出勤工时")
+        if attendance is None or isinstance(attendance, str) and not attendance.strip():
+            raise RowError("missing_attendance_hours")
+        attendance_value = numeric_value(attendance)
+        if attendance_value is None:
+            raise RowError("invalid_number")
+        if attendance_value <= 0:
+            raise RowError("non_positive_attendance_hours")
+    if kind == "DETAIL" and not text(raw.get("工号")) and not person_type and not category:
+        raise RowError("unidentified_person")
     merged = {**(old.raw_fields if old else {}), **raw}
     canonical = {k: v for k, v in merged.items() if k in integration.OUTPUT_COLUMNS}
     day = work_date(canonical.get("日期"), source_kind=source_kind)
@@ -214,16 +240,11 @@ def normalize_identity(project, row, *, source_kind, old=None, registry=None, st
         name = ""
     # Retained raw values are provenance, not current type assertions when a
     # column is absent. Only present source values may override the master.
-    person_type = text(raw.get("人员类型"))
-    kind = "SUMMARY" if person_type == "项目汇总" else row.record_kind
-    if kind not in {"DETAIL", "SUMMARY"}:
-        raise RowError("unknown_hierarchy")
     person = None
     if kind == "SUMMARY":
         key = ""
     else:
         person = Person.objects.filter(employee_no=employee).first() if employee else None
-        category = text(raw.get("外部人员类型"))
         classification = classify_output_person(
             SimpleNamespace(
                 person_type=person_type,

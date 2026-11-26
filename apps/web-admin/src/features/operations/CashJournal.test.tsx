@@ -53,6 +53,21 @@ it('keeps journal controls above the scrolling records', async () => {
   expect(screen.getByLabelText("财务开始日期").closest(".cash-filters")).toHaveAttribute("data-sticky-layer");
 });
 
+it('keeps the page chrome outside the dedicated journal data viewport', async () => {
+  render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate navigate={vi.fn()} /></AppProviders>);
+  const page = screen.getByRole("region", { name: "现金日记账" });
+  const viewport = await screen.findByRole("region", { name: "日记账数据滚动区" });
+  const column = await screen.findByRole("columnheader", { name: "实际收付日期" });
+
+  expect(page).toHaveClass("cash-journal-page");
+  expect(viewport).toHaveClass("cash-records-viewport");
+  expect(viewport).toContainElement(column);
+  expect(viewport).not.toContainElement(screen.getByRole("toolbar", { name: "日记账操作" }));
+  expect(viewport).not.toContainElement(screen.getByRole("heading", { name: "收支记录" }));
+  expect(viewport).not.toContainElement(screen.getByLabelText("财务开始日期"));
+  expect(viewport.querySelector(".cash-records-pagination")).toBeNull();
+});
+
 it("distinguishes hidden cash fields from authorized zero and false", async () => {
   const fields = fullFinanceAccess("cash");
   fields.income = { read: "hidden", editable: false, exportable: false };

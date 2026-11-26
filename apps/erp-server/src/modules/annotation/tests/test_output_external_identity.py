@@ -23,6 +23,7 @@ def external_row(*, record_key="", **values):
             "姓名": "外部甲",
             "人员类型": "兼职",
             "工作类型": "标注",
+            "出勤工时": "8",
             "产出量": "10",
             **values,
         },
@@ -141,7 +142,7 @@ def test_registered_internal_identity_rejects_external_declaration(output_fixtur
             "identity_type_conflict",
         ),
         ({"人员类型": "兼职", "外部人员类型": "学校"}, "identity_type_conflict"),
-        ({"人员类型": "未分类"}, "unidentified_person"),
+        ({"人员类型": "未分类"}, "person_type_unknown"),
     ],
 )
 def test_unresolved_internal_or_conflicting_category_never_falls_back_external(

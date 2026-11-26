@@ -1,7 +1,10 @@
 """Shared candidate and onboarding authorization for API and navigation."""
 
+import re
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from django.core.files.storage import default_storage
 from ninja.errors import HttpError
 
 from modules.iam import services as iam
@@ -102,6 +105,40 @@ def permits_material_review(actor):
     return actor.has_perm("hr.view_onboardingmaterialintake") and (
         actor.has_perm("hr.manage_candidate_training_scope") or actor.has_perm("hr.manage_people")
     )
+
+
+def can_view_person_material_attachments(actor, person_id):
+    if not actor or not actor.is_active or not person_id:
+        return False
+    try:
+        scope = iam.business_object_scope(actor, "hr.view_person_material_attachments")
+    except PermissionDenied:
+        return False
+    return Person.objects.filter(scope.people_filter(), pk=person_id).exists()
+
+
+def readable_material_attachments(actor, intake):
+    """Return attachment fields whose current object is readable by the actor."""
+    receipt = getattr(intake, "receipt", None)
+    person_id = getattr(receipt, "bound_person_id", None) if receipt else None
+    if not person_id or not can_view_person_material_attachments(actor, person_id):
+        return []
+    paths = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
+    fields = []
+    for field in ("identity_file", "education_file", "bank_file"):
+        path = paths.get(field)
+        pattern = (
+            rf"hr/onboarding-materials/{intake.pk}/"
+            rf"(?:corrections/{field}/)?[0-9a-f]{{32}}\.(?:pdf|png|jpg)"
+        )
+        if isinstance(path, str) and re.fullmatch(pattern, path):
+            try:
+                exists = default_storage.exists(path)
+            except OSError:
+                exists = False
+            if exists:
+                fields.append(field)
+    return fields
 
 
 def _permits_configured_action(actor, permission):

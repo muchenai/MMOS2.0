@@ -71,20 +71,31 @@ def list_historical_contracts(
         raise PermissionDenied
     can_add = _can_add(actor)
     can_edit = permits_contract_action(actor, "hr.change_employmentcontract")
-    people = _people_matching(actor, search)
+    visible_people = _visible_onboarding_people(actor)
+    people = visible_people
     if person_id is not None:
         people = people.filter(pk=person_id)
-    refs = people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
+    search = search.strip()
     records = (
         EmploymentContract.objects.filter(details__source=HISTORICAL_SOURCE)
         .filter(status__in=["ACTIVE", "DELETED"] if include_deleted else ["ACTIVE"])
         .annotate(person_ref=KeyTextTransform("person_id", "details"))
-        .filter(person_ref__in=refs)
     )
+    if search:
+        matching_people = people.filter(
+            Q(name__icontains=search) | Q(employee_no__icontains=search)
+        )
+        refs = matching_people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
+        records = records.filter(
+            Q(person_ref__in=refs) | Q(details__contract_number__icontains=search)
+        )
+    else:
+        refs = people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
+        records = records.filter(person_ref__in=refs)
     if contract_type:
         records = records.filter(details__contract_type__icontains=contract_type.strip())
     all_records = list(records.order_by("-pk"))
-    by_id = people.in_bulk([int(contract.person_ref) for contract in all_records])
+    by_id = visible_people.in_bulk([int(contract.person_ref) for contract in all_records])
     today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     original_access = permits_contract_action(actor, "hr.view_employmentcontract_original")
     export_access = original_access and permits_contract_action(
@@ -196,7 +207,7 @@ def export_historical_contracts(actor, contract_ids):
     )
     person_ids = [contract.details.get("person_id") for contract in records]
     visible_people = people.filter(pk__in=person_ids).in_bulk()
-    if len(records) != len(ids) or len(visible_people) != len(records):
+    if len(records) != len(ids) or any(person_id not in visible_people for person_id in person_ids):
         raise PermissionDenied
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # noqa: SIM115
     manifest = []

@@ -253,7 +253,7 @@ def _raw_value(value):
     return str(value)
 
 
-def _normalize(s, raw_rows, *, accepted_project_names=()):
+def _normalize(s, raw_rows):
     identified = [_identity(values, s.roster_snapshot) for _, values in raw_rows]
     counts = Counter(item["person_key"] for item in identified if item)
     rows = []
@@ -279,11 +279,6 @@ def _normalize(s, raw_rows, *, accepted_project_names=()):
             if role not in item["roles"]:
                 errors.append("explicit_project_role_required")
             for field in ("project_code", "project_name"):
-                if (
-                    field == "project_name"
-                    and _text_value(raw.get(field)) in accepted_project_names
-                ):
-                    continue
                 if field in raw and _text_value(raw[field]) != s.source_snapshot[field]:
                     errors.append("project_mismatch:" + field)
             if s.source_kind == "ROSTER" and set(raw) - {
@@ -338,14 +333,14 @@ def _normalize(s, raw_rows, *, accepted_project_names=()):
     return rows
 
 
-def prepare_frozen_attendance(s, raw_rows, *, accepted_project_names=(), lock_effective=False):
+def prepare_frozen_attendance(s, raw_rows, *, lock_effective=False):
     """Same-module batch entry: preserve normalization and retained-value invariants."""
-    rows = _normalize(s, raw_rows, accepted_project_names=accepted_project_names)
+    rows = _normalize(s, raw_rows)
     _validate_retained_rows(s, rows, lock=lock_effective)
     return rows
 
 
-def complete_frozen_attendance(s, rows):
+def complete_frozen_attendance(s, rows, *, present_keys=None, preserve_person_keys=None):
     """Finalize already validated ONLINE candidates under the caller's project lock."""
     s.save()
     for row in rows:
@@ -360,7 +355,14 @@ def complete_frozen_attendance(s, rows):
 
         open_attendance_review(s)
     else:
-        _apply_rows(s, rows, s.submitted_at)
+        _apply_rows(
+            s,
+            rows,
+            s.submitted_at,
+            replace_missing=(s.source_kind == "ONLINE" and s.kind == "WHOLE" and not s.error_count),
+            present_keys=present_keys,
+            preserve_person_keys=preserve_person_keys,
+        )
     record_business_operation(
         actor=s.actor,
         action="monthly_attendance.submit",
@@ -416,8 +418,21 @@ def _validate_retained_rows(s, rows, *, lock=True):
     return current
 
 
-def _apply_rows(s, rows, effective_at, *, effective_rows=None):
+def _apply_rows(
+    s,
+    rows,
+    effective_at,
+    *,
+    effective_rows=None,
+    replace_missing=False,
+    present_keys=None,
+    preserve_person_keys=None,
+):
     current_rows = effective_rows if effective_rows is not None else _effective_rows(s, rows)
+    if present_keys is None:
+        present_keys = {(row.person_key, row.role) for row in rows if row.person_key and row.role}
+    if preserve_person_keys is None:
+        preserve_person_keys = {row.person_key for row in rows if row.person_key and row.errors}
     for row in rows:
         if row.errors:
             continue
@@ -455,6 +470,21 @@ def _apply_rows(s, rows, effective_at, *, effective_rows=None):
                 effective_at=effective_at,
             )
         current_rows[key] = current
+    if replace_missing:
+        current = EffectiveMonthlyAttendance.objects.filter(
+            project=s.project,
+            month=s.month,
+        ).select_related("row__submission")
+        for record in current:
+            key = (record.person_key, record.role)
+            if key in present_keys or record.person_key in preserve_person_keys:
+                continue
+            if (record.row.submission.submitted_at, record.row.submission_id) >= (
+                s.submitted_at,
+                s.pk,
+            ):
+                continue
+            record.delete()
 
 
 def _lock_submission(submission_id):
@@ -583,7 +613,15 @@ def read_monthly_attendance(submission_id):
         if not s.valid_count:
             s.approval_status = "NOT_REQUIRED"
         if not s.late and s.valid_count:
-            _apply_rows(s, rows, s.finished_at, effective_rows=effective_rows)
+            _apply_rows(
+                s,
+                rows,
+                s.finished_at,
+                effective_rows=effective_rows,
+                replace_missing=(
+                    s.source_kind == "ONLINE" and s.kind == "WHOLE" and not s.error_count
+                ),
+            )
         s.save()
         if s.late and s.valid_count:
             from .attendance_reviews import open_attendance_review

@@ -24,6 +24,7 @@ const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ de
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
 const CustomerSummaryPage = lazy(() => import("./CustomerSummaryPage").then(module => ({ default: module.CustomerSummaryPage })));
 const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
+const PeopleDashboardPage = lazy(() => import('../hr/PeopleDashboardPage').then(module => ({ default: module.PeopleDashboardPage })));
 const LocalOnboardingPage = lazy(() => import('../hr/LocalOnboardingPage').then(module => ({ default: module.LocalOnboardingPage })));
 const OfferMaterialsPage = lazy(() => import('../hr/OfferMaterialsPage').then(module => ({ default: module.OfferMaterialsPage })));
 const FormalCandidatesPage = lazy(() => import("../hr/FormalCandidatesPage").then(module => ({ default: module.FormalCandidatesPage })));
@@ -102,6 +103,7 @@ function BusinessRoute({
     return <CandidateListPage canImportCandidates={can("hr.manage_onboarding_candidate_scope")}
       canViewExternalPeople={can("annotation.view_project") && can("annotation.view_external_people")} />;
   }
+  if (path === "/hr/people-dashboard" && can("hr.view_people_dashboard")) return <PeopleDashboardPage />;
   if (path === "/people" && can("hr.view_people"))
     return <MasterDataPage key={`people:${new URLSearchParams(window.location.search).get('identity_links') === '1'}`} kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
   const person = /^\/people\/(\d+)$/.exec(path);

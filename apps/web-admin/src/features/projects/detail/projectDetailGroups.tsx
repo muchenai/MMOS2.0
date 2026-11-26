@@ -33,7 +33,7 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
       field("客户", text(p.customer_name)), field("任务类型", <EnumTag domain="businessType" value={p.business_type} />),
       field("密级", p.confidentiality_level ? <EnumTag domain="security" value={p.confidentiality_level} /> : unfilled),
       field("终端", text(p.terminal)), field("项目标签", text(p.project_tag)),
-      ...(p.can_view_finance ? [field("计价方式 / 单价", <ProjectQuotePrice key={p.project_id} projectId={p.project_id} navigate={navigate} />)] : []),
+      ...(p.can_view_finance ? [field("计价方式 / 单价", <ProjectQuotePrice key={p.project_id} projectId={p.project_id} quote={p.quotation_summary} navigate={navigate} />)] : []),
     ] },
     { title: "项目人员", icon: <TeamOutlined />, kind: "people", wide: true, fields: [] },
     { title: "招聘", icon: <TeamOutlined />, wide: true, fields: [] },

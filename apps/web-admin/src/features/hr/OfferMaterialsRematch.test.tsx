@@ -7,11 +7,13 @@ import { OfferMaterialsPage } from "./OfferMaterialsPage";
 import { hrApi } from "./api";
 
 const load = vi.spyOn(hrApi, "materialSubmissions");
+const issueManualLink = vi.spyOn(hrApi, "issueManualOnboardingMaterialLink");
 const retry = vi.spyOn(hrApi, "retryMaterialMatchResult");
 const row = (id: number, missing = false): Schema["MaterialReviewRow"] => ({
   id, source_key: "测试资料-" + id, recruitment_number: missing ? "" : "R-" + id,
   submitted_at: "2026-11-19T01:00:00Z", match_status: missing ? "REVIEW" : "PENDING",
   match_issue: missing ? "missing_number" : "", has_registered_binding: false,
+  material_check: missing ? { state: "INCOMPLETE", missing_fields: ["银行卡附件（正反面 PDF）"] } : { state: "COMPLETE", missing_fields: [] },
 });
 const result = (id: number, reason: string, changed = false): Schema["MaterialMatchResult"] => ({
   intake_id: id, reason, changed, match_status: reason === "matched" ? "MATCHED" :
@@ -29,8 +31,21 @@ function deferred() {
 }
 beforeEach(() => {
   load.mockReset().mockResolvedValue({ count: 2, items: rows });
+  issueManualLink.mockReset();
   retry.mockReset();
 });
+
+it("shows a copyable direct HR entry link", async () => {
+  issueManualLink.mockResolvedValue({ path: "/api/v1/public/onboarding-materials/#manual-token", expires_at: "2026-11-24T00:00:00Z" });
+  render(<AppProviders><OfferMaterialsPage canReview canIssue /></AppProviders>);
+  fireEvent.click(await screen.findByText("打开入职资料填写页"));
+  expect(issueManualLink).toHaveBeenCalledExactlyOnceWith();
+  expect(await screen.findByText("填写链接已生成")).toBeInTheDocument();
+  const open = await screen.findByRole("link", { name: "打开资料填写页" });
+  expect(open).toHaveAttribute("href", expect.stringContaining("/api/v1/public/onboarding-materials/?return_to="));
+  expect(screen.getByRole("button", { name: /复制填写链接/ })).toBeInTheDocument();
+});
+
 it.each([
   [2, "awaiting_candidate", "暂未找到同招聘编号的候选人"],
   [2, "awaiting_onboarding", "入职清单尚未生成"],
@@ -44,6 +59,11 @@ it.each([
   expect(feedback).toHaveTextContent("关联结果无变化");
   expect(feedback.closest("tr")?.previousElementSibling).toHaveTextContent("测试资料-" + id);
   expect(load).toHaveBeenCalledTimes(1);
+});
+it("shows concrete missing material fields in the submission list", async () => {
+  open();
+  expect(await screen.findByText("银行卡附件（正反面 PDF）")).toBeInTheDocument();
+  expect(screen.getAllByText("—").length).toBeGreaterThan(0);
 });
 it("deduplicates clicks and a later row keeps its own reply", async () => {
   const slow = deferred();

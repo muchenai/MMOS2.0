@@ -402,6 +402,17 @@ def test_termination_changes_execution_on_the_effective_day():
     assert contract_execution("signed", terms, today=date(2026, 11, 20))["state"] == "terminated"
 
 
+def test_replacement_changes_execution_on_the_effective_day():
+    terms = {
+        "term_type": "fixed",
+        "starts_on": "2026-11-10",
+        "ends_on": "2026-12-31",
+        "replacement_effective_on": "2026-11-20",
+    }
+    assert contract_execution("signed", terms, today=date(2026, 11, 19))["state"] == "in_effect"
+    assert contract_execution("signed", terms, today=date(2026, 11, 20))["state"] == "superseded"
+
+
 @pytest.mark.django_db
 def test_recover_existing_task_after_timeout_requires_verified_reference_and_person(
     onboarding, provider, django_user_model, django_capture_on_commit_callbacks

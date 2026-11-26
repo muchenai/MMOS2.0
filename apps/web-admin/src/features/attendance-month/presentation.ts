@@ -28,7 +28,7 @@ const reasons: Record<string, string> = {
   invalid_employee_type: "员工类型须为线上或线下",
   amount_requires_remarks: "额外金额须填写备注",
   no_valid_rows: "本次没有有效行，原有效数据保持不变，请修正后重新提报",
-  missing_columns: "固定 11 列表头缺失，请核对模板",
+  missing_columns: "固定 10 列表头缺失，请核对第三行模板",
   source_read_failed: "在线来源读取失败，请检查表格链接和读取授权",
   authorization_revoked: "当前出勤授权已撤销，请重新确认范围",
   retry_exhausted: "读取重试已用尽，请修正后重新提交",

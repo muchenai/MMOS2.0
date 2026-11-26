@@ -112,6 +112,22 @@ it("explains computed preview scope and history protection", async () => {
   expect(await screen.findByText("公式引用表 · 读取当前子表计算结果")).toBeInTheDocument();
   expect(screen.getByText(/同步时校验完整计算结果/)).toBeInTheDocument();
 });
+it("shows document-required field gaps separately from optional fields", async () => {
+  preview.mockResolvedValue({
+    actual_columns: ["日期", "姓名", "项目名称", "工作类型", "工号", "产出量"],
+    canonical_columns: ["日期", "姓名", "项目名称", "工作类型", "出勤工时", "工号", "产出量"],
+    required_columns: ["日期", "姓名", "项目名称", "工作类型", "出勤工时"],
+    mapped_columns: ["日期", "姓名", "项目名称", "工作类型", "工号", "产出量"],
+    missing_columns: ["出勤工时"],
+    missing_required_columns: ["出勤工时"],
+    field_mapping: {},
+    suggested_mapping: {},
+  });
+  render(<AppProviders><OutputSourceForm config={{ ...config, table_url: "https://tenant.feishu.cn/sheets/doc?sheet=s" }} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
+  expect(await screen.findByText("缺少必填字段")).toBeVisible();
+  expect(screen.getAllByText("出勤工时").length).toBeGreaterThan(0);
+});
 it("returns no output draft after a source edit is restored", async () => {
   const draft = createRef<OutputSourceDraft>();
   const dirty = vi.fn();

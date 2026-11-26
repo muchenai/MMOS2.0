@@ -187,7 +187,7 @@ it("does not expose the basics editor to progress-only permissions", async () =>
 
 
 it.each([true, false])("offers quotation maintenance without signing access only with amendment authority (%s)", async permitted => {
-  current.quotation_summary = { quote_id: 9, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false };
+  current.quotation_summary = { quote_id: 9, quote_round: 1, latest_quote_status: "SUCCEEDED", has_newer_quote: false, pricing_method: "计件", unit_price: "1.25" };
   const navigate = vi.fn();
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectDetail id={25} manageAll={permitted} navigate={navigate} capabilities={{ ...caps, operations: { ...caps.operations, "annotation.view_quotation": true, "annotation.apply_quotation_amendment": permitted } }} /></AppProviders></ConfigProvider>);
   await screen.findByRole("heading", { name: current.project_name });

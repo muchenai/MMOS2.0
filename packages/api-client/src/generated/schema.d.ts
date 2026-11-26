@@ -7118,6 +7118,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-materials/manual-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue Manual Material Link */
+        post: operations["issueManualOnboardingMaterialLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-materials/offer-sources": {
         parameters: {
             query?: never;
@@ -7440,6 +7457,40 @@ export interface paths {
         put?: never;
         /** Create Person */
         post: operations["modules_hr_api_create_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People Dashboard */
+        get: operations["modules_hr_api_people_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people-dashboard/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People Dashboard Details */
+        get: operations["modules_hr_api_people_dashboard_details"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -17334,6 +17385,16 @@ export interface components {
             assignee_kind?: string | null;
             /** Assignee Name */
             assignee_name?: string | null;
+            /**
+             * Can Record Employee Decision
+             * @default false
+             */
+            can_record_employee_decision: boolean;
+            /**
+             * Can Record Pm Decision
+             * @default false
+             */
+            can_record_pm_decision: boolean;
             /** Contract Affiliation */
             contract_affiliation?: string | null;
             /** Contract Completed At */
@@ -17370,6 +17431,8 @@ export interface components {
              * @default []
              */
             missing_items: string[];
+            /** New Contract Id */
+            new_contract_id?: number | null;
             /** Original Contract Id */
             original_contract_id?: number | null;
             /** Original Contract Number */
@@ -17390,12 +17453,21 @@ export interface components {
             pm_name?: string | null;
             /** Position Name */
             position_name?: string | null;
+            /**
+             * Reminders
+             * @default []
+             */
+            reminders: components["schemas"]["ContractRenewalReminder"][];
             /** Renewal Ends On */
             renewal_ends_on?: string | null;
             /** Renewal Starts On */
             renewal_starts_on?: string | null;
             /** Renewal Type */
             renewal_type?: string | null;
+            /** Replacement Effective On */
+            replacement_effective_on?: string | null;
+            /** Replacement Status */
+            replacement_status?: string | null;
             /** Round No */
             round_no: number;
             /** Signing Company */
@@ -17475,6 +17547,33 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "not_renewed";
+        };
+        /** ContractRenewalReminder */
+        ContractRenewalReminder: {
+            /** Due Days */
+            due_days: number;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Original Ends On
+             * Format: date
+             */
+            original_ends_on: string;
+            /** Recipient Kind */
+            recipient_kind: string;
+            /** Recipient Name */
+            recipient_name: string;
+            /**
+             * Scheduled For
+             * Format: date-time
+             */
+            scheduled_for: string;
+            /** Stage */
+            stage: string;
+            /** State */
+            state: string;
         };
         /** ContractRenewalRestartInput */
         ContractRenewalRestartInput: {
@@ -21012,6 +21111,8 @@ export interface components {
             ends_on: string | null;
             /** Issue */
             issue: ("signature_unknown" | "term_type_missing" | "start_date_missing" | "end_date_missing" | "term_conflict") | null;
+            /** Replacement Effective On */
+            replacement_effective_on?: string | null;
             /** Revision */
             revision: number;
             /** Starts On */
@@ -21020,7 +21121,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "needs_review" | "awaiting_signature" | "not_effective" | "expired" | "in_effect" | "terminated";
+            state: "needs_review" | "awaiting_signature" | "not_effective" | "expired" | "in_effect" | "terminated" | "superseded";
             /** Term Type */
             term_type: ("fixed" | "open_ended") | null;
             /** Termination Effective On */
@@ -21305,6 +21406,7 @@ export interface components {
             training_account_followup_required: boolean;
             /** Training Passed Date */
             training_passed_date: string | null;
+            training_schedule?: components["schemas"]["LocalOnboardingTrainingSchedule"] | null;
             training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
             /** Training Terminated At */
             training_terminated_at?: string | null;
@@ -21318,6 +21420,15 @@ export interface components {
              * @enum {string}
              */
             stage: "create" | "activate" | "check_timeout" | "confirm_hiring" | "verify_materials";
+        };
+        /** LocalOnboardingTrainingSchedule */
+        LocalOnboardingTrainingSchedule: {
+            /** Day One */
+            day_one?: string | null;
+            /** Day Two */
+            day_two?: string | null;
+            /** Issue */
+            issue?: ("arrival_date_missing" | "calendar_company_unknown" | "calendar_incomplete" | "next_workday_missing") | null;
         };
         /** LocalRegistrationOption */
         LocalRegistrationOption: {
@@ -23678,6 +23789,8 @@ export interface components {
             metric_version: number;
             /** Missing Columns */
             missing_columns: string[];
+            /** Missing Required Columns */
+            missing_required_columns?: string[];
             /** Present Columns */
             present_columns: string[];
             /** Project Id */
@@ -23688,6 +23801,8 @@ export interface components {
              * @enum {string}
              */
             quantity_basis: "OUTPUT" | "EFFECTIVE";
+            /** Required Columns */
+            required_columns?: string[];
             /** Resource Kind */
             resource_kind: string;
             /**
@@ -24030,12 +24145,16 @@ export interface components {
             mapped_columns: string[];
             /** Missing Columns */
             missing_columns: string[];
+            /** Missing Required Columns */
+            missing_required_columns?: string[];
             /**
              * Read Mode
              * @default STANDARD
              * @enum {string}
              */
             read_mode: "STANDARD" | "CALCULATED";
+            /** Required Columns */
+            required_columns?: string[];
             /** Suggested Mapping */
             suggested_mapping: {
                 [key: string]: string;
@@ -24462,6 +24581,8 @@ export interface components {
             metric_version: number;
             /** Missing Columns */
             missing_columns: string[];
+            /** Missing Required Columns */
+            missing_required_columns?: string[];
             /** Pa Name */
             pa_name: string;
             /** Pm Name */
@@ -24480,6 +24601,8 @@ export interface components {
              * @enum {string}
              */
             quantity_basis: "OUTPUT" | "EFFECTIVE";
+            /** Required Columns */
+            required_columns?: string[];
             /** Resource Kind */
             resource_kind: string;
             /**
@@ -24829,6 +24952,243 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** PeopleDashboardCard */
+        PeopleDashboardCard: {
+            /** Event Count */
+            event_count: number;
+            /** People Count */
+            people_count: number;
+        };
+        /** PeopleDashboardDetail */
+        PeopleDashboardDetail: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Department Id */
+            department_id: number | null;
+            /** Department Name */
+            department_name: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** Employment Type */
+            employment_type: string | null;
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "ACTIVE" | "HIRE" | "LEAVE";
+            /** Name */
+            name: string;
+            /** On Duty Days */
+            on_duty_days: number | null;
+            /** Period */
+            period: string;
+            /** Person Id */
+            person_id: number;
+            /** Position Id */
+            position_id: number | null;
+            /** Position Name */
+            position_name: string | null;
+            /** Source Id */
+            source_id: number | null;
+            /** Source Type */
+            source_type: string;
+            /** Source Version */
+            source_version: number | null;
+            /**
+             * Validity
+             * @enum {string}
+             */
+            validity: "VALID" | "UNFILLED" | "HISTORY_UNVERIFIED";
+        };
+        /** PeopleDashboardDetailsPage */
+        PeopleDashboardDetailsPage: {
+            /** Count */
+            count: number;
+            /**
+             * Data State
+             * @enum {string}
+             */
+            data_state: "COMPLETE" | "INCOMPLETE";
+            /** Issues */
+            issues: components["schemas"]["PeopleDashboardIssue"][];
+            /** Items */
+            items: components["schemas"]["PeopleDashboardDetail"][];
+            /** People Count */
+            people_count: number;
+        };
+        /** PeopleDashboardDetailsQuery */
+        PeopleDashboardDetailsQuery: {
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Dimension
+             * @default department
+             * @enum {string}
+             */
+            dimension: "department" | "employment_type" | "position";
+            /**
+             * Event Type
+             * @default hire
+             * @enum {string}
+             */
+            event_type: "active" | "hire" | "leave";
+            /**
+             * Granularity
+             * @default month
+             * @enum {string}
+             */
+            granularity: "day" | "week" | "month";
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Preset
+             * @default month
+             * @enum {string}
+             */
+            preset: "today" | "week" | "month" | "year" | "all" | "custom";
+        };
+        /** PeopleDashboardGroup */
+        PeopleDashboardGroup: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** People Count */
+            people_count: number;
+            /** Ratio */
+            ratio: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "VALID" | "UNFILLED" | "HISTORY_UNVERIFIED";
+        };
+        /** PeopleDashboardIssue */
+        PeopleDashboardIssue: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+            /** Message */
+            message: string;
+        };
+        /** PeopleDashboardOut */
+        PeopleDashboardOut: {
+            /** Cards */
+            cards: {
+                [key: string]: components["schemas"]["PeopleDashboardCard"];
+            };
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /**
+             * Data State
+             * @enum {string}
+             */
+            data_state: "COMPLETE" | "INCOMPLETE";
+            /**
+             * Dimension
+             * @enum {string}
+             */
+            dimension: "department" | "employment_type" | "position";
+            /** Issues */
+            issues: components["schemas"]["PeopleDashboardIssue"][];
+            period: components["schemas"]["PeopleDashboardPeriod"];
+            /** Source Field Status */
+            source_field_status: {
+                [key: string]: "VERIFIED" | "NEEDS_CONFIRMATION";
+            };
+            /** Source Fields */
+            source_fields: {
+                [key: string]: string;
+            };
+            /**
+             * Source Status
+             * @enum {string}
+             */
+            source_status: "AVAILABLE" | "PARTIAL" | "NEEDS_CONFIRMATION";
+            /** Structure */
+            structure: components["schemas"]["PeopleDashboardGroup"][];
+            /** Trend */
+            trend: components["schemas"]["PeopleDashboardTrendPoint"][];
+        };
+        /** PeopleDashboardPeriod */
+        PeopleDashboardPeriod: {
+            /**
+             * Available Until
+             * Format: date
+             */
+            available_until: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Timezone */
+            timezone: string;
+        };
+        /** PeopleDashboardQuery */
+        PeopleDashboardQuery: {
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Dimension
+             * @default department
+             * @enum {string}
+             */
+            dimension: "department" | "employment_type" | "position";
+            /**
+             * Granularity
+             * @default month
+             * @enum {string}
+             */
+            granularity: "day" | "week" | "month";
+            /**
+             * Preset
+             * @default month
+             * @enum {string}
+             */
+            preset: "today" | "week" | "month" | "year" | "all" | "custom";
+        };
+        /** PeopleDashboardTrendPoint */
+        PeopleDashboardTrendPoint: {
+            /** Hire People */
+            hire_people: number;
+            /** Leave People */
+            leave_people: number;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+        };
         /** PeopleFilterOptions */
         PeopleFilterOptions: {
             /** Departments */
@@ -24939,6 +25299,11 @@ export interface components {
              * @default []
              */
             daily: components["schemas"]["PersonAttendanceDay"][];
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["PersonAttendanceHistoryEntry"][];
             /** Month */
             month: string;
             /** Read At */
@@ -24968,6 +25333,20 @@ export interface components {
             values: {
                 [key: string]: unknown;
             };
+        };
+        /** PersonAttendanceHistoryEntry */
+        PersonAttendanceHistoryEntry: {
+            /**
+             * Read At
+             * Format: date-time
+             */
+            read_at: string;
+            /** Source */
+            source: string;
+            /** Total Days */
+            total_days?: string | null;
+            /** Total Hours */
+            total_hours?: string | null;
         };
         /** PersonBankAccountView */
         PersonBankAccountView: {
@@ -25503,6 +25882,12 @@ export interface components {
         PersonProjectAssociation: {
             /** Delivery Line */
             delivery_line?: string | null;
+            /** Delivery Line Auto */
+            delivery_line_auto?: string | null;
+            /** Delivery Line Backup */
+            delivery_line_backup?: string | null;
+            /** Delivery Line Note */
+            delivery_line_note?: string | null;
             /**
              * Membership Status
              * @default CURRENT
@@ -27097,16 +27482,10 @@ export interface components {
         /** ProjectMetricsOut */
         ProjectMetricsOut: {
             attendance: components["schemas"]["ProjectAttendanceMetrics"] | null;
-            /**
-             * Date From
-             * Format: date
-             */
-            date_from: string;
-            /**
-             * Date To
-             * Format: date
-             */
-            date_to: string;
+            /** Date From */
+            date_from: string | null;
+            /** Date To */
+            date_to: string | null;
             /** Month */
             month: string;
             output: components["schemas"]["ProjectOutputMetrics"] | null;
@@ -27608,10 +27987,14 @@ export interface components {
             has_newer_quote: boolean;
             /** Latest Quote Status */
             latest_quote_status: string | null;
+            /** Pricing Method */
+            pricing_method: string | null;
             /** Quote Id */
             quote_id: number | null;
             /** Quote Round */
             quote_round: number | null;
+            /** Unit Price */
+            unit_price: string | null;
         };
         /** ProjectRolePerson */
         ProjectRolePerson: {
@@ -50346,16 +50729,23 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 status?: components["schemas"]["ProjectStatus"] | null;
+                statuses?: components["schemas"]["ProjectStatus"][] | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;
                 customer_id?: number | null;
+                customer_ids?: number[] | null;
                 pm_id?: number | null;
+                pm_ids?: number[] | null;
                 risk_level?: string | null;
+                risk_levels?: string[] | null;
                 confidentiality_level?: string | null;
+                confidentiality_levels?: string[] | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 pending_acceptance?: boolean;
                 invoice_status?: ("UNINVOICED" | "PARTIAL" | "INVOICED") | null;
+                invoice_statuses?: ("UNINVOICED" | "PARTIAL" | "INVOICED")[] | null;
                 receipt_status?: ("UNPAID" | "PARTIAL" | "PAID") | null;
+                receipt_statuses?: ("UNPAID" | "PARTIAL" | "PAID")[] | null;
                 overdue_only?: boolean;
             };
             header?: never;
@@ -52507,6 +52897,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 person_scope?: "all" | "internal" | "external";
             };
@@ -52578,6 +52971,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 offset?: number;
                 limit?: number;
@@ -52651,6 +53047,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 offset?: number;
                 limit?: number;
@@ -65671,6 +66070,71 @@ export interface operations {
             };
         };
     };
+    issueManualOnboardingMaterialLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialIntakeLink"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listOnboardingMaterialOfferSources: {
         parameters: {
             query?: {
@@ -67312,6 +67776,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_people_dashboard: {
+        parameters: {
+            query?: {
+                preset?: "today" | "week" | "month" | "year" | "all" | "custom";
+                date_from?: string | null;
+                date_to?: string | null;
+                dimension?: "department" | "employment_type" | "position";
+                granularity?: "day" | "week" | "month";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleDashboardOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_people_dashboard_details: {
+        parameters: {
+            query?: {
+                preset?: "today" | "week" | "month" | "year" | "all" | "custom";
+                date_from?: string | null;
+                date_to?: string | null;
+                dimension?: "department" | "employment_type" | "position";
+                granularity?: "day" | "week" | "month";
+                event_type?: "active" | "hire" | "leave";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleDashboardDetailsPage"];
                 };
             };
             /** @description Unauthorized */

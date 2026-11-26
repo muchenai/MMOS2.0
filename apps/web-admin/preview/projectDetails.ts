@@ -89,8 +89,9 @@ export function seedProjectDetails(fixed: Record<string, unknown>, projects: Pro
       flow_revision: summary.flow_revision, commercial_workflow_version: detail.commercial_workflow_version ?? 2,
       requires_signing_confirmation: false };
     fixed[path + '/quotation-amendments'] = {count:0,items:[]};
-    const quoteSummary = quote ? { quote_id: signed ? quoteId : null, quote_round: signed ? quote.round : null,
-      latest_quote_status: quote.status, has_newer_quote: false } : null;
+    const quoteSummary = { quote_id: signed ? quoteId : null, quote_round: signed ? quote?.round ?? null : null,
+      latest_quote_status: quote?.status ?? null, has_newer_quote: false,
+      pricing_method: signed ? summary.pricing_method : null, unit_price: signed ? summary.unit_price : null };
     const agreement = { ...signing, quote_id:signed ? quoteId : null,quote_round:signed ? 1 : null,latest_quote_status:quote?.status ?? null,has_newer_quote:false,signing_confirmation_result:signed?'已核对':'', project_id: id, state: signed ? 'CONFIRMED' : 'PENDING',
       aidp_project_id: 'DEMO-' + p.project_code, signing_confirmed_at: signed ? p.started_on + 'T09:00:00+08:00' : null,
       remarks: signed ? '客户已确认本批次交付标准和计价口径。' : '等待客户确认报价及交付范围。' };

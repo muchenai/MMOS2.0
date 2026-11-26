@@ -27,6 +27,19 @@ _ATTENDANCE_TEMPLATE_HEADERS = (
     "备注",
 )
 
+_ATTENDANCE_SOURCE_HEADERS = (
+    "员工编号*",
+    "成员*",
+    "员工类型\n（线上/线下）*",
+    "出勤总天数*",
+    "提成/绩效\n（特殊项目，非人事核算）",
+    "项目负责人*",
+    "项目编号*",
+    "所在项目*",
+    "其他额外发放金额\n（如有，请在I列备注）",
+    "备注",
+)
+
 
 @pytest.fixture
 def attendance_fixture(db, monkeypatch):
@@ -129,8 +142,8 @@ def attendance_template_source(attendance_fixture, monkeypatch):
     from modules.integration.use_cases import project_tables
 
     f = attendance_fixture
-    headers = list(_ATTENDANCE_TEMPLATE_HEADERS)
-    values = [headers]
+    headers = list(_ATTENDANCE_SOURCE_HEADERS)
+    values = [[], [], headers]
 
     def get_source(client, path, params=None):
         path = unquote(path)
@@ -164,7 +177,7 @@ def attendance_template_source(attendance_fixture, monkeypatch):
     )
 
     def read(rows, *, template_headers=None):
-        values[:] = [headers if template_headers is None else template_headers, *rows]
+        values[:] = [[], [], headers if template_headers is None else template_headers, *rows]
         result = f.submit(source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
         return services.read_monthly_attendance(result["id"])
 
@@ -176,7 +189,6 @@ def _template_attendance_row(employee_no, *, name=None, days="10", project_code=
         employee_no,
         employee_no if name is None else name,
         "线上",
-        days,
         days,
         "12.50",
         "Leader",
@@ -233,7 +245,6 @@ def test_online_template_headers_produce_effective_attendance(attendance_templat
     assert row["employee_no"] == "E1" and row["role"] == "ANNOTATOR"
     assert row["values"] == {
         "employee_type": "线上",
-        "wage_days": "10",
         "attendance_days": "10",
         "performance_amount": "12.50",
         "extra_amount": "8.25",
@@ -241,7 +252,7 @@ def test_online_template_headers_produce_effective_attendance(attendance_templat
     }
 
 
-@pytest.mark.parametrize("column,name", [(0, "员工编号*"), (8, "所在项目"), (4, "")])
+@pytest.mark.parametrize("column,name", [(0, "员工工号"), (8, "项目归属"), (4, "")])
 def test_legacy_or_partial_template_headers_never_write_effective_rows(
     attendance_template_source, column, name
 ):
@@ -282,7 +293,7 @@ def test_online_template_duplicate_employees_preserve_previous_effective_attenda
     assert detail["rows"][0]["updated"] is False
     assert detail["rows"][1]["updated"] is False
     assert f.effective_days("2026-09", "E1", "ANNOTATOR") == "20"
-    assert f.effective_days("2026-09", "E2", "ANNOTATOR") == "10"
+    assert f.effective_days("2026-09", "E2", "ANNOTATOR") == "20"
     assert services.effective_project_attendance(f.actor, f.project.pk, "2026-09", {})["count"] == 3
 
 
@@ -528,6 +539,41 @@ def test_effective_history_links_replaced_row_and_amounts_absent_from_audit(atte
     import json
 
     assert "123.45" not in json.dumps(list(BusinessOperation.objects.values()), default=str)
+
+
+def test_online_whole_submission_replaces_omitted_effective_people(attendance_fixture):
+    f = attendance_fixture
+
+    def submit_online(rows):
+        f.snapshot[0] = integration.ProjectTableSnapshot(
+            _ATTENDANCE_TEMPLATE_HEADERS,
+            tuple(rows),
+            True,
+            "SOURCE",
+            (),
+        )
+        result = f.submit(source_url="https://tenant.feishu.cn/sheets/doc?sheet=tab")
+        return services.read_monthly_attendance(result["id"])
+
+    first = submit_online(
+        [
+            _attendance_source_row("pm", employee_no="PM1"),
+            _attendance_source_row("e1", employee_no="E1"),
+            _attendance_source_row("e2", employee_no="E2"),
+        ]
+    )
+    assert first["read_status"] == "SUCCEEDED"
+
+    second = submit_online(
+        [
+            _attendance_source_row("pm-2", employee_no="PM1"),
+            _attendance_source_row("e2-2", employee_no="E2"),
+        ]
+    )
+    assert second["read_status"] == "SUCCEEDED"
+    current = services.effective_project_attendance(f.actor, f.project.pk, "2026-09", {})
+
+    assert {row["employee_no"] for row in current["items"]} == {"PM1", "E2"}
 
 
 def test_independent_permissions_self_pm_pa_and_no_pmo_fallback(attendance_fixture, settings):

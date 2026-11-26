@@ -1,16 +1,11 @@
-import { useCallback } from "react";
 import { Tooltip } from "antd";
-import { amountAllowed } from "../../operations/amountVisibility";
-import { sourceApi } from "../../operations/sourceApi";
-import { ResourceState } from "../ResourceState";
-import { useResource } from "../useResource";
+import type { Project } from "../api";
 
-export function ProjectQuotePrice({ projectId, navigate }: { projectId: number; navigate: (path: string) => void }) {
-  const state = useResource(useCallback((signal: AbortSignal) => sourceApi.get(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  if (!amountAllowed(state.data, "value")) return <>无报价金额查看权限</>;
-  const quote = state.data.approved_quote;
-  if (!quote) return <>暂无已通过报价</>;
+export function ProjectQuotePrice({ projectId, quote, navigate }: {
+  projectId: number; quote: Project["quotation_summary"]; navigate: (path: string) => void;
+}) {
+  if (!quote) return <>—</>;
+  if (quote.quote_id == null) return <>暂无已通过报价</>;
   const href = `/quotations/${projectId}`;
   return <Tooltip title="点击查看详情" mouseEnterDelay={0.5} trigger={["hover", "focus"]}>
     <a href={href} onClick={event => {

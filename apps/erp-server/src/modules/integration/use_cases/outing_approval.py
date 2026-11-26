@@ -14,7 +14,7 @@ from modules.iam.models import FeishuIdentity
 
 from ..feishu.approval_client import ApprovalReadError
 from ..feishu.apps import business_app, login_app
-from ..feishu.outing import OUTING_CODE, draft_outing_form
+from ..feishu.outing import OUTING_CODE, OUTING_CODES, draft_outing_form
 from ..models import ApprovalDisplayMetadata, FeishuPersonMapping, FeishuSyncConfig
 from .approval_display_access import (
     approval_read_scopes,
@@ -88,7 +88,7 @@ def _can_retry(actor, full, *, enforce=False):
 
 
 def _events():
-    return display_events(include_outing=True).filter(approval_code=OUTING_CODE)
+    return display_events(include_outing=True).filter(approval_code__in=OUTING_CODES)
 
 
 def _records(people, full):
@@ -100,7 +100,7 @@ def _records(people, full):
     official = ApprovalDisplayMetadata.objects.filter(
         config__in=outing_configs(),
         config_version=F("config__version"),
-        approval_code=OUTING_CODE,
+        approval_code__in=OUTING_CODES,
         source_event_id=latest.order_by("-event_version", "-pk").values("pk")[:1],
     )
     in_scope = bound_metadata().filter(person_mapping__person_id__in=people.values("pk"))
@@ -282,7 +282,7 @@ def retry_outing_read(actor, record_id):
     with transaction.atomic():
         # Same lock order as projection enrichment.
         event = current_event(row.source_event_id, lock=True, include_outing=True)
-        if not event or event.approval_code != OUTING_CODE:
+        if not event or event.approval_code not in OUTING_CODES:
             raise Http404
         row = ApprovalDisplayMetadata.objects.select_for_update().get(pk=record_id)
         if (

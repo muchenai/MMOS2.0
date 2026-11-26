@@ -260,6 +260,12 @@ BUSINESS_CATALOG = {
         "view",
         ("self", "department", "department_tree", "departments", "people", "all"),
     ),
+    "hr.view_people_dashboard": PermissionDefinition(
+        "查看人事看板",
+        "person_dashboard",
+        "view",
+        ("self", "department", "department_tree", "departments", "people", "all"),
+    ),
     "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
     "hr.view_onboarding_candidates": PermissionDefinition(
         "查看候选人培训记录", "onboarding_candidate", "view", ("all",), "integrated"
@@ -743,6 +749,7 @@ INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
         "organization.edit_company",
         "organization.set_company_status",
         "hr.view_people",
+        "hr.view_people_dashboard",
         "hr.create_person",
         "hr.edit_person",
         "hr.set_person_status",

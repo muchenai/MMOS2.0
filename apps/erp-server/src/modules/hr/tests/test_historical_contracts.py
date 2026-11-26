@@ -102,6 +102,7 @@ def test_historical_contract_multipart_replays_and_lists_original(
     updated_row = client.get(base, {"search": "MCE100"}).json()["items"][0]
     assert updated_row["revision"] == 1
     assert updated_row["contract_type"] == "已补齐"
+    assert client.get(base, {"search": "CORRECTED-1"}).json()["items"][0]["id"] == contract_id
     writer.add_blank_page(width=110, height=110)
     replacement = BytesIO()
     writer.write(replacement)

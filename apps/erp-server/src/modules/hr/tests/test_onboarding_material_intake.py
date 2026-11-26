@@ -37,6 +37,8 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     )
 
     browser = Client(enforce_csrf_checks=True)
+    query_exchange = browser.get(path, {"token": token})
+    assert query_exchange.status_code == 302 and query_exchange["Location"] == path
     assert browser.get(path).status_code == 200
     assert browser.post(path, {"intent": "exchange", "token": token}).status_code == 403
     csrf = browser.cookies[settings.CSRF_COOKIE_NAME].value
@@ -54,6 +56,7 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         ]
         == path
     )
+    assert b'id="return-to-hr"' in browser.get(path).content
     intake = OnboardingMaterialIntake.objects.get(expires_at=link["expires_at"])
     assert (
         browser.post(path, {"intake_id": str(intake.pk + 1)}, HTTP_X_CSRFTOKEN=csrf).status_code
@@ -218,7 +221,7 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         "曾用名",
         "首次入境日期",
         "预计离境日期",
-        "银行卡附件（PDF）",
+        "银行卡附件（正反面 PDF）",
     }
     assert (
         browser.get(
@@ -226,6 +229,30 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         ).status_code
         == 404
     )
+
+
+@pytest.mark.django_db
+def test_hr_direct_entry_link_creates_unbound_real_intake(settings, django_user_model):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="manual-intake-hr")
+
+    old_link = services.issue_manual_material_link(hr)
+    link = services.issue_manual_material_link(hr)
+    assert services.exchange_material_link(old_link["path"].split("#")[1]) is None
+    path, token = link["path"].split("#")
+    browser = Client()
+    response = browser.get(path, {"token": token})
+    assert response.status_code == 302 and response["Location"] == path
+    intake_id = services.exchange_material_link(token)
+
+    assert intake_id is not None
+    intake = OnboardingMaterialIntake.objects.select_related("offer_source").get(pk=intake_id)
+    assert intake.recruitment_number == ""
+    assert intake.candidate_id is None
+    assert intake.offer_source is not None
+    assert intake.offer_source.source_key.startswith("manual:")
+    assert intake.offer_source.issuer_id == hr.pk
 
 
 @pytest.mark.django_db

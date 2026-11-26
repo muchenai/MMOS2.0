@@ -127,8 +127,8 @@ def test_cash_history_account_options_include_inactive_without_management(actor)
 
 
 @pytest.mark.django_db(transaction=True)
-def test_bank_balance_waits_for_cash_mutation_snapshot(actor):
-    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+def test_bank_balance_read_does_not_wait_for_cash_mutation(actor):
+    from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
     from django.db import close_old_connections, transaction
@@ -162,10 +162,7 @@ def test_bank_balance_waits_for_cash_mutation_snapshot(actor):
         assert locked.wait(10)
         snapshot = executor.submit(reader)
         assert reader_started.wait(10)
-        try:
-            with pytest.raises(TimeoutError):
-                snapshot.result(timeout=0.3)
-        finally:
-            release.set()
+        snapshot_result = snapshot.result(timeout=0.3)
+        release.set()
         mutation.result(timeout=10)
-        assert snapshot.result(timeout=10)["total_balance"] == "120.00"
+        assert snapshot_result["total_balance"] == "100.00"

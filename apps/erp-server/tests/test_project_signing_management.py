@@ -5,6 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from ninja.errors import HttpError
+from django.utils import timezone
 from tests import test_granular_project_operations as granular
 from tests.test_controlled_files import PNG
 
@@ -464,4 +465,40 @@ def test_quote_view_remains_available_with_signing_read_denied(signing):
         "quote_round": None,
         "latest_quote_status": None,
         "has_newer_quote": False,
+        "pricing_method": None,
+        "unit_price": None,
     }
+
+
+def test_approved_quote_pricing_is_hidden_without_quotation_permission(signing):
+    from modules.annotation.models import ProjectTrialResultRevision
+
+    ctx = signing
+    revision = ProjectTrialResultRevision.objects.create(
+        trial=ctx.trial,
+        revision=1,
+        result="SUCCESS",
+        recorded_by=ctx.actor,
+        recorded_at=timezone.now(),
+    )
+    ProjectQuote.objects.create(
+        project=ctx.project,
+        trial_result_revision=revision,
+        round=1,
+        status="SUCCEEDED",
+        pricing_method="计件",
+        unit_price="12.500000",
+        is_legacy=False,
+        created_by=ctx.actor,
+        submitted_by=ctx.actor,
+        submitted_at=timezone.now(),
+        updated_by=ctx.actor,
+    )
+    grant_operation(ctx.person, "annotation.view_quotation", "self")
+    visible = services.project_detail(ctx.actor, ctx.project.pk)
+    assert visible["quotation_summary"]["pricing_method"] == "计件"
+    assert str(visible["quotation_summary"]["unit_price"]) == "12.500000"
+
+    grant_operation(ctx.person, "annotation.view_quotation", "self", effect="deny")
+    hidden = services.project_detail(ctx.actor, ctx.project.pk)
+    assert hidden["quotation_summary"] is None

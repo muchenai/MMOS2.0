@@ -6,8 +6,8 @@ import { ProjectMetrics } from "./ProjectMetrics";
 import { projectMetricsFixture } from "../../test/projectMetricsFixture";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 import type { Schema } from "./api";
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
+const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PUT: put, PATCH: put } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
 const outputFact = (overrides: Partial<Schema["OutputFactOut"]> = {}): Schema["OutputFactOut"] => ({
   id: 1, project_id: 7, logical_source_id: "source-1", record_kind: "DETAIL",
@@ -20,8 +20,8 @@ const outputFact = (overrides: Partial<Schema["OutputFactOut"]> = {}): Schema["O
   missing_columns: [], updated_at: "2026-10-01T18:00:00+08:00", ...overrides,
 });
 
-beforeEach(() => { get.mockReset(); get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? projectMetricsFixture : { count: 0, items: [] })); });
-const mount = () => render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectMetrics projectId={7} navigate={vi.fn()} /></AppProviders></ConfigProvider>);
+beforeEach(() => { get.mockReset(); put.mockReset(); put.mockResolvedValue(ok({})); get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? projectMetricsFixture : { count: 0, items: [] })); });
+const mount = () => render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectMetrics projectId={7} navigate={vi.fn()} onDocuments={vi.fn()} /></AppProviders></ConfigProvider>);
 it("labels the selected effective quantity basis and offers numeric issue details", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? {
     ...projectMetricsFixture, output: { ...projectMetricsFixture.output, quantity_basis: "EFFECTIVE", data_issue_count: 1,
@@ -40,7 +40,7 @@ it("shows zero and explains missing values while records use the same current so
   expect(await screen.findByText("内部产量")).toBeVisible();
   expect(screen.getAllByText("0").length).toBeGreaterThan(0);
   expect(screen.getAllByText("源表字段缺失或数值不完整").length).toBeGreaterThan(0);
-  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/output-records", expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ logical_source_id: "source-1", date_from: undefined, date_to: undefined }) } })));
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/output-records", expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ logical_source_id: "source-1" }) } })));
   expect(get.mock.calls.some(([path]) => path.endsWith("/effective"))).toBe(false);
   fireEvent.click(screen.getByRole("tab", { name: "月度出勤" }));
   await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/effective"))).toBe(true));
@@ -126,7 +126,7 @@ it("shows issue counts, known subtotals and scoped issue details", async () => {
   await waitFor(() => expect(within(dialog).getByText("人员类型待核对")).toBeVisible());
   expect(await within(dialog).findByText("待核对人员")).toBeVisible();
   expect(within(dialog).getByText("源表与人员主库类型冲突")).toBeVisible();
-  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues", expect.objectContaining({ params: { path: { project_id: 7 }, query: { date_from: undefined, date_to: undefined, confirmation_status: "", offset: 0, limit: 20 } } })));
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues", expect.objectContaining({ params: { path: { project_id: 7 }, query: expect.objectContaining({ attendance_month: expect.any(String), confirmation_status: "", offset: 0, limit: 20 }) } })));
   get.mockResolvedValue(ok({ ...projectMetricsFixture, output: null, attendance: null }));
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -177,7 +177,7 @@ it("applies one personnel scope to summary and both detail requests without rese
   }));
   expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/output-records$/), expect.objectContaining({
     params: { path: { project_id: 7 }, query: expect.objectContaining({
-      person_scope: "external", date_from: undefined, date_to: undefined, offset: 0,
+      person_scope: "external", offset: 0,
     }) },
   }));
   fireEvent.click(screen.getByRole("tab", { name: "月度出勤" }));
@@ -192,7 +192,7 @@ it("applies one personnel scope to summary and both detail requests without rese
   const issues = await screen.findByRole("dialog");
   expect(await within(issues).findByText("外部异常样例")).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/metrics\/data-issues$/), expect.objectContaining({
-    params: { path: { project_id: 7 }, query: expect.objectContaining({ date_from: initial.date_from, date_to: initial.date_to, person_scope: "external", offset: 0, limit: 20 }) },
+    params: { path: { project_id: 7 }, query: expect.objectContaining({ person_scope: "external", offset: 0, limit: 20 }) },
   }));
 });
 
@@ -233,7 +233,7 @@ it("aggregates every output page by person before opening the audited daily hist
   expect(screen.queryByText("900")).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/output-records$/), expect.objectContaining({
     params: { path: { project_id: 7 }, query: expect.objectContaining({
-      logical_source_id: "source-1", offset: 20, limit: 20, date_from: undefined, date_to: undefined,
+      logical_source_id: "source-1", offset: 20, limit: 20,
       person_scope: "all", confirmation_status: "",
     }) },
   }));
@@ -252,11 +252,16 @@ it("aggregates every output page by person before opening the audited daily hist
     "/api/v1/annotation-projects/projects/{project_id}/output-people/{person_key}/records",
     expect.objectContaining({ params: { path: { project_id: 7, person_key: "person-history" },
       query: expect.objectContaining({ logical_source_id: "source-1", offset: 0, limit: 20,
-        date_from: undefined, date_to: undefined, confirmation_status: "" }) } }),
+        confirmation_status: "" }) } }),
   );
   expect(get).toHaveBeenCalledWith(expect.stringContaining("/output-people/"), expect.objectContaining({
     params: expect.objectContaining({ query: expect.objectContaining({ offset: 20, limit: 20 }) }),
   }));
+  for (const [path, options] of get.mock.calls) {
+    if (!path.endsWith("/records") && !path.endsWith("/output-records")) continue;
+    expect(options.params.query).not.toHaveProperty("date_from");
+    expect(options.params.query).not.toHaveProperty("date_to");
+  }
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
@@ -268,4 +273,40 @@ it("shows a restricted person's aggregate without offering their daily history",
   expect(await screen.findByText("受限人员")).toBeVisible();
   expect(screen.queryByRole("button", { name: "受限人员" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.includes("/output-people/"))).toBe(false);
+});
+
+it("starts with all output dates and clears an explicitly selected range", async () => {
+  mount();
+  await screen.findByText("内部产量");
+  const initialMetrics = get.mock.calls.find(([path]) => path.endsWith("/metrics"))?.[1].params.query;
+  expect(initialMetrics).not.toHaveProperty("date_from");
+  expect(initialMetrics).not.toHaveProperty("date_to");
+  const rangeInputs = screen.getAllByRole("textbox", { name: "产出日期范围" });
+  const from = rangeInputs[0];
+  const to = rangeInputs[1];
+  fireEvent.change(from, { target: { value: "2026-10-01" } });
+  fireEvent.keyDown(from, { key: "Enter" });
+  fireEvent.change(to, { target: { value: "2026-10-31" } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  await waitFor(() => expect(get.mock.calls.some(([path, options]) => path.endsWith("/metrics") && options.params.query.date_from === "2026-10-01" && options.params.query.date_to === "2026-10-31")).toBe(true));
+  fireEvent.change(from, { target: { value: "" } });
+  fireEvent.change(to, { target: { value: "" } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  await waitFor(() => expect(get.mock.calls.some(([path, options]) => path.endsWith("/metrics") && !Object.hasOwn(options.params.query, "date_from") && !Object.hasOwn(options.params.query, "date_to"))).toBe(true));
+});
+
+it("opens the existing source configuration modal and refreshes after saving", async () => {
+  const config = { quantity_basis: "OUTPUT", metric_version: 0, field_mapping: {}, schema_status: "NOT_READ", schema_error_code: "", sync_ready: false, document_id: "", table_id: "", view_id: "", resource_kind: "", logical_source_id: "", kind: "FEISHU", status: "UNCONFIGURED", missing_columns: [], present_columns: [], validated_at: null, file_id: null, file_name: "", sheet_name: "", project_id: 7, version: 3, table_url: "", can_edit: true, collection_status: "NOT_CONNECTED" };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/metrics") ? projectMetricsFixture : path.endsWith("/output-config") ? config : { count: 0, items: [] }));
+  mount();
+  await screen.findByText("内部产量");
+  fireEvent.click(screen.getByRole("button", { name: "配置产出表" }));
+  await waitFor(() => expect(get.mock.calls.some(([path]) => path.endsWith("/output-config"))).toBe(true));
+  expect(await screen.findByLabelText("飞书产出表格链接")).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects/{project_id}/output-config", expect.objectContaining({ params: { path: { project_id: 7 } } }));
+  fireEvent.change(await screen.findByLabelText("飞书产出表格链接"), { target: { value: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" } });
+  expect(screen.getByRole("button", { name: "保存产出配置" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  await waitFor(() => expect(screen.queryByLabelText("飞书产出表格链接")).not.toBeInTheDocument());
 });

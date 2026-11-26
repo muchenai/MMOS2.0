@@ -204,12 +204,27 @@ def _authorize(actor, *, write=False, lock=False, operation=None):
     return current
 
 
-def entry_snapshot(entry):
+def entry_snapshot(entry, *, include_source=None):
     from ..banking.transfers import entry_transfer, entry_transfer_intent
 
-    transfer = entry_transfer(entry)
-    intent = entry_transfer_intent(entry) if not transfer else None
-    bank_rows = getattr(entry, "bank_import_rows", None)
+    if include_source is None:
+        include_source = not hasattr(entry, "cash_transfer_id")
+    annotated_transfer = getattr(entry, "cash_transfer_id", None)
+    transfer = entry_transfer(entry) if not hasattr(entry, "cash_transfer_id") else None
+    transfer_id = (
+        annotated_transfer
+        if hasattr(entry, "cash_transfer_id")
+        else transfer.pk
+        if transfer
+        else None
+    )
+    transfer_status = "PAIRED" if transfer_id else None
+    if hasattr(entry, "cash_transfer_intent"):
+        transfer_status = transfer_status or ("IN_TRANSIT" if entry.cash_transfer_intent else None)
+    elif not transfer:
+        intent = entry_transfer_intent(entry)
+        transfer_status = "IN_TRANSIT" if intent else None
+    bank_rows = getattr(entry, "bank_import_rows", None) if include_source else None
     bank_row = (
         next((row for row in bank_rows.all() if row.status in {"POSTED", "MATCHED"}), None)
         if bank_rows is not None
@@ -222,8 +237,8 @@ def entry_snapshot(entry):
         "legacy_funds_kind": entry.legacy_funds_kind,
         "account_label": entry.bank_account.name if entry.bank_account_id else None,
         "account_balance": None,
-        "transfer_id": transfer.pk if transfer else None,
-        "transfer_status": "PAIRED" if transfer else "IN_TRANSIT" if intent else None,
+        "transfer_id": transfer_id,
+        "transfer_status": transfer_status,
         "purpose": entry.purpose,
         "evidence_reference": entry.evidence_reference,
         "transaction_reference": entry.transaction_reference,
@@ -314,7 +329,7 @@ def serialize_entry(entry, *, history=False, actor=None):
     return result
 
 
-def _rows():
+def _rows(*, include_related=True):
     from django.db.models import OuterRef, Prefetch, Q, Subquery, Sum
 
     from ...models.cash_journal import CashJournalAllocation, CashJournalEntry
@@ -331,7 +346,7 @@ def _rows():
         .annotate(total=Sum("amount"))
         .values("total")
     )
-    return (
+    rows = (
         CashJournalEntry.objects.select_related("created_by", "bank_account")
         .annotate(
             cash_returned_allocated=Subquery(returned_splits),
@@ -344,17 +359,41 @@ def _rows():
                 filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED"),
             ),
         )
-        .prefetch_related(
-            "bank_import_rows",
-            "outgoing_bank_transfers",
-            "incoming_bank_transfers",
-            "bank_transfer_intents",
-            Prefetch(
-                "allocations",
-                queryset=CashJournalAllocation.objects.filter(is_active=True).order_by("id"),
-            ),
-        )
         .order_by("-business_date", "-id")
+    )
+    prefetch = [
+        Prefetch(
+            "allocations",
+            queryset=CashJournalAllocation.objects.filter(is_active=True).order_by("id"),
+        )
+    ]
+    if include_related:
+        prefetch.extend(
+            [
+                "bank_import_rows",
+                "outgoing_bank_transfers",
+                "incoming_bank_transfers",
+                "bank_transfer_intents",
+            ]
+        )
+    return rows.prefetch_related(*prefetch)
+
+
+def _overview_rows():
+    from django.db.models import Exists, OuterRef, Q, Subquery
+
+    from ...models.banking import BankTransfer, BankTransferIntent
+
+    return _rows(include_related=False).annotate(
+        cash_transfer_id=Subquery(
+            BankTransfer.objects.filter(
+                Q(outgoing_entry_id=OuterRef("pk")) | Q(incoming_entry_id=OuterRef("pk")),
+                status="ACTIVE",
+            ).values("pk")[:1]
+        ),
+        cash_transfer_intent=Exists(
+            BankTransferIntent.objects.filter(entry_id=OuterRef("pk"), status="ACTIVE")
+        ),
     )
 
 
@@ -466,6 +505,20 @@ def cash_entries(
         rows = rows.filter(business_date__lte=end)
     if payer is not None:
         rows = rows.filter(payer=payer)
+    if direction == "income":
+        rows = rows.filter(income__gt=ZERO, expense=ZERO)
+    elif direction == "expense":
+        rows = rows.filter(expense__gt=ZERO, income=ZERO)
+    if effective_only:
+        rows = rows.filter(status="ACTIVE", inclusion_state="POSTED", is_opening=False)
+    if category is not None and category != "未关联支出":
+        from ...models.cash_journal import CashJournalAllocation
+
+        rows = rows.filter(
+            pk__in=CashJournalAllocation.objects.filter(is_active=True, category=category).values(
+                "entry_id"
+            )
+        )
     if direction == "all" and category is None and not effective_only:
         return {
             "items": enrich_cash_links(
@@ -500,7 +553,7 @@ def cash_overview(actor, *, date_from=None, date_to=None, payer=None, grain="day
     if overview_fields:
         require_search(actor, "cash_overview", overview_fields)
     start, end = _filter_dates(date_from, date_to)
-    rows = _rows()
+    rows = _overview_rows()
     if start:
         rows = rows.filter(business_date__gte=start)
     if end:

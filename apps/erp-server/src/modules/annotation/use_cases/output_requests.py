@@ -56,6 +56,12 @@ def request_output_sync(actor, project_id, data):
     actor = fresh_actor(actor)
     payload = validated(OutputSyncInput, data)
     project = output_fact_project(actor, project_id, sync=True, lock=True)
+    if project.flow_revision == 7 and project.status in {
+        "WAITING_QUOTE",
+        "QUOTING",
+        "WAITING_START",
+    }:
+        raise HttpError(409, "项目尚未完成启动前置，暂不能同步产出")
     intent = dict(
         project_id=project.pk,
         actor_id=actor.pk,

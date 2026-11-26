@@ -12,6 +12,7 @@ READ_OPERATIONS = frozenset(
     {
         "organization.view_departments",
         "hr.view_people",
+        "hr.view_people_dashboard",
         "hr.view_assignment_history",
         "hr.view_person_sensitive_profile",
         "hr.view_person_material_attachments",

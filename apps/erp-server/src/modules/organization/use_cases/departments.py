@@ -112,7 +112,14 @@ def _save_department(actor, command, department_id, guard):
         company,
         after["parent_id"],
         department,
-        allow_inactive=department is not None and "parent_id" not in changed,
+        # Existing records may still be maintained under a stopped parent so
+        # historical assignments can be corrected. Reactivating a stopped
+        # child is different and must re-check every ancestor's status.
+        allow_inactive=(
+            department is not None
+            and "parent_id" not in changed
+            and not (department.status == "INACTIVE" and after["status"] == "ACTIVE")
+        ),
     )
     if department and changed & {"parent_id", "status"}:
         if "status" in changed:

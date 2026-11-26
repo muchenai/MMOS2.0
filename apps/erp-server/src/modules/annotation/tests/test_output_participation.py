@@ -586,13 +586,13 @@ def test_external_same_source_same_name_categories_keep_distinct_subjects(sync_f
     assert models.ExternalSourceIdentity.objects.count() == 2
 
 
-def test_external_id_only_creates_profile_using_actual_identifier(sync_fixture):
+def test_external_id_with_name_creates_profile_using_actual_identifier(sync_fixture):
     f = sync_fixture
-    job = f.sync([f.row(工号="VENDOR-123", 人员类型="兼职", 姓名="")])
+    job = f.sync([f.row(工号="VENDOR-123", 人员类型="兼职", 姓名="外部供应商")])
     assert job.status == "SUCCEEDED"
     subject = models.ExternalWorkSubject.objects.get()
-    assert subject.display_name == "VENDOR-123"
-    assert models.ExternalSourceIdentity.objects.get().source_name == ""
+    assert subject.display_name == "外部供应商"
+    assert models.ExternalSourceIdentity.objects.get().source_name == "外部供应商"
 
 
 def test_external_explicit_id_rename_keeps_split_profile_and_source_provenance(sync_fixture):

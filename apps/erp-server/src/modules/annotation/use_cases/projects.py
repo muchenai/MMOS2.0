@@ -76,21 +76,38 @@ def project_children(actor, parent_id, *, offset=0, limit=20):
     }
 
 
+def _filter_values(values, legacy):
+    result = []
+    for value in values or ():
+        if value is not None and value not in result:
+            result.append(value)
+    if legacy is not None and legacy not in result:
+        result.append(legacy)
+    return result
+
+
 def projects(
     actor,
     *,
     search="",
     status=None,
+    statuses=None,
     stage=None,
     customer_id=None,
+    customer_ids=None,
     pm_id=None,
+    pm_ids=None,
     risk_level=None,
+    risk_levels=None,
     confidentiality_level=None,
+    confidentiality_levels=None,
     date_from=None,
     date_to=None,
     pending_acceptance=False,
     invoice_status=None,
+    invoice_statuses=None,
     receipt_status=None,
+    receipt_statuses=None,
     overdue_only=False,
     offset=0,
     limit=50,
@@ -109,13 +126,20 @@ def projects(
                 status__in=["SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES"]
             ).values("project_id")
         )
-    if invoice_status:
+    invoice_values = _filter_values(invoice_statuses, invoice_status)
+    receipt_values = _filter_values(receipt_statuses, receipt_status)
+    status_values = _filter_values(statuses, status)
+    customer_values = _filter_values(customer_ids, customer_id)
+    pm_values = _filter_values(pm_ids, pm_id)
+    risk_values = _filter_values(risk_levels, risk_level)
+    confidentiality_values = _filter_values(confidentiality_levels, confidentiality_level)
+    if invoice_values:
         rows = rows.filter(
             read_project_filter(
                 actor, "annotation.view_settlement_invoice", authorization=authorization
             )
         )
-    if receipt_status:
+    if receipt_values:
         rows = rows.filter(
             read_project_filter(
                 actor, "annotation.view_settlement_receipt", authorization=authorization
@@ -127,45 +151,53 @@ def projects(
             rows = rows.filter(read_project_filter(actor, code, authorization=authorization))
     from django.db.models import F
 
-    if invoice_status == "UNINVOICED":
-        rows = rows.filter(settlement_declared__gt=0, settlement_invoiced=0)
-    elif invoice_status == "PARTIAL":
-        rows = rows.filter(
-            settlement_invoiced__gt=0, settlement_invoiced__lt=F("settlement_declared")
-        )
-    elif invoice_status == "INVOICED":
-        rows = rows.filter(
-            settlement_declared__gt=0, settlement_invoiced__gte=F("settlement_declared")
-        )
-    elif invoice_status is not None:
-        raise HttpError(422, "开票进度筛选不合法")
-    if receipt_status == "UNPAID":
-        rows = rows.filter(settlement_invoiced__gt=0, settlement_received=0)
-    elif receipt_status == "PARTIAL":
-        rows = rows.filter(
-            settlement_received__gt=0, settlement_received__lt=F("settlement_invoiced")
-        )
-    elif receipt_status == "PAID":
-        rows = rows.filter(
-            settlement_invoiced__gt=0, settlement_received__gte=F("settlement_invoiced")
-        )
-    elif receipt_status is not None:
-        raise HttpError(422, "回款进度筛选不合法")
+    invoice_filters = Q()
+    for value in invoice_values:
+        if value == "UNINVOICED":
+            invoice_filters |= Q(settlement_declared__gt=0, settlement_invoiced=0)
+        elif value == "PARTIAL":
+            invoice_filters |= Q(
+                settlement_invoiced__gt=0, settlement_invoiced__lt=F("settlement_declared")
+            )
+        elif value == "INVOICED":
+            invoice_filters |= Q(
+                settlement_declared__gt=0, settlement_invoiced__gte=F("settlement_declared")
+            )
+        else:
+            raise HttpError(422, "开票进度筛选不合法")
+    if invoice_values:
+        rows = rows.filter(invoice_filters)
+    receipt_filters = Q()
+    for value in receipt_values:
+        if value == "UNPAID":
+            receipt_filters |= Q(settlement_invoiced__gt=0, settlement_received=0)
+        elif value == "PARTIAL":
+            receipt_filters |= Q(
+                settlement_received__gt=0, settlement_received__lt=F("settlement_invoiced")
+            )
+        elif value == "PAID":
+            receipt_filters |= Q(
+                settlement_invoiced__gt=0, settlement_received__gte=F("settlement_invoiced")
+            )
+        else:
+            raise HttpError(422, "回款进度筛选不合法")
+    if receipt_values:
+        rows = rows.filter(receipt_filters)
     if overdue_only:
         rows = rows.filter(settlement_overdue_due__gt=F("settlement_overdue_paid"))
     rows = filter_project_list_search(rows, search, actor=actor, authorization=authorization)
-    if status is not None:
-        rows = rows.filter(status=status)
+    if status_values:
+        rows = rows.filter(status__in=status_values)
     if stage is not None:
         rows = rows.filter(status__in=PROJECT_STAGES[stage])
-    if customer_id is not None:
-        rows = rows.filter(customer_id=customer_id)
-    if pm_id is not None:
-        rows = rows.filter(pm_id=pm_id)
-    if risk_level:
-        rows = rows.filter(risk_level=risk_level)
-    if confidentiality_level:
-        rows = rows.filter(confidentiality_level=confidentiality_level)
+    if customer_values:
+        rows = rows.filter(customer_id__in=customer_values)
+    if pm_values:
+        rows = rows.filter(pm_id__in=pm_values)
+    if risk_values:
+        rows = rows.filter(risk_level__in=risk_values)
+    if confidentiality_values:
+        rows = rows.filter(confidentiality_level__in=confidentiality_values)
     if date_from or date_to:
         rows = rows.exclude(started_on__isnull=True)
         if date_to:

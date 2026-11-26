@@ -58,6 +58,7 @@ function ContractRenewalTodo({ task, navigate, reload, deny }: { task: Schema["C
     );
   };
   const renewal = task.renewal;
+  const reminder = renewal.reminders?.[0];
   return <ReviewWorkspace title={task.title} description="续签确认 · 当前归属PM待办"
     back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}
     status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)}
@@ -77,6 +78,11 @@ function ContractRenewalTodo({ task, navigate, reload, deny }: { task: Schema["C
       { key: "period", label: "续签期限", children: `${renewal.renewal_starts_on || "待核对"} 至 ${renewal.renewal_ends_on || "待核对"}` },
       { key: "type", label: "合同类型", children: renewal.renewal_type || "待核对" },
       { key: "decision", label: "员工意见", children: renewal.employee_decision || "已同意，待PM确认" },
+      ...(reminder ? [{
+        key: "reminder",
+        label: "续签提醒",
+        children: `${reminder.due_days < 0 ? `已逾期 ${Math.abs(reminder.due_days)} 天` : reminder.due_days === 0 ? "今日到期" : `距到期 ${reminder.due_days} 天`} · 收件人 ${reminder.recipient_name}`,
+      }] : []),
     ]} />
   </ReviewWorkspace>;
 }

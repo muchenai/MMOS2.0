@@ -17,7 +17,7 @@ from .output_normalization import (
     work_date,
     work_type_text,
 )
-from .output_source_validation import SOURCE_ERROR_MESSAGES
+from .output_source_validation import OUTPUT_REQUIRED_COLUMNS, SOURCE_ERROR_MESSAGES
 
 ISSUES = {
     "invalid_date": ("date", "日期", "有效日期，如 2026-10-10", "修正日期格式后重新同步"),
@@ -92,6 +92,21 @@ ISSUES = {
     "unknown_hierarchy": ("structure", "", "明细或项目汇总记录", "检查记录层级和人员类型"),
     "invalid_text": ("text", "", "可识别的文本值", "将对应字段修正为文本"),
     "text_too_long": ("text", "", "字段允许长度内的文本", "缩短对应字段文本"),
+    "missing_person_name": ("identity", "姓名", "非空姓名", "补齐姓名"),
+    "missing_work_type": ("text", "工作类型", "文档规定的工作类型", "补齐或修正工作类型"),
+    "invalid_work_type": ("text", "工作类型", "文档规定的工作类型", "修正工作类型"),
+    "missing_attendance_hours": (
+        "number",
+        "出勤工时",
+        "大于 0 的数字",
+        "补齐出勤工时",
+    ),
+    "non_positive_attendance_hours": (
+        "number",
+        "出勤工时",
+        "大于 0 的数字",
+        "将出勤工时修正为大于 0 的数字",
+    ),
 }
 
 
@@ -241,15 +256,9 @@ def job_error_message(job):
         attempts = job.schema_attempts
         columns = attempts[-1].get("mapped_columns") if attempts else None
         if columns is not None:
-            missing = []
-            if "日期" not in columns:
-                missing.append("日期")
+            missing = [column for column in OUTPUT_REQUIRED_COLUMNS if column not in columns]
             if not {"工号", "人员类型"}.intersection(columns):
                 missing.append("工号或人员类型（至少一列）")
-            if "项目名称" not in columns:
-                missing.append("项目名称")
-            if code == "missing_work_type_column":
-                missing.append("工作类型")
             if missing:
                 return f"来源缺少必需字段 {'、'.join(missing)}，请检查表头及字段映射后重新同步"
     if code == "project_name_not_found":

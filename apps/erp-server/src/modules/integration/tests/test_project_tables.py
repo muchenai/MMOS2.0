@@ -20,6 +20,7 @@ def test_base_blank_cells_clear_old_values_but_absent_columns_preserve_them(
         "姓名": "Synthetic external person",
         "人员类型": "外部",
         "工作类型": "标注",
+        "出勤工时": "8",
     }
     headers = [*fields, *([quantity_header] if quantity_header else [])]
 
@@ -376,32 +377,32 @@ def test_snapshot_rejects_invalid_outer_or_inner_shapes(values):
 
 
 ATTENDANCE_HEADERS = [
-    "员工编号",
-    "成员",
-    "员工类型（线上/线下）",
-    "工资天数",
-    "出勤总天数",
-    "提成/绩效（特殊项目，非人事核算）",
-    "项目负责人",
-    "项目编号",
-    "项目名称",
-    "其他额外发放金额（如有，请在列备注）",
+    "员工编号*",
+    "成员*",
+    "员工类型\n（线上/线下）*",
+    "出勤总天数*",
+    "提成/绩效\n（特殊项目，非人事核算）",
+    "项目负责人*",
+    "项目编号*",
+    "所在项目*",
+    "其他额外发放金额\n（如有，请在I列备注）",
     "备注",
 ]
 
 
-def test_attendance_header_profile_finds_header_after_instructions():
+def test_attendance_header_profile_requires_the_third_row():
     from modules.integration.use_cases.project_tables import _snapshot
 
     result = _snapshot(
-        [["填写说明"], ATTENDANCE_HEADERS.copy(), ["E1", "Alice", "线上", "20"], []],
+        [["填写说明"], [], ATTENDANCE_HEADERS.copy(), ["E1", "Alice", "线上", "20"]],
         "SOURCE",
         header_profile="ATTENDANCE",
     )
-    assert result.headers == tuple(ATTENDANCE_HEADERS)
+    assert result.headers == tuple(services.ATTENDANCE_COLUMNS)
     assert len(result.rows) == 1
     assert result.rows[0].values["员工编号"] == "E1"
-    assert result.rows[0].source_row == 3
+    assert result.rows[0].values["项目名称"] is None
+    assert result.rows[0].source_row == 4
 
 
 def test_attendance_schema_profile_locates_header_without_returning_wage_rows(monkeypatch):
@@ -411,12 +412,17 @@ def test_attendance_schema_profile_locates_header_without_returning_wage_rows(mo
         if path.endswith("/sheets/query"):
             return {
                 "sheets": [
-                    {"sheet_id": "s1", "grid_properties": {"row_count": 3, "column_count": 11}}
+                    {"sheet_id": "s1", "grid_properties": {"row_count": 4, "column_count": 11}}
                 ]
             }
         return {
             "valueRange": {
-                "values": [["填写说明"], ATTENDANCE_HEADERS.copy(), ["E1", "Alice", "线上", "20"]]
+                "values": [
+                    ["填写说明"],
+                    [],
+                    ATTENDANCE_HEADERS.copy(),
+                    ["E1", "Alice", "线上", "20"],
+                ]
             }
         }
 
@@ -426,7 +432,7 @@ def test_attendance_schema_profile_locates_header_without_returning_wage_rows(mo
         schema_only=True,
         header_profile="ATTENDANCE",
     )
-    assert result.headers == tuple(ATTENDANCE_HEADERS)
+    assert result.headers == tuple(services.ATTENDANCE_COLUMNS)
     assert result.rows == ()
 
 
@@ -434,12 +440,9 @@ def test_attendance_schema_profile_locates_header_without_returning_wage_rows(mo
     "values,code",
     [
         ([], "attendance_headers_not_found"),
-        ([["工资天数"], ["20"]], "missing_attendance_columns"),
-        (
-            [["成员"], ["员工编号", "成员", "工资天数"], ["E1", "Alice", "20"]],
-            "missing_attendance_columns",
-        ),
-        ([[" 员工编号 ", " 工资天数 "], ["E1", "20"]], "missing_attendance_columns"),
+        ([[], [], ["工资天数"], ["20"]], "missing_attendance_columns"),
+        ([[], [], ATTENDANCE_HEADERS[:-1], ["E1", "Alice", "20"]], "missing_attendance_columns"),
+        ([[], [], [" 员工编号 ", " 工资天数 "], ["E1", "20"]], "missing_attendance_columns"),
     ],
 )
 def test_attendance_partial_or_decorated_headers_fail(values, code):
@@ -449,10 +452,10 @@ def test_attendance_partial_or_decorated_headers_fail(values, code):
         _snapshot(values, "SOURCE", header_profile="ATTENDANCE")
 
 
-def test_attendance_ambiguous_equal_header_candidates_fail_explicitly():
+def test_attendance_equal_headers_before_third_row_are_ignored():
     from modules.integration.use_cases.project_tables import _snapshot
 
-    with pytest.raises(services.ProjectTableSourceError, match="^ambiguous_attendance_headers$"):
+    with pytest.raises(services.ProjectTableSourceError, match="^missing_attendance_columns$"):
         _snapshot(
             [ATTENDANCE_HEADERS.copy(), ATTENDANCE_HEADERS.copy(), ["E1", "20"]],
             "SOURCE",
@@ -460,14 +463,18 @@ def test_attendance_ambiguous_equal_header_candidates_fail_explicitly():
         )
 
 
-@pytest.mark.parametrize("alias", ["员工编号", "员工编号*", " 员工\n编号＊ "])
+@pytest.mark.parametrize("alias", ["成员", "成员* ", " 成员\n "])
 def test_attendance_duplicate_or_alias_columns_cannot_overwrite_identity(alias):
     from modules.integration.use_cases.project_tables import _snapshot
 
     headers = ATTENDANCE_HEADERS.copy()
     headers[1] = alias
-    with pytest.raises(services.ProjectTableSourceError, match="^invalid_attendance_headers$"):
-        _snapshot([headers, ["E1", "E2", "synthetic"]], "SOURCE", header_profile="ATTENDANCE")
+    with pytest.raises(services.ProjectTableSourceError, match="^missing_attendance_columns$"):
+        _snapshot(
+            [[], [], headers, ["E1", "E2", "synthetic"]],
+            "SOURCE",
+            header_profile="ATTENDANCE",
+        )
 
 
 def test_attendance_headers_keep_empty_column_offsets_and_unnamed_evidence():
@@ -476,23 +483,38 @@ def test_attendance_headers_keep_empty_column_offsets_and_unnamed_evidence():
     snapshot = _snapshot(
         [
             ["合成说明"],
-            ["员工编号", " \n", "成员", None] + ATTENDANCE_HEADERS[2:],
-            ["E1", "ignored", "合成人员", "ignored", "线上", "20"],
+            [],
+            ATTENDANCE_HEADERS.copy(),
+            [
+                "E1",
+                "合成人员",
+                "线上",
+                "20",
+                None,
+                "源负责人",
+                "SYN-P1",
+                "合成项目",
+                "",
+                "原始备注",
+            ],
         ],
         "SOURCE",
         header_profile="ATTENDANCE",
     )
-    assert snapshot.headers == tuple(ATTENDANCE_HEADERS)
+    assert snapshot.headers == tuple(services.ATTENDANCE_COLUMNS)
     assert snapshot.rows[0].values["员工编号"] == "E1"
     assert snapshot.rows[0].values["成员"] == "合成人员"
-    assert snapshot.rows[0].values["工资天数"] == "20"
+    assert snapshot.rows[0].values["出勤总天数"] == "20"
+    assert snapshot.rows[0].values["项目名称"] == "合成项目"
     assert snapshot.rows[0].original_nonempty_columns == (
         "员工编号",
-        "__unnamed_column_2",
         "成员",
-        "__unnamed_column_4",
         "员工类型（线上/线下）",
-        "工资天数",
+        "出勤总天数",
+        "项目负责人",
+        "项目编号",
+        "项目名称",
+        "备注",
     )
 
 
@@ -508,17 +530,16 @@ def test_multiple_sheets_require_explicit_selection(monkeypatch):
         services.resolve_project_table_source("https://test.feishu.cn/sheets/doc1")
 
 
-def test_output_standard_headers_require_exactly_the_22_business_columns():
+def test_output_headers_follow_document_required_fields_and_conditional_identity():
     from modules.annotation.use_cases.output_source_validation import validate_output_headers
-    from modules.integration.dto.project_tables import OUTPUT_COLUMNS
 
-    headers = tuple(
-        name
-        for name in OUTPUT_COLUMNS
-        if name not in {"子任务名称", "备注", "质检通过量", "外部人员类型"}
-    )
-    assert len(headers) == 22
-    validate_output_headers(headers)
+    validate_output_headers(("日期", "姓名", "项目名称", "工作类型", "出勤工时", "工号"))
+    validate_output_headers(("日期", "姓名", "项目名称", "工作类型", "出勤工时", "人员类型"))
+
     with pytest.raises(services.ProjectTableSourceError) as error:
-        validate_output_headers(tuple(name for name in headers if name != "准确率"))
-    assert error.value.missing_columns == ("准确率",)
+        validate_output_headers(("日期", "姓名", "项目名称", "工作类型", "工号"))
+    assert error.value.missing_columns == ("出勤工时",)
+
+    with pytest.raises(services.ProjectTableSourceError) as error:
+        validate_output_headers(("日期", "姓名", "项目名称", "工作类型", "出勤工时"))
+    assert set(error.value.missing_columns) == {"工号", "人员类型"}

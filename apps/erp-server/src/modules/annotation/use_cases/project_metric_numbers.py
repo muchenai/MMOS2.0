@@ -158,20 +158,22 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
     relevant_keys = {
         key
         for fact in facts
-        if start <= fact.work_date <= end
+        if (start is None or fact.work_date >= start) and (end is None or fact.work_date <= end)
         for key in (fact.source_record_key, fact.business_key)
         if key
     }
+    error_scope = Q()
+    if start is not None:
+        error_scope &= Q(job__date_to__gte=start)
+    if end is not None:
+        error_scope &= Q(job__date_from__lte=end)
     errors = (
         ProjectOutputError.objects.filter(
             job__project=project,
             job__logical_source_id=source,
             job__status__in=["SUCCEEDED", "PARTIAL", "FAILED"],
         )
-        .filter(
-            Q(job__date_from__lte=end, job__date_to__gte=start)
-            | Q(code__in=TYPE_REJECTION_CODES, source_record_key__in=relevant_keys)
-        )
+        .filter(error_scope | Q(code__in=TYPE_REJECTION_CODES, source_record_key__in=relevant_keys))
         .select_related("job")
         .order_by("-job__requested_at", "-job_id", "-pk")
     )
@@ -179,6 +181,16 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
         row.source_record_key: (row.last_job.requested_at, row.last_job_id) for row in facts
     }
     errors = list(errors)
+    jobs = ProjectOutputSyncJob.objects.filter(
+        project=project,
+        logical_source_id=source,
+        status="SUCCEEDED",
+        deletion_status="VERIFIED",
+    )
+    if start is not None:
+        jobs = jobs.filter(date_to__gte=start)
+    if end is not None:
+        jobs = jobs.filter(date_from__lte=end)
     issues = rejected_type_issues(
         errors,
         facts,
@@ -187,14 +199,7 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
         confirmation=confirmation,
         trial_only=is_trial_project(project),
         jobs=list(
-            ProjectOutputSyncJob.objects.filter(
-                project=project,
-                logical_source_id=source,
-                status="SUCCEEDED",
-                deletion_status="VERIFIED",
-                date_from__lte=end,
-                date_to__gte=start,
-            ).only(
+            jobs.only(
                 "project_id",
                 "logical_source_id",
                 "status",
@@ -221,7 +226,11 @@ def rejected_number_issues(project, source, start, end, confirmation=""):
                 raw.get("日期"),
                 source_kind=error.job.frozen_source.get("locator", {}).get("kind", ""),
             )
-            if not start <= day <= end or not error.job.date_from <= day <= error.job.date_to:
+            if (
+                (start is not None and day < start)
+                or (end is not None and day > end)
+                or not error.job.date_from <= day <= error.job.date_to
+            ):
                 continue
             if confirmation and text(raw.get("确认状态")) != confirmation:
                 continue

@@ -1,6 +1,6 @@
 import { Component, useCallback, useState, type ReactNode } from 'react';
 import { DetailPageHeader } from '@mmos/ui';
-import { Alert, Descriptions, Table, Tabs, Typography } from 'antd';
+import { Alert, Descriptions, Table, Tabs, Tag, Typography } from 'antd';
 import { api, type Capabilities, type Schema } from '../projects/api';
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -23,6 +23,10 @@ import { PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 
+const personTypeLabels: Record<string, string> = {
+  EMPLOYEE: '员工', INTERNAL: '内部人员', EXTERNAL: '外部人员',
+};
+
 class PersonDetailTabBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -33,11 +37,30 @@ class PersonDetailTabBoundary extends Component<{ children: ReactNode }, { faile
   }
 }
 
+const assignmentStatusLabels: Record<Schema['PersonDetail']['assignment_status'], string> = {
+  VALID: '已核验',
+  PERSON_INELIGIBLE: '人员状态待核对',
+  COMPANY_UNCONFIRMED: '公司待核对',
+  NO_CURRENT_ASSIGNMENT: '暂无当前任职',
+  ASSIGNMENT_CONFLICT: '任职关系冲突',
+  PROJECTION_CONFLICT: '投影结果冲突',
+  STRUCTURE_INVALID: '组织结构待核对',
+  READ_CHANGED: '读取期间发生变化',
+};
+
+function assignmentStatusTag(status?: Schema['PersonDetail']['assignment_status']) {
+  const label = status ? assignmentStatusLabels[status] : '待核对';
+  return <Tag color={status === 'VALID' ? 'green' : undefined}>{label}</Tag>;
+}
+
 function AssignmentHistory({ personId, navigate }: { personId: number; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => api.assignmentHistory(personId, signal), [personId]), { refreshOnPermissionsChanged: true });
-  return !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="assignment_id" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} dataSource={state.data.items} scroll={{ x: 760 }} columns={[
+  return !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table bordered rowKey="assignment_id" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} dataSource={state.data.items} scroll={{ x: 1100 }} columns={[
     { title: '生效日期', dataIndex: 'effective_from' }, { title: '结束日期', dataIndex: 'effective_to', render: formatAssignmentEndDate },
     ...[{ title: '公司', dataIndex: 'company_name_snapshot' }, { title: '部门', dataIndex: 'department_name_snapshot' }, { title: '职位', dataIndex: 'position_name_snapshot' }, { title: '工作地点', dataIndex: 'work_location_name_snapshot' }, { title: '主管', dataIndex: 'manager_name_snapshot' }].map(column => ({ ...column, render: (value: string | null) => value ?? '—' })),
+    { title: '任职状态', dataIndex: 'status', render: (value: string | null) => value === 'ACTIVE' ? '当前任职' : value === 'CLOSED' ? '历史任职' : value ?? '待核对' },
+    { title: '变更依据', dataIndex: 'change_reason', render: (value: string | null) => value || '未记录' },
+    { title: '记录时间', dataIndex: 'created_at', render: formatDateTime },
     { title: '来源', render: (_: unknown, row: { source_change_id?: number | null }) => row.source_change_id ? <Typography.Link onClick={() => navigate(`/personnel-changes/${row.source_change_id}`)}>查看人事变动</Typography.Link> : '历史来源未采集' },
   ]} />;
 }
@@ -62,8 +85,10 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       ] : []),
       { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
       { key: 'on-duty', label: '在岗时长', children: row.on_duty_days == null ? '待核实' : `${row.on_duty_days} 天` },
+      { key: 'person-type', label: '人员类型', children: row.person_type ? personTypeLabels[row.person_type] ?? row.person_type : '待核对' },
       { key: 'type', label: '用工类型', children: row.employment_type || '—' },
       { key: 'level', label: '职级', children: row.job_level || '—' },
+      { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status} /> },
       { key: 'stage', label: '人员阶段', children: <PersonnelStage value={row.personnel_stage} /> },
       { key: 'contract', label: '入职异常', children: <OnboardingContractStatus value={row.onboarding_contract_status} /> },
       { key: 'conversion', label: '转正日期', children: row.conversion_date ?? '—' },
@@ -103,6 +128,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <section className="person-detail__card" aria-label="人员资料">
         <Descriptions className="person-detail__assignment" column={{ xs: 1, sm: 2, lg: 3 }} items={[
+          { key: 'assignment-status', label: '任职字段状态', children: assignmentStatusTag(row.assignment_status) },
           { key: 'company', label: '公司', children: row.current_company?.name ?? '未确认' },
           { key: 'department', label: '部门', children: row.current_department?.name ?? '未分配' },
           { key: 'position', label: '岗位', children: row.current_position?.name ?? '未分配' },

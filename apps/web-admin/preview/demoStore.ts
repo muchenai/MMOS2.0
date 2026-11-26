@@ -162,6 +162,14 @@ export class DemoStore {
     const repairHistory = (input: unknown) => {
       if (!isRow(input)) return input;
       let row = input;
+      const summary = row.quotation_summary;
+      if (isRow(summary) && summary.quote_id != null && !Object.hasOwn(summary, 'unit_price')) {
+        const quotePath = '/api/v1/annotation-projects/quotations/' + summary.quote_id;
+        const quote = this.state.pages[quotePath] ?? fixed[quotePath];
+        if (isRow(quote) && quote.project_id === row.project_id && quote.status === 'SUCCEEDED') {
+          row = { ...row, quotation_summary: { ...summary, unit_price: quote.unit_price, pricing_method: quote.pricing_method } };
+        }
+      }
       const seed = masterProjects.find(p => p.project_id === row.project_id && p.status === row.status);
       if (seed && row.pm_id === 1 && row.pm_name === seed.pm_name) row = { ...row, pm_id: seed.pm_id };
       if (seed && row.customer_id === 1 && row.customer_name === seed.customer_name) row = { ...row, customer_id: seed.customer_id };

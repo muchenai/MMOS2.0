@@ -1,58 +1,95 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { CopyOutlined } from "@ant-design/icons";
 import { Alert, Button, Input, Pagination, Select, Space, Table, Tabs, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError } from "../projects/api";
 import { ResourceState } from "../projects/ResourceState";
-import { useMutation, useResource } from "../projects/useResource";
+import { useResource } from "../projects/useResource";
 import { hrApi } from "./api";
 import { materialCheckLabels, materialMatchIssues } from "./materialMatchIssues";
 import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 import { useMaterialRematch } from "./useMaterialRematch";
 
 export function OfferMaterialsPage({ canIssue, canReview }: { canIssue: boolean; canReview: boolean }) {
-  return <EntityListPage title="入职资料表">
-    <Tabs defaultActiveKey={canReview ? "review" : "offers"} items={[
+  const [activeTab, setActiveTab] = useState(canReview ? "review" : "direct-entry");
+  const [manualLink, setManualLink] = useState<{ url: string; expires: string }>();
+  const [manualPending, setManualPending] = useState(false);
+  const [manualError, setManualError] = useState<Error>();
+  const generateManualLink = useCallback(async () => {
+    setManualPending(true);
+    setManualError(undefined);
+    try {
+      const result = await hrApi.issueManualOnboardingMaterialLink();
+      const url = new URL(result.path, window.location.origin);
+      url.searchParams.set("return_to", "/hr/onboarding-materials");
+      setManualLink({
+        url: url.href,
+        expires: result.expires_at,
+      });
+    } catch (cause) {
+      setManualError(cause instanceof Error ? cause : new Error("填写链接生成失败，请重试。"));
+    } finally {
+      setManualPending(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (!canIssue || activeTab !== "direct-entry" || manualLink || manualPending) return;
+    const timer = window.setTimeout(() => { void generateManualLink(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, canIssue, generateManualLink, manualLink, manualPending]);
+  const directEntry = canIssue ? {
+    key: "direct-entry",
+    label: <span className="hr-material-direct-tab">打开入职资料填写页</span>,
+    children: <ManualIntakePanel link={manualLink} pending={manualPending} error={manualError} generate={generateManualLink} />,
+  } : null;
+  return <EntityListPage title="入职资料表"
+    >
+    <Tabs activeKey={activeTab} onChange={key => {
+      setActiveTab(key);
+      if (key === "direct-entry" && !manualLink && !manualPending) void generateManualLink();
+    }} items={[
       ...(canReview ? [{ key: "review", label: "已提交资料", children: <MaterialReview /> }] : []),
-      ...(canIssue ? [{ key: "offers", label: "发放填写链接", children: <OfferSources /> }] : []),
+      ...(directEntry ? [directEntry] : []),
     ]} destroyOnHidden />
   </EntityListPage>;
 }
 
-function OfferSources() {
-  const [search, setSearch] = useState("");
-  const [generated, setGenerated] = useState<{ source: string; url: string; expires: string }>();
-  const load = useCallback((signal: AbortSignal) => hrApi.materialOfferSources(search, signal), [search]);
-  const state = useResource(load, { refreshOnPermissionsChanged: true });
-  const issue = useMutation(state.deny);
-
-  return <>
-    <FilterPanel>
-      <Input.Search aria-label="搜索 Offer 来源编号" placeholder="搜索 Offer 来源编号" allowClear
-        onSearch={value => { setGenerated(undefined); setSearch(value.trim()); }} />
-    </FilterPanel>
-    {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
-      {issue.error && <Alert type="error" title={issue.error.message} />}
-      {state.data && generated && <Alert type="success" title={`资料链接 · ${generated.source}`}
-        description={<>
-          <Typography.Paragraph copyable={{ text: generated.url }} ellipsis>{generated.url}</Typography.Paragraph>
-          <Typography.Text>有效至 {formatDateTime(generated.expires)}。重新生成会使未提交的旧链接失效。</Typography.Text>
-        </>}
-      />}
-      <Table rowKey="id" loading={state.loading} dataSource={state.data ?? []} pagination={false}
-        locale={{ emptyText: "暂无分配给你的 Offer 来源" }} columns={[
-          { title: "Offer 来源编号", dataIndex: "source_key" },
-          { title: "资料状态", render: (_, row) => row.submitted_at ? `已提交 · ${formatDateTime(row.submitted_at)}` : "待提交" },
-          { title: "操作", render: (_, row) => !row.submitted_at && <Button disabled={issue.pending}
-            onClick={() => {
-              setGenerated(undefined);
-              void issue.run(() => hrApi.issueOfferMaterialLink(row.id), link => setGenerated({
-                source: row.source_key, url: new URL(link.path, window.location.origin).href, expires: link.expires_at,
-              }));
-            }}>生成资料链接</Button> },
-        ]} />
-    </>}
-  </>;
+function ManualIntakePanel({ link, pending, error, generate }: {
+  link?: { url: string; expires: string };
+  pending: boolean;
+  error?: Error;
+  generate: () => Promise<void>;
+}) {
+  const [copied, setCopied] = useState(false);
+  async function copyLink() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+    {error && <Alert type="error" showIcon title={error.message} />}
+    {link && <Alert type="success" showIcon title="填写链接已生成"
+      description={<Space orientation="vertical" size="small" style={{ width: "100%" }}>
+        <Space align="center" wrap>
+          <Typography.Text ellipsis={{ tooltip: link.url }}>{link.url}</Typography.Text>
+          <Button type="link" icon={<CopyOutlined />} onClick={() => void copyLink()}>
+            {copied ? "已复制填写链接" : "复制填写链接"}
+          </Button>
+        </Space>
+        <Space wrap>
+          <Button type="primary" href={link.url} target="_blank" rel="noopener noreferrer">打开资料填写页</Button>
+          <Button loading={pending} onClick={() => void generate()}>生成填写链接</Button>
+        </Space>
+        <Typography.Text type="secondary">有效至 {formatDateTime(link.expires)}。重新生成后，上一条链接将失效。</Typography.Text>
+      </Space>} />}
+    {!link && <Button loading={pending} onClick={() => void generate()}>生成填写链接</Button>}
+  </Space>;
 }
 
 const statuses = { REVIEW: "关联异常", PENDING: "待关联", MATCHED: "已关联" } as const;
@@ -109,6 +146,9 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
         { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
         { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
         { title: "本人资料", render: (_, row) => row.material_check ? materialCheckLabels[row.material_check.state] : "—" },
+        { title: "具体缺项", render: (_, row) => row.material_check?.missing_fields?.length
+          ? row.material_check.missing_fields.join("、")
+          : row.material_check?.state === "COMPLETE" ? "—" : "待核对" },
         { title: "关联状态", render: (_, row) => statuses[row.match_status] },
         { title: "关联异常", render: (_, row) => <Space orientation="vertical" size={0}>
           <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>

@@ -38,6 +38,8 @@ def project_quotation_summaries(actor, page, *, authorization):
             "quote_round": source.round if source else None,
             "latest_quote_status": current.status if current else None,
             "has_newer_quote": bool(source and current and current.round > source.round),
+            "pricing_method": source.pricing_method if source else None,
+            "unit_price": source.unit_price if source else None,
         }
     return result
 
@@ -73,15 +75,10 @@ def project_signing_summaries(actor, page, *, authorization, quotation_summaries
             "version": row.version if row else 1,
             "can_manage": can_manage_project_signing(actor, project, authorization=authorization),
             "can_view_quotation": quotation is not None,
-            **(
-                quotation
-                or {
-                    "quote_id": None,
-                    "quote_round": None,
-                    "latest_quote_status": None,
-                    "has_newer_quote": False,
-                }
-            ),
+            "quote_id": quotation["quote_id"] if quotation else None,
+            "quote_round": quotation["quote_round"] if quotation else None,
+            "latest_quote_status": quotation["latest_quote_status"] if quotation else None,
+            "has_newer_quote": quotation["has_newer_quote"] if quotation else False,
             "aidp_project_id": row.aidp_project_id if row else "",
             "aidp_subproject_id": row.aidp_subproject_id if row else "",
             "signing_confirmation_result": "CONFIRMED" if state == "CONFIRMED" else "",

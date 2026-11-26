@@ -50,6 +50,7 @@ from .use_cases.historical_person import apply_historical_person, preview_histor
 from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.operating_positions import operating_position_projection
 from .use_cases.people import import_directory_people, save_person
+from .use_cases.people_dashboard import people_dashboard, people_dashboard_details
 from .use_cases.people_queries import historical_person_check, people_page, people_projection
 from .use_cases.person_bank_accounts import (
     person_bank_accounts,
@@ -134,6 +135,8 @@ __all__ = [
     "preview_historical_person",
     "people_page",
     "people_projection",
+    "people_dashboard",
+    "people_dashboard_details",
     "save_person",
     "create_trial_recruitment",
     "confirm_trial_recruitment_person",
@@ -162,6 +165,7 @@ __all__ += [
     "recruitment_request_detail",
     "recruitment_request_options",
     "recruitment_requests_page",
+    "reassign_recruitment_request",
     "recruitment_task_scope",
     "resubmit_recruitment_request",
     "retry_recruitment_request",
@@ -265,6 +269,12 @@ def recruitment_requests_page(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def reassign_recruitment_request(*args, **kwargs):
+    from .use_cases.recruitment_requests import reassign_recruitment_request as execute
+
+    return execute(*args, **kwargs)
+
+
 def recruitment_task_scope(*args, **kwargs):
     from .use_cases.recruitment_requests import recruitment_task_scope as execute
 
@@ -364,6 +374,12 @@ def issue_offer_material_link(actor, source_id):
     from .use_cases.onboarding_material_intake import issue_offer_material_link as execute
 
     return execute(actor, source_id)
+
+
+def issue_manual_material_link(actor):
+    from .use_cases.onboarding_material_intake import issue_manual_material_link as execute
+
+    return execute(actor)
 
 
 def issue_material_link(actor, candidate_id):
