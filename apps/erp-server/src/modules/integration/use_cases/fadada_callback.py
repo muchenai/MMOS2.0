@@ -1,0 +1,139 @@
+"""Fadada signing-task callbacks.
+
+The callback is treated as a *trigger*, never as the source of truth: the payload is
+only used to find the signing task, and the authoritative status is then re-read from
+the Fadada API by the regular follow-up worker. A forged or replayed request can
+therefore cause a redundant read, but it can never move a contract to a new state.
+"""
+
+import hmac
+import json
+from dataclasses import dataclass, field
+from urllib.parse import parse_qs
+
+from django.conf import settings
+
+MAX_BODY = 262144
+TASK_EVENTS = frozenset(
+    {
+        "sign-task-created",
+        "sign-task-filled",
+        "sign-task-signed",
+        "sign-task-finished",
+        "sign-task-terminated",
+        "sign-task-expired",
+        "sign-task-revoked",
+        "sign-task-abolishing",
+    }
+)
+
+
+class CallbackRejected(ValueError):
+    """Only safe codes leave this module; payloads and secrets never do."""
+
+    def __init__(self, code, status):
+        self.code = code
+        self.status = status
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class CallbackEvent:
+    event: str = ""
+    task_id: str = ""
+    onboarding_id: int | None = None
+    queued: bool = False
+    ignored: str = ""
+    provider: dict = field(default_factory=dict)
+
+
+def _decode(raw: bytes, content_type: str) -> dict:
+    text = raw.decode("utf-8", "replace").strip()
+    if not text:
+        return {}
+    if "json" in content_type or text.startswith("{"):
+        try:
+            body = json.loads(text)
+        except ValueError:
+            raise CallbackRejected("invalid_callback", 400) from None
+        return body if isinstance(body, dict) else {}
+    parsed = parse_qs(text, keep_blank_values=True)
+    return {key: values[-1] for key, values in parsed.items()}
+
+
+def _nested(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return None
+    return value if isinstance(value, dict) else None
+
+
+def _biz(body: dict) -> dict:
+    for key in ("bizContent", "biz_content", "data", "payload"):
+        nested = _nested(body.get(key))
+        if nested:
+            return nested
+    return body
+
+
+def _authorize(body: dict, headers) -> None:
+    expected = str(getattr(settings, "FADADA_CALLBACK_TOKEN", "") or "")
+    if not expected:
+        return
+    supplied = headers.get("X-FADADA-Callback-Token") or body.get("token") or ""
+    if not hmac.compare_digest(expected, str(supplied)):
+        raise CallbackRejected("invalid_callback_token", 401)
+
+
+def _task_id(biz: dict) -> str:
+    for key in ("signTaskId", "sign_task_id", "taskId"):
+        value = biz.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def receive_callback(raw: bytes, content_type: str, headers) -> CallbackEvent:
+    if len(raw) > MAX_BODY:
+        raise CallbackRejected("callback_too_large", 413)
+    body = _decode(raw, content_type)
+    _authorize(body, headers)
+    biz = _biz(body)
+    event = str(body.get("event") or body.get("eventType") or "")
+    task_id = _task_id(biz)
+    if not task_id:
+        raise CallbackRejected("callback_without_task", 400)
+
+    from modules.hr.models import EmploymentContract
+    from modules.hr.use_cases.direct_onboarding_contract import SOURCE
+
+    contract = (
+        EmploymentContract.objects.filter(details__source=SOURCE, details__task_id=task_id)
+        .order_by("-pk")
+        .first()
+    )
+    if contract is None:
+        return CallbackEvent(event=event, task_id=task_id, ignored="unknown_task")
+    details = contract.details if isinstance(contract.details, dict) else {}
+    onboarding_id = details.get("onboarding_id")
+    if not isinstance(onboarding_id, int):
+        return CallbackEvent(event=event, task_id=task_id, ignored="unlinked_task")
+    if event and event not in TASK_EVENTS:
+        return CallbackEvent(
+            event=event, task_id=task_id, onboarding_id=onboarding_id, ignored="unhandled_event"
+        )
+
+    from modules.hr.services import request_direct_onboarding_contract
+
+    # The worker re-reads the vendor status, so publishing now is enough; the
+    # callback response never waits for the vendor round-trip.
+    request_direct_onboarding_contract(onboarding_id, followup_only=True)
+    return CallbackEvent(
+        event=event,
+        task_id=task_id,
+        onboarding_id=onboarding_id,
+        queued=True,
+        provider={"contract_id": contract.pk, "state": details.get("state")},
+    )

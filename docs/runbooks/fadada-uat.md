@@ -70,4 +70,32 @@ MMOS 入职办理
 → EmploymentContract 和 Person 写回
 ```
 
-第一轮使用专门的 UAT 入职记录。局域网轮询不要求公网回调；回调接入需要另行提供公网 HTTPS 地址并验签。
+第一轮使用专门的 UAT 入职记录。
+
+## 签署事件回调（可选加速）
+
+轮询是兜底路径，回调只是把“签完了”这件事提前告诉系统：
+
+```text
+POST /api/v1/integrations/fadada/sign-task-events
+```
+
+- 入参接受 `application/x-www-form-urlencoded`（`event` + `bizContent`）和 JSON 两种形态，只需要能取到 `signTaskId`。
+- 命中合同后发布一次 `followup_only` 跟进任务，由 worker 重新调用 `/sign-task/get-detail` 拿权威状态；**回调本身从不写合同状态**，伪造或重放最多造成一次多余的查询。
+- 配置 `FADADA_CALLBACK_TOKEN` 后，请求必须带 `X-FADADA-Callback-Token` 或表单字段 `token`，比较使用常量时间；不配置则只按任务号匹配。
+- 响应固定为 `{"code":"100000","msg":"success"}`，避免法大大重复重推。
+
+需要在公网 HTTPS 暴露该路径时，用反向代理只放行这一个路径，不要顺带暴露 `/api/v1/hr/`。不接回调也可以，Beat 每 300 秒扫一次在途任务。
+
+## 终止后的重新发起
+
+法大大任务被拒签、撤回或过期后，合同进入 `needs_review` 且入职单标记 `direct_contract_status=failed`（同时生成异常待办、发飞书通知）。重新发起需要显式动作：
+
+```text
+POST /api/v1/hr/onboarding-contract-samples/{onboarding_id}/relaunch
+{"reason": "员工拒签，已电话确认后重发"}
+```
+
+- 只有 `provider_terminal=true` 的合同可以被重发；在途或未知状态必须先走 `verify-retry` / `recover-task` 核对，避免同一人开出第二条有效任务。
+- 重发把合同置为 `retry_ready`，清空 `task_id` 与本轮结果字段，保留旧任务号在 `terminal_retry` 里供追溯；旧任务之后的回调或轮询结果无法再改写新任务。
+- 重复点击幂等：第二次调用直接返回 `true`，不会产生第二个签署任务。

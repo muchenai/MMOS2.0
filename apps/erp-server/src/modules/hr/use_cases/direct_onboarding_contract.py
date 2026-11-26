@@ -36,6 +36,27 @@ FOLLOWUP_INTERVAL = timedelta(minutes=5)
 FOLLOWUP_BATCH_SIZE = 100
 UNCERTAIN_STATES = frozenset({"launch_pending", "needs_review"})
 RETRY_READY = "retry_ready"
+# Marks a retry that is allowed without vendor proof of non-creation, because the
+# previous task is known to have ended without a signature.
+TERMINAL_RETRY = "terminal_retry"
+TERMINAL_REASONS = {
+    "task_terminated": "法大大签署任务已被撤销或终止",
+    "abolishing": "法大大签署任务正在作废",
+    "expired": "法大大签署任务已过期",
+    "revoked": "法大大签署任务已被撤回",
+}
+# Outcome keys that belong to one attempt; a new attempt must not inherit them.
+ATTEMPT_KEYS = (
+    "provider_status",
+    "provider_terminal",
+    "result_read_at",
+    "signed_at",
+    "contract_number",
+    "pdf_path",
+    "archive_issue",
+    "retry_blocked_reason",
+    "formal_task_completed",
+)
 logger = logging.getLogger("modules.hr.onboarding")
 
 
@@ -93,9 +114,13 @@ def queue_direct_contract_followups():
 
     if not settings.FADADA_ONBOARDING_PROVIDER_FACTORY:
         return 0
-    provider = integration_services.get_direct_contract_provider()
-    if provider is None:
-        return 0
+    # The flag is advisory: a broken factory path must not take the polling task
+    # down, so an unusable provider falls back to the widest sweep scope.
+    try:
+        provider = integration_services.get_direct_contract_provider()
+    except Exception:
+        logger.warning("onboarding_contract step=provider_lookup result=failed", exc_info=True)
+        provider = None
     supports_contract_number = getattr(provider, "supports_contract_number", True)
     now = timezone.now()
     current_onboardings = (
@@ -258,9 +283,14 @@ def _claim(onboarding_id, preparation):
             return "launched", contract.pk, contract.details
         if contract.details["state"] != RETRY_READY:
             return contract.details["state"], contract.pk, contract.details
-        if contract.details.get("task_id") or not any(
-            item["reference"] == contract.details.get("reference")
-            for item in _retry_confirmations(contract)
+        terminal_retry = contract.details.get(TERMINAL_RETRY) or {}
+        attempt_authorized = terminal_retry.get("reference") == contract.details.get("reference")
+        if contract.details.get("task_id") or not (
+            attempt_authorized
+            or any(
+                item["reference"] == contract.details.get("reference")
+                for item in _retry_confirmations(contract)
+            )
         ):
             return "needs_review", contract.pk, contract.details
 
@@ -301,6 +331,8 @@ def _claim(onboarding_id, preparation):
         "state": "launch_pending",
         "launch_claimed_at": timezone.now().isoformat(),
     }
+    # The authorization to retry belongs to the previous attempt only.
+    details.pop(TERMINAL_RETRY, None)
     if contract is None:
         contract = EmploymentContract.objects.create(details=details)
         row.details = {**row.details, "direct_contract_id": contract.pk}
@@ -543,6 +575,178 @@ def _schedule_verified_retry(actor, onboarding_id, contract_id, reference, evide
     return True
 
 
+def retry_terminal_direct_contract(actor, onboarding_id, *, reason):
+    """Re-issue a contract whose vendor task ended without a signature.
+
+    Only a terminal outcome (rejected, withdrawn, expired) qualifies. An unknown or
+    in-flight launch still has to go through reconciliation first, otherwise HR would
+    open a second live signing task for the same person.
+    """
+    from .local_onboarding_account import _visible_local_onboarding
+
+    if not permits_direct_recovery(actor):
+        raise PermissionDenied
+    reason = reason.strip()
+    if not reason:
+        raise HttpError(422, "请填写重新发起的原因")
+    visible, _ = _visible_local_onboarding(actor, write=True)
+    if not visible.filter(pk=onboarding_id).exists():
+        raise HttpError(404, "未找到可办理的入职记录")
+    return _schedule_terminal_retry(actor, onboarding_id, reason)
+
+
+@transaction.atomic
+def _schedule_terminal_retry(actor, onboarding_id, reason):
+    from ..services import request_direct_onboarding_contract
+
+    row = _lock_current_onboarding(onboarding_id)
+    if row is None:
+        raise HttpError(409, "本次入职办理已变化，请刷新后核对")
+    contract = (
+        EmploymentContract.objects.select_for_update()
+        .filter(pk=row.details.get("direct_contract_id"))
+        .first()
+    )
+    if not _matches_onboarding_contract(contract, row):
+        raise HttpError(409, "未找到本次发起记录")
+    details = contract.details
+    reference = details.get("reference")
+    if details.get("state") == RETRY_READY:
+        if (details.get(TERMINAL_RETRY) or {}).get("reference") == reference:
+            return True
+        raise HttpError(409, "本次办理已在重新发起流程中，请刷新后核对")
+    if (
+        details.get("state") != "needs_review"
+        or details.get("provider_terminal") is not True
+        or not details.get("task_id")
+    ):
+        raise HttpError(409, "只有法大大已明确终止的合同才能重新发起")
+    if row.details.get("direct_contract_status") != "failed":
+        raise HttpError(409, "入职单尚未记录签署失败，请刷新后核对")
+
+    now = timezone.now()
+    previous_task_id = details.get("task_id")
+    next_details = {key: value for key, value in details.items() if key not in ATTEMPT_KEYS}
+    next_details.update(
+        state=RETRY_READY,
+        task_id="",
+        retry_requested_at=now.isoformat(),
+    )
+    next_details[TERMINAL_RETRY] = {
+        "reference": reference,
+        "task_id": previous_task_id,
+        "provider_status": details.get("provider_status"),
+        "reason": reason,
+        "requested_at": now.isoformat(),
+        "requested_by": getattr(actor, "pk", None),
+    }
+    contract.details = next_details
+    contract.save(update_fields=["details", "updated_at"])
+
+    case_details = {
+        key: value
+        for key, value in row.details.items()
+        if key not in {"direct_contract_failure_reason", "direct_contract_failed_at"}
+    }
+    case_details.pop("direct_contract_provider_status", None)
+    row.details = {**case_details, "direct_contract_status": "waiting"}
+    row.next_contract_launch_at = now
+    row.save(update_fields=["details", "next_contract_launch_at", "updated_at"])
+
+    record_business_operation(
+        actor=actor,
+        action="employment_contract.direct_retry_requested",
+        object_type="employment_contract",
+        object_id=contract.pk,
+        before={"status": "failed", "provider_status": details.get("provider_status")},
+        after={
+            "person_id": row.person_id,
+            "launch_reference": reference,
+            "previous_task_id": previous_task_id,
+            "relaunch_reason": reason,
+            "requested_at": now,
+        },
+        reason=reason,
+    )
+    request_direct_onboarding_contract(onboarding_id)
+    return True
+
+
+def _mark_contract_failed(row, result: DirectContractResult) -> None:
+    """Surface a terminal provider status on the case itself and alert HR.
+
+    A rejected, withdrawn or expired task never produces a signature, so the
+    polling sweep would otherwise keep reporting the same review state with
+    nobody noticing. The case carries the reason and the anomaly queue gets one
+    idempotent entry; the Feishu notice runs after commit and never blocks it.
+    """
+    reason = TERMINAL_REASONS.get(
+        result.raw_status, f"法大大签署任务已终止（{result.raw_status}）"
+    )
+    if row.details.get("direct_contract_failure_reason") == reason:
+        return
+    row.details = {
+        **row.details,
+        "direct_contract_status": "failed",
+        "direct_contract_failure_reason": reason,
+        "direct_contract_failed_at": timezone.now().isoformat(),
+        "direct_contract_provider_status": result.raw_status,
+    }
+    row.save(update_fields=["details", "updated_at"])
+
+    from .onboarding_anomalies import open_contract_failure_anomaly
+
+    anomaly = open_contract_failure_anomaly(row, reason=reason)
+    record_business_operation(
+        actor=None,
+        action="onboarding.contract_terminated",
+        object_type="pending_onboarding",
+        object_id=row.pk,
+        after={
+            "provider_status": result.raw_status,
+            "reason": reason,
+            "anomaly_id": anomaly.pk,
+            "task_id": result.task_id,
+        },
+    )
+    onboarding_id = row.pk
+    transaction.on_commit(lambda: _notify_contract_failed(onboarding_id, reason))
+
+
+def _notify_contract_failed(onboarding_id: int, reason: str) -> None:
+    """Best-effort Feishu notice to the configured HR owner; never raises."""
+    from modules.iam.models import FeishuIdentity
+    from modules.integration.feishu.apps import business_app
+    from modules.integration.feishu.bot_client import FeishuBotClient
+
+    owner_id = getattr(settings, "HR_ONBOARDING_BUSINESS_OWNER_USER_ID", None)
+    if not owner_id:
+        logger.info("contract_failed_notice_skipped onboarding=%s reason=no_owner", onboarding_id)
+        return
+    try:
+        app = business_app("hr").require_credentials()
+        user_id = (
+            FeishuIdentity.objects.filter(app_id=app.app_id, user_id=owner_id)
+            .values_list("feishu_user_id", flat=True)
+            .first()
+        )
+        if not user_id:
+            logger.info(
+                "contract_failed_notice_skipped onboarding=%s reason=no_feishu_identity",
+                onboarding_id,
+            )
+            return
+        FeishuBotClient("hr").send_text(
+            user_id,
+            f"入职合同未完成签署：{reason}。入职单 {onboarding_id} 已转入待核对。",
+            message_key=f"onboarding-contract-failed:{onboarding_id}",
+        )
+    except Exception:
+        logger.warning(
+            "contract_failed_notice_failed onboarding=%s", onboarding_id, exc_info=True
+        )
+
+
 @transaction.atomic
 def _record_result(contract_id, onboarding_id, result: DirectContractResult):
     lock_local_candidate_updates()
@@ -600,6 +804,7 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
         if next_details != details:
             contract.details = next_details
             contract.save(update_fields=["details", "updated_at"])
+        _mark_contract_failed(row, result)
         return "needs_review"
 
     state = "signed" if result.completed_at else "launched"

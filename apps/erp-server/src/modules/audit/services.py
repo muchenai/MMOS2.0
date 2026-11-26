@@ -78,6 +78,10 @@ BUSINESS_FIELDS = {
         "launch_reference",
         "provider_evidence_id",
         "provider_confirmed_at",
+        "previous_task_id",
+        "relaunch_reason",
+        "requested_at",
+        "provider_status",
         "status",
     },
     "contract_renewal": {
@@ -615,6 +619,7 @@ BUSINESS_ACTIONS = {
     "onboarding.local_materials_verified",
     "onboarding.local_contract_receipt",
     "onboarding.direct_signature_applied",
+    "onboarding.contract_terminated",
     "onboarding.signing_table_observed",
     "onboarding.signing_table_applied",
     "onboarding.local_exit_requested",
@@ -630,6 +635,7 @@ BUSINESS_ACTIONS = {
     "employment_contract.historical_restored",
     "employment_contract.direct_task_recovered",
     "employment_contract.direct_retry_approved",
+    "employment_contract.direct_retry_requested",
     "employment_contract.originals_exported",
     "employment_contract.termination_recorded",
     "contract_renewal.transferred_to_hr",
@@ -835,6 +841,7 @@ def record_business_operation(
         ("onboarding.material_match_changed", "onboarding_material_receipt"),
         ("onboarding.material_submitted", "onboarding_material_intake"),
         ("onboarding.direct_signature_applied", "pending_onboarding"),
+        ("onboarding.contract_terminated", "pending_onboarding"),
         ("onboarding.signing_table_observed", "pending_onboarding"),
         ("onboarding.signing_table_applied", "pending_onboarding"),
         ("onboarding.anomaly_evaluated", "onboarding_anomaly"),
@@ -1291,6 +1298,10 @@ BUSINESS_FIELDS["pending_onboarding"] = {
     "applied_at",
     "person_id",
     "person_location_id",
+    "provider_status",
+    "reason",
+    "anomaly_id",
+    "task_id",
 }
 BUSINESS_ACTIONS.update(
     {

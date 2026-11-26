@@ -7050,6 +7050,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-contract-samples/{onboarding_id}/relaunch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Relaunch Onboarding Contract
+         * @description Re-issue a contract that Fadada ended without a signature (rejected/expired).
+         */
+        post: operations["relaunchOnboardingContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-contract-samples/{onboarding_id}/termination": {
         parameters: {
             query?: never;
@@ -8551,6 +8571,29 @@ export interface paths {
         put?: never;
         /** Contract Sync */
         post: operations["modules_integration_contract_api_contract_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/fadada/sign-task-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fadada Sign Task Event
+         * @description Queue a follow-up read when Fadada reports a signing-task event.
+         *
+         *     The payload never writes contract state: it only identifies the task, and the
+         *     worker re-reads the authoritative status from the Fadada API.
+         */
+        post: operations["modules_integration_api_fadada_sign_task_event"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19551,6 +19594,13 @@ export interface components {
              */
             work_stage: "TRIAL" | "PRODUCTION";
         };
+        /** FadadaCallbackResponse */
+        FadadaCallbackResponse: {
+            /** Code */
+            code: string;
+            /** Msg */
+            msg?: string | null;
+        };
         /** FileOut */
         FileOut: {
             /** Content Type */
@@ -21130,6 +21180,11 @@ export interface components {
             /** Task Id */
             task_id: string;
         };
+        /** LocalContractRelaunchInput */
+        LocalContractRelaunchInput: {
+            /** Reason */
+            reason: string;
+        };
         /** LocalContractResult */
         LocalContractResult: {
             /**
@@ -21210,6 +21265,11 @@ export interface components {
             can_export_original?: boolean | null;
             /** Can Record Terms */
             can_record_terms?: boolean | null;
+            /**
+             * Can Relaunch
+             * @default false
+             */
+            can_relaunch: boolean;
             /**
              * Can Verify Retry
              * @default false
@@ -65504,6 +65564,77 @@ export interface operations {
             };
         };
     };
+    relaunchOnboardingContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalContractRelaunchInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     recordLocalOnboardingContractTermination: {
         parameters: {
             query?: never;
@@ -72522,6 +72653,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContractQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_fadada_sign_task_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FadadaCallbackResponse"];
                 };
             };
             /** @description Unauthorized */

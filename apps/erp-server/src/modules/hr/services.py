@@ -833,6 +833,12 @@ def approve_direct_contract_retry(actor, onboarding_id, **request):
     return execute(actor, onboarding_id, **request)
 
 
+def retry_terminal_direct_contract(actor, onboarding_id, **request):
+    from .use_cases.direct_onboarding_contract import retry_terminal_direct_contract as execute
+
+    return execute(actor, onboarding_id, **request)
+
+
 def process_direct_onboarding_contract(onboarding_id, *, followup_only=False):
     from .use_cases.direct_onboarding_contract import process_direct_onboarding_contract as execute
 

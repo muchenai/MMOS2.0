@@ -46,7 +46,7 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
   const [exportSelection, setExportSelection] = useState<number[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const exporting = useMutation();
-  const [recoveryAction, setRecoveryAction] = useState<"existing" | "retry">();
+  const [recoveryAction, setRecoveryAction] = useState<"existing" | "retry" | "relaunch">();
   const [termAction, setTermAction] = useState<"terms" | "termination">();
   const [executionStatus, setExecutionStatus] = useState<NonNullable<LocalOnboardingContractRow["execution"]>["state"]>();
   const detail = state.data?.find(row => row.onboarding_id === detailId);
@@ -115,6 +115,8 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
         {detail.recovery_reference && <Button disabled={state.loading} onClick={() => setRecoveryAction("existing")}>核对已有签署任务</Button>}
         {detail.recovery_reference && detail.can_verify_retry &&
           <Button disabled={state.loading} onClick={() => setRecoveryAction("retry")}>核验未创建并续办</Button>}
+        {detail.can_relaunch &&
+          <Button danger disabled={state.loading} onClick={() => setRecoveryAction("relaunch")}>重新发起签署</Button>}
         {detail.can_record_terms && detail.execution &&
           <Button disabled={state.loading} onClick={() => setTermAction("terms")}>核对合同期限</Button>}
         {detail.can_record_terms && detail.execution?.term_type && !detail.execution.termination_effective_on &&
@@ -157,8 +159,8 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
         title="合同已签署，原件暂不可查看" description="请核对文件获取和归档结果。已确认的签署状态会保留。" />}
     </Modal>}
     {canReadHistory && historyOpen && <HistoricalContractsDrawer close={() => setHistoryOpen(false)} />}
-    {recoveryAction && detail?.recovery_reference &&
-      <ContractRecoveryDialog key={recoveryAction} action={recoveryAction} onboardingId={detail.onboarding_id} reference={detail.recovery_reference}
+    {recoveryAction && detail && (recoveryAction === "relaunch" || detail.recovery_reference) &&
+      <ContractRecoveryDialog key={recoveryAction} action={recoveryAction} onboardingId={detail.onboarding_id} reference={detail.recovery_reference ?? ""}
         close={() => setRecoveryAction(undefined)} saved={() => { setRecoveryAction(undefined); state.reload(); }} />}
     {termAction && detail?.can_record_terms && detail.execution &&
       <ContractTermsDialog onboardingId={detail.onboarding_id} execution={detail.execution}
@@ -169,30 +171,39 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
 }
 
 function ContractRecoveryDialog({ action, onboardingId, reference, close, saved }: {
-  action: "existing" | "retry"; onboardingId: number; reference: string; close: () => void; saved: () => void;
+  action: "existing" | "retry" | "relaunch"; onboardingId: number; reference: string; close: () => void; saved: () => void;
 }) {
   const [taskId, setTaskId] = useState("");
   const [reason, setReason] = useState("");
   const recovery = useMutation();
   const retry = action === "retry";
-  return <Modal open title={retry ? "核验未创建并续办" : "核对已有签署任务"}
-    okText={retry ? "核验并安排续办" : "核验并关联"}
-    confirmLoading={recovery.pending} okButtonProps={{ disabled: (!retry && !taskId.trim()) || !reason.trim() }}
+  const relaunch = action === "relaunch";
+  const title = relaunch ? "重新发起签署" : retry ? "核验未创建并续办" : "核对已有签署任务";
+  const okText = relaunch ? "重新发起" : retry ? "核验并安排续办" : "核验并关联";
+  const disabled = relaunch ? !reason.trim() : (!retry && !taskId.trim()) || !reason.trim();
+  return <Modal open title={title}
+    okText={okText}
+    confirmLoading={recovery.pending} okButtonProps={{ disabled }}
     onCancel={() => { if (!recovery.pending) close(); }}
-    onOk={() => void recovery.run(() => retry
-      ? hrApi.verifyOnboardingContractRetry(onboardingId, reference, reason.trim())
-      : hrApi.recoverOnboardingContractTask(onboardingId, taskId.trim(), reason.trim()), saved)}>
+    onOk={() => void recovery.run(() => {
+      if (relaunch) return hrApi.relaunchOnboardingContract(onboardingId, reason.trim());
+      return retry
+        ? hrApi.verifyOnboardingContractRetry(onboardingId, reference, reason.trim())
+        : hrApi.recoverOnboardingContractTask(onboardingId, taskId.trim(), reason.trim());
+    }, saved)}>
     <Space orientation="vertical" style={{ width: "100%" }}>
-      <Alert type="info" title={retry
-        ? "仅在法大大确认原请求未创建任务后安排重新发起。"
-        : "请按原发起请求编号在法大大核对已生成的签署任务。"}
-        description={reference} />
+      <Alert type="info" title={relaunch
+        ? "仅在法大大已明确终止（拒签、撤回、过期）时重新发起；重复点击不会产生第二条签署任务。"
+        : retry
+          ? "仅在法大大确认原请求未创建任务后安排重新发起。"
+          : "请按原发起请求编号在法大大核对已生成的签署任务。"}
+        description={reference || "本次办理已终止，将使用新的签署任务号重新发起"} />
       {recovery.error && <Alert type="error" title={recovery.error.message} />}
-      {!retry && <>
+      {!retry && !relaunch && <>
         <label htmlFor="recovery-task-id">法大大任务编号</label>
         <Input id="recovery-task-id" maxLength={128} value={taskId} onChange={event => setTaskId(event.target.value)} />
       </>}
-      <label htmlFor="recovery-reason">核对依据</label>
+      <label htmlFor="recovery-reason">{relaunch ? "重新发起原因" : "核对依据"}</label>
       <Input.TextArea id="recovery-reason" maxLength={200} value={reason} onChange={event => setReason(event.target.value)} />
     </Space>
   </Modal>;

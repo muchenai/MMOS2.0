@@ -32,6 +32,7 @@ from .candidate_sample_schemas import (
     LocalContractLaunchInput,
     LocalContractReceiptInput,
     LocalContractRecoveryInput,
+    LocalContractRelaunchInput,
     LocalContractResult,
     LocalContractRetryInput,
     LocalContractTerminationInput,
@@ -754,6 +755,20 @@ def recover_onboarding_contract_task(
 )
 def verify_onboarding_contract_retry(request, onboarding_id: int, payload: LocalContractRetryInput):
     return services.approve_direct_contract_retry(
+        request.auth, onboarding_id, **payload.model_dump()
+    )
+
+
+@router.post(
+    "onboarding-contract-samples/{onboarding_id}/relaunch",
+    response={200: bool, **ERRORS},
+    operation_id="relaunchOnboardingContract",
+)
+def relaunch_onboarding_contract(
+    request, onboarding_id: int, payload: LocalContractRelaunchInput
+):
+    """Re-issue a contract that Fadada ended without a signature (rejected/expired)."""
+    return services.retry_terminal_direct_contract(
         request.auth, onboarding_id, **payload.model_dump()
     )
 

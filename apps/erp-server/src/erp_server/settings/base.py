@@ -540,6 +540,10 @@ FADADA_ONBOARDING_TEMPLATE_PAYLOAD = env_object("FADADA_ONBOARDING_TEMPLATE_PAYL
 FADADA_RESULT_CONTRACT_NUMBER_PATH = os.getenv("FADADA_RESULT_CONTRACT_NUMBER_PATH", "")
 FADADA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("FADADA_REQUEST_TIMEOUT_SECONDS", "15"))
 FADADA_DOWNLOAD_MAX_BYTES = int(os.getenv("FADADA_DOWNLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
+# Optional shared secret checked on the callback endpoint. The callback only re-reads
+# the vendor status, so an unauthenticated request cannot forge a signed contract; the
+# token still keeps unknown senders from driving vendor calls.
+FADADA_CALLBACK_TOKEN = os.getenv("FADADA_CALLBACK_TOKEN", "")
 if FADADA_ONBOARDING_PROVIDER_FACTORY:
     CELERY_BEAT_SCHEDULE["follow-up-onboarding-contracts"] = {
         "task": "modules.hr.tasks.queue_direct_contract_followups_task",
