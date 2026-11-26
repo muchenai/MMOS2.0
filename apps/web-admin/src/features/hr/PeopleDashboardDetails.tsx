@@ -1,0 +1,61 @@
+import { useCallback, useMemo, useState } from "react";
+import { Alert, Button, Drawer, Pagination, Segmented, Table, Tag, Typography } from "antd";
+import { ResourceState } from "../projects/ResourceState";
+import { useResource } from "../projects/useResource";
+import { peopleDashboardApi, type PeopleDashboardDetailsQuery, type PeopleDashboardQuery } from "./peopleDashboardApi";
+import { eventLabels, sourceLabel, stateLabel, type EventType } from "./peopleDashboardPresentation";
+
+const pageSize = 20;
+const dateTitles: Record<EventType, string> = { active: "统计日期", hire: "入职日期", leave: "离职日期" };
+const eventOptions = (Object.keys(eventLabels) as EventType[]).map(value => ({ value, label: eventLabels[value] }));
+
+export type DetailsRequest = { eventType: EventType; query: PeopleDashboardQuery; scope: string };
+
+/** Person-level drill-down for a dashboard card or a trend point, opened on demand. */
+export function PeopleDashboardDetails({ request, onClose }: { request: DetailsRequest; onClose: () => void }) {
+  const [eventType, setEventType] = useState<EventType>(request.eventType);
+  const [page, setPage] = useState(1);
+  const query = useMemo<PeopleDashboardDetailsQuery>(() => ({
+    ...request.query, event_type: eventType, offset: (page - 1) * pageSize, limit: pageSize,
+  }), [eventType, page, request.query]);
+  const details = useResource(
+    useCallback((signal: AbortSignal) => peopleDashboardApi.details(query, signal), [query]),
+    { preserveDataOnReload: true, preserveDataOnError: true, refreshOnPermissionsChanged: true },
+  );
+  return (
+    <Drawer open size="large" title={`${eventLabels[eventType]}明细`} onClose={onClose} destroyOnHidden
+      className="people-dashboard-details"
+      footer={details.data ? <div className="people-dashboard-details-footer">
+        <Pagination size="small" current={page} pageSize={pageSize} total={details.data.count} showSizeChanger={false} onChange={setPage} />
+        <span className="erp-scroll-list-total">共 {details.data.count} 条 · {details.data.people_count} 人</span>
+      </div> : undefined}>
+      <div className="people-dashboard-details-toolbar">
+        <Segmented aria-label="明细类型" options={eventOptions} value={eventType}
+          onChange={value => { setEventType(value as EventType); setPage(1); }} />
+        <Typography.Text type="secondary">{request.scope}</Typography.Text>
+      </div>
+      {details.error && details.data && <Alert type="error" showIcon title="明细刷新失败，显示上次结果" action={<Button onClick={details.reload}>重试</Button>} />}
+      {!details.data ? <ResourceState error={details.error} reload={details.reload} /> : <Table
+        aria-label={`${eventLabels[eventType]}明细`}
+        size="small"
+        loading={details.loading}
+        rowKey={row => `${row.event_type}-${row.person_id}-${row.business_date}-${row.source_id ?? "none"}`}
+        dataSource={details.data.items}
+        pagination={false}
+        scroll={{ x: 680 }}
+        tableLayout="fixed"
+        locale={{ emptyText: `当前期间没有${eventLabels[eventType]}记录` }}
+        // The event type is the drawer's own filter, so it is not repeated as a column.
+        columns={[
+          { title: "员工编号", dataIndex: "employee_no", width: 92, render: (value: string | null) => value ?? "—" },
+          { title: "姓名", dataIndex: "name", width: 88, ellipsis: { showTitle: true } },
+          { title: dateTitles[eventType], dataIndex: "business_date", width: 104 },
+          { title: "部门", dataIndex: "department_name", ellipsis: { showTitle: true }, render: (value: string | null) => value ?? "历史待核实" },
+          { title: "岗位", dataIndex: "position_name", ellipsis: { showTitle: true }, render: (value: string | null) => value ?? "历史待核实" },
+          { title: "在岗天数", dataIndex: "on_duty_days", width: 80, align: "right", render: (value: number | null) => value ?? "—" },
+          { title: "来源", dataIndex: "source_type", width: 150, render: (value: string, row) => <span className="people-dashboard-source">{sourceLabel(value)}{row.validity !== "VALID" && <Tag className="people-dashboard-state-tag">{stateLabel(row.validity)}</Tag>}</span> },
+        ]}
+      />}
+    </Drawer>
+  );
+}
