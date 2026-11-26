@@ -45,7 +45,7 @@ createRoot(document.getElementById('root')!).render(
     <main className="erp-shell ant-layout">
       <div className="erp-main ant-layout">
         <div className="erp-content" style={{ margin: 0, padding: 16, minWidth: 0, minHeight: '100vh' }}>
-          <CashJournalPage fieldAccess={access} canCreate={false} canAllocate={false} navigate={() => undefined} />
+          <CashJournalPage fieldAccess={access} canCreate={false} canAllocate={false} />
         </div>
       </div>
     </main>

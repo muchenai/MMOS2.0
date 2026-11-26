@@ -40,7 +40,7 @@ describe('offline preview API', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-  it('uses the same piecework units, quantities and prices in weekly lists and details', () => {
+  it('uses the same billing basis, quantities and prices in weekly lists and details', () => {
     const store = new DemoStore();
     const base = '/api/v1/annotation-projects/operations';
     for (const group of ['reports', 'unsubmitted']) {
@@ -48,10 +48,14 @@ describe('offline preview API', () => {
       for (const row of list.items) {
         const path = group === 'reports' ? 'reports/' + row.id : `projects/${row.project_id}/weeks/${row.week_start}`;
         const detail = store.dispatch('GET', url(base + '/' + path)).body;
-        expect(row).toMatchObject({ quantity_unit: '件', reference_unit: '件', lookups: { pricing_method: '计件' } });
-        expect(detail).toMatchObject({ quantity_unit: '件', automatic_quantity: row.automatic_quantity });
-        const price = Number((row.lookups as Record<string, unknown>).unit_price);
-        expect((Number(row.automatic_quantity) * price).toFixed(2)).toBe(row.output_value);
+        const lookup = row.lookups as Record<string, unknown>;
+        const unit = lookup.pricing_method === '包月' ? '人月' : lookup.pricing_method === '包时' ? '小时' : '件';
+        expect(row.quantity_unit).toBe(unit);
+        expect(detail).toMatchObject({ quantity_unit: unit, automatic_quantity: row.automatic_quantity, lookups: lookup });
+        const quantity = Number(row.automatic_quantity);
+        const amount = quantity * Number(lookup.unit_price);
+        const value = lookup.pricing_method === '包月' ? amount / 8 / 22 : lookup.pricing_method === '包时' ? amount / 1.06 : amount;
+        expect(value.toFixed(2)).toBe(row.output_value);
       }
     }
   });
@@ -64,7 +68,8 @@ describe('offline preview API', () => {
         if (actual?.route.path !== r.path) throw Error('matched ' + actual?.route.path);
         const reply = new DemoStore().dispatch(r.method, url(p),
           r.method === 'PUT' && p.endsWith('/member-permissions') ? {version:1,defaults:{PA:[],QA:[]},members:[]} : {});
-        if (reply.status >= 400) throw Error(JSON.stringify(reply));
+        const validatedCommand = r.method !== 'GET' && (/\/acceptances(?:\/|$)/.test(p) || /\/settlement\/invoices\/\d+\/receipts$/.test(p));
+        if (reply.status >= 400 && !(validatedCommand && [409, 422].includes(reply.status))) throw Error(JSON.stringify(reply));
         if (r.shape && r.status !== 204 && reply.body === undefined) throw Error('missing body');
       } catch (e) {
         errors.push(r.method + ' ' + p + ' ' + String(e));
@@ -282,4 +287,18 @@ describe('offline preview API', () => {
     expect(store.dispatch('GET', url('/api/v1/annotation-projects/projects/999')).status).toBe(404);
     expect(isRow(store.dispatch('GET', url('/api/v1/iam/session')).body)).toBe(true);
   });
+});
+
+it('links approved prices to the actual quotation, round and signing record', () => {
+  const store = new DemoStore();
+  const read = (path: string) => store.dispatch('GET', url('/api/v1/annotation-projects/' + path)).body;
+  const project = 'projects/13';
+  const approved = { id: 50013, pricing_method: '计件', unit_price: '5.00' };
+  const quote = { project_id: 13, quote_id: approved.id, status: 'SUCCEEDED', submitted_round_count: 1,
+    pricing_method: approved.pricing_method, unit_price: approved.unit_price };
+  expect(read('operating-sources/13')).toMatchObject({ approved_quote: approved });
+  expect(read(project + '/quotation-context')).toMatchObject({ latest_quote: quote, history: [{ ...approved, round: 1 }] });
+  expect(read('quotations/' + approved.id)).toMatchObject(quote);
+  expect(read(project + '/signing')).toMatchObject({ quote_id: approved.id, quote_round: 1 });
+  expect(read('projects/14/quotation-context')).toMatchObject({ latest_quote: null, history: [] });
 });

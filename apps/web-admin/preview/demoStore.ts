@@ -6,8 +6,12 @@ import { memberPolicy } from './memberPolicy';
 import { roleLabels } from './projectDetails';
 import { cashActivity, cashJournalPath, cashOverviewPath } from './cashJournal';
 import { weeklyBillingSample } from './operations';
+import { mutateAcceptance } from './acceptanceMutations';
+import { registerDemoInvoiceReceipt } from './demoInvoiceReceipt';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { refreshSettlementViews } from './settlementFixtures';
 import { previewAccess } from './demoAccess';
 import {
   arrayOf,
@@ -44,6 +48,26 @@ const empty = (): State => ({ next: 1001, pages: {}, created: [], repeats: {}, e
 const timestamp = () => new Date().toISOString();
 const failure = (status: number, detail: string): Reply => ({ status, body: { detail } });
 const drafts = new Set(['create', 'copy-supplement']);
+const settlementRoot = '/api/v1/annotation-projects/';
+const globalInvoices = settlementRoot + 'settlement/invoices';
+const globalReceipts = settlementRoot + 'settlement/receipts';
+
+function updateSettlementViews(state: State) {
+  const current = (path: string) => state.pages[path] ?? fixed[path];
+  const inputs: Record<string, unknown> = {};
+  for (const path of [projectMasterPath, settlementRoot + 'acceptances', globalInvoices, globalReceipts]) inputs[path] = current(path);
+  for (const project of arrayOf(inputs[projectMasterPath]) ?? []) {
+    if (!isRow(project)) continue;
+    const path = projectMasterPath + '/' + project.project_id;
+    inputs[path] = current(path);
+    inputs[path + '/settlement-summary'] = current(path + '/settlement-summary');
+  }
+  // Derive project and finance views together. Retain only locally changed pages.
+  const views = structuredClone(inputs);
+  refreshSettlementViews(views);
+  for (const [path, value] of Object.entries(views))
+    if (!isDeepStrictEqual(value, current(path))) state.pages[path] = value;
+}
 function stage(action: string, body: Row, current: Row, pathname: string) {
   if (pathname.includes('/hr/recruitment-requests/')) {
     if (action === 'review') return body.decision === 'APPROVED' ? 'PENDING_ASSIGNMENT' : 'REJECTED';
@@ -138,6 +162,14 @@ export class DemoStore {
     const repairHistory = (input: unknown) => {
       if (!isRow(input)) return input;
       let row = input;
+      const summary = row.quotation_summary;
+      if (isRow(summary) && summary.quote_id != null && !Object.hasOwn(summary, 'unit_price')) {
+        const quotePath = '/api/v1/annotation-projects/quotations/' + summary.quote_id;
+        const quote = this.state.pages[quotePath] ?? fixed[quotePath];
+        if (isRow(quote) && quote.project_id === row.project_id && quote.status === 'SUCCEEDED') {
+          row = { ...row, quotation_summary: { ...summary, unit_price: quote.unit_price, pricing_method: quote.pricing_method } };
+        }
+      }
       const seed = masterProjects.find(p => p.project_id === row.project_id && p.status === row.status);
       if (seed && row.pm_id === 1 && row.pm_name === seed.pm_name) row = { ...row, pm_id: seed.pm_id };
       if (seed && row.customer_id === 1 && row.customer_name === seed.customer_name) row = { ...row, customer_id: seed.customer_id };
@@ -184,7 +216,7 @@ export class DemoStore {
         const billing = weeklyBillingSample(Number(row.project_id), row.week_start);
         if (!billing) return row;
         return { ...row, automatic_quantity: billing.automatic_quantity, quantity_unit: billing.quantity_unit,
-          reference_unit: billing.reference_unit, lookups: { ...(isRow(row.lookups) ? row.lookups : {}), pricing_method: '计件', unit_price: billing.unit_price } };
+          reference_unit: billing.reference_unit, lookups: { ...(isRow(row.lookups) ? row.lookups : {}), pricing_method: billing.pricing_method, unit_price: billing.unit_price } };
       };
       value = Array.isArray(value.items) ? { ...value, items: value.items.map(repair) } : repair(value);
     }
@@ -201,6 +233,8 @@ export class DemoStore {
     if (!validIds(m, (id) => this.state.created.includes(Number(id)))) return failure(404, '演示记录不存在');
     if (method === 'GET') {
       if (this.state.pages[path] === null) return failure(404, '演示记录已删除');
+      if (/\/projects\/\d+\/settlement\/(?:invoices|receipts)\/\d+$/.test(path) && !(path in fixed) && !(path in this.state.pages))
+        return failure(404, '此项目没有该笔结算记录');
       if (path.endsWith('/bank-imports/' + m.params.batch_id + '/source'))
         return {
           status: 200,
@@ -312,6 +346,37 @@ export class DemoStore {
     }
     const readAt = (p: string, found = match('GET', p)) =>
       found ? this.read(found, new URL(p, url), state) : undefined;
+    if (method === 'POST' && m.route.path === globalInvoices + '/{invoice_id}/receipts') {
+      const invoices = state.pages[globalInvoices] ?? fixed[globalInvoices];
+      const rows = (arrayOf(invoices) ?? []).filter(isRow);
+      const invoice = rows.find(row => row.id === Number(m.params.invoice_id));
+      if (!invoice) return failure(404, '未找到对应发票');
+      const accounts = clean.bank_account_id == null ? [] : arrayOf(readAt(settlementRoot + 'bank-accounts')) ?? [];
+      const change = registerDemoInvoiceReceipt(invoice, { ...clean, idempotency_key: input.idempotency_key }, {
+        today: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()),
+        cashEntryId: state.next,
+        receiptId: state.next + 1 + (Array.isArray(invoice.allocations) ? invoice.allocations.length : 0),
+        bankAccount: accounts.filter(isRow).find(account => account.id === clean.bank_account_id),
+      });
+      if (change.status !== 200) return failure(change.status, change.detail);
+      if (!change.cashEntry) return answer(change.invoice);
+      const cash = this.apply(match('POST', cashJournalPath)!, new URL(cashJournalPath, url), change.cashEntry, state);
+      if (cash.status >= 400) return cash;
+      const receiptIds = change.receipts.map(row => Number(row.id));
+      state.created.push(...receiptIds);
+      state.next = Math.max(state.next, ...receiptIds.map(id => id + 1));
+      state.pages[globalInvoices] = withItems(invoices, rows.map(row => row.id === invoice.id ? change.invoice : row));
+      const receipts = state.pages[globalReceipts] ?? fixed[globalReceipts];
+      state.pages[globalReceipts] = withItems(receipts, [...change.receipts, ...(arrayOf(receipts) ?? [])]);
+      updateSettlementViews(state);
+      return answer(state.pages[globalInvoices + '/' + invoice.id] ?? change.invoice);
+    }
+    const acceptanceReply = mutateAcceptance(method, path, { ...clean, idempotency_key: input.idempotency_key }, state, readAt);
+    if (acceptanceReply) {
+      if (acceptanceReply.status >= 400 || !isRow(acceptanceReply.body)) return acceptanceReply;
+      updateSettlementViews(state);
+      return answer(state.pages[settlementRoot + 'acceptances/' + acceptanceReply.body.acceptance_id] ?? acceptanceReply.body);
+    }
     if (method === 'PUT' && action === 'member-permissions') {
       const current = readAt(path);
       if (!isRow(current) || clean.version !== current.version) return failure(409, '权限已变化，请重新加载');

@@ -23,6 +23,7 @@ import { recruitRecord, recruitmentOptions } from './recruitment';
 import { requirementCustomers, requirementSamples, requirementsPath } from './requirements';
 import { projectMasterPath, projectMasterSamples } from './projectMaster';
 import { seedProjectDetails } from './projectDetails';
+import { acceptancePath, acceptanceStageMatches } from './acceptanceFixtures';
 
 export const fixed = { ...nexerpRolloutResponses, ...nexerpPreviewResponses };
 fixed['/api/v1/hr/recruitment-requests/options'] = recruitmentOptions;
@@ -208,8 +209,8 @@ function weeklySample(i: number, anchor: string, model: string) {
     automatic_quantity: billing.automatic_quantity,
     quantity_unit: billing.quantity_unit,
     reference_unit: billing.reference_unit,
-    ...(model === 'OperatingReportOut' ? { checked_quantity: billing.automatic_quantity, subsidy: '0', extra_cost: '0' } : {}),
-    lookups: { ...(isRow(base.lookups) ? base.lookups : {}), pricing_method: '计件', unit_price: billing.unit_price },
+    ...(model === 'OperatingReportOut' ? { checked_quantity: billing.pricing_method === "计件" ? billing.automatic_quantity : '', subsidy: '0', extra_cost: '0' } : {}),
+    lookups: { ...(isRow(base.lookups) ? base.lookups : {}), pricing_method: billing.pricing_method, unit_price: billing.unit_price },
     project_id: p.project_id,
     project_name: p.project_name,
     project_code: p.project_code,
@@ -334,6 +335,12 @@ for (const [p, v] of Object.entries(fixed)) {
 }
 const firstId = (key: string) => ids[key]?.[0] ?? 1;
 export function sampleParams(route: Route) {
+  if (route.path.includes('/projects/{project_id}/settlement/') && route.keys.length > 1) {
+    for (const path of Object.keys(fixed)) {
+      const found = match('GET', path);
+      if (found?.route.path === route.path) return found.params;
+    }
+  }
   return Object.fromEntries(
     route.keys.map((k) => {
       const s = route.parameters.find((p) => p.name === k)?.schema;
@@ -565,8 +572,6 @@ export function baseRead(m: Match, url: URL, outputConfig?:Row, project?:Row): u
             merged.project_name = p.project_name;
           if (row.evidence_url === 'https://example.com/synthetic-evidence')
             merged.evidence_url = '/api/v1/integrations/files/1/preview';
-          if (requested.endsWith('/settlement/receipts'))
-            Object.assign(merged, { can_allocate: true, can_reverse: true, cash_amount: row.amount });
           return merged;
         });
       return result;
@@ -627,6 +632,20 @@ export function filterPage(data: unknown, url: URL, parameters: Route['parameter
     : [];
   const filtered = rows.filter((row) => {
     if (!isRow(row)) return true;
+    if (url.pathname.endsWith('/billing-requests') && q.has('billing_request_id') && String(row.id) !== q.get('billing_request_id')) return false;
+    if (url.pathname.startsWith(annotation + 'settlement/')) {
+      const term = q.get('project_search')?.trim().toLowerCase();
+      if (term) {
+        const owner = masterProjects.find(project => project.project_id === row.project_id);
+        if (![row.project_name, owner?.project_code].some(value => String(value ?? '').toLowerCase().includes(term))) return false;
+      }
+      if (q.get('outstanding_only') === 'true' && Number(row.outstanding_amount) <= 0) return false;
+    }
+    if (url.pathname === acceptancePath && !acceptanceStageMatches(row.status, q.get('stage'))) return false;
+    if (url.pathname === annotation + 'quotations' && q.get('stage')) {
+      const stage = q.get('stage');
+      if (stage === 'ACTIONABLE' ? !['WAITING_QUOTE','DRAFT','RETURNED'].includes(String(row.stage)) : row.stage !== stage) return false;
+    }
     if (projectFilters.some(({ field, values }) => values.length && !values.includes(String(row[field])))) return false;
     if (url.pathname === requirementsPath + '/customer-options' && q.get('customer_id') && String(row.id) !== q.get('customer_id')) return false;
     if (url.pathname === previewRoot + 'reports' && q.get('has_issues') === 'true') {
@@ -646,11 +665,14 @@ export function filterPage(data: unknown, url: URL, parameters: Route['parameter
     for (const { name } of parameters) {
       const v = q.get(name);
       if (!v) continue;
-      if (
-        ['search', 'keyword', 'q'].includes(name) &&
-        !Object.values(row).some((x) => typeof x === 'string' && x.toLowerCase().includes(v.toLowerCase()))
-      )
-        return false;
+      if (['search', 'keyword', 'q'].includes(name)) {
+        const values = Object.values(row);
+        if (url.pathname === acceptancePath && isRow(row.source)) values.push(...Object.values(row.source));
+        if (url.pathname.endsWith('/invoice-matters') && Array.isArray(row.members))
+          for (const member of row.members.filter(isRow)) values.push(...Object.values(member));
+        if (!values.some(value => typeof value === 'string' && value.toLowerCase().includes(v.trim().toLowerCase()))) return false;
+        continue;
+      }
       if (
         (name.endsWith('_id') || ['status', 'person_type', 'approval_type', 'kind', 'month'].includes(name)) &&
         row[name] != null &&

@@ -3,9 +3,6 @@
 .cash-records-table .ant-table-cell { white-space: nowrap; }
 /* Only the free-text summary is capped; every other column sizes to its content. */
 .cash-records-table .cash-summary-cell { display: block; max-width: 240px; }
-.cash-journal-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.cash-journal-heading h5.ant-typography { margin: 0; }
-.cash-journal-heading .ant-btn { color: var(--mmos-text-secondary, #64748b); }
 .cash-records-shell {
   display: flex;
   flex: 1 1 auto;
@@ -91,12 +88,10 @@
 @media (prefers-reduced-motion: reduce) { .operations-workbench .cash-kpi { transition: none; } }
 /* Journal filters inside the shared list frame: one 32px row, no card, no label line. */
 .cash-filters.cash-filters--compact { align-items: center; gap: 8px; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.cash-filters--compact .cash-journal-heading { margin: 0 4px 0 0; flex: 0 0 auto; gap: 0; }
-.cash-filters--compact .cash-journal-heading .ant-btn { padding-inline: 6px; }
-.cash-filters--compact .cash-journal-heading h5.ant-typography { font-size: 14px; }
 /* Shrinkable minimum widths keep the whole journal query on one row at desktop widths. */
 .cash-filters--compact .cash-filter-field { flex: 1 1 112px; min-width: 112px; max-width: 150px; gap: 0; }
-.cash-filters--compact .cash-filter-field:first-of-type:has(.ant-select) { flex-basis: 130px; max-width: 200px; }
+/* Wide enough for `重庆农村商业银行 · 尾号1234`; the account dropdown itself may grow past the field. */
+.cash-filters--compact .cash-filter-bank { flex-basis: 200px; max-width: 240px; }
 .cash-filters--compact .cash-filter-payer { flex: 1 1 150px; max-width: 240px; }
 .cash-filters--compact .cash-journal-inclusion.ant-select { flex: 0 1 120px; min-width: 112px; }
 .cash-filters--compact .cash-filter-actions { margin-left: auto; flex: 0 0 auto; }
@@ -109,10 +104,8 @@
 .cash-filters--compact .cash-filter-actions { flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 767px) {
   .cash-filters.cash-filters--compact { padding: 0; gap: 8px; }
-  .cash-filters--compact .cash-filter-field,
-  .cash-filters--compact .cash-filter-field:first-of-type:has(.ant-select) { flex: 1 1 calc(50% - 8px); max-width: none; }
-  .cash-filters--compact .cash-filter-payer { flex-basis: 100%; max-width: none; }
-  .cash-filters--compact .cash-journal-heading { flex-basis: 100%; }
+  .cash-filters--compact .cash-filter-field { flex: 1 1 calc(50% - 8px); max-width: none; }
+  .cash-filters--compact :is(.cash-filter-payer, .cash-filter-bank) { flex-basis: 100%; max-width: none; }
   .cash-filters--compact .cash-journal-inclusion.ant-select { flex: 1 1 calc(50% - 8px); min-width: 0; }
 }
 @media (max-width: 540px) {

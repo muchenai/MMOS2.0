@@ -15,8 +15,8 @@
 - 工作地点暂使用需求文档已核对的8项来源清单。现有系统没有独立工作地点主表，不能假称已接入主表；后续可换为统一地点目录。
 - `FEISHU_RECRUITMENT_WRITE_ENABLED` 默认false；接入验收后启用真实写入及失败通知。
 - `FEISHU_RECRUITMENT_TENANT_KEY` 必须在已有租户白名单中。
+- `FEISHU_RECRUITMENT_BASE_ID`、`FEISHU_RECRUITMENT_TABLE_ID` 配置招聘回写目标 Base 和表，切换目标时必须先核对字段 ID、类型和 HR 应用权限。
 - 复用 HR 应用配置和该应用的人员映射；不使用项目应用的open_id。
-- 目标固定为 `UvQjbxGtSaTvf9sNUppcunlEnyg / tblA0i6k1AJQ6YpX`。
 
 角色权限目录新增：查看招聘提报、提交招聘提报、审批招聘提报、分配招聘HR、重试招聘回写。职位仅决定招聘经理资格，部门仅决定HR候选，均不自动授予操作权限。需要管理员在现有角色配置中显式分配。
 

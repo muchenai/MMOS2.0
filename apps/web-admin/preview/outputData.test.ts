@@ -74,3 +74,22 @@ it('reconciles monthly output, person scopes, attendance and workspace for every
     );
   }
 });
+
+it.each([
+  [15, '包时', 63.6, 1.06],
+  [104, '包天', 508.8, 8 * 1.06],
+  [16, '包月', 10560, 8 * 22],
+] as const)('reconciles project %i settlement hours to its approved %s price', (id, method, price, divisor) => {
+  const store = new DemoStore();
+  const read = (path: string) => store.dispatch('GET', new URL('annotation-projects/' + path, base)).body;
+  const date = '2026-11-10';
+  const range = 'date_from=' + date + '&date_to=' + date;
+  expect(read('operating-sources/' + id)).toMatchObject({ approved_quote: { pricing_method: method, unit_price: price.toFixed(2) } });
+  const records = read('projects/' + id + '/output-records?' + range) as Schemas['OutputFactPage'];
+  expect(records.count).toBe(3);
+  const hours = records.items.reduce((sum, row) => sum + Number(row.normalized_fields['项目结算工时']), 0);
+  expect(hours).toBe(18.5);
+  const expected = (hours * price / divisor).toFixed(2);
+  expect(read('projects/' + id + '/cost-profit?' + range)).toMatchObject({ totals: { value: { value: expected } } });
+  expect(read('operations/summary?kind=day&selected_date=' + date + '&project_ids=' + id)).toMatchObject({ totals: { value: { value: expected } } });
+});
