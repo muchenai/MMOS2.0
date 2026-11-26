@@ -443,7 +443,8 @@ it.each(["/customers?source=bookmark#list", "/finance/customers"])("opens top-le
       : endpoint.endsWith("/count") ? { count: 0 } : { count: 0, items: [] },
   }));
   renderApp();
-  await waitFor(() => expect(screen.getByRole("heading", { name: "客户管理" })).toBeVisible());
+  // The viewport-locked list template hides the page heading but keeps the named page region.
+  await waitFor(() => expect(screen.getByRole("region", { name: "客户管理" })).toBeVisible());
   expect(window.location.pathname).toBe("/finance/customers");
   if (path.startsWith("/customers")) {
     expect(window.location.search).toBe("?source=bookmark");

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { quotationFixture } from "../../test/quotationFixture";
+import { withFinanceFields } from "../../test/financeFixtures";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import QuotationPage from "./QuotationPage";
 import TodoPage from "../todos/TodoPage";
@@ -143,7 +144,8 @@ it.each([
   expect(screen.queryByRole("button", { name: "通过修改并生效" })).not.toBeInTheDocument();
 });
 it("preserves original billing amount alongside current target and pending difference", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ id: 7, project_id: 12, acceptance_no: "AMEND-1", amount: "100.00", current_target_amount: "70.00", invoice_status: "ADJUSTMENT_PENDING", receipt_status: "ADJUSTMENT_PENDING", status: "PENDING" }] }));
+  // Billing request rows only reveal fields their own field_access grants.
+  get.mockResolvedValue(ok(withFinanceFields({ count: 1, items: [{ id: 7, project_id: 12, acceptance_no: "AMEND-1", amount: "100.00", current_target_amount: "70.00", invoice_status: "ADJUSTMENT_PENDING", receipt_status: "ADJUSTMENT_PENDING", status: "PENDING" }] }, "invoice")));
   render(<BillingRequests projectId={12} />);
   expect(await screen.findByText("100.00")).toBeVisible();
   expect(screen.getByText("70.00")).toBeVisible();
