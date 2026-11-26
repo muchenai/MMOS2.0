@@ -83,7 +83,7 @@ it('marks an unpaired journal leg without inventing another cash entry', async (
   fireEvent.click(await screen.findByRole('button', { name: '标记转账' }));
   expect(screen.getByRole('button', { name: '确认标记' })).toBeDisabled();
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: '对方账户' }));
-  fireEvent.click(await screen.findByText('测试银行 · 对方户'));
+  fireEvent.click(await screen.findByTitle('测试银行 · 对方户'));
   fireEvent.click(screen.getByRole('button', { name: '确认标记' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-transfers/intents', expect.objectContaining({ body: expect.objectContaining({ entry_id: 31, entry_version: 4, target_account_id: 2 }) })));
   expect(post).toHaveBeenCalledTimes(1);

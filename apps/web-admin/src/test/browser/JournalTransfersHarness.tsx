@@ -32,6 +32,6 @@ if (new URLSearchParams(location.search).has('banks')) {
   await import('./AccountOnlyHarness');
 } else {
 const { CashJournalPage } = await import('../../features/operations/CashJournalPage');
-createRoot(document.getElementById('root')!).render(<AppProviders><main style={{ padding: 24 }}><CashJournalPage fieldAccess={fields} navigate={() => undefined} /></main></AppProviders>);
+createRoot(document.getElementById('root')!).render(<AppProviders><main style={{ padding: 24 }}><CashJournalPage fieldAccess={fields} /></main></AppProviders>);
 
 }

@@ -1,7 +1,7 @@
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { canEditField, canReadField, permittedCashQuery, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Select, Typography } from "antd";
+import { Button, Select } from "antd";
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { CashFilters } from "./CashFilters";
 import { initialCashQuery } from "./cashDates";
@@ -11,7 +11,7 @@ import type { CashEntriesQuery } from "./cashApi";
 import type { CashQuery } from './cashApi';
 import "./cash.css";
 
-export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = false, navigate }: { fieldAccess?: FieldAccessMap; canCreate?: boolean; canAllocate?: boolean; navigate: (path: string) => void }) {
+export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = false }: { fieldAccess?: FieldAccessMap; canCreate?: boolean; canAllocate?: boolean }) {
   const [inclusionState, setInclusionState] = useState<CashEntriesQuery["inclusion_state"]>(() => new URLSearchParams(window.location.search).get("state") === "PENDING_REVIEW" ? "PENDING_REVIEW" : undefined);
   const [query, setQuery] = useState<CashQuery>(() => { const params = new URLSearchParams(window.location.search); const id = params.get('bank_account_id'); return { ...(inclusionState ? {} : initialCashQuery()), ...(params.get('from') ? { date_from: params.get('from')! } : {}), ...(params.get('to') ? { date_to: params.get('to')! } : {}), bank_account_id: id && /^[1-9]\d*$/.test(id) ? Number(id) : undefined }; });
   const [create, setCreate] = useState<"income" | "expense">();
@@ -27,10 +27,6 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
   return <>
     <SlottedScrollList title="现金日记账" showTitle={false} filters={<CashFilters
         compact
-        lead={<div className="cash-journal-heading">
-          <Typography.Title level={5}>收支记录</Typography.Title>
-          <Button type="text" size="small" onClick={() => navigate("/")}>返回工作台</Button>
-        </div>}
         showBank={fieldAccess?.bank_account_id?.read === "full"}
         canFilterDates={canReadField(fieldAccess, "business_date")}
         canFilterPayer={canReadField(fieldAccess, "payer")}

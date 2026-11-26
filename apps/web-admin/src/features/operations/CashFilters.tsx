@@ -18,11 +18,9 @@ type CashFiltersProps = {
   actionsLabel?: string;
   /** One inline row: labels become placeholders, for viewport-locked list chrome. */
   compact?: boolean;
-  /** Content placed before the first filter, such as a compact list heading. */
-  lead?: ReactNode;
 };
 
-export function CashFilters({ value, onChange, canFilterPayer = false, canFilterDates = false, showGrain = true, showPresets = false, showBank = false, children, actions, actionsLabel, compact = false, lead }: CashFiltersProps) {
+export function CashFilters({ value, onChange, canFilterPayer = false, canFilterDates = false, showGrain = true, showPresets = false, showBank = false, children, actions, actionsLabel, compact = false }: CashFiltersProps) {
   const [presetName, setPresetName] = useState("custom");
   const startField = useRef<HTMLDivElement>(null);
   function changeDate(field: "date_from" | "date_to", date: string | null) {
@@ -31,8 +29,7 @@ export function CashFilters({ value, onChange, canFilterPayer = false, canFilter
   }
   const label = (text: string) => compact ? null : <span>{text}</span>;
   return <div className={`cash-filters${actions ? " cash-filters--with-actions" : ""}${compact ? " cash-filters--compact" : ""}`}>
-    {lead}
-    {showBank && <div className="cash-filter-field">{label("银行账户")}<BankAccountSelect aria-label="筛选银行账户" placeholder={compact ? "全部银行账户" : undefined} value={value.bank_account_id} onChange={bank_account_id => onChange({ ...value, bank_account_id })} includeClosed allowClear /></div>}
+    {showBank && <div className="cash-filter-field cash-filter-bank">{label("银行账户")}<BankAccountSelect aria-label="筛选银行账户" placeholder={compact ? "全部银行账户" : undefined} value={value.bank_account_id} onChange={bank_account_id => onChange({ ...value, bank_account_id })} includeClosed allowClear compact={compact} /></div>}
     {canFilterDates && showPresets && <div className="cash-filter-field">{label("统计期间")}<Select aria-label="统计期间" value={value.date_from || value.date_to ? presetName : "all"} onChange={preset => {
       setPresetName(preset);
       if (preset === "custom") {

@@ -160,7 +160,7 @@ it('uploads against the selected account without an additional confirmation chec
   openPage();
   fireEvent.click(screen.getByRole('button', { name: '导入流水' }));
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: '银行账户' }));
-  fireEvent.click(await screen.findByText(/测试银行 · 基本户/, { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(await screen.findByTitle(/^测试银行 · 基本户/));
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
   expect(screen.queryByRole('checkbox', { name: '确认本方账户' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('流水文件'), { target: { files: [new File(['synthetic'], 'statement.xlsx')] } });
