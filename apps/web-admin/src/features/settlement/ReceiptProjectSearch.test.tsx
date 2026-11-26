@@ -16,12 +16,12 @@ it('keeps one page focus target and pins the active receipt tab and filters', as
   for (const [tab, heading] of [['收款记录', '流水号'], ['应收与逾期', '到期日']]) {
     fireEvent.click(screen.getByRole('tab', {name: tab}));
     const column = await screen.findByRole('columnheader', {name: heading});
-    expect(column.closest('.ant-table-sticky-holder')).toBeInTheDocument();
+    expect(page.querySelector('.erp-scroll-list-table')).toContainElement(column);
+    expect(page.querySelector('.erp-scroll-list-pager')).toContainElement(screen.getByTitle('2'));
     expect([...container.querySelectorAll('#page-title')]).toEqual([page]);
-    expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
     const filters = screen.getByRole('search');
+    expect(page.querySelector('.erp-scroll-list-chrome')).toContainElement(filters);
     expect(filters).toContainElement(screen.getByPlaceholderText('项目名称或编号'));
-    await waitFor(() => expect(filters).toHaveAttribute('data-sticky-layer'));
   }
 });
 

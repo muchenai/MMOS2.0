@@ -4,9 +4,10 @@ const ReceivableTable = financeTable("receivable");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { financeAllowed } from "../../shared/finance/fieldAccess";
 import { ProjectRead } from "../../shared/finance/projectFinancialContext";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { ledgerSlot } from "./ledgerSlot";
 import { Button, Input, Pagination, Space, Tag } from "antd";
-import { clickableRow, CommercialListPage, FilterPanel } from "@mmos/ui";
+import { clickableRow, FilterPanel, ScrollableListPage } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Invoice, type Receipt, type Receivable } from "./api";
@@ -19,11 +20,27 @@ import { billingRequestIdFromLocation } from "./billingLocation";
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import "./financeLedgers.css";
 
-const ledgerTabs = ":scope > .commercial-work-card > .finance-ledger-tabs";
-const ledgerLayers = [
-  ledgerTabs + " > .ant-tabs-nav",
-  ledgerTabs + ' [role="tabpanel"][aria-hidden="false"] > .commercial-toolbar',
-];
+function FrameSlots({ onReady }: { onReady: () => void }) {
+  useLayoutEffect(() => { onReady(); }, [onReady]);
+  return null;
+}
+
+function LedgerFrame({ title, tabs, activeKey, onTabChange, render }: {
+  title: string;
+  tabs: { key: string; label: string }[];
+  activeKey?: string;
+  onTabChange: (key: string) => void;
+  render: (slots: { filters: RefObject<HTMLDivElement | null>; pager: RefObject<HTMLDivElement | null> }) => ReactNode;
+}) {
+  const filters = useRef<HTMLDivElement>(null);
+  const pager = useRef<HTMLDivElement>(null);
+  const [slots] = useState(() => ({ filters, pager }));
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => { setReady(true); }, []);
+  return <ScrollableListPage title={title} activeKey={activeKey} onTabChange={onTabChange} filtersTarget={filters} footerTarget={pager} tabs={tabs}>
+    {ready ? render(slots) : <FrameSlots onReady={onReady} />}
+  </ScrollableListPage>;
+}
 
 type ScopeProps = { projectId?: number; capabilities?: Capabilities; onChanged?: () => void; onDenied?: (error: Error) => void; navigate?: (path: string) => void };
 function useDenied(error: Error | undefined, onDenied?: (error: Error) => void) {
@@ -81,16 +98,15 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
     if (navigate) navigate(path); else window.location.assign(path);
   }, [navigate, embedded]);
   if (props.embedded) return <InvoiceRecords {...props} />;
-  return <CommercialListPage label="开票台账" stickyLayers={ledgerLayers} tabs={{
-    className: "finance-ledger-tabs", activeKey, destroyOnHidden: true,
-    onChange: key => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); },
-    items: [
-      { key: "matters", label: "开票事项", children: <InvoiceMatters projectId={props.projectId} navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} onDenied={props.onDenied} /> },
-      { key: "invoices", label: "历史开票", children: <InvoiceRecords {...props} sticky /> },
-    ],
-  }} />;
+  const tabChange = (key: string) => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); };
+  return <LedgerFrame title="开票台账" activeKey={activeKey} onTabChange={tabChange} tabs={[
+    { key: "matters", label: "开票事项" },
+    { key: "invoices", label: "历史开票" },
+  ]} render={slots => activeKey === "invoices"
+    ? <InvoiceRecords {...props} filters={slots.filters} pager={slots.pager} />
+    : <InvoiceMatters navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} onDenied={props.onDenied} filters={slots.filters} pager={slots.pager} />} />;
 }
-function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate, sticky }: ScopeProps & { canManage: boolean; sticky?: boolean }) {
+function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate, sticky, filters: filterTarget, pager }: ScopeProps & { canManage: boolean; sticky?: boolean; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> }) {
   const filter = useFilters(projectId, "invoice", true);
   const state = useResource(useCallback(async (signal: AbortSignal) => {
     try {
@@ -106,60 +122,59 @@ function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const changed = () => { state.reload(); onChanged?.(); };
   const deny = (error: Error) => { state.deny(error); onDenied?.(error); };
-  const content = <>{projectId === undefined
+  const filterBar = projectId === undefined
     ? <div role="search" aria-label="历史开票筛选" className="commercial-toolbar">{filter.controls}</div>
-    : <FilterPanel>{filter.controls}</FilterPanel>}
+    : <FilterPanel>{filter.controls}</FilterPanel>;
+  const content = <>{ledgerSlot(filterTarget, filterBar)}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><InvoiceTable<Invoice> sticky={sticky} onRow={row => clickableRow(() => openLedger("invoices", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 960 }} columns={[
-      { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（CNY）", dataIndex: "amount" }, { title: "状态", dataIndex: "status", render: status },
+      { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（CNY）", dataIndex: "amount", align: "right" }, { title: "状态", dataIndex: "status", render: status },
       { title: "操作", fixed: "right", width: 180, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("invoices", row.id, projectId, navigate)}>查看详情</Button>{financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed={financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse)} id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },
     ]} />
-      <Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}
+      {ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "default"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}
   </>;
   return <ProjectRead.Provider value={Boolean(projectId)}>{content}</ProjectRead.Provider>;
 }
 export function ReceiptLedger({ capabilities, canRecord, canAllocate = false, canViewReceipts, canViewReceivables, navigate }: { capabilities?: Capabilities; canRecord: boolean; canAllocate?: boolean; canViewReceipts: boolean; canViewReceivables: boolean; navigate?: (path: string) => void }) {
   const [active, setActive] = useState(() => new URLSearchParams(window.location.search).get("receipt_tab") === "receivables" ? "receivables" : "receipts");
-  const tabs = [...(canViewReceipts ? [{ key: "receipts", label: "收款记录", children: <ReceiptList sticky navigate={navigate} capabilities={capabilities} canRecord={canRecord} canAllocate={canAllocate} /> }] : []), ...(canViewReceivables ? [{ key: "receivables", label: "应收与逾期", children: <ReceivableList sticky capabilities={capabilities} /> }] : [])];
+  const tabs = [...(canViewReceipts ? [{ key: "receipts", label: "收款记录" }] : []), ...(canViewReceivables ? [{ key: "receivables", label: "应收与逾期" }] : [])];
   const selected = tabs.some((tab) => tab.key === active) ? active : tabs[0]?.key;
-  return <CommercialListPage label="收款台账" stickyLayers={ledgerLayers} tabs={{
-    className: "finance-ledger-tabs", activeKey: selected, destroyOnHidden: true,
-    onChange: key => { setActive(key); updateFinanceQuery({ receipt_tab: key }); },
-    items: tabs.map(tab => ({ ...tab, children: tab.key === selected ? tab.children : null })),
-  }} />;
+  return <LedgerFrame title="收款台账" activeKey={selected} onTabChange={key => { setActive(key); updateFinanceQuery({ receipt_tab: key }); }} tabs={tabs} render={slots => selected === "receivables"
+    ? <ReceivableList capabilities={capabilities} filters={slots.filters} pager={slots.pager} />
+    : selected === "receipts" && <ReceiptList navigate={navigate} capabilities={capabilities} canRecord={canRecord} canAllocate={canAllocate} filters={slots.filters} pager={slots.pager} />} />;
 }
 function ReceiptFilters({ projectId, label, children }: { projectId?: number; label: string; children: ReactNode }) {
   if (projectId !== undefined) return <Space wrap className="receipt-ledger-filters">{children}</Space>;
   return <div role="search" aria-label={label} className="commercial-toolbar">{children}</div>;
 }
-export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navigate, sticky }: ScopeProps & { canRecord: boolean; canAllocate?: boolean; sticky?: boolean }) {
+export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navigate, sticky, filters, pager }: ScopeProps & { canRecord: boolean; canAllocate?: boolean; sticky?: boolean; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> }) {
   const filter = useFilters(projectId, "receipt", true);
   const state = useResource(useCallback((signal: AbortSignal) => (projectId ? settlementApi.projectReceipts(projectId, { search: filter.search, offset: (filter.page - 1) * 20, limit: 20 }, signal) : settlementApi.receipts({ search: filter.search, project_search: filter.projectSearch.term, offset: (filter.page - 1) * 20, limit: 20 }, signal)), [filter.search, filter.projectSearch, filter.page, projectId]));
   useDenied(state.error, onDenied);
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   return <ProjectRead.Provider value={Boolean(projectId)}>
-    <ReceiptFilters projectId={projectId} label="收款记录筛选">
+    {ledgerSlot(filters, <ReceiptFilters projectId={projectId} label="收款记录筛选">
       {filter.controls}
       {canRecord && financeAllowed(capabilities) && capabilities?.operations?.["annotation.create_cash_entry"] === true && state.data &&
         <Button className="commercial-toolbar-action" onClick={() => { if (navigate) navigate("/workbench/cash"); else window.location.assign("/workbench/cash"); }}>前往日记账登记收入</Button>}
-    </ReceiptFilters>
+    </ReceiptFilters>)}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><ReceiptTable<Receipt> sticky={sticky} onRow={row => clickableRow(() => openLedger("receipts", row.id, projectId, navigate))} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1050 }} columns={[
-      { title: "项目", dataIndex: "project_name" }, { title: "流水号", dataIndex: "reference" }, { title: "来源", dataIndex: "source_kind", width: 112, render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value === "INTERNAL_TRANSFER" ? "历史内部转预收" : "银行到账"}</span> }, { title: "收款日期", dataIndex: "received_on" }, { title: "本项目金额（CNY）", dataIndex: "amount" }, { title: "历史未分配（CNY）", dataIndex: "unallocated_amount" }, { title: "状态", dataIndex: "status", render: status },
+      { title: "项目", dataIndex: "project_name" }, { title: "流水号", dataIndex: "reference" }, { title: "来源", dataIndex: "source_kind", width: 112, render: (value: string) => <span style={{ whiteSpace: "nowrap" }}>{value === "INTERNAL_TRANSFER" ? "历史内部转预收" : "银行到账"}</span> }, { title: "收款日期", dataIndex: "received_on" }, { title: "本项目金额（CNY）", dataIndex: "amount", align: "right" }, { title: "历史未分配（CNY）", dataIndex: "unallocated_amount", align: "right" }, { title: "状态", dataIndex: "status", render: status },
       { title: "关联日记账", dataIndex: "cash_entry_id", render: (value: number | null) => value ? `#${value}` : "历史独立记录" },
       { title: "操作", fixed: "right", width: 120, render: (_, row) => <Button type="link" onClick={() => openLedger("receipts", row.id, projectId, navigate)}>查看详情</Button> },
     ]} />
-      <Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}
+      {ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "default"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}
   </ProjectRead.Provider>;
 }
-export function ReceivableList({ projectId, capabilities, onDenied, sticky }: ScopeProps & { sticky?: boolean } = {}) {
+export function ReceivableList({ projectId, capabilities, onDenied, sticky, filters, pager }: ScopeProps & { sticky?: boolean; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> } = {}) {
   const filter = useFilters(projectId, "receivable", true);
   const state = useResource(useCallback((signal: AbortSignal) => (projectId ? settlementApi.projectReceivables(projectId, { search: filter.search, offset: (filter.page - 1) * 20, limit: 20 }, signal) : settlementApi.receivables({ search: filter.search, project_search: filter.projectSearch.term, offset: (filter.page - 1) * 20, limit: 20 }, signal)), [filter.search, filter.projectSearch, filter.page, projectId]));
   useDenied(state.error, onDenied);
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   return <ProjectRead.Provider value={Boolean(projectId)}>
-    <ReceiptFilters projectId={projectId} label="应收与逾期筛选">{filter.controls}</ReceiptFilters>
+    {ledgerSlot(filters, <ReceiptFilters projectId={projectId} label="应收与逾期筛选">{filter.controls}</ReceiptFilters>)}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><ReceivableTable<Receivable> sticky={sticky} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1100 }} columns={[
-    { title: "项目", dataIndex: "project_name" }, { title: "发票", dataIndex: "invoice_no" }, { title: "批次", dataIndex: "batch_title" }, { title: "到期日", dataIndex: "due_date" }, { title: "应收（CNY）", dataIndex: "amount" }, { title: "已核销（CNY）", dataIndex: "received_amount" }, { title: "待收（CNY）", dataIndex: "outstanding_amount" }, { title: "逾期（CNY）", dataIndex: "overdue_amount", render: (value, row) => <Tag color={row.is_overdue ? "red" : "default"}>{value}</Tag> },
-  ]} /><Pagination current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} /></>}</ProjectRead.Provider>;
+    { title: "项目", dataIndex: "project_name" }, { title: "发票", dataIndex: "invoice_no" }, { title: "批次", dataIndex: "batch_title" }, { title: "到期日", dataIndex: "due_date" }, { title: "应收（CNY）", dataIndex: "amount", align: "right" }, { title: "已核销（CNY）", dataIndex: "received_amount", align: "right" }, { title: "待收（CNY）", dataIndex: "outstanding_amount", align: "right" }, { title: "逾期（CNY）", dataIndex: "overdue_amount", align: "right", render: (value, row) => <Tag color={row.is_overdue ? "red" : "default"}>{value}</Tag> },
+  ]} />{ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "default"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}</ProjectRead.Provider>;
 }

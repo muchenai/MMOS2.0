@@ -19,6 +19,9 @@ const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
 const CliDevicesPage = lazy(() => import('../features/cli/CliDevicesPage').then(module => ({ default: module.CliDevicesPage })));
 const CliFilesPage = lazy(() => import('../features/cli/CliFilesPage').then(module => ({ default: module.CliFilesPage })));
+const ScrollableListDemoPage = import.meta.env.DEV
+  ? lazy(() => import("../features/layout-demo/ScrollableListDemoPage").then(module => ({ default: module.ScrollableListDemoPage })))
+  : null;
 
 const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
@@ -152,6 +155,7 @@ export function AppRoutes({
   }
   if (path === '/cli/devices') return <CliDevicesPage />;
   if (path === '/cli/files') return <CliFilesPage />;
+  if (import.meta.env.DEV && path === "/dev/scrollable-list" && ScrollableListDemoPage) return <ScrollableListDemoPage />;
   if (path === "/account") return <AccountPage user={user} />;
   if (path === "/settings") return <PersonalSettingsPage />;
   if (path === "/system-status") {
