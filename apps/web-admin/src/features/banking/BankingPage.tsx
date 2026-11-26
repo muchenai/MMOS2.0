@@ -51,8 +51,8 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     return balances.data[key] == null ? '待完善' : formatCashDisplay(balances.data[key]);
   };
 
-  const tabs = [{ key: 'banks', label: '银行汇总' }, { key: 'accounts', label: '银行账户' }, { key: 'imports', label: '导入批次' }]
-    .filter(item => item.key !== 'imports' || can('import_bank_statements'));
+  // Import batches are reviewed per account (账户详情 → 导入记录), so the page has no batch tab.
+  const tabs = [{ key: 'banks', label: '银行汇总' }, { key: 'accounts', label: '银行账户' }];
   const balanceSummary = <Space className="banking-status" size={16} wrap aria-label="银行余额汇总"><Typography.Text strong>全部银行余额：{summaryAmount('total_balance')} CNY</Typography.Text>{(['period_income', 'period_expense'] as const).map(key => <Typography.Text key={key} type="secondary">{key === 'period_income' ? '对外收入' : '对外支出'}：{summaryAmount(key)}</Typography.Text>)}</Space>;
   const balanceError = balances.error && <Alert key="balances" type="error" title={balances.error instanceof ApiError && balances.error.status === 403 ? "无银行汇总查看权限" : balances.error instanceof ApiError && balances.error.status === 401 ? "登录已失效" : "银行汇总加载失败"} action={<Button onClick={balances.reload}>重试</Button>} />;
   const bankFlows = bankId != null && can('view_cash_journal');
@@ -97,7 +97,6 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
             <span className="erp-scroll-list-total">共 {accounts.data.count} 条</span>
           </>)}
         </>}
-        {tab === 'imports' && can('import_bank_statements') && <BankImportHistory pager={slots.pager} />}
       </>} />
     {bankFlows && <Drawer open={flowsOpen} title={`银行流水 · ${balances.data?.banks.find(row => row.bank_id === bankId)?.bank_name ?? banks.data?.items.find(bank => bank.id === bankId)?.name ?? ''}`} size="large" onClose={() => setFlowsOpen(false)} destroyOnHidden>
       <CashRecords query={{ bank_id: bankId }} canManage={false} onChanged={changed} />
