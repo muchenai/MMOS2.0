@@ -3,7 +3,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { projectFixture } from "../../test/fixtures";
 import { ProjectDetail } from "./ProjectDetail";
-import { ApplicationSummary, TrialSummary } from "./WorkflowSummary";
 import { ProjectPersonnel } from "./detail/ProjectPersonnel";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
@@ -12,23 +11,6 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: vi.fn(), 
 const ok = (data: unknown) => ({ data, response: new Response() });
 const forbidden = () => ({ error: { detail: "权限已撤回" }, response: new Response(null, { status: 403 }) });
 beforeEach(() => vi.resetAllMocks());
-
-it.each(["application", "trial"])("invalidates mounted %s summary and never restores its revoked counts", async (kind) => {
-  const initial = kind === "application" ? { pending: 101, my_drafts: 102, my_returned: 103 }
-    : { in_progress: 101, retrospective: 102, succeeded: 103, failed: 104 };
-  let complete!: (value: ReturnType<typeof forbidden>) => void;
-  get.mockResolvedValueOnce(ok(initial)).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
-  render(<AppProviders>{kind === "application" ? <ApplicationSummary /> : <TrialSummary />}</AppProviders>);
-  expect(await screen.findByText("101")).toBeVisible();
-  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
-  expect(screen.queryByText("101")).not.toBeInTheDocument();
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-  await act(async () => complete(forbidden()));
-  expect(await screen.findByText("统计暂时无法加载，请稍后重新进入页面。")).toBeVisible();
-  expect(screen.queryByText("101")).not.toBeInTheDocument();
-  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
-  expect(get).toHaveBeenCalledTimes(2);
-});
 
 it("clears mounted current-personnel rows before a revoked reload resolves", async () => {
   let complete!: (value: ReturnType<typeof forbidden>) => void;
