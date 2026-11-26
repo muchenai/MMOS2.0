@@ -18,17 +18,14 @@ import { useResource } from "./useResource";
 import "./project-list.css";
 import { useProjectTableDrag } from "./useProjectTableDrag";
 
-const projectPhases: Partial<Record<Project["status"], string>> = {
-  TRIAL: "试标阶段", RETROSPECTIVE: "复盘阶段", ENDED: "试标失败已结束",
-  WAITING_QUOTE: "报价阶段", QUOTING: "报价阶段", ESTABLISHED: "立项阶段",
-  WAITING_START: "执行阶段", OPERATING: "执行阶段", PAUSED: "执行暂停",
-  STAGE_DELIVERED: "执行阶段", FINAL_DELIVERED: "执行阶段", ACCEPTING: "验收阶段",
-  SETTLING: "结算阶段", CLOSED: "项目结束",
-};
-
-const statusOptions = (Object.keys(projectPhases) as Project["status"][]).map((value) => ({
-  value, label: value === "DELIVERY_COMPLETED" ? "已阶段交付" : enumLabel("project", value),
-}));
+// The list filter only accepts current lifecycle statuses; legacy values stay display-only.
+// Typed against the query contract so a future server enum change fails type checking here.
+type ProjectStatusFilter = NonNullable<ProjectQuery["status"]>;
+const filterStatuses: ProjectStatusFilter[] = [
+  "TRIAL", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING", "ESTABLISHED", "WAITING_START",
+  "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED", "ACCEPTING", "SETTLING", "CLOSED",
+];
+const statusOptions = filterStatuses.map((value) => ({ value, label: enumLabel("project", value) }));
 
 const columnLabels: Record<ProjectColumnKey, string> = {
   customer_type: "客户类型", customer_poc: "客户POC", customer_pm: "客户PM", resource_bp: "资源BP",
@@ -46,7 +43,7 @@ type Filters = {
   invoice_status?: ("UNINVOICED" | "PARTIAL" | "INVOICED")[];
   receipt_status?: ("UNPAID" | "PARTIAL" | "PAID")[];
   overdue_only?: boolean;
-  status?: Project["status"][];
+  status?: ProjectStatusFilter[];
   customer?: string[];
   pm?: string[];
   risk?: string[];

@@ -269,7 +269,7 @@ it("separate administrative capabilities expose personnel and linking without PM
   ).toBe(false);
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
-it("create retries identical content with the same idempotency key", async () => {
+it("direct project creation routes users to requirement-based applications", async () => {
   window.history.replaceState(null, "", "/projects/new");
   const base = get.getMockImplementation()!;
   get.mockImplementation((path: string, ...args: unknown[]) => {
@@ -277,43 +277,12 @@ it("create retries identical content with the same idempotency key", async () =>
       return Promise.resolve(
         ok({ ...capabilities, manage_all_projects: true, can_direct_create_project: true }),
       );
-    if (path.endsWith("/requirements"))
-      return Promise.resolve(
-        ok({ count: 1, items: [{ id: 7, name: "需求选项" }] }),
-      );
-    if (path.endsWith("options/people"))
-      return Promise.resolve(
-        ok({ count: 1, items: [{ id: 8, label: "PM选项" }] }),
-      );
     return base(path, ...args);
   });
-  post
-    .mockRejectedValueOnce(new Error("网络连接中断"))
-    .mockResolvedValueOnce(ok(project));
   mount();
-  fireEvent.change(await screen.findByLabelText("项目名称", {}, { timeout: 15_000 }), {
-    target: { value: "新语音项目" },
-  });
-  fireEvent.change(screen.getByLabelText("用途"), {
-    target: { value: "客户试标" },
-  });
-  fireEvent.mouseDown(screen.getByLabelText("来源需求"));
-  fireEvent.click(await screen.findByText("需求选项"));
-  fireEvent.mouseDown(screen.getByLabelText("项目 PM"));
-  fireEvent.click(await screen.findByText("PM选项"));
-  fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
-  expect(await screen.findByText("网络连接中断")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
-  expect((await screen.findAllByText("AC202609170001"))[0]).toBeInTheDocument();
-  expect(post).toHaveBeenCalledTimes(2);
-  expect(post.mock.calls[0][1].body).toEqual(post.mock.calls[1][1].body);
-  expect(post.mock.calls[0][1].body).toMatchObject({
-    project_name: "新语音项目",
-    purpose: "客户试标",
-    requirement_id: 7,
-    pm_id: 8,
-    idempotency_key: expect.any(String),
-  });
+  expect(await screen.findByText("请从需求发起本人立项申请", {}, { timeout: 15_000 })).toBeVisible();
+  expect(screen.queryByLabelText("项目名称")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 }, 60_000);
 
 it("history renders server action names and before/after values as Chinese labels", async () => {
