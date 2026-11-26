@@ -21,8 +21,8 @@ from ..models import (
     ProjectStatusHistory,
 )
 from ..project_roles import assignment_people, snapshot_projection, write_assignments
-from ..project_status import ProjectStatus
-from ..schemas import ProjectUpdate, ReassignInput, VoidInput
+from ..project_status import CURRENT_PROJECT_STATUS_VALUES, ProjectStatus
+from ..schemas import ProjectUpdate, ReassignInput
 from .access import (
     check_dates,
     check_url,
@@ -41,12 +41,10 @@ from .application_people import role_snapshots
 from .creation import valid_pm
 from .delivery import annotated_progress, finance_project_filter, read_project_filter
 from .overview import PROJECT_STAGES
-from .preflight import downstream_blockers, preload_void_blockers
 from .project_names import project_name_write, validate_project_name
 from .project_read_authorization import ProjectReadAuthorization
 from .project_signing import project_quotation_summaries, project_signing_summaries
 from .settlement_access import operation_allowed
-from .status import transition_project_status
 
 
 def project_children(actor, parent_id, *, offset=0, limit=20):
@@ -76,25 +74,44 @@ def project_children(actor, parent_id, *, offset=0, limit=20):
     }
 
 
+def _filter_values(values, legacy):
+    result = []
+    for value in values or ():
+        if value is not None and value not in result:
+            result.append(value)
+    if legacy is not None and legacy not in result:
+        result.append(legacy)
+    return result
+
+
 def projects(
     actor,
     *,
     search="",
     status=None,
+    statuses=None,
     stage=None,
     customer_id=None,
+    customer_ids=None,
     pm_id=None,
+    pm_ids=None,
     risk_level=None,
+    risk_levels=None,
     confidentiality_level=None,
+    confidentiality_levels=None,
     date_from=None,
     date_to=None,
     pending_acceptance=False,
     invoice_status=None,
+    invoice_statuses=None,
     receipt_status=None,
+    receipt_statuses=None,
     overdue_only=False,
     offset=0,
     limit=50,
 ):
+    if status is not None and status not in CURRENT_PROJECT_STATUS_VALUES:
+        raise HttpError(422, "项目状态筛选不合法")
     if date_from and date_to and date_from > date_to:
         raise HttpError(422, "日期区间的开始日期不能晚于结束日期")
     authorization = ProjectReadAuthorization(actor)
@@ -109,13 +126,22 @@ def projects(
                 status__in=["SUBMITTED", "INTERNAL_APPROVED", "NEEDS_CHANGES"]
             ).values("project_id")
         )
-    if invoice_status:
+    invoice_values = _filter_values(invoice_statuses, invoice_status)
+    receipt_values = _filter_values(receipt_statuses, receipt_status)
+    status_values = _filter_values(statuses, status)
+    if any(value not in CURRENT_PROJECT_STATUS_VALUES for value in status_values):
+        raise HttpError(422, "项目状态筛选不合法")
+    customer_values = _filter_values(customer_ids, customer_id)
+    pm_values = _filter_values(pm_ids, pm_id)
+    risk_values = _filter_values(risk_levels, risk_level)
+    confidentiality_values = _filter_values(confidentiality_levels, confidentiality_level)
+    if invoice_values:
         rows = rows.filter(
             read_project_filter(
                 actor, "annotation.view_settlement_invoice", authorization=authorization
             )
         )
-    if receipt_status:
+    if receipt_values:
         rows = rows.filter(
             read_project_filter(
                 actor, "annotation.view_settlement_receipt", authorization=authorization
@@ -127,45 +153,53 @@ def projects(
             rows = rows.filter(read_project_filter(actor, code, authorization=authorization))
     from django.db.models import F
 
-    if invoice_status == "UNINVOICED":
-        rows = rows.filter(settlement_declared__gt=0, settlement_invoiced=0)
-    elif invoice_status == "PARTIAL":
-        rows = rows.filter(
-            settlement_invoiced__gt=0, settlement_invoiced__lt=F("settlement_declared")
-        )
-    elif invoice_status == "INVOICED":
-        rows = rows.filter(
-            settlement_declared__gt=0, settlement_invoiced__gte=F("settlement_declared")
-        )
-    elif invoice_status is not None:
-        raise HttpError(422, "开票进度筛选不合法")
-    if receipt_status == "UNPAID":
-        rows = rows.filter(settlement_invoiced__gt=0, settlement_received=0)
-    elif receipt_status == "PARTIAL":
-        rows = rows.filter(
-            settlement_received__gt=0, settlement_received__lt=F("settlement_invoiced")
-        )
-    elif receipt_status == "PAID":
-        rows = rows.filter(
-            settlement_invoiced__gt=0, settlement_received__gte=F("settlement_invoiced")
-        )
-    elif receipt_status is not None:
-        raise HttpError(422, "回款进度筛选不合法")
+    invoice_filters = Q()
+    for value in invoice_values:
+        if value == "UNINVOICED":
+            invoice_filters |= Q(settlement_declared__gt=0, settlement_invoiced=0)
+        elif value == "PARTIAL":
+            invoice_filters |= Q(
+                settlement_invoiced__gt=0, settlement_invoiced__lt=F("settlement_declared")
+            )
+        elif value == "INVOICED":
+            invoice_filters |= Q(
+                settlement_declared__gt=0, settlement_invoiced__gte=F("settlement_declared")
+            )
+        else:
+            raise HttpError(422, "开票进度筛选不合法")
+    if invoice_values:
+        rows = rows.filter(invoice_filters)
+    receipt_filters = Q()
+    for value in receipt_values:
+        if value == "UNPAID":
+            receipt_filters |= Q(settlement_invoiced__gt=0, settlement_received=0)
+        elif value == "PARTIAL":
+            receipt_filters |= Q(
+                settlement_received__gt=0, settlement_received__lt=F("settlement_invoiced")
+            )
+        elif value == "PAID":
+            receipt_filters |= Q(
+                settlement_invoiced__gt=0, settlement_received__gte=F("settlement_invoiced")
+            )
+        else:
+            raise HttpError(422, "回款进度筛选不合法")
+    if receipt_values:
+        rows = rows.filter(receipt_filters)
     if overdue_only:
         rows = rows.filter(settlement_overdue_due__gt=F("settlement_overdue_paid"))
     rows = filter_project_list_search(rows, search, actor=actor, authorization=authorization)
-    if status is not None:
-        rows = rows.filter(status=status)
+    if status_values:
+        rows = rows.filter(status__in=status_values)
     if stage is not None:
         rows = rows.filter(status__in=PROJECT_STAGES[stage])
-    if customer_id is not None:
-        rows = rows.filter(customer_id=customer_id)
-    if pm_id is not None:
-        rows = rows.filter(pm_id=pm_id)
-    if risk_level:
-        rows = rows.filter(risk_level=risk_level)
-    if confidentiality_level:
-        rows = rows.filter(confidentiality_level=confidentiality_level)
+    if customer_values:
+        rows = rows.filter(customer_id__in=customer_values)
+    if pm_values:
+        rows = rows.filter(pm_id__in=pm_values)
+    if risk_values:
+        rows = rows.filter(risk_level__in=risk_values)
+    if confidentiality_values:
+        rows = rows.filter(confidentiality_level__in=confidentiality_values)
     if date_from or date_to:
         rows = rows.exclude(started_on__isnull=True)
         if date_to:
@@ -198,15 +232,6 @@ def projects(
         actor, page, authorization=authorization, quotation_summaries=quotation_summaries
     )
     group_summaries = project_group_summaries([project.pk for project in page])
-    if authorization.granular:
-        preload_void_blockers(
-            [
-                project
-                for project in page
-                if project.status == ProjectStatus.WAITING_TRIAL
-                and project_operation(actor, project, "void_project", authorization=authorization)
-            ]
-        )
     # Project visibility alone does not grant independent milestone history.
     histories = {project.pk: [] for project in page}
     history_ids = [
@@ -553,31 +578,5 @@ def reassign_project(actor, project_id, data):
         before=before,
         after={"pm_id": pm.pk, "version": project.version},
         reason=data["reason"],
-    )
-    return project_result(actor, project)
-
-
-@transaction.atomic
-def void_project(actor, project_id, data):
-    lock_structure_mutation()
-    if not business_permissions_enabled():
-        require_pmo(actor)
-    data = validated(VoidInput, data)
-    project = project_for_actor(actor, project_id, lock=True)
-    require_project_operation(actor, project, "void_project")
-    check_version(project, data["version"])
-    if project.status != ProjectStatus.WAITING_TRIAL:
-        raise HttpError(409, "仅待试标项目可以作废")
-    if project.children.exclude(status=ProjectStatus.VOIDED).exists():
-        raise HttpError(409, "存在有效子项目，不能作废")
-    if downstream_blockers(project):
-        raise HttpError(409, "存在下游业务或未回填的历史关联；请执行 project_v1_preflight 检查")
-    transition_project_status(
-        actor,
-        project,
-        to_status=ProjectStatus.VOIDED,
-        expected_version=data["version"],
-        reason=data["reason"],
-        action="project.voided",
     )
     return project_result(actor, project)

@@ -297,9 +297,6 @@ test("whole-sheet two-project frozen confirmation, duplicate preservation, indep
       late.modal.getByRole("button", { name: "确认提交有效行", exact: true }),
     ).toBeDisabled();
     await late.modal
-      .getByLabel(`确认 ${b.code} 名称差异`, { exact: true })
-      .check();
-    await late.modal
       .getByLabel("确认排除异常行并保留原有效值", { exact: true })
       .check();
     const pending = await action(

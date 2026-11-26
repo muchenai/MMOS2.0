@@ -20,7 +20,6 @@ const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ defau
 const HistoricalProjectImport = lazy(() => import("./HistoricalProjectImport").then(module => ({ default: module.HistoricalProjectImport })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
 const ProjectPricingSettings = lazy(() => import("../operations/ProjectPricingSettings").then(module => ({ default: module.ProjectPricingSettings })));
-const ProjectCreate = lazy(() => import("./ProjectForms").then((module) => ({ default: module.ProjectCreate })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
 const CustomerSummaryPage = lazy(() => import("./CustomerSummaryPage").then(module => ({ default: module.CustomerSummaryPage })));
 const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module => ({ default: module.PersonDetailPage })));
@@ -232,18 +231,7 @@ function BusinessRoute({
       />
     );
   if (path === "/projects/new" && can("annotation.direct_create_project"))
-    if (capabilities.permissions_mode === "GRANULAR" || !capabilities.can_direct_create_project) return <ObjectDetailPage title="创建项目"><Alert type="info" title="请从需求发起本人立项申请" description={capabilities.can_pmo_ordinary_initiate ? "在申请中明确选择直接立项或提交审核；项目编号由系统生成。" : "普通立项须提交其他审核人审核；项目编号由系统生成。"} /><Space>{can("annotation.view_application") && <Button onClick={() => navigate("/applications")}>前往立项申请</Button>}{canViewRequirements(capabilities) && <Button onClick={() => navigate("/requirements")}>前往需求列表</Button>}</Space></ObjectDetailPage>;
-    else
-    return (
-      <ObjectDetailPage
-        title="创建项目"
-        back={{ label: "返回项目列表", onClick: () => navigate("/projects") }}
-      >
-        <ProjectCreate
-          onCreated={(project) => navigate(`/projects/${project.project_id}`)}
-        />
-      </ObjectDetailPage>
-    );
+    return <ObjectDetailPage title="创建项目"><Alert type="info" title="请从需求发起本人立项申请" /><Space>{can("annotation.view_application") && <Button onClick={() => navigate("/applications")}>前往立项申请</Button>}{canViewRequirements(capabilities) && <Button onClick={() => navigate("/requirements")}>前往需求列表</Button>}</Space></ObjectDetailPage>;
   const startupMatch = /^\/projects\/(\d+)\/startup\/(MANAGEMENT|OUTPUT)$/.exec(path);
   if (startupMatch && can("annotation.view_project"))
     return <ProjectDetail key={path} id={Number(startupMatch[1])} section="startup" startupKind={startupMatch[2] as "MANAGEMENT" | "OUTPUT"} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;
@@ -251,7 +239,7 @@ function BusinessRoute({
   const stage = projectStages.find((item) => item.key === stageMatch?.[2]);
   if (stageMatch && stage && can("annotation.view_project"))
     return <ProjectDetail key={path} id={Number(stageMatch[1])} section="stages" stageKey={stage.key} manageAll={capabilities.manage_all_projects} capabilities={capabilities} navigate={navigate} />;
-  const match = /^\/projects\/(\d+)(?:\/(stages|acceptances|finance|history|signing|pricing))?$/.exec(path);
+  const match = /^\/projects\/(\d+)(?:\/(stages|acceptances|finance|history|signing|pricing|external-metrics))?$/.exec(path);
   if (match?.[2] === "pricing" && !can("annotation.view_project") && (can("annotation.view_operating_reports") || can("annotation.view_operating_finance")))
     return <ProjectPricingSettings key={path} projectId={Number(match[1])} standalone navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={capabilities.operations?.["annotation.manage_operating_sources"] === true} />;
   if (match && can("annotation.view_project"))
@@ -259,7 +247,7 @@ function BusinessRoute({
       <ProjectDetail
         key={path}
         id={Number(match[1])}
-        section={(match[2] as "stages" | "acceptances" | "finance" | "history" | "signing" | "pricing") || "overview"}
+        section={(match[2] as "stages" | "acceptances" | "finance" | "history" | "signing" | "pricing" | "external-metrics") || "overview"}
         capabilities={capabilities}
         manageAll={capabilities.manage_all_projects}
         navigate={navigate}

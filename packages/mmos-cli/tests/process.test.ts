@@ -64,7 +64,7 @@ it('lists disabled command reasons in help and rejects bypass flags before authe
   for (const argv of [
     ['requirement','unpublish','--id','1','--version','1','--yes'],
     ['operation','execute','--id','11111111-1111-1111-1111-111111111111','--idempotency-key','key','--data','-'],
-    ['operation','execute','--id','11111111-1111-1111-1111-111111111111','--idempotency-key','key','--command-id','project.void'],
+    ['operation','execute','--id','11111111-1111-1111-1111-111111111111','--idempotency-key','key','--command-id','project.reassign'],
   ]) {
     const invalid = await child(argv);
     expect(invalid.code).toBe(2);

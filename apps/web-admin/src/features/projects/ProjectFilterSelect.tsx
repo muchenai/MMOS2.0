@@ -3,15 +3,19 @@ import { Button, Select, Typography } from "antd";
 import { api, type ProjectFilterKind } from "./api";
 import { useResource } from "./useResource";
 
-export function ProjectFilterSelect({ kind, label, value, onChange }: {
+export type ProjectFilterOption = { value: string; label: string };
+export function ProjectFilterSelect({ kind, label, value, multiple = true, selectedOptions, onChange }: {
   kind: ProjectFilterKind;
   label: string;
-  value?: string;
-  onChange: (value?: string) => void;
+  value?: string[];
+  multiple?: boolean;
+  selectedOptions?: ProjectFilterOption[];
+  onChange: (value?: string[], options?: ProjectFilterOption[]) => void;
 }) {
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
-  const [picked, setPicked] = useState<{ value: string; label: string }>();
+  const [localPicked, setLocalPicked] = useState<ProjectFilterOption[]>([]);
+  const picked = selectedOptions ?? localPicked;
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(typed), 250);
     return () => window.clearTimeout(timer);
@@ -22,21 +26,25 @@ export function ProjectFilterSelect({ kind, label, value, onChange }: {
   );
   const state = useResource(loader);
   const choices = (state.data?.items ?? []).map((item) => ({ value: item.value, label: item.label }));
-  if (value && picked?.value === value && !choices.some((item) => item.value === value))
-    choices.unshift(picked);
+  for (const item of [...picked].reverse()) {
+    if (value?.includes(item.value) && !choices.some((choice) => choice.value === item.value)) choices.unshift(item);
+  }
 
   return <span className="project-filter-choice">
     <Select
       aria-label={label}
-      value={value}
+      value={multiple ? value : value?.[0]}
       placeholder={label}
       allowClear
+      {...(multiple ? { mode: "multiple" as const, maxTagCount: "responsive" as const } : {})}
       showSearch={{ filterOption: false, onSearch: setTyped }}
       loading={state.loading}
       options={choices}
       onChange={(next) => {
-        setPicked(choices.find((item) => item.value === next));
-        onChange(next);
+        const values = Array.isArray(next) ? next : next ? [next] : [];
+        const nextPicked = values.map((selected) => choices.find((item) => item.value === selected) ?? picked.find((item) => item.value === selected)).filter((item): item is ProjectFilterOption => Boolean(item));
+        setLocalPicked(nextPicked);
+        onChange(values, nextPicked);
       }}
     />
     {state.error && <Typography.Text type="danger" role="alert">选项加载失败 <Button type="link" size="small" onClick={state.reload}>重试</Button></Typography.Text>}

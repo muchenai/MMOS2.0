@@ -13,6 +13,7 @@ export {
   PageHeader,
   FilterPanel,
   EntityListPage,
+  ScrollableListPage,
   ObjectDetailPage,
 } from "./pages/PageTemplates";
 export { enterpriseTheme } from "./theme/tokens";

@@ -229,7 +229,7 @@ def _preparation_open(row, candidate_details):
         and row.details.get("feishu_account", {}).get("activation_timeout")
         != ActivationTimeout.ABANDONED
         and training.get("onboarding_id") == row.pk
-        and training.get("outcome", "passed") == "passed"
+        and training.get("outcome") == "passed"
         and bool(training.get("passed_date"))
     )
 
@@ -1181,7 +1181,7 @@ def register_local_onboarding_person(actor, onboarding_id, payload):
     _verify_local_materials(actor, row)
     candidate = _local_candidates().get(pk=row.details["local_training_candidate_id"])
     second = candidate.details.get("local_training", {}).get("day_2", {})
-    if second.get("onboarding_id") != row.pk or second.get("outcome", "passed") != "passed":
+    if second.get("onboarding_id") != row.pk or second.get("outcome") != "passed":
         raise HttpError(409, "本次办理缺少有效的次日培训通过结果")
 
     name = payload.name.strip()
@@ -1268,7 +1268,7 @@ def request_local_onboarding_exit(actor, onboarding_id, *, reason):
     if row.status != "ACTIVE" or row.person_id is not None:
         raise HttpError(409, "已建档或已终止的记录请按对应人事流程处理")
     training = candidates[row.training_candidate].get("local_training", {}).get("day_2", {})
-    if training.get("onboarding_id") != row.pk or training.get("outcome", "passed") != "passed":
+    if training.get("onboarding_id") != row.pk or training.get("outcome") != "passed":
         raise HttpError(409, "请先核对本次培训通过记录")
 
     account = _onboarding_account(row)

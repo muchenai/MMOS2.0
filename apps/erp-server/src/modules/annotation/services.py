@@ -237,7 +237,6 @@ from .use_cases.projects import (
     projects,
     reassign_project,
     update_project,
-    void_project,
 )
 from .use_cases.quotation_queries import (
     quotation_context,
@@ -473,7 +472,6 @@ __all__ = [
     "project_member_permissions",
     "update_project_member_permissions",
     "member_project_ids",
-    "void_project",
     "trial_detail",
     "trials",
     "record_trial_result",
@@ -2456,6 +2454,9 @@ from .use_cases.part_time_settlement_queries import (  # noqa: E402
 )
 from .use_cases.part_time_settlement_queries import (  # noqa: E402
     part_time_settlements as part_time_settlements,
+)
+from .use_cases.person_attendance import (  # noqa: E402
+    person_attendance as person_attendance,
 )
 from .use_cases.personnel_backfills import (  # noqa: E402
     decide_personnel_backfills as decide_personnel_backfills,

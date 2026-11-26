@@ -1,16 +1,28 @@
 .cash-overview { display: grid; gap: 20px; min-width: 0; container-type: inline-size; container-name: cash-overview; overflow-x: clip; }
 .cash-records-table { max-width: 100%; }
 .cash-records-table .ant-table-cell { white-space: nowrap; }
-.cash-journal-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.cash-journal-heading h5.ant-typography { margin: 0; }
-.cash-journal-heading .ant-btn { color: var(--mmos-text-secondary, #64748b); }
-.cash-journal-page > .cash-journal-records { overflow: visible; }
+/* Only the free-text summary is capped; every other column sizes to its content. */
+.cash-records-table .cash-summary-cell { display: block; max-width: 240px; }
+.cash-records-shell {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cash-records-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cash-records-viewport > .ant-table-wrapper { max-width: 100%; }
+.cash-records-viewport > .ant-spin { display: grid; min-height: 180px; place-items: center; }
+.cash-records-pagination { flex: 0 0 auto; margin: 16px 0 0 !important; }
 .cash-journal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-.cash-journal-records > .cash-filters { margin-bottom: 16px; }
-.cash-journal-records > .cash-filters:empty { display: none; }
 .cash-journal-inclusion.ant-select { min-width: 140px; height: 36px; }
-.cash-journal-records .cash-filter-actions { flex-wrap: wrap; justify-content: flex-end; }
-.cash-journal-records .cash-filter-actions .ant-btn { min-width: 88px; }
 .cash-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 16px; padding: 18px 20px; border: 1px solid #e3e9f2; border-radius: 10px; background: #fff; }
 .cash-filter-field { display: grid; gap: 8px; min-width: 0; flex: 1 1 160px; }
 .cash-filter-field > span:first-child { font-size: 12px; color: #64748b; font-weight: 500; }
@@ -27,11 +39,6 @@
 @container cash-overview (min-width: 600px) and (max-width: 1050px) {
   .cash-filters--with-actions .cash-filter-field { flex-basis: calc((100% - 24px) / 3); }
   .cash-filters--with-actions .cash-filter-grain { flex: 1 1 140px; }
-}
-@container cash-overview (min-width: 1050px) {
-  .cash-journal-records .cash-filters { padding: 12px; gap: 8px; }
-  .cash-journal-records .cash-filter-field { flex-basis: 124px; }
-  .cash-journal-records .cash-filter-payer { flex-basis: 170px; }
 }
 .cash-source-note.ant-typography { margin: -6px 0 0; font-size: 12px; line-height: 1.7; }
 .cash-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -79,16 +86,32 @@
   .cash-filter-actions .ant-btn { flex: 1; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .operations-workbench .cash-kpi { transition: none; } }
-@container cash-overview (max-width: 600px) {
-  .cash-journal-records > .cash-filters:not(:empty) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    padding: 10px;
-  }
-  .cash-journal-records .cash-filter-field { gap: 4px; }
-  .cash-journal-records .cash-filter-actions { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; }
-  .cash-journal-inclusion.ant-select { width: 100%; min-width: 0; }
+/* Journal filters inside the shared list frame: one 32px row, no card, no label line. */
+.cash-filters.cash-filters--compact { align-items: center; gap: 8px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+/* Shrinkable minimum widths keep the whole journal query on one row at desktop widths. */
+.cash-filters--compact .cash-filter-field { flex: 1 1 112px; min-width: 112px; max-width: 150px; gap: 0; }
+/* Wide enough for `重庆农村商业银行 · 尾号1234`; the account dropdown itself may grow past the field. */
+.cash-filters--compact .cash-filter-bank { flex-basis: 200px; max-width: 240px; }
+.cash-filters--compact .cash-filter-payer { flex: 1 1 150px; max-width: 240px; }
+.cash-filters--compact .cash-journal-inclusion.ant-select { flex: 0 1 120px; min-width: 112px; }
+.cash-filters--compact .cash-filter-actions { margin-left: auto; flex: 0 0 auto; }
+.cash-filters--compact .cash-filter-field > :is(.ant-select, .ant-picker),
+.cash-filters--compact .cash-filter-field .ant-input-group .ant-input,
+.cash-filters--compact .cash-filter-field .ant-input-search-button,
+.cash-filters.cash-filters--compact > .ant-btn,
+.cash-filters--compact .cash-filter-actions .ant-btn,
+.cash-filters--compact .cash-journal-inclusion.ant-select { height: 32px; min-height: 32px; }
+.cash-filters--compact .cash-filter-actions { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 767px) {
+  .cash-filters.cash-filters--compact { padding: 0; gap: 8px; }
+  .cash-filters--compact .cash-filter-field { flex: 1 1 calc(50% - 8px); max-width: none; }
+  .cash-filters--compact :is(.cash-filter-payer, .cash-filter-bank) { flex-basis: 100%; max-width: none; }
+  .cash-filters--compact .cash-journal-inclusion.ant-select { flex: 1 1 calc(50% - 8px); min-width: 0; }
+}
+@media (max-width: 540px) {
+  .cash-filters.cash-filters--compact > .ant-btn { width: auto; }
+  .cash-filters--compact .cash-filter-actions { width: auto; margin-left: auto; padding-top: 0; border-top: 0; }
+  .cash-filters--compact .cash-filter-actions .ant-btn { flex: 0 0 auto; }
 }
 /* Finance dashboard: balance, analysis, then evidence. Scope stays local. */
 .cash-overview { gap: 20px; }
@@ -112,6 +135,8 @@
 .cash-composition-list li { border-bottom:1px solid var(--mmos-border,#e3e9f2); }
 .cash-composition-list button { width:100%; display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; background:none; border:0; text-align:left; padding:12px 2px; color:inherit; cursor:pointer; }
 .cash-composition-list button:disabled { cursor:default; }
+.cash-composition-label { display:inline-flex; align-items:center; gap:8px; }
+.cash-composition-swatch { width:20px; height:12px; flex:none; border-radius:3px; }
 .cash-composition-list strong { font-variant-numeric:tabular-nums; }
 .cash-composition-list small { color:var(--mmos-text-secondary,#64748b); }
 @media(max-width:1100px) { .cash-trend-grid { grid-template-columns:minmax(0,1fr); } }

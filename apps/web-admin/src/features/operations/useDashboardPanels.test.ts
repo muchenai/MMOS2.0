@@ -11,8 +11,9 @@ const query: DashboardReadQuery = { kind: 'week', selected_date: '2026-11-18' };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>(done => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 function snapshot(id: number): Aggregate {
@@ -103,4 +104,30 @@ it('clears the current scope when a retained, independent trend loses authorizat
   await act(async () => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
   expect(read).toHaveBeenCalledTimes(count + 1);
   expect(view.result.current.comparison.data?.project_ids).toEqual([1]);
+});
+
+it('retains successful dashboard data through focus refresh and ordinary errors', async () => {
+  const first = snapshot(1);
+  const failed = deferred<Aggregate>();
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValueOnce(first).mockReturnValueOnce(failed.promise);
+  const view = renderHook(useDashboardPanels, { initialProps: query });
+  await act(async () => {});
+  expect(view.result.current.data?.summary).toBe(first.summary);
+  act(() => window.dispatchEvent(new Event('focus')));
+  await act(async () => failed.reject(new Error('网络暂时不可用')));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(view.result.current.data?.summary).toBe(first.summary);
+  expect(view.result.current.error?.message).toBe('网络暂时不可用');
+});
+
+it('clears data on permission invalidation and does not revive access-denied on focus or poll', async () => {
+  const first = snapshot(1);
+  const read = vi.spyOn(dashboardApi, 'read').mockResolvedValue(first);
+  const view = renderHook(useDashboardPanels, { initialProps: query });
+  await act(async () => {});
+  act(() => window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT, { detail: { reason: 'access-denied' } })));
+  expect(view.result.current.data).toBeUndefined();
+  const count = read.mock.calls.length;
+  act(() => window.dispatchEvent(new Event('focus')));
+  expect(read).toHaveBeenCalledTimes(count);
 });

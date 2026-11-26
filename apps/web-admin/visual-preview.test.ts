@@ -35,6 +35,25 @@ describe("isolated visual preview HTTP boundary", () => {
     }
   });
 
+  it("reconciles scoped operating totals with the shared daily entries", async () => {
+    const base = origin + "/api/v1/annotation-projects/operations/";
+    const list = await fetch(base + "projects?offset=1&limit=1").then(r => r.json());
+    expect(list.total).toBeGreaterThan(1);
+    expect(list.items).toHaveLength(1);
+    const id = list.items[0].id;
+    const scope = `kind=week&selected_date=2026-11-23&project_ids=${id}`;
+    const report = await fetch(base + `dashboard/read?${scope}&trend_project_ids=${id}`).then(r => r.json());
+    const { value, cost, profit } = report.summary.totals;
+    expect(report.summary.project_count).toBe(1);
+    expect(report.comparison.items[0].metrics).toEqual(report.summary.totals);
+    expect(Number(value.value) - Number(cost.value)).toBeCloseTo(Number(profit.value), 2);
+    const weekly = await fetch(base + `trend?${scope}&granularity=week`).then(r => r.json());
+    expect(weekly.points).toHaveLength(1);
+    expect(weekly.points[0].metrics).toEqual(report.summary.totals);
+    expect(report.trend.points.length).toBeGreaterThan(1);
+    expect(report.trend.points.at(-1).end).toBe("2026-11-23");
+  });
+
   it("serves every declared exact read without cookies and ignores all filter queries", async () => {
     for (const [path, body] of Object.entries(nexerpPreviewResponses)) {
       const response = await fetch(`${origin}${path}?search=unmatched&offset=900&status=FAILED`);

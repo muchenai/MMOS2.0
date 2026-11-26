@@ -2,7 +2,9 @@ import { financeItems } from "../../shared/finance/financeItems";
 import { canEditField, canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("cash");
 import { financeTable } from "../../shared/finance/FinanceTable";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type RefObject } from "react";
+import { ledgerSlot } from "../../shared/finance/ledgerSlot";
+import { ScrollListNotices } from "../../shared/finance/scrollListSlots";
 import { Alert, Button, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography } from "antd";
 import { clickableRow } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -19,7 +21,11 @@ const balanceLabels: Record<string, string> = { OPENING_UNCONFIRMED: "期初未�
 const inclusionLabels: Record<string, string> = { POSTED: "已记账", PENDING_REVIEW: "待核对", EXCLUDED: "不计入", REVERSED: "已冲销" };
 const balanceFallback = (entry: CashEntry) => balanceLabels[entry.balance_status ?? ""] ?? "待核对";
 const statusLabels: Record<string, string> = { linked: "已关联", partial: "部分关联", unlinked: "未关联", pending_check: "关联待核对", not_applicable: "—" };
-export function CashRecords({ query, canManage, onChanged, approvalContext, sticky }: { query: CashEntriesQuery; canManage: boolean; onChanged?: () => void; approvalContext?: { id: number; label: string }; sticky?: boolean }) {
+export function CashRecords({ query, canManage, onChanged, approvalContext, sticky, pager }: {
+  query: CashEntriesQuery; canManage: boolean; onChanged?: () => void; approvalContext?: { id: number; label: string }; sticky?: boolean;
+  /** Footer slot of a viewport-locked frame; the frame then owns the scrolling and the pager. */
+  pager?: RefObject<HTMLDivElement | null>;
+}) {
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
@@ -31,7 +37,7 @@ export function CashRecords({ query, canManage, onChanged, approvalContext, stic
   };
   const restoreFocus = () => {
     setDetail(undefined);
-    const target = trigger.current?.isConnected ? trigger.current : fallback.current;
+    const target = trigger.current?.isConnected ? trigger.current : fallback.current ?? document.getElementById("page-title");
     target?.focus();
   };
   const key = JSON.stringify(query);
@@ -39,17 +45,16 @@ export function CashRecords({ query, canManage, onChanged, approvalContext, stic
   if (previousKey !== key) { setPreviousKey(key); setPage(1); }
   const state = useCashResource(useCallback((signal) => cashApi.entries({ ...query, offset: (page - 1) * 20, limit: 20 }, signal), [query, page]), `${key}:${page}`);
   const changed = () => { state.reload(); onChanged?.(); window.dispatchEvent(new Event("cash-journal:changed")); };
-  return <div ref={fallback} tabIndex={-1} aria-label="日记账列表">
-    {state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />}
-    {!state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <><Table<CashEntry> className="cash-records-table" sticky={sticky} onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
-      { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", ellipsis: true }, { title: "收付款人", dataIndex: "payer", render: (value: string) => value || "未填写" },
+  const failure = state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />;
+  const records = !state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <Table<CashEntry> className="cash-records-table" sticky={sticky} onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
+      { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", render: (value: string) => <Typography.Text className="cash-summary-cell" ellipsis={{ tooltip: value }}>{value}</Typography.Text> }, { title: "收付款人", dataIndex: "payer", render: (value: string) => value || "未填写" },
       { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => value ?? "未归属" },
-      { title: "账户余额（元）", dataIndex: "account_balance", render: (value: string | null) => value ?? "待核对" },
+      { title: "账户余额（元）", dataIndex: "account_balance", align: "right", render: (value: string | null) => value ?? "待核对" },
       { title: "内部转账", dataIndex: "transfer_status", render: (value: string | null) => value === "PAIRED" || value === "ACTIVE" ? "已配对" : value === "IN_TRANSIT" ? "待配对" : "—" },
       { title: "资金用途", dataIndex: "purpose", render: cashPurposeLabel },
       { title: "收入（元）", dataIndex: "income", align: "right" }, { title: "支出（元）", dataIndex: "expense", align: "right" },
-      { title: "变动前余额（元）", dataIndex: "balance_before", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
-      { title: "变动后余额（元）", dataIndex: "balance", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
+      { title: "变动前余额（元）", dataIndex: "balance_before", align: "right", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
+      { title: "变动后余额（元）", dataIndex: "balance", align: "right", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
       { title: "记账状态", dataIndex: "inclusion_state", render: (value: string | null) => inclusionLabels[value ?? ""] ?? "待核对" },
       { title: "操作人", dataIndex: "recorded_actor_name", render: (value: string | null) => value || "未知" },
       { title: "已关联（元）", dataIndex: "allocated_amount", align: "right", render: (value: string | undefined) => value ?? "待核对" },
@@ -58,9 +63,25 @@ export function CashRecords({ query, canManage, onChanged, approvalContext, stic
       { title: "关联情况", dataIndex: "allocation_status", render: (value: string) => <Tag color={value === "pending_check" ? "orange" : undefined}>{statusLabels[value] ?? value}</Tag> },
       { title: "状态", render: (_: unknown, entry: CashEntry) => entry.status === "VOIDED" ? "已作废" : entry.is_opening ? "期初" : "有效" },
       { title: "登记时间", dataIndex: "created_at", render: formatDateTime, width: 170 },
-      { title: "操作", render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
-    ]} locale={{ emptyText: "当前条件没有登记记录；不代表已核实零业务。" }} /><Pagination current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} style={{ marginTop: 16 }} /></>}
-    {detail !== undefined && <CashDetail approvalContext={approvalContext} entryId={detail} canManage={canManage} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />}
+      { title: "操作", width: 100, render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
+      ]} locale={{ emptyText: "当前条件没有登记记录；不代表已核实零业务。" }} />;
+  const detailDialog = detail !== undefined && <CashDetail approvalContext={approvalContext} entryId={detail} canManage={canManage} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />;
+  if (pager) return <>
+    <ScrollListNotices>{failure}</ScrollListNotices>
+    {records}
+    {state.data && ledgerSlot(pager, <>
+      <Pagination size="small" current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} />
+      <span className="erp-scroll-list-total">共 {state.data.total} 条</span>
+    </>)}
+    {detailDialog}
+  </>;
+  return <div ref={fallback} className="cash-records-shell" tabIndex={-1}>
+    <div className="cash-records-viewport" role="region" aria-label="日记账数据滚动区">
+      {failure}
+      {records}
+    </div>
+    {state.data && <Pagination className="cash-records-pagination" current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} />}
+    {detailDialog}
   </div>;
 }
 

@@ -1,12 +1,12 @@
-.banking-page { min-width: 0; }
-.banking-page > .finance-tabs-with-actions > .ant-tabs-nav {
-  background: transparent;
-  backdrop-filter: blur(8px);
-}
-.banking-toolbar, .banking-status { margin-bottom: 16px; }
-.bank-account-filters.ant-space { display: flex; }
+/* Filters and the balance summary share the list frame's single chrome row. */
+.banking-toolbar { align-items: center; }
 .banking-toolbar .ant-input-search { width: 260px; }
+/* The frame stretches filter Spaces to full width; the summary keeps its own width. */
+.erp-scroll-list-filters .banking-toolbar > .banking-status.ant-space { width: auto; margin-inline-start: auto; row-gap: 4px; }
 .banking-import-steps { margin-bottom: 24px; }
 .banking-import-rows .ant-select { min-width: 130px; }
 .banking-import-facts { margin: 16px 0; }
-@media (max-width: 640px) { .banking-toolbar, .banking-toolbar .ant-input-search { width: 100%; } }
+@media (max-width: 640px) {
+  .banking-toolbar .ant-input-search { width: 100%; }
+  .erp-scroll-list-filters .banking-toolbar > .banking-status.ant-space { margin-inline-start: 0; }
+}

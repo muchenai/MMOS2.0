@@ -9,20 +9,7 @@ export type Capabilities = Schema["Capabilities"];
 export type Project = Schema["ProjectOut"];
 export type Query = { search: string; offset: number; limit: number };
 export type PeopleQuery = Query & NonNullable<paths["/api/v1/hr/people"]["get"]["parameters"]["query"]>;
-export type ProjectQuery = Query & {
-  pending_acceptance?: boolean;
-  invoice_status?: "UNINVOICED" | "PARTIAL" | "INVOICED";
-  receipt_status?: "UNPAID" | "PARTIAL" | "PAID";
-  overdue_only?: boolean;
-  status?: Schema["ProjectStatus"];
-  stage?: "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING";
-  customer_id?: number;
-  pm_id?: number;
-  risk_level?: string;
-  confidentiality_level?: string;
-  date_from?: string;
-  date_to?: string;
-};
+export type ProjectQuery = NonNullable<paths["/api/v1/annotation-projects/projects"]["get"]["parameters"]["query"]>;
 export type ProjectFilterKind = "customer" | "pm" | "risk" | "security";
 export type RequirementQuery = Query & {
   customer_id?: number;
@@ -161,8 +148,6 @@ export const api = {
         signal,
       }),
     ),
-  create: (body: Schema["ProjectCreate"]) =>
-    result(erpApi.POST("/api/v1/annotation-projects/projects", { body })),
   update: (project_id: number, body: Schema["ProjectUpdate"]) =>
     result(
       erpApi.PATCH("/api/v1/annotation-projects/projects/{project_id}", {
@@ -176,13 +161,6 @@ export const api = {
         "/api/v1/annotation-projects/projects/{project_id}/reassign",
         { params: { path: { project_id } }, body },
       ),
-    ),
-  void: (project_id: number, body: Schema["VoidInput"]) =>
-    result(
-      erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/void", {
-        params: { path: { project_id } },
-        body,
-      }),
     ),
   requirementCustomers: (query: Query & { customer_id?: number }, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/requirements/customer-options", { params: { query }, signal })),

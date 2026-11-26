@@ -11,7 +11,7 @@ beforeEach(() => { get.mockReset(); post.mockReset(); get.mockResolvedValue(ok({
 it("previews before explicit apply and sends the signed token unchanged", async () => {
   const onApplied = vi.fn();
   post.mockResolvedValueOnce(ok({ created: 2, linked: 3, skipped: 4, applied: false, preview_token: "signed:project:1" })).mockResolvedValueOnce(ok({ created: 2, linked: 3, skipped: 4, applied: true, preview_token: null }));
-  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectExternalPeopleTools projectId={1} navigate={vi.fn()} onDenied={vi.fn()} onApplied={onApplied} /></ConfigProvider>);
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectExternalPeopleTools projectId={1} onDenied={vi.fn()} onApplied={onApplied} /></ConfigProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "历史外部人员补齐" }));
   const modal = within(screen.getByRole("dialog"));
   expect(modal.queryByRole("button", { name: "确认应用补齐" })).not.toBeInTheDocument();
@@ -25,8 +25,8 @@ it("previews before explicit apply and sends the signed token unchanged", async 
 
 it("does not offer reconcile without current server sync permission", async () => {
   get.mockResolvedValue(ok({ can_reconcile: false }));
-  render(<ProjectExternalPeopleTools projectId={1} navigate={vi.fn()} onDenied={vi.fn()} onApplied={vi.fn()} />);
-  expect(await screen.findByRole("button", { name: "查看项目外部人员" })).toBeVisible();
+  render(<ProjectExternalPeopleTools projectId={1} onDenied={vi.fn()} onApplied={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "查看项目外部人员" })).not.toBeInTheDocument();
   await waitFor(() => expect(get).toHaveBeenCalled());
   expect(screen.queryByRole("button", { name: "历史外部人员补齐" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();

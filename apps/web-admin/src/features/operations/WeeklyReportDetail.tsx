@@ -10,11 +10,10 @@ import { WeeklyRefreshWarning } from './WeeklyRefreshWarning';
 import { reportApi, type WeeklyReport } from './reportApi';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
-import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyQuality, WeeklySourceVerification, WeeklyStaffing } from './WeeklyCalculation';
+import { WeeklyAmount, WeeklyCalculationTables, WeeklyCostBreakdown, WeeklyMetricAmount, WeeklyReportStatus, WeeklySourceVerification, WeeklyStaffing } from './WeeklyCalculation';
 import { calculationDetail, formatWeeklyNumber } from './weeklyCalculationModel';
 import { WeeklyBillingBasis, WeeklyCheckedQuantity, WeeklySystemQuantity } from './WeeklyBillingQuantities';
 
-const statuses: Record<string, string> = { PENDING: '待重算', RUNNING: '计算中', SUCCEEDED: '已计算', FAILED: '计算失败' };
 const financeStatuses: Record<string, string> = { NOT_APPLICABLE: '不适用', UNPAID: '未回款', PAID: '已回款', PARTIAL: '部分完成', INVOICED: '已开票', UNINVOICED: '未开票', ADJUSTMENT_PENDING: '差额待处理', PENDING: '待开票', COMPLETED: '开票已完成' };
 const pricingNames: Record<string, string> = { 计件: '计件', 包时: '包时', 包天: '包天', 包月: '包月', PIECEWORK: '计件', HOURLY: '包时', DAILY: '包天', MONTHLY: '包月' };
 const timestamp = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—';
@@ -50,7 +49,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
   const report = state.data;
   const detail = calculationDetail(report);
   const metricItems = (section: 'operating' | 'staffing') => report.metrics.filter(metric => metric.section === section && !(detail && ['automatic_quantity', 'value', 'cost', 'profit', 'margin', 'internal_cost', 'external_cost', 'external_trial_cost'].includes(metric.key))).map(metric => ({ key: metric.key, label: metric.label, children: <WeeklyMetricAmount report={report} metric={metric} /> }));
-  const sourceIssues = [...new Map([...(detail?.issues ?? report.issues), ...(report.scope_issues ?? [])].map(issue => [issue.code, issue])).values()];
+  const sourceIssues = [...new Map([...(detail?.issues ?? []), ...report.issues, ...(report.scope_issues ?? [])].map(issue => [issue.code, issue])).values()];
   const pending = report.calculated_version !== report.input_version;
   return <article ref={root} className="weekly-report-detail weekly-report-workspace">
     <WeeklyRefreshWarning error={state.error} />
@@ -58,18 +57,14 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       className="weekly-report-header"
       title={report.project_name}
       back={{ label: '返回周报列表', onClick: () => navigate(returnPath()) }}
-      status={<Space wrap>
-        <span>提交 <Tag>已确认</Tag></span>
-        <span>计算 <Tag color={report.calculation_status === 'FAILED' ? 'error' : undefined}>{statuses[report.calculation_status] ?? report.calculation_status}</Tag></span>
-        <span>数据 <WeeklyQuality report={report} issues={report.issues} /></span>
-      </Space>}
+      status={<WeeklyReportStatus report={report} submitted />}
       description={<>
         <span>经营周报</span>
         <div className="weekly-report-meta"><span>{report.project_code}</span><span>PM：{report.pm_name || '未指定'}</span><span>业务周：{report.week_start} 至 {report.week_end}</span></div>
       </>}
       actions={<Space wrap>
         <Button disabled={commentDirty} onClick={state.reload}>刷新</Button>
-        {report.can_edit && <Button type="primary" onClick={() => setEditing(true)}>填写周补充</Button>}
+        {report.can_edit && <Button type="primary" onClick={() => setEditing(true)}>修改周报</Button>}
       </Space>}
     />
     <div className="weekly-report-summary">
@@ -81,8 +76,8 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
         {([['value', '产值（元）'], ['cost', '理论成本（元）'], ['profit', '利润（元）'], ['margin', '利润率']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd><WeeklyAmount report={report} metricKey={key} /></dd></div>)}
       </dl>
     </div>
-    {report.calculation_status === 'FAILED' && <Alert type="error" showIcon title="本次计算失败" description="请查看来源核对项。" action={<Button size="small" onClick={() => setTab('sources')}>查看核对项</Button>} />}
-    {pending && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}
+    {report.calculation_status === 'FAILED' && <Alert type="error" showIcon title="本次更新失败" description={report.computed_at ? `当前显示上次成功结果（${timestamp(report.computed_at)}）。` : '本次尚未生成计算结果。'} action={sourceIssues.length > 0 && <Button size="small" onClick={() => setTab('sources')}>查看核对项</Button>} />}
+    {pending && report.calculation_status !== 'FAILED' && report.computed_at && <Alert type="info" showIcon title={`当前显示上次成功结果（${timestamp(report.computed_at)}），新输入仍待计算`} />}
     <Tabs className="weekly-report-tabs" activeKey={tab} onChange={setTab} destroyOnHidden={false} items={[
       { key: 'overview', label: '周报概览', children: <div className="weekly-report-overview">
         <div className="weekly-report-main">
@@ -92,7 +87,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       { key: 'method', label: '计价方式', children: pricingNames[report.lookups.pricing_method ?? ''] ?? '—' },
       { key: 'mentor', label: '带教PM', children: report.lookups.mentor_pm_name ?? '未指定' },
       { key: 'auto', label: '系统产值计费量', children: <WeeklySystemQuantity report={report} /> },
-      { key: 'checked', label: '人工核定计费量', children: <WeeklyCheckedQuantity report={report} /> },
+      { key: 'checked', label: '核对有效量', children: <WeeklyCheckedQuantity report={report} /> },
       { key: 'price', label: '报价单价（元）', children: quoteAllowed(report) ? display(report.lookups.unit_price) : '无权限' },
       ...metricItems('operating'),
     ]} /><WeeklyBillingBasis report={report} pending={report.calculated_version !== report.input_version} /><WeeklyCostBreakdown report={report} /></section>
@@ -131,7 +126,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       { key: 'computed', label: '成功计算时间', children: timestamp(report.computed_at) },
     ]} /><Table sticky rowKey="id" dataSource={report.audit} size="small" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ x: 560 }} columns={[
       { title: '时间', dataIndex: 'created_at', render: timestamp }, { title: '实际操作者', dataIndex: 'actor_name' },
-      { title: '操作', dataIndex: 'action', render: value => ({ created: '首次提交', updated: '修改周补充', commented: '保存批注' }[value as 'created' | 'updated' | 'commented'] ?? value) },
+      { title: '操作', dataIndex: 'action', render: value => ({ created: '首次提交', updated: '修改周报', commented: '保存批注' }[value as 'created' | 'updated' | 'commented'] ?? value) },
       { title: '结果', key: 'outcome', render: () => '成功' },
     ]} /></section>
 

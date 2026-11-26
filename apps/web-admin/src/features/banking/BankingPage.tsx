@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, Switch, Table, Tabs, Typography } from 'antd';
-import { useStickyStack } from '@mmos/ui';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Descriptions, Drawer, Form, Grid, Input, Modal, Pagination, Select, Space, Switch, Table, Tabs, Typography } from 'antd';
+import { ledgerSlot } from '../../shared/finance/ledgerSlot';
+import { ScrollListNotices, SlottedScrollList } from '../../shared/finance/scrollListSlots';
 import { BalanceAction } from './BankBalanceAction';
 import { CashRecords } from '../operations/CashRecords';
 import { canReadField } from '../../shared/finance/fieldAccess';
@@ -14,18 +15,13 @@ import { BankImportDetail, BankImportHistory, BankImportWizard } from './BankImp
 import './banking.css';
 
 const accountStates: Record<string, string> = { ACTIVE: '启用', DISABLED: '停用', CLOSED: '已关闭' };
-const bankingStickyLayers = [
-  ':scope > .ant-tabs > .ant-tabs-nav',
-  ':scope > .ant-tabs [role="tabpanel"][aria-hidden="false"] > .bank-account-filters',
-];
 function bankAmount(account: BankAccount, key: 'current_balance' | 'opening_amount' | 'period_opening' | 'period_income' | 'period_expense' | 'period_closing'): string {
   if (!canReadField(account.field_access, key)) return '无权限';
   return account[key] == null ? account.readiness === 'OPENING_UNCONFIRMED' || !account.opening_date ? '期初未确认' : '待核对' : formatCashDisplay(account[key]);
 }
 export default function BankingPage({ capabilities }: { capabilities: Capabilities }) {
-  const root = useRef<HTMLElement>(null);
-  useStickyStack(root, bankingStickyLayers);
   const screens = Grid.useBreakpoint();
+  const [flowsOpen, setFlowsOpen] = useState(false);
   const can = (action: string) => capabilities.operations?.[`annotation.${action}`] === true;
   const [tab, setTab] = useState('banks');
   const [bankId, setBankId] = useState<number>();
@@ -44,7 +40,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     const id = Number(new URLSearchParams(window.location.search).get('batch'));
     return Number.isSafeInteger(id) && id > 0 ? id : undefined;
   });
-  useEffect(() => { const clear = () => { setTab('banks'); setBankId(undefined); setEditor(undefined); setAction(undefined); setImporting(false); setSourceBatchId(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
+  useEffect(() => { const clear = () => { setTab('banks'); setBankId(undefined); setFlowsOpen(false); setEditor(undefined); setAction(undefined); setImporting(false); setSourceBatchId(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
   const changed = () => { accounts.reload(); banks.reload(); balances.reload(); window.dispatchEvent(new Event('cash-journal:changed')); };
   const rows = (accounts.data?.items ?? []).map(account => ({ ...account, ...balances.data?.items.find(row => row.id === account.id) }));
   const summaryAmount = (key: 'total_balance' | 'period_income' | 'period_expense') => {
@@ -55,37 +51,64 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     return balances.data[key] == null ? '待完善' : formatCashDisplay(balances.data[key]);
   };
 
-  return <section ref={root} id="page-title" tabIndex={-1} className="banking-page" aria-label="银行管理">
-    <Space className="banking-status" wrap><Typography.Text strong>全部银行余额：{summaryAmount('total_balance')} CNY</Typography.Text>{(['period_income', 'period_expense'] as const).map(key => <Typography.Text key={key}>{key === 'period_income' ? '对外收入' : '对外支出'}：{summaryAmount(key)}</Typography.Text>)}</Space>
-    {balances.error && <Alert type="error" title={balances.error instanceof ApiError && balances.error.status === 403 ? "无银行汇总查看权限" : balances.error instanceof ApiError && balances.error.status === 401 ? "登录已失效" : "银行汇总加载失败"} action={<Button onClick={balances.reload}>重试</Button>} />}
-    <Tabs className="finance-tabs-with-actions" activeKey={tab} onChange={setTab}
-      tabBarExtraContent={<Space>
+  const tabs = [{ key: 'banks', label: '银行汇总' }, { key: 'accounts', label: '银行账户' }, { key: 'imports', label: '导入批次' }]
+    .filter(item => item.key !== 'imports' || can('import_bank_statements'));
+  const balanceSummary = <Space className="banking-status" size={16} wrap aria-label="银行余额汇总"><Typography.Text strong>全部银行余额：{summaryAmount('total_balance')} CNY</Typography.Text>{(['period_income', 'period_expense'] as const).map(key => <Typography.Text key={key} type="secondary">{key === 'period_income' ? '对外收入' : '对外支出'}：{summaryAmount(key)}</Typography.Text>)}</Space>;
+  const balanceError = balances.error && <Alert key="balances" type="error" title={balances.error instanceof ApiError && balances.error.status === 403 ? "无银行汇总查看权限" : balances.error instanceof ApiError && balances.error.status === 401 ? "登录已失效" : "银行汇总加载失败"} action={<Button onClick={balances.reload}>重试</Button>} />;
+  const bankFlows = bankId != null && can('view_cash_journal');
+  const filters = <div role="search" aria-label="银行管理筛选" className="commercial-toolbar banking-toolbar">
+    {tab === 'accounts' && <>
+      {bankId != null && <Button onClick={() => setBankId(undefined)}>全部账户</Button>}
+      <Input.Search aria-label="搜索账户" placeholder="账户名称、开户名称或账号" allowClear onSearch={value => { setSearch(value); setPage(1); }} />
+      <Select aria-label="账户状态" value={status} allowClear placeholder="全部状态" style={{ width: 140 }} options={Object.entries(accountStates).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); }} />
+      {bankFlows && <Button onClick={() => setFlowsOpen(true)}>查看该银行流水</Button>}
+      {can('manage_bank_accounts') && <Button type="primary" onClick={() => { setSelectedAccount(undefined); setEditor('account'); }}>新增账户</Button>}
+    </>}
+    {balanceSummary}
+  </div>;
+  const bankRows = balances.data?.banks ?? [];
+  return <>
+    <SlottedScrollList title="银行管理" showTitle={false} activeKey={tab} onTabChange={setTab} tabs={tabs}
+      actions={<Space>
         {can('manage_banks') && <Button type="primary" onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}
         {can('import_bank_statements') && <Button onClick={() => setImporting(true)}>导入流水</Button>}
         <Button onClick={changed}>刷新</Button>
       </Space>}
-      items={[
-      { key: 'banks', label: '银行汇总', children: <Table<Schema['BankSummaryOut']> sticky rowKey="id" dataSource={balances.data?.banks ?? []} loading={balances.loading} scroll={{ x: 1000 }} locale={{ emptyText: '暂无银行' }} columns={[
-        { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <Button type="link" disabled={row.bank_id == null} onClick={() => { setBankId(row.bank_id!); setPage(1); setTab('accounts'); }}>{value ?? '无权限'}</Button> },
-        { title: '账户数', dataIndex: 'account_count', render: value => value ?? '无权限' },
-        ...(['period_opening', 'period_income', 'period_expense', 'period_closing'] as const).map((key, index) => ({ title: ['期初', '收入', '支出', '期末余额'][index], render: (_: unknown, row: Schema['BankSummaryOut']) => !canReadField(row.field_access, key) ? '无权限' : row[key] == null ? '待完善' : formatCashDisplay(row[key]) })),
-        { title: '操作', render: (_, row) => can('manage_banks') && <Button disabled={!banks.data?.items.some(bank => bank.id === row.id)} onClick={() => { setSelectedBank(banks.data?.items.find(bank => bank.id === row.id)); setEditor('bank'); }}>编辑</Button> },
-      ]} /> },
-      { key: 'accounts', label: '银行账户', children: <><Space wrap className="banking-toolbar bank-account-filters">{bankId != null && <Button onClick={() => setBankId(undefined)}>全部账户</Button>}<Input.Search aria-label="搜索账户" allowClear onSearch={value => { setSearch(value); setPage(1); }} /><Select aria-label="账户状态" value={status} allowClear placeholder="全部状态" style={{ width: 140 }} options={Object.entries(accountStates).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); }} />{can('manage_bank_accounts') && <Button type="primary" onClick={() => { setSelectedAccount(undefined); setEditor('account'); }}>新增账户</Button>}</Space>
-        {accounts.error ? <Alert type="error" title={accounts.error.message} action={<Button onClick={accounts.reload}>重试</Button>} /> : <Table<BankAccount> sticky rowKey="id" size="small" loading={accounts.loading} dataSource={rows} scroll={{ x: 1400 }} locale={{ emptyText: '暂无账户' }} pagination={{ current: page, pageSize: 20, total: accounts.data?.count, showSizeChanger: false, onChange: setPage }} columns={[
-          { title: '银行', dataIndex: 'bank_name' }, { title: '账户名称', dataIndex: 'name' }, { title: '开户名称', dataIndex: 'holder_name' }, { title: '账号', dataIndex: 'account_number', render: value => value ?? '无权限' }, { title: '状态', dataIndex: 'status', render: value => accountStates[value] ?? '无权限' },
-          { title: '期初金额', render: (_, row) => bankAmount(row, 'opening_amount') }, { title: '账户余额', render: (_, row) => bankAmount(row, 'current_balance') },
-          { title: '操作', fixed: screens.md ? 'right' : undefined, width: 360, render: (_, row) => <Space wrap>{row.can_manage && <Button size="small" onClick={() => { setSelectedAccount(row); setEditor('account'); }}>编辑</Button>}{row.can_open && <Button size="small" onClick={() => { setSelectedAccount(row); setAction('opening'); }}>确认期初</Button>}{row.can_reconcile && <Button size="small" onClick={() => { setSelectedAccount(row); setAction('reconcile'); }}>余额核对</Button>}<Button size="small" onClick={() => { setSelectedAccount(row); setAction('history'); }}>账户详情</Button></Space> },
-        ]} />}{bankId != null && can('view_cash_journal') && <><Typography.Title level={5}>银行流水</Typography.Title><CashRecords sticky query={{ bank_id: bankId }} canManage={false} onChanged={changed} /></>}</> },
-      { key: 'imports', label: '导入批次', children: <BankImportHistory sticky /> },
-    ].filter(item => item.key !== 'imports' || can('import_bank_statements'))} />
+      filters={filters}
+      render={slots => <>
+        <ScrollListNotices>{balanceError}{tab === 'accounts' && accounts.error && <Alert key="accounts" type="error" title={accounts.error.message} action={<Button onClick={accounts.reload}>重试</Button>} />}</ScrollListNotices>
+        {tab === 'banks' && <>
+          <Table<Schema['BankSummaryOut']> rowKey="id" dataSource={bankRows} loading={balances.loading} scroll={{ x: 1000 }} locale={{ emptyText: '暂无银行' }} pagination={false} columns={[
+            { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <Button type="link" disabled={row.bank_id == null} onClick={() => { setBankId(row.bank_id!); setPage(1); setTab('accounts'); }}>{value ?? '无权限'}</Button> },
+            { title: '账户数', dataIndex: 'account_count', align: 'right', render: value => value ?? '无权限' },
+            ...(['period_opening', 'period_income', 'period_expense', 'period_closing'] as const).map((key, index) => ({ title: ['期初', '收入', '支出', '期末余额'][index], align: 'right' as const, render: (_: unknown, row: Schema['BankSummaryOut']) => !canReadField(row.field_access, key) ? '无权限' : row[key] == null ? '待完善' : formatCashDisplay(row[key]) })),
+            { title: '操作', width: 100, render: (_, row) => can('manage_banks') && <Button disabled={!banks.data?.items.some(bank => bank.id === row.id)} onClick={() => { setSelectedBank(banks.data?.items.find(bank => bank.id === row.id)); setEditor('bank'); }}>编辑</Button> },
+          ]} />
+          {balances.data && ledgerSlot(slots.pager, <span className="erp-scroll-list-total">共 {bankRows.length} 条</span>)}
+        </>}
+        {tab === 'accounts' && !accounts.error && <>
+          <Table<BankAccount> rowKey="id" size="small" loading={accounts.loading} dataSource={rows} scroll={{ x: 1400 }} locale={{ emptyText: '暂无账户' }} pagination={false} columns={[
+            { title: '银行', dataIndex: 'bank_name' }, { title: '账户名称', dataIndex: 'name' }, { title: '开户名称', dataIndex: 'holder_name' }, { title: '账号', dataIndex: 'account_number', render: value => value ?? '无权限' }, { title: '状态', dataIndex: 'status', render: value => accountStates[value] ?? '无权限' },
+            { title: '期初金额', align: 'right', render: (_, row) => bankAmount(row, 'opening_amount') }, { title: '账户余额', align: 'right', render: (_, row) => bankAmount(row, 'current_balance') },
+            { title: '操作', fixed: screens.md ? 'right' : undefined, width: 360, render: (_, row) => <Space wrap>{row.can_manage && <Button size="small" onClick={() => { setSelectedAccount(row); setEditor('account'); }}>编辑</Button>}{row.can_open && <Button size="small" onClick={() => { setSelectedAccount(row); setAction('opening'); }}>确认期初</Button>}{row.can_reconcile && <Button size="small" onClick={() => { setSelectedAccount(row); setAction('reconcile'); }}>余额核对</Button>}<Button size="small" onClick={() => { setSelectedAccount(row); setAction('history'); }}>账户详情</Button></Space> },
+          ]} />
+          {accounts.data && ledgerSlot(slots.pager, <>
+            <Pagination size="small" current={page} pageSize={20} total={accounts.data.count} showSizeChanger={false} onChange={setPage} />
+            <span className="erp-scroll-list-total">共 {accounts.data.count} 条</span>
+          </>)}
+        </>}
+        {tab === 'imports' && can('import_bank_statements') && <BankImportHistory pager={slots.pager} />}
+      </>} />
+    {bankFlows && <Drawer open={flowsOpen} title={`银行流水 · ${balances.data?.banks.find(row => row.bank_id === bankId)?.bank_name ?? banks.data?.items.find(bank => bank.id === bankId)?.name ?? ''}`} size="large" onClose={() => setFlowsOpen(false)} destroyOnHidden>
+      <CashRecords query={{ bank_id: bankId }} canManage={false} onChanged={changed} />
+    </Drawer>}
     {editor === 'bank' && <BankEditor bank={selectedBank} onClose={() => setEditor(undefined)} onChanged={() => { setEditor(undefined); changed(); }} />}
     {editor === 'account' && <AccountEditor account={selectedAccount} banks={banks.data?.items ?? []} onClose={() => setEditor(undefined)} onChanged={() => { setEditor(undefined); changed(); }} />}
     {action && action !== 'history' && <BalanceAction kind={action} account={selectedAccount} onClose={() => setAction(undefined)} onChanged={() => { setAction(undefined); changed(); }} />}
     {action === 'history' && selectedAccount && <AccountHistory canJournal={can('view_cash_journal')} canImport={can('import_bank_statements')} account={selectedAccount} onClose={() => setAction(undefined)} />}
     {importing && <BankImportWizard onClose={() => setImporting(false)} onChanged={changed} />}
     {can('import_bank_statements') && sourceBatchId != null && <BankImportDetail id={sourceBatchId} onClose={() => setSourceBatchId(undefined)} onChanged={changed} />}
-  </section>;
+  </>;
 }
 function BankEditor({ bank, onClose, onChanged }: { bank?: Bank; onClose: () => void; onChanged: () => void }) {
   const [form] = Form.useForm<Schema['BankInput']>();

@@ -11,6 +11,10 @@ TYPE_REJECTION_CODES = frozenset(
 TYPE_REJECTION_STALE = "stale:rejected_person_type"
 
 
+def in_range(day, start, end):
+    return day is not None and (start is None or day >= start) and (end is None or day <= end)
+
+
 def rejected_type_issues(errors, facts, start, end, *, confirmation="", trial_only=False, jobs=()):
     """Match stable keys, then multiline business keys; unknown keys fail closed by day.
 
@@ -56,7 +60,7 @@ def rejected_type_issues(errors, facts, start, end, *, confirmation="", trial_on
                 and job.logical_source_id == error.job.logical_source_id
                 and job.status == "SUCCEEDED"
                 and job.deletion_status == "VERIFIED"
-                and job.date_from <= day <= job.date_to
+                and in_range(day, job.date_from, job.date_to)
                 and (job.requested_at, job.pk) > observed
                 for job in jobs
             )
@@ -76,7 +80,7 @@ def rejected_type_issues(errors, facts, start, end, *, confirmation="", trial_on
             # Source edits may change date, work or confirmation at the same key.
             # Scope the exclusion by the retained operands, never the rejected edits.
             for fact in older:
-                if not start <= fact.work_date <= end:
+                if not in_range(fact.work_date, start, end):
                     continue
                 if confirmation and fact.confirmation_status != confirmation:
                     continue
@@ -87,8 +91,8 @@ def rejected_type_issues(errors, facts, start, end, *, confirmation="", trial_on
             try:
                 if (
                     day is None
-                    or not start <= day <= end
-                    or not error.job.date_from <= day <= error.job.date_to
+                    or not in_range(day, start, end)
+                    or not in_range(day, error.job.date_from, error.job.date_to)
                 ):
                     continue
                 if confirmation and text(raw.get("确认状态")) != confirmation:

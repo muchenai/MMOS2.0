@@ -27,7 +27,7 @@ EXIT_SOURCE_RESIGNATION = "resignation_link"
 EXIT_SOURCE_LATE_SIGNATURE = "resignation_link_late_signature"
 
 MAIN_KINDS = ("劳动", "劳务", "实习")
-AUXILIARY_KINDS = ("保密", "竞业", "培训服务期", "培训协议")
+AUXILIARY_KINDS = ("保密", "NDA", "竞业", "培训服务期", "培训协议")
 
 SIGNED_STATES = {"signed", "archived"}
 
@@ -71,7 +71,12 @@ def is_main_contract(details: dict) -> bool | None:
 
 def _signed(contract) -> bool:
     details = contract.details if isinstance(contract.details, dict) else {}
-    return details.get("state") in SIGNED_STATES or bool(details.get("signed_at"))
+    # 法大大直签写 state，历史手工台账可能只写 signing_status，两种口径都要认。
+    return (
+        details.get("state") in SIGNED_STATES
+        or details.get("signing_status") == "signed"
+        or bool(details.get("signed_at"))
+    )
 
 
 def _write_link_failure(contract, *, change_id, error, effective_on):
@@ -151,11 +156,15 @@ def _apply_one(contract, *, effective_on, source, change_id, reason) -> str:
 
 
 def _person_contracts(person_id):
-    # 台账历史数据可能把 person_id 存成数字或字符串，两种都纳入后再按对象核对。
+    # 台账历史数据可能把 person_id 存成数字、字符串或驼峰 personId，先都取回再按对象核对。
     return list(
         EmploymentContract.objects.select_for_update()
         .filter(status="ACTIVE")
-        .filter(Q(details__person_id=person_id) | Q(details__person_id=str(person_id)))
+        .filter(
+            Q(details__person_id=person_id)
+            | Q(details__person_id=str(person_id))
+            | Q(details__personId=person_id)
+        )
         .order_by("pk")
     )
 
@@ -184,7 +193,9 @@ def terminate_main_contracts_for_exit(
     }
     for contract in _person_contracts(person_id):
         details = contract.details if isinstance(contract.details, dict) else {}
-        if details.get("person_id") != person_id:
+        # JSON 过滤可能命中字符串或驼峰键，按对象值再核对一次，避免误改他人合同。
+        stored_person = details.get("person_id", details.get("personId"))
+        if stored_person != person_id and str(stored_person) != str(person_id):
             continue
         main = is_main_contract(details)
         if main is None:
@@ -256,9 +267,7 @@ def apply_late_signature_exit(contract, *, person_id, reason: str) -> str | None
                     effective_on=effective_on,
                 )
         except Exception:  # noqa: BLE001
-            logger.exception(
-                "late signature exit failure not recorded contract_id=%s", contract.pk
-            )
+            logger.exception("late signature exit failure not recorded contract_id=%s", contract.pk)
         return "failed"
 
 

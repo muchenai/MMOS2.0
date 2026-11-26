@@ -32,9 +32,9 @@ def test_cash_journal_detail_does_not_lock_cash_book(finance_user):
     entry = legacy(finance_user, key="read-performance-detail")
 
     with CaptureQueriesContext(connection) as queries:
-        result = services.cash_entry(finance_user, entry["id"])
+        result = services.cash_entry(finance_user, entry.pk)
 
-    assert result["id"] == entry["id"]
+    assert result["id"] == entry.pk
     assert not any("FOR UPDATE" in query["sql"].upper() for query in queries.captured_queries)
 
 

@@ -214,7 +214,7 @@ def test_no_valid_rows_cannot_confirm(batch_fixture):
     assert models.MonthlyAttendanceSubmission.objects.count() == 0
 
 
-def test_name_difference_needs_explicit_confirmation_and_keeps_both_names(batch_fixture):
+def test_name_difference_is_skipped_without_name_confirmation(batch_fixture):
     f = batch_fixture
     f.source[0] = integration.ProjectTableSnapshot(
         integration.ATTENDANCE_COLUMNS,
@@ -228,12 +228,36 @@ def test_name_difference_needs_explicit_confirmation_and_keeps_both_names(batch_
     batch = f.create()
     assert batch["projects"][0]["name_mismatch"] is True
     with pytest.raises(HttpError) as error:
-        f.confirm(batch)
-    assert error.value.status_code == 422
-    f.confirm(batch, confirmed_name_project_ids=[f.project.pk])
-    source = models.MonthlyAttendanceSubmission.objects.get().source_snapshot
-    assert source["project_name"] == "Attendance"
-    assert source["source_project_names"] == ["Source name"]
+        f.confirm(batch, exclude_errors=True)
+    assert error.value.status_code == 409
+    assert not models.MonthlyAttendanceSubmission.objects.exists()
+    assert not models.EffectiveMonthlyAttendance.objects.exists()
+
+
+def test_name_difference_does_not_block_other_valid_projects(batch_fixture):
+    f = batch_fixture
+    f.source[0] = integration.ProjectTableSnapshot(
+        integration.ATTENDANCE_COLUMNS,
+        (
+            f.raw(**{"项目名称": "Source name"}),
+            f.raw(f.second, source_row=8),
+        ),
+        True,
+        "SOURCE",
+        (),
+        revision="802",
+        content_digest="d" * 64,
+    )
+    batch = f.create()
+    rows = services.attendance_batch_rows(f.actor, batch["id"], {})["items"]
+    assert rows[0]["errors"] == ["project_mismatch:project_name"]
+    assert batch["valid_count"] == 1 and batch["error_count"] == 1
+
+    result = f.confirm(batch, exclude_errors=True, confirmed_name_project_ids=[f.project.pk])
+
+    assert [item["project_id"] for item in result["submissions"]] == [f.second.pk]
+    assert models.EffectiveMonthlyAttendance.objects.filter(project=f.second).count() == 1
+    assert not models.EffectiveMonthlyAttendance.objects.filter(project=f.project).exists()
 
 
 def test_preview_multi_role_requires_source_row_choice_and_increments_version(batch_fixture):
@@ -524,6 +548,7 @@ def test_project_change_requires_repreview_and_confirmation_time_controls_latene
     assert error.value.status_code == 409
     batch = services.preview_attendance_batch(f.actor, batch["id"], {"version": batch["version"]})
     f.clock[0] = datetime(2026, 10, 4, tzinfo=f.clock[0].tzinfo)
-    result = f.confirm(batch, confirmed_name_project_ids=[f.project.pk])
+    result = f.confirm(batch, exclude_errors=True, confirmed_name_project_ids=[f.project.pk])
     assert {s["approval_status"] for s in result["submissions"]} == {"PENDING_REVIEW"}
+    assert [s["project_id"] for s in result["submissions"]] == [f.second.pk]
     assert models.EffectiveMonthlyAttendance.objects.count() == 0

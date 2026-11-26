@@ -61,6 +61,20 @@ it('allows a bank-only finance overview without cash-journal permission', async 
   expect(get.mock.calls.some(([path]) => path.endsWith('/cash-journal'))).toBe(false);
 });
 
+it('defaults a combined operations and finance account to the operations dashboard', async () => {
+  caps = { ...baseCaps, can_view_cash: true, can_view_bank_accounts: true };
+  window.history.replaceState({}, '', '/');
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/cash-overview')
+    ? ok({ field_access: fullFinanceAccess('cash_overview'), income: '1', expense: '0', net: '1', count: 1, trend: [], composition: [], payers: [], exclusions: [] })
+    : path.endsWith('/bank-balances')
+      ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') })
+      : originalGet(path, options));
+  render(<AppProviders><App /></AppProviders>);
+  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
+  expect(get.mock.calls.some(([path]) => path.endsWith('/cash-overview'))).toBe(false);
+});
+
 it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during capability refresh; permits explicit %s', async recovery => {
   render(<AppProviders><App /></AppProviders>);
   expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();

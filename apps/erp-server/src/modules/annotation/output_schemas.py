@@ -456,7 +456,7 @@ class ProjectAttendanceMetrics(Schema):
 class ProjectMetricsOut(Schema):
     project_id: int
     month: str
-    date_from: date
-    date_to: date
+    date_from: date | None
+    date_to: date | None
     output: ProjectOutputMetrics | None
     attendance: ProjectAttendanceMetrics | None

@@ -14,10 +14,12 @@ import WeeklyReportPreview from './WeeklyReportPreview';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import { CashOverview } from './CashOverview';
 import { CashJournalPage } from './CashJournalPage';
+import { OperationsWorkbenchLoadingState } from './OperationsWorkbenchLoadingState';
 import type { Schema } from '../projects/api';
-import './operations.css';
 
 const OperatingSourcesPage = lazy(() => import('./OperatingSourcesPage').then(module => ({ default: module.OperatingSourcesPage })));
+const PeopleDashboardPage = lazy(() => import('../hr/PeopleDashboardPage').then(module => ({ default: module.PeopleDashboardPage })));
+const peopleTab = { key: 'people', label: '人事看板', children: <Suspense fallback={<PageState state="loading" />}><PeopleDashboardPage /></Suspense> };
 const primaryLayers = ['.operating-primary-tabs > .ant-tabs-nav'];
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 function locationPeriod(params: URLSearchParams) {
@@ -30,7 +32,9 @@ function locationPeriod(params: URLSearchParams) {
   };
 }
 
-export default function OperationsWorkbench({ path, navigate }: { path: string; navigate: (url: string) => void }) {
+// canViewPeopleDashboard is null while the global capability snapshot is still loading.
+export default function OperationsWorkbench({ path, navigate, canViewPeopleDashboard: peopleAccess = false }: { path: string; navigate: (url: string) => void; canViewPeopleDashboard?: boolean | null }) {
+  const canViewPeopleDashboard = peopleAccess === true;
   const root = useRef<HTMLElement>(null);
   useStickyStack(root, primaryLayers);
   // Preserve the mounted resource owners while rechecking capabilities: a scoped
@@ -41,29 +45,66 @@ export default function OperationsWorkbench({ path, navigate }: { path: string; 
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, reloadCapabilities);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, reloadCapabilities);
   }, [reloadCapabilities]);
-  const go = (url: string) => { navigate(url); window.dispatchEvent(new PopStateEvent('popstate')); };
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+  const go = (url: string) => {
+    const previousPath = window.location.pathname;
+    navigate(url);
+    if (previousPath === window.location.pathname) window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+  if (!state.data) return state.error ? <ResourceState error={state.error} reload={state.reload} /> : <OperationsWorkbenchLoadingState />;
   const caps = { ...state.data, can_view_bank_accounts: financeAllowed(state.data) && state.data.can_view_bank_accounts, can_view_cash: financeAllowed(state.data) && state.data.can_view_cash, can_view_cash_balance: financeAllowed(state.data) && state.data.can_view_cash_balance };
-  if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage fieldAccess={caps.finance_fields?.cash} canCreate={caps.can_create_cash} canAllocate={caps.can_allocate_cash} navigate={go} /> : <PageState state="forbidden" />;
+  if (path === '/workbench/cash') return caps.can_view_cash ? <CashJournalPage fieldAccess={caps.finance_fields?.cash} canCreate={caps.can_create_cash} canAllocate={caps.can_allocate_cash} /> : <PageState state="forbidden" />;
   if (path === '/workbench/sources') return caps.can_manage_sources ? <Suspense fallback={<PageState state="loading" />}><OperatingSourcesPage canManageCalendar={caps.can_manage_calendar === true} navigate={go} /></Suspense> : <PageState state="forbidden" />;
   const match = /^\/workbench\/reports\/(\d+)$/.exec(path);
   if (match) return caps.can_view ? <WeeklyReportDetail id={Number(match[1])} navigate={go} /> : <PageState state="forbidden" />;
   const preview = /^\/workbench\/projects\/(\d+)\/weeks\/(\d{4}-\d{2}-\d{2})$/.exec(path);
   if (preview) return caps.can_view ? <WeeklyReportPreview projectId={Number(preview[1])} weekStart={preview[2]} navigate={go} /> : <PageState state="forbidden" />;
-  if (!caps.can_view && !caps.can_view_cash && !caps.can_view_cash_balance && !caps.can_view_bank_accounts) return <PageState state="forbidden" />;
+  const canViewFinance = Boolean(caps.can_view_cash || caps.can_view_cash_balance || caps.can_view_bank_accounts);
+  if (!caps.can_view && !canViewFinance && !canViewPeopleDashboard) return peopleAccess === null ? <OperationsWorkbenchLoadingState /> : <PageState state="forbidden" />;
   return <section ref={root} className="operations-workbench">
-    {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} /> : <Tabs className="operating-primary-tabs" items={[{ key: 'cash', label: '财务概览', children: <CashOverview canViewBankAccounts={caps.can_view_bank_accounts === true} canViewBalance={caps.can_view_cash_balance} canViewJournal={caps.can_view_cash} balanceAccess={caps.finance_fields?.cash_balance} cashAccess={caps.finance_fields?.cash} overviewAccess={caps.finance_fields?.cash_overview} canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={go} /> }]} />}
+    {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} canViewPeopleDashboard={canViewPeopleDashboard} /> : <OverviewWorkbench caps={caps} navigate={go} canViewFinance={canViewFinance} canViewPeopleDashboard={canViewPeopleDashboard} />}
   </section>;
 }
 
-function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabilities']; navigate: (url: string) => void }) {
-  const initial = () => new URLSearchParams(window.location.search);
+function cashTab(caps: Schema['OperatingCapabilities'], navigate: (url: string) => void) {
+  return { key: 'cash', label: '财务概览', children: <CashOverview canViewBankAccounts={caps.can_view_bank_accounts === true} canViewBalance={caps.can_view_cash_balance} canViewJournal={caps.can_view_cash} balanceAccess={caps.finance_fields?.cash_balance} cashAccess={caps.finance_fields?.cash} overviewAccess={caps.finance_fields?.cash_overview} canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={navigate} /> };
+}
+
+function useWorkbenchTab(allowed: string[]) {
+  const key = allowed.join(',');
   const locationTab = useCallback((params: URLSearchParams) => {
     const requested = params.get('tab');
-    if (requested === 'reports' || requested === 'dashboard') return requested;
-    return caps.can_view_cash ? 'cash' : 'dashboard';
-  }, [caps.can_view_cash]);
-  const [tab, setTab] = useState(() => locationTab(initial()));
+    const tabs = key.split(',');
+    return requested && tabs.includes(requested) ? requested : tabs[0];
+  }, [key]);
+  const [tab, setTab] = useState(() => locationTab(new URLSearchParams(window.location.search)));
+  const current = allowed.includes(tab) ? tab : allowed[0];
+  return { tab: current, setTab, locationTab };
+}
+
+// Users without operating-report access still get the workbench tabs they are allowed to read.
+function OverviewWorkbench({ caps, navigate, canViewFinance, canViewPeopleDashboard }: { caps: Schema['OperatingCapabilities']; navigate: (url: string) => void; canViewFinance: boolean; canViewPeopleDashboard: boolean }) {
+  const allowed = [...(canViewFinance ? ['cash'] : []), ...(canViewPeopleDashboard ? ['people'] : [])];
+  const { tab, setTab, locationTab } = useWorkbenchTab(allowed);
+  useEffect(() => {
+    const change = () => setTab(locationTab(new URLSearchParams(window.location.search)));
+    window.addEventListener('popstate', change);
+    return () => window.removeEventListener('popstate', change);
+  }, [locationTab, setTab]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', tab);
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}${window.location.hash}`);
+  }, [tab]);
+  return <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={[
+    ...(canViewFinance ? [cashTab(caps, navigate)] : []),
+    ...(canViewPeopleDashboard ? [peopleTab] : []),
+  ]} />;
+}
+
+function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard }: { caps: Schema['OperatingCapabilities']; navigate: (url: string) => void; canViewPeopleDashboard: boolean }) {
+  const initial = () => new URLSearchParams(window.location.search);
+  const canViewFinance = Boolean(caps.can_view_cash || caps.can_view_cash_balance || caps.can_view_bank_accounts);
+  const { tab, setTab, locationTab } = useWorkbenchTab(['dashboard', 'reports', ...(canViewFinance ? ['cash'] : []), ...(canViewPeopleDashboard ? ['people'] : [])]);
   const [project, setProject] = useState<number | undefined>(() => Number(initial().get('project')) || undefined);
   const [pm, setPm] = useState<number | undefined>(() => Number(initial().get('pm')) || undefined);
   const [kind, setKind] = useState(locationPeriod(initial()).kind);
@@ -76,7 +117,7 @@ function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabili
     const revoke = () => setCreating(false);
     window.addEventListener('popstate', change); window.addEventListener(PERMISSIONS_CHANGED_EVENT, revoke);
     return () => { window.removeEventListener('popstate', change); window.removeEventListener(PERMISSIONS_CHANGED_EVENT, revoke); };
-  }, [locationTab]);
+  }, [locationTab, setTab]);
   const query = useMemo<DashboardQuery>(() => ({ kind, selected_date: anchor, custom_end: kind === 'custom' ? end : undefined, project_ids: project ? String(project) : undefined, pm_id: pm }), [kind, anchor, end, project, pm]);
   const choices = projects.data ?? [];
   const selected = choices.find(p => p.id === project);
@@ -112,10 +153,11 @@ function BusinessWorkbench({ caps, navigate }: { caps: Schema['OperatingCapabili
   </>;
   return <div className="operating-business">
     <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={[
-      ...((caps.can_view_cash || caps.can_view_cash_balance || caps.can_view_bank_accounts) ? [{ key: 'cash', label: '财务概览', children: <CashOverview canViewBankAccounts={caps.can_view_bank_accounts === true} canViewBalance={caps.can_view_cash_balance} canViewJournal={caps.can_view_cash} balanceAccess={caps.finance_fields?.cash_balance} cashAccess={caps.finance_fields?.cash} overviewAccess={caps.finance_fields?.cash_overview} canManage={caps.can_manage_cash} canAllocate={caps.can_allocate_cash} navigate={navigate} /> }] : []),
       { key: 'dashboard', label: '经营看板', children: <>{filters}<OperatingDashboard query={query} projects={choices} isFinance={caps.is_finance} navigate={navigate} /></> },
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },
+      ...(canViewFinance ? [cashTab(caps, navigate)] : []),
+      ...(canViewPeopleDashboard ? [peopleTab] : []),
     ]} />
-    {creating && selected && <WeeklySupplementDrawer projectId={selected.id} projectName={selected.name} amountPermissions={selected.amount_permissions} onClose={() => setCreating(false)} onSaved={report => { setCreating(false); navigate(`/workbench/reports/${report.id}`); }} />}
+    {creating && selected && <WeeklySupplementDrawer projectId={selected.id} projectName={selected.name} weekStart={caps.current_week_start} amountPermissions={selected.amount_permissions} onClose={() => setCreating(false)} onSaved={report => { setCreating(false); navigate(`/workbench/reports/${report.id}`); }} />}
   </div>;
 }

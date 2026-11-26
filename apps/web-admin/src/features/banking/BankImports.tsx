@@ -1,6 +1,7 @@
 import { BalanceAction } from './BankBalanceAction';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, Steps, Table, Tag } from 'antd';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Pagination, Select, Space, Steps, Table, Tag } from 'antd';
+import { ledgerSlot } from '../../shared/finance/ledgerSlot';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { canReadField } from '../../shared/finance/fieldAccess';
 import { formatCashDisplay } from '../operations/cashDisplay';
@@ -75,11 +76,17 @@ export function BankBatchReview({ batch, onChanged }: { batch: BankBatch; onChan
     {entryId != null && <CashDetail entryId={entryId} canManage={false} onClose={() => setEntryId(undefined)} onChanged={() => undefined} />}
   </>;
 }
-export function BankImportHistory({ accountId, sticky }: { accountId?: number; sticky?: boolean } = {}) {
+export function BankImportHistory({ accountId, sticky, pager }: { accountId?: number; sticky?: boolean; pager?: RefObject<HTMLDivElement | null> } = {}) {
   const [page, setPage] = useState(1);
   const [id, setId] = useState<number>();
   const state = useResource(useCallback(signal => bankingApi.batches({ account_id: accountId, offset: (page - 1) * 20, limit: 20 }, signal), [page, accountId]), { refreshOnPermissionsChanged: true });
-  return <>{state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<BankBatch> sticky={sticky} rowKey="id" dataSource={state.data?.items ?? []} loading={state.loading} locale={{ emptyText: '暂无批次' }} pagination={{ current: page, pageSize: 20, total: state.data?.count, onChange: setPage, showSizeChanger: false }} columns={[{ title: '批次', dataIndex: 'id' }, { title: '原文件', dataIndex: 'original_name' }, { title: '银行', dataIndex: 'bank_name' }, { title: '来源条数', dataIndex: 'source_count' }, { title: '状态', dataIndex: 'status', render: value => states[value] ?? value }, { title: '操作', render: (_, row) => <Button onClick={() => setId(row.id)}>查看</Button> }]} />}{id != null && <BankImportDetail id={id} onClose={() => setId(undefined)} onChanged={state.reload} />}</>;
+  const pagination = pager ? false as const : { current: page, pageSize: 20, total: state.data?.count, onChange: setPage, showSizeChanger: false };
+  return <>{state.error ? <ResourceState error={state.error} reload={state.reload} /> : <Table<BankBatch> sticky={sticky} rowKey="id" dataSource={state.data?.items ?? []} loading={state.loading} locale={{ emptyText: '暂无批次' }} pagination={pagination} columns={[{ title: '批次', dataIndex: 'id' }, { title: '原文件', dataIndex: 'original_name' }, { title: '银行', dataIndex: 'bank_name' }, { title: '来源条数', dataIndex: 'source_count', align: 'right' }, { title: '状态', dataIndex: 'status', render: value => states[value] ?? value }, { title: '操作', width: 90, render: (_, row) => <Button onClick={() => setId(row.id)}>查看</Button> }]} />}
+    {pager && state.data && ledgerSlot(pager, <>
+      <Pagination size="small" current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={setPage} />
+      <span className="erp-scroll-list-total">共 {state.data.count} 条</span>
+    </>)}
+    {id != null && <BankImportDetail id={id} onClose={() => setId(undefined)} onChanged={state.reload} />}</>;
 }
 export function BankImportDetail({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const state = useResource(useCallback(signal => bankingApi.batch(id, signal), [id]), { refreshOnPermissionsChanged: true });

@@ -28,10 +28,10 @@ const catalog = {
   project: {
     WAITING_TRIAL: attention("待试标"), TRIAL: processing("试标中"),
     TRIAL_SUCCEEDED: success("试标成功"), TRIAL_FAILED: error("试标失败"),
-    RETROSPECTIVE: attention("复盘中"), ENDED: neutral("试标结束"),
+    RETROSPECTIVE: attention("复盘中"), ENDED: neutral("试标失败已结束"),
     QUOTING: processing("报价中"), ESTABLISHED: success("已立项"),
     WAITING_QUOTE: attention("待报价"),
-    WAITING_START: { label: "待启动", tone: "cyan" }, STAGE_DELIVERED: attention("阶段验收"), FINAL_DELIVERED: success("最终交付"),
+    WAITING_START: { label: "待启动", tone: "cyan" }, STAGE_DELIVERED: attention("阶段交付"), FINAL_DELIVERED: success("最终交付"),
     OPERATING: processing("进行中"), PAUSED: attention("已暂停"), DELIVERY_COMPLETED: success("业务交付完成"), ACCEPTING: attention("最终验收中"),
     SETTLING: processing("结算中"), CLOSED: success("项目结束"),
     VOIDED: error("已作废"), CANCELLED: neutral("已取消"),

@@ -34,3 +34,6 @@ def test_trial_search_filters_before_pagination(settings):
     assert pm.get("/api/v1/annotation-projects/trials", query).json()["count"] == 0
     query["started_from"] = str(today + timedelta(days=1))
     assert pm.get("/api/v1/annotation-projects/trials", query).status_code == 422
+    query["started_from"] = str(today)
+    query["project_status"] = "WAITING_TRIAL"
+    assert pm.get("/api/v1/annotation-projects/trials", query).status_code == 422

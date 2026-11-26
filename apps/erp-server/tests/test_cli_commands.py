@@ -60,7 +60,6 @@ def test_registry_is_explicit_and_parameters_bounded(client, employee):
         "requirement.unpublish",
         "application.direct-initiate",
         "project.reassign",
-        "project.void",
         "trial.result",
         "acceptance.confirm",
         "acceptance.customer-return",

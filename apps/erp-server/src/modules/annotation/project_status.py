@@ -1,3 +1,5 @@
+from typing import Literal
+
 from django.db import models
 
 
@@ -26,6 +28,71 @@ class ProjectStatus(models.TextChoices):
 
 PROJECT_STATUS_VALUES = tuple(status.value for status in ProjectStatus)
 PROJECT_STATUS_LABELS = dict(ProjectStatus.choices)
+CURRENT_PROJECT_STATUS_VALUES = (
+    ProjectStatus.TRIAL,
+    ProjectStatus.RETROSPECTIVE,
+    ProjectStatus.ENDED,
+    ProjectStatus.WAITING_QUOTE,
+    ProjectStatus.QUOTING,
+    ProjectStatus.ESTABLISHED,
+    ProjectStatus.WAITING_START,
+    ProjectStatus.OPERATING,
+    ProjectStatus.PAUSED,
+    ProjectStatus.STAGE_DELIVERED,
+    ProjectStatus.FINAL_DELIVERED,
+    ProjectStatus.ACCEPTING,
+    ProjectStatus.SETTLING,
+    ProjectStatus.CLOSED,
+)
+_PROJECT_STATUS_LITERALS = [
+    "WAITING_TRIAL",
+    "TRIAL",
+    "TRIAL_SUCCEEDED",
+    "RETROSPECTIVE",
+    "TRIAL_FAILED",
+    "ENDED",
+    "WAITING_QUOTE",
+    "QUOTING",
+    "ESTABLISHED",
+    "WAITING_START",
+    "OPERATING",
+    "PAUSED",
+    "DELIVERY_COMPLETED",
+    "STAGE_DELIVERED",
+    "FINAL_DELIVERED",
+    "ACCEPTING",
+    "SETTLING",
+    "CLOSED",
+    "VOIDED",
+    "CANCELLED",
+]
+assert tuple(_PROJECT_STATUS_LITERALS) == PROJECT_STATUS_VALUES, "筛选类型须与状态枚举同步"
+# 列表筛选按全量状态查询：作废、取消、交付完成等终态也要能查回。
+ProjectStatusFilter = Literal[
+    "WAITING_TRIAL",
+    "TRIAL",
+    "TRIAL_SUCCEEDED",
+    "RETROSPECTIVE",
+    "TRIAL_FAILED",
+    "ENDED",
+    "WAITING_QUOTE",
+    "QUOTING",
+    "ESTABLISHED",
+    "WAITING_START",
+    "OPERATING",
+    "PAUSED",
+    "DELIVERY_COMPLETED",
+    "STAGE_DELIVERED",
+    "FINAL_DELIVERED",
+    "ACCEPTING",
+    "SETTLING",
+    "CLOSED",
+    "VOIDED",
+    "CANCELLED",
+]
+LEGACY_PROJECT_STATUS_VALUES = tuple(
+    status for status in ProjectStatus if status not in CURRENT_PROJECT_STATUS_VALUES
+)
 TERMINAL_PROJECT_STATUSES = frozenset(
     {
         ProjectStatus.CLOSED,
@@ -36,22 +103,11 @@ TERMINAL_PROJECT_STATUSES = frozenset(
     }
 )
 PROJECT_STATUS_TRANSITIONS = {
-    ProjectStatus.WAITING_TRIAL: frozenset({ProjectStatus.TRIAL, ProjectStatus.VOIDED}),
     ProjectStatus.TRIAL: frozenset(
         {
             ProjectStatus.QUOTING,
             ProjectStatus.WAITING_QUOTE,
             ProjectStatus.RETROSPECTIVE,
-            ProjectStatus.CANCELLED,
-            ProjectStatus.TRIAL_FAILED,
-        }
-    ),
-    ProjectStatus.TRIAL_SUCCEEDED: frozenset(
-        {
-            ProjectStatus.TRIAL_FAILED,
-            ProjectStatus.RETROSPECTIVE,
-            ProjectStatus.QUOTING,
-            ProjectStatus.WAITING_QUOTE,
         }
     ),
     ProjectStatus.RETROSPECTIVE: frozenset(
@@ -59,17 +115,12 @@ PROJECT_STATUS_TRANSITIONS = {
             ProjectStatus.QUOTING,
             ProjectStatus.WAITING_QUOTE,
             ProjectStatus.ENDED,
-            ProjectStatus.TRIAL_FAILED,
         }
-    ),
-    ProjectStatus.TRIAL_FAILED: frozenset(
-        {ProjectStatus.RETROSPECTIVE, ProjectStatus.QUOTING, ProjectStatus.WAITING_QUOTE}
     ),
     ProjectStatus.QUOTING: frozenset(
         {
             ProjectStatus.RETROSPECTIVE,
             ProjectStatus.ESTABLISHED,
-            ProjectStatus.CANCELLED,
             ProjectStatus.WAITING_QUOTE,
         }
     ),
@@ -77,28 +128,22 @@ PROJECT_STATUS_TRANSITIONS = {
         {
             ProjectStatus.RETROSPECTIVE,
             ProjectStatus.ESTABLISHED,
-            ProjectStatus.CANCELLED,
             ProjectStatus.QUOTING,
         }
     ),
-    ProjectStatus.ESTABLISHED: frozenset({ProjectStatus.OPERATING, ProjectStatus.CANCELLED}),
+    ProjectStatus.ESTABLISHED: frozenset({ProjectStatus.OPERATING}),
     ProjectStatus.OPERATING: frozenset(
         {
             ProjectStatus.ACCEPTING,
             ProjectStatus.PAUSED,
-            ProjectStatus.DELIVERY_COMPLETED,
-            ProjectStatus.CANCELLED,
         }
     ),
-    ProjectStatus.PAUSED: frozenset(
-        {ProjectStatus.OPERATING, ProjectStatus.DELIVERY_COMPLETED, ProjectStatus.CANCELLED}
-    ),
+    ProjectStatus.PAUSED: frozenset({ProjectStatus.OPERATING}),
     ProjectStatus.DELIVERY_COMPLETED: frozenset({ProjectStatus.CLOSED}),
     ProjectStatus.ACCEPTING: frozenset(
         {
             ProjectStatus.OPERATING,
             ProjectStatus.SETTLING,
-            ProjectStatus.CANCELLED,
         }
     ),
     ProjectStatus.SETTLING: frozenset({ProjectStatus.CLOSED}),
@@ -107,9 +152,7 @@ PROJECT_STATUS_TRANSITIONS = {
     ProjectStatus.VOIDED: frozenset(),
     ProjectStatus.CANCELLED: frozenset(),
 }
-OPEN_PROJECT_STATUS_TRANSITIONS = {
-    ProjectStatus.WAITING_TRIAL: frozenset({ProjectStatus.VOIDED}),
-}
+OPEN_PROJECT_STATUS_TRANSITIONS = {}
 
 
 def can_transition_project_status(from_status: str, to_status: str) -> bool:

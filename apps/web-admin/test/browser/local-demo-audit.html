@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><title>MMOS 本地演示页面巡检</title>
+  <h1>本地演示页面巡检</h1>
+  <p id="progress">正在准备</p>
+  <pre id="results"></pre>
+  <div id="frames"></div>
+  <script type="module">
+    const cases = [
+      '/',
+      '/?tab=dashboard',
+      '/?tab=reports',
+      '/workbench/cash',
+      '/workbench/sources',
+      '/workbench/reports/1',
+      '/workbench/projects/12/weeks/2026-11-20',
+      '/projects',
+      '/projects/new',
+      '/projects/historical-import',
+      '/projects/12',
+      '/projects/12/external-metrics',
+      '/projects/13',
+      '/projects/12/stages',
+      '/projects/12/acceptances',
+      '/projects/12/history',
+      '/projects/12/finance',
+      '/projects/12/pricing',
+      '/projects/12/signing',
+      '/projects/12/startup/MANAGEMENT',
+      '/projects/12/startup/OUTPUT',
+      ...['initiation', 'trial', 'quotation', 'execution', 'acceptance', 'settlement', 'closure'].map(
+        (s) => '/projects/12/stages/' + s,
+      ),
+      ...['invoices', 'receipts', 'requests', 'groups', 'applications'].map(
+        (s) => '/projects/12/finance/' + s + '/1',
+      ),
+      '/quotations/12',
+      '/quotations/12/edit',
+      '/quotations/12/amend',
+      '/quotations/12/amendments/1',
+      '/quotations/12/adjustments',
+      '/quotations/12/history/21',
+      '/outputs/projects/12',
+      '/outputs/projects/12/people/DEMO-E007',
+      '/outputs/jobs/1',
+      '/attendance/projects/12/month/2026-11',
+      '/personnel-changes',
+      '/hr-approvals/DEMO-001',
+      '/applications/subprojects/new',
+      '/requirements',
+      '/requirements/new',
+      '/requirements/31',
+      '/requirements/available',
+      '/requirements/applying',
+      '/requirements/claimed',
+      '/requirements/offline',
+      '/applications',
+      '/applications/9',
+      '/applications/pmo/subprojects/new',
+      '/applications/subprojects/new/parent/12',
+      '/trials',
+      '/trials/12',
+      '/quotations',
+      '/acceptances',
+      '/acceptance-groups/1',
+      '/billing-applications/1',
+      '/todos',
+      '/todos/5',
+      '/todos/6',
+      '/todos/7',
+      '/todos/8',
+      '/project-people',
+      '/project-intern-pool',
+      '/project-group-settings',
+      '/outputs',
+      '/attendance',
+      '/output-attendance',
+      '/attendance/batches',
+      '/attendance/batches/1',
+      '/attendance/month-changes/1',
+      '/attendance/submissions/1',
+      '/invoices',
+      '/invoices/1',
+      '/invoices/requests/1',
+      '/receipts',
+      '/receipts/1',
+      '/finance-groups/1',
+      '/finance/billing-applications/1',
+      '/finance/customers',
+      '/finance/customers/1',
+      '/finance/banking',
+      '/finance/approvals',
+      '/finance/approvals/project-payment',
+      '/finance/approvals/project-payment/records/1',
+      ...['expense-claim', 'corporate-payment', 'loan-request'].flatMap((k) => [
+        '/finance/approvals/' + k,
+        '/finance/approvals/' + k + '/records/1',
+      ]),
+      '/contracts',
+      '/position-costs',
+      '/recruitment-requests',
+      '/recruitment-requests/1',
+      '/hr/candidates',
+      '/hr/onboarding',
+      '/hr/onboarding/1',
+      '/hr/onboarding-materials',
+      '/hr/contracts',
+      '/hr/renewals',
+      '/people',
+      '/people/7',
+      '/external-people',
+      '/external-people/1',
+      '/personnel-changes/1',
+      '/hr-approvals',
+      ...[
+        'OUTING_REQUEST',
+        'PERSONAL_INFO_CHANGE',
+        'BUSINESS_TRIP',
+        'SALARY_ADJUSTMENT',
+        'POSITION_TRANSFER',
+        'PROBATION_CONVERSION',
+        'REMOTE_WORK',
+        'RESIGNATION',
+      ].map((k) => '/hr-approvals/types/' + k),
+      '/organization',
+      '/company-calendar',
+      '/directory-sync',
+      '/account',
+      '/settings',
+      '/system-status',
+      '/audit',
+      '/permissions',
+      '/cli/devices',
+      '/cli/files',
+      '/cli/authorize?request_id=22000000-0000-4000-8000-000000000001',
+      '/cli/plans/22000000-0000-4000-8000-000000000001',
+    ];
+    const search = new URLSearchParams(location.search);
+    const paths = search.has('only')
+      ? search
+          .getAll('only')
+          .filter((p) => p.startsWith('/') && new URL(p, location.href).origin === location.origin)
+      : cases;
+    let visitedTabs = 0;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const completed = [];
+    const deniedText =
+      /无权(?:限|查看|访问|读取|使用|操作)|暂无(?:访问)?权限|无访问权限|权限不足|尚未配置产出来源/;
+    function permissionMessages(main) {
+      return (main?.innerText || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => deniedText.test(line))
+        .slice(0, 6);
+    }
+    async function inspect(path) {
+      const frame = document.createElement('iframe');
+      frame.style = 'width:1100px;height:780px;position:absolute;left:-1200px';
+      document.querySelector('#frames').append(frame);
+      try {
+        const loaded = new Promise((resolve) => (frame.onload = resolve));
+        frame.src = path;
+        await Promise.race([loaded, pause(18000)]);
+        const w = frame.contentWindow;
+        const d = w.document;
+        let previous = '',
+          stable = 0;
+        for (let i = 0; i < 60; i++) {
+          await pause(150);
+          const main = d.querySelector('main')?.innerText.trim() ?? '';
+          const resources = w.performance.getEntriesByType('resource').length;
+          const key = main + '#' + resources;
+          stable = key === previous ? stable + 1 : 0;
+          previous = key;
+          if (main.length > 10 && stable >= 3 && !/^正在(读取|加载)/.test(main)) break;
+        }
+        const tabIssues = [];
+        const main = d.querySelector('main');
+        tabIssues.push(...permissionMessages(main));
+        const inspected = new Set();
+        while (main && inspected.size < 35) {
+          const tab = [...main.querySelectorAll('[role="tab"]')].find(
+            (t) =>
+              t.offsetWidth &&
+              t.getAttribute('aria-disabled') !== 'true' &&
+              !inspected.has(t.id || t.textContent),
+          );
+          if (!tab) break;
+          inspected.add(tab.id || tab.textContent);
+          if (tab.getAttribute('aria-selected') === 'true') continue;
+          tab.click();
+          visitedTabs++;
+          await pause(350);
+          for (let j = 0; j < 12 && main.querySelector('.ant-spin-spinning'); j++) await pause(150);
+          const errors = [
+            ...main.querySelectorAll('.ant-alert-error,.ant-result-403,.ant-result-error'),
+          ].filter((e) => e.offsetWidth);
+          for (const e of errors) tabIssues.push(tab.textContent + ' · ' + e.innerText.slice(0, 140));
+          for (const line of permissionMessages(main)) tabIssues.push(tab.textContent + ' · ' + line);
+        }
+        const text = d.querySelector('main')?.innerText.trim() ?? '';
+        const requests = w.performance
+          .getEntriesByType('resource')
+          .filter((r) => new URL(r.name).pathname.startsWith('/api/'));
+        const bad = requests
+          .filter((r) => r.responseStatus >= 400)
+          .map((r) => r.responseStatus + ' ' + new URL(r.name).pathname);
+        const alerts = [
+          ...d.querySelectorAll(
+            'main .ant-alert-error,main .ant-result-403,main .ant-result-error,vite-error-overlay',
+          ),
+        ].map((x) => x.innerText?.slice(0, 140) || '加载错误');
+        const note = !text
+          ? '空白页面'
+          : /^(无权|暂无权限|无权限|页面加载失败|访问受限|暂无访问权限)/.test(text)
+            ? text.slice(0, 80)
+            : '';
+        return { path, requests: requests.length, bad, alerts: [...new Set([...alerts, ...tabIssues])], note };
+      } catch (e) {
+        return { path, note: e.message, bad: [], alerts: [] };
+      } finally {
+        frame.remove();
+      }
+    }
+    let cursor = 0;
+    async function worker() {
+      while (cursor < paths.length) {
+        const path = paths[cursor++];
+        completed.push(await inspect(path));
+        const issues = completed.filter((r) => r.bad.length || r.alerts.length || r.note);
+        document.querySelector('#progress').textContent =
+          '已检查 ' +
+          completed.length +
+          ' / ' +
+          paths.length +
+          '，切换标签 ' +
+          visitedTabs +
+          '，需核对 ' +
+          issues.length;
+        document.querySelector('#results').textContent = issues.map((r) => JSON.stringify(r)).join('\n');
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+    document.querySelector('#progress').textContent += ' · 已完成';
+  </script>
+</html>

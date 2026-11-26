@@ -132,7 +132,6 @@ MANAGE_ACTIONS = (
     "annotation.force_withdraw_application",
     "annotation.edit_project_basics",
     "annotation.reassign_project",
-    "annotation.void_project",
     "annotation.start_trial_retrospective",
     "annotation.correct_trial_result",
     "annotation.approve_application",
@@ -141,7 +140,6 @@ MANAGE_ACTIONS = (
 CHANGE_DEPENDENT = (
     "annotation.edit_project_basics",
     "annotation.reassign_project",
-    "annotation.void_project",
     "annotation.start_trial_retrospective",
     "annotation.correct_trial_result",
 ) + NEW_MANAGER_ACTIONS
@@ -159,6 +157,7 @@ DJANGO_ACTIONS = {
     "audit.view_all_audit_events": ("audit.view_all_audit_events",),
     "hr.manage_people": (
         "hr.view_people",
+        "hr.view_people_dashboard",
         "hr.create_person",
         "hr.edit_person",
         "hr.set_person_status",

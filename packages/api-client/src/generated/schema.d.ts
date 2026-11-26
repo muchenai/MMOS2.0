@@ -4842,23 +4842,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/projects/{project_id}/void": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Void Project */
-        post: operations["modules_annotation_api_void_project"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/quotation-adjustments/{adjustment_id}/resolution-context": {
         parameters: {
             query?: never;
@@ -7477,6 +7460,40 @@ export interface paths {
         put?: never;
         /** Create Person */
         post: operations["modules_hr_api_create_person"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People Dashboard */
+        get: operations["modules_hr_api_people_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people-dashboard/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People Dashboard Details */
+        get: operations["modules_hr_api_people_dashboard_details"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -24998,6 +25015,243 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** PeopleDashboardCard */
+        PeopleDashboardCard: {
+            /** Event Count */
+            event_count: number;
+            /** People Count */
+            people_count: number;
+        };
+        /** PeopleDashboardDetail */
+        PeopleDashboardDetail: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Department Id */
+            department_id: number | null;
+            /** Department Name */
+            department_name: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** Employment Type */
+            employment_type: string | null;
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "ACTIVE" | "HIRE" | "LEAVE";
+            /** Name */
+            name: string;
+            /** On Duty Days */
+            on_duty_days: number | null;
+            /** Period */
+            period: string;
+            /** Person Id */
+            person_id: number;
+            /** Position Id */
+            position_id: number | null;
+            /** Position Name */
+            position_name: string | null;
+            /** Source Id */
+            source_id: number | null;
+            /** Source Type */
+            source_type: string;
+            /** Source Version */
+            source_version: number | null;
+            /**
+             * Validity
+             * @enum {string}
+             */
+            validity: "VALID" | "UNFILLED" | "HISTORY_UNVERIFIED";
+        };
+        /** PeopleDashboardDetailsPage */
+        PeopleDashboardDetailsPage: {
+            /** Count */
+            count: number;
+            /**
+             * Data State
+             * @enum {string}
+             */
+            data_state: "COMPLETE" | "INCOMPLETE";
+            /** Issues */
+            issues: components["schemas"]["PeopleDashboardIssue"][];
+            /** Items */
+            items: components["schemas"]["PeopleDashboardDetail"][];
+            /** People Count */
+            people_count: number;
+        };
+        /** PeopleDashboardDetailsQuery */
+        PeopleDashboardDetailsQuery: {
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Dimension
+             * @default department
+             * @enum {string}
+             */
+            dimension: "department" | "employment_type" | "position";
+            /**
+             * Event Type
+             * @default hire
+             * @enum {string}
+             */
+            event_type: "active" | "hire" | "leave";
+            /**
+             * Granularity
+             * @default month
+             * @enum {string}
+             */
+            granularity: "day" | "week" | "month";
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Preset
+             * @default month
+             * @enum {string}
+             */
+            preset: "today" | "week" | "month" | "year" | "all" | "custom";
+        };
+        /** PeopleDashboardGroup */
+        PeopleDashboardGroup: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** People Count */
+            people_count: number;
+            /** Ratio */
+            ratio: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "VALID" | "UNFILLED" | "HISTORY_UNVERIFIED";
+        };
+        /** PeopleDashboardIssue */
+        PeopleDashboardIssue: {
+            /** Code */
+            code: string;
+            /** Count */
+            count: number;
+            /** Message */
+            message: string;
+        };
+        /** PeopleDashboardOut */
+        PeopleDashboardOut: {
+            /** Cards */
+            cards: {
+                [key: string]: components["schemas"]["PeopleDashboardCard"];
+            };
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /**
+             * Data State
+             * @enum {string}
+             */
+            data_state: "COMPLETE" | "INCOMPLETE";
+            /**
+             * Dimension
+             * @enum {string}
+             */
+            dimension: "department" | "employment_type" | "position";
+            /** Issues */
+            issues: components["schemas"]["PeopleDashboardIssue"][];
+            period: components["schemas"]["PeopleDashboardPeriod"];
+            /** Source Field Status */
+            source_field_status: {
+                [key: string]: "VERIFIED" | "NEEDS_CONFIRMATION";
+            };
+            /** Source Fields */
+            source_fields: {
+                [key: string]: string;
+            };
+            /**
+             * Source Status
+             * @enum {string}
+             */
+            source_status: "AVAILABLE" | "PARTIAL" | "NEEDS_CONFIRMATION";
+            /** Structure */
+            structure: components["schemas"]["PeopleDashboardGroup"][];
+            /** Trend */
+            trend: components["schemas"]["PeopleDashboardTrendPoint"][];
+        };
+        /** PeopleDashboardPeriod */
+        PeopleDashboardPeriod: {
+            /**
+             * Available Until
+             * Format: date
+             */
+            available_until: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Timezone */
+            timezone: string;
+        };
+        /** PeopleDashboardQuery */
+        PeopleDashboardQuery: {
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Dimension
+             * @default department
+             * @enum {string}
+             */
+            dimension: "department" | "employment_type" | "position";
+            /**
+             * Granularity
+             * @default month
+             * @enum {string}
+             */
+            granularity: "day" | "week" | "month";
+            /**
+             * Preset
+             * @default month
+             * @enum {string}
+             */
+            preset: "today" | "week" | "month" | "year" | "all" | "custom";
+        };
+        /** PeopleDashboardTrendPoint */
+        PeopleDashboardTrendPoint: {
+            /** Hire People */
+            hire_people: number;
+            /** Leave People */
+            leave_people: number;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+        };
         /** PeopleFilterOptions */
         PeopleFilterOptions: {
             /** Departments */
@@ -27305,16 +27559,10 @@ export interface components {
         /** ProjectMetricsOut */
         ProjectMetricsOut: {
             attendance: components["schemas"]["ProjectAttendanceMetrics"] | null;
-            /**
-             * Date From
-             * Format: date
-             */
-            date_from: string;
-            /**
-             * Date To
-             * Format: date
-             */
-            date_to: string;
+            /** Date From */
+            date_from: string | null;
+            /** Date To */
+            date_to: string | null;
             /** Month */
             month: string;
             output: components["schemas"]["ProjectOutputMetrics"] | null;
@@ -27816,10 +28064,14 @@ export interface components {
             has_newer_quote: boolean;
             /** Latest Quote Status */
             latest_quote_status: string | null;
+            /** Pricing Method */
+            pricing_method: string | null;
             /** Quote Id */
             quote_id: number | null;
             /** Quote Round */
             quote_round: number | null;
+            /** Unit Price */
+            unit_price: string | null;
         };
         /** ProjectRolePerson */
         ProjectRolePerson: {
@@ -33049,13 +33301,6 @@ export interface components {
             person_id: number | null;
             /** Status */
             status: string;
-        };
-        /** VoidInput */
-        VoidInput: {
-            /** Reason */
-            reason: string;
-            /** Version */
-            version: number;
         };
         /** WorkLocationCreate */
         WorkLocationCreate: {
@@ -50553,17 +50798,24 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
-                status?: components["schemas"]["ProjectStatus"] | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
+                statuses?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED")[] | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;
                 customer_id?: number | null;
+                customer_ids?: number[] | null;
                 pm_id?: number | null;
+                pm_ids?: number[] | null;
                 risk_level?: string | null;
+                risk_levels?: string[] | null;
                 confidentiality_level?: string | null;
+                confidentiality_levels?: string[] | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 pending_acceptance?: boolean;
                 invoice_status?: ("UNINVOICED" | "PARTIAL" | "INVOICED") | null;
+                invoice_statuses?: ("UNINVOICED" | "PARTIAL" | "INVOICED")[] | null;
                 receipt_status?: ("UNPAID" | "PARTIAL" | "PAID") | null;
+                receipt_statuses?: ("UNPAID" | "PARTIAL" | "PAID")[] | null;
                 overdue_only?: boolean;
             };
             header?: never;
@@ -50774,7 +51026,7 @@ export interface operations {
                 mine?: boolean;
                 search?: string;
                 stage?: ("applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "ENDED" | "VOIDED" | "CANCELLED") | null;
-                status?: components["schemas"]["ProjectStatus"] | "SUBMITTED" | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
                 offset?: number;
                 limit?: number;
             };
@@ -50845,7 +51097,7 @@ export interface operations {
             query?: {
                 mine?: boolean;
                 search?: string;
-                status?: components["schemas"]["ProjectStatus"] | "SUBMITTED" | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
             };
             header?: never;
             path?: never;
@@ -52715,6 +52967,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 person_scope?: "all" | "internal" | "external";
             };
@@ -52786,6 +53041,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 offset?: number;
                 limit?: number;
@@ -52859,6 +53117,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                attendance_month?: string;
+                date_from?: string | null;
+                date_to?: string | null;
                 confirmation_status?: string;
                 offset?: number;
                 limit?: number;
@@ -55393,77 +55654,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrialOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    modules_annotation_api_void_project: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoidInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectOut"];
                 };
             };
             /** @description Unauthorized */
@@ -59292,7 +59482,7 @@ export interface operations {
                 search?: string;
                 customer_id?: number | null;
                 pm_id?: number | null;
-                project_status?: components["schemas"]["ProjectStatus"] | null;
+                project_status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
                 started_from?: string | null;
                 started_to?: string | null;
                 updated_from?: string | null;
@@ -67656,6 +67846,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_people_dashboard: {
+        parameters: {
+            query?: {
+                preset?: "today" | "week" | "month" | "year" | "all" | "custom";
+                date_from?: string | null;
+                date_to?: string | null;
+                dimension?: "department" | "employment_type" | "position";
+                granularity?: "day" | "week" | "month";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleDashboardOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_people_dashboard_details: {
+        parameters: {
+            query?: {
+                preset?: "today" | "week" | "month" | "year" | "all" | "custom";
+                date_from?: string | null;
+                date_to?: string | null;
+                dimension?: "department" | "employment_type" | "position";
+                granularity?: "day" | "week" | "month";
+                event_type?: "active" | "hire" | "leave";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeopleDashboardDetailsPage"];
                 };
             };
             /** @description Unauthorized */

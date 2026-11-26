@@ -108,8 +108,9 @@ def test_return_audit_keeps_reason(attendance_fixture):
 
 def test_missing_column_adapter_reports_original_name():
     from modules.integration.attendance_headers import parse_attendance_values
+    from modules.integration.dto.project_tables import ATTENDANCE_SOURCE_COLUMNS
 
-    headers = [c for c in integration.ATTENDANCE_COLUMNS if c != "备注"]
+    headers = [c for c in ATTENDANCE_SOURCE_COLUMNS if c != "备注"]
     with pytest.raises(integration.ProjectTableSourceError) as caught:
-        parse_attendance_values([headers])
+        parse_attendance_values([[], [], headers])
     assert caught.value.missing_columns == ("备注",)

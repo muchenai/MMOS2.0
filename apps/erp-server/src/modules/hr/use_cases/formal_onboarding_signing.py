@@ -63,7 +63,7 @@ def _identity(row, source=None):
         or mce != candidate.details.get("employee_no")
         or not training.get("passed_date")
         or training.get("passed_date") != row.details.get("training_passed_date")
-        or training.get("outcome", "passed") != "passed"
+        or training.get("outcome") != "passed"
         or training.get("onboarding_id") != row.pk
         or training.get("onboarding_link_issue")
         or PendingOnboarding.objects.exclude(pk=row.pk)

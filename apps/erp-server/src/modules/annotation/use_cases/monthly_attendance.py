@@ -253,7 +253,7 @@ def _raw_value(value):
     return str(value)
 
 
-def _normalize(s, raw_rows, *, accepted_project_names=()):
+def _normalize(s, raw_rows):
     identified = [_identity(values, s.roster_snapshot) for _, values in raw_rows]
     counts = Counter(item["person_key"] for item in identified if item)
     rows = []
@@ -279,11 +279,6 @@ def _normalize(s, raw_rows, *, accepted_project_names=()):
             if role not in item["roles"]:
                 errors.append("explicit_project_role_required")
             for field in ("project_code", "project_name"):
-                if (
-                    field == "project_name"
-                    and _text_value(raw.get(field)) in accepted_project_names
-                ):
-                    continue
                 if field in raw and _text_value(raw[field]) != s.source_snapshot[field]:
                     errors.append("project_mismatch:" + field)
             if s.source_kind == "ROSTER" and set(raw) - {
@@ -338,9 +333,9 @@ def _normalize(s, raw_rows, *, accepted_project_names=()):
     return rows
 
 
-def prepare_frozen_attendance(s, raw_rows, *, accepted_project_names=(), lock_effective=False):
+def prepare_frozen_attendance(s, raw_rows, *, lock_effective=False):
     """Same-module batch entry: preserve normalization and retained-value invariants."""
-    rows = _normalize(s, raw_rows, accepted_project_names=accepted_project_names)
+    rows = _normalize(s, raw_rows)
     _validate_retained_rows(s, rows, lock=lock_effective)
     return rows
 

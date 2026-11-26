@@ -160,32 +160,33 @@ def project_work_items(
         "ACCEPTANCE_BILLING_FINANCE",
     ]
     allowed = allowed & ~Q(kind__in=group_kinds)
-    try:
-        from modules.iam.services import require_finance_workspace
+    if category != "PROJECT":
+        try:
+            from modules.iam.services import require_finance_workspace
 
-        require_finance_workspace(actor)
-        finance_groups = scoped_group_rows(actor, finance=True)
-        allowed |= Q(
-            pk__in=AcceptanceGroupHandoff.objects.filter(group__in=finance_groups).values(
-                "finance_work_item_id"
-            ),
-            audience="FINANCE",
-        )
-    except PermissionDenied:
-        pass
-    try:
-        from .billing_finance_scope import single_billing_work_rows
+            require_finance_workspace(actor)
+            finance_groups = scoped_group_rows(actor, finance=True)
+            allowed |= Q(
+                pk__in=AcceptanceGroupHandoff.objects.filter(group__in=finance_groups).values(
+                    "finance_work_item_id"
+                ),
+                audience="FINANCE",
+            )
+        except PermissionDenied:
+            pass
+        try:
+            from .billing_finance_scope import single_billing_work_rows
 
-        allowed |= Q(pk__in=single_billing_work_rows(actor), audience="FINANCE")
-    except PermissionDenied:
-        pass
-    try:
-        from .billing_applications import scoped_application_rows
+            allowed |= Q(pk__in=single_billing_work_rows(actor), audience="FINANCE")
+        except PermissionDenied:
+            pass
+        try:
+            from .billing_applications import scoped_application_rows
 
-        applications = scoped_application_rows(actor, finance=True)
-        allowed |= Q(pk__in=applications.values("finance_work_item_id"), audience="FINANCE")
-    except PermissionDenied:
-        pass
+            applications = scoped_application_rows(actor, finance=True)
+            allowed |= Q(pk__in=applications.values("finance_work_item_id"), audience="FINANCE")
+        except PermissionDenied:
+            pass
     try:
         retry_groups = scoped_group_rows(actor, operation="annotation.retry_acceptance_billing")
         allowed |= Q(
@@ -209,14 +210,7 @@ def project_work_items(
             )
         )
     )
-    operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
-    if rows.filter(kind__in=operating_kinds).exists():
-        from .operations.work_items import operating_issue_projects
-
-        rows = rows.filter(
-            ~Q(kind__in=operating_kinds) | Q(project__in=operating_issue_projects(actor))
-        )
-    # Classify before pagination; a busy project queue must not hide finance work.
+    # Classify before any existence checks so PROJECT never evaluates finance work.
     if category == "PROJECT":
         rows = rows.exclude(kind__in=INVOICE_WORK_KINDS)
     elif category == "INVOICE_PENDING":
@@ -225,6 +219,13 @@ def project_work_items(
 
             require_search(actor, "invoice", ("status",))
         rows = rows.filter(kind__in=INVOICE_WORK_KINDS, audience="FINANCE", status="OPEN")
+    operating_kinds = {"OPERATING_RECONCILE", "OPERATING_STAFFING"}
+    if rows.filter(kind__in=operating_kinds).exists():
+        from .operations.work_items import operating_issue_projects
+
+        rows = rows.filter(
+            ~Q(kind__in=operating_kinds) | Q(project__in=operating_issue_projects(actor))
+        )
     if search.strip():
         if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
             from .finance_projection import require_search
@@ -235,7 +236,11 @@ def project_work_items(
         rows = _search_work(rows, search.strip())
     scheduled = scheduling[offset : offset + limit]
     page = _work_page(
-        rows, actor=actor, offset=max(0, offset - len(scheduling)), limit=limit - len(scheduled)
+        rows,
+        actor=actor,
+        offset=max(0, offset - len(scheduling)),
+        limit=limit - len(scheduled),
+        include_finance=category != "PROJECT",
     )
     return {"count": page["count"] + len(scheduling), "items": scheduled + page["items"]}
 
@@ -273,11 +278,11 @@ def _search_work(rows, term):
     )
 
 
-def _work_page(rows, *, actor, offset, limit, pending=False):
+def _work_page(rows, *, actor, offset, limit, pending=False, include_finance=True):
     from .invoice_todo_projection import invoice_todo_evidence
 
     rows = rows.select_related("project").order_by("-status", "-id")
-    if rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
+    if include_finance and rows.filter(kind__in=INVOICE_WORK_KINDS).exists():
         from modules.iam.services import finance_field_access
 
         if finance_field_access(actor, "invoice")["status"]["read"] != "full":

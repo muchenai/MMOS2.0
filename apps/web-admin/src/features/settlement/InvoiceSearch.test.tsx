@@ -14,13 +14,13 @@ it('keeps one page focus target and pins the active invoice tab and filters', as
   for (const [tab, column] of [['开票事项', '事项'], ['历史开票', '发票号码']]) {
     fireEvent.click(screen.getByRole('tab', { name: tab }));
     const header = await screen.findByRole('columnheader', { name: column });
-    expect(header.closest('.ant-table-sticky-holder')).toBeInTheDocument();
+    expect(page.querySelector('.erp-scroll-list-table')).toContainElement(header);
+    expect(page.querySelector('.erp-scroll-list-pager')).toContainElement(screen.getByTitle('2'));
     expect([...container.querySelectorAll('#page-title')]).toEqual([page]);
     expect(screen.queryByRole('heading', { name: tab })).not.toBeInTheDocument();
-    expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
     const filters = screen.getByRole('search');
+    expect(page.querySelector('.erp-scroll-list-chrome')).toContainElement(filters);
     expect(filters).toContainElement(screen.getByRole('searchbox'));
-    await waitFor(() => expect(filters).toHaveAttribute('data-sticky-layer'));
     expect(screen.queryByRole('button', { name: /刷\s*新/ })).not.toBeInTheDocument();
   }
 });
@@ -29,7 +29,7 @@ it('searches historical invoices directly by project keyword and keeps record pa
  fireEvent.click(screen.getByRole('tab',{name:'历史开票'}));
  const input = await screen.findByPlaceholderText('项目名称或编号');
  await screen.findByTitle('2');
- expect(screen.getByRole('columnheader',{name:'发票号码'}).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+ expect(screen.getByRole('region', { name: '开票台账' }).querySelector('.erp-scroll-list-table')).toContainElement(screen.getByRole('columnheader', { name: '发票号码' }));
  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:/刷\s*新/})).not.toBeInTheDocument();
  const before=get.mock.calls.length;

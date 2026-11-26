@@ -21,15 +21,20 @@ beforeEach(() => {
   get.mockResolvedValue(ok({ items: [row, { ...row, id: 2, position_name: '缺失岗位', daily_cost: null, hourly_cost: null, hourly_cost_display: null, status: 'missing' }], total: 25, offset: 0, limit: 20, mode: 'current', month: '2026-10' }));
   post.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/file') ? { archive_id: 'source-1', original_file_id: 71, original_name: 'costs.csv' } : imported)));
 });
-it('keeps maintenance actions in the tab bar when the change log has no filters', async () => {
+it('keeps maintenance actions in the list header row when the change log has no filters', async () => {
   get.mockResolvedValue(ok({ items: [], total: 0 }));
   mount();
   expect(screen.queryByRole('heading', { name: '岗位成本' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
   const tabBar = screen.getByRole('tablist');
+  const headerRow = tabBar.closest<HTMLElement>('.erp-scroll-list-tabs-row');
+  expect(headerRow).not.toBeNull();
   for (const name of ['批量维护', '导入历史数据', /^刷\s*新$/]) {
-    expect(tabBar).toContainElement(screen.getByRole('button', { name }));
+    expect(headerRow!).toContainElement(screen.getByRole('button', { name }));
   }
+  // Actions sit beside the tab strip, never inside tabBarExtraContent: rc-tabs
+  // subtracts that content's width from the tab viewport even after wrapping.
+  expect(tabBar).not.toContainElement(screen.getByRole('button', { name: /^刷\s*新$/ }));
   expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
   expect(await screen.findByRole('columnheader', { name: '重算状态' })).toBeVisible();
 });
@@ -67,13 +72,13 @@ it('shows missing separately from valid zero and exposes exact hourly precision'
 it('opens change history by stable position ID', async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: [], total: 0, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
   mount(); await screen.findByText('测试岗位');
-  expect(screen.getByRole('tab', { name: '适用标准' }).closest('[data-sticky-layer]')).toBeInTheDocument();
-  expect(screen.getByLabelText('搜索岗位').closest('[data-sticky-layer]')).toBeInTheDocument();
-  expect(screen.getByRole('columnheader', { name: '岗位名称' }).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '适用标准' }).closest('.erp-scroll-list-chrome')).toBeInTheDocument();
+  expect(screen.getByLabelText('搜索岗位').closest('.erp-scroll-list-filters')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '岗位名称' }).closest('.erp-scroll-list-table')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '查看变更记录' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs/changes', expect.objectContaining({ params: { query: expect.objectContaining({ position_id: 21 }) } })));
   expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
-  expect((await screen.findByRole('columnheader', { name: '调整月份' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  expect((await screen.findByRole('columnheader', { name: '调整月份' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
 });
 it('separately gates batch and CSV actions', () => {
   render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { view_position_costs: true, import_position_costs: true } }} /></AppProviders>);

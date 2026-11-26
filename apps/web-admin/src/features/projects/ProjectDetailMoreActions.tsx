@@ -8,9 +8,9 @@ import { ProjectLifecycle } from "./ProjectLifecycle";
 
 type Props = {
   id: number; version: number; flowRevision?: number; canCreateChild: boolean; canAmend: boolean;
-  canViewHistory: boolean; canReassign: boolean; canVoid: boolean;
+  canViewHistory: boolean; canReassign: boolean;
   lifecycleActions: Schema["DeliveryAction"]["action"][];
-  navigate: (path: string) => void; onMode: (mode: "reassign" | "void") => void;
+  navigate: (path: string) => void; onMode: (mode: "reassign") => void;
   onChanged: () => void; onDenied: (error: Error) => void;
 };
 
@@ -24,9 +24,8 @@ export function ProjectDetailMoreActions(props: Props) {
     if (canAmend && amendment.data) items.push({ key: "amend", label: "修改报价", onClick: () => navigate(`/quotations/${id}/amend`) });
     items.push(...lifecycle);
     if (props.canViewHistory) items.push({ key: "history", label: "状态记录", onClick: () => navigate(`/projects/${id}/history`) });
-    if (items.length && (props.canReassign || props.canVoid)) items.push({ type: "divider" });
+    if (items.length && props.canReassign) items.push({ type: "divider" });
     if (props.canReassign) items.push({ key: "reassign", label: "改派 PM", onClick: () => props.onMode("reassign") });
-    if (props.canVoid) items.push({ key: "void", label: "作废项目", danger: true, onClick: () => props.onMode("void") });
     return items.length ? <Dropdown menu={{ items }} trigger={["click"]}><Button>更多操作 <DownOutlined aria-hidden /></Button></Dropdown> : null;
   }} />;
 }

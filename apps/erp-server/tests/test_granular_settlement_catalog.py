@@ -90,7 +90,6 @@ BASE_BUSINESS_CODES = frozenset(
         "annotation.view_settlement_summary",
         "annotation.view_trial",
         "annotation.void_acceptance",
-        "annotation.void_project",
         "annotation.withdraw_acceptance",
         "annotation.withdraw_application",
         "audit.view_all_audit_events",

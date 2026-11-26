@@ -17,7 +17,7 @@ it("keeps permitted master list actions visible with the project search", async 
   const navigate = vi.fn();
   render(<ProjectList manageAll navigate={navigate} userId={7} />);
   await screen.findByText("暂无项目");
-  expect(screen.getByRole("heading", { name: "项目主库" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "项目主库" })).not.toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "历史项目导入" }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/historical-import");
@@ -27,7 +27,7 @@ it("keeps permitted master list actions visible with the project search", async 
 
 it.each([
   ["WAITING_START", "待启动"],
-  ["STAGE_DELIVERED", "阶段验收"],
+  ["STAGE_DELIVERED", "阶段交付"],
   ["FINAL_DELIVERED", "最终交付"],
 ])("filters the revision7 %s state through the server", async (status, label) => {
   get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
@@ -42,6 +42,19 @@ it.each([
     "/api/v1/annotation-projects/projects",
     expect.objectContaining({ params: { query: expect.objectContaining({ status }) } }),
   ));
+});
+
+it("keeps legacy project statuses out of the master filter", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
+  expect(screen.getAllByText("试标中").some(item => item.classList.contains("ant-select-item-option-content"))).toBe(true);
+  // Exactly the 14 lifecycle statuses the list query accepts.
+  expect(document.querySelectorAll(".ant-select-dropdown .ant-select-item-option")).toHaveLength(14);
+  for (const label of ["待试标", "试标成功", "试标失败", "业务交付完成", "已作废", "已取消"])
+    expect(screen.queryByText(label, { selector: ".ant-select-item-option-content" })).not.toBeInTheDocument();
 });
 
 it("opens only verified project groups from the master list", async () => {
@@ -87,6 +100,7 @@ it("shows the requested project master columns, current phase and sticky identif
           pm_name: "张三",
           business_type: "标注",
           status: "TRIAL",
+          quotation_summary: { pricing_method: "计件", unit_price: "1.25", quote_id: 3, quote_round: 2, latest_quote_status: "SUCCEEDED", has_newer_quote: false },
           confidentiality_level: "内部",
           risk_level: "高",
           started_on: "2026-09-01",
@@ -101,6 +115,7 @@ it("shows the requested project master columns, current phase and sticky identif
           pm_name: "李四",
           business_type: "审核",
           status: "QUOTING",
+          quotation_summary: { pricing_method: null, unit_price: null, quote_id: null, quote_round: null, latest_quote_status: null, has_newer_quote: false },
           confidentiality_level: "公开",
           risk_level: null,
           started_on: null,
@@ -116,7 +131,7 @@ it("shows the requested project master columns, current phase and sticky identif
   await screen.findByText("语音项目");
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "项目编号", "项目名称", "客户", "PM", "任务类型", "项目状态", "签单情况", "密级",
+    "项目编号", "项目名称", "客户", "计价方式", "价格", "PM", "任务类型", "项目状态", "签单情况", "密级",
     "风险等级", "起始日期", "结束日期", "项目阶段", "验收进度", "开票进度", "回款进度", "逾期未收（元）", "项目群",
   ]);
   expect(screen.getByRole("columnheader", { name: "项目编号" })).toHaveClass("ant-table-cell-fix-start");
@@ -128,6 +143,8 @@ it("shows the requested project master columns, current phase and sticky identif
   expect(navigate).toHaveBeenLastCalledWith("/projects/1");
   navigate.mockClear();
   expect(within(trialRow).getByText("高")).toBeInTheDocument();
+  expect(within(trialRow).getByText("计件")).toBeInTheDocument();
+  expect(within(trialRow).getByText("1.25")).toBeInTheDocument();
   const trialLink = within(trialRow).getByRole("link", { name: "试标：进行中" });
   expect(trialLink).toHaveAttribute("href", "/trials/1");
   expect(within(trialRow).getAllByRole("link")).toHaveLength(7);
@@ -139,6 +156,7 @@ it("shows the requested project master columns, current phase and sticky identif
   expect(within(trialRow).getByText("2026-09-01")).toBeInTheDocument();
   const quotingRow = screen.getByRole("row", { name: /PRJ-002/ });
   expect(within(quotingRow).getByRole("link", { name: "报价：进行中" })).toHaveAttribute("href", "/quotations/2");
+  expect(within(quotingRow).getAllByText("未报价")).toHaveLength(2);
   expect(within(quotingRow).getAllByText("—").length).toBeGreaterThan(0);
 });
 
@@ -171,6 +189,22 @@ it("applies a status filter to the server result and clears all conditions", asy
   expect(screen.getByText(/共 1 个项目/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
   await screen.findByText("报价项目");
+});
+
+it("serializes multiple values for one project filter as a repeated array", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
+  fireEvent.click(screen.getAllByText("试标中").find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "项目状态" }));
+  fireEvent.click(screen.getAllByText("报价中").find((item) => item.classList.contains("ant-select-item-option-content"))!);
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ statuses: ["TRIAL", "QUOTING"] }) } }),
+  ));
 });
 
 it("applies column visibility only on save and restores it for the same browser user", async () => {
@@ -272,4 +306,20 @@ it("restores the submitted search after returning from detail", async () => {
 
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
     expect.objectContaining({ params: { query: expect.objectContaining({ search: keyword }) } })));
+});
+
+it("searches and combines two status options before applying", async () => {
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
+  await screen.findByText("暂无项目");
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+  const input = screen.getByRole("combobox", { name: "项目状态" });
+  fireEvent.mouseDown(input);
+  for (const label of ["试标中", "已暂停"]) {
+    fireEvent.change(input, { target: { value: label } });
+    fireEvent.click(screen.getAllByText(label).find(item => item.classList.contains("ant-select-item-option-content"))!);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/projects",
+    expect.objectContaining({ params: { query: expect.objectContaining({ statuses: ["TRIAL", "PAUSED"], offset: 0 }) } })));
 });

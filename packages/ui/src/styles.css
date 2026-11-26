@@ -223,6 +223,175 @@ body {
   z-index: 3;
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
 }
+/* Viewport-locked list: chrome stays put and only the table body scrolls. */
+.erp-scroll-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100dvh - var(--mmos-header-height, 64px) - 48px);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.erp-scroll-list-chrome {
+  flex-shrink: 0;
+  background: var(--mmos-atmosphere-surface, var(--mmos-surface));
+  border: 1px solid var(--mmos-atmosphere-line, var(--mmos-border));
+  border-radius: var(--mmos-radius-card, 8px);
+  overflow: hidden;
+}
+.erp-scroll-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider));
+}
+/* The action buttons stay outside Ant Design's tab bar. rc-tabs always
+   subtracts an extra-content width from the tab viewport, even when flex-wrap
+   pushes that content onto its own line; a sibling row keeps the measurement
+   honest and stops narrow screens from scrolling the active tab out of view. */
+.erp-scroll-list-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding-inline-end: 16px;
+}
+.erp-scroll-list-tabs-row > .erp-scroll-list-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.erp-scroll-list-tabs {
+  min-width: 0;
+}
+.erp-scroll-list-tabs > .ant-tabs-nav {
+  margin-bottom: 0;
+  padding-inline: 16px;
+}
+.erp-scroll-list-tabs > .ant-tabs-content-holder {
+  display: none;
+}
+.erp-scroll-list-toolbar > h1.ant-typography {
+  margin: 0;
+  padding: 12px 0;
+  font-size: 18px;
+}
+.erp-scroll-list-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.erp-scroll-list-filters {
+  padding: 8px 16px;
+}
+.erp-scroll-list-filters .commercial-toolbar {
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+  gap: 8px;
+}
+.erp-scroll-list-filters .ant-space {
+  width: 100%;
+}
+/* A FilterPanel already sits inside the chrome row; keep its controls flush. */
+.erp-scroll-list-filters .erp-filter-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.erp-scroll-list-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--mmos-atmosphere-surface, var(--mmos-surface));
+  border: 1px solid var(--mmos-atmosphere-line, var(--mmos-border));
+  border-radius: var(--mmos-radius-card, 8px);
+}
+.erp-scroll-list-table {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  /* First row is content-sized so a summary above the table stays put.
+     The table wrapper is placed on the flexible row below; a lone table spans both. */
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.erp-scroll-list-table > :is(.ant-table-wrapper, .ant-spin) {
+  grid-row: 2;
+  min-height: 0;
+}
+.erp-scroll-list-table > :is(.ant-table-wrapper, .ant-spin):only-child {
+  grid-row: 1 / -1;
+}
+.erp-scroll-list-table > .ant-table-wrapper > .ant-spin,
+.erp-scroll-list-table > .ant-spin,
+.erp-scroll-list-table :is(.ant-table-wrapper, .ant-spin-container, .ant-table, .ant-table-container) {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+/* The frame owns both scrollbars, so the horizontal bar stays at the bottom of the
+   table slot even when there are only a few rows. */
+.erp-scroll-list-table :is(.ant-table-content, .ant-table-body) {
+  height: 100%;
+  max-height: 100%;
+  overflow: auto !important;
+}
+.erp-scroll-list-notices {
+  display: grid;
+  gap: 8px;
+  padding: 8px 16px;
+  min-width: 0;
+}
+.erp-scroll-list-table .ant-table-content > table,
+.erp-scroll-list-table .ant-table-body > table {
+  min-width: 100%;
+}
+/* Ant stacks fixed body cells up to roughly columns x 2; the sticky header
+   must sit above every one of them or fixed action cells cover it on scroll. */
+.erp-scroll-list-table .ant-table-thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: calc(var(--columns-count, 20) * 2 + 4);
+  background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
+}
+.erp-scroll-list-table .ant-table-thead > tr > th.ant-table-cell-fix {
+  z-index: calc(var(--columns-count, 20) * 2 + 6);
+}
+.erp-scroll-list-pager {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 16px;
+  border-top: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider));
+}
+.erp-scroll-list-pager .ant-pagination {
+  margin: 0;
+}
+.erp-scroll-list-pager .ant-pagination.ant-pagination-mini .ant-pagination-item,
+.erp-scroll-list-pager .ant-pagination.ant-pagination-mini .ant-pagination-prev,
+.erp-scroll-list-pager .ant-pagination.ant-pagination-mini .ant-pagination-next {
+  min-width: 24px;
+  height: 24px;
+  line-height: 22px;
+}
+.erp-scroll-list-total {
+  margin-inline-start: 12px;
+  color: var(--mmos-muted);
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+}
 .erp-page-header > * { min-width: 0; }
 .erp-page-header > .ant-space { flex-wrap: wrap; }
 .erp-page-header .ant-space { max-width: 100%; flex-wrap: wrap; }
@@ -278,6 +447,28 @@ body {
   }
   .erp-content {
     padding: 16px 12px;
+  }
+  .erp-scroll-list {
+    height: calc(100dvh - var(--mmos-header-height, 64px) - 32px);
+  }
+  .erp-scroll-list-toolbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  /* Actions take their own row under the tabs; the tab strip keeps the full
+     card width so its active tab is never scrolled past the left edge. */
+  .erp-scroll-list-tabs-row {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-inline-end: 0;
+  }
+  .erp-scroll-list-tabs-row > .erp-scroll-list-tabs,
+  .erp-scroll-list-tabs-row > .erp-scroll-list-actions {
+    flex: 1 1 100%;
+  }
+  .erp-scroll-list-tabs-row > .erp-scroll-list-actions {
+    padding: 0 16px 8px;
+    flex-wrap: wrap;
   }
   .erp-page-header {
     flex-direction: column;

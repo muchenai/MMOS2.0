@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, type TableProps } from 'antd';
 import { clickableRow } from '@mmos/ui';
 import { withFinanceReturnTo } from '../../shared/navigation/financeNavigation';
@@ -10,6 +10,8 @@ import { settlementApi, type SettlementLine } from './api';
 import { canLinkPeople, canRevealIdentity } from './access';
 import { ProtectedValue } from './ProtectedValue';
 import { PaymentListTable } from './PaymentListTable';
+import { ledgerSlot, type ScrollListSlots } from '../../shared/finance/ledgerSlot';
+import { ScrollListNotices } from '../../shared/finance/scrollListSlots';
 import { attachmentLabel } from './presentation';
 import { projectPaymentRecordPath } from './paths';
 
@@ -17,7 +19,10 @@ export type PeopleQuery = { search: string; status: string | undefined; offset: 
 const emptyQuery: PeopleQuery = { search: '', status: undefined, offset: 0 };
 const associationLabel = (status: string) => status === 'MATCHED' ? '已关联' : '待关联';
 
-export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capabilities, navigate, savedQuery, onQueryChange, onChanged }: {
+export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capabilities, navigate, savedQuery, onQueryChange, onChanged, slots, notices }: {
+  /** Viewport-locked frame slots; detail pages omit them and keep the inline panel. */
+  slots?: ScrollListSlots;
+  notices?: ReactNode;
   savedQuery?: PeopleQuery;
   onQueryChange?: (query: PeopleQuery) => void;
   onChanged?: () => void;
@@ -49,17 +54,18 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
     </> },
     { title: '审批单号', width: 142, render: (_, row) => <Button type="link" onClick={() => openSource(row)}>{full('serial_number') && row.serial_number || '来源审批'}</Button> },
   ];
-  return <div className="payment-list-panel">
-    <div className="payment-list-filters">
+  const content = <>
+    {ledgerSlot(slots?.filters, <div className="payment-list-filters" role="search" aria-label="人员明细筛选">
       <Input.Search aria-label="搜索人员" placeholder="姓名或人员编号" enterButton="搜索" maxLength={128} value={draft}
         onChange={event => setDraft(event.target.value)} onSearch={value => setQuery({ search: value.trim(), status, offset: 0 })} />
       <Select aria-label="关联状态" placeholder="关联状态" allowClear value={status} onChange={value => setQuery({ search, status: value, offset: 0 })}
         options={[{ value: 'MATCHED', label: '已关联' }, { value: 'PENDING', label: '待关联' }]} />
       <Button onClick={() => { setDraft(''); setQuery(emptyQuery); }}>重置</Button>
-    </div>
+    </div>)}
+    {slots ? <ScrollListNotices>{notices}</ScrollListNotices> : notices}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <PaymentListTable<SettlementLine>
       aria-label="人员明细" dataSource={state.data.items} tableLayout="fixed" locale={{ emptyText: '暂无明细' }} scroll={{ x: narrow ? '100%' : recordId ? 650 : 940 }}
-      offset={offset} total={state.data.total} changePage={next => setQuery({ search, status, offset: next })}
+      pager={slots?.pager} offset={offset} total={state.data.total} changePage={next => setQuery({ search, status, offset: next })}
       onRow={row => clickableRow(() => setDetailId(row.id))} columns={[
         { title: '姓名', width: narrow ? undefined : 98, render: (_, row) => <div>
           <Button type="link" onClick={() => setDetailId(row.id)}>{row.name}</Button>
@@ -103,7 +109,8 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
       state.reload();
       onChanged?.();
     }} />}
-  </div>;
+  </>;
+  return slots ? content : <div className="payment-list-panel">{content}</div>;
 }
 
 function PersonLink({ line, close, changed, deny }: {

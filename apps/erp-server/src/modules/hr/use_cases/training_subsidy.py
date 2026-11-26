@@ -29,7 +29,7 @@ def confirmed_exit_subsidy(case, details):
     result = case.details.get("local_exit", {})
     if (
         second.get("onboarding_id") == case.pk
-        and second.get("outcome", "passed") == "passed"
+        and second.get("outcome") == "passed"
         and case.status == "TERMINATED"
         and result.get("state") == "terminated"
         and result.get("subsidy_amount") == 160

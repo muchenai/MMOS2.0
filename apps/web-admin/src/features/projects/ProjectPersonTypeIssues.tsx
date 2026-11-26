@@ -13,11 +13,11 @@ const reasons: Record<string, string> = {
   TYPE_UNRESOLVED: "缺少可确认的内部／外部身份",
 };
 
-export function ProjectPersonTypeIssues({ projectId, month, confirmation, onDenied }: { projectId: number; month: string; confirmation: string; onDenied: (error: Error) => void }) {
+export function ProjectPersonTypeIssues({ projectId, attendanceMonth, dateFrom, dateTo, confirmation, onDenied }: { projectId: number; attendanceMonth: string; dateFrom?: string; dateTo?: string; confirmation: string; onDenied: (error: Error) => void }) {
   const [page, setPage] = useState(1);
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/metrics/person-type-issues", {
-    params: { path: { project_id: projectId }, query: { month, confirmation_status: confirmation, offset: (page - 1) * 20, limit: 20 } }, signal,
-  })), [projectId, month, confirmation, page]), { refreshOnPermissionsChanged: true });
+    params: { path: { project_id: projectId }, query: { attendance_month: attendanceMonth, confirmation_status: confirmation, offset: (page - 1) * 20, limit: 20, ...(dateFrom && dateTo ? { date_from: dateFrom, date_to: dateTo } : {}) } }, signal,
+  })), [projectId, attendanceMonth, dateFrom, dateTo, confirmation, page]), { refreshOnPermissionsChanged: true });
   useEffect(() => {
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
   }, [state.error, onDenied]);

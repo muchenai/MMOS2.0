@@ -18,6 +18,11 @@ import { quotationApi } from "../quotations/api";
 type TrialListItem = Schema["TrialListItem"];
 type TrialStatus = Schema["TrialStatus"];
 const trialStatuses: TrialStatus[] = ["IN_PROGRESS", "RETROSPECTIVE", "SUCCEEDED", "FAILED"];
+const projectStatuses: Schema["ProjectStatus"][] = [
+  "TRIAL", "RETROSPECTIVE", "ENDED", "WAITING_QUOTE", "QUOTING", "ESTABLISHED",
+  "WAITING_START", "OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED",
+  "ACCEPTING", "SETTLING", "CLOSED",
+];
 
 const shownDate = formatDateTime;
 function readTrialList(): { page: number; status?: TrialStatus; filters: Record<string,string> } {
@@ -94,9 +99,9 @@ export function TrialsList({ navigate, canViewQuotation = false }: { navigate: (
     >
       <Drawer title="筛选" open={filterOpen} onClose={() => setFilterOpen(false)} footer={<Space><Button onClick={() => setDraft({})}>重置</Button><Button type="primary" onClick={() => { applyFilters(Object.fromEntries(Object.entries(draft).filter(([, v]) => v))); setFilterOpen(false); }}>确定</Button></Space>}>
         <Form layout="vertical">
-          <Form.Item label="客户"><ProjectFilterSelect kind="customer" label="客户" value={draft.customer_id} onChange={v => setDraft({ ...draft, customer_id: v ?? "" })} /></Form.Item>
-          <Form.Item label="项目经理"><ProjectFilterSelect kind="pm" label="项目经理" value={draft.pm_id} onChange={v => setDraft({ ...draft, pm_id: v ?? "" })} /></Form.Item>
-          <Form.Item label="项目状态"><Select aria-label="项目状态" allowClear value={draft.project_status} onChange={value => setDraft({ ...draft, project_status: value ?? "" })} options={["WAITING_TRIAL", "TRIAL", "TRIAL_SUCCEEDED", "RETROSPECTIVE", "TRIAL_FAILED", "ENDED", "WAITING_QUOTE", "QUOTING", "ESTABLISHED", "WAITING_START", "OPERATING", "PAUSED", "DELIVERY_COMPLETED", "STAGE_DELIVERED", "FINAL_DELIVERED", "ACCEPTING", "SETTLING", "CLOSED", "VOIDED", "CANCELLED"].map(value => ({value, label: enumLabel("project",value)}))} /></Form.Item>
+          <Form.Item label="客户"><ProjectFilterSelect multiple={false} kind="customer" label="客户" value={draft.customer_id ? [draft.customer_id] : []} onChange={v => setDraft({ ...draft, customer_id: v?.[0] ?? "" })} /></Form.Item>
+          <Form.Item label="项目经理"><ProjectFilterSelect multiple={false} kind="pm" label="项目经理" value={draft.pm_id ? [draft.pm_id] : []} onChange={v => setDraft({ ...draft, pm_id: v?.[0] ?? "" })} /></Form.Item>
+          <Form.Item label="项目状态"><Select aria-label="项目状态" allowClear value={draft.project_status} onChange={value => setDraft({ ...draft, project_status: value ?? "" })} options={projectStatuses.map(value => ({value, label: enumLabel("project", value)}))} /></Form.Item>
           {([ ["started_from", "开始日期起"], ["started_to", "开始日期止"], ["updated_from", "更新日期起"], ["updated_to", "更新日期止"] ] as const).map(([key,label]) => <Form.Item key={key} label={label}><DateInput value={draft[key]} onChange={v => setDraft({ ...draft, [key]: v ?? "" })} /></Form.Item>)}
         </Form>
       </Drawer>

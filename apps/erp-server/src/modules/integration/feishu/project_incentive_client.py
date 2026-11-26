@@ -32,6 +32,10 @@ WIDGETS = {
 ROOT = "https://open.feishu.cn/open-apis"
 
 
+def configured_definition():
+    return getattr(settings, "PROJECT_INCENTIVE_APPROVAL_CODE", DEFINITION)
+
+
 class ProjectIncentiveError(Exception):
     def __init__(self, code="source_invalid", *, retryable=False):
         self.code = code
@@ -133,7 +137,7 @@ def normalize_instance(data, instance_code):
     if (
         not isinstance(data, dict)
         or data.get("instance_code") != instance_code
-        or data.get("approval_code") != DEFINITION
+        or data.get("approval_code") != configured_definition()
         or data.get("status") not in {"PENDING", "APPROVED", "REJECTED", "CANCELED", "DELETED"}
         or type(data.get("reverted")) is not bool
     ):
@@ -208,7 +212,7 @@ class FeishuProjectIncentiveClient:
             or not self.app.app_secret
             or source.app_id != self.app.app_id
             or source.tenant_key not in settings.FEISHU_ALLOWED_TENANT_KEYS
-            or source.approval_code != DEFINITION
+            or source.approval_code != configured_definition()
         ):
             raise ProjectIncentiveError("project_app_not_configured")
 
@@ -268,7 +272,7 @@ class FeishuProjectIncentiveClient:
         return normalize_instance(data, code)
 
     def verify_definition(self):
-        data = self._read("/approval/v4/approvals/" + DEFINITION)
+        data = self._read("/approval/v4/approvals/" + configured_definition())
         controls = parse_form(data.get("form") if isinstance(data, dict) else None)
         for logical, (widget, kind) in WIDGETS.items():
             control = controls.get(widget, {})
@@ -283,7 +287,7 @@ class FeishuProjectIncentiveClient:
         data = self._read(
             "/approval/v4/instances",
             {
-                "approval_code": DEFINITION,
+                "approval_code": configured_definition(),
                 "start_time": int(start.timestamp() * 1000),
                 "end_time": int(end.timestamp() * 1000),
                 "page_size": 100,

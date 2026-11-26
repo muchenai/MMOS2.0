@@ -231,7 +231,6 @@ BUSINESS_CATALOG = {
     "annotation.reassign_project": PermissionDefinition(
         "改派 PM", "project", "reassign", ("self", "all")
     ),
-    "annotation.void_project": PermissionDefinition("作废项目", "project", "void", ("self", "all")),
     "annotation.view_trial": PermissionDefinition("查看试标", "trial", "view", ("self", "all")),
     "annotation.record_trial_result": PermissionDefinition(
         "登记试标结果", "trial", "record_result", ("self", "all")
@@ -257,6 +256,12 @@ BUSINESS_CATALOG = {
     "hr.view_people": PermissionDefinition(
         "查看人员",
         "person",
+        "view",
+        ("self", "department", "department_tree", "departments", "people", "all"),
+    ),
+    "hr.view_people_dashboard": PermissionDefinition(
+        "查看人事看板",
+        "person_dashboard",
         "view",
         ("self", "department", "department_tree", "departments", "people", "all"),
     ),
@@ -698,7 +703,6 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.edit_project_basics",
         "annotation.update_project_progress",
         "annotation.reassign_project",
-        "annotation.void_project",
         "annotation.view_trial",
         "annotation.record_trial_result",
         "annotation.start_trial_retrospective",
@@ -743,6 +747,7 @@ INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
         "organization.edit_company",
         "organization.set_company_status",
         "hr.view_people",
+        "hr.view_people_dashboard",
         "hr.create_person",
         "hr.edit_person",
         "hr.set_person_status",

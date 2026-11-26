@@ -3,7 +3,7 @@ import type { State } from "./api";
 export type CatalogPermission = State["catalog"][number];
 export const permissionCategories = [
   { key: "projects", name: "项目管理" },
-  { key: "acceptances", name: "分期验收" },
+  { key: "acceptances", name: "阶段验收" },
   { key: "customers", name: "客户管理" },
   { key: "operations", name: "经营与日记账" },
   { key: "contracts", name: "合同管理" },
@@ -29,7 +29,7 @@ const descriptions: Record<string, { category: Category; description: string }> 
   "annotation.review_project_output_backfill": { category: "projects", description: "审核授权项目的历史补采申请；只能通过或退回，项目与日期不能修改。" },
   "annotation.bypass_project_output_backfill": { category: "projects", description: "直接补采历史日期；仍须同步权限和对应项目数据范围。" },
   "annotation.view_project": { category: "projects", description: "查看授权范围内的项目；本人范围按项目 PM 判断，不自动取得编辑能力。" },
-  "annotation.change_project": { category: "projects", description: "维护项目进展、管理文档和备注；基础资料维护还受全量管理资格限制，不包含改派 PM 或作废项目。" },
+  "annotation.change_project": { category: "projects", description: "维护项目进展、管理文档和备注；基础资料维护还受全量管理资格限制，不包含改派 PM。" },
   "annotation.manage_all_projects": { category: "projects", description: "现有粗粒度管理权限，涉及全量项目、需求维护及立项管理等能力；授予前请核对实际职责和影响预览。" },
   "annotation.direct_create_project": { category: "projects", description: "直接立项；还须满足指定部门有效主任职、申请归属与状态等业务条件。" },
   "annotation.manage_customers": { category: "customers", description: "查询和维护客户资料，供需求与项目选择客户使用。" },

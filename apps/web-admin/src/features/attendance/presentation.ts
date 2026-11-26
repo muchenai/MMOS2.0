@@ -80,6 +80,7 @@ export function batchFailure(value: string) {
   return reasons[value] || "来源解析未完成，请核对源表后重新解析。";
 }
 export function batchRowReason(value: string) {
+  if (value === "project_mismatch:project_name") return "项目名称不一致，已跳过";
   if (reasons[value]) return reasons[value];
   const [key, field] = value.split(":");
   const label =

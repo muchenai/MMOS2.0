@@ -1,7 +1,7 @@
 from datetime import date
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 
 from modules.iam.services import (
     active_person_id,
@@ -12,6 +12,7 @@ from modules.iam.services import (
 from ..models import (
     PersonnelArrangement,
     PersonnelOutputCase,
+    PersonnelOutputObservation,
     PersonnelScheduleItem,
     Project,
     SchedulingProjectManagerPeriod,
@@ -51,7 +52,10 @@ def _case_state(case, *, counts_only):
         return "OPEN" if current_hours_case_rows(case) else "CLOSED"
     expected = (case.reason, case.manager_id, case.using_pm_id)
     state = "CLOSED"
-    for row in case.observations.filter(current=True).select_related("evidence"):
+    observations = getattr(case, "_current_observations", None)
+    if observations is None:
+        observations = case.observations.filter(current=True).select_related("evidence")
+    for row in observations:
         if output_coverage(row) != expected:
             continue
         if counts_only:
@@ -117,7 +121,31 @@ def _schedule_todos(actor, *, counts_only):
         ) & Exists(periods)
     coordination = ~backfill & ~Q(reason=CROSS_PROJECT_HOURS, using_pm_id__isnull=False)
     cases = cases.filter((coordination if coord else Q(pk__in=[])) | (backfill & allowed_cases))
-    for plan in plans.order_by("pk"):
+    if not counts_only:
+        cases = cases.prefetch_related(
+            Prefetch(
+                "observations",
+                queryset=PersonnelOutputObservation.objects.filter(current=True).select_related(
+                    "evidence"
+                ),
+                to_attr="_current_observations",
+            )
+        )
+    plans = list(plans.order_by("pk"))
+    created_at_by_request = {}
+    if not counts_only:
+        request_item_ids = {
+            source.get("request_item_id")
+            for plan in plans
+            for source in [plan.source]
+            if source.get("request_item_id")
+        }
+        created_at_by_request = dict(
+            PersonnelScheduleItem.objects.filter(pk__in=request_item_ids).values_list(
+                "pk", "created_at"
+            )
+        )
+    for plan in plans:
         source = plan.source
         project_id = source.get("original_project_id")
         if not project_id or not source.get("original_pm_id"):
@@ -152,9 +180,7 @@ def _schedule_todos(actor, *, counts_only):
             project_id=project_id,
             represented_pm_id=pm,
             version=plan.version,
-            created_at=PersonnelScheduleItem.objects.values_list("created_at", flat=True).get(
-                pk=source["request_item_id"]
-            ),
+            created_at=created_at_by_request[source["request_item_id"]],
             historical="historical_evidence" in source,
             target_url=schedule_target(arrangement_id=plan.pk, project_id=project_id),
         )
