@@ -112,6 +112,35 @@ def test_create_exact_payload_token_and_readback():
     assert result == {"record_id": "rec123", "external_number": "REQ-123"}
 
 
+def test_url_styled_text_field_is_accepted():
+    from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
+
+    written_test_id = dict((key, field_id) for key, field_id, _ in DEFINITIONS)["written_test"]
+    fields = {**FIELDS, "笔试链接": "https://example.com/test"}
+    metadata = [
+        HR_FIELD,
+        SYNC_FIELD,
+        {"field_id": written_test_id, "field_name": "笔试链接", "type": 15},
+        {"field_id": "fldU4ZpYnR", "field_name": "需求提报ID", "type": 1005},
+    ]
+    read = httpx.Response(
+        200,
+        json={
+            "code": 0,
+            "data": {
+                "record": {"record_id": "rec123", "fields": {**fields, "需求提报ID": "REQ-123"}}
+            },
+        },
+    )
+    mock, calls = transport(metadata=metadata, read_response=read)
+
+    result = FeishuRecruitmentClient(mock).send(fields, client_token=TOKEN)
+
+    assert result["record_id"] == "rec123"
+    write = next(request for request in calls if request.url.path.endswith("/records"))
+    assert json.loads(write.content)["fields"]["笔试链接"] == "https://example.com/test"
+
+
 @pytest.mark.parametrize(
     "response",
     [
@@ -172,6 +201,64 @@ def test_prepare_uses_current_field_names_and_frozen_hr(monkeypatch):
         )
         == FIELDS
     )
+
+
+def test_prepare_maps_new_target_text_fields(monkeypatch):
+    from modules.integration.feishu.recruitment_fields import FIELDS as DEFINITIONS
+
+    snapshot = {
+        "form": {"written_test": "https://example.com/test"},
+        "applicant": {"id": 1, "employee_no": "E1"},
+        "department": {"name": "项目经理"},
+        "position": {"name": "AI Agent 质量工程师"},
+        "ownership": {"type": "PROJECT", "name": "cc"},
+        "work_locations": [{"name": "线上"}, {"name": "驻场"}],
+        "test_reviewers": [],
+        "submitted_at": "2026-11-11T09:30:00+08:00",
+    }
+    values = {
+        "department": "项目经理",
+        "position": ["AI Agent 质量工程师"],
+        "ownership": "cc",
+        "work_locations": ["线上", "驻场"],
+        "written_test": "https://example.com/test",
+        "hr": "张三",
+        "synchronized": "是",
+    }
+    text_fields = {"department", "work_locations", "ownership"}
+    metadata = []
+    for key, field_id, expected_type in DEFINITIONS:
+        actual_type = 15 if key == "written_test" else 1 if key in text_fields else expected_type
+        field = {
+            "field_id": field_id,
+            "field_name": "当前" + key,
+            "type": actual_type,
+        }
+        if actual_type in (3, 4):
+            selected = values.get(key, [])
+            selected = selected if isinstance(selected, list) else [selected]
+            field["property"] = {"options": [{"name": value} for value in selected]}
+        metadata.append(field)
+
+    monkeypatch.setattr(FeishuRecruitmentClient, "fields", lambda self: metadata)
+    monkeypatch.setattr(
+        delivery,
+        "_person",
+        lambda person_id, **kwargs: SimpleNamespace(
+            user_id=f"u{person_id}", person=SimpleNamespace(name="张三")
+        ),
+    )
+
+    result = delivery.prepare_recruitment_delivery(
+        snapshot,
+        3,
+        hr_snapshot={"id": 3, "name": "张三", "employee_no": "E3"},
+    )
+
+    assert result["当前department"] == "项目经理"
+    assert result["当前work_locations"] == "线上、驻场"
+    assert result["当前ownership"] == "cc"
+    assert result["当前written_test"] == "https://example.com/test"
 
 
 def test_bad_tenant_blocks_before_identity_or_http(settings):

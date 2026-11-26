@@ -15,6 +15,8 @@ from .recruitment_fields import FIELDS
 
 BASE_ID = "UvQjbxGtSaTvf9sNUppcunlEnyg"
 TABLE_ID = "tblA0i6k1AJQ6YpX"
+BASE_ID = getattr(settings, "FEISHU_RECRUITMENT_BASE_ID", BASE_ID)
+TABLE_ID = getattr(settings, "FEISHU_RECRUITMENT_TABLE_ID", TABLE_ID)
 TABLE_URL = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{BASE_ID}/tables/{TABLE_ID}"
 
 
@@ -52,6 +54,10 @@ class RecruitmentDeliveryError(Exception):
 
 def identifier(value):
     return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value))
+
+
+def field_type_matches(expected, actual):
+    return expected == actual or (expected == 1 and actual == 15)
 
 
 class FeishuRecruitmentClient:
@@ -264,7 +270,7 @@ def validate_fields(fields, metadata, *, update_only=False):
         if not isinstance(field, dict):
             raise RecruitmentDeliveryError("metadata_invalid")
         field_id = field.get("field_id")
-        if field_id in expected and field.get("type") == expected[field_id]:
+        if field_id in expected and field_type_matches(expected[field_id], field.get("type")):
             name = field.get("field_name")
             if not isinstance(name, str) or not name or name in writable:
                 raise RecruitmentDeliveryError("metadata_invalid")

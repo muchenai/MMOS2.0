@@ -11,6 +11,7 @@ from ..feishu.oauth_client import FeishuError
 from ..feishu.recruitment_client import (
     FeishuRecruitmentClient,
     RecruitmentDeliveryError,
+    field_type_matches,
     identifier,
 )
 from ..feishu.recruitment_fields import FIELDS
@@ -112,7 +113,11 @@ def prepare_recruitment_delivery(snapshot, hr_person_id, *, update_only=False, h
         if update_only and key not in ("hr", "synchronized"):
             continue
         field = by_id.get(field_id)
-        if not field or field.get("type") != field_type or not field.get("field_name"):
+        if (
+            not field
+            or not field_type_matches(field_type, field.get("type"))
+            or not field.get("field_name")
+        ):
             raise RecruitmentDeliveryError(
                 "field_mapping_invalid", f"招聘字段 {field_id} 缺失或类型变化"
             )
@@ -135,6 +140,8 @@ def prepare_recruitment_delivery(snapshot, hr_person_id, *, update_only=False, h
                     "option_mapping_missing", f"字段 {field_id} 缺少既有选项 {'、'.join(missing)}"
                 )
             value = selected[0] if field_type == 3 else selected
+        elif field_type in (1, 15) and isinstance(value, list):
+            value = "、".join(str(item) for item in value if item not in (None, ""))
         elif field_type == 5:
             value = _milliseconds(value)
         result[field["field_name"]] = value
