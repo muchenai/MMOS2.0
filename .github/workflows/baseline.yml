@@ -2,12 +2,23 @@ name: Engineering baseline
 
 on:
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, mmos2]
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:18-alpine
@@ -16,7 +27,7 @@ jobs:
           POSTGRES_USER: enterprise_erp
           POSTGRES_PASSWORD: ci-only-password
         ports:
-          - 5432:5432
+          - 5432
         options: >-
           --health-cmd "pg_isready -U enterprise_erp -d enterprise_erp"
           --health-interval 5s
@@ -25,7 +36,7 @@ jobs:
       redis:
         image: redis:8-alpine
         ports:
-          - 6379:6379
+          - 6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s
@@ -38,12 +49,18 @@ jobs:
       POSTGRES_USER: enterprise_erp
       POSTGRES_PASSWORD: ci-only-password
       POSTGRES_HOST: 127.0.0.1
-      POSTGRES_PORT: 5432
-      REDIS_URL: redis://127.0.0.1:6379/0
-      CELERY_BROKER_URL: redis://127.0.0.1:6379/1
-      CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/2
 
     steps:
+      - name: Export dynamic service ports
+        run: |
+          PG_PORT="${{ job.services.postgres.ports['5432'] }}"
+          REDIS_PORT="${{ job.services.redis.ports['6379'] }}"
+          test -n "$PG_PORT" && test -n "$REDIS_PORT"
+          echo "POSTGRES_PORT=${PG_PORT}" >> "$GITHUB_ENV"
+          echo "REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/0" >> "$GITHUB_ENV"
+          echo "CELERY_BROKER_URL=redis://127.0.0.1:${REDIS_PORT}/1" >> "$GITHUB_ENV"
+          echo "CELERY_RESULT_BACKEND=redis://127.0.0.1:${REDIS_PORT}/2" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
@@ -118,7 +135,7 @@ jobs:
           docker compose -f deploy/compose/compose.yaml build erp-server nginx
 
       - name: Install Playwright browser
-        run: pnpm --filter @mmos/e2e exec playwright install --with-deps chromium
+        run: pnpm --filter @mmos/e2e exec playwright install chromium
 
       - name: Run Playwright smoke test
         run: pnpm test:e2e
