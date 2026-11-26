@@ -1,6 +1,6 @@
 import dayjs from "dayjs";
 import { useCallback, useMemo, useState } from "react";
-import { Alert, Button, Card, DatePicker, Empty, Segmented, Space, Statistic, Table, Typography } from "antd";
+import { Alert, Button, Card, DatePicker, Empty, Segmented, Space, Statistic, Table } from "antd";
 import type { EChartsOption } from "echarts";
 import { OperatingChart } from "../operations/OperatingChart";
 import { ResourceState } from "../projects/ResourceState";
@@ -73,10 +73,7 @@ export function PeopleDashboardPage() {
     ],
   }), [state.data?.trend]);
   return (
-    <div className="people-dashboard-page">
-      <div className="erp-page-header">
-        <Typography.Title level={2}>人事看板</Typography.Title>
-      </div>
+    <div className="people-dashboard-page" aria-label="人事看板">
       <Card size="small" title="统计期间">
         <Space wrap>
           <Segmented options={presetOptions} value={preset} onChange={onPreset} />
