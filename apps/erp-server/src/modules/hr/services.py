@@ -6,6 +6,7 @@ from .use_cases.approval_changes import (
     due_approval_event_ids,
     hold_unprocessable_approval_change,
     reconcile_revoked_approval,
+    release_past_change,
     resume_approval_change,
     stage_approval_change,
 )
@@ -101,6 +102,7 @@ __all__ = [
     "due_approval_event_ids",
     "hold_unprocessable_approval_change",
     "reconcile_revoked_approval",
+    "release_past_change",
     "resume_approval_change",
     "stage_approval_change",
     "resignation_effective_at",

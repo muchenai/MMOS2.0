@@ -7621,6 +7621,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/personnel-changes/{change_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Past Personnel Change
+         * @description Confirm a past-dated change that arrived before the integration boundary.
+         */
+        post: operations["releasePastPersonnelChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/recruitment-requests": {
         parameters: {
             query?: never;
@@ -25716,6 +25736,11 @@ export interface components {
             /** Applied At */
             applied_at: string | null;
             before: components["schemas"]["PersonnelChangeSummary"];
+            /**
+             * Can Release
+             * @default false
+             */
+            can_release: boolean;
             /** Change Type */
             change_type: string;
             /**
@@ -25729,6 +25754,8 @@ export interface components {
             employee_no: string | null;
             /** Id */
             id: number;
+            /** Late Kind */
+            late_kind?: ("backfill" | "runtime_late" | "unknown") | null;
             /** Person Id */
             person_id: number;
             /** Person Name */
@@ -25795,6 +25822,13 @@ export interface components {
             q: string;
             /** Status */
             status?: ("WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CONFLICT" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
+        };
+        /** PersonnelChangeReleaseInput */
+        PersonnelChangeReleaseInput: {
+            /** Effective From */
+            effective_from?: string | null;
+            /** Reason */
+            reason: string;
         };
         /** PersonnelChangeSummary */
         PersonnelChangeSummary: {
@@ -68303,6 +68337,77 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonnelChangeDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    releasePastPersonnelChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonnelChangeReleaseInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

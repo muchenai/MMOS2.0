@@ -390,6 +390,13 @@ class PersonnelChangeDetail(PersonnelChangeEntry):
     after: PersonnelChangeSummary
     result_available: bool
     unprocessed_reason: str | None
+    late_kind: Literal["backfill", "runtime_late", "unknown"] | None = None
+    can_release: bool = False
+
+
+class PersonnelChangeReleaseInput(StrictSchema):
+    reason: NonEmpty = Field(max_length=1000)
+    effective_from: date | None = None
 
 
 class CompanyAssignmentInput(StrictSchema):

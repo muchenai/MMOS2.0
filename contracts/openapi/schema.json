@@ -47699,6 +47699,11 @@
           "before": {
             "$ref": "#/components/schemas/PersonnelChangeSummary"
           },
+          "can_release": {
+            "default": false,
+            "title": "Can Release",
+            "type": "boolean"
+          },
           "change_type": {
             "title": "Change Type",
             "type": "string"
@@ -47734,6 +47739,22 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "late_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "backfill",
+                  "runtime_late",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late Kind"
           },
           "person_id": {
             "title": "Person Id",
@@ -47981,6 +48002,34 @@
           }
         },
         "title": "PersonnelChangeQuery",
+        "type": "object"
+      },
+      "PersonnelChangeReleaseInput": {
+        "additionalProperties": false,
+        "properties": {
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "PersonnelChangeReleaseInput",
         "type": "object"
       },
       "PersonnelChangeSummary": {
@@ -123009,6 +123058,104 @@
           }
         ],
         "summary": "Personnel Change Detail",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/personnel-changes/{change_id}/release": {
+      "post": {
+        "description": "Confirm a past-dated change that arrived before the integration boundary.",
+        "operationId": "releasePastPersonnelChange",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "title": "Change Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonnelChangeReleaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonnelChangeDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Release Past Personnel Change",
         "tags": [
           "hr"
         ]

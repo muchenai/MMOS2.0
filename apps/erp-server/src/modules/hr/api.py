@@ -98,6 +98,7 @@ from .schemas import (
     PersonInput,
     PersonnelChangeDetail,
     PersonnelChangeQuery,
+    PersonnelChangeReleaseInput,
     PersonnelChangesPage,
     PersonOut,
     PersonUpdateInput,
@@ -208,6 +209,19 @@ def personnel_changes(request, query: Query[PersonnelChangeQuery]):
 @router.get("personnel-changes/{change_id}", response={200: PersonnelChangeDetail, **ERRORS})
 def personnel_change_detail(request, change_id: int):
     return services.personnel_change_detail(request.auth, change_id)
+
+
+@router.post(
+    "personnel-changes/{change_id}/release",
+    response={200: PersonnelChangeDetail, **ERRORS},
+    operation_id="releasePastPersonnelChange",
+)
+def release_past_personnel_change(
+    request, change_id: int, payload: PersonnelChangeReleaseInput
+):
+    """Confirm a past-dated change that arrived before the integration boundary."""
+    change = services.release_past_change(request.auth, change_id, **payload.model_dump())
+    return services.personnel_change_detail(request.auth, change.pk)
 
 
 @router.get("people", response={200: PeoplePage, **ERRORS}, exclude_unset=True)

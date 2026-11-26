@@ -65,6 +65,8 @@ BUSINESS_FIELDS = {
         "starts_on",
         "ends_on",
         "termination_effective_on",
+        "termination_source",
+        "contract_category",
         "person_id",
         "has_original",
         "has_task",
@@ -583,6 +585,8 @@ BUSINESS_ACTIONS = {
     "lifecycle.staged",
     "lifecycle.resumed",
     "lifecycle.applied",
+    "lifecycle.late_rejudged",
+    "lifecycle.past_released",
     "lifecycle.review_required",
     "lifecycle.processing_blocked",
     "directory_accounts.confirmed",
@@ -638,6 +642,8 @@ BUSINESS_ACTIONS = {
     "employment_contract.direct_retry_requested",
     "employment_contract.originals_exported",
     "employment_contract.termination_recorded",
+    "employment_contract.terminated_by_exit",
+    "employment_contract.exit_link_failed",
     "contract_renewal.transferred_to_hr",
     "contract_renewal.manual_result_recorded",
     "contract_renewal.employee_decision_recorded",
@@ -864,6 +870,8 @@ def record_business_operation(
         ("personnel_schedule.rest_corrected", "personnel_schedule"),
         ("contract_renewal.reminder_scheduled", "contract_renewal"),
         ("contract_renewal.pm_task_reassigned", "contract_renewal"),
+        ("employment_contract.terminated_by_exit", "employment_contract"),
+        ("employment_contract.exit_link_failed", "employment_contract"),
     }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())

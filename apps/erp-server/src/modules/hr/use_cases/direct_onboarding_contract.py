@@ -29,6 +29,7 @@ from modules.integration.direct_contract_types import (
 from ..models import EmploymentContract, PendingOnboarding, Person
 from ..onboarding_policy import ContractLaunchDecision, decide_contract_launch
 from .candidate_sample_supplement import lock_local_candidate_updates
+from .contract_exit import apply_late_signature_exit, contract_type_for_person
 from .onboarding_access import permits_contract_action, permits_onboarding_action
 
 SOURCE = "fadada_direct"
@@ -206,12 +207,19 @@ def _lock_current_onboarding(onboarding_id):
     ):
         return None
     person = Person.objects.select_for_update().get(pk=row.person_id)
+    # 已建档后的离职中／已离职人员仍要接收迟到签署结果并归档，
+    # 但不据此把人员刷回在职（2.8.0 合同结果与状态、2.10.0 §4.7 迟到处理）。
+    resumable_status = {
+        Person.EmploymentStatus.EMPLOYED,
+        Person.EmploymentStatus.LEAVING,
+        Person.EmploymentStatus.LEFT,
+    }
     if (
         person.status != "ACTIVE"
         or (
             person.employment_status != Person.EmploymentStatus.PENDING_ONBOARDING
             and not (
-                person.employment_status == Person.EmploymentStatus.EMPLOYED
+                person.employment_status in resumable_status
                 and row.details.get("direct_contract_id")
             )
         )
@@ -283,6 +291,12 @@ def _claim(onboarding_id, preparation):
             return "launched", contract.pk, contract.details
         if contract.details["state"] != RETRY_READY:
             return contract.details["state"], contract.pk, contract.details
+        if row.person.employment_status in {
+            Person.EmploymentStatus.LEAVING,
+            Person.EmploymentStatus.LEFT,
+        }:
+            # 已离职不再重新发起签署；保留原台账与原因，交人工决定是否续办。
+            return "stopped", contract.pk, contract.details
         terminal_retry = contract.details.get(TERMINAL_RETRY) or {}
         attempt_authorized = terminal_retry.get("reference") == contract.details.get("reference")
         if contract.details.get("task_id") or not (
@@ -327,6 +341,9 @@ def _claim(onboarding_id, preparation):
         "source": SOURCE,
         "onboarding_id": row.pk,
         "person_id": row.person_id,
+        # 入职办理只发起一份合同，办理关联即主合同依据；类型按用工类型映射，未知留空。
+        "contract_category": "MAIN",
+        "contract_type": contract_type_for_person(row.person),
         "reference": uuid4().hex,
         "state": "launch_pending",
         "launch_claimed_at": timezone.now().isoformat(),
@@ -828,6 +845,16 @@ def _record_result(contract_id, onboarding_id, result: DirectContractResult):
         contract.save(update_fields=["details", "updated_at"])
     if result.completed_at:
         _apply_verified_signature(row, contract)
+        if row.person.employment_status in {
+            Person.EmploymentStatus.LEAVING,
+            Person.EmploymentStatus.LEFT,
+        }:
+            # 2.10.0 §4.7：签署结果迟到时重新应用已生效的离职与终止事实。
+            apply_late_signature_exit(
+                contract,
+                person_id=row.person_id,
+                reason="离职生效后收到迟到签署结果，按离职生效日结束合同执行",
+            )
     return state
 
 
