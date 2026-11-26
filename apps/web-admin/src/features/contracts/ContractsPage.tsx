@@ -2,8 +2,8 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Input, Modal, Select, Space, Table as AntTable } from 'antd';
-import { CommercialListPage, EntityListPage, FilterPanel, PageState } from '@mmos/ui';
+import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table as AntTable } from 'antd';
+import { EntityListPage, FilterPanel, PageState, ScrollableListPage } from '@mmos/ui';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -233,18 +233,23 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   const caps = capabilities.contracts ?? {};
   const canManage = caps.configure || caps.delete || caps.sync || caps.retry || caps.history;
   if (!canView && !canManage) return <PageState state="forbidden" />;
-  return <div className="contracts"><CommercialListPage label="合同管理" toolbar={<>
-    {canView && <>
-      {canSearch && <Input aria-label="搜索合同" placeholder="搜索编号或名称" value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} />}
-      {canReadField(fieldAccess, "contract_type") && <Input aria-label="合同类型" placeholder="合同类型" value={type} onChange={e => { setType(e.target.value); setOffset(0); }} />}
-      {canReadField(fieldAccess, "status") && <Input aria-label="合同状态" placeholder="合同状态" value={status} onChange={e => { setStatus(e.target.value); setOffset(0); }} />}
-      <Button onClick={state.reload}>刷新</Button>
-    </>}
-    {canManage && <Button className="commercial-toolbar-action" onClick={() => setSyncOpen(true)}>同步管理</Button>}
-  </>}>
+  return <div className="contracts"><ScrollableListPage title="合同管理" showTitle={false}
+    filters={<div role="search" aria-label="合同管理筛选" className="commercial-toolbar">
+      {canView && <>
+        {canSearch && <Input aria-label="搜索合同" placeholder="搜索编号或名称" value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} />}
+        {canReadField(fieldAccess, "contract_type") && <Input aria-label="合同类型" placeholder="合同类型" value={type} onChange={e => { setType(e.target.value); setOffset(0); }} />}
+        {canReadField(fieldAccess, "status") && <Input aria-label="合同状态" placeholder="合同状态" value={status} onChange={e => { setStatus(e.target.value); setOffset(0); }} />}
+        <Button onClick={state.reload}>刷新</Button>
+      </>}
+      {canManage && <Button className="commercial-toolbar-action" onClick={() => setSyncOpen(true)}>同步管理</Button>}
+    </div>}
+    footer={canView && state.data ? <>
+      <Pagination size="small" current={offset / 20 + 1} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={page => setOffset((page - 1) * 20)} />
+      <span className="erp-scroll-list-total">共 {state.data.count} 条</span>
+    </> : undefined}>
     {!canView ? <PageState state="empty" description="当前账号可管理合同同步，无合同台账查看权限。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> :
-      <Table<Schema['ContractRow']> sticky rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1100 }}
-        pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }}
+      <Table<Schema['ContractRow']> rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1100 }}
+        pagination={false}
         columns={[
           { title: '合同编号', dataIndex: 'number' },
           { title: '合同名称', render: (_, row) => <Button type="link" className="contract-name" onClick={() => setSelected(row.id)}>{row.name ?? '未提供'}</Button> },
@@ -252,7 +257,7 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
           { title: '乙方', dataIndex: 'party_b' }, { title: '状态', dataIndex: 'status' },
           { title: '到期日期', dataIndex: 'end_date' }, { title: '合同金额', dataIndex: 'amount', align: 'right', render: value => value ?? '未提供' },
         ]} />}
-  </CommercialListPage>
+  </ScrollableListPage>
   {canManage && <Drawer title="同步管理" open={syncOpen} onClose={() => setSyncOpen(false)} size={960} destroyOnHidden>
     {syncOpen && <ContractSyncPanel key={permissionRevision} caps={caps} onDenied={denyAll} />}
   </Drawer>}

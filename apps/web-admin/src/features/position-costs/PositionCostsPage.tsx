@@ -2,9 +2,9 @@ import { financeAllowed, canEditField, canReadField, type FieldAccessMap } from 
 const Table = financeTable("position_cost");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Input, Space, Tag, Tooltip } from 'antd';
+import { Alert, Button, DatePicker, Input, Pagination, Space, Tag, Tooltip } from 'antd';
 import dayjs from 'dayjs';
-import { CommercialListPage, FilterPanel, PageState } from '@mmos/ui';
+import { FilterPanel, PageState, ScrollableListPage } from '@mmos/ui';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
@@ -33,17 +33,21 @@ export default function PositionCostsPage({ capabilities }: { capabilities: Capa
 function CurrentSummary() {
   const [offset, setOffset] = useState(0);
   const state = useResource(useCallback((signal: AbortSignal) => positionCostApi.summary({ offset, limit: 20 }, signal), [offset]), { refreshOnPermissionsChanged: true });
-  return <div className="position-costs"><CommercialListPage label="岗位成本">
+  return <div className="position-costs"><ScrollableListPage title="岗位成本" showTitle={false}
+    footer={state.data ? <>
+      <Pagination size="small" current={offset / 20 + 1} pageSize={20} total={state.data.total} showSizeChanger={false} onChange={page => setOffset((page - 1) * 20)} />
+      <span className="erp-scroll-list-total">共 {state.data.total} 条</span>
+    </> : undefined}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema['PositionCostSummaryRow']>
-      sticky rowKey="summaryKey" dataSource={state.data.items.map((item, index) => ({ ...item, summaryKey: `${offset}-${index}` }))} loading={state.loading} scroll={{ x: 600 }}
-      pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20) }}
+      rowKey="summaryKey" dataSource={state.data.items.map((item, index) => ({ ...item, summaryKey: `${offset}-${index}` }))} loading={state.loading} scroll={{ x: 600 }}
+      pagination={false}
       columns={[
         { title: '岗位名称', dataIndex: 'position_name', render: name => <span className="cost-position-name">{name}</span> },
         { title: '适用月份', dataIndex: 'month' },
         { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '—'}</span> },
         { title: '小时成本(元/小时)', dataIndex: 'hourly_cost', align: 'right', render: value => <span className="cost-number">{value ?? '—'}</span> },
       ]} />}
-  </CommercialListPage></div>;
+  </ScrollableListPage></div>;
 }
 
 function beijingMonth() {
@@ -127,22 +131,29 @@ function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_c
       if (retryActive.current) setRetrying(undefined);
     }
   }
-  return <div className="position-costs"><CommercialListPage label="岗位成本" tabs={{
-    activeKey: tab,
-    className: 'finance-tabs-with-actions',
-    onChange: key => { state.reload(); changed.reload(); setTab(key as typeof tab); setPosition(undefined); setOffset(0); pollCount.current = 0; },
-    items: [{ key: 'current', label: '适用标准' }, { key: 'monthly', label: '月度维护' }, { key: 'changes', label: '变更记录' }],
-    tabBarExtraContent: <Space wrap>
+  const footer = tab === 'changes'
+    ? changed.data ? <>
+      <Pagination size="small" current={offset / 20 + 1} pageSize={20} total={changed.data.total} showSizeChanger={false} onChange={page => { pollCount.current = 0; setOffset((page - 1) * 20); }} />
+      <span className="erp-scroll-list-total">共 {changed.data.total} 条</span>
+    </> : undefined
+    : state.data ? <>
+      <Pagination size="small" current={offset / 20 + 1} pageSize={20} total={state.data.total} showSizeChanger={false} onChange={page => setOffset((page - 1) * 20)} />
+      <span className="erp-scroll-list-total">共 {state.data.total} 条</span>
+    </> : undefined;
+  return <div className="position-costs"><ScrollableListPage title="岗位成本" showTitle={false} activeKey={tab}
+    onTabChange={key => { state.reload(); changed.reload(); setTab(key as typeof tab); setPosition(undefined); setOffset(0); pollCount.current = 0; }}
+    tabs={[{ key: 'current', label: '适用标准' }, { key: 'monthly', label: '月度维护' }, { key: 'changes', label: '变更记录' }]}
+    actions={<Space wrap>
       {(caps.create_position_costs || caps.change_position_costs) && <Button type="primary" onClick={() => setDialog('batch')}>批量维护</Button>}
       {caps.import_position_costs && <Button onClick={() => setDialog('import')}>导入历史数据</Button>}
       <Button onClick={saved}>刷新</Button>
-    </Space>,
-  }}>
-    {tab !== 'changes' && (canFilterMonth || canFilterSearch) && <FilterPanel>
+    </Space>}
+    filters={tab !== 'changes' && (canFilterMonth || canFilterSearch) ? <FilterPanel>
       {canFilterMonth && <><label htmlFor="cost-month">适用月份</label><DatePicker id="cost-month" picker="month" allowClear={false} value={month ? dayjs(`${month}-01`) : null} onChange={value => { state.reload(); if (value) setMonth(value.format('YYYY-MM')); setOffset(0); }} /></>}
       {canFilterSearch && <Input aria-label="搜索岗位" placeholder="搜索岗位" allowClear value={search} onChange={event => { state.reload(); setSearch(event.target.value); setPosition(undefined); setOffset(0); }} />}
-    </FilterPanel>}
-    {tab === 'changes' ? (!changed.data ? <ResourceState error={changed.error} reload={changed.reload} /> : <Table<Schema['PositionCostChangeRow']> sticky rowKey="change_id" dataSource={changed.data.items} loading={changed.loading} scroll={{ x: 900 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: changed.data.total, showSizeChanger: false, onChange: page => { pollCount.current = 0; setOffset((page - 1) * 20); } }} expandable={{ expandedRowRender: row => <PositionCostImpactPreview preview={{ field_access: row.field_access, digest: '', commands: row.commands, groups: [{ field_access: row.field_access, position_id: row.position_id, before_version: row.before_version, before: row.before, after: row.after, intervals: row.intervals, error: null }] }} /> }} columns={[
+    </FilterPanel> : undefined}
+    footer={footer}>
+    {tab === 'changes' ? (!changed.data ? <ResourceState error={changed.error} reload={changed.reload} /> : <Table<Schema['PositionCostChangeRow']> rowKey="change_id" dataSource={changed.data.items} loading={changed.loading} scroll={{ x: 900 }} pagination={false} expandable={{ expandedRowRender: row => <PositionCostImpactPreview preview={{ field_access: row.field_access, digest: '', commands: row.commands, groups: [{ field_access: row.field_access, position_id: row.position_id, before_version: row.before_version, before: row.before, after: row.after, intervals: row.intervals, error: null }] }} /> }} columns={[
       { title: '岗位', render: (_, row) => row.after[0]?.position_name ?? row.before[0]?.position_name ?? `岗位 ${row.position_id}` },
       { title: '时间', dataIndex: 'created_at', render: value => dayjs(value).format('YYYY-MM-DD HH:mm') }, { title: '操作人', render: (_, row) => `用户 ${row.actor_id}` },
       { title: '调整月份', render: (_, row) => row.commands.map(command => `${command.month} ${operationLabel(command.operation)}`).join('；') },
@@ -158,14 +169,14 @@ function CostList({ caps, fields }: { caps: NonNullable<Capabilities['position_c
           {retryError?.changeId === row.change_id && <Alert type="error" title={retryError.message} />}
         </>,
       },
-    ]} />) : (!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema['PositionCostRow']> sticky rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 760 }} pagination={{ current: offset / 20 + 1, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: page => setOffset((page - 1) * 20), showTotal: total => `共 ${total} 条` }} columns={[
+    ]} />) : (!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Schema['PositionCostRow']> rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 760 }} pagination={false} columns={[
       { title: '岗位名称', dataIndex: 'position_name', width: 240, render: name => <span className="cost-position-name">{name}</span> },
       { title: '生效月份', dataIndex: 'effective_month', render: (value, row) => <>{value} {row.is_carried && <Tag>沿用</Tag>}</> },
       { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '待补齐'}</span> },
       { title: '小时成本(元/小时)', align: 'right', render: (_, row) => !canReadField(row.field_access, 'hourly_cost') ? '无权限' : row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{row.hourly_cost_display}</span></Tooltip> },
       { title: '操作', render: (_, row) => <>{row.position_id && <Button type="link" onClick={() => { setPosition(row.position_id!); setTab('changes'); setOffset(0); pollCount.current = 0; }}>查看变更记录</Button>}{caps.delete_position_costs && deletionCommand(row, month) && <Button type="link" onClick={() => setDeletion(deletionCommand(row, month))}>删除</Button>}</> },
     ]} />)}
-  </CommercialListPage>
+  </ScrollableListPage>
   {deletion && caps.delete_position_costs && <PositionCostDelete command={deletion} onClose={() => setDeletion(undefined)} onSaved={saved} onDenied={denied} />}
   {dialog === 'batch' && (caps.create_position_costs || caps.change_position_costs) && <PositionCostBatchEditor caps={caps} onClose={closeDialog} onSaved={saved} onDenied={denied} />}
   {dialog === 'import' && caps.import_position_costs && <ImportHistory onClose={closeDialog} onSaved={saved} onDenied={denied} />}

@@ -13,7 +13,9 @@ it('loads only the four-field current summary for a summary-only reader', async 
   expect(screen.queryByRole('heading', { name: '岗位成本' })).not.toBeInTheDocument();
   expect(screen.queryByRole('search')).not.toBeInTheDocument();
   expect(screen.getByRole('region', { name: '岗位成本' })).toHaveAttribute('tabindex', '-1');
-  expect(screen.getByRole('columnheader', { name: '岗位名称' }).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: '岗位名称' }).closest('.erp-scroll-list-table')).toBeInTheDocument();
+  expect(document.querySelector('.erp-scroll-list-chrome')).not.toBeInTheDocument();
+  expect(screen.getByText('共 2 条')).toBeInTheDocument();
   expect(get).toHaveBeenCalledTimes(1);
   expect(get.mock.calls[0][0]).toBe('/api/v1/payroll/position-costs/summary/current');
   expect(screen.queryByRole('tab')).not.toBeInTheDocument();

@@ -130,7 +130,7 @@ function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate
       { title: "项目", dataIndex: "project_name" }, { title: "发票号码", dataIndex: "invoice_no" }, { title: "开票日期", dataIndex: "issued_on" }, { title: "金额（CNY）", dataIndex: "amount", align: "right" }, { title: "状态", dataIndex: "status", render: status },
       { title: "操作", fixed: "right", width: 180, render: (_, row) => <Space><Button type="link" onClick={() => openLedger("invoices", row.id, projectId, navigate)}>查看详情</Button>{financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed={financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse)} id={row.id} version={row.version} onChanged={changed} onDenied={deny} />}</Space> },
     ]} />
-      {ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "default"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}
+      {ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "medium"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}
   </>;
   return <ProjectRead.Provider value={Boolean(projectId)}>{content}</ProjectRead.Provider>;
 }
@@ -163,7 +163,7 @@ export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navi
       { title: "关联日记账", dataIndex: "cash_entry_id", render: (value: number | null) => value ? `#${value}` : "历史独立记录" },
       { title: "操作", fixed: "right", width: 120, render: (_, row) => <Button type="link" onClick={() => openLedger("receipts", row.id, projectId, navigate)}>查看详情</Button> },
     ]} />
-      {ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "default"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}
+      {ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "medium"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}
   </ProjectRead.Provider>;
 }
 export function ReceivableList({ projectId, capabilities, onDenied, sticky, filters, pager }: ScopeProps & { sticky?: boolean; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> } = {}) {
@@ -176,5 +176,5 @@ export function ReceivableList({ projectId, capabilities, onDenied, sticky, filt
     {ledgerSlot(filters, <ReceiptFilters projectId={projectId} label="应收与逾期筛选">{filter.controls}</ReceiptFilters>)}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><ReceivableTable<Receivable> sticky={sticky} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1100 }} columns={[
     { title: "项目", dataIndex: "project_name" }, { title: "发票", dataIndex: "invoice_no" }, { title: "批次", dataIndex: "batch_title" }, { title: "到期日", dataIndex: "due_date" }, { title: "应收（CNY）", dataIndex: "amount", align: "right" }, { title: "已核销（CNY）", dataIndex: "received_amount", align: "right" }, { title: "待收（CNY）", dataIndex: "outstanding_amount", align: "right" }, { title: "逾期（CNY）", dataIndex: "overdue_amount", align: "right", render: (value, row) => <Tag color={row.is_overdue ? "red" : "default"}>{value}</Tag> },
-  ]} />{ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "default"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}</ProjectRead.Provider>;
+  ]} />{ledgerSlot(pager, <Pagination size={projectId === undefined ? "small" : "medium"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />)}</>}</ProjectRead.Provider>;
 }

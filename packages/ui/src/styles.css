@@ -249,17 +249,27 @@ body {
   padding: 0 16px;
   border-bottom: 1px solid var(--mmos-atmosphere-line, var(--mmos-divider));
 }
+/* The action buttons stay outside Ant Design's tab bar. rc-tabs always
+   subtracts an extra-content width from the tab viewport, even when flex-wrap
+   pushes that content onto its own line; a sibling row keeps the measurement
+   honest and stops narrow screens from scrolling the active tab out of view. */
+.erp-scroll-list-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding-inline-end: 16px;
+}
+.erp-scroll-list-tabs-row > .erp-scroll-list-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .erp-scroll-list-tabs {
   min-width: 0;
 }
 .erp-scroll-list-tabs > .ant-tabs-nav {
   margin-bottom: 0;
   padding-inline: 16px;
-}
-.erp-scroll-list-tabs .ant-tabs-extra-content {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 .erp-scroll-list-tabs > .ant-tabs-content-holder {
   display: none;
@@ -270,7 +280,10 @@ body {
   font-size: 18px;
 }
 .erp-scroll-list-actions {
+  display: flex;
+  align-items: center;
   flex: 0 0 auto;
+  min-width: 0;
 }
 .erp-scroll-list-filters {
   padding: 8px 16px;
@@ -283,6 +296,14 @@ body {
 }
 .erp-scroll-list-filters .ant-space {
   width: 100%;
+}
+/* A FilterPanel already sits inside the chrome row; keep its controls flush. */
+.erp-scroll-list-filters .erp-filter-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .erp-scroll-list-body {
   flex: 1 1 auto;
@@ -419,10 +440,24 @@ body {
   .erp-scroll-list {
     height: calc(100dvh - var(--mmos-header-height, 64px) - 32px);
   }
-  .erp-scroll-list-toolbar,
-  .erp-scroll-list-tabs > .ant-tabs-nav {
+  .erp-scroll-list-toolbar {
     flex-wrap: wrap;
     row-gap: 8px;
+  }
+  /* Actions take their own row under the tabs; the tab strip keeps the full
+     card width so its active tab is never scrolled past the left edge. */
+  .erp-scroll-list-tabs-row {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-inline-end: 0;
+  }
+  .erp-scroll-list-tabs-row > .erp-scroll-list-tabs,
+  .erp-scroll-list-tabs-row > .erp-scroll-list-actions {
+    flex: 1 1 100%;
+  }
+  .erp-scroll-list-tabs-row > .erp-scroll-list-actions {
+    padding: 0 16px 8px;
+    flex-wrap: wrap;
   }
   .erp-page-header {
     flex-direction: column;

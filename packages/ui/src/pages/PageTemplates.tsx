@@ -88,6 +88,7 @@ export function EntityListPage({
 
 export function ScrollableListPage({
   title,
+  showTitle = true,
   tabs,
   activeKey,
   onTabChange,
@@ -99,6 +100,7 @@ export function ScrollableListPage({
   footerTarget,
 }: {
   title: string;
+  showTitle?: boolean;
   tabs?: TabsProps["items"];
   activeKey?: string;
   onTabChange?: (key: string) => void;
@@ -109,30 +111,34 @@ export function ScrollableListPage({
   filtersTarget?: React.RefObject<HTMLDivElement | null>;
   footerTarget?: React.RefObject<HTMLDivElement | null>;
 }) {
+  const hasHeading = Boolean(tabs) || showTitle || Boolean(actions);
+  const hasFilters = Boolean(filters) || filtersTarget !== undefined;
   return (
     <section id="page-title" tabIndex={-1} className="erp-scroll-list" aria-label={title}>
-      <div className="erp-scroll-list-chrome">
-        {tabs ? (
-          <Tabs
-            className="erp-scroll-list-tabs"
-            activeKey={activeKey}
-            items={tabs.map(item => ({ key: item.key, label: item.label }))}
-            onChange={onTabChange}
-            tabBarExtraContent={actions}
-          />
-        ) : (
-          <div className="erp-scroll-list-toolbar">
-            <Typography.Title level={1} id="page-title" tabIndex={-1}>
-              {title}
-            </Typography.Title>
-            {actions && <Space className="erp-scroll-list-actions">{actions}</Space>}
-          </div>
-        )}
-        {(filters || filtersTarget) && <div ref={filtersTarget} className="erp-scroll-list-filters">{filters}</div>}
-      </div>
+      {(hasHeading || hasFilters) && (
+        <div className="erp-scroll-list-chrome">
+          {tabs ? (
+            <div className="erp-scroll-list-tabs-row">
+              <Tabs
+                className="erp-scroll-list-tabs"
+                activeKey={activeKey}
+                items={tabs.map(item => ({ key: item.key, label: item.label }))}
+                onChange={onTabChange}
+              />
+              {actions && <div className="erp-scroll-list-actions">{actions}</div>}
+            </div>
+          ) : hasHeading ? (
+            <div className="erp-scroll-list-toolbar">
+              {showTitle && <Typography.Title level={1}>{title}</Typography.Title>}
+              {actions && <Space className="erp-scroll-list-actions">{actions}</Space>}
+            </div>
+          ) : null}
+          {hasFilters && <div ref={filtersTarget} className="erp-scroll-list-filters">{filters}</div>}
+        </div>
+      )}
       <div className="erp-scroll-list-body">
         <div className="erp-scroll-list-table">{children}</div>
-        <div ref={footerTarget} className="erp-scroll-list-pager" hidden={!footer && !footerTarget}>{footer}</div>
+        <div ref={footerTarget} className="erp-scroll-list-pager" hidden={!footer && footerTarget === undefined}>{footer}</div>
       </div>
     </section>
   );

@@ -53,7 +53,7 @@ export function InvoiceMatters({ projectId, access, navigate, onDenied, filters:
       { title: "操作", fixed: "right", width: 100, render: (_, row) => row.target_url && <Button type="link" onClick={event => { event.stopPropagation(); open(row); }}>查看详情</Button> },
     ]} />
     {ledgerSlot(pager, <>
-      <Pagination size={projectId === undefined ? "small" : "default"} current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ matter_page: value === 1 ? undefined : value }); }} />
+      <Pagination size={projectId === undefined ? "small" : "medium"} current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ matter_page: value === 1 ? undefined : value }); }} />
       {projectId === undefined && <span className="erp-scroll-list-total">共 {state.data.count} 条</span>}
     </>)}
   </>;
