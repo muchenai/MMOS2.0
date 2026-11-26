@@ -13,11 +13,21 @@ it('requires an active bank account on actual cash entry after cutover', async (
   expect(await screen.findByLabelText('银行账户')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByLabelText('银行账户')).not.toBeDisabled());
   fireEvent.mouseDown(screen.getByLabelText('银行账户'));
-  expect(await screen.findByText('测试行 · 基本户 · 00001')).toBeInTheDocument();
+  expect(await screen.findByText('测试行 · 基本户 · …0001')).toBeInTheDocument();
   expect(screen.queryByText('关闭户')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '保存日记账' }));
   await waitFor(() => expect(screen.getByText('请选择银行账户')).toBeInTheDocument());
   expect(post).not.toHaveBeenCalled();
+});
+
+it('masks the account number in the cash entry account field and its selected value', async () => {
+  get.mockResolvedValue({ data: { items: [{ id: 1, bank_id: 1, name: '基本户', bank_name: '招商银行', account_number: '6214830123451234', status: 'ACTIVE', field_access: fullFinanceAccess('bank') }], count: 1, account_mode_active: true, field_access: fullFinanceAccess('bank') }, response: new Response() });
+  render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess('cash')} open canManage canAllocate={false} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
+  await waitFor(() => expect(screen.getByLabelText('银行账户')).not.toBeDisabled());
+  fireEvent.mouseDown(screen.getByLabelText('银行账户'));
+  fireEvent.click(await screen.findByTitle('招商银行 · 基本户 · 6214…1234'));
+  await waitFor(() => expect(screen.getAllByText('招商银行 · 基本户 · 6214…1234').length).toBeGreaterThan(0));
+  expect(document.body).not.toHaveTextContent(/6214830123/);
 });
 
 it.each([true, false])('requests inactive options only for historical filtering %s', async includeClosed => {
