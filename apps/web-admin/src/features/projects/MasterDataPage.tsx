@@ -1,8 +1,10 @@
 import { canEditField, editablePayload, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Select, Space, Table } from "antd";
-import { EntityListPage, FilterPanel, clickableRow, useStickyStack } from "@mmos/ui";
+import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Pagination, Select, Space, Table } from "antd";
+import { EntityListPage, FilterPanel, ScrollableListPage, clickableRow } from "@mmos/ui";
+import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlot";
+import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { api, type Capabilities, type PeopleQuery, type Schema } from "./api";
 import { EMPTY_CAPABILITIES, hasBusinessAccess } from "./permissions";
@@ -23,7 +25,6 @@ import { linkLabels, accessLabels } from '../person-links/presentation';
 import { PersonLinkPreview } from '../person-links/PersonLinkPreview';
 import { usePersonLinkResource } from '../person-links/hooks';
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
-import "./customer-list.css";
 
 const personFields: Field[] = [
   { name: "employee_no", label: "员工编号", required: true, max: 64 },
@@ -201,14 +202,6 @@ type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_l
 
 const employmentTypeLabel = (value: string) => value === 'FULL_TIME' ? '全职' : value;
 
-const customerStickyLayers = [".erp-workspace > .erp-page-header", ".erp-table-region > .erp-filter-panel"];
-
-function CustomerListWorkspace({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useStickyStack(ref, customerStickyLayers);
-  return <div className="customer-list-workspace" ref={ref}>{children}</div>;
-}
-
 export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get(kind === "people" ? "search" : "customer_search") ?? "");
   const [page, setPage] = useState(() => kind === "customers" ? financePage("customer_page") : 1);
@@ -300,7 +293,9 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     return () => window.removeEventListener(LINK_ACCESS_LOST, revoke);
   }, [scopedMode, deny]);
   if (!state.data || state.data.basis !== basis || showPeopleFilters && filterMetadata.error)
-    return (
+    return kind === "customers" && canReadCustomers
+      ? <ScrollableListPage title="客户管理" showTitle={false}><ResourceState error={state.error ?? filterMetadata.error} reload={reload} /></ScrollableListPage>
+      : (
       <EntityListPage title={kind === "people" ? "人员主库" : "客户管理"}>
         <ResourceState error={state.error ?? filterMetadata.error} reload={reload} />
       </EntityListPage>
@@ -397,17 +392,21 @@ function LoadedMasterDataPage({
   if (historicalCheck && !canCheckHistorical) setHistoricalCheck(false);
   const canHistory = can("view_assignment_history");
   const canAssignment = can("change_primary_assignment") || (capabilities.permissions_mode === "LEGACY" && manageAssignments);
-  const list = (
-    <EntityListPage
+  // Customers use the viewport-locked frame; people keep the page-scrolling list.
+  const framedCustomers = kind === "customers" && customerRead;
+  const actions = <Space>
+    {canCheckHistorical && <Button onClick={() => setHistoricalCheck(true)}>历史人员补录预检</Button>}
+    {(kind === "customers" ? customerCan("create_customer") : legacyPeopleWrite && can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
+      新建{title}
+    </Button>}
+    {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书同步中心</Button>}
+    {kind === 'people' && canReadLinks(capabilities) && <Button onClick={() => onIdentityMode(!identityMode)}>{identityMode ? '返回完整人员列表' : '身份关联筛选与批量关联'}</Button>}
+  </Space>;
+  const Shell = framedCustomers ? FrameContent : EntityListPage;
+  const renderList = (slots?: ScrollListSlots) => (
+    <Shell
       title={kind === "people" ? "人员主库" : "客户管理"}
-      actions={<Space>
-        {canCheckHistorical && <Button onClick={() => setHistoricalCheck(true)}>历史人员补录预检</Button>}
-        {(kind === "customers" ? customerCan("create_customer") : legacyPeopleWrite && can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
-          新建{title}
-        </Button>}
-        {kind === "people" && manageDirectorySync && <Button href="/directory-sync">飞书同步中心</Button>}
-        {kind === 'people' && canReadLinks(capabilities) && <Button onClick={() => onIdentityMode(!identityMode)}>{identityMode ? '返回完整人员列表' : '身份关联筛选与批量关联'}</Button>}
-      </Space>}
+      actions={actions}
     >
       {canCheckHistorical && historicalCheck && <HistoricalPersonCheck onClose={() => setHistoricalCheck(false)} onImported={id => { setHistoricalCheck(false); state.reload(); if (navigate && canReadPersonDetail(capabilities)) navigate(`/people/${id}`); }} />}
       {identityMode && <><Alert type="info" title="仅显示同时具备人员、集成读取权限的人员。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
@@ -438,7 +437,7 @@ function LoadedMasterDataPage({
         />
       )}
       {kind === "customers" && !customerRead ? <Alert type="info" title="可新增客户，当前未授权查看客户列表。" /> : <>
-      <FilterPanel>
+      {ledgerSlot(slots?.filters, <FilterPanel>
         <Input.Search
           aria-label={`搜索${title}`}
           placeholder={kind === "customers" ? "搜索客户编号、名称、全称或税号" : `搜索${title}编号或名称`}
@@ -488,7 +487,7 @@ function LoadedMasterDataPage({
           />
           <Button onClick={() => { setSearchInput(""); onSearch(""); onPeopleFilters({}); }}>重置筛选</Button>
         </>}
-      </FilterPanel>
+      </FilterPanel>)}
       <Table<Row>
         key={`${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
         rowSelection={identityMode && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
@@ -496,10 +495,9 @@ function LoadedMasterDataPage({
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        sticky={kind === "customers"}
         scroll={{ x: kind === "customers" ? 1500 : 1280 }}
         locale={{ emptyText: `暂无${title}` }}
-        pagination={{
+        pagination={framedCustomers ? false : {
           current: page,
           pageSize: 20,
           total: state.data.count,
@@ -570,10 +568,21 @@ function LoadedMasterDataPage({
           },
         ]}
       />
+      {framedCustomers && ledgerSlot(slots?.pager, <>
+        <Pagination size="small" current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={onPageChange} />
+        <span className="erp-scroll-list-total">共 {state.data.count} 条</span>
+      </>)}
       </>}
-    </EntityListPage>
+    </Shell>
   );
-  return kind === "customers" && customerRead ? <CustomerListWorkspace>{list}</CustomerListWorkspace> : list;
+  return framedCustomers
+    ? <SlottedScrollList title="客户管理" showTitle={false} actions={actions} render={renderList} />
+    : renderList();
+}
+
+/** Inside the list frame the page header is the frame itself; only the body is rendered here. */
+function FrameContent({ children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  return <>{children}</>;
 }
 
 function CustomerDeleteButton({ row, onDeleted, deny }: { row: Row; onDeleted: () => void; deny: (error: Error) => void }) {

@@ -14,45 +14,67 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith('/banks') ? { items: [{ id: 1, name: '测试银行', is_active: true, version: 1 }], count: 1 } : path.endsWith('/bank-balances') ? { items: [{ ...account, current_balance: null, readiness: 'OPENING_UNCONFIRMED' }, { ...account, id: 2, name: '零余额户', opening_amount: '0.00', current_balance: '0.00', readiness: 'READY' }], total_balance: null, account_mode_active: false, version: 1, can_activate: true, field_access: access } : path.endsWith('/bank-accounts') ? { items: [account, { ...account, id: 2, name: '零余额户' }], count: 2, account_mode_active: false, field_access: access } : { items: [], count: 0 })); post.mockResolvedValue(ok(account)); });
 const openPage = (capabilities = caps) => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankingPage capabilities={capabilities} /></ConfigProvider></AppProviders>);
 
-it('pins the current bank tab and its table and keeps the batch dialog on its own scroll surface', async () => {
+it('keeps tabs, actions and filters in the fixed chrome and each tab table in the scrolling body', async () => {
   openPage();
-  const tabs = screen.getByRole('tablist');
-  const addBank = within(tabs).getByRole('button', { name: '新增银行' });
-  const importAction = within(tabs).getByRole('button', { name: '导入流水' });
-  const refresh = within(tabs).getByRole('button', { name: /刷\s*新/ });
-  const lastTab = within(tabs).getByRole('tab', { name: '导入批次' });
+  const tablist = screen.getByRole('tablist');
+  const tabs = within(tablist.closest<HTMLElement>('.erp-scroll-list-tabs-row')!);
+  const addBank = tabs.getByRole('button', { name: '新增银行' });
+  const importAction = tabs.getByRole('button', { name: '导入流水' });
+  const refresh = tabs.getByRole('button', { name: /刷\s*新/ });
+  const lastTab = tabs.getByRole('tab', { name: '导入批次' });
+  expect(within(tablist).queryByRole('button', { name: '新增银行' })).not.toBeInTheDocument();
   expect(lastTab.compareDocumentPosition(addBank) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(addBank.compareDocumentPosition(importAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(importAction.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const page = screen.getByRole('region', { name: '银行管理' });
   expect(page).toHaveAttribute('id', 'page-title');
   expect(page).toHaveAttribute('tabindex', '-1');
+  expect(page).toHaveClass('erp-scroll-list');
   expect(within(page).queryByRole('heading', { name: '银行管理' })).not.toBeInTheDocument();
-  expect(within(page).getByText(/^全部银行余额/).compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(tabs).getByRole('button', { name: '新增银行' })).toBe(addBank);
-  expect((await screen.findByRole('columnheader', { name: '银行名称' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
-  expect(tabs).toHaveAttribute('data-sticky-layer');
+  const filters = page.querySelector('.erp-scroll-list-filters')!;
+  expect(filters).toContainElement(within(page).getByText(/^全部银行余额/));
+  const bankHeader = await screen.findByRole('columnheader', { name: '银行名称' });
+  expect(bankHeader.closest('.erp-scroll-list-table')).toBeInTheDocument();
+  expect(bankHeader.closest('.ant-table-sticky-holder')).toBeNull();
+  expect(screen.getByRole('columnheader', { name: '期末余额' })).toHaveStyle({ textAlign: 'right' });
   fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
-  expect((await screen.findByRole('columnheader', { name: '账户名称' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
-  expect(within(screen.getByRole('tabpanel')).getByRole('button', { name: '新增账户' })).toBeVisible();
-  await waitFor(() => expect(screen.getByLabelText('搜索账户').closest('.banking-toolbar')).toHaveAttribute('data-sticky-layer'));
+  expect((await screen.findByRole('columnheader', { name: '账户名称' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
+  expect(filters).toContainElement(screen.getByRole('button', { name: '新增账户' }));
+  expect(filters).toContainElement(screen.getByLabelText('搜索账户'));
+  expect(await within(page.querySelector<HTMLElement>('.erp-scroll-list-pager')!).findByText('共 2 条')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '导入批次' }));
-  expect((await screen.findByRole('columnheader', { name: '批次' })).closest('.ant-table-sticky-holder')).toBeInTheDocument();
-  expect(within(tabs).getByRole('button', { name: '新增银行' })).toBeVisible();
-  fireEvent.click(within(tabs).getByRole('button', { name: '导入流水' }));
+  expect((await screen.findByRole('columnheader', { name: '批次' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
+  expect(screen.queryByLabelText('搜索账户')).not.toBeInTheDocument();
+  expect(tabs.getByRole('button', { name: '新增银行' })).toBeVisible();
+  fireEvent.click(tabs.getByRole('button', { name: '导入流水' }));
   const dialog = await screen.findByRole('dialog');
   expect(dialog.closest('[data-sticky-stack]')).toBeNull();
   expect(dialog.querySelector('.ant-modal-body')).toHaveStyle({ overflowY: 'auto' });
 });
 
+it('opens one bank\'s journal flows in a drawer instead of stacking a second list', async () => {
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/bank-balances')
+    ? ok({ ...(await originalGet(path, options)).data, banks: [{ id: 1, bank_id: 1, bank_name: '测试银行', account_count: 2, period_opening: '0.00', period_income: '0.00', period_expense: '0.00', period_closing: '0.00', field_access: { ...access, bank_id: access.name } }] })
+    : path === '/api/v1/annotation-projects/cash-journal' ? ok({ items: [], total: 0 }) : originalGet(path, options));
+  openPage();
+  fireEvent.click(await screen.findByRole('button', { name: '测试银行' }));
+  expect(await screen.findByRole('columnheader', { name: '账户名称' })).toBeInTheDocument();
+  expect(screen.queryByRole('columnheader', { name: '实际收付日期' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看该银行流水' }));
+  const drawer = await screen.findByRole('dialog');
+  expect(drawer).toHaveTextContent('银行流水 · 测试银行');
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal', expect.objectContaining({ params: { query: expect.objectContaining({ bank_id: 1 }) } })));
+});
+
 it('keeps refresh on the bank tab row when import is unavailable', async () => {
   openPage({ ...caps, operations: { 'annotation.view_bank_accounts': true } });
-  const tabs = screen.getByRole('tablist');
+  const tabs = within(screen.getByRole('tablist').closest<HTMLElement>('.erp-scroll-list-tabs-row')!);
   expect(screen.queryByRole('button', { name: '新增银行' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '导入流水' })).not.toBeInTheDocument();
   expect(screen.queryByRole('tab', { name: '导入批次' })).not.toBeInTheDocument();
   await screen.findByText(/^全部银行余额：待完善/);
-  fireEvent.click(within(tabs).getByRole('button', { name: /刷\s*新/ }));
+  fireEvent.click(tabs.getByRole('button', { name: /刷\s*新/ }));
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/bank-balances'))).toHaveLength(2));
 });
 

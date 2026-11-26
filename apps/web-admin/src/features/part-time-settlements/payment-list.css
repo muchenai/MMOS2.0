@@ -1,28 +1,3 @@
-.project-payment-workspace {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  height: calc(100dvh - var(--mmos-header-height) - 48px);
-  min-height: 350px;
-  min-width: 0;
-}
-
-.project-payment-body {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--mmos-atmosphere-line);
-  border-radius: var(--mmos-radius-card);
-  background: var(--mmos-atmosphere-surface);
-  box-shadow: var(--mmos-atmosphere-surfaceShadow);
-  overflow: hidden;
-}
-
-.project-payment-body > .ant-tabs { flex: none; padding-inline: 16px; }
-.project-payment-body > .ant-tabs > .ant-tabs-nav { margin-bottom: 0; }
-
 .payment-list-panel, .payment-list-results {
   flex: 1;
   min-height: 0;
@@ -41,6 +16,8 @@
   border-bottom: 1px solid var(--mmos-atmosphere-line);
 }
 
+/* Inside the shared list frame the chrome row already supplies padding. */
+.erp-scroll-list-filters > .payment-list-filters { padding: 0; border-bottom: 0; }
 .payment-list-filters .ant-input-search { width: min(310px, 100%); }
 .payment-list-filters .ant-select { min-width: 112px; }
 .payment-list-extra { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -64,7 +41,6 @@
 .payment-list-pager .ant-pagination { margin: 0; }
 
 @media (max-width: 767px) {
-  .project-payment-workspace { height: calc(100dvh - var(--mmos-header-height) - 32px); }
   .payment-list-filters { padding: 8px; }
   .payment-list-filters .ant-input-search { width: 100%; }
   .payment-list-pager { padding-inline: 8px; }

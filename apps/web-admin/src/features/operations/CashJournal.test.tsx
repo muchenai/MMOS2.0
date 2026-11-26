@@ -45,27 +45,30 @@ it.each([true, false])('filters a bank account only with full account-field perm
   }
 });
 
-it('keeps journal controls above the scrolling records', async () => {
-  render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate navigate={vi.fn()} /></AppProviders>);
-  const column = await screen.findByRole("columnheader", { name: "实际收付日期" });
-  expect(column.closest(".ant-table-sticky-holder")).toBeInTheDocument();
-  expect(screen.getByRole("toolbar", { name: "日记账操作" })).not.toHaveAttribute("data-sticky-layer");
-  expect(screen.getByLabelText("财务开始日期").closest(".cash-filters")).toHaveAttribute("data-sticky-layer");
-});
-
-it('keeps the page chrome outside the dedicated journal data viewport', async () => {
+it('keeps journal controls in the fixed chrome above the scrolling records', async () => {
   render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate navigate={vi.fn()} /></AppProviders>);
   const page = screen.getByRole("region", { name: "现金日记账" });
-  const viewport = await screen.findByRole("region", { name: "日记账数据滚动区" });
   const column = await screen.findByRole("columnheader", { name: "实际收付日期" });
+  const filters = page.querySelector(".erp-scroll-list-filters")!;
+  expect(page).toHaveClass("erp-scroll-list");
+  expect(filters).toContainElement(screen.getByLabelText("财务开始日期"));
+  expect(filters).toContainElement(screen.getByRole("toolbar", { name: "日记账操作" }));
+  expect(filters).toContainElement(screen.getByRole("heading", { name: "收支记录" }));
+  expect(screen.getByLabelText("财务开始日期").closest(".cash-filters")).toHaveClass("cash-filters--compact");
+  expect(column.closest(".erp-scroll-list-table")).toBeInTheDocument();
+  expect(column.closest(".ant-table-sticky-holder")).toBeNull();
+});
 
-  expect(page).toHaveClass("cash-journal-page");
-  expect(viewport).toHaveClass("cash-records-viewport");
-  expect(viewport).toContainElement(column);
-  expect(viewport).not.toContainElement(screen.getByRole("toolbar", { name: "日记账操作" }));
-  expect(viewport).not.toContainElement(screen.getByRole("heading", { name: "收支记录" }));
-  expect(viewport).not.toContainElement(screen.getByLabelText("财务开始日期"));
-  expect(viewport.querySelector(".cash-records-pagination")).toBeNull();
+it('keeps the pager and total outside the scrolling journal table', async () => {
+  const base = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, ...rest: unknown[]) => path === "/api/v1/annotation-projects/cash-journal" ? ok({ items: [entry], total: 41 }) : base(path, ...rest));
+  render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate navigate={vi.fn()} /></AppProviders>);
+  const page = screen.getByRole("region", { name: "现金日记账" });
+  await screen.findByRole("columnheader", { name: "实际收付日期" });
+  const pager = page.querySelector(".erp-scroll-list-pager")!;
+  expect(await within(pager as HTMLElement).findByText("共 41 条")).toBeInTheDocument();
+  expect(pager.querySelector(".ant-pagination-mini")).toBeInTheDocument();
+  expect(page.querySelector(".erp-scroll-list-table .ant-pagination")).toBeNull();
 });
 
 it("distinguishes hidden cash fields from authorized zero and false", async () => {
@@ -217,7 +220,7 @@ it.each([
   const action = within(toolbar).getByRole("button", { name: label });
   expect(within(toolbar).getAllByRole("button")).toEqual([action]);
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-  expect(action.closest(".cash-filters")).toHaveAttribute("data-sticky-layer");
+  expect(action.closest(".erp-scroll-list-filters")).toBeInTheDocument();
   await screen.findByRole("columnheader", { name: "实际收付日期" });
 });
 

@@ -347,15 +347,26 @@ body {
   max-height: 100%;
   overflow: auto !important;
 }
+.erp-scroll-list-notices {
+  display: grid;
+  gap: 8px;
+  padding: 8px 16px;
+  min-width: 0;
+}
 .erp-scroll-list-table .ant-table-content > table,
 .erp-scroll-list-table .ant-table-body > table {
   min-width: 100%;
 }
+/* Ant stacks fixed body cells up to roughly columns x 2; the sticky header
+   must sit above every one of them or fixed action cells cover it on scroll. */
 .erp-scroll-list-table .ant-table-thead > tr > th {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: calc(var(--columns-count, 20) * 2 + 4);
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
+}
+.erp-scroll-list-table .ant-table-thead > tr > th.ant-table-cell-fix {
+  z-index: calc(var(--columns-count, 20) * 2 + 6);
 }
 .erp-scroll-list-pager {
   flex-shrink: 0;

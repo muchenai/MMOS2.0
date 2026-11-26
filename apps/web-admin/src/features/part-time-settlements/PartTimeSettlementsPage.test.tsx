@@ -41,9 +41,12 @@ it('keeps source refresh on the payment tab bar when switching to people', async
   list.focus();
   expect(list).toHaveFocus();
   expect(within(list).queryByRole('heading', { name: '项目付款' })).not.toBeInTheDocument();
-  const tabBar = within(within(list).getByRole('tablist'));
+  const tablist = within(list).getByRole('tablist');
+  expect(list.querySelector('.erp-scroll-list-chrome')).toContainElement(tablist);
+  const tabBar = within(tablist.closest<HTMLElement>('.erp-scroll-list-tabs-row')!);
   expect(tabBar.getByRole('tab', { name: '付款记录' })).toHaveAttribute('aria-selected', 'true');
   expect(tabBar.getByRole('button', { name: '刷新来源' })).toBeVisible();
+  expect(within(tablist).queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
   fireEvent.click(tabBar.getByRole('tab', { name: '人员明细' }));
   await screen.findByText('暂无明细');
   fireEvent.click(tabBar.getByRole('button', { name: '刷新来源' }));

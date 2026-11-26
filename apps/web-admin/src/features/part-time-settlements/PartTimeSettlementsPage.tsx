@@ -1,6 +1,8 @@
-import { useCallback, useState } from 'react';
-import { Alert, Button, Grid, Input, Popover, Select, Tabs } from 'antd';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Alert, Button, Grid, Input, Popover, Select } from 'antd';
 import { clickableRow, PageState } from '@mmos/ui';
+import { ledgerSlot, type ScrollListSlots } from '../../shared/finance/ledgerSlot';
+import { ScrollListNotices, SlottedScrollList } from '../../shared/finance/scrollListSlots';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { financePage, updateFinanceQuery, withFinanceReturnTo } from '../../shared/navigation/financeNavigation';
 import { canViewFinanceApprovals } from '../finance-approvals/access';
@@ -56,21 +58,22 @@ function SettlementList({ capabilities, navigate }: Omit<Props, 'path'>) {
     updateFinanceQuery({ person_search: next.search, person_status: next.status, person_page: next.offset ? next.offset / 20 + 1 : undefined });
   };
   if (accessError) return <ResourceState error={accessError} reload={() => setAccessError(undefined)} />;
-  return <section id="page-title" tabIndex={-1} aria-label="项目付款" className="project-payment-workspace">
-    {revision > 0 && <Alert type="info" title="已提交刷新" />}
-    {mutation.error && <Alert type="error" title={mutation.error.message} />}
-    <div className="project-payment-body">
-      <Tabs className="finance-tabs-with-actions" activeKey={tab} onChange={value => { setTab(value); updateFinanceQuery({ payment_tab: value === 'people' ? value : undefined }); }}
-        tabBarExtraContent={canRefreshSettlements(capabilities) && <Button loading={mutation.pending}
-          onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => setRevision(value => value + 1))}>刷新来源</Button>}
-        items={[{ key: 'records', label: '付款记录' }, ...(peopleAllowed ? [{ key: 'people', label: '人员明细' }] : [])]} />
-      {tab === 'people' ? <PartTimeSettlementPeople key={revision} capabilities={capabilities} navigate={navigate}
-        savedQuery={people} onQueryChange={changePeople} /> : <PaymentRecords key={revision} capabilities={capabilities} navigate={navigate} />}
-    </div>
-  </section>;
+  const notices = [
+    revision > 0 && <Alert key="refresh" type="info" title="已提交刷新" />,
+    mutation.error && <Alert key="error" type="error" title={mutation.error.message} />,
+  ];
+  return <SlottedScrollList title="项目付款" showTitle={false} activeKey={tab}
+    onTabChange={value => { setTab(value); updateFinanceQuery({ payment_tab: value === 'people' ? value : undefined }); }}
+    tabs={[{ key: 'records', label: '付款记录' }, ...(peopleAllowed ? [{ key: 'people', label: '人员明细' }] : [])]}
+    actions={canRefreshSettlements(capabilities) && <Button loading={mutation.pending}
+      onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => setRevision(value => value + 1))}>刷新来源</Button>}
+    render={slots => tab === 'people'
+      ? <PartTimeSettlementPeople key={revision} slots={slots} notices={notices} capabilities={capabilities} navigate={navigate}
+        savedQuery={people} onQueryChange={changePeople} />
+      : <PaymentRecords key={revision} slots={slots} notices={notices} capabilities={capabilities} navigate={navigate} />} />;
 }
 
-function PaymentRecords({ capabilities, navigate }: Omit<Props, 'path'>) {
+function PaymentRecords({ capabilities, navigate, slots, notices }: Omit<Props, 'path'> & { slots: ScrollListSlots; notices?: ReactNode }) {
   const narrow = Grid.useBreakpoint().xs === true;
   const searchable = ['project_name', 'project_code', 'serial_number', 'reason', 'source_instance_code', 'source_approval_code'].some(key => fieldAllowed(capabilities, key));
   const mayFilterConclusion = fieldAllowed(capabilities, 'conclusion');
@@ -100,8 +103,8 @@ function PaymentRecords({ capabilities, navigate }: Omit<Props, 'path'>) {
   };
   const open = (row: { id: number }, approval = false) => navigate(withFinanceReturnTo(projectPaymentRecordPath(row.id) + (approval ? '?detail_tab=approval' : '')));
   const connection = canViewFinanceApprovals(capabilities) ? state.data?.connection : undefined;
-  return <div className="payment-list-panel">
-    <div className="payment-list-filters">
+  return <>
+    {ledgerSlot(slots.filters, <div className="payment-list-filters" role="search" aria-label="付款记录筛选">
       {searchable && <Input.Search role="searchbox" aria-label="搜索结算" placeholder="项目名称、编号、审批单号或事由"
         value={draft} maxLength={128} onChange={event => setDraft(event.target.value)} enterButton={<Button aria-label="搜索">搜索</Button>}
         onSearch={value => apply({ search: value.trim() })} />}
@@ -116,11 +119,14 @@ function PaymentRecords({ capabilities, navigate }: Omit<Props, 'path'>) {
           onChange={value => apply({ attachment_status: value })} options={options(attachmentStates)} />}
       </div>}><Button>{query.read_status || query.attachment_status ? '更多（已选）' : '更多筛选'}</Button></Popover>
       <Button onClick={() => { setDraft(''); apply({ search: '', approval_status: undefined, read_status: undefined, payment_status: undefined, attachment_status: undefined }); }}>重置</Button>
-    </div>
-    {connection && connectionWarnings[connection.state] && <Alert showIcon type="warning" title={connection.reason ? sourceDiagnostic(connection.reason) : connectionWarnings[connection.state]} />}
+    </div>)}
+    <ScrollListNotices>
+      {notices}
+      {connection && connectionWarnings[connection.state] && <Alert key="connection" showIcon type="warning" title={connection.reason ? sourceDiagnostic(connection.reason) : connectionWarnings[connection.state]} />}
+    </ScrollListNotices>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <PaymentListTable aria-label="付款记录"
       dataSource={state.data.items} tableLayout="fixed" scroll={{ x: narrow ? '100%' : 905 }} locale={{ emptyText: '暂无记录' }}
       onRow={row => clickableRow(() => open(row))} columns={paymentRecordColumns(open, canRefreshSettlements(capabilities), narrow)}
-      offset={query.offset ?? 0} total={state.data.total} changePage={offset => apply({ offset })} />}
-  </div>;
+      pager={slots.pager} offset={query.offset ?? 0} total={state.data.total} changePage={offset => apply({ offset })} />}
+  </>;
 }
