@@ -18,10 +18,17 @@ import { ApiError, result as apiResult } from "../projects/api";
 import BusinessPages from "../projects/BusinessPages";
 import type { Acceptance, Invoice, Receipt } from "./api";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
+import { withFinanceFields } from "../../test/financeFixtures";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() }, AUTH_EXPIRED_EVENT: "erp:auth-expired" }));
 const ok = (data: unknown) => ({ data, response: new Response() });
+// Global finance endpoints strip unreadable facts unless the server sends field_access metadata.
+const invoiceOk = (data: unknown) => ok(withFinanceFields(data, "invoice"));
+const receiptOk = (data: unknown) => ok(withFinanceFields(data, "receipt"));
+const FINANCE_CAPABILITIES = { ...EMPTY_CAPABILITIES, finance_access: true };
+// Project detail reads its own record plus visibility-scoped child projects; nothing financial.
+const PROJECT_DETAIL_READS = ["/api/v1/annotation-projects/projects/{project_id}", "/api/v1/annotation-projects/projects/{project_id}/children"];
 const batch: Acceptance = { flow_revision: 1,
   workflow_version: 1, recorded_by_name: "合成人员", evidence_file_name: "", acceptance_file_name: "",
   acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false,
@@ -83,7 +90,7 @@ it("keeps lifecycle details read-only despite an UPDATE_PLAN capability and stal
   expect(screen.queryByRole("button", { name: "补充执行计划" })).not.toBeInTheDocument();
   expect(screen.queryByRole("menuitem", { name: "补充执行计划" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("执行计划")).not.toBeInTheDocument();
-  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
+  expect(get.mock.calls.map(([path]) => path)).toEqual(PROJECT_DETAIL_READS);
   expect(post).not.toHaveBeenCalled();
 });
 
@@ -92,8 +99,11 @@ it("offers only internal return when approve is denied despite union can_review"
   expect(screen.queryByRole("button", { name: "内部审核通过" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "内部审核退回" }));
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  expect(screen.getByLabelText("说明 / 退回原因")).toHaveAttribute("maxlength", "1000");
+  // The limit counts Unicode code points like the server, so it truncates instead of using native maxlength.
   expect(screen.getByText("0 / 1000")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "😀".repeat(1001) } });
+  expect(screen.getByLabelText("说明 / 退回原因")).toHaveValue("😀".repeat(1000));
+  expect(screen.getByText("1000 / 1000")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("说明 / 退回原因"), { target: { value: "补充交付" } });
   expect(screen.getByText("4 / 1000")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /^确\s*认$/ }));
@@ -170,7 +180,7 @@ it("invoice-only loads the authorized ledger without requesting summary", async 
   render(<ProjectFinance projectId={7} permissions={{ ...projectFixture, can_view_settlement_invoice: true }} />);
   await screen.findByRole("columnheader", { name: "发票号码" });
   expect(get).toHaveBeenCalledTimes(1);
-  expect(get.mock.calls[0][0]).toBe("/api/v1/annotation-projects/settlement/invoices");
+  expect(get.mock.calls[0][0]).toBe("/api/v1/annotation-projects/projects/{project_id}/settlement/invoices");
   expect(screen.queryByRole("tab", { name: "分批进度" })).not.toBeInTheDocument();
 });
 
@@ -181,7 +191,7 @@ it.each([
   render(<ProjectFinance projectId={7} permissions={{ ...projectFixture, [flag]: true }} />);
   await screen.findByRole("columnheader", { name: heading });
   expect(get).toHaveBeenCalledTimes(1);
-  expect(get.mock.calls[0][0]).toBe(`/api/v1/annotation-projects/settlement/${endpoint}`);
+  expect(get.mock.calls[0][0]).toBe(`/api/v1/annotation-projects/projects/{project_id}/settlement/${endpoint}`);
 });
 
 it("does not preload a second authorized ledger before its tab is selected", async () => {
@@ -190,12 +200,12 @@ it("does not preload a second authorized ledger before its tab is selected", asy
   expect(get).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("tab", { name: "收款台账" }));
   await screen.findByRole("columnheader", { name: "流水号" });
-  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/settlement/invoices", "/api/v1/annotation-projects/settlement/receipts"]);
+  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}/settlement/invoices", "/api/v1/annotation-projects/projects/{project_id}/settlement/receipts"]);
 });
 
 it("exposes a precisely permitted invoice reversal without invoice creation", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [] }] }));
-  render(<InvoiceLedger canManage={false} projectId={7} embedded />);
+  render(<InvoiceLedger canManage={false} projectId={7} embedded capabilities={{ ...FINANCE_CAPABILITIES, operations: { "annotation.reverse_settlement_invoice": true } }} />);
   expect(await screen.findByRole("button", { name: /^冲\s*销$/ })).toBeInTheDocument();
   expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
 });
@@ -210,8 +220,8 @@ it("closes an open reversal when that record's permission is revoked", async () 
 });
 
 it("preserves legacy receipt allocation facts without offering independent reversal", async () => {
-  get.mockResolvedValue(ok({ ...receipt, allocations: [{ id: 4, receivable_id: 5, invoice_no: "INV5", batch_title: "首批", amount: "10.00", status: "POSTED", version: 1, reason: "", evidence_url: "", can_reverse: true }] }));
-  render(<AppProviders><ReceiptRecordPage id={3} capabilities={{ ...EMPTY_CAPABILITIES, permissions_mode: "LEGACY" }} navigate={vi.fn()} /></AppProviders>);
+  get.mockResolvedValue(receiptOk({ ...receipt, allocations: [{ id: 4, receivable_id: 5, invoice_no: "INV5", batch_title: "首批", amount: "10.00", status: "POSTED", version: 1, reason: "", evidence_url: "", can_reverse: true }] }));
+  render(<AppProviders><ReceiptRecordPage id={3} capabilities={{ ...FINANCE_CAPABILITIES, permissions_mode: "LEGACY" }} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("INV5")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^冲\s*销$/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
@@ -239,7 +249,7 @@ it("does not expose manual start on a project with no edit or finance permission
   expect(screen.getByRole("region", { name: "生命周期与风险" })).toHaveTextContent("已立项");
   expect(screen.queryByRole("button", { name: "开始执行" })).not.toBeInTheDocument();
   expect(screen.queryByRole("menuitem", { name: "开始执行" })).not.toBeInTheDocument();
-  expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}"]);
+  expect(get.mock.calls.map(([path]) => path)).toEqual(PROJECT_DETAIL_READS);
   expect(post).not.toHaveBeenCalled();
 });
 
@@ -307,8 +317,8 @@ it("marks the finance parent denied before the permission notification timer run
 
 const invoice: Invoice = { id: 9, project_id: 7, project_name: "验收项目", invoice_no: "I9", issued_on: "2026-10-08", amount: "10.00", status: "POSTED", currency: "CNY", version: 2, evidence_url: "", reason: "", reversal_evidence_url: "", can_reverse: true, allocations: [], invoice_file_id: null, invoice_file_name: "", invoice_type: "", invoice_serial_number: "", unit_price_source: "", is_tax_inclusive: true, tax_rate: null, net_amount: null, tax_amount: null, confirmed_at: null, can_record_receipt: false, can_view_receipts: false, confirmed_by_name: "" };
 it("shows the confirmed invoice file and registered facts on its standalone detail page", async () => {
-  get.mockResolvedValue(ok({ ...invoice, status: "ISSUED", invoice_file_id: 42, invoice_file_name: "invoice.pdf", invoice_type: "专票", is_tax_inclusive: null, tax_rate: "6.00", net_amount: "9.43", tax_amount: "0.57" }));
-  render(<AppProviders><InvoiceRecordPage id={9} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
+  get.mockResolvedValue(invoiceOk({ ...invoice, status: "ISSUED", invoice_file_id: 42, invoice_file_name: "invoice.pdf", invoice_type: "专票", is_tax_inclusive: null, tax_rate: "6.00", net_amount: "9.43", tax_amount: "0.57" }));
+  render(<AppProviders><InvoiceRecordPage id={9} capabilities={FINANCE_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole("button", { name: "invoice.pdf" })).toBeVisible();
   expect(screen.getByText("专票")).toBeInTheDocument();
   expect(screen.getByText("6.00%")).toBeInTheDocument();
@@ -338,17 +348,18 @@ async function mountAuthorityRoute(path: string, operations: Record<string, bool
   let capabilityReads = 0;
   get.mockImplementation(async (endpoint: string) => {
     if (endpoint.endsWith("/session")) return ok({ authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "测试", employee_no: "E1", permissions: [] } });
-    if (endpoint.endsWith("/capabilities")) { capabilityReads++; return ok({ ...EMPTY_CAPABILITIES, operations: { ...currentOperations } }); }
+    if (endpoint.endsWith("/capabilities")) { capabilityReads++; return ok({ ...FINANCE_CAPABILITIES, operations: { ...currentOperations } }); }
     if (endpoint.endsWith("{project_id}")) return ok({ ...projectFixture, project_id: 7, status: "OPERATING", can_view_acceptance: true, can_view_settlement_receipt: true });
     if (endpoint.endsWith("/acceptances")) return ok({ count: 1, items: [rows.batch ?? batch] });
-    if (endpoint.endsWith("/invoices")) return ok({ count: 1, items: [invoice] });
-    if (endpoint.endsWith("/invoices/{invoice_id}")) return ok(invoice);
-    if (endpoint.endsWith("/receipts/{receipt_id}")) return rows.receipts ? rows.receipts() : ok(rows.receipt ?? receipt);
-    if (endpoint.endsWith("/receipts")) return rows.receipts ? rows.receipts() : ok({ count: 1, items: [rows.receipt ?? receipt] });
-    if (endpoint.endsWith("/allocation-options")) return ok({ count: 1, items: [{ id: 5, label: "发票5 · 首批", outstanding_amount: "10.00" }] });
+    if (endpoint.endsWith("/invoices")) return invoiceOk({ count: 1, items: [invoice] });
+    if (endpoint.endsWith("/invoices/{invoice_id}")) return invoiceOk(invoice);
+    if (endpoint.endsWith("/receipts/{receipt_id}")) return rows.receipts ? rows.receipts() : receiptOk(rows.receipt ?? receipt);
+    if (endpoint.endsWith("/receipts")) return rows.receipts ? rows.receipts() : receiptOk({ count: 1, items: [rows.receipt ?? receipt] });
+    if (endpoint.endsWith("/allocation-options")) return ok(withFinanceFields({ count: 1, items: [{ id: 5, label: "发票5 · 首批", outstanding_amount: "10.00" }] }, "receivable"));
     return ok({ count: 0, items: [] });
   });
-  window.history.replaceState(null, "", path);
+  // The global invoice ledger opens on invoice matters; issued invoices live on the "历史开票" tab.
+  window.history.replaceState(null, "", path === "/invoices" ? "/invoices?invoice_tab=invoices" : path);
   render(<AppProviders><App /></AppProviders>);
   const header = await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : path.includes("acceptances") ? "名称" : "流水号" }, { timeout: 10000 });
   return {
@@ -447,7 +458,7 @@ it("rechecks receipt read scopes and ignores a late old response", async () => {
   const oldResponse = new Promise<ReturnType<typeof ok>>((resolve) => { resolveOld = resolve; });
   const app = await mountAuthorityRoute("/receipts", operations, { receipts: () => {
     receiptReads++;
-    return receiptReads === 2 ? oldResponse : ok({ count: 1, items: [{ ...receipt, can_allocate: receiptReads === 1 }] });
+    return receiptReads === 2 ? oldResponse : receiptOk({ count: 1, items: [{ ...receipt, can_allocate: receiptReads === 1 }] });
   } });
   app.refresh();
   await waitFor(() => expect(receiptReads).toBe(2));
@@ -457,7 +468,7 @@ it("rechecks receipt read scopes and ignores a late old response", async () => {
   app.refresh();
   await waitFor(() => expect(receiptReads).toBe(3));
   await screen.findByText("R3");
-  await act(async () => { resolveOld(ok({ count: 1, items: [{ ...receipt, reference: "旧响应不得恢复", can_allocate: true }] })); });
+  await act(async () => { resolveOld(receiptOk({ count: 1, items: [{ ...receipt, reference: "旧响应不得恢复", can_allocate: true }] })); });
   expect(screen.queryByText("旧响应不得恢复")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
   expect(app.capabilityReads()).toBe(3);
@@ -512,7 +523,7 @@ it("navigates to an invoice detail page from its named action without retaining 
   render(<AppProviders><InvoiceLedger embedded canManage={false} projectId={7} navigate={navigate} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
   expect(navigate).toHaveBeenCalledOnce();
-  expect(navigate.mock.calls[0][0]).toMatch(/^\/invoices\/9(?:\?|$)/);
+  expect(navigate.mock.calls[0][0]).toMatch(/^\/projects\/7\/finance\/invoices\/9(?:\?|$)/);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -523,7 +534,7 @@ it("navigates to receipt detail from its named action without creating financial
   render(<AppProviders><ReceiptList canRecord={false} projectId={7} navigate={navigate} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
   expect(navigate).toHaveBeenCalledOnce();
-  expect(navigate.mock.calls[0][0]).toMatch(/^\/receipts\/3(?:\?|$)/);
+  expect(navigate.mock.calls[0][0]).toMatch(/^\/projects\/7\/finance\/receipts\/3(?:\?|$)/);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
