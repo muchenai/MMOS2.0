@@ -248,6 +248,23 @@ def test_readback_failure_retains_created_id():
     assert result.value.unknown
 
 
+def test_record_readback_uses_timeout_for_slow_bitable_endpoint(monkeypatch):
+    import modules.integration.feishu.recruitment_client as recruitment_client
+
+    original_client = httpx.Client
+
+    def client_factory(*args, **kwargs):
+        assert kwargs["timeout"] >= 30
+        return original_client(*args, **kwargs)
+
+    monkeypatch.setattr(recruitment_client.httpx, "Client", client_factory)
+    mock, _ = transport()
+
+    result = FeishuRecruitmentClient(mock).verify(FIELDS, record_id="rec123")
+
+    assert result == {"record_id": "rec123", "external_number": "REQ-123"}
+
+
 def test_update_targets_same_record():
     mock, calls = transport()
     FeishuRecruitmentClient(mock).send(FIELDS, client_token=TOKEN, record_id="rec123")

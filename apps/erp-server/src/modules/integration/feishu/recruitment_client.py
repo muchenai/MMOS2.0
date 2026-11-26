@@ -20,6 +20,7 @@ BASE_ID = getattr(settings, "FEISHU_RECRUITMENT_BASE_ID", BASE_ID)
 TABLE_ID = getattr(settings, "FEISHU_RECRUITMENT_TABLE_ID", TABLE_ID)
 TABLE_URL = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{BASE_ID}/tables/{TABLE_ID}"
 NUMBER_FIELD_ID = "fldU4ZpYnR"
+HTTP_TIMEOUT_SECONDS = 30
 
 
 class RecruitmentDeliveryError(Exception):
@@ -130,7 +131,9 @@ class FeishuRecruitmentClient:
 
     def fields(self):
         items, seen, token = [], set(), ""
-        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+        with httpx.Client(
+            timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
+        ) as client:
             headers = self._headers(client)
             for _ in range(10):
                 params = {"page_size": 100}
@@ -175,7 +178,7 @@ class FeishuRecruitmentClient:
         try:
             number_name = _number_name(self.fields())
             with httpx.Client(
-                timeout=10, follow_redirects=False, transport=self.transport
+                timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
             ) as client:
                 record = self._record(client, self._headers(client), record_id)
             return verify_record(fields, record, number_name=number_name)
@@ -201,7 +204,9 @@ class FeishuRecruitmentClient:
         metadata = self.fields()
         validate_fields(fields, metadata, update_only=bool(record_id))
         number_name = _number_name(metadata)
-        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+        with httpx.Client(
+            timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=self.transport
+        ) as client:
             headers = self._headers(client)
             url = TABLE_URL + "/records"
             params = {"user_id_type": "user_id"}
