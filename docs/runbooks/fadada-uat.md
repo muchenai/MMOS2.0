@@ -46,6 +46,8 @@ FADADA_ONBOARDING_TEMPLATE_PAYLOAD={"initiator":{"idType":"corp","openId":"{{con
 
 `transReferenceId` 由 MMOS 每次发起时生成，不能固定写在环境变量里。`FADADA_RESULT_CONTRACT_NUMBER_PATH` 默认留空；法大大任务详情没有统一的合同编号字段，只有在公司确认某个返回字段就是合同编号后才填写，例如 `businessCode`。
 
+模板查询必须显式带 `ownerId`（`{"idType":"corp","openId":"<openCorpId>"}`）。不传时 `/sign-template/get-list` 返回 `totalCount=0`、`/sign-template/get-detail` 返回 `211403 签署模板不存在`——即使模板已发布且状态为 `valid`。这不是模板缺失，也不是数据不同步，不需要开工单。`check_fadada_chain --template-id <id>` 已内置该过滤。员工参与方的 `accountName` 取入职材料里的 `phone`，材料未填手机号时合同会停在 waiting。
+
 ## 局域网启动与检查
 
 API、Celery Worker 和 Celery Beat 必须使用同一份私有配置。部署前先检查配置是否被 Compose 注入，输出时不要打印 `AppSecret`：
