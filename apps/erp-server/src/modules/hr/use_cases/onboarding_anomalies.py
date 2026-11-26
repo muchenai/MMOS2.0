@@ -217,10 +217,32 @@ def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
     return dispatch
 
 
+def open_contract_failure_anomaly(
+    row: PendingOnboarding, *, reason: str, run_date: date | None = None
+) -> OnboardingAnomaly:
+    """Open an HR follow-up as soon as the provider ends a task without a signature.
+
+    The periodic sweep only runs on reminder dates, so a rejected or expired task
+    would otherwise stay silent for days. Reuses the contract-unsigned kind and the
+    configured HR owner; repeated calls on the same day stay idempotent.
+    """
+    key, user, recipient_reason = _hr_target()
+    return _write_anomaly(
+        row,
+        OnboardingAnomaly.Kind.CONTRACT_UNSIGNED,
+        (OnboardingAnomaly.RecipientRole.HR, key, user, recipient_reason),
+        OnboardingAnomaly.State.NEEDS_REVIEW,
+        reason,
+        run_date or timezone.localdate(timezone=BJ),
+        True,
+        "",
+    )
+
+
 def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list[OnboardingAnomaly]:
     """按指定北京时间提醒日生成或更新异常待办，重复调用保持幂等。"""
     authorize_onboarding_action(actor, "hr.view_pendingonboarding")
-    run_date = run_date or timezone.localdate(BJ)
+    run_date = run_date or timezone.localdate(timezone=BJ)
     if run_date not in reminder_dates(run_date.year, run_date.month):
         return []
     rows, _ = _visible_local_onboarding(actor)

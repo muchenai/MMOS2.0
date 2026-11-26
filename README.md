@@ -299,6 +299,10 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 正式建档、签署及出勤由对应流程另行衔接。
 本地样例补录、模拟账号和模拟签署额外受 `HR_ONBOARDING_SIMULATION_ENABLED` 限制，仅本地设置和测试设置启用。
 
+真实法大大 FASC 5.1 UAT Provider、模板 payload、局域网轮询和 PDF 归档配置见
+[法大大 UAT 联调运行手册](docs/runbooks/fadada-uat.md)。Provider 默认关闭，应用在法大大后台上线且模板参与方、控件 ID 完成核对后才配置
+`FADADA_ONBOARDING_PROVIDER_FACTORY`。
+
 使用 HR 飞书应用对指定招聘视图执行只读同步。环境变量 `FEISHU_ONBOARDING_OFFER_SOURCE` 填写 JSON 对象，字段包括 `tenant_key`、`base_id`、`table_id`、`view_id`、`recruitment_number_field_id` 和 `issuer_employee_no_field_id`。使用已确认的招聘视图，视图仅纳入可发放资料链接的 Offer。两个字段均使用文本类型，保留编号前导零。发放人按允许租户内预开通的飞书员工编号识别。HR 应用须能读取该视图及核验所属租户。
 
 部署后先在 ERP 容器内运行只读预检。预检只输出记录数和无法解析发放人的数量。

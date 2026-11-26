@@ -2,6 +2,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
 
@@ -38,6 +39,21 @@ def test_anomaly_schedule_task_skips_without_configured_owner(settings):
     assert _priority(date(2026, 11, 15), OnboardingAnomaly.Kind.MATERIAL_INCOMPLETE)
     assert not _priority(date(2026, 11, 20), OnboardingAnomaly.Kind.CONTRACT_UNSIGNED)
     assert not _priority(date(2026, 11, 10), OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED)
+
+
+@pytest.mark.django_db
+def test_anomaly_schedule_task_runs_with_configured_owner(settings, django_user_model):
+    owner = django_user_model.objects.create_user(username="hr-owner", password="synthetic")
+    owner.user_permissions.add(
+        Permission.objects.get(codename="view_pendingonboarding"),
+        Permission.objects.get(codename="change_pendingonboarding"),
+    )
+    settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = owner.pk
+    settings.HR_ONBOARDING_ENABLED = True
+
+    # The Beijing calendar date must be resolved before the reminder-date check,
+    # which used to raise TypeError once an owner was configured.
+    assert refresh_onboarding_anomalies_task.run()["state"] == "COMPLETED"
 
 
 def test_anomaly_fact_distinguishes_resolved_open_and_unknown():
