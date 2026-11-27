@@ -1,3 +1,5 @@
+from hashlib import sha256
+
 import pytest
 from django.contrib.auth.models import Permission
 from django.test import Client
@@ -5,12 +7,13 @@ from django.test import Client
 from finance_test_helpers import grant_finance
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation import services
-from modules.annotation.models import Customer
+from modules.annotation.models import Customer, CustomerCompany
 from modules.audit.models import BusinessOperation
 from modules.iam.models import FeishuIdentity
 
 pytestmark = pytest.mark.django_db
 BASE = "/api/v1/annotation-projects/customers"
+COMPANY_BASE = "/api/v1/annotation-projects/customer-companies"
 
 
 @pytest.fixture(params=[False, True], ids=["legacy", "granular"])
@@ -39,26 +42,46 @@ def client(settings, request):
     return client
 
 
+def prefix(name):
+    # 73b8da44 (11-12): new customers need a unique, manually entered project prefix.
+    return "T" + sha256(name.strip().encode()).hexdigest()[:15].upper()
+
+
 def create_customer(actor, data):
+    # 8c15158d (11-10): the customer keeps only its unified name and signing policy;
+    # full name, tax ID, invoice details and status belong to company subjects.
     output = services.save_customer(
-        actor, {"customer_full_name": "测试客户有限公司", "taxpayer_id": "TEST-TAX", **data}
+        actor, {"project_prefix": prefix(data["customer_name"]), **data}
     )
     return Customer.objects.get(pk=output["customer_id"])
 
 
-def test_detail_roundtrip_and_legacy_update_preserves_financial_fields(client):
+def create_company(actor, customer, **changes):
+    output = services.save_customer_company(
+        actor,
+        {
+            "customer_id": customer.pk,
+            "short_name": "公司简称",
+            "full_name": "测试客户有限公司",
+            "taxpayer_id": "TEST-TAX",
+            **changes,
+        },
+    )
+    return CustomerCompany.objects.get(pk=output["company_id"])
+
+
+def test_detail_roundtrip_and_name_update_preserve_historical_financial_fields(client):
     created = client.post(
         BASE,
-        {
-            "customer_name": "简称",
-            "customer_full_name": "  客户全称有限公司  ",
-            "taxpayer_id": "  TAX001  ",
-            "payment_terms_days": 30,
-        },
+        {"customer_name": "简称", "project_prefix": "RT"},
         content_type="application/json",
     )
     assert created.status_code == 200, created.content
     row = created.json()
+    # Customer-level financial details are historical source facts since 8c15158d.
+    Customer.objects.filter(pk=row["customer_id"]).update(
+        customer_full_name="客户全称有限公司", taxpayer_id="TAX001", payment_terms_days=30
+    )
     path = f"{BASE}/{row['customer_id']}"
     detail = client.get(path)
     assert detail.status_code == 200
@@ -67,7 +90,7 @@ def test_detail_roundtrip_and_legacy_update_preserves_financial_fields(client):
     assert detail.json()["payment_terms_days"] == 30
     changed = client.patch(
         path,
-        {"customer_name": "新简称", "status": "INACTIVE", "version": row["version"]},
+        {"customer_name": "新简称", "version": row["version"]},
         content_type="application/json",
     )
     assert changed.status_code == 200, changed.content
@@ -76,41 +99,47 @@ def test_detail_roundtrip_and_legacy_update_preserves_financial_fields(client):
     assert changed.json()["taxpayer_id"] == "TAX001"
     assert changed.json()["customer_code"] == row["customer_code"]
     assert changed.json()["project_prefix"] == row["project_prefix"]
-    for query in ("客户全称", "TAX001"):
-        assert client.get(BASE, {"search": query}).json()["count"] == 1
-    version = changed.json()["version"]
+    # 6020e102 (11-10) deliberately dropped tax ID from customer search.
+    assert client.get(BASE, {"search": "客户全称"}).json()["count"] == 1
+
+
+def test_company_payment_terms_roundtrip_and_audit(client):
+    company = create_company(
+        client.actor,
+        create_customer(client.actor, {"customer_name": "账期客户"}),
+        payment_terms_days=30,
+    )
+    path = f"{COMPANY_BASE}/{company.pk}"
+    version = company.version
     for days in (0, None):
         updated = client.patch(
             path,
-            {
-                "customer_name": "新简称",
-                "customer_full_name": "客户全称有限公司",
-                "taxpayer_id": "TAX001",
-                "payment_terms_days": days,
-                "version": version,
-            },
+            {"payment_terms_days": days, "version": version},
             content_type="application/json",
         )
         assert updated.status_code == 200, updated.content
         assert updated.json()["payment_terms_days"] == days
         version = updated.json()["version"]
-    audit = BusinessOperation.objects.filter(action="customer.updated").order_by("pk").last()
+    audit = BusinessOperation.objects.filter(action="company.updated").order_by("pk").last()
     assert audit.before["payment_terms_days"] == 0
     assert audit.after["payment_terms_days"] is None
 
 
 @pytest.mark.parametrize("days", [-1, 1.5, True, "30", 2147483648])
 def test_rejects_invalid_terms_without_writing(client, days):
-    row = create_customer(client.actor, {"customer_name": "原客户"})
+    # Payment terms are maintained on company subjects since 8c15158d.
+    company = create_company(
+        client.actor, create_customer(client.actor, {"customer_name": "原客户"})
+    )
     response = client.patch(
-        f"{BASE}/{row.pk}",
-        {"customer_name": "不应修改", "payment_terms_days": days, "version": row.version},
+        f"{COMPANY_BASE}/{company.pk}",
+        {"short_name": "不应修改", "payment_terms_days": days, "version": company.version},
         content_type="application/json",
     )
     assert response.status_code == 422
-    row.refresh_from_db()
-    assert row.customer_name == "原客户"
-    assert not BusinessOperation.objects.filter(action="customer.updated").exists()
+    company.refresh_from_db()
+    assert company.short_name == "公司简称"
+    assert not BusinessOperation.objects.filter(action="company.updated").exists()
 
 
 def test_existing_customer_defaults_and_read_access(client):
@@ -153,11 +182,13 @@ def test_signed_in_user_without_customer_permission_cannot_read_or_update(settin
 
 @pytest.mark.parametrize("name", ["Acme客户", "acme客户", "  ACME客户  ", "\u3000Acme客户\t"])
 def test_duplicate_customer_name_rejected_including_inactive(client, name):
-    create_customer(client.actor, {"customer_name": "Acme客户", "status": "INACTIVE"})
+    existing = create_customer(client.actor, {"customer_name": "Acme客户"})
+    # Customer status is no longer maintained; an inactive customer is historical data.
+    Customer.objects.filter(pk=existing.pk).update(status="INACTIVE")
     before = Customer.objects.count()
     response = client.post(
         BASE,
-        {"customer_name": name, "customer_full_name": "客户全名", "taxpayer_id": "TAX001"},
+        {"customer_name": name, "project_prefix": "DUP"},
         content_type="application/json",
     )
     assert response.status_code == 409, response.content
@@ -256,80 +287,56 @@ def test_customer_summary_applies_project_scope_before_search_and_pagination(set
         services.customer_summary(unrelated)
 
 
-@pytest.mark.parametrize("field", ["customer_full_name", "taxpayer_id"])
-def test_customer_requires_full_name_and_tax_number_on_create_and_edit(client, field):
+@pytest.mark.parametrize("field", ["full_name", "taxpayer_id"])
+def test_company_requires_full_name_and_tax_number_on_create_and_edit(client, field):
+    # Full name and tax ID moved from the customer to company subjects in 8c15158d.
+    customer = create_customer(client.actor, {"customer_name": "必填客户"})
     data = {
-        "customer_name": "必填客户",
-        "customer_full_name": "必填客户有限公司",
+        "customer_id": customer.pk,
+        "short_name": "必填简称",
+        "full_name": "必填客户有限公司",
         "taxpayer_id": "TAX001",
     }
     missing = {**data, field: "  "}
-    assert client.post(BASE, missing, content_type="application/json").status_code == 422
-    assert not Customer.objects.filter(customer_name="必填客户").exists()
-    row = create_customer(client.actor, data)
+    assert client.post(COMPANY_BASE, missing, content_type="application/json").status_code == 422
+    assert not CustomerCompany.objects.filter(customer=customer).exists()
+    company = create_company(
+        client.actor, customer, **{k: data[k] for k in data if k != "customer_id"}
+    )
     response = client.patch(
-        f"{BASE}/{row.pk}",
-        {"customer_name": "不应更新", field: "", "version": row.version},
+        f"{COMPANY_BASE}/{company.pk}",
+        {"short_name": "不应更新", field: "", "version": company.version},
         content_type="application/json",
     )
     assert response.status_code == 422
-    row.refresh_from_db()
-    assert row.customer_name == "必填客户"
-    assert getattr(row, field) == data[field]
+    company.refresh_from_db()
+    assert company.short_name == "必填简称"
+    assert getattr(company, field) == data[field]
 
 
-def test_customer_edit_refreshes_pending_work_but_preserves_acceptance_snapshot(settings):
+def test_customer_rename_preserves_pending_request_name_and_acceptance_snapshot(settings):
+    # Financial edits now flow from company subjects; their pending/completed handling is
+    # covered by test_company_edit_syncs_pending_request_but_never_a_confirmed_invoice and
+    # test_company_sync_only_updates_same_company_pending_records.
     from tests.test_customer_billing_and_confirmation import one_acceptance_project
 
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
     settings.SESSION_COOKIE_SECURE = False
-    client, _, project, _, group, request, work, _ = one_acceptance_project()
+    client, _, project, _, group, request, _, _ = one_acceptance_project()
     original_name = request.customer_name
     original_snapshot = group.members.get().snapshot.copy()
     response = client.patch(
         f"{BASE}/{project.customer_id}",
-        {
-            "customer_name": "客户改名",
-            "customer_full_name": "新的购买方全名",
-            "taxpayer_id": "NEW-TAX",
-            "invoice_project_name": "真实开票项目",
-            "tax_classification_code": "3040101",
-            "version": project.customer.version,
-        },
+        {"customer_name": "客户改名", "version": project.customer.version},
         content_type="application/json",
     )
     assert response.status_code == 200, response.content
-    for job in project.customer.finance_syncs.exclude(status="COMPLETE"):
-        services.process_customer_finance_sync(job.pk)
+    assert response.json()["customer_name"] == "客户改名"
     request.refresh_from_db()
-    work.refresh_from_db()
     assert request.customer_name == original_name
     assert group.members.get().snapshot == original_snapshot
-    assert request.customer_full_name == "新的购买方全名"
-    assert work.evidence["members"][0]["customer_full_name"] == "新的购买方全名"
-    assert work.evidence["members"][0]["taxpayer_id"] == "NEW-TAX"
-    assert work.evidence["members"][0]["invoice_project_name"] == "真实开票项目"
-
-    request.status = "COMPLETED"
-    request.save(update_fields=["status"])
-    response = client.patch(
-        f"{BASE}/{project.customer_id}",
-        {
-            "customer_name": "再次改名",
-            "taxpayer_id": "LATER-TAX",
-            "version": response.json()["version"],
-        },
-        content_type="application/json",
-    )
-    assert response.status_code == 200, response.content
-    for job in project.customer.finance_syncs.exclude(status="COMPLETE"):
-        services.process_customer_finance_sync(job.pk)
-    request.refresh_from_db()
-    work.refresh_from_db()
-    assert request.taxpayer_id == "NEW-TAX"
-    assert work.evidence["members"][0]["taxpayer_id"] == "NEW-TAX"
 
 
 @pytest.mark.parametrize("name", ["客户ABC", "客户abc", "\t 客户ABC\u3000"])
@@ -355,7 +362,7 @@ def test_customer_database_collision_returns_name_error_and_rolls_back(client, m
     monkeypatch.setattr(QuerySet, "exists", stale_precheck)
     response = client.post(
         BASE,
-        {"customer_name": "并发客户", "customer_full_name": "测试全名", "taxpayer_id": "TEST-TAX"},
+        {"customer_name": "并发客户", "project_prefix": "COLLIDE"},
         content_type="application/json",
     )
     assert response.status_code == 409
