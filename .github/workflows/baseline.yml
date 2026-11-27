@@ -18,7 +18,8 @@ concurrency:
 jobs:
   verify:
     runs-on: [self-hosted, linux, x64, mmos2]
-    timeout-minutes: 45
+    # Backend pytest (~5.9k tests, serial) takes ~80 min on the self-hosted runner.
+    timeout-minutes: 150
     services:
       postgres:
         image: postgres:18-alpine
