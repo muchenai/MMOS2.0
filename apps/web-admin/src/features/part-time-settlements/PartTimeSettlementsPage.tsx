@@ -113,7 +113,7 @@ function PaymentRecords({ capabilities, navigate, slots, notices }: Omit<Props, 
       {mayFilterPayment && <Select aria-label="付款状态" placeholder="付款状态" allowClear value={query.payment_status}
         onChange={value => apply({ payment_status: value })} options={paymentStates.map(value => ({ value, label: paymentStatusLabel(value) }))} />}
       <Popover trigger="click" placement="bottom" content={<div className="payment-list-extra">
-        <Select aria-label="来源读取" placeholder="来源读取" allowClear value={query.read_status}
+        <Select aria-label="同步状态" placeholder="同步状态" allowClear value={query.read_status}
           onChange={value => apply({ read_status: value })} options={options(readStatusLabels)} />
         {mayFilterAttachment && <Select aria-label="附件读取" placeholder="附件读取" allowClear value={query.attachment_status}
           onChange={value => apply({ attachment_status: value })} options={options(attachmentStates)} />}

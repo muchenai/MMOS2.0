@@ -28,7 +28,7 @@ const issueLabels: Record<string, string> = {
   finance_approval_attachment_expired: '附件链接已过期', finance_approval_attachment_unavailable: '附件暂不可获取',
   finance_approval_attachment_too_large: '附件过大', part_time_archive_failed: '附件归档失败',
   part_time_archive_corrupt: '归档文件损坏', part_time_attachment_changed: '发佣附件已变更，请财务核对',
-  part_time_attachment_missing: '来源附件缺失', part_time_manifest_unavailable: attachmentStates.UNAVAILABLE,
+  part_time_attachment_missing: '发佣附件缺失', part_time_manifest_unavailable: attachmentStates.UNAVAILABLE,
 };
 
 export function AttachmentDownload({ recordId, attachment, deny }: { recordId: number; attachment: Attachment; deny: CommissionProps['deny'] }) {
