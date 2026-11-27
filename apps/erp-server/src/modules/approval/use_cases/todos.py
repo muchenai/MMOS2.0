@@ -55,9 +55,9 @@ def _read_authorization(actor):
     granular = business_permissions_enabled()
     from django.core.exceptions import PermissionDenied
 
-    from modules.iam.models import User
+    from modules.iam.services import active_user
 
-    actor = User.objects.filter(pk=actor.pk, is_active=True, is_integration_principal=False).first()
+    actor = active_user(actor, exclude_authorities=False)
     if actor is None:
         raise PermissionDenied
     return {

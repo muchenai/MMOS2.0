@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from ..models import BusinessPermissionCutover, User, UserPersonLink
 from ..permission_catalog import BUSINESS_CATALOG
-from ..read_scope import memoized_immutable_read, memoized_read, read_scope_active
+from ..read_scope import memoized_read, read_scope_active
 from .authorization import active, code, current_assignment, evaluation_context, matches, scope_data
 from .lifecycle_access import access_ended_user_ids
 
@@ -45,19 +45,11 @@ def project_member_iam_subjects(person_ids, operation_codes):
     return subjects
 
 
-@memoized_immutable_read
 def interactive_user(actor):
-    """Current active, non-integration, not access-ended user; shared read-only in a scope."""
-    return (
-        User.objects.filter(
-            pk=getattr(actor, "pk", None),
-            is_active=True,
-            is_integration_principal=False,
-            integration_authorities__isnull=True,
-        )
-        .exclude(pk__in=access_ended_user_ids(timezone.now()))
-        .first()
-    )
+    """Current active, non-integration, not access-ended user; read once per scope."""
+    from .active_users import active_user
+
+    return active_user(actor, exclude_access_ended=True)
 
 
 @memoized_read
