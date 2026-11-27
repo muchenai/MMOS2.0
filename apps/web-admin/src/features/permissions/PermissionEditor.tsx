@@ -22,13 +22,15 @@ function EditorFrame({ role, title, close, children }: { role: boolean; title: s
   return role ? <section role="dialog" aria-label={title} className="role-editor-workspace"><div className="role-toolbar"><Button onClick={close}>返回角色列表</Button><Typography.Title level={4} style={{ margin: 0 }}>{title}</Typography.Title></div>{children}</section> : <Modal open title={title} width={1100} styles={{ body: { maxHeight: "75vh", overflowY: "auto" } }} footer={null} onCancel={close} destroyOnHidden>{children}</Modal>;
 }
 
-export function PermissionEditor({ initial, data, onClose, onSaved, onDenied }: { initial: Change; data: State; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
-  const [draft, setDraft] = useState<Change>(() => ({ ...changeInput(initial), sync_existing_bindings: false, sync_scopes: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}) }));
+// `preset` pre-fills a draft opened from the permission locator; `initial` stays the saved record so
+// newly added permissions (and their sync scopes) are computed against what is actually stored.
+export function PermissionEditor({ initial, preset, data, onClose, onSaved, onDenied }: { initial: Change; preset?: Partial<Change>; data: State; onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void }) {
+  const [draft, setDraft] = useState<Change>(() => ({ ...changeInput(initial), sync_existing_bindings: false, sync_scopes: [], ...(!initial.id && initial.kind === "binding" && initial.target_type === "person" ? { person_ids: initial.person_ids ?? (initial.person_id ? [initial.person_id] : []), person_id: null } : {}), ...preset }));
   const [basic, setBasic] = useState(initial.kind === "role" && !initial.id);
   const [discard, setDiscard] = useState(false);
   const [preview, setPreview] = useState<Schema["AuthorizationPreview"]>();
   const [validation, setValidation] = useState("");
-  const generation = useRef(0);
+  const generation = useRef(preset ? 1 : 0);
   const mutation = useMutation(onDenied);
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => { if (generation.current || mutation.pending) { event.preventDefault(); event.returnValue = ""; } };

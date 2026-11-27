@@ -4,21 +4,22 @@ import { EntityListPage, useStickyStack } from "@mmos/ui";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
 import { type Schema } from "../projects/api";
-import { permissionApi, scopeLabels, type Change, type Operation, type State } from "./api";
+import { permissionApi, scopeLabels, type Change, type Operation, type Scope, type State } from "./api";
 import { PermissionEditor } from "./PermissionEditor";
 import { PersonSelect } from "./PersonSelect";
 import { AuthorizationHistory } from "./AuthorizationHistory";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { PermissionLocator } from "./PermissionLocatorPanel";
+import { PermissionLocator, type LocatorActions } from "./PermissionLocatorPanel";
+import { AddToRoleDialog } from "./AddToRoleDialog";
 import { AuthorizationBindings } from "./AuthorizationBindings";
 import { PermissionDeleteDialog } from "./PermissionDeleteDialog";
 import { RoleWorkspace } from "./RoleWorkspace";
 import { permissionIsReadOnly } from "./permissionAvailability";
 import { OperationDiagnosis } from "./OperationDiagnosis";
 import { authorizationChangeRows } from "./authorizationChangeRows";
-import { MenuPagesContext } from "./permissionLocator";
-import type { MenuPage } from "./permissionCatalog";
+import { MenuPagesContext, syncableBindings } from "./permissionLocator";
+import type { CatalogPermission, MenuPage } from "./permissionCatalog";
 import { useSearchParam, writeSearchParams } from "./urlState";
 
 const NO_PAGES: MenuPage[] = [];
@@ -109,20 +110,38 @@ function PersonQuery({ data, legacy }: { data: State; legacy: boolean }) {
 export function PermissionManagementPage({ canManage, canDiagnose = false, permissionsMode }: { canManage: boolean; canDiagnose?: boolean; permissionsMode?: Schema["Capabilities"]["permissions_mode"] }) {
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
+  const [preset, setPreset] = useState<Partial<Change>>();
+  const [adding, setAdding] = useState<CatalogPermission>();
   const [deletion, setDeletion] = useState<State["bindings"][number]>();
   const [activeTab, setActiveTab] = usePermissionTab(canDiagnose);
   const [success, setSuccess] = useState("");
   const [event, setEvent] = useState<State["events"][number]>();
-  if (editor && !canManage) setEditor(undefined);
+  const closeEditor = () => { setEditor(undefined); setPreset(undefined); };
+  if (editor && !canManage) closeEditor();
+  if (adding && !canManage) setAdding(undefined);
   if (deletion && !canManage) setDeletion(undefined);
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
+  const openPreset = (initial: Change, next: Partial<Change>) => { setPreset(next); setEditor(initial); };
+  // Same default the editors already use for a newly ticked permission; reviewed in the editor and preview.
+  const scopeFor = (permission: CatalogPermission): Scope => ({ permission_code: permission.code, scope: permission.supported_scopes[0] as Scope["scope"], department_ids: [], person_ids: [] });
+  const locatorActions: LocatorActions | undefined = canManage ? {
+    addToRole: setAdding,
+    grantException: (permission, effect) => openPreset(create("exception"), { effect, scopes: [scopeFor(permission)], reason: `${effect === "deny" ? "明确禁止" : "额外授予"}：${permission.name}` }),
+    fillScope: (binding, permission) => openPreset(binding, { scopes: [...(binding.scopes ?? []), scopeFor(permission)], reason: `补充权限范围：${permission.name}` }),
+  } : undefined;
+  const addToRole = (role: State["roles"][number], permission_codes: string[]) => {
+    const permission = adding;
+    setAdding(undefined);
+    if (!permission || !data) return;
+    openPreset(roleDraft(role), { permission_codes, sync_existing_bindings: syncableBindings(role.id, data).length > 0, reason: `加入权限：${permission.name}` });
+  };
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => { const definition = data?.catalog.find((item) => item.code === code); return definition && !permissionIsReadOnly(definition); }) : row.permission_codes });
   return <MenuPagesContext.Provider value={data?.menu_pages ?? NO_PAGES}><EntityListPage title="权限管理" stickyLayers={permissionLayers}>
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
-      { key: "locator", label: "找权限", children: <PermissionLocator data={data} canManage={canManage} legacy={permissionsMode === "LEGACY"} /> },
+      { key: "locator", label: "找权限", children: <PermissionLocator data={data} canManage={canManage} legacy={permissionsMode === "LEGACY"} actions={locatorActions} /> },
       { key: "roles", label: "角色管理", children: <RoleWorkspace data={data} canManage={canManage} onCreate={() => setEditor(create("role"))} onEditRole={editRole} onToggle={row => setEditor({ ...roleDraft(row), is_active: !row.is_active })} onEditBinding={setEditor} onDeleteBinding={setDeletion} onEvent={setEvent} onHistory={() => setActiveTab("events")} /> },
       { key: "bindings", label: "授权管理", children: <>
         {canManage && <><Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button><Collapse style={{ marginTop: 12 }} items={[{ key: "advanced", label: "高级：人员例外", children: <Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button> }]} /></>}
@@ -134,7 +153,8 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
       { key: "archives", label: "已删除授权", children: <><Alert type="info" showIcon title="已删除授权永久归档，仅供查看，不支持恢复或修改。" /><AuthorizationHistory kind="archives" onEvent={setEvent} /></> },
     ]} />}
-    {editor && data && canManage && <PermissionEditor initial={editor} data={data} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); state.reload(); }} onDenied={(error) => { setEditor(undefined); state.deny(error); }} />}
+    {adding && data && canManage && <AddToRoleDialog permission={adding} data={data} onCancel={() => setAdding(undefined)} onNext={addToRole} />}
+    {editor && data && canManage && <PermissionEditor initial={editor} preset={preset} data={data} onClose={closeEditor} onSaved={() => { if (preset) setSuccess("权限配置已保存，找权限中的使用情况已刷新。"); closeEditor(); state.reload(); }} onDenied={(error) => { closeEditor(); state.deny(error); }} />}
     {deletion && data && canManage && <PermissionDeleteDialog initial={deletion} data={data} onClose={() => setDeletion(undefined)} onSaved={() => { setDeletion(undefined); setSuccess("授权已撤销并永久归档"); state.reload(); }} onDenied={(error) => { setDeletion(undefined); state.deny(error); }} />}
     <Modal open={Boolean(event)} title={event?.action === "authorization.deleted" ? "已删除授权原始配置" : "授权变更详情"} width={900} onCancel={() => setEvent(undefined)} footer={null}>
       {event && <Table size="small" rowKey="key" pagination={false} scroll={{ x: 650 }} dataSource={authorizationChangeRows(event.before, event.after, event.person_names ?? {}, Object.fromEntries((data?.catalog ?? []).map(item => [item.code, item.name])))} columns={[
