@@ -179,3 +179,11 @@ it('keeps month-day configuration available without revealing the customer quote
   expect(screen.queryByRole('button',{name:'新增费率'})).not.toBeInTheDocument();
   expect(screen.queryByText('暂无有效的已通过报价')).not.toBeInTheDocument();
 });
+
+it('rounds the displayed rate to three decimals and retains the stored rate when editing', async () => {
+  get.mockResolvedValue(ok({ ...data, rates: [{ ...data.rates[0], unit_rate: '0.0004' }] }));
+  render(<AppProviders><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></AppProviders>);
+  expect((await screen.findByText('0.000')).closest('td')).toHaveTextContent('元/件');
+  fireEvent.click(screen.getByRole('button', { name: '修改费率' }));
+  expect(await screen.findByLabelText('成本单价（元/件）')).toHaveValue('0.0004');
+});

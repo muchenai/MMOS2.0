@@ -1,6 +1,5 @@
-import { useCallback } from 'react';
 import { Table, Tooltip } from 'antd';
-import { readPersonValues, type ValueSource } from './personMoneyApi';
+import type { readPersonValues, ValueSource } from './personMoneyApi';
 import type { LoadMoneyRows } from './personMoney';
 import { operatingAmount } from '../operations/amountDisplay';
 import { PersonMoneyTable } from './PersonMoneyTable';
@@ -23,11 +22,11 @@ function ValueTable({ rows }: { rows: ValueSource[] }) {
     ]} />;
 }
 
-type PeriodProps = { projectId: number; from: string; to: string; loadOther?: LoadMoneyRows };
+type PeriodProps = { load: () => ReturnType<typeof readPersonValues>; loadOther?: LoadMoneyRows };
 
 
-export function ProjectPersonValueDetails({ projectId, from, to, loadOther }: PeriodProps) {
-  const state = useResource(useCallback((signal: AbortSignal) => readPersonValues(projectId, from, to, signal), [projectId, from, to]), { refreshOnPermissionsChanged: true });
+export function ProjectPersonValueDetails({ load, loadOther }: PeriodProps) {
+  const state = useResource(load, { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <>
     {state.data.adjusted > 0 && <p>所选期间有 {state.data.adjusted} 个业务周按核对有效量计算产值。周级金额未分摊到个人，人员金额仅汇总可归属的行产值。</p>}

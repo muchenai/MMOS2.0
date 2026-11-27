@@ -47,6 +47,8 @@ def install():
 
     proxy = AttendanceClock(timezone)
     proxy.now()  # Validate ownership before replacing any module reference.
+    # Load the public service entry point before patching individual use cases.
+    importlib.import_module("modules.annotation.services")
     for name in (
         "attendance_queries",
         "attendance_roster",

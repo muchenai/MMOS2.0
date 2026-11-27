@@ -29,7 +29,7 @@ it("shows the effective output trend and offers numeric issue details", async ()
   } : path.endsWith("/data-issues") ? { count: 1, items: [{ key: "fact:1:effective_quantity", work_date: "2026-10-01", employee_no: "E1", person_name: "人员甲", column: "有效产出量", reason: "MISSING_COLUMN", source_value: "", job_id: null }] } : { count: 0, items: [] }));
   mount();
   expect(await screen.findByText("每日有效产量")).toBeVisible();
-  expect(screen.getByText("人效")).toBeVisible();
+  expect(screen.getByText("有效人效")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "查看数据异常" }));
   const dialog = await screen.findByRole("dialog");
   expect(await within(dialog).findByText("人员甲")).toBeInTheDocument();
@@ -322,27 +322,56 @@ it("opens the existing source configuration modal and refreshes after saving", a
   await waitFor(() => expect(screen.queryByLabelText("飞书产出表格链接")).not.toBeInTheDocument());
 });
 
-it("shows production without requesting financial data, cycles work types and filters pending records", async () => {
-  const facts = [outputFact(), outputFact({ id: 2, work_type: "复核", confirmation_status: "待确认",
+it.each([["OUTPUT", "人效", "9"], ["EFFECTIVE", "有效人效", "7.5"]])("cycles %s efficiency by work type and filters pending records", async (basis, title, expected) => {
+  const facts = [outputFact(), outputFact({ id: 2, work_type: "复核", confirmation_status: "待确认", effective_quantity: "60",
     normalized_fields: { "产出量": "72", "出勤工时": "8" } })];
   get.mockImplementation(async (path, options) => {
-    if (path.endsWith("/metrics")) return ok(projectMetricsFixture);
+    if (path.endsWith("/metrics")) return ok({ ...projectMetricsFixture, output: { ...projectMetricsFixture.output, quantity_basis: basis, metrics: { ...projectMetricsFixture.output!.metrics, efficiency: { value: null, reason: "MIXED_WORK_TYPES", partial: false } } } });
     const items = options.params.query.confirmation_status ? facts.slice(1) : facts;
     return ok({ items, count: items.length });
   });
   mount();
-  const card = (await screen.findByRole("heading", { name: "人效" })).closest("section")!;
+  const card = (await screen.findByRole("heading", { name: title })).closest("section")!;
   expect(card).toHaveTextContent("0.38");
   fireEvent.click(within(card).getByRole("button", { name: "下一个工作类型" }));
   expect(card).toHaveTextContent("复核");
-  expect(card).toHaveTextContent("9");
-  expect(screen.getByRole("heading", { name: "总产量" }).closest("section")).toHaveTextContent("10");
+  expect(card).toHaveTextContent(expected);
+  expect(screen.getByRole("heading", { name: basis === "EFFECTIVE" ? "总有效产量" : "总产量" }).closest("section")).toHaveTextContent("10");
   expect(screen.queryByRole("button", { name: "查看产值明细" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith("/cost-profit"))).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "查看待确认产出" }));
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/output-records$/), expect.objectContaining({
     params: expect.objectContaining({ query: expect.objectContaining({ confirmation_status: "待确认" }) }),
   })));
-  expect(await screen.findByRole("heading", { name: "人效" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: title })).toBeVisible();
   expect(screen.queryByRole("button", { name: "下一个工作类型" })).not.toBeInTheDocument();
+});
+
+it.each([
+  ["EFFECTIVE", "7.5", "有效人效", "有效产量 / 小时"],
+  ["OUTPUT", "9", "人效", "产量 / 小时"],
+])("uses the backend efficiency for %s", async (basis, value, title, unit) => {
+  const output = projectMetricsFixture.output!;
+  const fact = outputFact({ effective_quantity: "60", normalized_fields: { "产出量": "72", "出勤工时": "8" } });
+  get.mockImplementation(async path => ok(path.endsWith("/metrics")
+    ? { ...projectMetricsFixture, output: { ...output, quantity_basis: basis, metrics: {
+      ...output.metrics, efficiency: { value, reason: "", partial: false },
+    } } } : { count: 1, items: [fact] }));
+  mount();
+  const card = (await screen.findByRole("heading", { name: title })).closest("section")!;
+  expect(card.querySelector("strong")).toHaveTextContent(value + " " + unit);
+});
+
+it("suppresses every work type when the backend reports incomplete efficiency", async () => {
+  const output = projectMetricsFixture.output!;
+  get.mockImplementation(async path => ok(path.endsWith("/metrics")
+    ? { ...projectMetricsFixture, output: { ...output, metrics: { ...output.metrics,
+      efficiency: { value: null, reason: "INCOMPLETE_EFFICIENCY", partial: false } } } }
+    : { count: 2, items: [outputFact(), outputFact({ id: 2, work_type: "复核" })] }));
+  mount();
+  const card = (await screen.findByRole("heading", { name: "人效" })).closest("section")!;
+  expect(card).toHaveTextContent("产量或工时数据不完整");
+  fireEvent.click(within(card).getByRole("button", { name: "下一个工作类型" }));
+  expect(card.querySelector("strong")).toHaveTextContent("—");
+  expect(card).toHaveTextContent("产量或工时数据不完整");
 });

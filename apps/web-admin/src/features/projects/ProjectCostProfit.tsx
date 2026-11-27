@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { operatingAmount } from '../operations/amountDisplay';
+import { usePeriodLoader } from './usePeriodLoader';
 import { readPersonCosts, readPersonValues } from './personMoneyApi';
 import { PersonCostDetails } from './PersonCostDetails';
 import { reportLink } from '../operations/reportLink';
@@ -164,8 +165,9 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
   const [syncOpen, setSyncOpen] = useState(false);
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/projects/{project_id}/cost-profit', { params: { path: { project_id: projectId }, query }, signal })), [projectId, query]), { refreshOnPermissionsChanged: true });
   const data = state.data;
-  const loadCosts = useCallback((signal: AbortSignal) => readPersonCosts(projectId, query, data!, signal), [projectId, query, data]);
-  const loadValues = useCallback(async (signal: AbortSignal) => (await readPersonValues(projectId, data!.date_from!, data!.date_to!, signal)).rows, [projectId, data]);
+  const loadCosts = usePeriodLoader(useCallback((signal: AbortSignal) => readPersonCosts(projectId, query, data!, signal), [projectId, query, data]));
+  const loadValues = usePeriodLoader(useCallback((signal: AbortSignal) => readPersonValues(projectId, data!.date_from!, data!.date_to!, signal), [projectId, data]));
+  const loadValueRows = useCallback(async () => (await loadValues()).rows, [loadValues]);
   if (!data) return <ResourceState error={state.error} reload={state.reload} />;
   const readiness: OutputReadiness = data.output_readiness ?? {
     source_status: 'CONFIGURED',
@@ -199,14 +201,14 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
     panels.push({
       key: 'person-value',
       label: <h3><TeamOutlined aria-hidden />人员产值明细</h3>,
-      children: <ProjectPersonValueDetails loadOther={data.can_view_details && amountAllowed(data, 'cost') ? loadCosts : undefined} projectId={projectId} {...syncDates} />,
+      children: <ProjectPersonValueDetails loadOther={data.can_view_details && amountAllowed(data, 'cost') ? loadCosts : undefined} load={loadValues} />,
     });
   }
   if (data.can_view_details && amountAllowed(data, 'cost')) {
     panels.push({
       key: 'personnel',
       label: <h3><TeamOutlined aria-hidden />人员成本明细</h3>,
-      children: <section aria-label="人员成本明细"><PersonCostDetails loadOther={syncDates && metricPermitted(data.totals.value) && amountAllowed(data, 'value') ? loadValues : undefined} data={data} projectId={projectId} query={query} /></section>,
+      children: <section aria-label="人员成本明细"><PersonCostDetails loadOther={syncDates && metricPermitted(data.totals.value) && amountAllowed(data, 'value') ? loadValueRows : undefined} load={loadCosts} /></section>,
     });
   }
   if (data.approved_settlement?.permitted === true) {

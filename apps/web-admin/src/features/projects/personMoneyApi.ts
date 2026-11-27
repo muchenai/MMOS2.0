@@ -17,6 +17,12 @@ function weekLines(report: Schema['OperatingReportOut'] | Schema['OperatingUnsub
 }
 
 export async function readPersonValues(projectId: number, from: string, to: string, signal: AbortSignal) {
+  const start = dayjs(from);
+  const weeks: string[] = [];
+  for (let week = start.subtract((start.day() + 2) % 7, 'day'); week.format('YYYY-MM-DD') <= to; week = week.add(1, 'week')) {
+    if (weeks.length >= 13) throw new Error('所选期间超过 13 个业务周，请缩小日期范围后查看人员明细');
+    weeks.push(week.format('YYYY-MM-DD'));
+  }
   const saved = new Map<string, number>();
   let offset = 0;
   while (true) {
@@ -25,11 +31,6 @@ export async function readPersonValues(projectId: number, from: string, to: stri
     offset += page.items.length;
     if (offset >= page.total) break;
     if (!page.items.length) throw new Error('周报列表已更新，请重试');
-  }
-  const start = dayjs(from);
-  const weeks: string[] = [];
-  for (let week = start.subtract((start.day() + 2) % 7, 'day'); week.format('YYYY-MM-DD') <= to; week = week.add(1, 'week')) {
-    weeks.push(week.format('YYYY-MM-DD'));
   }
   const rows: MoneyRow<ValueSource>[] = [];
   let adjusted = 0;
@@ -54,10 +55,11 @@ export async function readPersonValues(projectId: number, from: string, to: stri
 }
 
 export async function readPersonCosts(projectId: number, query: CostQuery, data: Schema['ProjectCostProfitOut'], signal: AbortSignal) {
+  if (data.row_count > 2000) throw new Error('所选期间超过 2,000 条成本记录，请缩小日期范围后查看人员明细');
   const lines = [...data.rows];
-  for (let offset = data.limit; offset < data.row_count; offset += data.limit) {
+  for (let offset = data.rows.length; offset < data.row_count; offset += 100) {
     const page = await result(erpApi.GET('/api/v1/annotation-projects/projects/{project_id}/cost-profit', {
-      params: { path: { project_id: projectId }, query: { ...query, offset } }, signal,
+      params: { path: { project_id: projectId }, query: { ...query, offset, limit: 100 } }, signal,
     }));
     if (!page.can_view_details || !amountAllowed(page, 'cost')) throw new ApiError(403, '无权查看人员成本明细');
     if (page.row_count !== data.row_count || page.date_from !== data.date_from || page.date_to !== data.date_to) throw new Error('期间成本明细已更新，请刷新页面');

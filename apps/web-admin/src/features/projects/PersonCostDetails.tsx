@@ -1,6 +1,5 @@
-import { useCallback } from 'react';
 import { Table } from 'antd';
-import { readPersonCosts, type CostQuery } from './personMoneyApi';
+import type { readPersonCosts } from './personMoneyApi';
 import type { LoadMoneyRows } from './personMoney';
 import { operatingAmount } from '../operations/amountDisplay';
 import { operatingIssueLabel } from '../operations/issueLabels';
@@ -13,8 +12,8 @@ import { PersonMoneyTable } from './PersonMoneyTable';
 
 type Line = Schema['ProjectCostLine'];
 
-export function PersonCostDetails({ projectId, query, data, loadOther }: { projectId: number; query: CostQuery; loadOther?: LoadMoneyRows; data: Schema['ProjectCostProfitOut'] }) {
-  const state = useResource(useCallback((signal: AbortSignal) => readPersonCosts(projectId, query, data, signal), [data, projectId, query]), { refreshOnPermissionsChanged: true });
+export function PersonCostDetails({ load, loadOther }: { load: () => ReturnType<typeof readPersonCosts>; loadOther?: LoadMoneyRows }) {
+  const state = useResource(load, { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <PersonMoneyTable loadOther={loadOther} rows={state.data} metric="成本" details={rows => <Table<Line> size="small" rowKey="id" dataSource={rows}
     pagination={{ pageSize: 10, hideOnSinglePage: true }} columns={[

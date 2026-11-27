@@ -19,7 +19,13 @@ function groupRows(rows: OutputFact[], key: (row: OutputFact) => string) {
   return groups;
 }
 
-function buildOverview(rows: OutputFact[]) {
+const efficiencyReasons: Record<string, string> = {
+  INCOMPLETE_EFFICIENCY: '产量或工时数据不完整，无法计算人效',
+  MIXED_UNITS: '计量单位不一致', ZERO_HOURS: '出勤工时为零', WORK_TYPE_MISSING: '缺少工作类型',
+  NO_DATA: '暂无产出明细', MISSING_FIELD: '缺少计算字段',
+};
+
+function buildOverview(rows: OutputFact[], output: Schema["ProjectOutputMetrics"]) {
   const details = rows.filter(row => row.record_kind === 'DETAIL');
   const dates = [...new Set(details.map(row => row.work_date))].sort();
   const types = groupRows(details, row => row.work_type.trim() || '未指定工作类型');
@@ -30,8 +36,23 @@ function buildOverview(rows: OutputFact[]) {
       return [date, { total: day.output.value, effective: day.effectiveOutput.value }];
     }));
     const hours = Number(summary.attendanceHours.value);
-    const rate = name !== '未指定工作类型' && summary.output.complete && hours > 0 ? Number(summary.output.value) / hours : null;
-    return { name, days, rate };
+    const efficiency = output.metrics.efficiency;
+    const quantity = output.quantity_basis === 'EFFECTIVE' ? summary.effectiveOutput : summary.output;
+    // The metrics and detail endpoints already exclude rejected source records.
+    let reason = efficiency?.reason ?? '';
+    let rate: number | null = null;
+    if (types.size === 1) {
+      if (!reason && efficiency?.value != null && !efficiency.partial) rate = Number(efficiency.value);
+    } else if (reason === 'MIXED_WORK_TYPES') {
+      if (!quantity.complete || !summary.attendanceHours.complete) reason = 'INCOMPLETE_EFFICIENCY';
+      else if (name === '未指定工作类型') reason = 'WORK_TYPE_MISSING';
+      else if (hours <= 0) reason = 'ZERO_HOURS';
+      else {
+        rate = Number(quantity.value) / hours;
+        reason = '';
+      }
+    }
+    return { name, days, rate, reason };
   });
   const pending = details.filter(row => row.confirmation_status === '待确认');
   const hours = (subset: OutputFact[]) => summarizeOutput(subset).attendanceHours.value ?? '—';
@@ -45,10 +66,11 @@ export function ProjectOutputOverview({ rows, people, output, onPending }: {
   rows: OutputFact[]; people: number; output: Schema["ProjectOutputMetrics"];
   onPending: () => void;
 }) {
-  const model = useMemo(() => buildOverview(rows), [rows]);
+  const model = useMemo(() => buildOverview(rows, output), [rows, output]);
   const [index, setIndex] = useState(0);
   const count = model.lines.length;
-  const selected = model.lines[index % count];
+  const selected = count ? model.lines[index % count] : undefined;
+  const reason = selected?.reason ?? output.metrics.efficiency?.reason;
   return <div className="output-overview">
     <section className="output-trend"><h3>每日有效产量</h3>{count
       ? <Suspense fallback={<p>加载趋势图…</p>}><Trend dates={model.dates} lines={model.lines} /></Suspense>
@@ -59,7 +81,8 @@ export function ProjectOutputOverview({ rows, people, output, onPending }: {
         <p>{output.metrics.total_output?.partial ? '已知数据小计' : output.metrics.total_output?.value == null ? '暂无可汇总产量' : output.basis === 'DETAIL_ONLY' ? '按人员明细汇总' : '按源表汇总口径'}</p></section>
       <section><h3>人力投入</h3><strong>{model.hours} <small>小时</small></strong>
         <p>内部 {model.internal} · 外部 {model.external} 小时 · {people} 人</p></section>
-      <section><h3>人效</h3><strong>{selected?.rate?.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) ?? '—'} <small>产量 / 小时</small></strong>
+      <section><h3>{output.quantity_basis === 'EFFECTIVE' ? '有效人效' : '人效'}</h3><strong>{selected?.rate?.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) ?? '—'} <small>{output.quantity_basis === 'EFFECTIVE' ? '有效产量' : '产量'} / 小时</small></strong>
+        {reason && <p>{efficiencyReasons[reason] ?? '缺少可用的人效数据'}</p>}
         <div className="output-type-switch">{count > 1 && <Button size="small" type="text" aria-label="上一个工作类型" icon={<LeftOutlined />} onClick={() => setIndex((index + count - 1) % count)} />}
         {selected?.name ?? '暂无工作类型'}
         {count > 1 && <Button size="small" type="text" aria-label="下一个工作类型" icon={<RightOutlined />} onClick={() => setIndex((index + 1) % count)} />}</div></section>

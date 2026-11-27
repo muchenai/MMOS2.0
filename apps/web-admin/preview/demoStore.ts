@@ -4,7 +4,7 @@ import { requirementSamples, requirementsPath } from './requirements';
 import { projectMasterPath, projectMasterSamples } from './projectMaster';
 import { memberPolicy } from './memberPolicy';
 import { roleLabels } from './projectDetails';
-import { canReassignDemoProject, eligibleProjectManager, hrPeoplePath, projectManagerPeople, projectManagerProjection, upgradeLegacyProjectPeople } from './projectManager';
+import { demoAdminPerson, canReassignDemoProject, eligibleProjectManager, hrPeoplePath, projectManagerPeople, projectManagerProjection, upgradeLegacyProjectPeople } from './projectManager';
 import { refreshProjectManagerViews } from './projectManagerViews';
 import { cashActivity, cashJournalPath, cashOverviewPath } from './cashJournal';
 import { weeklyBillingSample } from './operations';
@@ -436,7 +436,7 @@ export class DemoStore {
       const historyPath = projectPath + '/history';
       const history = readAt(historyPath);
       if (isRow(history)) {
-        const event = { id: state.next++, actor_id: 1, actor_name: '陈宁', action: 'project.reassigned', reason, created_at: now,
+        const event = { id: state.next++, actor_id: demoAdminPerson.id, actor_name: demoAdminPerson.name, action: 'project.reassigned', reason, created_at: now,
           before: { pm_id: before.pm_id, pm_name: before.pm_name, version: before.version },
           after: { pm_id: after.pm_id, pm_name: after.pm_name, version: after.version } };
         state.pages[historyPath] = { ...history, operations: [...(Array.isArray(history.operations) ? history.operations : []), event] };

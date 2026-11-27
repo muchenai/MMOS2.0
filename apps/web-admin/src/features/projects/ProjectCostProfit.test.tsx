@@ -299,7 +299,7 @@ it('combines all cost pages before showing person and day totals', async () => {
   await waitFor(() => expect(daily.getByText('2026-10-17')).toBeVisible());
   expect(daily.getAllByText('1.13')).toHaveLength(10);
   expect(get).toHaveBeenLastCalledWith(expect.stringContaining('/cost-profit'), expect.objectContaining({
-    params: { path: { project_id: 3 }, query: { offset: 50, limit: 50 } },
+    params: { path: { project_id: 3 }, query: { offset: 50, limit: 100 } },
   }));
 });
 
@@ -361,4 +361,49 @@ it('includes both submitted and unsubmitted weeks and distinguishes unallocated 
   await waitFor(() => expect(daily.getAllByText('10.15')[0]).toBeVisible());
   expect(within(daily.getByText('2026-11-23').closest('tr')!).getAllByText('—').at(-1)).toBeVisible();
   expect(screen.getByText(/周级金额未分摊到个人/)).toBeInTheDocument();
+});
+
+it('stops large period loads before paging costs or looking up weekly reports', async () => {
+  get.mockResolvedValue(ok({ ...data, row_count: 2001 }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
+  expect(await screen.findByText(/超过 2,000 条成本记录/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '人员产值明细' }));
+  expect(await screen.findByText(/超过 13 个业务周/)).toBeVisible();
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+it('reuses weekly value data for two cost dialogs and the value panel', async () => {
+  const rows = [data.rows[0], { ...data.rows[0], id: 9, person_name: '测试乙', employee_no: 'EMP02' }];
+  get.mockImplementation(async path => {
+    if (path.endsWith('/cost-profit')) return ok({ ...data, rows, row_count: 2, date_from: '2026-10-16', date_to: '2026-10-16' });
+    if (path.endsWith('/reports')) return ok({ items: [], total: 0 });
+    return ok({ calculation_detail: { rows: rows.map(row => ({ ...row, source_id: row.id, date: row.work_date, value: '210' })) } });
+  });
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
+  for (const row of rows) {
+    fireEvent.click(await screen.findByRole('button', { name: row.person_name }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('tab', { name: '产值与成本对比' }));
+    await waitFor(() => expect(dialog.getByRole('region', { name: '人员每日经营趋势' })).toBeVisible());
+    fireEvent.click(dialog.getByRole('button', { name: /close|关闭/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  }
+  fireEvent.click(screen.getByRole('button', { name: '人员产值明细' }));
+  expect((await screen.findAllByText('210.00')).length).toBe(2);
+  expect(get).toHaveBeenCalledTimes(3);
+});
+
+it('keeps same-name records without an employee number separate and never pairs them by record ID', async () => {
+  const rows = [8, 9].map(id => ({ ...data.rows[0], id, employee_no: '  ' }));
+  get.mockResolvedValue(ok({ ...data, rows, row_count: 2 }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
+  expect(await screen.findAllByText('未关联员工编号')).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole('button', { name: '测试甲' })[0]);
+  const dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(dialog.getByRole('tab', { name: '产值与成本对比' }));
+  expect(await dialog.findByText('未关联员工编号，无法匹配个人产值和成本')).toBeInTheDocument();
+  expect(get).toHaveBeenCalledTimes(1);
 });

@@ -25,7 +25,7 @@ export function PersonMoneyTable<T extends { position_name: string | null }>({ r
       locale={{ emptyText: '所选期间暂无人员' + metric + '记录' }}
       onRow={row => clickableRow(() => setSelected(row.key))} columns={[
         { title: '姓名', width: '14%', render: (_, row) => <Button type="link" style={{ padding: 0 }} onClick={() => setSelected(row.key)}>{row.name}</Button> },
-        { title: '员工编号', dataIndex: 'employee', width: '19%', render: value => value || '未关联' },
+        { title: '员工编号', dataIndex: 'employee', width: '19%', render: value => value?.trim() || '未关联员工编号' },
         { title: '人员类型', dataIndex: 'kind', width: '13%', render: kind => personCategoryTag(kind) },
         { title: '岗位', dataIndex: 'position', width: '21%' },
         { title: '记录天数', dataIndex: 'days', width: '12%' },
@@ -40,7 +40,7 @@ export function PersonMoneyTable<T extends { position_name: string | null }>({ r
               {details(person.lines.map(row => row.source))}
             </div>
           </div> },
-        { key: 'compare', label: '产值与成本对比', children: loadOther
+        { key: 'compare', label: '产值与成本对比', children: !person.employee?.trim() ? <Empty description="未关联员工编号，无法匹配个人产值和成本" /> : loadOther
           ? <PersonMoneyComparison lines={person.lines} metric={metric} loadOther={loadOther} />
           : <Empty description={'当前可查看的数据缺少人员' + (metric === '成本' ? '产值' : '成本') + '明细，无法生成对比图'} /> },
       ]} />

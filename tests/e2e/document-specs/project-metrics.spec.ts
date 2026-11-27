@@ -23,7 +23,8 @@ for (const width of [1280, 390]) test(`project metrics filter, attendance and ma
     return route.fulfill({ status: 404, json: { detail: "Unexpected test request" } });
   });
   await page.goto("/src/test/browser/project-metrics.html");
-  await expect(page.getByText("内部产量", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "总产量", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "人力投入" })).toBeVisible();
   const dates = page.getByRole("textbox", { name: "产出日期范围" });
   await dates.first().fill("2026-09-01");
   await dates.first().press("Enter");
