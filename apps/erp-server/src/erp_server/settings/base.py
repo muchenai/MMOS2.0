@@ -88,6 +88,7 @@ MIDDLEWARE = [
     "erp_server.middleware.AdminSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "erp_server.middleware.ReadRequestScopeMiddleware",
 ]
 
 # Opt-in only; sampling happens before execution and the threshold after execution.
