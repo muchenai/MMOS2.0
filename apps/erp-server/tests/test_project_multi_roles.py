@@ -213,6 +213,7 @@ def migration_database(django_db_setup, django_db_blocker):
     # transactional tests, whose flush erases permissions seeded by data migrations,
     # and a reused test database may already lack them. A dedicated database also
     # keeps the replayed migrations away from the shared test database.
+    from django.conf import settings as django_settings
     from django.contrib.contenttypes.models import ContentType
     from django.db import connection
 
@@ -232,7 +233,14 @@ def migration_database(django_db_setup, django_db_blocker):
             finally:
                 # Also covers a migrate failure after the connection was switched.
                 if connection.settings_dict["NAME"] != shared_name:
-                    connection.creation.destroy_test_db(shared_name, verbosity=0, keepdb=False)
+                    try:
+                        connection.creation.destroy_test_db(shared_name, verbosity=0, keepdb=False)
+                    finally:
+                        # destroy_test_db restores the name only after a successful DROP;
+                        # never leave later tests connected to the dedicated database.
+                        connection.close()
+                        connection.settings_dict["NAME"] = shared_name
+                        django_settings.DATABASES[connection.alias]["NAME"] = shared_name
         finally:
             test_settings["NAME"] = shared_test_name
             # Content type ids cached from the dedicated database are invalid afterwards.
