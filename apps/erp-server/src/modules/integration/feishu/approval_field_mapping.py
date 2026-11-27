@@ -11,6 +11,10 @@ class ApprovalFieldMapping:
     subject_policy: str = "UNCONFIGURED"
     subject_widget_id: str = ""
     container_widget_ids: tuple[str, ...] = ()
+    # 人员控件位于组控件内部（而非顶层）时才做一层组内查找。
+    subject_nested: bool = False
+    # 人员控件允许为空（如「加班人」非必填）时，回退到审批发起人。
+    subject_fallback: str = ""
 
 
 MAPPINGS = {
@@ -175,7 +179,8 @@ READ_ONLY_MAPPINGS = {
         approval_type="LEAVE",
         approval_code="59E7C88A-6870-46BF-8878-2E69FAFFA051",
         fields={
-            # leaveGroupV2 控件组；组内子控件直接按 id 取值（与 REMOTE_WORK 的 outGroup 同法）。
+            # 组控件 widgetLeaveGroupV2（leaveGroupV2）；组内子控件按 id 取值，
+            # 由 feishu/attendance_forms.py 统一读取，不进入原始控件投影。
             "leave_type": "widgetLeaveGroupType",
             "start_at": "widgetLeaveGroupStartTime",
             "end_at": "widgetLeaveGroupEndTime",
@@ -228,11 +233,14 @@ READ_ONLY_MAPPINGS = {
         notes=(
             "只读查询映射。2026-11-27 只读核实定义 ACTIVE（加班-橙晨科技）。"
             "「加班人」为多选联系人控件且非必填，允许代他人提交，因此人员归属以该控件为准、"
-            "为空时回退到发起人；只做记录展示，不写入出勤事实或加班补偿。"
+            "为空时回退到发起人，多选时不绑定单个人员；该控件的 value 是显示名，"
+            "归属按 open_id 校验。只做记录展示，不写入出勤事实或加班补偿。"
         ),
         subject_policy="FORM_CONTACT",
         subject_widget_id="widgetWorkGroupOvertimeWorkers",
         container_widget_ids=("widgetWorkGroup",),
+        subject_nested=True,
+        subject_fallback="INITIATOR",
     ),
 }
 

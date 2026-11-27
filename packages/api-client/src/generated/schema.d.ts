@@ -11374,6 +11374,10 @@ export interface components {
             execution_started_at?: string | null;
             /** Feishu Status */
             feishu_status: string;
+            /** Form Detail */
+            form_detail?: {
+                [key: string]: string;
+            } | null;
             /** Instance Code */
             instance_code: string;
             /** Latest Event Id */
@@ -11442,6 +11446,10 @@ export interface components {
             execution_started_at?: string | null;
             /** Feishu Status */
             feishu_status: string;
+            /** Form Detail */
+            form_detail?: {
+                [key: string]: string;
+            } | null;
             /** Instance Code */
             instance_code: string;
             /** Latest Event Id */

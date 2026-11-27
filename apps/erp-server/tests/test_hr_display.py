@@ -725,6 +725,153 @@ def test_received_date_query_rejects_reversed_bounds(roster):
     )
 
 
+class FormDetailClient:
+    """测试替身：直接给出读取器归一后的请假/加班明细。"""
+
+    def __init__(
+        self,
+        instance,
+        approval_code,
+        fields,
+        *,
+        controls=(),
+        status="APPROVED",
+        open_id="ou_visible",
+    ):
+        from modules.integration.feishu.approval_client import (
+            ApprovalDisplayDetail,
+            ApprovalInstanceDetail,
+        )
+
+        self.payload = ApprovalDisplayDetail(
+            ApprovalInstanceDetail(
+                instance_code=instance,
+                approval_code=approval_code,
+                status=status,
+                reverted=False,
+                initiator_open_id=open_id,
+                controls=tuple(controls),
+            ),
+            "202611230041",
+            fields,
+        )
+
+    def fetch_display_metadata(self, instance_code, approval_code):
+        return self.payload
+
+
+def test_leave_detail_is_read_only_and_reaches_the_person_approval_list(roster):
+    from modules.integration.feishu.attendance_forms import LEAVE_CODE
+    from modules.integration.models import ApprovalDisplayMetadata
+
+    r = roster
+    allow(r)
+    row = event(r, instance="leave-1", approval_code=LEAVE_CODE)
+    map_person(r)
+    services.enrich_approval_display(
+        row.pk,
+        client=FormDetailClient(
+            "leave-1",
+            LEAVE_CODE,
+            {
+                "leave_type": "事假",
+                "start_at": "2026-11-20T10:00:00+08:00",
+                "end_at": "2026-11-20T19:00:00+08:00",
+                "duration": "8",
+                "duration_unit": "HOUR",
+                "reason": "家中有事",
+            },
+        ),
+    )
+    projection = ApprovalDisplayMetadata.objects.get()
+    assert projection.outing_fields["feishu_status"] == "APPROVED"
+    assert projection.effective_at is None
+    detail = r.client.get(f"{BASE}/leave-1").json()
+    assert detail["form_detail"] == {
+        "leave_type": "事假",
+        "start_at": "2026-11-20T10:00:00+08:00",
+        "end_at": "2026-11-20T19:00:00+08:00",
+        "duration": "8",
+        "duration_unit": "HOUR",
+        "reason": "家中有事",
+    }
+    assert detail["person_id"] == r.person.pk
+    assert detail["read_only"] is True and detail["execution_job_id"] is None
+    assert (
+        r.client.get(BASE, {"person_id": r.person.pk, "approval_type": "LEAVE"}).json()["count"]
+        == 1
+    )
+    assert (
+        r.client.get(BASE, {"person_id": r.person.pk, "approval_type": "OVERTIME"}).json()["count"]
+        == 0
+    )
+    assert not PersonnelChange.objects.exists()
+
+
+def test_overtime_without_a_worker_widget_belongs_to_the_initiator(roster):
+    from modules.integration.feishu.attendance_forms import OVERTIME_CODE
+
+    r = roster
+    allow(r)
+    row = event(r, instance="overtime-1", approval_code=OVERTIME_CODE)
+    map_person(r)
+    services.enrich_approval_display(
+        row.pk,
+        client=FormDetailClient(
+            "overtime-1",
+            OVERTIME_CODE,
+            {"overtime_type": "工作日加班", "duration": "2", "duration_unit": "HOUR"},
+        ),
+    )
+    detail = r.client.get(f"{BASE}/overtime-1").json()
+    # 「加班人」非必填：控件为空时按发起人归属，才看得到本人的加班记录。
+    assert detail["person_id"] == r.person.pk
+    assert detail["form_detail"]["duration"] == "2"
+
+
+def test_overtime_uses_the_declared_worker_contact_when_present(roster):
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+
+    r = roster
+    allow(r)
+    map_person(r)
+    code = DISPLAY_MAPPINGS["OVERTIME"].approval_code
+    row = event(r, instance="overtime-2", approval_code=code)
+    worker = {
+        "id": "widgetWorkGroup",
+        "type": "workGroup",
+        "value": [
+            {
+                "id": "widgetWorkGroupOvertimeWorkers",
+                "type": "contact",
+                "value": ["合成员工"],
+                "open_ids": ["ou_visible"],
+            }
+        ],
+    }
+    services.enrich_approval_display(
+        row.pk,
+        client=FormDetailClient(
+            "overtime-2", code, {"overtime_type": "工作日加班"}, controls=(worker,)
+        ),
+    )
+    assert r.client.get(f"{BASE}/overtime-2").json()["person_id"] == r.person.pk
+
+
+def test_failed_detail_read_hides_form_fields_without_blocking_the_record(roster):
+    from modules.integration.feishu.attendance_forms import LEAVE_CODE
+
+    r = roster
+    allow(r)
+    row = event(r, instance="leave-2", approval_code=LEAVE_CODE)
+    map_person(r)
+    # 组控件形态不符时读取器返回 None，记录仍按「谁、何时、什么状态」留档。
+    services.enrich_approval_display(row.pk, client=FormDetailClient("leave-2", LEAVE_CODE, {}))
+    detail = r.client.get(f"{BASE}/leave-2").json()
+    assert detail["metadata_status"] == "READ"
+    assert detail["form_detail"] is None
+
+
 def test_repeated_capped_scans_refresh_every_expired_instance_and_prioritize_new_unread(
     roster, monkeypatch, django_capture_on_commit_callbacks
 ):

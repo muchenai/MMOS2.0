@@ -57,6 +57,27 @@ def _without_jit():
             cursor.execute("SELECT set_config('jit', %s, true)", [previous])
 
 
+FORM_DETAIL_FIELDS = 24
+FORM_DETAIL_CHARS = 4000
+
+
+def _form_detail(projection):
+    """把读取器归一后的明细限制成扁平的短字符串；读取失败时不给字段。"""
+    if projection is None or projection.status != "READ":
+        return None
+    fields = projection.outing_fields if isinstance(projection.outing_fields, dict) else {}
+    detail = {}
+    for key, value in fields.items():
+        if len(detail) >= FORM_DETAIL_FIELDS:
+            break
+        if not isinstance(key, str) or key == "feishu_status":
+            continue
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            continue
+        detail[key] = str(value)[:FORM_DETAIL_CHARS]
+    return detail or None
+
+
 def _execution_error(code):
     return (
         EXECUTION_ERRORS.get(code, "核验未完成，请检查读取权限、身份映射与执行授权")
@@ -220,6 +241,7 @@ def _entries(actor, rows, *, read=None):
                 else "",
                 received_at=row.created_at,
                 occurred_at=row.occurred_at,
+                form_detail=_form_detail(projection),
                 effective_at=job.effective_at
                 if job and job.effective_at
                 else (projection.effective_at if projection else None),

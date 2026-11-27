@@ -2917,6 +2917,20 @@
             "title": "Feishu Status",
             "type": "string"
           },
+          "form_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Detail"
+          },
           "instance_code": {
             "title": "Instance Code",
             "type": "string"
@@ -3161,6 +3175,20 @@
           "feishu_status": {
             "title": "Feishu Status",
             "type": "string"
+          },
+          "form_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Detail"
           },
           "instance_code": {
             "title": "Instance Code",
