@@ -8,11 +8,13 @@ import { PermissionEditor } from "./PermissionEditor";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Schema } from "../projects/api";
 import { canLeavePage } from "../../shared/navigationGuard";
+import { catalogPermission, menuPagesFixture } from "../../test/permissionCatalogFixtures";
+import { MenuPagesContext } from "./permissionLocator";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const base: State = { revision: 1, notice: "拟生效", catalog: [], roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
+const base: State = { revision: 1, notice: "拟生效", catalog: [], menu_pages: menuPagesFixture, roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
 
 it("shows assignment conditions instead of mislabelling them as department scopes or denial", () => {
   render(<AppProviders><OperationTable data={base} rows={[{
@@ -24,9 +26,9 @@ it("shows assignment conditions instead of mislabelling them as department scope
   expect(screen.queryByText("限定部门 / 人员范围")).not.toBeInTheDocument();
 });
 const catalog: State["catalog"] = [
-  { code: "annotation.view_project", name: "查看本人项目", module: "annotation", object: "project", action: "view", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], integration_status: "integrated" },
-  { code: "annotation.change_project", name: "编辑本人项目", module: "annotation", object: "project", action: "legacy_change", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], integration_status: "integrated" },
-  { code: "hr.manage_people", name: "维护人员", module: "hr", object: "person", action: "manage", deprecated: false, scope_description: "按业务归属限定范围", supported_scopes: ["all"], integration_status: "pending" },
+  catalogPermission({ code: "annotation.view_project", name: "查看本人项目", object: "project", action: "view", scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], kind: "entry", kind_label: "页面入口", page_key: "projects" }),
+  catalogPermission({ code: "annotation.change_project", name: "编辑本人项目", object: "project", action: "legacy_change", scope_description: "按业务归属限定范围", supported_scopes: ["self", "all"], page_key: "projects", description: "维护项目进展、管理文档和备注；基础资料维护还受全量管理资格限制，不包含改派 PM。" }),
+  catalogPermission({ code: "hr.manage_people", name: "维护人员", object: "person", action: "manage", scope_description: "按业务归属限定范围", integration_status: "pending", page_key: "people" }),
 ];
 beforeEach(() => {
   vi.clearAllMocks();
@@ -286,7 +288,9 @@ it("shows actual integration states and permission descriptions in a read-only c
   get.mockResolvedValue(ok({ ...base, catalog }));
   render(<AppProviders><PermissionManagementPage canManage={false} /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "权限目录" }));
-  expect(screen.getByText("人事管理")).toBeInTheDocument();
+  expect(screen.getByText("人事管理 › 人员主库")).toBeInTheDocument();
+  expect(screen.getByText("项目中心 › 项目主库")).toBeInTheDocument();
+  expect(screen.getAllByText("位置：项目中心 › 项目主库")).toHaveLength(2);
   expect(screen.getAllByText("已接入")).toHaveLength(2);
   expect(screen.getByText("待接入 · 不可新增授权")).toBeInTheDocument();
   expect(screen.getByText(/不包含改派 PM/)).toBeInTheDocument();
@@ -295,11 +299,11 @@ it("shows actual integration states and permission descriptions in a read-only c
 
 it("bulk-selects role bindings without expanding existing scopes or adding permissions outside the role", async () => {
   get.mockResolvedValue(ok([]));
-  render(<AppProviders><PermissionEditor initial={{ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, is_active: true, reason: "分配职责", role_id: 1, target_type: "person", person_id: 7, scopes: [
+  render(<AppProviders><MenuPagesContext.Provider value={menuPagesFixture}><PermissionEditor initial={{ kind: "binding", name: "", description: "", effect: "allow", include_descendants: false, is_active: true, reason: "分配职责", role_id: 1, target_type: "person", person_id: 7, scopes: [
     { permission_code: "annotation.change_project", scope: "all", department_ids: [], person_ids: [] },
-  ] }} data={{ ...base, catalog, roles: [{ id: 1, name: "项目角色", description: "", version: 1, is_active: true, permission_codes: ["annotation.view_project", "annotation.change_project"] }] } as State} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  ] }} data={{ ...base, catalog, roles: [{ id: 1, name: "项目角色", description: "", version: 1, is_active: true, permission_codes: ["annotation.view_project", "annotation.change_project"] }] } as State} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></MenuPagesContext.Provider></AppProviders>);
   expect(screen.queryByRole("checkbox", { name: "维护人员" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("checkbox", { name: "选择项目管理全部权限" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "选择项目中心 › 项目主库全部权限" }));
   fireEvent.click(screen.getByRole("button", { name: "预览影响" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "确认保存配置" })).toBeEnabled());
   expect(post.mock.calls.at(-1)?.[1].body.scopes).toEqual([

@@ -17,6 +17,10 @@ import { RoleWorkspace } from "./RoleWorkspace";
 import { permissionIsReadOnly } from "./permissionAvailability";
 import { OperationDiagnosis } from "./OperationDiagnosis";
 import { authorizationChangeRows } from "./authorizationChangeRows";
+import { MenuPagesContext } from "./permissionLocator";
+import type { MenuPage } from "./permissionCatalog";
+
+const NO_PAGES: MenuPage[] = [];
 
 const permissionLayers = [
   ":scope > .erp-page-header",
@@ -102,7 +106,7 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
   const editRole = (row: State["roles"][number], copy = false) => setEditor({ ...roleDraft(row), id: copy ? null : row.id, name: copy ? `${row.name}（副本）` : row.name, permission_codes: copy ? row.permission_codes.filter((code) => { const definition = data?.catalog.find((item) => item.code === code); return definition && !permissionIsReadOnly(definition); }) : row.permission_codes });
-  return <EntityListPage title="权限管理" stickyLayers={permissionLayers}>
+  return <MenuPagesContext.Provider value={data?.menu_pages ?? NO_PAGES}><EntityListPage title="权限管理" stickyLayers={permissionLayers}>
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
       { key: "roles", label: "角色管理", children: <RoleWorkspace data={data} canManage={canManage} onCreate={() => setEditor(create("role"))} onEditRole={editRole} onToggle={row => setEditor({ ...roleDraft(row), is_active: !row.is_active })} onEditBinding={setEditor} onDeleteBinding={setDeletion} onEvent={setEvent} onHistory={() => setActiveTab("events")} /> },
@@ -126,5 +130,5 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
         { title: "字段", dataIndex: "field" }, { title: "变更前", dataIndex: "before" }, { title: "变更后", dataIndex: "after" },
       ]} />}
     </Modal>
-  </EntityListPage>;
+  </EntityListPage></MenuPagesContext.Provider>;
 }

@@ -1,6 +1,7 @@
 .role-permission-picker { display: flex; gap: 20px; margin-top: 20px; }
-.role-permission-picker nav { display: flex; flex-direction: column; flex: 0 0 150px; gap: 4px; }
-.role-permission-picker nav button { text-align: left; }
+.role-permission-picker nav { display: flex; flex-direction: column; flex: 0 0 180px; gap: 4px; }
+.role-permission-picker nav button { text-align: left; justify-content: flex-start; white-space: normal; height: auto; min-height: 32px; }
+.role-permission-picker nav button.role-permission-page { padding-inline-start: 24px; font-size: 13px; }
 .role-permission-picker-table { min-width: 0; flex: 1; }
 .role-editor-footer { position: sticky; bottom: 0; background: var(--ant-color-bg-container, white); border-top: 1px solid var(--ant-color-border-secondary, #e5edf5); padding: 16px 0; z-index: 2; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .role-toolbar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }

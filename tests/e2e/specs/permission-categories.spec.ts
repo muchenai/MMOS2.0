@@ -1,15 +1,26 @@
 import { expect, test } from "@playwright/test";
 
-test("administrator selects grouped role permissions and previews before saving", async ({ page }, testInfo) => {
+const menuPage = (key: string, order: number, ...menu_path: string[]) => ({ key, order, menu_path, section: menu_path[0], route: null, labels: [], entry: [], note: "", in_navigation: true });
+const menu_pages = [
+  menuPage("projects", 2, "项目中心", "项目主库"), menuPage("customers", 11, "客户管理"), menuPage("people", 18, "人事管理", "人员主库"),
+  menuPage("invoices", 24, "财务", "开票台账"), menuPage("organization", 30, "组织管理", "组织与职位维护"),
+  menuPage("audit", 35, "账号与系统", "安全审计"), menuPage("permissions", 36, "账号与系统", "权限管理"),
+];
+const item = (code: string, name: string, page_key: string, supported_scopes: string[], integration_status = "integrated") => ({
+  code, name, page_key, supported_scopes, integration_status, module: code.split(".")[0], object: "", action: "", deprecated: false,
+  kind: "operation", kind_label: "业务操作", page_area: "", description: "", scope_description: "",
+});
+
+test("administrator finds permissions by menu page and previews a role before saving", async ({ page }, testInfo) => {
   const catalog = [
-    { code: "annotation.view_project", name: "查看本人项目", module: "annotation", supported_scopes: ["self", "all"], integration_status: "integrated" },
-    { code: "annotation.change_project", name: "编辑本人项目", module: "annotation", supported_scopes: ["self", "all"], integration_status: "integrated" },
-    { code: "annotation.manage_customers", name: "管理客户", module: "annotation", supported_scopes: ["all"], integration_status: "integrated" },
-    { code: "annotation.view_settlement", name: "查看开票回款进度", module: "annotation", supported_scopes: ["self", "all"], integration_status: "integrated" },
-    { code: "hr.manage_people", name: "维护人员", module: "hr", supported_scopes: ["all"], integration_status: "pending" },
-    { code: "organization.manage_structure", name: "维护组织职位", module: "organization", supported_scopes: ["all"], integration_status: "pending" },
-    { code: "iam.view_permission_management", name: "查看权限配置", module: "iam", supported_scopes: ["all"], integration_status: "pending" },
-    { code: "audit.view_auditevent", name: "查看本人安全日志", module: "audit", supported_scopes: ["self", "all"], integration_status: "pending" },
+    item("annotation.view_project", "查看本人项目", "projects", ["self", "all"]),
+    item("annotation.change_project", "编辑本人项目", "projects", ["self", "all"]),
+    item("annotation.manage_customers", "管理客户", "customers", ["all"]),
+    item("annotation.view_settlement_invoice", "查看发票台账", "invoices", ["self", "all"]),
+    item("hr.manage_people", "维护人员", "people", ["all"], "pending"),
+    item("organization.manage_structure", "维护组织职位", "organization", ["all"], "pending"),
+    item("iam.view_permission_management", "查看权限配置", "permissions", ["all"], "pending"),
+    item("audit.view_auditevent", "查看本人安全日志", "audit", ["self", "all"], "pending"),
   ];
   let saved: { permission_codes?: string[]; preview_token?: string } | undefined;
   await page.route("**/api/v1/**", async (route) => {
@@ -18,7 +29,7 @@ test("administrator selects grouped role permissions and previews before saving"
     if (path.endsWith("/iam/session")) json = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: "权限管理员", employee_no: "A001", permissions: [] } };
     else if (path.endsWith("/capabilities")) json = { view_permission_management: true, manage_permission_management: true, can_view_projects: false, can_edit_projects: false, manage_all_projects: false, can_direct_create_project: false, manage_customers: false, manage_people: false, manage_person_links: false, person_id: 7 };
     else if (path.endsWith("/todos/count")) json = { count: 0 };
-    else if (path.endsWith("/authorization/state")) json = { revision: 1, notice: "项目权限已接入运行时；其他模块仍为拟生效配置。", catalog, roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
+    else if (path.endsWith("/authorization/state")) json = { revision: 1, notice: "项目权限已接入运行时；其他模块仍为拟生效配置。", catalog, menu_pages, roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] };
     else if (path.endsWith("/authorization/preview")) json = { preview_token: "preview-1", affected_count: 0, revision: 1, changes: [], notice: "请核对授权内容" };
     else if (path.endsWith("/authorization/save")) { saved = route.request().postDataJSON(); json = { revision: 2 }; }
     else return route.fulfill({ status: 404, json: { detail: "Not found" } });
@@ -27,38 +38,49 @@ test("administrator selects grouped role permissions and previews before saving"
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/permissions");
   await page.getByRole("tab", { name: "权限目录" }).click();
-  await expect(page.getByText("开票与回款", { exact: true })).toBeVisible();
+  await expect(page.getByText("财务 › 开票台账", { exact: true })).toBeVisible();
+  await expect(page.getByText("项目中心 › 项目主库", { exact: true })).toBeVisible();
   await page.getByRole("searchbox", { name: "搜索权限" }).fill("hr.manage_people");
-  await expect(page.getByText("拟生效配置", { exact: true })).toBeVisible();
+  await expect(page.getByText("待接入 · 不可新增授权", { exact: true })).toBeVisible();
+  // Keywords combine: the menu path narrows "编辑" to the project page only.
+  await page.getByRole("searchbox", { name: "搜索权限" }).fill("项目主库 编辑");
+  await expect(page.getByText("编辑本人项目", { exact: true })).toBeVisible();
+  await expect(page.getByText("查看本人项目", { exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "角色管理" }).click();
   await page.getByRole("button", { name: "新建角色" }).click();
   const dialog = page.getByRole("dialog", { name: "角色配置" });
   await dialog.getByRole("textbox", { name: "角色名称" }).fill("项目查看员");
-  await dialog.getByRole("checkbox", { name: "选择项目管理全部权限" }).check();
-  await expect(dialog.getByRole("checkbox", { name: "查看本人项目" })).toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: "编辑本人项目" })).toBeChecked();
-  await dialog.getByRole("searchbox", { name: "搜索权限" }).fill("编辑本人项目");
-  await dialog.getByRole("checkbox", { name: "选择项目管理筛选结果" }).uncheck();
-  await dialog.getByRole("searchbox", { name: "搜索权限" }).fill("");
-  await expect(dialog.getByRole("checkbox", { name: "查看本人项目" })).toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: "编辑本人项目" })).not.toBeChecked();
-  await page.screenshot({ path: testInfo.outputPath("permission-categories-desktop.png"), fullPage: true });
   await dialog.getByRole("textbox", { name: "变更原因" }).fill("配置项目查看职责");
+  await dialog.getByRole("button", { name: "下一步：配置权限" }).click();
+  await dialog.getByRole("button", { name: "添加权限" }).click();
+  const picker = page.getByRole("dialog", { name: "添加角色权限" });
+  await picker.getByRole("navigation", { name: "菜单位置" }).getByRole("button", { name: "项目中心" }).click();
+  await picker.getByRole("checkbox", { name: "选择当前筛选结果" }).check();
+  await expect(picker.getByRole("checkbox", { name: "查看本人项目" })).toBeChecked();
+  await expect(picker.getByRole("checkbox", { name: "编辑本人项目" })).toBeChecked();
+  await expect(picker.getByRole("checkbox", { name: "查看发票台账" })).toHaveCount(0);
+  await picker.getByRole("searchbox", { name: "搜索权限" }).fill("编辑本人项目");
+  await picker.getByRole("checkbox", { name: "编辑本人项目" }).uncheck();
+  await picker.getByRole("searchbox", { name: "搜索权限" }).fill("");
+  await expect(picker.getByRole("checkbox", { name: "查看本人项目" })).toBeChecked();
+  await expect(picker.getByRole("checkbox", { name: "编辑本人项目" })).not.toBeChecked();
+  await page.screenshot({ path: testInfo.outputPath("permission-categories-desktop.png"), fullPage: true });
+  await picker.getByRole("button", { name: "加入待保存配置" }).click();
   await expect(dialog.getByRole("button", { name: "确认保存配置" })).toBeDisabled();
   await dialog.getByRole("button", { name: "预览影响" }).click();
   await expect(dialog.getByRole("button", { name: "确认保存配置" })).toBeEnabled();
-  await dialog.getByRole("checkbox", { name: "编辑本人项目" }).check();
-  await expect(dialog.getByRole("button", { name: "确认保存配置" })).toBeDisabled();
-  await dialog.getByRole("checkbox", { name: "编辑本人项目" }).uncheck();
-  await dialog.getByRole("button", { name: "预览影响" }).click();
   await dialog.getByRole("button", { name: "确认保存配置" }).click();
   await expect(dialog).not.toBeVisible();
   expect(saved?.permission_codes).toEqual(["annotation.view_project"]);
   expect(saved?.preview_token).toBe("preview-1");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "新建角色" }).click();
-  await dialog.getByRole("searchbox", { name: "搜索权限" }).fill("项目管理");
-  await dialog.getByRole("checkbox", { name: "选择项目管理筛选结果" }).check();
+  await dialog.getByRole("textbox", { name: "角色名称" }).fill("移动端角色");
+  await dialog.getByRole("textbox", { name: "变更原因" }).fill("移动端检查");
+  await dialog.getByRole("button", { name: "下一步：配置权限" }).click();
+  await dialog.getByRole("button", { name: "添加权限" }).click();
+  await picker.getByRole("searchbox", { name: "搜索权限" }).fill("项目主库");
+  await picker.getByRole("checkbox", { name: "选择当前筛选结果" }).check();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath("permission-categories-mobile.png"), fullPage: true });
 });
