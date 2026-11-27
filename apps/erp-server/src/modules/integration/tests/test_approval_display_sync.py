@@ -29,7 +29,7 @@ class FakeClient:
                 start_time=datetime(2026, 11, 20, 1, 0, tzinfo=UTC),
             ),
             serial_number="SERIAL-1",
-            outing_fields={"start_at": "2026-11-20T09:00:00+08:00"},
+            form_fields={"start_at": "2026-11-20T09:00:00+08:00"},
         )
 
     def list_instances(self, *args, **kwargs):

@@ -39,6 +39,8 @@ from .finance_approval import (
 )
 from .outing_pilot import FeishuOutingTestRequest
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
+from .personal_attendance import FeishuPersonalAttendanceRead
+from .personnel_source import FeishuPersonnelSourceSnapshot
 from .project_incentives import (
     ProjectIncentiveAttachment,
     ProjectIncentiveBackfill,
@@ -67,6 +69,8 @@ __all__ = [
     "ContractSyncRetryRequest",
     "PersonIdentityLinkBatch",
     "PersonIdentityLinkItem",
+    "FeishuPersonnelSourceSnapshot",
+    "FeishuPersonalAttendanceRead",
     "ApprovalDisplayMetadata",
     "FeishuOutingTestRequest",
     "ApprovalEvidence",

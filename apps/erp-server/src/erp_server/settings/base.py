@@ -596,6 +596,12 @@ FEISHU_CANDIDATE_SYNC_ENABLED = env_bool("FEISHU_CANDIDATE_SYNC_ENABLED")
 FEISHU_CANDIDATE_SYNC_SOURCE = (
     env_object("FEISHU_CANDIDATE_SYNC_SOURCE") if os.getenv("FEISHU_CANDIDATE_SYNC_SOURCE") else {}
 )
+FEISHU_PERSONNEL_SOURCE = (
+    env_object("FEISHU_PERSONNEL_SOURCE") if os.getenv("FEISHU_PERSONNEL_SOURCE") else {}
+)
+FEISHU_PERSONAL_ATTENDANCE = (
+    env_object("FEISHU_PERSONAL_ATTENDANCE") if os.getenv("FEISHU_PERSONAL_ATTENDANCE") else {}
+)
 if HR_ONBOARDING_ENABLED and FEISHU_CANDIDATE_SYNC_ENABLED:
     CELERY_BEAT_SCHEDULE["schedule-candidate-syncs"] = {
         "task": "modules.integration.tasks.schedule_candidate_syncs_task",

@@ -2802,7 +2802,10 @@
               "POSITION_TRANSFER",
               "BUSINESS_TRIP",
               "SALARY_ADJUSTMENT",
-              "REMOTE_WORK"
+              "REMOTE_WORK",
+              "PERSONAL_INFO_CHANGE",
+              "LEAVE",
+              "OVERTIME"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -2913,6 +2916,20 @@
           "feishu_status": {
             "title": "Feishu Status",
             "type": "string"
+          },
+          "form_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Detail"
           },
           "instance_code": {
             "title": "Instance Code",
@@ -3064,7 +3081,10 @@
               "POSITION_TRANSFER",
               "BUSINESS_TRIP",
               "SALARY_ADJUSTMENT",
-              "REMOTE_WORK"
+              "REMOTE_WORK",
+              "PERSONAL_INFO_CHANGE",
+              "LEAVE",
+              "OVERTIME"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3155,6 +3175,20 @@
           "feishu_status": {
             "title": "Feishu Status",
             "type": "string"
+          },
+          "form_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Detail"
           },
           "instance_code": {
             "title": "Instance Code",
@@ -3359,7 +3393,10 @@
                   "POSITION_TRANSFER",
                   "BUSINESS_TRIP",
                   "SALARY_ADJUSTMENT",
-                  "REMOTE_WORK"
+                  "REMOTE_WORK",
+                  "PERSONAL_INFO_CHANGE",
+                  "LEAVE",
+                  "OVERTIME"
                 ],
                 "type": "string"
               },
@@ -30963,7 +31000,9 @@
               "POSITION_TRANSFER",
               "PROBATION_CONVERSION",
               "REMOTE_WORK",
-              "RESIGNATION"
+              "RESIGNATION",
+              "LEAVE_REQUEST",
+              "OVERTIME_REQUEST"
             ],
             "title": "Category",
             "type": "string"
@@ -30997,7 +31036,10 @@
                   "POSITION_TRANSFER",
                   "BUSINESS_TRIP",
                   "SALARY_ADJUSTMENT",
-                  "REMOTE_WORK"
+                  "REMOTE_WORK",
+                  "PERSONAL_INFO_CHANGE",
+                  "LEAVE",
+                  "OVERTIME"
                 ],
                 "type": "string"
               },
@@ -46202,6 +46244,17 @@
             "title": "Daily",
             "type": "array"
           },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
           "history": {
             "default": [],
             "items": {
@@ -46209,6 +46262,30 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
           },
           "month": {
             "title": "Month",
@@ -46233,7 +46310,8 @@
           "state": {
             "enum": [
               "AVAILABLE",
-              "NOT_CONNECTED"
+              "NOT_CONNECTED",
+              "FAILED"
             ],
             "title": "State",
             "type": "string"
@@ -46656,6 +46734,16 @@
           "employment_type": {
             "title": "Employment Type",
             "type": "string"
+          },
+          "feishu_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonFeishuSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "hire_date": {
             "anyOf": [
@@ -47179,6 +47267,141 @@
           "english"
         ],
         "title": "PersonDossierFields",
+        "type": "object"
+      },
+      "PersonFeishuSource": {
+        "additionalProperties": false,
+        "properties": {
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "fields": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PersonFeishuSourceField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "mapped_field_count": {
+            "default": 0,
+            "title": "Mapped Field Count",
+            "type": "integer"
+          },
+          "mapping_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping Digest"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Record Id"
+          },
+          "state": {
+            "enum": [
+              "UNCONFIGURED",
+              "NOT_READ",
+              "AVAILABLE",
+              "STALE",
+              "FAILED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "source"
+        ],
+        "title": "PersonFeishuSource",
+        "type": "object"
+      },
+      "PersonFeishuSourceField": {
+        "additionalProperties": false,
+        "properties": {
+          "field_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "redacted": {
+            "default": false,
+            "title": "Redacted",
+            "type": "boolean"
+          },
+          "value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PersonFeishuSourceField",
         "type": "object"
       },
       "PersonInput": {
@@ -124054,6 +124277,103 @@
         ]
       }
     },
+    "/api/v1/hr/people/{person_id}/attendance/sync": {
+      "post": {
+        "operationId": "refreshPersonAttendance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAttendance"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Refresh Person Attendance",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/people/{person_id}/bank-accounts": {
       "get": {
         "operationId": "listPersonBankAccounts",
@@ -124140,6 +124460,93 @@
           }
         ],
         "summary": "Person Bank Accounts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/feishu-source/refresh": {
+      "post": {
+        "operationId": "refreshPersonFeishuSource",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonFeishuSource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Refresh Person Feishu Source",
         "tags": [
           "hr"
         ]
@@ -131350,7 +131757,10 @@
                     "POSITION_TRANSFER",
                     "BUSINESS_TRIP",
                     "SALARY_ADJUSTMENT",
-                    "REMOTE_WORK"
+                    "REMOTE_WORK",
+                    "PERSONAL_INFO_CHANGE",
+                    "LEAVE",
+                    "OVERTIME"
                   ],
                   "type": "string"
                 },

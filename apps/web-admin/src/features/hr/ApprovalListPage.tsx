@@ -8,6 +8,7 @@ import { EnumTag } from '../../shared/presentation/EnumTag';
 import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi, type ApprovalQuery } from './api';
+import { formSummary } from './approvalFormDetail';
 import { usePilotFilters, type HrFilterSlot } from '../../shared/navigation/pilotNavigation';
 import './approval-list.css';
 
@@ -22,11 +23,16 @@ const typeOptions = [
   'BUSINESS_TRIP',
   'SALARY_ADJUSTMENT',
   'REMOTE_WORK',
+  'PERSONAL_INFO_CHANGE',
+  'LEAVE',
+  'OVERTIME',
 ] as const;
 const feishuOptions = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELED', 'DELETED', 'REVERTED'] as const;
 const erpOptions = ['OBSERVED', 'RECEIVED', 'PROCESSING', 'PROCESSED', 'BEFORE_CUTOFF', 'PENDING_APPROVAL', 'FAILED', 'IGNORED_STALE', 'CONFLICT', 'WAITING', 'APPLIED', 'REVIEW_REQUIRED', 'CANCELED', 'COMPENSATION_REQUIRED', 'UNCHANGED'] as const;
 
 export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false }: { sticky?: boolean; data: Schema['ApprovalDisplayPage']; navigate: (path: string) => void; page?: number; onPage?: (page: number) => void }) {
+  // 只有存在请假/加班这类表单明细时才增加该列，其他审批不显示一整列破折号。
+  const showForm = data.items.some(row => row.form_detail);
   return (
     <Table
       sticky={sticky}
@@ -43,6 +49,17 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
         { title: '审批类型', dataIndex: 'approval_type', width: 110, render: value => <EnumTag domain="hrApprovalType" value={value} /> },
         { title: '工号', dataIndex: 'employee_no', width: 120, ellipsis: true, render: value => value ?? '未匹配' },
         { title: '姓名', dataIndex: 'person_name', width: 140, ellipsis: true, render: value => value ?? '未匹配' },
+        ...(showForm ? [{
+          title: '申请内容', key: 'form_detail', width: 300,
+          render: (_: unknown, row: Schema['ApprovalDisplayEntry']) => {
+            if (!row.form_detail) return '—';
+            const summary = formSummary(row.form_detail);
+            return <div>
+              <div>{summary.kind}</div>
+              {summary.span && <div className="ant-typography-secondary">{summary.span}</div>}
+            </div>;
+          },
+        }] : []),
         { title: '飞书审批状态', dataIndex: 'feishu_status', width: 130, render: value => <EnumTag domain="feishuApproval" value={value} /> },
         { title: 'ERP同步状态', dataIndex: 'erp_status', width: 140, render: value => <EnumTag domain="hrExecution" value={value} /> },
         { title: '接收时间', dataIndex: 'received_at', width: 170, render: formatDateTime },
