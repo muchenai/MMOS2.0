@@ -13327,6 +13327,8 @@ export interface components {
         AuthorizationCatalogItem: {
             /** Action */
             action: string;
+            /** Also On Pages */
+            also_on_pages?: string[];
             /** Code */
             code: string;
             /** Conditions */
@@ -13337,20 +13339,52 @@ export interface components {
             dependency_names?: string[];
             /** Deprecated */
             deprecated: boolean;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /** Finance Action */
             finance_action?: string | null;
+            /** Finance Action Label */
+            finance_action_label?: string | null;
             /** Finance Field */
             finance_field?: string | null;
+            /** Finance Field Name */
+            finance_field_name?: string | null;
             /** Finance Resource */
             finance_resource?: string | null;
+            /** Finance Resource Label */
+            finance_resource_label?: string | null;
             /** Integration Status */
             integration_status: string;
+            /**
+             * Kind
+             * @default operation
+             * @enum {string}
+             */
+            kind: "entry" | "operation" | "field" | "module_gate" | "scope_extension" | "delegation";
+            /**
+             * Kind Label
+             * @default
+             */
+            kind_label: string;
             /** Module */
             module: string;
             /** Name */
             name: string;
             /** Object */
             object: string;
+            /**
+             * Page Area
+             * @default
+             */
+            page_area: string;
+            /**
+             * Page Key
+             * @default unmapped
+             */
+            page_key: string;
             /**
              * Scope Description
              * @default
@@ -13547,6 +13581,33 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["AuthorizationLegacy"][];
+        };
+        /** AuthorizationMenuPage */
+        AuthorizationMenuPage: {
+            /** Entry */
+            entry?: string[][];
+            /**
+             * In Navigation
+             * @default true
+             */
+            in_navigation: boolean;
+            /** Key */
+            key: string;
+            /** Labels */
+            labels?: string[];
+            /** Menu Path */
+            menu_path: string[];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Order */
+            order: number;
+            /** Route */
+            route?: string | null;
+            /** Section */
+            section: string;
         };
         /** AuthorizationOperation */
         AuthorizationOperation: {
@@ -13793,6 +13854,8 @@ export interface components {
             exceptions: components["schemas"]["AuthorizationRecord"][];
             /** Legacy */
             legacy: components["schemas"]["AuthorizationLegacy"][];
+            /** Menu Pages */
+            menu_pages?: components["schemas"]["AuthorizationMenuPage"][];
             /** Notice */
             notice: string;
             /** People */
