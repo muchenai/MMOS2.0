@@ -44,9 +44,7 @@ class FeishuPersonnelSourceSnapshot(models.Model):
                 fields=["source", "employee_no_snapshot"],
                 name="fsp_source_emp_idx",
             ),
-            models.Index(
-                fields=["state", "last_attempt_at"], name="fsp_source_state_idx"
-            ),
+            models.Index(fields=["state", "last_attempt_at"], name="fsp_source_state_idx"),
         ]
 
     def __str__(self):

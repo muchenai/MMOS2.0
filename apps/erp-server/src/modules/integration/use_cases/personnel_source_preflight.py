@@ -113,11 +113,7 @@ def _mapped_field_names(columns, mapping):
             counts[field_id] = counts.get(field_id, 0) + 1
     for field_name, field_id in mapping.items():
         column = by_id.get(field_id)
-        if (
-            counts.get(field_id) != 1
-            or not column
-            or column.get("field_name") != field_name
-        ):
+        if counts.get(field_id) != 1 or not column or column.get("field_name") != field_name:
             raise ValueError("personnel_fields_not_verified")
     return list(mapping)
 
@@ -144,9 +140,7 @@ def check_personnel_source(*, transport=None):
         fields = reader.fields()
         anchor_names = _field_names(fields, source.anchor_fields)
         mapping = getattr(source, "fields", None)
-        names = _mapped_field_names(fields, mapping) if mapping else list(
-            anchor_names.values()
-        )
+        names = _mapped_field_names(fields, mapping) if mapping else list(anchor_names.values())
         page = next(reader.record_pages(names), [])
         sample_records = _sample_count(page)
     except ContractClientError as exc:
@@ -192,11 +186,7 @@ def read_personnel_record(employee_no, *, transport=None):
                 }
             ],
         }
-        rows = [
-            item
-            for page in reader.record_pages(names, filter=condition)
-            for item in page
-        ]
+        rows = [item for page in reader.record_pages(names, filter=condition) for item in page]
     except ContractClientError as exc:
         raise ValueError(str(exc).replace("contract_", "personnel_", 1)) from None
     if not rows:

@@ -104,6 +104,7 @@ def refresh_personal_attendance(actor, person_id, month, *, read_mode="MANUAL"):
         actor, person_id, month, read_mode=read_mode
     )
 
+
 __all__ = [
     "apply_directory_employment_states",
     "require_employment_sync_admin",
