@@ -48,29 +48,57 @@ it('opens only the permitted receipt view for a bookmarked hidden tab', async ()
   expect(get.mock.calls.some(([path]) => path.endsWith('/receipts'))).toBe(false);
 });
 
-it.each(['receivable'])('searches %s projects only after submit, preserves business search and pages applied filters', async kind => {
-  render(kind === 'receipt' ? <ReceiptList canRecord={false} /> : <ReceivableList />);
+const receivableCapabilities = (access = fullFinanceAccess('receivable')) => ({ ...EMPTY_CAPABILITIES, finance_access: true, finance_fields: { receivable: access } });
+
+it('keeps one icon search box for receivables that also matches 发票号 and pages the submitted keyword', async () => {
+  render(<ReceivableList capabilities={receivableCapabilities()} />);
   await screen.findByTitle('2');
+  const filters = screen.getByRole('search', { name: '应收与逾期筛选' });
+  expect(within(filters).getAllByRole('searchbox')).toHaveLength(1);
+  expect(screen.queryByLabelText('搜索台账')).not.toBeInTheDocument();
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /刷\s*新/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '上一页' })).not.toBeInTheDocument();
-  const input = screen.getByPlaceholderText('项目名称或编号');
+  const input = screen.getByRole('searchbox', { name: '搜索应收记录' });
+  expect(input).toHaveAttribute('placeholder', '项目名称、编号或发票号');
+  const button = within(filters).getByRole('button', { name: 'search' });
+  expect(button).not.toHaveTextContent(/搜\s*索/);
   const count = get.mock.calls.length;
-  fireEvent.change(input, { target: { value: ' FIN-1 ' } });
+  fireEvent.change(input, { target: { value: ' INV-1 ' } });
   expect(get.mock.calls).toHaveLength(count);
-  fireEvent.click(screen.getByRole('button', { name: /搜\s*索/ }));
-  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ project_search: 'FIN-1', offset: 0 }));
-  const business = screen.getByLabelText('搜索台账');
-  fireEvent.change(business, { target: { value: 'INV' } });
-  fireEvent.keyDown(business, { key: 'Enter', code: 'Enter', charCode: 13, keyCode: 13 });
-  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ project_search: 'FIN-1', search: 'INV' }));
+  fireEvent.click(button);
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ search: 'INV-1', offset: 0 }));
+  expect(get.mock.lastCall?.[1].params.query).not.toHaveProperty('project_search');
+  expect(new URLSearchParams(window.location.search).get('receivable_search')).toBe('INV-1');
   fireEvent.change(input, { target: { value: '未提交' } });
   fireEvent.click(screen.getByTitle('2'));
-  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ project_search: 'FIN-1', offset: 20 }));
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ search: 'INV-1', offset: 20 }));
   fireEvent.change(input, { target: { value: '' } });
   fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', charCode: 13, keyCode: 13 });
-  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ project_search: '', offset: 0, search: 'INV' }));
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ offset: 0 }));
+  expect(get.mock.lastCall?.[1].params.query).not.toHaveProperty('search');
   expect(get.mock.calls.some(([path]) => path.endsWith('/projects'))).toBe(false);
+});
+
+it('falls back to project-only receivable search without full 发票号 access and restores old bookmarks', async () => {
+  window.history.replaceState(null, '', '/receipts?receipt_tab=receivables&receivable_project_search=FIN&receivable_page=2');
+  const masked = { ...fullFinanceAccess('receivable'), invoice_no: { read: 'masked' as const, editable: false, exportable: false } };
+  render(<ReceivableList capabilities={receivableCapabilities(masked)} />);
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ project_search: 'FIN', offset: 20 }));
+  const input = screen.getByRole('searchbox', { name: '搜索应收记录' });
+  expect(input).toHaveAttribute('placeholder', '项目名称或编号');
+  expect(input).toHaveValue('FIN');
+  fireEvent.change(input, { target: { value: 'YY-001' } });
+  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', charCode: 13, keyCode: 13 });
+  await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ project_search: 'YY-001', offset: 0 }));
+  expect(get.mock.lastCall?.[1].params.query).not.toHaveProperty('search');
+});
+
+it('keeps project-owned receivables on their single ledger search box', async () => {
+  render(<ReceivableList projectId={7} capabilities={receivableCapabilities()} />);
+  await screen.findByTitle('2');
+  expect(screen.getByLabelText('搜索台账')).toBeInTheDocument();
+  expect(screen.queryByRole('searchbox', { name: '搜索应收记录' })).not.toBeInTheDocument();
+  expect(get.mock.lastCall?.[1].params.path).toEqual({ project_id: 7 });
 });
 it('keeps project-owned ledgers locked to their route', async () => {
   render(<ReceiptList canRecord={false} projectId={7} />);
