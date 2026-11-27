@@ -10,6 +10,7 @@ import { buildBreadcrumbs } from "../../app/breadcrumbs";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Capabilities, Schema } from "../projects/api";
 import type { FieldAccessMap } from '../../shared/finance/fieldAccess';
+import { sourceDiagnostic } from "./presentation";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -258,6 +259,20 @@ it("retains the successful source facts while clearly displaying the failed late
   expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();
 });
 
+it("words every read and configuration diagnostic in terms of the Feishu approval, not an internal 来源", () => {
+  const codes = ["finance_approval_not_configured", "finance_approval_rejected", "finance_approval_unavailable", "finance_approval_source_invalid",
+    "finance_approval_fields_unconfirmed", "finance_approval_source_unconfigured", "finance_approval_observation_not_configured",
+    "finance_approval_queue_unavailable", "finance_approval_read_unavailable", "finance_approval_read_exhausted", "finance_approval_source_changed",
+    "finance_approval_event_conflict", "finance_approval_amount_missing", "finance_approval_fields_invalid", "finance_approval_currency_unconfirmed",
+    "finance_approval_attachment_unconfirmed", "part_time_attachment_changed"];
+  for (const code of codes) {
+    const text = sourceDiagnostic(code);
+    expect(text, code).not.toBe(code);
+    expect(text, code).not.toContain("来源");
+  }
+  expect(sourceDiagnostic("finance_approval_source_changed")).toBe("飞书审批读取配置已变更，请核对后重新读取。");
+});
+
 it("keeps unavailable attachment references without treating them as download links", async () => {
   page("/finance/approvals/records/7");
   expect(await screen.findByText("结算资料.pdf")).toBeInTheDocument();
@@ -267,6 +282,9 @@ it("keeps unavailable attachment references without treating them as download li
   expect(screen.queryByText("来源附件")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "展开行" }));
   expect(screen.getByText("source-file-reference")).toBeInTheDocument();
+  expect(screen.getByText("飞书控件编码")).toBeInTheDocument();
+  expect(screen.getByText("飞书附件引用")).toBeInTheDocument();
+  expect(screen.queryByText(/来源(字段|引用)/)).not.toBeInTheDocument();
   expect(screen.getByText("附件访问权限未取得")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "结算资料.pdf" })).not.toBeInTheDocument();
   expect(document.querySelector('a[href="source-file-reference"]')).toBeNull();
@@ -383,7 +401,7 @@ it("shows read-job outcomes while excluding unregistered raw source content", as
   expect(document.querySelector("script")).toBeNull();
   fireEvent.click(screen.getByText("读取记录与技术信息"));
   expect(screen.getByText("飞书审批推送")).toBeInTheDocument();
-  expect(screen.getByText("来源字段不完整或结构不符合要求，已保留此前成功内容。")).toBeInTheDocument();
+  expect(screen.getByText("飞书审批单内容不完整或格式不符合要求，已保留此前成功读取的内容。")).toBeInTheDocument();
 });
 
 it("shows a genuine unconfigured empty source without inventing approval records", async () => {

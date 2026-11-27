@@ -24,7 +24,7 @@ it('searches by button and Enter without a project selector', async () => {
   fireEvent.change(search, { target: { value: '审批2' } });
   fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
   await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.search).toBe('审批2'));
-  expect(screen.queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '同步飞书审批' })).not.toBeInTheDocument();
 });
 
 it('keeps source refresh on the payment tab bar when switching to people', async () => {
@@ -45,12 +45,12 @@ it('keeps source refresh on the payment tab bar when switching to people', async
   expect(list.querySelector('.erp-scroll-list-chrome')).toContainElement(tablist);
   const tabBar = within(tablist.closest<HTMLElement>('.erp-scroll-list-tabs-row')!);
   expect(tabBar.getByRole('tab', { name: '付款记录' })).toHaveAttribute('aria-selected', 'true');
-  expect(tabBar.getByRole('button', { name: '刷新来源' })).toBeVisible();
-  expect(within(tablist).queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
+  expect(tabBar.getByRole('button', { name: '同步飞书审批' })).toBeVisible();
+  expect(within(tablist).queryByRole('button', { name: '同步飞书审批' })).not.toBeInTheDocument();
   fireEvent.click(tabBar.getByRole('tab', { name: '人员明细' }));
   await screen.findByText('暂无明细');
-  fireEvent.click(tabBar.getByRole('button', { name: '刷新来源' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('已提交刷新');
+  fireEvent.click(tabBar.getByRole('button', { name: '同步飞书审批' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('已提交同步，新的飞书审批稍后出现在列表中');
   expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/part-time-settlements/refresh', {
     body: { idempotency_key: expect.any(String) },
   });
@@ -155,11 +155,11 @@ it('restores legacy approval filters and opens a failed record with its list con
       { project_name: '项目乙', field_access: fields }, { project_name: '项目丙', field_access: fields },
     ] } }], total: 40, connection: { state: 'READ_FAILED', reason: '' } }, response: new Response() });
   render(<AppProviders><PartTimeSettlementsPage path={projectPaymentPath} capabilities={finance} navigate={navigate} /></AppProviders>);
-  expect(await screen.findByText('审批同步失败，请核对来源配置')).toBeVisible();
+  expect(await screen.findByText('飞书审批同步失败，请联系管理员核对读取配置')).toBeVisible();
   expect(screen.getByText('项目乙、项目丙')).toBeVisible();
   expect(get.mock.calls.at(-1)?.[1].params.query).toMatchObject({ offset: 20, search: 'P7', read_status: 'FAILED' });
   fireEvent.click(screen.getByRole('button', { name: '失败原因' }));
-  expect(await screen.findByText('来源字段内容不符合已确认的映射。')).toBeInTheDocument();
+  expect(await screen.findByText('飞书审批单字段内容与已确认的对应关系不符。')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '前往重试' }));
   const target = new URL(navigate.mock.lastCall![0], window.location.origin);
   expect(target.pathname).toBe(projectPaymentRecordPath(7));
@@ -177,7 +177,7 @@ it('omits unauthorized filters, people queries and financial fields for a scoped
     project_name: 'hidden-project', serial_number: 'hidden-serial', read_status: 'READ' }], total: 1 }, response: new Response() });
   render(<AppProviders><PartTimeSettlementsPage path={projectPaymentPath} capabilities={finance} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole('button', { name: '查看详情' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '同步飞书审批' })).not.toBeInTheDocument();
   expect(screen.queryByRole('tab', { name: '人员明细' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('审批状态')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('付款状态')).not.toBeInTheDocument();
