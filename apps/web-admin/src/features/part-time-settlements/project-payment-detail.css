@@ -121,6 +121,10 @@
   margin: 0;
 }
 
+.payment-section-alert.ant-alert {
+  margin-top: 8px;
+}
+
 .payment-file-select {
   width: min(320px, 62vw);
 }

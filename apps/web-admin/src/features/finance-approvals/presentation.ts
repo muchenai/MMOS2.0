@@ -45,6 +45,15 @@ export function sourceDiagnostic(reason: string | null | undefined) {
   return labels[reason ?? ""] || reason || "未提供";
 }
 
+/** Cost errors are internal codes; finance sees what happened and whether the system keeps retrying. */
+export function costErrorLabel(code: string | null | undefined) {
+  const labels: Record<string, string> = {
+    part_time_cost_unavailable: "成本归集暂未完成，系统会自动重试。",
+    part_time_cost_exhausted: "成本归集多次失败，需人工核对。",
+  };
+  return labels[code ?? ""] ?? sourceDiagnostic(code);
+}
+
 export function costStatusLabel(status: string | null | undefined) {
   const labels: Record<string, string> = { PENDING: "待归集", SUCCEEDED: "已归集", FAILED: "归集失败" };
   return status ? labels[status] ?? status : "未知";
