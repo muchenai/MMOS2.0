@@ -90,7 +90,9 @@ def _evidence(r, person, key, *, effective_at):
     )
     # The approval arrives through its own integration principal; a user holding an
     # integration authority is refused business permissions, so it is never the viewer.
-    principal = User.objects.create(username=f"feishu-{key}", is_integration_principal=True)
+    principal = User.objects.create(
+        username=f"feishu-{key}", is_integration_principal=True, password="!unusable"
+    )
     grant = IntegrationAuthorityGrant.objects.create(
         principal=principal,
         app_id=f"cli-{key}",
