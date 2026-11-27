@@ -79,7 +79,8 @@ it("saves the project-specific source with its version without presenting collec
     params: { path: { project_id: 12 } }, body: { version: 3, mapping_confirmed: false, kind: "FEISHU", file_id: null, sheet_name: "", table_url: "https://company.feishu.cn/base/abc?table=tbl1&view=vew1" },
   })));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(document.querySelector(".ant-message-notice")).toBeNull();
+  await waitFor(() => expect(screen.getByText("产出配置已保存")).toBeVisible());
+  expect(screen.queryByText("同步成功", { exact: true })).not.toBeInTheDocument();
 });
 
 it("renders a disabled source and no save action for read-only users", async () => {
