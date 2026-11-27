@@ -220,9 +220,7 @@ def personnel_change_detail(request, change_id: int):
     response={200: PersonnelChangeDetail, **ERRORS},
     operation_id="releasePastPersonnelChange",
 )
-def release_past_personnel_change(
-    request, change_id: int, payload: PersonnelChangeReleaseInput
-):
+def release_past_personnel_change(request, change_id: int, payload: PersonnelChangeReleaseInput):
     """Confirm a past-dated change that arrived before the integration boundary."""
     change = services.release_past_change(request.auth, change_id, **payload.model_dump())
     return services.personnel_change_detail(request.auth, change.pk)
@@ -792,9 +790,7 @@ def verify_onboarding_contract_retry(request, onboarding_id: int, payload: Local
     response={200: bool, **ERRORS},
     operation_id="relaunchOnboardingContract",
 )
-def relaunch_onboarding_contract(
-    request, onboarding_id: int, payload: LocalContractRelaunchInput
-):
+def relaunch_onboarding_contract(request, onboarding_id: int, payload: LocalContractRelaunchInput):
     """Re-issue a contract that Fadada ended without a signature (rejected/expired)."""
     return services.retry_terminal_direct_contract(
         request.auth, onboarding_id, **payload.model_dump()

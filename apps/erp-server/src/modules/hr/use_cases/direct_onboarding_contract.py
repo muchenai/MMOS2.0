@@ -697,9 +697,7 @@ def _mark_contract_failed(row, result: DirectContractResult) -> None:
     nobody noticing. The case carries the reason and the anomaly queue gets one
     idempotent entry; the Feishu notice runs after commit and never blocks it.
     """
-    reason = TERMINAL_REASONS.get(
-        result.raw_status, f"法大大签署任务已终止（{result.raw_status}）"
-    )
+    reason = TERMINAL_REASONS.get(result.raw_status, f"法大大签署任务已终止（{result.raw_status}）")
     if row.details.get("direct_contract_failure_reason") == reason:
         return
     row.details = {
@@ -759,9 +757,7 @@ def _notify_contract_failed(onboarding_id: int, reason: str) -> None:
             message_key=f"onboarding-contract-failed:{onboarding_id}",
         )
     except Exception:
-        logger.warning(
-            "contract_failed_notice_failed onboarding=%s", onboarding_id, exc_info=True
-        )
+        logger.warning("contract_failed_notice_failed onboarding=%s", onboarding_id, exc_info=True)
 
 
 @transaction.atomic

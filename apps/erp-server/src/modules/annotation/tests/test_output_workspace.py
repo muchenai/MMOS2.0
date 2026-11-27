@@ -172,8 +172,8 @@ def test_attendance_list_current_effective_projection(output_fixture):
     assert row["project_code"] == f.project.project_code
 
 
-def test_workspace_query_count_does_not_grow_per_project(sync_fixture):
-    from tests.granular_helpers import grant_operation
+def test_workspace_query_count_does_not_grow_per_project(sync_fixture, settings):
+    from tests.granular_helpers import create_ready_actor, grant_operation
 
     from modules.iam.models import BusinessPermissionCutover
 
@@ -187,8 +187,13 @@ def test_workspace_query_count_does_not_grow_per_project(sync_fixture):
         "manage_project_output_configuration",
     ):
         grant_operation(f.person, "annotation." + code, "self")
-    f.project.pm = None
-    f.project.save(update_fields=["pm"])
+    # PA output reads come from project member delegation, which only applies to
+    # non-legacy projects; those require a PM, so another person owns the projects.
+    _, manager = create_ready_actor(settings, suffix="workspace-pm")
+    f.project.pm = manager
+    f.project.is_legacy = False
+    f.project.project_origin = "HISTORICAL_IMPORT"
+    f.project.save(update_fields=["pm", "is_legacy", "project_origin"])
     f.project.role_assignments.create(role="PA", person=f.person)
     f.sync([f.row()])
     with CaptureQueriesContext(connection) as initial:
@@ -197,7 +202,12 @@ def test_workspace_query_count_does_not_grow_per_project(sync_fixture):
         )
     for i in range(8):
         project = Project.objects.create(
-            project_code=f"BATCH-{i}", project_name=f"Batch {i}", customer=f.project.customer
+            project_code=f"BATCH-{i}",
+            project_name=f"Batch {i}",
+            customer=f.project.customer,
+            pm=manager,
+            is_legacy=False,
+            project_origin="HISTORICAL_IMPORT",
         )
         project.role_assignments.create(role="PA", person=f.person)
     with CaptureQueriesContext(connection) as expanded:

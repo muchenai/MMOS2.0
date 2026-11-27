@@ -4,8 +4,8 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
-from ninja.errors import HttpError
 from django.utils import timezone
+from ninja.errors import HttpError
 from tests import test_granular_project_operations as granular
 from tests.test_controlled_files import PNG
 

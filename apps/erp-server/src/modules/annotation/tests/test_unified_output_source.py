@@ -12,6 +12,7 @@ from modules.annotation.models import (
     ProjectStartupLink,
     ProjectWorkItem,
 )
+from modules.annotation.tests.test_output_effective_policy import accepted
 from modules.annotation.use_cases import project_startup, project_work_items
 
 
@@ -143,8 +144,11 @@ def test_later_source_edit_never_regresses_project_state(output_fixture, state):
 
 def test_sync_discovers_added_supported_column_and_records_current_schema(sync_fixture):
     f = sync_fixture
-    first = f.sync([f.row()])
-    second = f.sync([f.row(有效产出量="7")])
+    # Source 有效产出量 only replaces 产出量 inside an accepted period.
+    accepted(f)
+    # Headers follow each row, so the second read is the first to carry 有效产出量.
+    first = f.sync([f.row()], headers=tuple(f.row().values))
+    second = f.sync([f.row(有效产出量="7")], headers=tuple(f.row(有效产出量="7").values))
     from modules.annotation.models import ProjectOutputFact
 
     assert ProjectOutputFact.objects.get(project=f.project).effective_quantity == 7
@@ -176,8 +180,10 @@ def test_retry_reads_fresh_headers_without_reusing_frozen_config(sync_fixture, m
     monkeypatch.setattr(output_sources.integration, "read_project_table_source", unavailable)
     job = f.job()
     services.execute_output_sync(job.pk)
+    # Fresh headers differ from the frozen configuration but carry every required column.
+    headers = ("有效产出量", "日期", "工号", "姓名", "工作类型", "出勤工时", "产出量", "项目名称")
     snapshot = output_sources.integration.ProjectTableSnapshot(
-        ("有效产出量", "日期", "工号", "产出量", "项目名称"),
+        headers,
         (f.row(有效产出量="8"),),
         True,
         "SOURCE",
@@ -191,13 +197,7 @@ def test_retry_reads_fresh_headers_without_reusing_frozen_config(sync_fixture, m
     assert job.status == "SUCCEEDED"
     assert len(job.schema_attempts) == 2
     assert job.schema_attempts[0]["status"] == "FAILED"
-    assert job.schema_attempts[1]["actual_columns"] == [
-        "有效产出量",
-        "日期",
-        "工号",
-        "产出量",
-        "项目名称",
-    ]
+    assert job.schema_attempts[1]["actual_columns"] == list(headers)
 
 
 def test_source_options_need_same_management_authority_before_external_reads(
@@ -276,6 +276,8 @@ def test_base_removed_optional_column_preserves_facts_and_present_blank_clears(
     from modules.integration import services as integration
 
     f = sync_fixture
+    # Source 有效产出量 only replaces 产出量 inside an accepted period.
+    accepted(f)
     f.config.locator = dict(kind="BASE", document_id="base", table_id="table", view_id="view")
     f.config.save()
     monkeypatch.setattr(
@@ -293,7 +295,10 @@ def test_base_removed_optional_column_preserves_facts_and_present_blank_clears(
         f.sync([integration.ProjectTableRow("record1", f.row(有效产出量="").values)]).status
         == "SUCCEEDED"
     )
-    assert ProjectOutputFact.objects.get(project=f.project).effective_quantity is None
+    fact = ProjectOutputFact.objects.get(project=f.project)
+    # A present blank clears the source value; the business value falls back to 产出量.
+    assert fact.normalized_fields["有效产出量"] is None
+    assert fact.effective_quantity == fact.output_quantity
 
 
 def test_mapped_column_rename_fails_without_guessing_or_replacing_facts(sync_fixture):
@@ -379,10 +384,13 @@ def test_deliberately_disabled_source_does_not_restore_old_history(output_fixtur
     from modules.annotation.use_cases import output_sources
 
     f = startup(output_fixture)
-    f.configure()
+    saved = f.configure()
     output_sources.save_output_source(f.actor, f.project.pk, dict(version=1, table_url=""))
     output = project_startup.project_startup(f.actor, f.project.pk)["links"]["OUTPUT"]
-    assert output["url"] == "" and output["source_kind"] == "FEISHU"
+    # Confirmed 2026-11-12: disabling only changes status and keeps the saved link.
+    # It must stay the configured source rather than fall back to historical links.
+    assert output["url"] == saved["table_url"] and output["source_kind"] == "FEISHU"
+    assert output["validated"] is False
 
 
 def test_reconciliation_keeps_original_completion_times_and_updates_canonical_evidence(

@@ -8,6 +8,7 @@ from tests.granular_helpers import attach_company_fixture, create_ready_actor, g
 from modules.annotation import services
 from modules.annotation.models import Project, ProjectOutputSyncJob, ReminderIncident, ReminderRead
 from modules.annotation.reminder_api import router
+from modules.iam.finance_field_catalog import FINANCE_FIELDS
 from modules.iam.models import BusinessPermissionCutover
 
 
@@ -95,6 +96,11 @@ def test_cost_administrator_company_scope_applies_to_count_list_and_read_all(db,
     BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
     for code in ("payroll.view_position_costs", "payroll.change_position_costs"):
         grant_operation(person, code, "all")
+    # Cost maintenance also requires finance field permissions.
+    grant_operation(person, "iam.access_finance")
+    for field in FINANCE_FIELDS["position_cost"].values():
+        for action in field.actions:
+            grant_operation(person, field.code(action))
     rows = []
     for company_id in (company.pk, company.pk + 10000):
         rows.append(

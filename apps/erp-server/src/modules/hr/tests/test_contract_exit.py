@@ -47,8 +47,7 @@ def test_main_contract_detection_uses_category_then_type_then_onboarding_link():
     assert contract_exit.is_main_contract({"contract_type": "劳动合同"}) is True
     assert contract_exit.is_main_contract({"source": "fadada_direct"}) is True
     assert (
-        contract_exit.is_main_contract({"contract_type": "", "source": "historical_manual"})
-        is None
+        contract_exit.is_main_contract({"contract_type": "", "source": "historical_manual"}) is None
     )
 
 
@@ -56,9 +55,7 @@ def test_main_contract_detection_uses_category_then_type_then_onboarding_link():
 def test_exit_terminates_only_main_contracts():
     person = _person()
     main = _contract(person)
-    auxiliary = _contract(
-        person, contract_category="AUXILIARY", contract_type="保密协议", terms={}
-    )
+    auxiliary = _contract(person, contract_category="AUXILIARY", contract_type="保密协议", terms={})
 
     result = contract_exit.terminate_main_contracts_for_exit(
         person, effective_on=date(2026, 11, 22), change_id=71, reason="离职正式生效"
@@ -220,9 +217,12 @@ def test_late_signature_without_a_resignation_fact_stays_untouched():
     person = _person()
     contract = _contract(person, state="signed")
 
-    assert contract_exit.apply_late_signature_exit(
-        contract, person_id=person.pk, reason="离职后收到迟到签署结果"
-    ) is None
+    assert (
+        contract_exit.apply_late_signature_exit(
+            contract, person_id=person.pk, reason="离职后收到迟到签署结果"
+        )
+        is None
+    )
     contract.refresh_from_db()
     assert "exit_link" not in contract.details
 
