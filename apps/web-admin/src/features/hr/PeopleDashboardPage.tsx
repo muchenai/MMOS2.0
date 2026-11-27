@@ -1,6 +1,6 @@
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Alert, Button, DatePicker, Empty, Modal, Segmented, Select, Spin, Table, Tag } from "antd";
+import { Alert, Button, DatePicker, Empty, Modal, Segmented, Select, Spin, Table, Tag, Typography } from "antd";
 import { ApiError } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { RightOutlined, TeamOutlined, UserAddOutlined, UserDeleteOutlined } from "@ant-design/icons";
@@ -11,7 +11,8 @@ import { useResource } from "../projects/useResource";
 import { peopleDashboardApi, type PeopleDashboardQuery } from "./peopleDashboardApi";
 import { PeopleDashboardDetails, type DetailsRequest } from "./PeopleDashboardDetails";
 import {
-  eventLabels, foldStructure, granularityFor, hireColor, leaveColor, percent, periodLabel, stateLabel, type EventType,
+  eventLabels, foldStructure, granularityFor, hireColor, issueObjectText, leaveColor, percent, periodLabel, stateLabel,
+  unverifiedColor, type EventType,
 } from "./peopleDashboardPresentation";
 import "./people-dashboard.css";
 
@@ -38,12 +39,15 @@ const axisText = "#64748B";
 const gridLine = "#E3E9F2";
 
 type Preset = PeopleDashboardQuery["preset"];
+type StructureGroup = { key: string; label: string };
 const day = (value: Dayjs) => value.format("YYYY-MM-DD");
 const scopeText = (from: string, to: string) => from === to ? from : `${from} 至 ${to}`;
 
 export function PeopleDashboardPage() {
   const [preset, setPreset] = useState<Preset>("month");
   const [range, setRange] = useState<[string, string]>();
+  // A reversed pick stays on screen as an error; it never replaces the queried range.
+  const [invalidRange, setInvalidRange] = useState<[string, string]>();
   const [dimension, setDimension] = useState<PeopleDashboardQuery["dimension"]>("department");
   const [detailsRequest, setDetailsRequest] = useState<DetailsRequest>();
   const [noticesOpen, setNoticesOpen] = useState(false);
@@ -76,16 +80,24 @@ export function PeopleDashboardPage() {
   const period = data?.period;
   const shownRange: [string, string] | undefined = custom ?? (period ? [period.date_from, period.date_to] : undefined);
 
+  const pickerRange = invalidRange ?? shownRange;
+
   const changePreset = (value: Preset) => {
+    setInvalidRange(undefined);
     setPreset(value);
     if (value !== "custom") setRange(undefined);
     else if (!range && shownRange) setRange(shownRange);
   };
-  const changeDate = (index: 0 | 1, value: Dayjs | null) => {
-    if (!value || !shownRange) return;
-    const next: [string, string] = index === 0 ? [day(value), shownRange[1]] : [shownRange[0], day(value)];
-    setRange(next[0] <= next[1] ? next : [next[index], next[index]]);
+  const applyRange = (next: [string, string]) => {
+    setInvalidRange(undefined);
+    setRange(next);
     setPreset("custom");
+  };
+  const changeDate = (index: 0 | 1, value: Dayjs | null) => {
+    if (!value || !pickerRange) return;
+    const next: [string, string] = index === 0 ? [day(value), pickerRange[1]] : [pickerRange[0], day(value)];
+    if (next[0] > next[1]) setInvalidRange(next);
+    else applyRange(next);
   };
   const lastDay = dayjs(period?.available_until);
 
@@ -123,24 +135,30 @@ export function PeopleDashboardPage() {
     }],
   }), [structure.slices]);
   const barOption = useMemo<EChartsOption>(() => {
-    const zoom = structure.valid.length > 10;
+    const zoom = structure.bars.length > 10;
     return {
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
       grid: { left: 44, right: 12, top: 24, bottom: zoom ? 84 : 64 },
-      xAxis: { type: "category", data: structure.valid.map(group => group.label), axisTick: { show: false }, axisLine: { lineStyle: { color: gridLine } }, axisLabel: { color: axisText, interval: 0, rotate: 30, width: 72, overflow: "truncate" } },
+      // A pending group whose label does not already say so is named with its state.
+      xAxis: { type: "category", data: structure.bars.map(group => group.state === "VALID" || group.label === stateLabel(group.state) ? group.label : `${group.label}（${stateLabel(group.state)}）`), axisTick: { show: false }, axisLine: { lineStyle: { color: gridLine } }, axisLabel: { color: axisText, interval: 0, rotate: 30, width: 72, overflow: "truncate" } },
       yAxis: { type: "value", minInterval: 1, axisLabel: { color: axisText }, splitLine: { lineStyle: { color: gridLine, type: "dashed" } } },
       ...(zoom ? { dataZoom: [{ type: "slider", startValue: 0, endValue: 9, height: 14, bottom: 6, brushSelect: false }, { type: "inside" }] } : {}),
       series: [{
-        name: "人数", type: "bar", barMaxWidth: 28, itemStyle: { color: hireColor, borderRadius: [4, 4, 0, 0] },
+        name: "人数", type: "bar", barMaxWidth: 28, itemStyle: { borderRadius: [4, 4, 0, 0] },
         label: { show: true, position: "top", color: axisText },
-        data: structure.valid.map(group => group.people_count),
+        data: structure.bars.map(group => ({ value: group.people_count, itemStyle: { color: group.state === "VALID" ? hireColor : unverifiedColor } })),
       }],
     };
-  }, [structure.valid]);
+  }, [structure.bars]);
 
   const notices = data ? [
-    ...data.issues.map(issue => ({ key: issue.code, text: `${issue.message}（涉及 ${issue.count} 条记录）` })),
-    ...(data.source_status !== "AVAILABLE" ? [{ key: "source", text: "部分来源字段待核实：入职日期和员工类型按已确认来源统计，待核实来源不计入有效入职。" }] : []),
+    ...data.issues.map(issue => ({
+      key: `${issue.code}:${issue.message}`,
+      text: `${issue.message}（涉及 ${issue.count} 条记录）`,
+      objects: issue.objects.map(issueObjectText),
+      unlisted: issue.objects.length ? Math.max(issue.count - issue.objects.length, 0) : 0,
+    })),
+    ...(data.source_status !== "AVAILABLE" ? [{ key: "source", text: "部分来源字段待核实：入职日期和员工类型按已确认来源统计，待核实来源不计入有效入职。", objects: [], unlisted: 0 }] : []),
   ] : [];
   const openCard = (eventType: EventType) => {
     if (!period) return;
@@ -149,11 +167,36 @@ export function PeopleDashboardPage() {
   const openTrendPoint = (index: number, seriesName?: string) => {
     const point = data?.trend[index];
     if (!point) return;
+    const next: [string, string] = [point.period_start, point.period_end];
+    // The cards and structure follow the clicked period, not only the drill-down.
+    applyRange(next);
     setDetailsRequest({
       eventType: seriesName === "离职" ? "leave" : "hire",
-      query: { ...query, preset: "custom", date_from: point.period_start, date_to: point.period_end },
-      scope: scopeText(point.period_start, point.period_end),
+      query: { ...query, preset: "custom", date_from: next[0], date_to: next[1] },
+      scope: scopeText(next[0], next[1]),
     });
+  };
+  // Group keys belong to the dimension the shown structure was computed for.
+  const openGroup = (group: StructureGroup) => {
+    if (!data) return;
+    setStructureOpen(false);
+    setDetailsRequest({
+      eventType: "active",
+      query: { ...query, dimension: data.dimension },
+      groupKey: group.key,
+      scope: `${dimensionLabel}：${group.label} · 统计时点 ${data.period.date_to}`,
+    });
+  };
+  // Folded slices hold several groups, so they open the full list to pick one from.
+  const selectSlice = (index: number) => {
+    const slice = structure.slices[index];
+    if (!slice) return;
+    if (slice.key === "other" || slice.key === "pending") setStructureOpen(true);
+    else openGroup(slice);
+  };
+  const selectBar = (index: number) => {
+    const group = structure.bars[index];
+    if (group) openGroup(group);
   };
 
   return (
@@ -161,18 +204,29 @@ export function PeopleDashboardPage() {
       <section className="people-dashboard-toolbar" aria-label="统计期间">
         <span className="people-dashboard-toolbar-label">统计期间</span>
         <Select aria-label="统计期间" className="people-dashboard-preset" options={presetOptions} value={preset} onChange={changePreset} />
-        <DatePicker aria-label="开始日期" allowClear={false} value={shownRange ? dayjs(shownRange[0]) : null}
+        <DatePicker aria-label="开始日期" allowClear={false} value={pickerRange ? dayjs(pickerRange[0]) : null}
+          status={invalidRange ? "error" : undefined}
           onChange={value => changeDate(0, value)} disabledDate={value => value.isAfter(lastDay, "day")} />
         <span className="people-dashboard-toolbar-sep">至</span>
-        <DatePicker aria-label="结束日期" allowClear={false} value={shownRange ? dayjs(shownRange[1]) : null}
+        <DatePicker aria-label="结束日期" allowClear={false} value={pickerRange ? dayjs(pickerRange[1]) : null}
+          status={invalidRange ? "error" : undefined}
           onChange={value => changeDate(1, value)} disabledDate={value => value.isAfter(lastDay, "day")} />
+        {invalidRange && <Typography.Text type="danger" role="alert">结束日期不能早于开始日期</Typography.Text>}
         {data && <span className="people-dashboard-asof">统计时点 {data.period.date_to} · 更新于 {dayjs(data.computed_at).format("MM-DD HH:mm")}</span>}
       </section>
       {!data ? <ResourceState error={state.error} reload={state.reload} /> : <>
         {state.error && <Alert type="error" showIcon title="看板刷新失败，显示上次结果" action={<Button onClick={state.reload}>重试</Button>} />}
         {notices.length > 0 && <Alert type="warning" showIcon className="people-dashboard-notice"
           title={`数据有 ${notices.length} 项待核实，相关记录未计入有效统计`}
-          description={noticesOpen ? <ul>{notices.map(item => <li key={item.key}>{item.text}</li>)}</ul> : undefined}
+          description={noticesOpen ? <ul>{notices.map(item => (
+            <li key={item.key}>
+              {item.text}
+              {item.objects.length > 0 && <ul className="people-dashboard-notice-objects" aria-label={`${item.text}涉及记录`}>
+                {item.objects.map((text, index) => <li key={index}>{text}</li>)}
+                {item.unlisted > 0 && <li>另有 {item.unlisted} 条未列出</li>}
+              </ul>}
+            </li>
+          ))}</ul> : undefined}
           action={<Button type="link" size="small" aria-expanded={noticesOpen} onClick={() => setNoticesOpen(open => !open)}>{noticesOpen ? "收起" : "查看详情"}</Button>} />}
 
         <div className="people-dashboard-cards">
@@ -207,7 +261,7 @@ export function PeopleDashboardPage() {
           <header className="people-dashboard-section-head">
             <div>
               <h3>人员结构</h3>
-              <span>{data.period.date_to} · 按{dimensionLabel}统计</span>
+              <span>{data.period.date_to} · 按{dimensionLabel}统计 · 点击图形查看该分组的在职明细</span>
             </div>
             <Segmented aria-label="结构维度" options={dimensions} value={dimension} onChange={value => setDimension(value as PeopleDashboardQuery["dimension"])} />
           </header>
@@ -217,7 +271,7 @@ export function PeopleDashboardPage() {
               <section className="people-dashboard-panel" aria-label={`${dimensionLabel}占比`}>
                 <header className="people-dashboard-panel-head"><h4>{dimensionLabel}占比</h4><span>合计 {structure.total} 人</span></header>
                 <div className="people-dashboard-donut">
-                  <OperatingChart title={`${dimensionLabel}占比`} option={pieOption} height={200} />
+                  <OperatingChart title={`${dimensionLabel}占比`} option={pieOption} height={200} onSelect={(_, index) => selectSlice(index)} />
                   <ul className="people-dashboard-legend" aria-label={`${dimensionLabel}占比明细`}>
                     {structure.slices.map(slice => (
                       <li key={slice.key} title={slice.note}>
@@ -235,8 +289,8 @@ export function PeopleDashboardPage() {
                 </footer>
               </section>
               <section className="people-dashboard-panel" aria-label={`${dimensionLabel}人数对比`}>
-                <header className="people-dashboard-panel-head"><h4>{dimensionLabel}人数对比</h4><span>共 {structure.valid.length} 类 · 单位：人</span></header>
-                {structure.valid.length ? <OperatingChart title={`${dimensionLabel}人数对比`} option={barOption} height={260} /> : <Empty description="暂无可核实的分类" />}
+                <header className="people-dashboard-panel-head"><h4>{dimensionLabel}人数对比</h4><span>共 {structure.bars.length} 类{structure.pending.length ? `（含 ${structure.pending.length} 类待核实，浅灰）` : ""} · 单位：人</span></header>
+                <OperatingChart title={`${dimensionLabel}人数对比`} option={barOption} height={260} onSelect={(_, index) => selectBar(index)} />
               </section>
             </div>
           )}
@@ -249,6 +303,7 @@ export function PeopleDashboardPage() {
             { title: "人数", dataIndex: "people_count", align: "right", width: 90 },
             { title: "占比", dataIndex: "ratio", align: "right", width: 90, render: percent },
             { title: "状态", dataIndex: "state", width: 110, render: (value: Parameters<typeof stateLabel>[0]) => value === "VALID" ? stateLabel(value) : <Tag>{stateLabel(value)}</Tag> },
+            { title: "操作", key: "action", width: 96, render: (_: unknown, group: StructureGroup) => <Button type="link" size="small" aria-label={`查看${group.label}明细`} onClick={() => openGroup(group)}>查看明细</Button> },
           ]} />
         </Modal>
       </>}
