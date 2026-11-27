@@ -1,0 +1,131 @@
+"""Plain-language purpose of a permission for the admin UI; text only, never grants access.
+
+Moved verbatim from the former frontend overlay (web-admin permissionCatalog.ts) so
+the backend catalogue is the single source of permission metadata.
+"""
+
+from .finance_field_catalog import FINANCE_WORKSPACE
+
+DESCRIPTIONS = {
+    "annotation.manage_attendance_scope": (
+        "独立维护 PM、项目或标准部门、PA 代提与有效月份；不会自动授予出勤读取、提报或审核。"
+    ),
+    "annotation.view_attendance_month_summary": (
+        "独立查看跨 PM 人员月度出勤汇总；还需全量出勤读取权限，合计仅使用当前有效出勤天数。"
+    ),
+    "annotation.reconcile_attendance_duplicates": (
+        "核对跨 PM 同项目同员工疑似重复并记录结论；不修改出勤业务值，仍需全量读取和汇总权限。"
+    ),
+    "annotation.view_monthly_attendance": (
+        "查看授权 PM 月表内项目/部门出勤、工资天数及金额和历史；读取、提报、HR 审核分别授权。"
+    ),
+    "annotation.submit_monthly_attendance": (
+        "提报授权 PM 及对象范围内当前月或上个月出勤；不自动取得历史读取或 HR 审核权限。"
+    ),
+    "annotation.review_monthly_attendance": (
+        "HR 审核固定出勤快照，只能通过或驳回；不授予项目出勤全量读取或修改权限。"
+    ),
+    "annotation.view_project_output": (
+        "查看授权项目的产出事实、人员历史和同步任务；不包含来源链接或文件配置。"
+    ),
+    "annotation.sync_project_output": (
+        "同步授权项目最近 15 个自然日的产出；历史日期需补采审核或独立直接补采权限。"
+    ),
+    "annotation.review_project_output_backfill": (
+        "审核授权项目的历史补采申请；只能通过或退回，项目与日期不能修改。"
+    ),
+    "annotation.bypass_project_output_backfill": (
+        "直接补采历史日期；仍须同步权限和对应项目数据范围。"
+    ),
+    "annotation.view_project": (
+        "查看授权范围内的项目；本人范围按项目 PM 判断，不自动取得编辑能力。"
+    ),
+    "annotation.change_project": (
+        "维护项目进展、管理文档和备注；基础资料维护还受全量管理资格限制，不包含改派 PM。"
+    ),
+    "annotation.manage_all_projects": (
+        "现有粗粒度管理权限，涉及全量项目、需求维护及立项管理等能力；"
+        "授予前请核对实际职责和影响预览。"
+    ),
+    "annotation.direct_create_project": (
+        "直接立项；还须满足指定部门有效主任职、申请归属与状态等业务条件。"
+    ),
+    "annotation.manage_customers": "查询和维护客户资料，供需求与项目选择客户使用。",
+    "integration.view_finance_approval": (
+        "独立查看四类财务审批的来源事实、附件引用和读取结果；不授予重新读取、审批或付款。"
+    ),
+    "integration.read_finance_approval": (
+        "重新读取已授权的飞书财务审批；仍需独立查看权限，"
+        "不修改飞书审批结论，不产生实际付款或项目成本。"
+    ),
+    "annotation.view_settlement": "查看授权项目的开票及回款进度；不包含登记或更正。",
+    "annotation.manage_settlement": ("登记和更正发票；仍须满足项目可见性、业务状态和金额校验。"),
+    "annotation.record_receipt": ("登记回款并分配至发票；仍须满足业务范围、金额及重复登记校验。"),
+    "annotation.view_settlement_summary": (
+        "查看可见项目的财务汇总；不包含任何台账或凭证读取权限。"
+    ),
+    "annotation.view_settlement_invoice": (
+        "查看授权项目的发票台账及必要分配信息；不授予回款、应收或验收详情读取。"
+    ),
+    "annotation.view_settlement_receipt": (
+        "查看授权项目的回款与分配行；不授予发票、应收或整体财务汇总读取。"
+    ),
+    "annotation.view_settlement_receivable": (
+        "查看授权项目的应收与余额；不授予完整发票或回款读取。"
+    ),
+    "annotation.create_settlement_invoice": (
+        "登记发票；需项目及发票查看、合法批次、金额与到期日，候选仅含必要信息。"
+    ),
+    "annotation.reverse_settlement_invoice": (
+        "冲销发票；需项目及发票查看，且无有效核销款，须填写原因和凭证。"
+    ),
+    "annotation.create_settlement_receipt": (
+        "登记未分配回款；需项目及回款查看。包含分配行时还需独立分配权限。"
+    ),
+    "annotation.allocate_settlement_receipt": (
+        "将回款分配至同项目应收；需项目及回款查看，不增加应收台账读取。"
+    ),
+    "annotation.reverse_settlement_receipt": (
+        "冲销无有效分配的整笔回款；需项目及回款查看，不授予分配冲销。"
+    ),
+    "annotation.reverse_settlement_allocation": (
+        "冲销一条有效回款分配；需项目及所属回款查看，不授予整笔回款冲销。"
+    ),
+    "annotation.establish_project": ("登记报价确认并立项；须核对报价内部审核和客户确认资料。"),
+    "annotation.start_project_execution": ("将已立项项目开始执行；不要求项目资料编辑或财务查看。"),
+    "annotation.request_final_acceptance": ("发起最终验收；须完成全部交付范围及最终批次提交。"),
+    "annotation.reopen_project_execution": (
+        "将最终验收中的项目退回执行；原因必填，验收退回仍保留原自动联动。"
+    ),
+    "annotation.start_project_settlement": ("推进至结算；全部有效验收及最终验收须客户通过。"),
+    "annotation.close_project": (
+        "确认结项；服务器核对验收、开票、应收、预收款与归档资料，不要求额外财务查看。"
+    ),
+    "hr.manage_people": "人员基础资料维护配置，不包含工资、薪资明细或完整简历权限。",
+    "hr.manage_assignment": (
+        "主任职维护配置，涉及部门、职位、主管及任职历史；不等于人员离职处理。"
+    ),
+    "organization.manage_structure": ("部门与职位结构维护配置；组织层级和启停仍受业务约束。"),
+    "iam.manage_person_links": ("内部人员与登录账号的关联配置；授权本身不会创建登录身份。"),
+    "iam.view_permission_management": (
+        "查看权限配置与授权来源，不授予发布权限；当前配置发布仍限有效超级管理员。"
+    ),
+    "audit.view_auditevent": ("安全日志查看配置；具体可见范围以业务实际接入及授权校验为准。"),
+    "audit.view_all_audit_events": ("全量安全日志查看配置，可能包含其他人员的安全操作记录。"),
+}
+
+FINANCE_DESCRIPTION = "字段权限独立配置，前置权限需另行授予。"
+ACCEPTANCE_DESCRIPTIONS = {
+    "view_history": "独立查看验收修订历史；还需项目及验收查看。",
+    "create": ("新建执行中项目的验收批次；需项目查看，无验收查看时仅返回本次新建结果。"),
+    "view": "查看可见项目范围内的验收批次；修订历史另需独立授权。",
+}
+ACCEPTANCE_DEFAULT = "此动作独立授权；还需项目及验收查看，并满足批次状态、版本与材料等业务条件。"
+
+
+def permission_description(code, definition):
+    if definition.finance_resource or code == FINANCE_WORKSPACE:
+        return FINANCE_DESCRIPTION
+    if code.startswith("annotation.") and definition.object == "acceptance":
+        return ACCEPTANCE_DESCRIPTIONS.get(definition.action, ACCEPTANCE_DEFAULT)
+    return DESCRIPTIONS.get(code, "")
