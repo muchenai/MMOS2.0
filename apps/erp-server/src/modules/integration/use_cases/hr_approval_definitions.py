@@ -35,7 +35,15 @@ DEFINITIONS = (
         schema_sha256="2de1a1926dd08a71e4d64c51fb43130d0aa870b9ecd374e8533fd312a32fce5b",
         verified_at=datetime.fromisoformat("2026-11-18T11:45:51.078206+08:00"),
     ),
-    Definition("PERSONAL_INFO_CHANGE", "主库个人信息变更申请/提交"),
+    # 2026-11-27 用人事应用只读读取确认：definitionCode 与 15 个控件已核实（ACTIVE）。
+    # 表单没有「被变更人员」控件，只能本人对自己发起变更，身份从提交人反查。
+    Definition(
+        "PERSONAL_INFO_CHANGE",
+        "主库个人信息变更申请/提交",
+        approval_code="8E839A6D-2FCF-4DA5-9AB3-642E595C590D",
+        verified_at=datetime.fromisoformat("2026-11-27T11:40:00+08:00"),
+        query_type="PERSONAL_INFO_CHANGE",
+    ),
     Definition(
         "BUSINESS_TRIP",
         "出差申请",
@@ -83,6 +91,22 @@ DEFINITIONS = (
         schema_sha256="fcab293964509825b2233768fa0b1df4ebbaab28fc86f7bfdbd637ccbca07029",
         verified_at=datetime.fromisoformat("2026-11-18T11:45:51.078206+08:00"),
         query_type="RESIGNATION",
+    ),
+    # 2026-11-27 用人事应用只读读取确认：definitionCode 与控件组已核实（ACTIVE）。
+    # 请假、加班属于飞书「考勤」分组，不是人事分组，但按用户要求并入人事审批入口。
+    Definition(
+        "LEAVE_REQUEST",
+        "请假申请",
+        approval_code="59E7C88A-6870-46BF-8878-2E69FAFFA051",
+        verified_at=datetime.fromisoformat("2026-11-27T12:20:00+08:00"),
+        query_type="LEAVE",
+    ),
+    Definition(
+        "OVERTIME_REQUEST",
+        "加班申请",
+        approval_code="214C10E9-AB5F-468B-A051-380822E7B99D",
+        verified_at=datetime.fromisoformat("2026-11-27T12:20:00+08:00"),
+        query_type="OVERTIME",
     ),
 )
 

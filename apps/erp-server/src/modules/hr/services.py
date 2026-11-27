@@ -47,6 +47,7 @@ from .use_cases.execution_recruitment import (
     execution_recruitment_demands,
     retry_execution_recruitment,
 )
+from .use_cases.group_audience import group_department_staff, group_people, group_person_options
 from .use_cases.historical_person import apply_historical_person, preview_historical_person
 from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.operating_positions import operating_position_projection
@@ -89,6 +90,21 @@ from .use_cases.work_locations import (
     save_onboarding_work_location,
 )
 
+
+def refresh_personnel_source(actor, person_id):
+    from modules.integration import services as integration_services
+
+    return integration_services.refresh_personnel_source(actor, person_id)
+
+
+def refresh_personal_attendance(actor, person_id, month, *, read_mode="MANUAL"):
+    from modules.integration import services as integration_services
+
+    return integration_services.refresh_personal_attendance(
+        actor, person_id, month, read_mode=read_mode
+    )
+
+
 __all__ = [
     "apply_directory_employment_states",
     "require_employment_sync_admin",
@@ -99,6 +115,8 @@ __all__ = [
     "personnel_change_references",
     "personnel_change_status_projection",
     "personnel_changes_page",
+    "refresh_personnel_source",
+    "refresh_personal_attendance",
     "apply_approval_change",
     "due_approval_event_ids",
     "hold_unprocessable_approval_change",
@@ -151,8 +169,6 @@ __all__ = [
     "execution_recruitment_demands",
     "retry_execution_recruitment",
 ]
-
-from .use_cases.group_audience import group_department_staff, group_people, group_person_options
 
 __all__ += ["group_people", "group_department_staff", "group_person_options"]
 

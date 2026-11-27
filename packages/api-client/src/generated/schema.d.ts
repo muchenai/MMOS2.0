@@ -7570,6 +7570,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/people/{person_id}/attendance/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Person Attendance */
+        post: operations["refreshPersonAttendance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/people/{person_id}/bank-accounts": {
         parameters: {
             query?: never;
@@ -7581,6 +7598,23 @@ export interface paths {
         get: operations["listPersonBankAccounts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/{person_id}/feishu-source/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Person Feishu Source */
+        post: operations["refreshPersonFeishuSource"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11315,7 +11349,7 @@ export interface components {
              * Approval Type
              * @enum {string}
              */
-            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK";
+            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE" | "LEAVE" | "OVERTIME";
             /**
              * Can Retry Execution
              * @default false
@@ -11340,6 +11374,10 @@ export interface components {
             execution_started_at?: string | null;
             /** Feishu Status */
             feishu_status: string;
+            /** Form Detail */
+            form_detail?: {
+                [key: string]: string;
+            } | null;
             /** Instance Code */
             instance_code: string;
             /** Latest Event Id */
@@ -11385,7 +11423,7 @@ export interface components {
              * Approval Type
              * @enum {string}
              */
-            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK";
+            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE" | "LEAVE" | "OVERTIME";
             /**
              * Can Retry Execution
              * @default false
@@ -11408,6 +11446,10 @@ export interface components {
             execution_started_at?: string | null;
             /** Feishu Status */
             feishu_status: string;
+            /** Form Detail */
+            form_detail?: {
+                [key: string]: string;
+            } | null;
             /** Instance Code */
             instance_code: string;
             /** Latest Event Id */
@@ -11475,7 +11517,7 @@ export interface components {
         /** ApprovalDisplayQuery */
         ApprovalDisplayQuery: {
             /** Approval Type */
-            approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
+            approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE" | "LEAVE" | "OVERTIME") | null;
             /** Erp Status */
             erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL") | null;
             /** Feishu Status */
@@ -20222,7 +20264,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "OUTING_REQUEST" | "PERSONAL_INFO_CHANGE" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "POSITION_TRANSFER" | "PROBATION_CONVERSION" | "REMOTE_WORK" | "RESIGNATION";
+            category: "OUTING_REQUEST" | "PERSONAL_INFO_CHANGE" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "POSITION_TRANSFER" | "PROBATION_CONVERSION" | "REMOTE_WORK" | "RESIGNATION" | "LEAVE_REQUEST" | "OVERTIME_REQUEST";
             /**
              * Definition Status
              * @enum {string}
@@ -20235,7 +20277,7 @@ export interface components {
             /** Reason Text */
             reason_text: string;
             /** Records Query Type */
-            records_query_type: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
+            records_query_type: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE" | "LEAVE" | "OVERTIME") | null;
             /**
              * Records Status
              * @enum {string}
@@ -25391,11 +25433,17 @@ export interface components {
              * @default []
              */
             daily: components["schemas"]["PersonAttendanceDay"][];
+            /** Failure Reason */
+            failure_reason?: string | null;
             /**
              * History
              * @default []
              */
             history: components["schemas"]["PersonAttendanceHistoryEntry"][];
+            /** Last Attempt At */
+            last_attempt_at?: string | null;
+            /** Last Success At */
+            last_success_at?: string | null;
             /** Month */
             month: string;
             /** Read At */
@@ -25406,7 +25454,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "AVAILABLE" | "NOT_CONNECTED";
+            state: "AVAILABLE" | "NOT_CONNECTED" | "FAILED";
             /** Total Days */
             total_days?: string | null;
             /** Total Hours */
@@ -25513,6 +25561,7 @@ export interface components {
             employment_status?: ("PENDING_ONBOARDING" | "EMPLOYED" | "LEAVING" | "LEFT") | null;
             /** Employment Type */
             employment_type: string;
+            feishu_source?: components["schemas"]["PersonFeishuSource"] | null;
             /** Hire Date */
             hire_date: string | null;
             /** Job Level */
@@ -25621,6 +25670,50 @@ export interface components {
             resume_supplement?: string | null;
             /** School */
             school: string | null;
+        };
+        /** PersonFeishuSource */
+        PersonFeishuSource: {
+            /** Failure Reason */
+            failure_reason?: string | null;
+            /**
+             * Fields
+             * @default []
+             */
+            fields: components["schemas"]["PersonFeishuSourceField"][];
+            /** Last Attempt At */
+            last_attempt_at?: string | null;
+            /** Last Success At */
+            last_success_at?: string | null;
+            /**
+             * Mapped Field Count
+             * @default 0
+             */
+            mapped_field_count: number;
+            /** Mapping Digest */
+            mapping_digest?: string | null;
+            /** Source */
+            source: string;
+            /** Source Record Id */
+            source_record_id?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "UNCONFIGURED" | "NOT_READ" | "AVAILABLE" | "STALE" | "FAILED";
+        };
+        /** PersonFeishuSourceField */
+        PersonFeishuSourceField: {
+            /** Field Id */
+            field_id?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /** Value */
+            value?: unknown | null;
         };
         /** PersonInput */
         PersonInput: {
@@ -68492,6 +68585,75 @@ export interface operations {
             };
         };
     };
+    refreshPersonAttendance: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAttendance"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listPersonBankAccounts: {
         parameters: {
             query?: never;
@@ -68510,6 +68672,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonBankAccountView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    refreshPersonFeishuSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonFeishuSource"];
                 };
             };
             /** @description Unauthorized */
@@ -73716,7 +73945,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 person_id?: number | null;
-                approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
+                approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE" | "LEAVE" | "OVERTIME") | null;
                 feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
                 erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL") | null;
                 received_from?: string | null;

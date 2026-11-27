@@ -1,0 +1,207 @@
+"""Read-only preflight for the confirmed Feishu personnel master view."""
+
+import re
+from types import SimpleNamespace
+
+from django.conf import settings
+
+from ..feishu.apps import business_app
+from ..feishu.contract_client import BitableViewReader, ContractClientError
+
+IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,128}\Z", re.ASCII)
+
+# Minimum identity and lifecycle fields required before wider mapping work.
+ANCHOR_TYPES = {
+    "employee_no": 1005,
+    "recruitment_number": 1,
+    "personnel_stage": 3,
+    "employment_status": 3,
+    "attendance_status": 3,
+    "feishu_user": 11,
+    "personal_feishu_account": 19,
+    "id_card": 1,
+}
+SOURCE_KEYS = {"tenant_key", "base_id", "table_id", "view_id", "anchor_fields"}
+EXPECTED_MAPPED_FIELD_COUNT = 108
+
+
+def _valid_id(value):
+    return isinstance(value, str) and IDENTIFIER.fullmatch(value) is not None
+
+
+def _source(config):
+    if (
+        not isinstance(config, dict)
+        or not SOURCE_KEYS.issubset(config)
+        or set(config) - SOURCE_KEYS - {"fields"}
+    ):
+        raise ValueError("personnel_source_configuration_invalid")
+    if not all(_valid_id(config[key]) for key in SOURCE_KEYS - {"anchor_fields"}):
+        raise ValueError("personnel_source_configuration_invalid")
+    mapping = config["anchor_fields"]
+    if (
+        not isinstance(mapping, dict)
+        or set(mapping) != set(ANCHOR_TYPES)
+        or not all(_valid_id(value) for value in mapping.values())
+        or len(set(mapping.values())) != len(ANCHOR_TYPES)
+    ):
+        raise ValueError("personnel_source_mapping_invalid")
+    fields = config.get("fields")
+    if fields is not None and (
+        not isinstance(fields, dict)
+        or len(fields) != EXPECTED_MAPPED_FIELD_COUNT
+        or not all(isinstance(name, str) and name.strip() for name in fields)
+        or not all(_valid_id(value) for value in fields.values())
+        or len(set(fields.values())) != EXPECTED_MAPPED_FIELD_COUNT
+        or not set(mapping.values()).issubset(set(fields.values()))
+    ):
+        raise ValueError("personnel_source_mapping_invalid")
+    return SimpleNamespace(**config, app_id=business_app("hr").app_id)
+
+
+def _field_names(columns, mapping):
+    columns = [
+        column
+        for column in columns
+        if isinstance(column, dict)
+        and isinstance(column.get("field_id"), str)
+        and isinstance(column.get("field_name"), str)
+    ]
+    by_id = {column["field_id"]: column for column in columns}
+    ids = {field_id: 0 for field_id in mapping.values()}
+    for column in columns:
+        if column["field_id"] in ids:
+            ids[column["field_id"]] += 1
+    names = {}
+    for key, field_id in mapping.items():
+        column = by_id.get(field_id)
+        if (
+            ids[field_id] != 1
+            or not column
+            or column.get("type") != ANCHOR_TYPES[key]
+            or not column.get("field_name")
+        ):
+            raise ValueError("personnel_fields_not_verified")
+        names[key] = column["field_name"]
+    if len(set(names.values())) != len(names):
+        raise ValueError("personnel_fields_not_verified")
+    return names
+
+
+def _sample_count(page):
+    if not isinstance(page, list):
+        raise ValueError("personnel_source_record_invalid")
+    seen = set()
+    for item in page:
+        record_id = item.get("record_id") if isinstance(item, dict) else None
+        if (
+            not _valid_id(record_id)
+            or record_id in seen
+            or not isinstance(item.get("fields"), dict)
+        ):
+            raise ValueError("personnel_source_record_invalid")
+        seen.add(record_id)
+    return len(seen)
+
+
+def _mapped_field_names(columns, mapping):
+    by_id = {column.get("field_id"): column for column in columns if isinstance(column, dict)}
+    counts = {}
+    for column in columns:
+        if isinstance(column, dict):
+            field_id = column.get("field_id")
+            counts[field_id] = counts.get(field_id, 0) + 1
+    for field_name, field_id in mapping.items():
+        column = by_id.get(field_id)
+        if counts.get(field_id) != 1 or not column or column.get("field_name") != field_name:
+            raise ValueError("personnel_fields_not_verified")
+    return list(mapping)
+
+
+def _employee_filter_value(employee_no, columns, field_id):
+    field = next(column for column in columns if column.get("field_id") == field_id)
+    if field.get("type") != 1005:
+        return employee_no.strip()
+    match = re.search(r"(\d+)\Z", employee_no.strip())
+    if not match:
+        raise ValueError("personnel_employee_no_filter_invalid")
+    return match.group(1)
+
+
+def check_personnel_source(*, transport=None):
+    """Validate live personnel metadata and read one bounded records page."""
+
+    config = settings.FEISHU_PERSONNEL_SOURCE
+    if not config:
+        return {"state": "unconfigured"}
+    source = _source(config)
+    try:
+        reader = BitableViewReader(source, app_profile="hr", transport=transport)
+        fields = reader.fields()
+        anchor_names = _field_names(fields, source.anchor_fields)
+        mapping = getattr(source, "fields", None)
+        names = _mapped_field_names(fields, mapping) if mapping else list(anchor_names.values())
+        page = next(reader.record_pages(names), [])
+        sample_records = _sample_count(page)
+    except ContractClientError as exc:
+        raise ValueError(str(exc).replace("contract_", "personnel_", 1)) from None
+    result = {
+        "state": "validated",
+        "field_count": len(fields),
+        "anchor_fields": len(source.anchor_fields),
+        "sample_records": sample_records,
+    }
+    if mapping:
+        result["mapped_fields"] = len(mapping)
+    return result
+
+
+def read_personnel_record(employee_no, *, transport=None):
+    """Read one personnel record by its stable employee number without writing."""
+
+    if not isinstance(employee_no, str) or not employee_no.strip() or len(employee_no) > 128:
+        raise ValueError("personnel_employee_no_invalid")
+    config = settings.FEISHU_PERSONNEL_SOURCE
+    if not config:
+        raise ValueError("personnel_source_unconfigured")
+    source = _source(config)
+    mapping = getattr(source, "fields", None)
+    if not mapping:
+        raise ValueError("personnel_source_mapping_unconfigured")
+    try:
+        reader = BitableViewReader(source, app_profile="hr", transport=transport)
+        fields = reader.fields()
+        anchor_names = _field_names(fields, source.anchor_fields)
+        names = _mapped_field_names(fields, mapping)
+        filter_value = _employee_filter_value(
+            employee_no, fields, source.anchor_fields["employee_no"]
+        )
+        condition = {
+            "conjunction": "and",
+            "conditions": [
+                {
+                    "field_name": anchor_names["employee_no"],
+                    "operator": "is",
+                    "value": [filter_value],
+                }
+            ],
+        }
+        rows = [item for page in reader.record_pages(names, filter=condition) for item in page]
+    except ContractClientError as exc:
+        raise ValueError(str(exc).replace("contract_", "personnel_", 1)) from None
+    if not rows:
+        raise ValueError("personnel_record_not_found")
+    if len(rows) > 1:
+        raise ValueError("personnel_record_ambiguous")
+    row = rows[0]
+    record_id = row.get("record_id") if isinstance(row, dict) else None
+    values = row.get("fields") if isinstance(row, dict) else None
+    if not _valid_id(record_id) or not isinstance(values, dict):
+        raise ValueError("personnel_source_record_invalid")
+    employee_value = values.get(anchor_names["employee_no"])
+    if not isinstance(employee_value, (str, int)):
+        raise ValueError("personnel_source_record_invalid")
+    actual_employee_no = str(employee_value).strip()
+    if actual_employee_no not in {employee_no.strip(), filter_value}:
+        raise ValueError("personnel_source_record_invalid")
+    return {"source_record_id": record_id, "fields": values, "mapped_fields": len(mapping)}
