@@ -60,7 +60,7 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
       await page.getByPlaceholder("搜索台账", { exact: true }).fill("SYNTH");
       await page.getByPlaceholder("搜索台账", { exact: true }).press("Enter");
     } else if (family === "permissions") {
-      await page.goto("/permissions");
+      await page.goto("/permissions?tab=roles");
       await expect(page.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "新建角色", exact: true }).click();
       await expect(page.getByRole("dialog")).toBeVisible();

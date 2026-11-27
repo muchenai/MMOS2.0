@@ -31,7 +31,7 @@ test("project role configuration grants access and an explicit deny revokes it",
       expect((await write(admin, "save", { ...draft, preview_token: token })).status()).toBe(200);
     }
     const page = await admin.newPage();
-    await page.goto("/permissions");
+    await page.goto("/permissions?tab=roles");
     await expect(page.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "新建角色", exact: true }).click();
     await page.getByLabel("角色名称", { exact: true }).fill("合成权限验收角色");
