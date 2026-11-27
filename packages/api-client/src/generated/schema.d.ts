@@ -58498,6 +58498,7 @@ export interface operations {
                 search?: string;
                 project_search?: string;
                 project_id?: number | null;
+                status?: ("POSTED" | "REVERSED") | null;
                 offset?: number;
                 limit?: number;
             };

@@ -506,12 +506,15 @@ def _filter_project_keyword(rows, keyword):
 
 
 def _read_settlement_receipts(
-    actor, *, search="", project_search="", project_id=None, offset=0, limit=50
+    actor, *, search="", project_search="", project_id=None, status=None, offset=0, limit=50
 ):
     actor = _actor(actor)
     authorization = ProjectReadAuthorization(actor)
     rows = _receipt_read_rows(actor, authorization, search=search, project_id=project_id)
     rows = _filter_project_keyword(rows, project_search)
+    if status:
+        # Filtered before counting so the pager total matches the chosen status.
+        rows = rows.filter(status=status)
     return {
         "count": rows.count(),
         "items": [
@@ -859,19 +862,25 @@ def settlement_invoice_detail(actor, invoice_id):
 
 @finance_read("receipt")
 def settlement_receipts(
-    actor, *, search="", project_search="", project_id=None, offset=0, limit=50
+    actor, *, search="", project_search="", project_id=None, status=None, offset=0, limit=50
 ):
+    if status not in (None, "POSTED", "REVERSED"):
+        raise HttpError(422, "回款状态无效")
     if project_search.strip():
         require_search(actor, "receipt", ("project_name",), project_id=project_id)
         require_search(actor, "invoice", ("project_code",), project_id=project_id)
     if search.strip():
         require_search(actor, "receipt", ("project_name", "reference"), project_id=project_id)
         require_search(actor, "invoice", ("project_code",), project_id=project_id)
+    if status:
+        # A hidden status must not become an oracle through the result count.
+        require_search(actor, "receipt", ("status",), project_id=project_id)
     return _read_settlement_receipts(
         actor,
         search=search,
         project_search=project_search,
         project_id=project_id,
+        status=status,
         offset=offset,
         limit=limit,
     )
