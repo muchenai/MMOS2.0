@@ -110,7 +110,10 @@ def finance_record_out(record, *, can_retry=False, paid=None, actor=None, cost=N
 def finance_approval_connection(actor):
     configs = finance_configs(actor_for_finance(actor))
     if not getattr(settings, "FEISHU_FINANCE_APPROVAL_DEFINITIONS", {}) or not configs.exists():
-        return {"state": "NOT_CONFIGURED", "reason": "财务审批应用、来源流程或公司读取配置尚未完成"}
+        return {
+            "state": "NOT_CONFIGURED",
+            "reason": "财务审批应用、飞书审批流程或公司读取配置尚未完成",
+        }
     latest = (
         FinanceApprovalReadJob.objects.filter(
             record__config__in=configs,
@@ -207,7 +210,7 @@ def _attachment_out(attachment, *, record_id=None, index=None):
             "source_reference": "",
             "source_field_id": "",
             "status": "UNAVAILABLE",
-            "reason": "来源附件结构待核实",
+            "reason": "飞书附件格式待核实",
         }
     reference = str(attachment.get("source_reference", ""))
     # A source token is traceability, never an arbitrary or expiring browser URL.

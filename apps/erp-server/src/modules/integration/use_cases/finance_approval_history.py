@@ -89,7 +89,7 @@ def start_part_time_history_sync(actor, *, idempotency_key):
         if config is None or not settings.FEISHU_FINANCE_APPROVAL_DEFINITIONS.get(
             "PROJECT_PAYMENT"
         ):
-            raise HttpError(409, "项目付款来源待配置")
+            raise HttpError(409, "项目付款的飞书审批读取尚未配置")
         return _out(_start(config, actor=actor, key=idempotency_key.strip()))
 
 

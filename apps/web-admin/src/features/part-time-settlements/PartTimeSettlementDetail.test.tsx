@@ -301,7 +301,7 @@ const materialsRow = (overrides: Record<string, unknown> = {}) => {
     return {
         id: 7, version: 1, field_access: fields, approval_type: 'PROJECT_PAYMENT', conclusion: 'APPROVED', currency: 'CNY', approved_amount: '300.00',
         serial_number: 'FS-20261120', reason: '二期标注外包费用', project_name: '项目甲', project_code: 'P7', project_match: 'UNMATCHED',
-        match_reason: '来源包含多项目付款明细，保留各行等待核对，不自动归集成本', cost_status: 'FAILED', cost_error_code: 'part_time_cost_unavailable',
+        match_reason: '飞书审批单包含多个项目的付款明细，各行保留待核对，不自动归集成本', cost_status: 'FAILED', cost_error_code: 'part_time_cost_unavailable',
         read_status: 'READ', last_success_at: '2026-11-20T02:00:00Z', failure_reason: '', source_instance_code: 'instance-7', source_approval_code: 'definition-7', can_retry: false,
         application: { field_access: fields, serial_number: 'FS-20261120', reason: '项目付款申请', requested_amount: '300.00', source_status: 'APPROVED', reverted: true, payment_date: '2026-11-25',
             payment_details: [
@@ -334,7 +334,7 @@ it('keeps every key approval fact in plain words without repeating the summary',
     expect(lines.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['行号', '项目名称', '项目编号', '付款事由', '金额（CNY）']);
     expect(lines.getByText('乙项目')).toBeInTheDocument();
     const project = within(screen.getByRole('region', { name: '项目与成本' }));
-    for (const text of ['P7', '未匹配', '来源包含多项目付款明细，保留各行等待核对，不自动归集成本', '成本归集', '归集失败', '成本归集暂未完成，系统会自动重试。']) expect(project.getByText(text)).toBeInTheDocument();
+    for (const text of ['P7', '未匹配', '飞书审批单包含多个项目的付款明细，各行保留待核对，不自动归集成本', '成本归集', '归集失败', '成本归集暂未完成，系统会自动重试。']) expect(project.getByText(text)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('part_time_cost_unavailable');
     // Technical identifiers are kept but out of the way.
     expect(screen.queryByText('instance-7')).not.toBeInTheDocument();

@@ -10,7 +10,7 @@ const record = {
   id: 7, version: 1, field_access: fields, approval_type: 'PROJECT_PAYMENT', conclusion: 'APPROVED', currency: 'CNY',
   approved_amount: '3000.00', paid_amount: '1000.00', unpaid_amount: '2000.00',
   serial_number: '202611200001', reason: '二期标注外包费用', project_name: '合成标注项目', project_code: 'SYNTH-07',
-  project_match: 'UNMATCHED', match_reason: '来源包含多项目付款明细，保留各行等待核对，不自动归集成本',
+  project_match: 'UNMATCHED', match_reason: '飞书审批单包含多个项目的付款明细，各行保留待核对，不自动归集成本',
   cost_status: 'FAILED', cost_error_code: 'part_time_cost_unavailable',
   read_status: failed ? 'FAILED' : 'READ', failure_reason: failed ? 'finance_approval_unavailable' : '',
   last_attempt_at: '2026-11-20T02:00:00Z', last_success_at: '2026-11-20T02:00:00Z', updated_at: '2026-11-20T02:00:00Z',
