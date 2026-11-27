@@ -171,6 +171,69 @@ READ_ONLY_MAPPINGS = {
         ),
         subject_policy="SELF_APPLICANT",
     ),
+    "LEAVE": ApprovalFieldMapping(
+        approval_type="LEAVE",
+        approval_code="59E7C88A-6870-46BF-8878-2E69FAFFA051",
+        fields={
+            # leaveGroupV2 控件组；组内子控件直接按 id 取值（与 REMOTE_WORK 的 outGroup 同法）。
+            "leave_type": "widgetLeaveGroupType",
+            "start_at": "widgetLeaveGroupStartTime",
+            "end_at": "widgetLeaveGroupEndTime",
+            "duration": "widgetLeaveGroupInterval",
+            "duration_unit": "widgetLeaveGroupUnit",
+            "reason": "widgetLeaveGroupReason",
+            # 迟到/早走的抵扣参数，仅随申请记录展示。
+            "feeding_arriving_late": "widgetLeaveGroupFeedingArrivingLate",
+            "feeding_off_early": "widgetLeaveGroupFeedingOffLeaveEarly",
+            "feeding_rest_daily": "widgetLeaveGroupFeedingRestDaily",
+            # 假期类型带出的法定情形分支，未选类型时为空。
+            "pregnancy_checkup": "widgetLeavePregnancyCheckUp",
+            "infant_num": "widgetLeaveInfantNum",
+            "difficult_labour": "widgetLeaveDifficultLabour",
+            "premarital_checkup": "widgetLeavePremaritalCheckUp",
+            "pregnancy_age": "widgetLeavePregnancyAge",
+            "family_relation_type": "widgetLeaveFamilyRelationType",
+            "time_zone": "widgetLeaveTimeZoneType",
+            # 附件类控件按类型条件显示。
+            "certification": "widgetLeaveCertification",
+            "paid_leave_order_screenshot": "widget17896966887790001",
+            "death_certificate": "widget17935865974560001",
+            "relationship_proof": "widget17935866106350001",
+            "supporting_document": "widget17889504692810001",
+        },
+        identity_source="instance.open_id -> scoped FeishuPersonMapping -> employee_no",
+        notes=(
+            "只读查询映射。2026-11-27 只读核实定义 ACTIVE（请假-橙晨科技）。"
+            "表单无「请假人」控件，只能本人发起；leaveGroupV2 组内字段由飞书考勤配置决定选项，"
+            "假期类型不在此断言枚举值，也不写入出勤事实。"
+        ),
+        subject_policy="SELF_APPLICANT",
+    ),
+    "OVERTIME": ApprovalFieldMapping(
+        approval_type="OVERTIME",
+        approval_code="214C10E9-AB5F-468B-A051-380822E7B99D",
+        fields={
+            # workGroup 控件组；组内子控件直接按 id 取值。
+            "overtime_type": "widgetWorkGroupType",
+            "start_at": "widgetWorkGroupStartTime",
+            "end_at": "widgetWorkGroupEndTime",
+            "duration": "widgetWorkGroupInterval",
+            "duration_unit": "widgetWorkGroupUnit",
+            "reason": "widgetWorkGroupReason",
+            "rule": "widgetWorkGroupRule",
+            "detail": "widgetWorkGroupDetail",
+            "overtime_workers": "widgetWorkGroupOvertimeWorkers",
+        },
+        identity_source="form.overtime_workers contact -> scoped mapping -> employee_no",
+        notes=(
+            "只读查询映射。2026-11-27 只读核实定义 ACTIVE（加班-橙晨科技）。"
+            "「加班人」为多选联系人控件且非必填，允许代他人提交，因此人员归属以该控件为准、"
+            "为空时回退到发起人；只做记录展示，不写入出勤事实或加班补偿。"
+        ),
+        subject_policy="FORM_CONTACT",
+        subject_widget_id="widgetWorkGroupOvertimeWorkers",
+        container_widget_ids=("widgetWorkGroup",),
+    ),
 }
 
 

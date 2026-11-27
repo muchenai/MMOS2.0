@@ -2803,7 +2803,9 @@
               "BUSINESS_TRIP",
               "SALARY_ADJUSTMENT",
               "REMOTE_WORK",
-              "PERSONAL_INFO_CHANGE"
+              "PERSONAL_INFO_CHANGE",
+              "LEAVE",
+              "OVERTIME"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3066,7 +3068,9 @@
               "BUSINESS_TRIP",
               "SALARY_ADJUSTMENT",
               "REMOTE_WORK",
-              "PERSONAL_INFO_CHANGE"
+              "PERSONAL_INFO_CHANGE",
+              "LEAVE",
+              "OVERTIME"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3362,7 +3366,9 @@
                   "BUSINESS_TRIP",
                   "SALARY_ADJUSTMENT",
                   "REMOTE_WORK",
-                  "PERSONAL_INFO_CHANGE"
+                  "PERSONAL_INFO_CHANGE",
+                  "LEAVE",
+                  "OVERTIME"
                 ],
                 "type": "string"
               },
@@ -30966,7 +30972,9 @@
               "POSITION_TRANSFER",
               "PROBATION_CONVERSION",
               "REMOTE_WORK",
-              "RESIGNATION"
+              "RESIGNATION",
+              "LEAVE_REQUEST",
+              "OVERTIME_REQUEST"
             ],
             "title": "Category",
             "type": "string"
@@ -31001,7 +31009,9 @@
                   "BUSINESS_TRIP",
                   "SALARY_ADJUSTMENT",
                   "REMOTE_WORK",
-                  "PERSONAL_INFO_CHANGE"
+                  "PERSONAL_INFO_CHANGE",
+                  "LEAVE",
+                  "OVERTIME"
                 ],
                 "type": "string"
               },
@@ -131553,7 +131563,9 @@
                     "BUSINESS_TRIP",
                     "SALARY_ADJUSTMENT",
                     "REMOTE_WORK",
-                    "PERSONAL_INFO_CHANGE"
+                    "PERSONAL_INFO_CHANGE",
+                    "LEAVE",
+                    "OVERTIME"
                   ],
                   "type": "string"
                 },
