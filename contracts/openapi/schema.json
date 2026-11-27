@@ -28941,6 +28941,30 @@
         "title": "ExternalRateOut",
         "type": "object"
       },
+      "FadadaCallbackResponse": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "msg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Msg"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "FadadaCallbackResponse",
+        "type": "object"
+      },
       "FileOut": {
         "properties": {
           "content_type": {
@@ -33969,6 +33993,21 @@
         "title": "LocalContractRecoveryInput",
         "type": "object"
       },
+      "LocalContractRelaunchInput": {
+        "properties": {
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "LocalContractRelaunchInput",
+        "type": "object"
+      },
       "LocalContractResult": {
         "properties": {
           "contract_status": {
@@ -34265,6 +34304,11 @@
               }
             ],
             "title": "Can Record Terms"
+          },
+          "can_relaunch": {
+            "default": false,
+            "title": "Can Relaunch",
+            "type": "boolean"
           },
           "can_verify_retry": {
             "default": false,
@@ -48258,6 +48302,11 @@
           "before": {
             "$ref": "#/components/schemas/PersonnelChangeSummary"
           },
+          "can_release": {
+            "default": false,
+            "title": "Can Release",
+            "type": "boolean"
+          },
           "change_type": {
             "title": "Change Type",
             "type": "string"
@@ -48293,6 +48342,22 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "late_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "backfill",
+                  "runtime_late",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late Kind"
           },
           "person_id": {
             "title": "Person Id",
@@ -48540,6 +48605,34 @@
           }
         },
         "title": "PersonnelChangeQuery",
+        "type": "object"
+      },
+      "PersonnelChangeReleaseInput": {
+        "additionalProperties": false,
+        "properties": {
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "PersonnelChangeReleaseInput",
         "type": "object"
       },
       "PersonnelChangeSummary": {
@@ -96958,8 +97051,11 @@
               "anyOf": [
                 {
                   "enum": [
+                    "WAITING_TRIAL",
                     "TRIAL",
+                    "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
+                    "TRIAL_FAILED",
                     "ENDED",
                     "WAITING_QUOTE",
                     "QUOTING",
@@ -96967,11 +97063,14 @@
                     "WAITING_START",
                     "OPERATING",
                     "PAUSED",
+                    "DELIVERY_COMPLETED",
                     "STAGE_DELIVERED",
                     "FINAL_DELIVERED",
                     "ACCEPTING",
                     "SETTLING",
-                    "CLOSED"
+                    "CLOSED",
+                    "VOIDED",
+                    "CANCELLED"
                   ],
                   "type": "string"
                 },
@@ -96990,7 +97089,29 @@
               "anyOf": [
                 {
                   "items": {
-                    "$ref": "#/components/schemas/ProjectStatus"
+                    "enum": [
+                      "WAITING_TRIAL",
+                      "TRIAL",
+                      "TRIAL_SUCCEEDED",
+                      "RETROSPECTIVE",
+                      "TRIAL_FAILED",
+                      "ENDED",
+                      "WAITING_QUOTE",
+                      "QUOTING",
+                      "ESTABLISHED",
+                      "WAITING_START",
+                      "OPERATING",
+                      "PAUSED",
+                      "DELIVERY_COMPLETED",
+                      "STAGE_DELIVERED",
+                      "FINAL_DELIVERED",
+                      "ACCEPTING",
+                      "SETTLING",
+                      "CLOSED",
+                      "VOIDED",
+                      "CANCELLED"
+                    ],
+                    "type": "string"
                   },
                   "type": "array"
                 },
@@ -97635,7 +97756,9 @@
                     "ACCEPTING",
                     "SETTLING",
                     "CLOSED",
-                    "ENDED"
+                    "ENDED",
+                    "VOIDED",
+                    "CANCELLED"
                   ],
                   "type": "string"
                 },
@@ -97654,8 +97777,11 @@
               "anyOf": [
                 {
                   "enum": [
+                    "WAITING_TRIAL",
                     "TRIAL",
+                    "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
+                    "TRIAL_FAILED",
                     "ENDED",
                     "WAITING_QUOTE",
                     "QUOTING",
@@ -97663,11 +97789,14 @@
                     "WAITING_START",
                     "OPERATING",
                     "PAUSED",
+                    "DELIVERY_COMPLETED",
                     "STAGE_DELIVERED",
                     "FINAL_DELIVERED",
                     "ACCEPTING",
                     "SETTLING",
-                    "CLOSED"
+                    "CLOSED",
+                    "VOIDED",
+                    "CANCELLED"
                   ],
                   "type": "string"
                 },
@@ -97811,8 +97940,11 @@
               "anyOf": [
                 {
                   "enum": [
+                    "WAITING_TRIAL",
                     "TRIAL",
+                    "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
+                    "TRIAL_FAILED",
                     "ENDED",
                     "WAITING_QUOTE",
                     "QUOTING",
@@ -97820,11 +97952,14 @@
                     "WAITING_START",
                     "OPERATING",
                     "PAUSED",
+                    "DELIVERY_COMPLETED",
                     "STAGE_DELIVERED",
                     "FINAL_DELIVERED",
                     "ACCEPTING",
                     "SETTLING",
-                    "CLOSED"
+                    "CLOSED",
+                    "VOIDED",
+                    "CANCELLED"
                   ],
                   "type": "string"
                 },
@@ -110714,8 +110849,11 @@
               "anyOf": [
                 {
                   "enum": [
+                    "WAITING_TRIAL",
                     "TRIAL",
+                    "TRIAL_SUCCEEDED",
                     "RETROSPECTIVE",
+                    "TRIAL_FAILED",
                     "ENDED",
                     "WAITING_QUOTE",
                     "QUOTING",
@@ -110723,11 +110861,14 @@
                     "WAITING_START",
                     "OPERATING",
                     "PAUSED",
+                    "DELIVERY_COMPLETED",
                     "STAGE_DELIVERED",
                     "FINAL_DELIVERED",
                     "ACCEPTING",
                     "SETTLING",
-                    "CLOSED"
+                    "CLOSED",
+                    "VOIDED",
+                    "CANCELLED"
                   ],
                   "type": "string"
                 },
@@ -119731,6 +119872,105 @@
         ]
       }
     },
+    "/api/v1/hr/onboarding-contract-samples/{onboarding_id}/relaunch": {
+      "post": {
+        "description": "Re-issue a contract that Fadada ended without a signature (rejected/expired).",
+        "operationId": "relaunchOnboardingContract",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "onboarding_id",
+            "required": true,
+            "schema": {
+              "title": "Onboarding Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalContractRelaunchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response",
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Relaunch Onboarding Contract",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/onboarding-contract-samples/{onboarding_id}/termination": {
       "post": {
         "operationId": "recordLocalOnboardingContractTermination",
@@ -124088,6 +124328,104 @@
           }
         ],
         "summary": "Personnel Change Detail",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/personnel-changes/{change_id}/release": {
+      "post": {
+        "description": "Confirm a past-dated change that arrived before the integration boundary.",
+        "operationId": "releasePastPersonnelChange",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "title": "Change Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonnelChangeReleaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonnelChangeDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Release Past Personnel Change",
         "tags": [
           "hr"
         ]
@@ -130015,6 +130353,79 @@
           }
         ],
         "summary": "Contract Sync",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integrations/fadada/sign-task-events": {
+      "post": {
+        "description": "Queue a follow-up read when Fadada reports a signing-task event.\n\nThe payload never writes contract state: it only identifies the task, and the\nworker re-reads the authoritative status from the Fadada API.",
+        "operationId": "modules_integration_api_fadada_sign_task_event",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FadadaCallbackResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Fadada Sign Task Event",
         "tags": [
           "integration"
         ]

@@ -120,11 +120,16 @@ class LocalContractRetryInput(Schema):
     reason: str = Field(min_length=1, max_length=200)
 
 
+class LocalContractRelaunchInput(Schema):
+    reason: str = Field(min_length=1, max_length=200)
+
+
 class LocalOnboardingContractRow(LocalContractResult):
     execution: LocalContractExecution | None = None
     can_record_terms: bool | None = None
     recovery_reference: str | None = None
     can_verify_retry: bool = False
+    can_relaunch: bool = False
     can_export_original: bool | None = None
     id: int | None
     onboarding_id: int

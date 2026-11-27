@@ -1,0 +1,415 @@
+"""Real FASC v5.1 provider for the controlled HR onboarding contract flow."""
+
+from __future__ import annotations
+
+import logging
+import re
+from copy import deepcopy
+from datetime import UTC, datetime
+from typing import Any
+
+from django.conf import settings
+from django.utils.dateparse import parse_datetime
+
+from modules.hr.models import (
+    Candidate,
+    EmploymentContract,
+    OnboardingMaterialIntake,
+    PendingOnboarding,
+)
+
+from ..direct_contract_types import DirectContractPreparation, DirectContractResult
+from .fadada import FadadaClient, FadadaError
+
+logger = logging.getLogger("modules.integration.fadada")
+
+_PLACEHOLDER = re.compile(r"\$\{([A-Za-z0-9_.-]+)\}|\{\{([A-Za-z0-9_.-]+)\}\}")
+_TERMINAL_FAILURE_STATUSES = frozenset({"task_terminated", "expired", "abolishing", "revoked"})
+_IDENTITY_KEYS = ("actorOpenId", "actorFDDId", "accountName", "identNameForMatch")
+
+
+class FadadaConfigurationError(FadadaError):
+    """The private Fadada configuration cannot create a valid template request."""
+
+
+def _text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (datetime,)):
+        return value.isoformat()
+    return str(value)
+
+
+def _lookup(context: dict[str, Any], path: str) -> Any:
+    current: Any = context
+    for part in path.split("."):
+        if isinstance(current, dict):
+            current = current.get(part)
+        else:
+            return None
+    return current
+
+
+def _resolve(value: Any, context: dict[str, Any]) -> Any:
+    if isinstance(value, dict):
+        return {key: _resolve(item, context) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_resolve(item, context) for item in value]
+    if not isinstance(value, str):
+        return value
+    matches = list(_PLACEHOLDER.finditer(value))
+    if not matches:
+        return value
+    if len(matches) == 1 and matches[0].span() == (0, len(value)):
+        return _lookup(context, matches[0].group(1) or matches[0].group(2))
+
+    def replace(match):
+        return _text(_lookup(context, match.group(1) or match.group(2)))
+
+    return _PLACEHOLDER.sub(replace, value)
+
+
+def _drop_empty(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _drop_empty(item) for key, item in value.items() if item is not None and item != ""
+        }
+    if isinstance(value, list):
+        return [_drop_empty(item) for item in value]
+    return value
+
+
+def _path_value(value: Any, path: str) -> Any:
+    current = value
+    for part in path.split("."):
+        if not isinstance(current, dict):
+            return None
+        current = current.get(part)
+    return current
+
+
+def _parse_provider_time(value: Any) -> datetime | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = float(value)
+        if number > 100_000_000_000:
+            number /= 1000
+        return datetime.fromtimestamp(number, tz=UTC)
+    if isinstance(value, str) and value.strip().isdigit():
+        return _parse_provider_time(int(value.strip()))
+    if isinstance(value, str):
+        parsed = parse_datetime(value.strip())
+        if parsed is None:
+            return None
+        if parsed.tzinfo is None:
+            return parsed.replace(tzinfo=UTC)
+        return parsed
+    return None
+
+
+def _object_name(value: Any) -> str:
+    return _text(getattr(value, "name", ""))
+
+
+class FadadaOnboardingProvider:
+    """Adapt the verified MMOS onboarding facts to FASC template APIs.
+
+    The template payload is deliberately supplied as private JSON configuration. Fadada
+    templates own their actor and control IDs, so the provider does not invent field
+    mappings. It only resolves `${...}` values from the already verified onboarding
+    snapshot and enforces the FASC request invariants. Both ``{{path}}`` and
+    ``${path}`` placeholders are accepted; the former is convenient in Docker
+    environment JSON because it does not trigger Compose interpolation.
+    """
+
+    def __init__(self, *, client: FadadaClient | None = None, http=None):
+        service_url = getattr(settings, "FADADA_SERVICE_URL", "https://uat-api.fadada.com/api/v5")
+        app_id = getattr(settings, "FADADA_APP_ID", "")
+        app_secret = getattr(settings, "FADADA_APP_SECRET", "")
+        if client is None:
+            try:
+                client = FadadaClient(
+                    service_url=service_url,
+                    app_id=app_id,
+                    app_secret=app_secret,
+                    http=http,
+                    timeout=float(getattr(settings, "FADADA_REQUEST_TIMEOUT_SECONDS", 15)),
+                    download_max_bytes=int(
+                        getattr(settings, "FADADA_DOWNLOAD_MAX_BYTES", 50 * 1024 * 1024)
+                    ),
+                )
+            except (TypeError, ValueError):
+                raise FadadaConfigurationError("Invalid Fadada application configuration") from None
+        self._client = client
+        self._open_corp_id = _text(getattr(settings, "FADADA_OPEN_CORP_ID", ""))
+        self._owner_open_id = (
+            _text(getattr(settings, "FADADA_OWNER_OPEN_ID", "")) or self._open_corp_id
+        )
+        configured_payload = getattr(settings, "FADADA_ONBOARDING_TEMPLATE_PAYLOAD", {})
+        self._template_payload = (
+            deepcopy(configured_payload) if isinstance(configured_payload, dict) else {}
+        )
+        self._template_id = _text(getattr(settings, "FADADA_SIGN_TEMPLATE_ID", ""))
+        self._contract_number_path = _text(
+            getattr(settings, "FADADA_RESULT_CONTRACT_NUMBER_PATH", "")
+        )
+        self.supports_contract_number = bool(self._contract_number_path)
+
+    def prepare(self, onboarding_id: int) -> DirectContractPreparation | None:
+        row = (
+            PendingOnboarding.objects.select_related(
+                "person",
+                "person__company",
+                "person__organization",
+                "person__position",
+                "person__manager",
+                "person__work_location_ref",
+            )
+            .filter(pk=onboarding_id)
+            .first()
+        )
+        if row is None or row.person_id is None or row.person is None:
+            return None
+
+        context = self._context(row)
+        payload = self._build_payload(context)
+        details = row.details if isinstance(row.details, dict) else {}
+        account = (
+            details.get("feishu_account") if isinstance(details.get("feishu_account"), dict) else {}
+        )
+        local_account = (
+            details.get("local_account") if isinstance(details.get("local_account"), dict) else {}
+        )
+        registration = (
+            details.get("formal_registration")
+            if isinstance(details.get("formal_registration"), dict)
+            else {}
+        )
+        existing_task = self._has_existing_task(row)
+        return DirectContractPreparation(
+            person_id=row.person_id,
+            account_activated=(
+                account.get("activation_status") == "activated"
+                or local_account.get("status") == "activated"
+            ),
+            # Formal registration can only create Person after the saved material check;
+            # local registration records the equivalent fact explicitly.
+            materials_ready=bool(
+                details.get("local_registered_at") or registration.get("state") == "registered"
+            ),
+            configuration_verified=bool(
+                self._open_corp_id and self._owner_open_id and self._payload_is_ready(payload)
+            ),
+            existing_task=existing_task,
+            template_payload=payload,
+        )
+
+    def launch(self, payload: dict) -> str:
+        result = self._client.create_from_template(self._client.get_access_token(), payload)
+        task_id = result.get("signTaskId")
+        if isinstance(task_id, int):
+            task_id = str(task_id)
+        if not isinstance(task_id, str) or not task_id.strip():
+            raise FadadaError("Fadada task creation returned no task ID")
+        return task_id.strip()
+
+    def read_result(self, task_id: str) -> DirectContractResult:
+        if not isinstance(task_id, str) or not task_id.strip():
+            raise FadadaError("Fadada task ID is required")
+        task_id = task_id.strip()
+        data = self._client.get_task_detail(
+            self._client.get_access_token(), {"signTaskId": task_id}
+        )
+        response_task_id = data.get("signTaskId")
+        if isinstance(response_task_id, int):
+            response_task_id = str(response_task_id)
+        if response_task_id != task_id:
+            raise FadadaError("Fadada task detail does not match the requested task")
+        status = _text(data.get("signTaskStatus"))
+        reference = _text(data.get("transReferenceId"))
+        if not status or not reference:
+            raise FadadaError("Fadada task detail is missing status or business reference")
+        completed = status == "task_finished"
+        terminal_failure = status in _TERMINAL_FAILURE_STATUSES
+        finished_at = _parse_provider_time(data.get("finishTime")) if completed else None
+        if completed and finished_at is None:
+            raise FadadaError("Fadada completed task is missing finish time")
+        contract_number = None
+        if self._contract_number_path:
+            candidate = _path_value(data, self._contract_number_path)
+            if isinstance(candidate, (str, int)) and _text(candidate):
+                contract_number = _text(candidate)
+        return DirectContractResult(
+            task_id=task_id,
+            person_id=self._person_id_for_task(task_id, reference),
+            reference=reference,
+            raw_status=status,
+            completed_at=finished_at,
+            contract_number=contract_number,
+            task_completed=True if completed else False if terminal_failure else None,
+        )
+
+    def read_signed_pdf(self, task_id: str) -> bytes | None:
+        if not self._owner_open_id:
+            raise FadadaConfigurationError("Fadada owner open ID is not configured")
+        result = self._client.get_download_url(
+            self._client.get_access_token(),
+            {
+                "ownerId": {"idType": "corp", "openId": self._owner_open_id},
+                "signTaskId": task_id,
+                "compression": False,
+                "downloadMode": "download",
+            },
+        )
+        download_url = result.get("downloadUrl")
+        if not isinstance(download_url, str) or not download_url.strip():
+            raise FadadaError("Fadada response is missing the document download URL")
+        return self._client.download_file(download_url)
+
+    def get_signing_url(self, task_id: str, actor_id: str, *, client_user_id: str = "") -> str:
+        """Return a human signing URL for the UAT pilot when notification is unavailable."""
+
+        payload = {"signTaskId": task_id, "actorId": actor_id}
+        if client_user_id:
+            payload["clientUserId"] = client_user_id
+        result = self._client.get_signing_url(self._client.get_access_token(), payload)
+        url = result.get("actorSignTaskUrl") or result.get("actorSignTaskEmbedUrl")
+        if not isinstance(url, str) or not url.strip():
+            raise FadadaError("Fadada response is missing the signing URL")
+        return url
+
+    def _context(self, row: PendingOnboarding) -> dict[str, Any]:
+        person = row.person
+        material = (
+            OnboardingMaterialIntake.objects.filter(
+                receipt__onboarding=row, submitted_at__isnull=False
+            )
+            .order_by("-pk")
+            .first()
+        )
+        material_values: dict[str, Any] = {}
+        if material is not None:
+            for source in (
+                material.materials,
+                material.contact_overrides,
+                material.education_overrides,
+            ):
+                if isinstance(source, dict):
+                    material_values.update(source)
+        candidate = None
+        candidate_id = (
+            row.details.get("local_training_candidate_id")
+            if isinstance(row.details, dict)
+            else None
+        )
+        if candidate_id is not None:
+            candidate = Candidate.objects.filter(pk=candidate_id).first()
+        details = row.details if isinstance(row.details, dict) else {}
+        employee_no = _text(getattr(person, "employee_no", "")) or _text(details.get("employee_no"))
+        context_person = {
+            "id": person.pk,
+            "name": _text(person.name),
+            "employee_no": employee_no,
+            "hire_date": _text(person.hire_date),
+            "employment_type": _text(person.employment_type),
+            "job_level": _text(person.job_level),
+            "company_name": _object_name(person.company),
+            "department_name": _object_name(person.organization),
+            "position_name": _object_name(person.position),
+            "manager_name": _object_name(person.manager),
+            "work_location": _object_name(person.work_location_ref) or _text(person.work_location),
+            **material_values,
+        }
+        return {
+            "config": {"openCorpId": self._open_corp_id, "ownerOpenId": self._owner_open_id},
+            "onboarding": {"id": row.pk, **details},
+            "person": context_person,
+            "materials": material_values,
+            "candidate": candidate.details
+            if candidate and isinstance(candidate.details, dict)
+            else {},
+        }
+
+    def _build_payload(self, context: dict[str, Any]) -> dict:
+        payload = deepcopy(self._template_payload)
+        if self._template_id and not payload.get("signTemplateId"):
+            payload["signTemplateId"] = self._template_id
+        payload.setdefault("initiator", {"idType": "corp", "openId": self._open_corp_id})
+        if isinstance(payload.get("initiator"), dict):
+            payload["initiator"] = {
+                **payload["initiator"],
+                "idType": "corp",
+                "openId": self._open_corp_id,
+            }
+        person = context.get("person", {})
+        subject = _text(payload.get("signTaskSubject"))
+        if not subject:
+            employee_label = _text(person.get("employee_no")) or context["onboarding"]["id"]
+            subject = f"MMOS入职合同-{_text(person.get('name'))}-{employee_label}"
+        payload["signTaskSubject"] = subject[:200]
+        payload.setdefault("autoStart", True)
+        payload.setdefault("autoFinish", True)
+        payload.setdefault("autoFillFinalize", True)
+        return _drop_empty(_resolve(payload, context))
+
+    @staticmethod
+    def _payload_is_ready(payload: dict) -> bool:
+        if not isinstance(payload, dict):
+            return False
+        initiator = payload.get("initiator")
+        actors = payload.get("actors")
+        if (
+            not isinstance(payload.get("signTemplateId"), str)
+            or not payload["signTemplateId"].strip()
+            or not isinstance(payload.get("signTaskSubject"), str)
+            or not payload["signTaskSubject"].strip()
+            or not isinstance(initiator, dict)
+            or initiator.get("idType") != "corp"
+            or not _text(initiator.get("openId"))
+            or not isinstance(actors, list)
+            or not actors
+        ):
+            return False
+        for entry in actors:
+            if not isinstance(entry, dict) or not isinstance(entry.get("actor"), dict):
+                return False
+            actor = entry["actor"]
+            if not _text(actor.get("actorId")) or not _text(actor.get("actorName")):
+                return False
+            if not any(_text(actor.get(key)) for key in _IDENTITY_KEYS):
+                return False
+            for field_name in ("fillFields", "signFields"):
+                fields = entry.get(field_name, [])
+                if fields in (None, ""):
+                    continue
+                if not isinstance(fields, (list, dict)):
+                    return False
+        return True
+
+    @staticmethod
+    def _has_existing_task(row: PendingOnboarding) -> bool:
+        contract_id = (
+            row.details.get("direct_contract_id") if isinstance(row.details, dict) else None
+        )
+        if type(contract_id) is not int:
+            return False
+        contract = EmploymentContract.objects.filter(pk=contract_id, status="ACTIVE").first()
+        return bool(
+            contract
+            and contract.details.get("source") == "fadada_direct"
+            and contract.details.get("task_id")
+        )
+
+    @staticmethod
+    def _person_id_for_task(task_id: str, reference: str) -> int:
+        base = EmploymentContract.objects.filter(status="ACTIVE", details__source="fadada_direct")
+        contracts = list(base.filter(details__task_id=task_id)[:2])
+        if not contracts:
+            contracts = list(base.filter(details__reference=reference)[:2])
+        if len(contracts) != 1:
+            return 0
+        person_id = contracts[0].details.get("person_id")
+        return person_id if type(person_id) is int else 0
