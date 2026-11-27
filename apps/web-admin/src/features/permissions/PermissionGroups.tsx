@@ -1,10 +1,8 @@
 import { permissionIsReadOnly } from "./permissionAvailability";
-import { useRef, useState, type ReactNode } from "react";
-import { useStickyStack } from "@mmos/ui";
-import { Checkbox, Collapse, Empty, Input, Space, Table, Tag, Typography } from "antd";
+import { useState, type ReactNode } from "react";
+import { Checkbox, Collapse, Empty, Input, Space, Tag, Typography } from "antd";
 import { integrationLabel, type CatalogPermission } from "./permissionCatalog";
 import { groupByPage, matchPermission, permissionLocation, searchTerms, UNMAPPED_PAGE, useMenuPages } from "./permissionLocator";
-import { scopeLabels } from "./api";
 
 const secondary = { margin: "4px 0", fontSize: 12 } as const;
 
@@ -61,17 +59,4 @@ export function PermissionGroups({ permissions, selectedCodes, onSelectGroup, ch
       };
     })} /> : <Empty description={permissions.length ? "没有匹配的权限" : "暂无可选权限，请先选择包含权限的角色"} />}
   </Space>;
-}
-
-const catalogLayers = [":scope > .ant-space > .ant-space-item:first-child"];
-
-export function PermissionCatalog({ permissions }: { permissions: CatalogPermission[] }) {
-  const catalog = useRef<HTMLDivElement>(null);
-  useStickyStack(catalog, catalogLayers);
-  return <div ref={catalog}><PermissionGroups permissions={permissions}>{(rows) => <Table sticky size="small" rowKey="code" pagination={false} dataSource={rows} scroll={{ x: 600 }} columns={[
-    { title: "权限与用途", render: (_, row) => <><strong>{row.name}</strong><PermissionDescription permission={row} /></> },
-    { title: "类型", width: 110, render: (_, row) => row.kind_label ? <Tag>{row.kind_label}</Tag> : "—" },
-    { title: "可配置数据范围", render: (_, row) => row.supported_scopes.map((scope) => scopeLabels[scope] ?? scope).join("、") },
-    { title: "业务接入", render: (_, row) => <PermissionStatus permission={row} /> },
-  ]} />}</PermissionGroups></div>;
 }

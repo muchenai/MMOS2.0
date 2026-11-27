@@ -10,7 +10,7 @@ import { PersonSelect } from "./PersonSelect";
 import { AuthorizationHistory } from "./AuthorizationHistory";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
-import { PermissionCatalog } from "./PermissionGroups";
+import { PermissionLocator } from "./PermissionLocatorPanel";
 import { AuthorizationBindings } from "./AuthorizationBindings";
 import { PermissionDeleteDialog } from "./PermissionDeleteDialog";
 import { RoleWorkspace } from "./RoleWorkspace";
@@ -19,8 +19,22 @@ import { OperationDiagnosis } from "./OperationDiagnosis";
 import { authorizationChangeRows } from "./authorizationChangeRows";
 import { MenuPagesContext } from "./permissionLocator";
 import type { MenuPage } from "./permissionCatalog";
+import { useSearchParam, writeSearchParams } from "./urlState";
 
 const NO_PAGES: MenuPage[] = [];
+const TABS = ["locator", "roles", "bindings", "people", "diagnosis", "events", "archives"];
+const LOCATOR_PARAMS = { code: null, q: null, page: null, kinds: null, grantable: null, unused: null };
+
+// ?tab= deep links; "catalog" is the former read-only catalogue tab replaced by the locator.
+function usePermissionTab(canDiagnose: boolean): [string, (tab: string) => void] {
+  const [requested, setRequested] = useSearchParam("tab");
+  const tab = requested === "catalog" ? "locator" : requested;
+  const active = TABS.includes(tab) && (tab !== "diagnosis" || canDiagnose) ? tab : "locator";
+  return [active, next => {
+    if (next !== "locator") writeSearchParams(LOCATOR_PARAMS);
+    setRequested(next);
+  }];
+}
 
 const permissionLayers = [
   ":scope > .erp-page-header",
@@ -96,12 +110,11 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
   const state = useResource(permissionApi.state);
   const [editor, setEditor] = useState<Change>();
   const [deletion, setDeletion] = useState<State["bindings"][number]>();
-  const [activeTab, setActiveTab] = useState("roles");
+  const [activeTab, setActiveTab] = usePermissionTab(canDiagnose);
   const [success, setSuccess] = useState("");
   const [event, setEvent] = useState<State["events"][number]>();
   if (editor && !canManage) setEditor(undefined);
   if (deletion && !canManage) setDeletion(undefined);
-  if (activeTab === "diagnosis" && !canDiagnose) setActiveTab("roles");
   const data = state.data;
   const create = (kind: Change["kind"]): Change => ({ kind, reason: "", name: "", description: "", include_descendants: false, is_active: true, permission_codes: [], scopes: [], target_type: "person", effect: "allow" });
   const roleDraft = (row: State["roles"][number]): Change => ({ ...create("role"), id: row.id, name: row.name, description: row.description, is_active: row.is_active, permission_codes: row.permission_codes });
@@ -109,6 +122,7 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
   return <MenuPagesContext.Provider value={data?.menu_pages ?? NO_PAGES}><EntityListPage title="权限管理" stickyLayers={permissionLayers}>
     {success && <Alert type="success" showIcon title={success} closable onClose={() => setSuccess("")} style={{ marginBottom: 16 }} />}
     {!data ? <ResourceState error={state.error} reload={state.reload} /> : editor?.kind === "role" ? null : <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
+      { key: "locator", label: "找权限", children: <PermissionLocator data={data} canManage={canManage} legacy={permissionsMode === "LEGACY"} /> },
       { key: "roles", label: "角色管理", children: <RoleWorkspace data={data} canManage={canManage} onCreate={() => setEditor(create("role"))} onEditRole={editRole} onToggle={row => setEditor({ ...roleDraft(row), is_active: !row.is_active })} onEditBinding={setEditor} onDeleteBinding={setDeletion} onEvent={setEvent} onHistory={() => setActiveTab("events")} /> },
       { key: "bindings", label: "授权管理", children: <>
         {canManage && <><Button type="primary" onClick={() => setEditor(create("binding"))}>新增授权</Button><Collapse style={{ marginTop: 12 }} items={[{ key: "advanced", label: "高级：人员例外", children: <Button onClick={() => setEditor(create("exception"))}>人员额外授予 / 禁止</Button> }]} /></>}
@@ -116,10 +130,7 @@ export function PermissionManagementPage({ canManage, canDiagnose = false, permi
         <Collapse items={[{ key: "legacy", label: "兼容授权（只读）", children: <AuthorizationHistory kind="legacy" /> }]} />
       </> },
       { key: "people", label: "人员权限查询", children: <PersonQuery data={data} legacy={permissionsMode === "LEGACY"} /> },
-      ...(canDiagnose ? [{ key: "diagnosis", label: "操作诊断", children: <OperationDiagnosis knownPeople={data.people} /> }] : []),
-      { key: "catalog", label: "权限目录", children: <>
-        <PermissionCatalog permissions={data.catalog} />
-      </> },
+      ...(canDiagnose ? [{ key: "diagnosis", label: "操作诊断", children: <OperationDiagnosis knownPeople={data.people} locate={{ codes: new Set(data.catalog.map(item => item.code)), open: code => { setActiveTab("locator"); writeSearchParams({ code }); } }} /> }] : []),
       { key: "events", label: "变更记录", children: <AuthorizationHistory kind="events" onEvent={setEvent} /> },
       { key: "archives", label: "已删除授权", children: <><Alert type="info" showIcon title="已删除授权永久归档，仅供查看，不支持恢复或修改。" /><AuthorizationHistory kind="archives" onEvent={setEvent} /></> },
     ]} />}
