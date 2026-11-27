@@ -24,7 +24,7 @@ from modules.hr.use_cases.people_dashboard import (
     normalize_period,
     summarize_facts,
 )
-from modules.iam.models import IntegrationAuthorityGrant
+from modules.iam.models import IntegrationAuthorityGrant, User
 from modules.integration.models import (
     ApprovalEvidence,
     FeishuPersonMapping,
@@ -88,8 +88,11 @@ def _evidence(r, person, key, *, effective_at):
         employee_no_snapshot=person.employee_no,
         version=1,
     )
+    # The approval arrives through its own integration principal; a user holding an
+    # integration authority is refused business permissions, so it is never the viewer.
+    principal = User.objects.create(username=f"feishu-{key}", is_integration_principal=True)
     grant = IntegrationAuthorityGrant.objects.create(
-        principal=r.actor,
+        principal=principal,
         app_id=f"cli-{key}",
         tenant_key=f"t-{key}",
         company=r.company,
