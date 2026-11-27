@@ -67,6 +67,7 @@ def setup_project(admin):
     from django.contrib.auth.models import Group
     from django.utils import timezone
 
+    from modules.annotation.models import ProjectRequirement
     from modules.hr.models import EmploymentAssignment
     from modules.iam.models import RoleProfile, User
     from modules.iam.services import initialize_pmo_policy, link_person
@@ -106,9 +107,8 @@ def setup_project(admin):
         admin,
         BASE + "customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "客户",
+            "project_prefix": "SYN",
         },
     )
     assert customer.status_code == 200, customer.content
@@ -123,6 +123,9 @@ def setup_project(admin):
         },
     )
     assert requirement.status_code == 200, requirement.content
+    # New requirements start in intake (AVAILABLE); the legacy direct-create path only
+    # accepts the pre-intake ACTIVE compatibility state, which the API no longer produces.
+    ProjectRequirement.objects.filter(pk=requirement.json()["id"]).update(status="ACTIVE")
     payload = {
         "project_name": "测试项目",
         "requirement_id": requirement.json()["id"],
@@ -253,17 +256,16 @@ def test_person_zero_patch_never_creates_and_valid_create_update_still_work(admi
 def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(admin):
     from modules.annotation.models import Customer
 
+    # Customer status is maintained on company subjects and is no longer a customer field.
     data = {
         "customer_name": "零号客户",
-        "customer_full_name": "零号客户有限公司",
-        "taxpayer_id": "SYNTH-ZERO",
-        "status": "ACTIVE",
+        "project_prefix": "ZERO",
     }
 
     rejected = patch(
         admin,
         BASE + "customers/0",
-        {"customer_name": data["customer_name"], "status": data["status"], "version": 1},
+        {"customer_name": data["customer_name"], "version": 1},
     )
 
     assert rejected.status_code == 404
@@ -275,7 +277,7 @@ def test_customer_zero_patch_never_creates_and_valid_create_update_still_work(ad
     updated = patch(
         admin,
         BASE + f"customers/{customer_id}",
-        {"customer_name": "有效更新", "status": "ACTIVE", "version": created.json()["version"]},
+        {"customer_name": "有效更新", "version": created.json()["version"]},
     )
     assert updated.status_code == 200
     assert updated.json()["customer_name"] == "有效更新"
@@ -289,22 +291,21 @@ def test_customer_code_and_project_prefix_cannot_be_changed_after_creation(admin
         admin,
         BASE + "customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "原客户",
+            "project_prefix": "ORIG",
         },
     )
     assert created.status_code == 200, created.content
     customer_id = created.json()["customer_id"]
     path = BASE + f"customers/{customer_id}"
 
+    # Customer status is maintained on company subjects, so only the name changes here.
     for field, value in (("customer_code", "CHANGED"), ("project_prefix", "CHANGED")):
         rejected = patch(
             admin,
             path,
             {
                 "customer_name": "误改客户",
-                "status": "INACTIVE",
                 "version": created.json()["version"],
                 field: value,
             },
@@ -314,51 +315,46 @@ def test_customer_code_and_project_prefix_cannot_be_changed_after_creation(admin
     updated = patch(
         admin,
         path,
-        {"customer_name": "新名称", "status": "INACTIVE", "version": created.json()["version"]},
+        {"customer_name": "新名称", "version": created.json()["version"]},
     )
     assert updated.status_code == 200, updated.content
     customer = Customer.objects.get(pk=customer_id)
     assert customer.customer_code == created.json()["customer_code"]
     assert customer.project_prefix == created.json()["project_prefix"]
     assert customer.customer_name == "新名称"
-    assert customer.status == "INACTIVE"
 
 
-def test_new_customer_allocates_code_and_prefix_without_manual_values(admin):
+def test_new_customer_allocates_code_and_keeps_manual_prefix(admin):
     from modules.annotation.models import Customer
 
+    # Customer codes are still allocated; project prefixes are entered manually.
     Customer.objects.create(
         customer_code="KH000001", customer_name="占用编码", project_prefix="OLD"
-    )
-    Customer.objects.create(
-        customer_code="LEGACY", customer_name="占用前缀", project_prefix="C0001"
     )
 
     first = post(
         admin,
         BASE + "customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "自动客户一",
+            "project_prefix": "AUTO1",
         },
     )
     assert first.status_code == 200, first.content
     assert first.json()["customer_code"] == "KH000002"
-    assert first.json()["project_prefix"] == "C0002"
+    assert first.json()["project_prefix"] == "AUTO1"
 
     second = post(
         admin,
         BASE + "customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "自动客户二",
+            "project_prefix": "AUTO2",
         },
     )
     assert second.status_code == 200, second.content
     assert second.json()["customer_code"] == "KH000003"
-    assert second.json()["project_prefix"] == "C0003"
+    assert second.json()["project_prefix"] == "AUTO2"
 
 
 def test_identity_link_checks_exact_employee_and_never_overwrites(admin):
@@ -509,6 +505,9 @@ def test_overview_status_filters_preserve_scope_counts_and_pagination(admin, set
 
     pm, user, person, payload = setup_project
     created = post(admin, BASE + "projects", payload).json()
+    # New projects now start in TRIAL; keep this PM's own project out of the TRIAL
+    # filter so it isolates the other PM's trial project.
+    Project.objects.filter(pk=created["project_id"]).update(status="WAITING_QUOTE")
     other, other_user = actor("OVERVIEW-PM2", permissions=("annotation.view_project",))
     other_person = Person.objects.create(employee_no="OVERVIEW-PM2", name="其他经理")
     assert (
@@ -598,9 +597,8 @@ def test_old_create_rejects_available_claimed_and_submitted_intake_states(admin,
         admin,
         BASE + "customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "分阶段客户",
+            "project_prefix": "STAGE",
         },
     )
     assert customer.status_code == 200, customer.content
@@ -812,7 +810,7 @@ def test_project_master_filters_before_count_and_pagination(admin, setup_project
 
 
 def test_project_master_filter_options_only_include_visible_projects(admin, setup_project):
-    from modules.annotation.models import Project
+    from modules.annotation.models import Project, ProjectRequirement
 
     pm, _, _, payload = setup_project
     first = post(admin, BASE + "projects", payload).json()
@@ -821,9 +819,8 @@ def test_project_master_filter_options_only_include_visible_projects(admin, setu
         admin,
         BASE + "customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "隔离客户",
+            "project_prefix": "ISO",
         },
     ).json()
     other_requirement = post(
@@ -836,6 +833,8 @@ def test_project_master_filter_options_only_include_visible_projects(admin, setu
             "confidentiality_level": "L2",
         },
     ).json()
+    # Same legacy ACTIVE compatibility state as setup_project.
+    ProjectRequirement.objects.filter(pk=other_requirement["id"]).update(status="ACTIVE")
     second = post(
         admin,
         BASE + "projects",
@@ -1177,7 +1176,7 @@ def test_customer_update_keeps_prefix_and_legacy_project_collision_is_skipped(
         patch(
             admin,
             BASE + f"customers/{customer.pk}",
-            {"customer_name": "客户新名称", "status": "ACTIVE", "version": customer.version},
+            {"customer_name": "客户新名称", "version": customer.version},
         ).status_code
         == 200
     )
