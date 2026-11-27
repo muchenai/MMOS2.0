@@ -493,6 +493,13 @@ def process_finance_approval_read_job(job_id):
             _failed(record, job, "finance_approval_source_changed")
             return
         if error:
+            if error == "part_time_attachment_changed" and values is not None:
+                from .finance_part_time_snapshot import approved_facts_differ
+
+                # Attachment verification runs first; a changed amount or project still
+                # decides the reason, as it does when the snapshot comparison runs.
+                if approved_facts_differ(record, values, snapshot):
+                    error = "part_time_source_discrepancy"
             _failed(record, job, error, retryable=retryable)
             return
         if record.approval_type == "PROJECT_PAYMENT":
