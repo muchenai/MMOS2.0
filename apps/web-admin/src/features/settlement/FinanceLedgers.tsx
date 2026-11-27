@@ -2,16 +2,16 @@ const InvoiceTable = financeTable("invoice");
 const ReceiptTable = financeTable("receipt");
 const ReceivableTable = financeTable("receivable");
 import { financeTable } from "../../shared/finance/FinanceTable";
-import { financeAllowed } from "../../shared/finance/fieldAccess";
+import { financeAllowed, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { ProjectRead } from "../../shared/finance/projectFinancialContext";
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from "react";
 import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlot";
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
-import { Button, Input, Pagination, Space, Tag } from "antd";
+import { Button, Input, Pagination, Select, Space, Tag } from "antd";
 import { clickableRow, FilterPanel } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
-import { settlementApi, type Invoice, type Receipt, type Receivable } from "./api";
+import { settlementApi, type Invoice, type Receipt, type ReceiptStatus, type Receivable } from "./api";
 import { ReverseButton } from "./FinanceEditor";
 import { ApiError, type Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
@@ -135,9 +135,46 @@ function ReceiptFilters({ projectId, label, children }: { projectId?: number; la
   if (projectId !== undefined) return <Space wrap className="receipt-ledger-filters">{children}</Space>;
   return <div role="search" aria-label={label} className="commercial-toolbar">{children}</div>;
 }
+const receiptStatusOptions: { value: ReceiptStatus; label: string }[] = [{ value: "POSTED", label: "已登记" }, { value: "REVERSED", label: "已冲销" }];
+/** Server-side filters require full reads; a masked field cannot be searched or filtered. */
+const fullRead = (access: FieldAccessMap | undefined, key: string) => access?.[key]?.read === "full";
+/**
+ * The workspace receipt list keeps one keyword box. It also matches 流水号 when that field is
+ * fully readable, otherwise only project name or code, so no search capability is lost.
+ */
+function useReceiptFilters(access: FieldAccessMap | undefined) {
+  const query = new URLSearchParams(window.location.search);
+  const byReference = fullRead(access, "reference");
+  const canFilterStatus = fullRead(access, "status");
+  const [page, changePage] = useState(() => financePage("receipt_page"));
+  // An object so submitting the same keyword again still reloads the list.
+  const [keyword, changeKeyword] = useState(() => ({ term: (query.get("receipt_search") || query.get("receipt_project_search") || "").trim() }));
+  const [status, changeStatus] = useState<ReceiptStatus | undefined>(() => receiptStatusOptions.find(option => option.value === query.get("receipt_status"))?.value);
+  const setPage = (value: number) => { changePage(value); updateFinanceQuery({ receipt_page: value === 1 ? undefined : value }); };
+  const submit = (value: string) => {
+    const term = value.trim();
+    changeKeyword({ term }); changePage(1);
+    updateFinanceQuery({ receipt_search: byReference ? term : undefined, receipt_project_search: byReference ? undefined : term, receipt_page: undefined });
+  };
+  const setStatus = (value?: ReceiptStatus) => { changeStatus(value); changePage(1); updateFinanceQuery({ receipt_status: value, receipt_page: undefined }); };
+  return {
+    page, setPage, keyword, byReference, status: canFilterStatus ? status : undefined,
+    controls: <>
+      <Input.Search aria-label="搜索收款记录" placeholder={byReference ? "项目名称、编号或流水号" : "项目名称或编号"} allowClear defaultValue={keyword.term} onSearch={submit} />
+      {canFilterStatus && <Select<ReceiptStatus> aria-label="收款状态" allowClear placeholder="全部状态" style={{ width: 140 }} value={status} onChange={setStatus} options={receiptStatusOptions} />}
+    </>,
+  };
+}
 export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navigate, sticky, filters, pager }: ScopeProps & { canRecord: boolean; canAllocate?: boolean; sticky?: boolean; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> }) {
-  const filter = useFilters(projectId, "receipt", true);
-  const state = useResource(useCallback((signal: AbortSignal) => (projectId ? settlementApi.projectReceipts(projectId, { search: filter.search, offset: (filter.page - 1) * 20, limit: 20 }, signal) : settlementApi.receipts({ search: filter.search, project_search: filter.projectSearch.term, offset: (filter.page - 1) * 20, limit: 20 }, signal)), [filter.search, filter.projectSearch, filter.page, projectId]));
+  // Project finance keeps its single 搜索台账 box; the workspace ledger uses the merged keyword and status filters.
+  const scoped = useFilters(projectId, "receipt", true);
+  const workspace = useReceiptFilters(capabilities?.finance_fields?.receipt);
+  const filter = projectId === undefined ? { page: workspace.page, setPage: workspace.setPage, controls: workspace.controls } : scoped;
+  const state = useResource(useCallback((signal: AbortSignal) => {
+    if (projectId) return settlementApi.projectReceipts(projectId, { search: scoped.search, offset: (scoped.page - 1) * 20, limit: 20 }, signal);
+    const term = workspace.keyword.term;
+    return settlementApi.receipts({ ...(term ? workspace.byReference ? { search: term } : { project_search: term } : {}), status: workspace.status, offset: (workspace.page - 1) * 20, limit: 20 }, signal);
+  }, [projectId, scoped.search, scoped.page, workspace.keyword, workspace.byReference, workspace.status, workspace.page]));
   useDenied(state.error, onDenied);
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
