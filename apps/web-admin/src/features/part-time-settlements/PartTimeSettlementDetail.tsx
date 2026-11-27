@@ -133,8 +133,8 @@ function ApprovalMaterials({ row, recordId, deny, manifestUnavailable, originals
       {manifestUnavailable && <span>{attachmentStates.UNAVAILABLE}</span>}
       {originals.length > 0 && <Table sticky size="small" rowKey="occurrence_key" pagination={false} dataSource={originals}
         expandable={{ expandedRowRender: item => <Descriptions size="small" column={1} items={[
-          { key: 'field', label: '来源字段', children: item.source_field_id || '未提供' },
-          { key: 'reference', label: '来源引用', children: <span style={{ overflowWrap: 'anywhere' }}>{item.source_reference || '未提供'}</span> },
+          { key: 'field', label: '飞书控件编码', children: item.source_field_id || '未提供' },
+          { key: 'reference', label: '飞书附件引用', children: <span style={{ overflowWrap: 'anywhere' }}>{item.source_reference || '未提供'}</span> },
         ]} /> }}
         columns={[
           { title: '附件名称', render: (_, item) => attachmentLabel(item.ordinal, item.name, item.occurrence_key) },

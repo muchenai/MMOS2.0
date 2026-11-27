@@ -62,8 +62,8 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
       <section aria-label="原申请内容"><Typography.Title level={4}>原申请内容</Typography.Title><ApprovalSourceContent row={row} /></section>
       <section aria-label="附件"><Typography.Title level={4}>附件</Typography.Title>
         <Table rowKey="key" dataSource={row.attachments.filter(attachment => canOpenOriginal(attachment.field_access, "attachments")).map((attachment, index) => ({ ...attachment, index, key: `${attachment.source_field_id}:${index}` }))} pagination={false} scroll={{ x: 600 }} locale={{ emptyText: "暂无附件" }} expandable={{ expandedRowRender: attachment => <Descriptions size="small" column={1} items={[
-          { key: "reference", label: "来源引用", children: <span style={{ overflowWrap: "anywhere" }}>{attachment.source_reference || "未提供"}</span> },
-          { key: "field", label: "来源字段", children: attachment.source_field_id || "未提供" },
+          { key: "field", label: "飞书控件编码", children: attachment.source_field_id || "未提供" },
+          { key: "reference", label: "飞书附件引用", children: <span style={{ overflowWrap: "anywhere" }}>{attachment.source_reference || "未提供"}</span> },
         ]} /> }} columns={[
           { title: "附件名称", dataIndex: "name", render: value => value || "未提供" },
           { title: "访问状态", dataIndex: "status", render: value => value === "CONTROLLED" ? "受控下载" : "暂不可访问" }, { title: "原因", dataIndex: "reason", render: value => value || "—" },

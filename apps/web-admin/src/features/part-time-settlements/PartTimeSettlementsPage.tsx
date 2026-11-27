@@ -21,7 +21,7 @@ import { attachmentStates } from './presentation';
 
 type Props = { path: string; capabilities: Capabilities; navigate: (path: string) => void };
 const paymentStates = ['UNPAID', 'PARTIAL', 'PAID', 'OVERPAID', 'UNKNOWN'];
-const connectionWarnings: Record<string, string> = { NOT_CONFIGURED: '审批来源未配置，请联系管理员', READ_FAILED: '审批同步失败，请核对来源配置' };
+const connectionWarnings: Record<string, string> = { NOT_CONFIGURED: '飞书审批读取未配置，请联系管理员', READ_FAILED: '飞书审批同步失败，请联系管理员核对读取配置' };
 const recordRoute = new RegExp(`^${projectPaymentPath}/records/([1-9]\\d*)$`);
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
@@ -59,14 +59,14 @@ function SettlementList({ capabilities, navigate }: Omit<Props, 'path'>) {
   };
   if (accessError) return <ResourceState error={accessError} reload={() => setAccessError(undefined)} />;
   const notices = [
-    revision > 0 && <Alert key="refresh" type="info" title="已提交刷新" />,
+    revision > 0 && <Alert key="refresh" type="info" title="已提交同步，新的飞书审批稍后出现在列表中" />,
     mutation.error && <Alert key="error" type="error" title={mutation.error.message} />,
   ];
   return <SlottedScrollList title="项目付款" showTitle={false} activeKey={tab}
     onTabChange={value => { setTab(value); updateFinanceQuery({ payment_tab: value === 'people' ? value : undefined }); }}
     tabs={[{ key: 'records', label: '付款记录' }, ...(peopleAllowed ? [{ key: 'people', label: '人员明细' }] : [])]}
     actions={canRefreshSettlements(capabilities) && <Button loading={mutation.pending}
-      onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => setRevision(value => value + 1))}>刷新来源</Button>}
+      onClick={() => void mutation.run(() => settlementApi.refresh(createIdempotencyKey()), () => setRevision(value => value + 1))}>同步飞书审批</Button>}
     render={slots => tab === 'people'
       ? <PartTimeSettlementPeople key={revision} slots={slots} notices={notices} capabilities={capabilities} navigate={navigate}
         savedQuery={people} onQueryChange={changePeople} />
