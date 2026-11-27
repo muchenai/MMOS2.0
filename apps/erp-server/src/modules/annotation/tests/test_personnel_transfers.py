@@ -469,7 +469,13 @@ def test_transfer_request_rechecks_person_master_employment_type(roster):
     published = release(f)
     f.worker.employment_type = "实习生"
     f.worker.save(update_fields=["employment_type"])
-    assert request(f, published)["error_code"] == "CLASSIFICATION_INELIGIBLE"
+    # 跨 PM 申请先复核释放记录；员工类型变了，原释放不再成立，申请方不可见该人员。
+    cross = request(f, published)
+    assert (cross["status"], cross["error_code"]) == ("FAILED", "FORBIDDEN")
+    # 同一 PM 内换项直接由办理校验员工类型。
+    payload = request_row(f, project_id=f.local.pk, represented_pm_id=f.original_person.pk)
+    same = services.request_personnel_transfers(f.original, request_key="same", rows=[payload])[0]
+    assert (same["status"], same["error_code"]) == ("FAILED", "CLASSIFICATION_INELIGIBLE")
     assert not PersonnelArrangement.objects.filter(kind="TRANSFER").exists()
 
 

@@ -469,20 +469,29 @@ def test_historical_loan_uses_type_recorded_in_period(
 
 
 @pytest.mark.parametrize(
-    ("employment_type", "error_code"),
-    [("实习生", "CLASSIFICATION_INELIGIBLE"), ("兼职劳务", "CLASSIFICATION_UNVERIFIED")],
+    ("employment_type", "status", "error_code"),
+    [
+        ("实习生", "FAILED", "CLASSIFICATION_INELIGIBLE"),
+        ("兼职劳务", "NEEDS_VERIFICATION", "CLASSIFICATION_UNVERIFIED"),
+    ],
 )
 def test_current_loan_follows_person_master_employment_type(
-    loan_roster, employment_type, error_code
+    loan_roster, employment_type, status, error_code
 ):
     f = loan_roster
     published = release(f, starts_on=TODAY)
     assert published["status"] == "SUCCEEDED"
-    # 期间仍记着全职，人员主库改了之后当前办理按新的员工类型校验。
+    pending = request(f, published)
+    assert pending["status"] == "SUCCEEDED"
+    # 期间仍记着全职，人员主库改了之后，原 PM 确认时按新的员工类型复核。
     f.worker.employment_type = employment_type
     f.worker.save(update_fields=["employment_type"])
-    assert request(f, published)["error_code"] == error_code
-    assert not PersonnelArrangement.objects.filter(kind="SECONDMENT").exists()
+    result = decide(f, pending)
+    assert (result["status"], result["error_code"]) == (status, error_code)
+    assert PersonnelArrangement.objects.get(kind="SECONDMENT").status == "PENDING"
+    # 申请入口先复核释放记录，员工类型变了之后申请方不可见该人员。
+    again = request(f, published, key="loan-request-again")
+    assert (again["status"], again["error_code"]) == ("FAILED", "FORBIDDEN")
 
 
 @pytest.mark.parametrize("hours", ["NaN", "Infinity", 3, True, None, "0"])
