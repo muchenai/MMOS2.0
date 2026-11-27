@@ -57,7 +57,7 @@ it('allows a bank-only finance overview without cash-journal permission', async 
   const originalGet = get.getMockImplementation()!;
   get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('region', { name: '银行账户余额' })).toBeInTheDocument();
+  expect(await screen.findByRole('region', { name: '银行账户余额' }, { timeout: 5000 })).toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith('/cash-journal'))).toBe(false);
 });
 

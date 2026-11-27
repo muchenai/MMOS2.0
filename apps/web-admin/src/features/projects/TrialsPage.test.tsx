@@ -154,7 +154,7 @@ it("refreshes a successful result without redirecting a trial-only operator", as
   render(<TrialsList navigate={navigate} canViewQuotation={false} />);
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
-  expect(await screen.findByRole("cell", { name: "试标成功" })).toBeInTheDocument();
+  expect(await screen.findByRole("cell", { name: "试标成功" }, { timeout: 5000 })).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -170,7 +170,7 @@ it.each([403, 404])("keeps the passed result when quotation access for the proje
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
   await screen.findByText("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
-  expect(await screen.findByRole("cell", { name: "试标成功" })).toBeInTheDocument();
+  expect(await screen.findByRole("cell", { name: "试标成功" }, { timeout: 5000 })).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
 });
 

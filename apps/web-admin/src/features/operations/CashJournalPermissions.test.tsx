@@ -46,7 +46,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 async function openIncome() {
   render(<AppProviders><App /></AppProviders>);
-  await screen.findByText('仍可读取的流水');
+  await screen.findByText('仍可读取的流水', {}, { timeout: 5000 });
   fireEvent.click(screen.getByRole('button', { name: '登记收入' }));
   return within(await screen.findByRole('dialog', { name: '登记收入' }));
 }

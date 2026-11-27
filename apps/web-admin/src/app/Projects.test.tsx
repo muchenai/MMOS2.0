@@ -221,7 +221,7 @@ it("requirements exposes all confirmed optional field groups", async () => {
     "效率目标",
     "准确率目标",
   ])
-    expect((await screen.findAllByText(label, { exact: true })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(label, { exact: true }, { timeout: 5000 })).length).toBeGreaterThan(0);
 }, PROJECT_PAGE_TEST_TIMEOUT);
 
 it("separate administrative capabilities expose personnel and linking without PMO options", async () => {

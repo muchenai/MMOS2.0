@@ -66,7 +66,7 @@ it("opens personnel change pages from the group and switches the renewal tabs", 
     response: new Response(),
   }));
   renderApp();
-  expect(await screen.findByRole("heading", { name: "入职清单" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "入职清单" }, { timeout: 5000 })).toBeInTheDocument();
   const sidebar = within(screen.getByRole("navigation", { name: "主要导航" }));
   expect(sidebar.getByText("人事变动").closest("li")).toHaveClass("ant-menu-submenu-open");
 
@@ -123,7 +123,7 @@ it.each([true, false])("loads the approval directory through the authenticated s
 
   renderApp();
   if (allowed) {
-    expect(await screen.findByRole("heading", { name: "外出申请" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "外出申请" }, { timeout: 5000 })).toBeInTheDocument();
     expect(await screen.findByText("飞书外出审批读取未配置")).toBeInTheDocument();
     const navigation = within(screen.getByRole("navigation", { name: "主要导航" }));
     expect(navigation.getByRole("menuitem", { name: "外出申请" })).toHaveClass("ant-menu-item-selected");

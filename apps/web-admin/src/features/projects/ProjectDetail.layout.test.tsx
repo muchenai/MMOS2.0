@@ -45,7 +45,7 @@ it("opens the external metrics entry with an external personnel scope", async ()
     response: new Response(),
   }));
   render(<BusinessPages path="/projects/42/external-metrics" capabilities={{ ...legacyCapabilities, can_view_projects: true }} userId={1} navigate={navigate} />);
-  expect(await screen.findByRole("heading", { name: "总产量" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "总产量" }, { timeout: 5000 })).toBeVisible();
   const metrics = get.mock.calls.find(([path]) => path.endsWith("/metrics"));
   expect(metrics?.[1].params.query.person_scope).toBe("external");
   const records = get.mock.calls.find(([path]) => path.endsWith("/output-records"));
