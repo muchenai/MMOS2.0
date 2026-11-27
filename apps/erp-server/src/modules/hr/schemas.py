@@ -321,6 +321,8 @@ class PeopleDashboardQuery(StrictSchema):
 
 class PeopleDashboardDetailsQuery(PeopleDashboardQuery):
     event_type: Literal["active", "hire", "leave"] = "hire"
+    # 结构图分组键（与当前统计维度一致），用于点击图表后只看该分组人员。
+    group_key: str | None = Field(default=None, max_length=200)
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=50, ge=1, le=100)
 
@@ -345,10 +347,23 @@ class PeopleDashboardTrendPoint(StrictSchema):
     leave_people: int
 
 
+class PeopleDashboardIssueObject(StrictSchema):
+    """One record that needs checking; out-of-scope people are never named."""
+
+    person_id: int | None
+    employee_no: str | None
+    name: str | None
+    source_type: str | None
+    source_id: int | None
+    detail: str | None
+
+
 class PeopleDashboardIssue(StrictSchema):
     code: str
     count: int
     message: str
+    # 最多列出前20个待核实对象，count仍是全部数量。
+    objects: list[PeopleDashboardIssueObject]
 
 
 class PeopleDashboardPeriod(StrictSchema):
@@ -380,11 +395,14 @@ class PeopleDashboardDetail(StrictSchema):
     business_date: date
     period: str
     on_duty_days: int | None
+    # 人员主库建档日期（北京时间），不代表入职日期。
+    person_created_on: date | None
     department_id: int | None
     department_name: str | None
     position_id: int | None
     position_name: str | None
     employment_type: str | None
+    attribution: Literal["ASSIGNMENT", "PERSON_CURRENT", "MISSING"]
     source_type: str
     source_id: int | None
     source_version: int | None
