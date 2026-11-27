@@ -46,10 +46,14 @@
 }
 .project-cost-context span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .project-cost-context b { color: var(--mmos-text); font-weight: 500; font-variant-numeric: tabular-nums; }
-.project-cost-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px; }
+.project-cost-overview { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; padding: 16px; }
+.project-cost-trend { min-width: 0; }
+.project-cost-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .project-cost-total {
   display: grid;
   align-content: center;
+  border: 1px solid var(--mmos-divider);
+  border-radius: var(--mmos-radius);
   gap: 6px;
   min-width: 0;
   padding: 16px clamp(12px, 2cqi, 32px);
@@ -65,8 +69,6 @@
 }
 .project-cost-total[data-metric='profit'],
 .project-cost-total[data-metric='margin'] { background: var(--mmos-subtle); }
-.project-cost-total[data-metric='profit'] { border-radius: 8px 0 0 8px; }
-.project-cost-total[data-metric='margin'] { border-radius: 0 8px 8px 0; }
 .project-cost-total [data-tone='positive'] { color: var(--status-green-text); }
 .project-cost-total [data-tone='negative'] { color: var(--status-red-text); }
 .project-cost-total [data-tone='muted'] { color: var(--mmos-muted); font-size: 18px; }
@@ -101,6 +103,7 @@ td.project-cost-basis { color: var(--mmos-muted); }
 .project-cost-panels .ant-collapse-item:first-child .ant-collapse-header { border-radius: var(--mmos-radius) var(--mmos-radius) 0 0; }
 
 @container project-cost (max-width: 940px) {
+  .project-cost-overview { grid-template-columns: 1fr; }
   .project-cost-breakdown .project-cost-basis { display: none; }
   .project-cost-breakdown .project-cost-info { display: inline-flex; width: 22px; min-width: 22px; color: var(--mmos-muted); }
   .project-cost-item { gap: 4px; }
@@ -118,3 +121,14 @@ td.project-cost-basis { color: var(--mmos-muted); }
   .project-cost-breakdown .ant-table-cell { padding-inline: 5px; }
   .project-cost-breakdown .ant-table { font-size: 12px; }
 }
+
+.person-money-scroll { width: 100%; max-width: 100%; max-height: min(62dvh, 620px); overflow: auto; overscroll-behavior: contain; }
+.person-money-scroll[data-table-dragging] { cursor: grabbing; user-select: none; }
+.person-money-charts { max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain; }
+.person-money-charts section { border-top: 1px solid var(--ant-color-border-secondary, #e5eaf0); }
+.person-money-charts h4 { margin: 14px 0 0; }
+.person-money-charts p { margin: 4px 0 10px; }
+.person-money-scroll .person-cost-source { min-width: 930px; }
+.person-money-scroll .person-value-source { min-width: 540px; }
+.person-money-scroll .ant-table-thead th { white-space: nowrap; }
+.person-money-scroll .ant-table-cell { text-align: left; vertical-align: middle; }

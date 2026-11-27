@@ -27,11 +27,22 @@ const filterStatuses: ProjectStatusFilter[] = [
 ];
 const statusOptions = filterStatuses.map((value) => ({ value, label: enumLabel("project", value) }));
 
+const priceFormat = new Intl.NumberFormat("zh-CN", {
+  minimumFractionDigits: 3, maximumFractionDigits: 3, useGrouping: false,
+});
+
+function displayPrice(summary: Project["quotation_summary"]) {
+  if (summary === null) return "—";
+  if (summary?.unit_price == null) return "未报价";
+  // The API supplies a decimal string. Keep it exact when rounding for display.
+  return priceFormat.format(summary.unit_price as `${number}`);
+}
+
 const columnLabels: Record<ProjectColumnKey, string> = {
   customer_type: "客户类型", customer_poc: "客户POC", customer_pm: "客户PM", resource_bp: "资源BP",
   project_group: "项目群",
   acceptance_summary: "验收进度", invoice_status: "开票进度", receipt_status: "回款进度", overdue_amount: "逾期未收（元）",
-  project_code: "项目编号", project_name: "项目名称", customer_name: "客户",
+  project_code: "项目编号", project_name: "项目名称",
   pricing_method: "计价方式", unit_price: "价格", pm_name: "PM", business_type: "任务类型", status: "项目状态",
   signing_summary: "签单情况",
   confidentiality_level: "密级", risk_level: "风险等级",
@@ -159,9 +170,8 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
     { key: "overdue_amount", title: "逾期未收（元）", dataIndex: "overdue_amount", render: (value: string | null) => value === null || value === undefined ? "—" : <ValueTag label={value} tone={Number(value) > 0 ? "error" : "neutral"} /> },
     { key: "project_code", title: "项目编号", dataIndex: "project_code", fixed: "left", render: (value: string) => <CodeValue value={value} /> },
     projectNameColumn,
-    { key: "customer_name", title: "客户", dataIndex: "customer_name" },
     { key: "pricing_method", title: "计价方式", render: (_: unknown, row: Project) => row.quotation_summary === null ? "—" : row.quotation_summary?.pricing_method ?? "未报价" },
-    { key: "unit_price", title: "价格", render: (_: unknown, row: Project) => row.quotation_summary === null ? "—" : row.quotation_summary?.unit_price ?? "未报价" },
+    { key: "unit_price", title: "价格", render: (_: unknown, row: Project) => displayPrice(row.quotation_summary) },
     ...(["customer_type", "customer_poc", "customer_pm", "resource_bp"] as const).map(key => ({ key, title: columnLabels[key], dataIndex: key, render: key === "customer_type" ? customerTypeLabel : contactNames })),
     { key: "pm_name", title: "PM", dataIndex: "pm_name" },
     { key: "business_type", title: "任务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },

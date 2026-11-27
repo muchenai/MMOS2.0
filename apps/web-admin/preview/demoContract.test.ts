@@ -40,9 +40,19 @@ function violations(value: unknown, shape: Shape, at: string): string[] {
 it('returns contract-shaped JSON for declared read and write operations', () => {
   const failures: string[] = [];
   for (const r of routes.filter((r) => r.shape && r.shape.format !== 'binary')) {
-    const path = resolvePath(r.path, sampleParams(r)),
-      response = new DemoStore().dispatch(r.method, new URL(path, 'http://localhost'),
-        r.method === 'PUT' && path.endsWith('/member-permissions') ? {version:1,defaults:{PA:[],QA:[]},members:[]} : {});
+    const isOutputConfig = r.path.includes('/{project_id}/output-config');
+    const params = sampleParams(r);
+    if (isOutputConfig) params.project_id = '13';
+    const path = resolvePath(r.path, params);
+    const url = 'https://demo.feishu.cn/base/DemoOutput?table=tblDaily&view=vewAll';
+    let input = {};
+    if (r.method === 'POST' && r.path.endsWith('/projects/{project_id}/reassign')) input = { version: 1, pm_id: 12, reason: '项目交接' };
+    if (isOutputConfig && path.endsWith('/source-options')) input = { url };
+    else if (isOutputConfig && (r.method === 'PUT' || path.endsWith('/preview')))
+      input = { version: 1, kind: 'FEISHU', table_url: url };
+    else if (r.method === 'PUT' && path.endsWith('/member-permissions'))
+      input = {version:1,defaults:{PA:[],QA:[]},members:[]};
+    const response = new DemoStore().dispatch(r.method, new URL(path, 'http://localhost'), input);
     if (response.type || response.status === 302) continue;
     // These commands validate versions, required fields and the current workflow state.
     // Their success responses are covered by the acceptance and receipt workflow tests.

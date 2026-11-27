@@ -59,9 +59,19 @@ for (const width of [1440, 390]) {
     await page.locator(".ant-select-dropdown:visible").getByText("招聘HR", { exact: true }).click();
     await assign.getByRole("button", { name: "保存分配" }).click();
     await assign.getByRole("button", { name: /完\s*成/ }).click();
-    await expect(page.getByRole("dialog", { name: "招聘详情" }).getByText("招聘中", { exact: true })).toBeVisible();
+    const detail = page.getByRole("dialog", { name: "招聘提报 #4" });
+    await expect(detail.getByText("招聘中", { exact: true })).toBeVisible();
+    await detail.getByRole("tab", { name: "提报内容" }).click();
+    const navigation = detail.getByRole("tablist");
+    const before = await navigation.boundingBox();
+    const scrollTop = await detail.getByRole("tabpanel").evaluate(panel => {
+      panel.scrollTop = panel.scrollHeight;
+      return panel.scrollTop;
+    });
+    expect(scrollTop).toBeGreaterThan(0);
+    expect(await navigation.boundingBox()).toEqual(before);
     await page.screenshot({ path: info.outputPath(`project-recruitment-${width}.png`), fullPage: true });
-    await page.locator(".ant-drawer-close").click();
+    await detail.locator(".ant-modal-close").click();
     await expect(page.getByRole("region", { name: "项目招聘" }).getByText("招聘中", { exact: true })).toBeVisible();
     expect(listReads).toBeGreaterThanOrEqual(3);
     expect(errors).toEqual([]); expect(unexpected).toEqual([]);

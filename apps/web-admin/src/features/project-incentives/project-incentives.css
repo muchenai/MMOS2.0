@@ -8,4 +8,28 @@
 .incentive-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .incentive-form-grid .ant-input-number { width: 100%; }
 .incentive-drawer .ant-drawer-content-wrapper { max-width: 100vw; }
+.incentive-plan-panel { width: 100%; container-type: inline-size; }
+.incentive-plan-panel .incentive-plans { gap: 0; padding: 0 20px 14px; }
+.incentive-plan-panel .incentive-plans > .ant-typography,
+.incentive-plan-panel .incentive-plans > .ant-alert,
+.incentive-plan-panel .incentive-plans > .ant-spin { margin-top: 14px; }
+.incentive-plan-panel .incentive-plan-columns,
+.incentive-plan-panel .incentive-plan-list li {
+  display: grid; grid-template-columns: minmax(140px, 1fr) minmax(0, 1.5fr) minmax(120px, .6fr);
+  align-items: center; gap: 12px 24px;
+}
+.incentive-plan-panel .incentive-plan-columns { padding: 10px 0; color: var(--mmos-muted); font-size: 13px; border-bottom: 1px solid var(--mmos-border); }
+.incentive-plan-panel .incentive-plan-list li { padding: 14px 0; border-bottom: 1px solid var(--mmos-border); }
+.incentive-plan-panel .incentive-plan-list li:last-child { border-bottom: 0; }
+.incentive-plan-panel .incentive-plan-list .ant-btn { width: fit-content; max-width: 100%; overflow-wrap: anywhere; }
+.incentive-plan-panel .incentive-plan-date { color: var(--mmos-text); font-variant-numeric: tabular-nums; }
+.incentive-plan-panel .incentive-plan-date > span { display: none; }
+.incentive-plan-panel .ant-pagination { margin-top: 12px; }
+@container (max-width: 600px) {
+  .incentive-plan-panel .incentive-plans { padding-inline: 14px; }
+  .incentive-plan-panel .incentive-plan-columns { display: none; }
+  .incentive-plan-panel .incentive-plan-list li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .incentive-plan-panel .incentive-plan-date { color: var(--mmos-muted); font-size: 13px; }
+  .incentive-plan-panel .incentive-plan-date > span { display: inline; }
+}
 @media (max-width: 700px) { .incentive-form-grid { grid-template-columns: 1fr; gap: 0; } .incentive-panel { padding: 12px; } }

@@ -20,8 +20,8 @@ const bases: Record<Subsidy["basis"], string> = {
   confirmed_exit: "已确认未激活退出",
 };
 
-export function TrainingSubsidySummary({ subsidy, candidateId, reload, busy }: {
-  subsidy: Subsidy; candidateId?: number | null; reload: () => void; busy?: boolean;
+export function TrainingSubsidySummary({ subsidy, candidateId, reload, busy, showAmounts = true }: {
+  subsidy: Subsidy; candidateId?: number | null; reload: () => void; busy?: boolean; showAmounts?: boolean;
 }) {
   const action = useMutation();
   const money = subsidy.money;
@@ -31,8 +31,8 @@ export function TrainingSubsidySummary({ subsidy, candidateId, reload, busy }: {
         { label: "应发状态", children: states[subsidy.state] },
         { label: "形成依据", children: bases[subsidy.basis] },
         ...(subsidy.updated_at ? [{ label: "更新时间", children: formatDateTime(subsidy.updated_at) }] : []),
-        ...(money ? [
-          { label: "培训天数", children: money.days + " 天" },
+        ...(money ? [{ label: "培训天数", children: money.days + " 天" }] : []),
+        ...(money && showAmounts ? [
           { label: "单价", children: money.unit_rate + " 元／人天" },
           { label: subsidy.state === "generated" ? "应发金额" : "已保存应发", children: money.amount + " 元" },
         ] : []),
@@ -42,7 +42,7 @@ export function TrainingSubsidySummary({ subsidy, candidateId, reload, busy }: {
           () => hrApi.recordLocalTrainingAction(candidateId, { action: "retry_subsidy" }), reload,
         )}>重试生成培训应发</Button>}
       {action.error && <Alert type="error" title={action.error.message} />}
-      {money && money.history.some(row => row.before) && <details>
+      {showAmounts && money && money.history.some(row => row.before) && <details>
         <summary>查看补贴更正历史</summary>
         <ul>{money.history.filter(row => row.before).map(row => <li key={row.recorded_at}>
           {formatDateTime(row.recorded_at)} · 操作人 {row.actor_id} · {row.before?.days} 天／

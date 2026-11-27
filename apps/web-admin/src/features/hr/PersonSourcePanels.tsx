@@ -49,7 +49,7 @@ const trainingScheduleIssueLabels: Record<NonNullable<LocalOnboardingRow['traini
   next_workday_missing: '未找到次日培训日期',
 };
 
-function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: () => void }) {
+function RecruitmentDetails({ row, reload, readOnly }: { row: LocalOnboardingRow; reload: () => void; readOnly: boolean }) {
   const materialState = row.material_check?.state;
   const registrationState = row.formal_registration?.state;
   return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
@@ -72,14 +72,15 @@ function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: 
       { key: 'registration', label: '人员建档', children: registrationState ? registrationStateLabels[registrationState] : '待核对' },
     ]} />
     {row.training_subsidy
-      ? <TrainingSubsidySummary subsidy={row.training_subsidy} candidateId={row.candidate_id} reload={reload} />
+      ? <TrainingSubsidySummary showAmounts={!readOnly} subsidy={row.training_subsidy} candidateId={readOnly ? undefined : row.candidate_id} reload={reload} />
       : <Typography.Text type="secondary">暂无本地培训补贴记录</Typography.Text>}
   </Space>;
 }
 
-export function PersonRecruitmentPanel({ personId, navigate }: {
+export function PersonRecruitmentPanel({ personId, navigate, readOnly = false }: {
   personId: number;
-  navigate: (path: string) => void;
+  navigate?: (path: string) => void;
+  readOnly?: boolean;
 }) {
   const load = useCallback(
     (signal: AbortSignal) => hrApi.localOnboardingAccounts(signal, personId),
@@ -91,17 +92,17 @@ export function PersonRecruitmentPanel({ personId, navigate }: {
   return <Table<LocalOnboardingRow>
     size="small" rowKey="id" loading={state.loading} dataSource={state.data}
     scroll={{ x: 760 }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
-    expandable={{ expandedRowRender: row => <RecruitmentDetails row={row} reload={state.reload} /> }}
+    expandable={{ expandedRowRender: row => <RecruitmentDetails row={row} reload={state.reload} readOnly={readOnly} /> }}
     locale={{ emptyText: '暂无已关联的招聘来源' }}
     columns={[
       { title: '招聘编号', dataIndex: 'recruitment_number', render: value => value || '待核对' },
       { title: '需求项目', dataIndex: 'project', render: value => value || '—' },
       { title: '招聘联络人', dataIndex: 'recruiter', render: value => value || '待核对' },
       { title: '培训通过日期', dataIndex: 'training_passed_date', render: value => value || '—' },
-      {
+      ...(navigate ? [{
         title: '关联记录',
-        render: (_, row) => <Space><Button type="link" onClick={() => navigate(`/hr/onboarding/${row.id}`)}>查看入职办理</Button>{row.candidate_id && <Button type="link" onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}>查看候选记录</Button>}</Space>,
-      },
+        render: (_: unknown, row: LocalOnboardingRow) => <Space><Button type="link" onClick={() => navigate(`/hr/onboarding/${row.id}`)}>查看入职办理</Button>{row.candidate_id && <Button type="link" onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}>查看候选记录</Button>}</Space>,
+      }] : []),
     ]}
   />;
 }

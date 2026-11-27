@@ -5,7 +5,6 @@ export type OutputTotal = { value: string | null; complete: boolean };
 export type UnitOutputTotal = { key: string; unit: string; output: OutputTotal; effectiveOutput: OutputTotal };
 type OutputSummary = {
   recordCount: number;
-  quantityUnits: string[];
   quantitiesByUnit: UnitOutputTotal[];
   workTypes: string[];
   confirmationStatuses: string[];
@@ -76,21 +75,18 @@ function detailFacts(facts: Fact[]) {
   return [...byId.values()];
 }
 
-function summary(facts: Fact[]): OutputSummary {
-  const quantityUnits = unique(facts.map(fact => text(fact.quantity_unit)));
-  const uniformQuantity = quantityUnits.length === 1 && quantityUnits[0] !== '';
+export function summarizeOutput(facts: Fact[]): OutputSummary {
   const unknown: OutputTotal = { value: null, complete: false };
   const unitGroups = new Map<string, Fact[]>();
   for (const fact of facts) {
     const unit = text(fact.quantity_unit);
-    const key = unit ? JSON.stringify(['unit', unit]) : JSON.stringify(['unknown', fact.id]);
-    const group = unitGroups.get(key) ?? [];
+    const group = unitGroups.get(unit) ?? [];
     group.push(fact);
-    unitGroups.set(key, group);
+    unitGroups.set(unit, group);
   }
+  const uniformQuantity = unitGroups.size === 1;
   return {
     recordCount: facts.length,
-    quantityUnits,
     quantitiesByUnit: [...unitGroups].map(([key, records]) => ({
       key, unit: text(records[0].quantity_unit),
       output: sum(records.map(fact => normalized(fact, '产出量'))),
@@ -130,7 +126,7 @@ export function aggregatePersonOutput(input: Fact[]): PersonOutputSummary[] {
     const personKey = text(latest.person_key);
     const canViewPerson = Boolean(personKey) && facts.every(fact => fact.can_view_person === true && text(fact.person_key) === personKey);
     return {
-      ...summary(facts), key,
+      ...summarizeOutput(facts), key,
       projectId: latest.project_id,
       sourceId: latest.logical_source_id,
       personKey,
@@ -155,6 +151,6 @@ export function aggregateOutputDays(input: Fact[]): PersonOutputDay[] {
     group.push(fact);
     groups.set(key, group);
   }
-  return [...groups].map(([key, facts]) => ({ ...summary(facts), key, date: facts[0].work_date }))
+  return [...groups].map(([key, facts]) => ({ ...summarizeOutput(facts), key, date: facts[0].work_date }))
     .sort((left, right) => right.date.localeCompare(left.date) || left.key.localeCompare(right.key));
 }

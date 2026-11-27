@@ -65,7 +65,8 @@ it('displays verified personnel file values and distinguishes empty and unconnec
   };
   get.mockResolvedValue(ok({ ...person, dossier }));
   const view = page('/people/7');
-  expect(await screen.findByText('000-2001')).toBeInTheDocument();
+  await screen.findByRole('heading', { name: person.name }, { timeout: 10000 });
+  expect(screen.getByText('000-2001')).toBeInTheDocument();
   expect(screen.getByText('员工')).toBeInTheDocument();
   expect(screen.getByText('待确认')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '人员档案' }));

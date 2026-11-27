@@ -120,9 +120,9 @@ test("project detail reference layout uses real records, scoped navigation and r
     const captures = resolve("../../.data/project-detail-ui");
     mkdirSync(captures, { recursive: true });
     await page.screenshot({ path: resolve(captures, "detail-desktop.png"), fullPage: true });
-    await page.getByRole("tab", { name: "产量与出勤", exact: true }).click();
+    await page.getByRole("tab", { name: "产量", exact: true }).click();
     const contentWidth = await fields.boundingBox();
-    const categoryWidth = await fields.getByRole("region", { name: "产量与出勤", exact: true }).boundingBox();
+    const categoryWidth = await fields.getByRole("region", { name: "产量", exact: true }).boundingBox();
     expect(categoryWidth!.width).toBeGreaterThan(contentWidth!.width * 0.9);
     await expect(fields.getByText("内部产量", { exact: true })).toBeVisible();
     await expect(fields.getByText("暂未接入")).toHaveCount(6);
