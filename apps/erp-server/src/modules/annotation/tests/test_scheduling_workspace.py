@@ -366,16 +366,23 @@ def roster_rows(f, **query):
 
 
 @pytest.mark.parametrize(
-    "case,reason",
+    "case,classification,reason,can_publish",
     [
-        ("verified", ""),
-        ("missing", "NO_MANAGEMENT_PERIOD"),
-        ("unverified", "MANAGEMENT_PERIOD_UNVERIFIED"),
-        ("overlap", "MANAGEMENT_PERIOD_CONFLICT"),
-        ("unconfirmed", "CLASSIFICATION_UNCONFIRMED"),
+        ("verified", "FULL_TIME", "", True),
+        # 类型来自人员主库；缺少可用管理期间时仍显示类型，但写明原因且不能办理。
+        ("missing", "FULL_TIME", "NO_MANAGEMENT_PERIOD", False),
+        ("unverified", "FULL_TIME", "MANAGEMENT_PERIOD_UNVERIFIED", False),
+        ("overlap", "FULL_TIME", "MANAGEMENT_PERIOD_CONFLICT", False),
+        # 兼职劳务等未对应的员工类型保持待核实。
+        ("unmapped", "UNKNOWN", "EMPLOYMENT_TYPE_UNMAPPED", False),
+        # 期间里记录的类型不再决定当前办理。
+        ("period-unknown", "FULL_TIME", "", True),
+        ("period-intern", "FULL_TIME", "", True),
     ],
 )
-def test_roster_explains_why_person_type_awaits_verification(roster, case, reason):
+def test_roster_person_type_follows_person_master(
+    roster, case, classification, reason, can_publish
+):
     if case == "missing":
         roster.period.delete()
     elif case == "unverified":
@@ -395,16 +402,23 @@ def test_roster_explains_why_person_type_awaits_verification(roster, case, reaso
             ),
             confirmed_by=roster.original,
         )
-    elif case == "unconfirmed":
-        roster.period.classification = "UNKNOWN"
+    elif case == "unmapped":
+        roster.worker.employment_type = "兼职劳务"
+        roster.worker.save(update_fields=["employment_type"])
+    elif case.startswith("period-"):
+        roster.period.classification = case.removeprefix("period-").upper()
         roster.period.save(update_fields=["classification"])
     (row,) = roster_rows(roster)
-    assert row["classification"] == ("FULL_TIME" if case == "verified" else "UNKNOWN")
+    assert row["classification"] == classification
     assert row["classification_reason"] == reason
     # A person whose type awaits verification still has no published plan.
     assert row["status"] == "UNPUBLISHED"
     assert roster_rows(roster, status="UNPUBLISHED") == [row]
-    assert ("publish" in row["actions"]) == (case == "verified")
+    assert roster_rows(roster, classification=classification) == [row]
+    assert ("publish" in row["actions"]) == can_publish
+    if can_publish:
+        # 页面可办理的行，服务端按同一员工类型放行。
+        assert release(roster)["status"] == "SUCCEEDED"
 
 
 def test_intern_roster_row_carries_no_release_plan_status(intern):

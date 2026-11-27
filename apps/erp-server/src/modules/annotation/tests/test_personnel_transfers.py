@@ -237,7 +237,21 @@ def test_cross_pm_release_preserves_memberships_and_pa_confirmation_ends_all_old
     period = PersonnelManagementPeriod.objects.get(person=f.worker, starts_on=TOMORROW)
     assert period.manager_id == f.receiver_person.pk
     assert period.evidence_id != f.evidence.pk
-    assert period.evidence.snapshot["classification_evidence_id"] == f.evidence.pk
+    # 换项生效时人员类型取人员主库员工类型的当前值，并记下这份证据。
+    assert period.classification == "FULL_TIME"
+    assert period.evidence.snapshot["classification"] == "FULL_TIME"
+    employment = PersonnelScheduleEvidence.objects.get(
+        pk=period.evidence.snapshot["classification_evidence_id"]
+    )
+    assert (employment.source_system, employment.source_key, employment.source_version) == (
+        "hr_employment_type",
+        str(f.worker.pk),
+        "FULL_TIME",
+    )
+    assert employment.snapshot == {
+        "employment_source_value": "FULL_TIME",
+        "classification": "FULL_TIME",
+    }
     assert period.evidence.snapshot["transfer_id"] == pk
     assert period.evidence.snapshot["project_id"] == f.target.pk
     assert period.evidence.snapshot["confirmed_at"]
@@ -429,6 +443,88 @@ def test_loan_inclusive_end_and_future_ownership_block_conflicting_transfers(ros
     assert decide(f, pending, key="free-day")["status"] == "SUCCEEDED"
 
 
+@pytest.mark.parametrize(
+    ("employment_type", "status", "error_code"),
+    [
+        ("实习生", "FAILED", "CLASSIFICATION_INELIGIBLE"),
+        ("兼职劳务", "NEEDS_VERIFICATION", "CLASSIFICATION_UNVERIFIED"),
+        ("", "NEEDS_VERIFICATION", "CLASSIFICATION_UNVERIFIED"),
+        ("全职", "SUCCEEDED", ""),
+    ],
+)
+def test_release_follows_person_master_employment_type_not_period(
+    roster, employment_type, status, error_code
+):
+    f = roster
+    # 期间里记的是全职；当前办理只看人员主库员工类型。
+    f.worker.employment_type = employment_type
+    f.worker.save(update_fields=["employment_type"])
+    result = release(f)
+    assert (result["status"], result["error_code"]) == (status, error_code)
+    assert PersonnelArrangement.objects.filter(kind="RELEASE").exists() == (not error_code)
+
+
+def test_transfer_request_rechecks_person_master_employment_type(roster):
+    f = roster
+    published = release(f)
+    f.worker.employment_type = "实习生"
+    f.worker.save(update_fields=["employment_type"])
+    assert request(f, published)["error_code"] == "CLASSIFICATION_INELIGIBLE"
+    assert not PersonnelArrangement.objects.filter(kind="TRANSFER").exists()
+
+
+def test_transfer_activation_records_current_employment_type_in_new_period(roster, monkeypatch):
+    f = roster
+    # 旧期间是待核实；人员主库为全职时可以办理，新期间记下当时的员工类型。
+    f.period.classification = "UNKNOWN"
+    f.period.save(update_fields=["classification"])
+    f.worker.employment_type = "全职"
+    f.worker.save(update_fields=["employment_type"])
+    confirmed = decide(f, request(f, release(f)))
+    assert confirmed["status"] == "SUCCEEDED"
+    set_date(monkeypatch, TOMORROW)
+    result = services.activate_personnel_transfer(
+        confirmed["result"]["arrangement_id"], version=confirmed["version"]
+    )
+    assert result["status"] == "ACTIVE"
+    f.period.refresh_from_db()
+    assert f.period.classification == "UNKNOWN"
+    period = PersonnelManagementPeriod.objects.get(person=f.worker, starts_on=TOMORROW)
+    assert period.classification == "FULL_TIME"
+    employment = PersonnelScheduleEvidence.objects.get(source_system="hr_employment_type")
+    assert employment.source_version == "全职"
+    assert period.evidence.snapshot["classification_evidence_id"] == employment.pk
+
+
+def test_employment_type_evidence_is_idempotent_per_source_value(roster):
+    from modules.annotation.use_cases.personnel_scheduling import (
+        SchedulingConflict,
+        SchedulingVerificationRequired,
+    )
+    from modules.annotation.use_cases.personnel_scheduling_state import (
+        employment_type_evidence,
+    )
+
+    f = roster
+    first = employment_type_evidence(f.worker)
+    assert employment_type_evidence(f.worker).pk == first.pk
+    f.worker.employment_type = " 实习生 "
+    second = employment_type_evidence(f.worker)
+    assert second.pk != first.pk
+    assert (second.source_version, second.snapshot["classification"]) == (" 实习生 ", "INTERN")
+    assert PersonnelScheduleEvidence.objects.filter(source_system="hr_employment_type").count() == 2
+    # 同一原值的证据被改动过时不能沿用。
+    PersonnelScheduleEvidence.objects.filter(pk=first.pk).update(
+        snapshot={"employment_source_value": "FULL_TIME", "classification": "INTERN"}
+    )
+    f.worker.employment_type = "FULL_TIME"
+    with pytest.raises(SchedulingConflict, match="CLASSIFICATION_EVIDENCE_CONFLICT"):
+        employment_type_evidence(f.worker)
+    f.worker.employment_type = "PART_TIME"
+    with pytest.raises(SchedulingVerificationRequired, match="CLASSIFICATION_UNVERIFIED"):
+        employment_type_evidence(f.worker)
+
+
 def test_release_batch_keeps_success_and_returns_missing_classification(roster):
     f = roster
     unclassified = Person.objects.create(
@@ -469,7 +565,10 @@ def test_initial_roster_writes_explicit_periods_and_work_without_backfilling(ros
     grant_operation(pmo_person, "annotation.confirm_personnel_schedule", scope="all")
     assert not pmo.is_superuser
     worker = Person.objects.create(
-        employee_no="VERIFIED", name="已确认", employment_status="LEAVING"
+        employee_no="VERIFIED",
+        name="已确认",
+        employment_status="LEAVING",
+        employment_type="往届实习生",
     )
     started = TODAY - timedelta(days=3)
     result = services.confirm_personnel_roster(
@@ -479,7 +578,8 @@ def test_initial_roster_writes_explicit_periods_and_work_without_backfilling(ros
             {
                 "person_id": worker.pk,
                 "represented_pm_id": f.original_person.pk,
-                "classification": "INTERN",
+                # 调用方传入的类型不再生效，人员类型只由人员主库员工类型得出。
+                "classification": "FULL_TIME",
                 "starts_on": started.isoformat(),
                 "projects": [
                     {
@@ -493,7 +593,7 @@ def test_initial_roster_writes_explicit_periods_and_work_without_backfilling(ros
                     "source_system": "verified-roster",
                     "source_key": "workers/10",
                     "source_version": "1",
-                    "snapshot": {"employment_source_value": "往届实习生"},
+                    "snapshot": {"roster_row": "workers/10"},
                 },
             }
         ],
@@ -501,19 +601,30 @@ def test_initial_roster_writes_explicit_periods_and_work_without_backfilling(ros
     assert result["status"] == "SUCCEEDED"
     period = PersonnelManagementPeriod.objects.get(person=worker)
     assert period.starts_on == started
-    assert period.classification == "INTERN"
+    assert period.classification == result["result"]["classification"] == "INTERN"
     assert period.confirmed_by == pmo
-    assert period.evidence.snapshot == {"employment_source_value": "往届实习生"}
+    assert period.evidence.snapshot == {"roster_row": "workers/10"}
+    employment = PersonnelScheduleEvidence.objects.get(
+        pk=result["result"]["classification_evidence_id"]
+    )
+    assert (employment.source_system, employment.source_key, employment.source_version) == (
+        "hr_employment_type",
+        str(worker.pk),
+        "往届实习生",
+    )
+    assert employment.snapshot == {
+        "employment_source_value": "往届实习生",
+        "classification": "INTERN",
+    }
     assert not worker.project_members.exists()
     assert PersonnelArrangement.objects.get(person=worker, kind="WORK").starts_on == started
     assert SchedulingProjectManagerPeriod.objects.get(project=f.source).starts_on == started
 
 
-def initial_roster_row(f, *, person=None, starts_on=TODAY, source="劳动合同"):
+def initial_roster_row(f, *, person=None, starts_on=TODAY):
     return {
         "person_id": (person or f.worker).pk,
         "represented_pm_id": f.original_person.pk,
-        "classification": "FULL_TIME",
         "starts_on": starts_on,
         "projects": [
             {"project_id": f.source.pk, "manager_id": f.original_person.pk, "starts_on": starts_on}
@@ -522,7 +633,7 @@ def initial_roster_row(f, *, person=None, starts_on=TODAY, source="劳动合同"
             "source_system": "verified-roster",
             "source_key": "initial/worker",
             "source_version": "1",
-            "snapshot": {"employment_source_value": source},
+            "snapshot": {"roster_row": "initial/worker"},
         },
     }
 
@@ -534,7 +645,7 @@ def initial_roster_row(f, *, person=None, starts_on=TODAY, source="劳动合同"
         ("past-before-membership", "ROSTER_SCOPE_UNVERIFIED"),
         ("missing-project-pm-history", "ROSTER_SCOPE_UNVERIFIED"),
         ("past-project-pm-claim", "ROSTER_SCOPE_UNVERIFIED"),
-        ("boolean-classification", "CLASSIFICATION_UNVERIFIED"),
+        ("unmapped-employment-type", ""),
         ("current-own", ""),
         ("verified-history", ""),
     ],
@@ -544,16 +655,16 @@ def test_pm_initial_roster_requires_person_project_and_date_evidence(roster, cas
     f.period.delete()
     f.worker.personnelarrangement_set.all().delete()
     starts_on = TODAY
-    source = "劳动合同"
     if case == "different-project":
         f.worker.project_members.filter(project=f.source).update(project=f.target)
     elif case == "past-before-membership":
         starts_on = TODAY - timedelta(days=11)
     elif case in {"missing-project-pm-history", "verified-history"}:
         starts_on = TODAY - timedelta(days=2)
-    elif case == "boolean-classification":
-        source = True
-    row = initial_roster_row(f, starts_on=starts_on, source=source)
+    elif case == "unmapped-employment-type":
+        f.worker.employment_type = "兼职劳务"
+        f.worker.save(update_fields=["employment_type"])
+    row = initial_roster_row(f, starts_on=starts_on)
     if case == "past-project-pm-claim":
         row["projects"][0]["manager_starts_on"] = TODAY - timedelta(days=1)
     if case == "verified-history":
@@ -568,6 +679,37 @@ def test_pm_initial_roster_requires_person_project_and_date_evidence(roster, cas
     assert result["status"] == ("NEEDS_VERIFICATION" if error else "SUCCEEDED")
     assert result["error_code"] == error
     assert PersonnelManagementPeriod.objects.filter(person=f.worker).exists() == (not error)
+    if error:
+        return
+    employment = PersonnelScheduleEvidence.objects.filter(source_system="hr_employment_type")
+    if case == "unmapped-employment-type":
+        # 员工类型对应不上时名单仍可确认管理 PM，人员类型记为待核实，不生成类型证据。
+        assert result["result"]["classification"] == "UNKNOWN"
+        assert result["result"]["classification_evidence_id"] is None
+        assert not employment.exists()
+    else:
+        assert result["result"]["classification"] == "FULL_TIME"
+        assert result["result"]["classification_evidence_id"] == employment.get().pk
+    period = PersonnelManagementPeriod.objects.get(person=f.worker)
+    assert period.classification == result["result"]["classification"]
+
+
+def test_initial_roster_rejects_forged_employment_type_evidence(roster):
+    f = roster
+    f.period.delete()
+    f.worker.personnelarrangement_set.all().delete()
+    row = initial_roster_row(f)
+    # 与系统自动生成的证据一模一样也不行：这个来源只能由调配模块自己写入。
+    row["evidence"] = {
+        "source_system": "hr_employment_type",
+        "source_key": str(f.worker.pk),
+        "source_version": "FULL_TIME",
+        "snapshot": {"employment_source_value": "FULL_TIME", "classification": "FULL_TIME"},
+    }
+    result = services.confirm_personnel_roster(f.original, request_key="forged", rows=[row])[0]
+    assert result["error_code"] == "ROSTER_EVIDENCE_CONFLICT"
+    assert not PersonnelManagementPeriod.objects.filter(person=f.worker).exists()
+    assert not PersonnelScheduleEvidence.objects.filter(source_system="hr_employment_type").exists()
 
 
 def test_initial_roster_requires_explicit_all_scope_confirm_for_cross_pm(roster, settings):

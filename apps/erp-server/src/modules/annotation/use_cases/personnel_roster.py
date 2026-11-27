@@ -22,15 +22,18 @@ from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequ
 from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
 from .personnel_scheduling_state import (
     BUSINESS_ZONE,
+    EMPLOYMENT_TYPE_EVIDENCE_SOURCE,
     OUTPUT_EVIDENCE_SOURCE,
     REST_EVIDENCE_SOURCE,
     TRANSFER_EVIDENCE_SOURCE,
     actual_intern_rests,
     effective_management_periods,
+    employment_type_evidence,
     lock_schedule_projects,
     record_schedule_event,
     schedule_date,
     schedule_today,
+    scheduling_classification,
     scheduling_operation,
 )
 
@@ -49,7 +52,7 @@ def _overlap(query, starts_on, ends_on):
     return query.filter(starts_on__lte=ends_on) if ends_on is not None else query
 
 
-def _roster_evidence(row, classification):
+def _roster_evidence(row):
     data = row.get("evidence")
     if not isinstance(data, dict):
         raise SchedulingVerificationRequired("ROSTER_EVIDENCE_REQUIRED")
@@ -59,10 +62,12 @@ def _roster_evidence(row, classification):
         if not isinstance(value, str) or not value.strip() or len(value) > limit:
             raise SchedulingVerificationRequired("ROSTER_EVIDENCE_REQUIRED")
         values[key] = value
+    # 系统内部生成的证据来源不能由名单确认的调用方伪造。
     if values["source_system"] in {
         TRANSFER_EVIDENCE_SOURCE,
         OUTPUT_EVIDENCE_SOURCE,
         REST_EVIDENCE_SOURCE,
+        EMPLOYMENT_TYPE_EVIDENCE_SOURCE,
         "project_pm_change",
         "personnel_output_review",
     }:
@@ -70,11 +75,6 @@ def _roster_evidence(row, classification):
     snapshot = data.get("snapshot")
     if not isinstance(snapshot, dict) or not snapshot:
         raise SchedulingVerificationRequired("ROSTER_EVIDENCE_REQUIRED")
-    source_value = snapshot.get("employment_source_value")
-    if classification != "UNKNOWN" and (
-        not isinstance(source_value, str) or not source_value.strip()
-    ):
-        raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
     evidence, _ = PersonnelScheduleEvidence.objects.get_or_create(
         **values, defaults={"snapshot": snapshot, "verified": True}
     )
@@ -245,9 +245,8 @@ def confirm_personnel_roster(actor, *, request_key, rows):
         if item.person.person_type != "INTERNAL" or not item.person.employee_no:
             raise SchedulingVerificationRequired("PERSON_IDENTITY_UNVERIFIED")
         manager_id = Person.objects.get(pk=row.get("represented_pm_id")).pk
-        classification = row.get("classification")
-        if classification not in ("FULL_TIME", "INTERN", "UNKNOWN"):
-            raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
+        # 人员类型由人员主库员工类型得出，调用方不再传入；未对应的类型记为待核实。
+        classification = scheduling_classification(item.person)
         starts_on, ends_on = _interval(row)
         resting = actual_intern_rests(item.person_id).filter(
             Q(restored_on__isnull=True) | Q(restored_on__gt=starts_on)
@@ -258,7 +257,10 @@ def confirm_personnel_roster(actor, *, request_key, rows):
         overlap = _overlap(periods, starts_on, ends_on).first()
         if overlap is not None:
             raise SchedulingConflict("MANAGEMENT_PERIOD_OVERLAP", current_version=overlap.version)
-        evidence = _roster_evidence(row, classification)
+        evidence = _roster_evidence(row)
+        classification_evidence = (
+            None if classification == "UNKNOWN" else employment_type_evidence(item.person)
+        )
         period = periods.create(
             person_id=item.person_id,
             manager_id=manager_id,
@@ -279,6 +281,9 @@ def confirm_personnel_roster(actor, *, request_key, rows):
             "person_id": item.person_id,
             "manager_id": manager_id,
             "classification": classification,
+            "classification_evidence_id": (
+                classification_evidence.pk if classification_evidence else None
+            ),
             "management_period_id": period.pk,
             "work_arrangement_ids": work_ids,
             "project_manager_period_ids": project_manager_ids,
