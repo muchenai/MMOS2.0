@@ -2802,7 +2802,8 @@
               "POSITION_TRANSFER",
               "BUSINESS_TRIP",
               "SALARY_ADJUSTMENT",
-              "REMOTE_WORK"
+              "REMOTE_WORK",
+              "PERSONAL_INFO_CHANGE"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3064,7 +3065,8 @@
               "POSITION_TRANSFER",
               "BUSINESS_TRIP",
               "SALARY_ADJUSTMENT",
-              "REMOTE_WORK"
+              "REMOTE_WORK",
+              "PERSONAL_INFO_CHANGE"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3359,7 +3361,8 @@
                   "POSITION_TRANSFER",
                   "BUSINESS_TRIP",
                   "SALARY_ADJUSTMENT",
-                  "REMOTE_WORK"
+                  "REMOTE_WORK",
+                  "PERSONAL_INFO_CHANGE"
                 ],
                 "type": "string"
               },
@@ -30997,7 +31000,8 @@
                   "POSITION_TRANSFER",
                   "BUSINESS_TRIP",
                   "SALARY_ADJUSTMENT",
-                  "REMOTE_WORK"
+                  "REMOTE_WORK",
+                  "PERSONAL_INFO_CHANGE"
                 ],
                 "type": "string"
               },
@@ -131548,7 +131552,8 @@
                     "POSITION_TRANSFER",
                     "BUSINESS_TRIP",
                     "SALARY_ADJUSTMENT",
-                    "REMOTE_WORK"
+                    "REMOTE_WORK",
+                    "PERSONAL_INFO_CHANGE"
                   ],
                   "type": "string"
                 },

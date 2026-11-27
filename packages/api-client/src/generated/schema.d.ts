@@ -11349,7 +11349,7 @@ export interface components {
              * Approval Type
              * @enum {string}
              */
-            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK";
+            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE";
             /**
              * Can Retry Execution
              * @default false
@@ -11419,7 +11419,7 @@ export interface components {
              * Approval Type
              * @enum {string}
              */
-            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK";
+            approval_type: "RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE";
             /**
              * Can Retry Execution
              * @default false
@@ -11509,7 +11509,7 @@ export interface components {
         /** ApprovalDisplayQuery */
         ApprovalDisplayQuery: {
             /** Approval Type */
-            approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
+            approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE") | null;
             /** Erp Status */
             erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL") | null;
             /** Feishu Status */
@@ -20269,7 +20269,7 @@ export interface components {
             /** Reason Text */
             reason_text: string;
             /** Records Query Type */
-            records_query_type: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
+            records_query_type: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE") | null;
             /**
              * Records Status
              * @enum {string}
@@ -73901,7 +73901,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 person_id?: number | null;
-                approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK") | null;
+                approval_type?: ("RESIGNATION" | "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "BUSINESS_TRIP" | "SALARY_ADJUSTMENT" | "REMOTE_WORK" | "PERSONAL_INFO_CHANGE") | null;
                 feishu_status?: ("PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "DELETED" | "REVERTED") | null;
                 erp_status?: ("OBSERVED" | "RECEIVED" | "PROCESSING" | "PROCESSED" | "FAILED" | "IGNORED_STALE" | "CONFLICT" | "WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED" | "BEFORE_CUTOFF" | "PENDING_APPROVAL") | null;
                 received_from?: string | null;

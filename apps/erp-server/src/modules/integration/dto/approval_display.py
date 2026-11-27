@@ -12,6 +12,7 @@ ApprovalType = Literal[
     "BUSINESS_TRIP",
     "SALARY_ADJUSTMENT",
     "REMOTE_WORK",
+    "PERSONAL_INFO_CHANGE",
 ]
 ERPStatus = Literal[
     "OBSERVED",

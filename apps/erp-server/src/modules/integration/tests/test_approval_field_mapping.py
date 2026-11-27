@@ -2,9 +2,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS, get_approval_mapping
+from modules.integration.feishu.approval_field_mapping import (
+    DISPLAY_MAPPINGS,
+    MAPPINGS,
+    READ_ONLY_MAPPINGS,
+    get_approval_mapping,
+)
 from modules.integration.feishu.approval_subject import ApprovalSubjectError
 from modules.integration.use_cases.approval_evidence import effective_time
+from modules.integration.use_cases.hr_approval_definitions import DEFINITIONS
 
 
 @pytest.mark.parametrize(
@@ -30,12 +36,24 @@ def test_approval_mapping_contains_required_field(approval_type, field):
         ("BUSINESS_TRIP", ("reason", "date_interval", "destination_city")),
         ("SALARY_ADJUSTMENT", ("employee", "after_base", "effective_date")),
         ("REMOTE_WORK", ("outing_type", "start_at", "end_at", "reason")),
+        ("PERSONAL_INFO_CHANGE", ("change_types", "phone", "bank_account")),
     ],
 )
 def test_read_only_display_mapping_contains_verified_fields(approval_type, fields):
     mapping = DISPLAY_MAPPINGS[approval_type]
     assert mapping.approval_code
     assert all(mapping.fields[field] for field in fields)
+
+
+def test_personal_info_change_stays_read_only():
+    definition = next(d for d in DEFINITIONS if d.category == "PERSONAL_INFO_CHANGE")
+    assert definition.approval_code
+    assert definition.verified_at is not None
+    assert definition.query_type == "PERSONAL_INFO_CHANGE"
+    mapping = READ_ONLY_MAPPINGS["PERSONAL_INFO_CHANGE"]
+    assert mapping.approval_code == definition.approval_code
+    # 个人信息变更只做可查，不进入执行链路，否则审批通过会自动改人员主数据。
+    assert "PERSONAL_INFO_CHANGE" not in MAPPINGS
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,7 @@ const error = (label: string): Entry => ({ label, tone: "error" });
 
 const catalog = {
   projectGroup: { PENDING: attention('等待建群'), RUNNING: processing('正在建群'), SUCCEEDED: success('建群成功'), FAILED: error('建群失败'), UNKNOWN: attention('结果待核实') },
-  hrApprovalType: { RESIGNATION: neutral('离职'), PROBATION_CONVERSION: neutral('转正'), POSITION_TRANSFER: neutral('岗位变动'), WORK_LOCATION_CHANGE: neutral('工作地点变更'), ASSIGNMENT: neutral('任职维护') },
+  hrApprovalType: { RESIGNATION: neutral('离职'), PROBATION_CONVERSION: neutral('转正'), POSITION_TRANSFER: neutral('岗位变动'), PERSONAL_INFO_CHANGE: neutral('个人信息变更'), WORK_LOCATION_CHANGE: neutral('工作地点变更'), ASSIGNMENT: neutral('任职维护') },
   feishuApproval: { PENDING: attention('待审批'), APPROVED: success('已通过'), REJECTED: error('已拒绝'), CANCELED: neutral('已取消'), DELETED: neutral('已删除'), REVERTED: attention('已撤销') },
   hrExecution: { OBSERVED: neutral('仅观察'), RECEIVED: neutral('已接收'), PROCESSING: processing('处理中'), PROCESSED: processing('事件处理完成'), PENDING: neutral('待核验'), RUNNING: processing('核验中'), PENDING_APPROVAL: attention('待审批通过'), BEFORE_CUTOFF: neutral('启用前审批'), FAILED: error('处理失败'), IGNORED_STALE: neutral('旧事件已忽略'), CONFLICT: error('冲突'), WAITING: attention('待生效'), APPLIED: success('已生效'), REVIEW_REQUIRED: attention('待人工核实'), CANCELED: neutral('已取消'), COMPENSATION_REQUIRED: error('需补偿处理'), UNCHANGED: neutral('无变更') },
   probation: { UNKNOWN: neutral('未确认'), PROBATION: attention('试用期'), REGULAR: success('已转正') },
