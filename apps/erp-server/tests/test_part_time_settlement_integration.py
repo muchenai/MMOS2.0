@@ -580,7 +580,7 @@ def test_failed_attachment_and_missing_identity_keys_allow_cost_cash_and_source_
     detail = services.part_time_settlement_detail(finance, row.pk)
     assert detail["paid_amount"] == "6000.00" and detail["unpaid_amount"] == "4000.00"
     assert detail["approved_amount"] == "10000.00"
-    assert "固定依据不一致" in detail["failure_reason"]
+    assert detail["failure_reason"] == "飞书审批单与审批通过时不一致，已保留原金额、项目和附件"
     assert row.read_jobs.get(pk=retry["id"]).error_code == "part_time_source_discrepancy"
     assert services.part_time_cost_projection([row.pk])[row.pk]["amount"] == "10000.00"
     assert CashJournalEntry.objects.get(pk=entry["id"]).expense == 6000

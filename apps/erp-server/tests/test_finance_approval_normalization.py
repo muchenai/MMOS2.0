@@ -324,8 +324,38 @@ def test_multi_project_payment_stays_unmatched_without_discarding_its_lines():
     project, status, reason = _match_project(
         SimpleNamespace(approval_type="PROJECT_PAYMENT"), values
     )
-    assert project is None and status == "UNMATCHED" and "多项目" in reason
+    assert project is None and status == "UNMATCHED"
+    # Shown to finance as 匹配说明: it names the Feishu form rather than an internal 来源.
+    assert reason == "飞书审批单包含多个项目的付款明细，各行保留待核对，不自动归集成本"
     assert len(values["application"]["payment_details"]) == 2
+
+
+def test_unmatched_project_code_explains_the_kept_feishu_form():
+    from types import SimpleNamespace
+
+    from modules.integration.use_cases.finance_approval_reads import _match_project
+
+    values = {"project_code": "", "project_name": "未知项目", "application": {}}
+    project, status, reason = _match_project(
+        SimpleNamespace(approval_type="PROJECT_PAYMENT"), values
+    )
+    assert project is None and status == "UNMATCHED"
+    assert reason == "项目编号缺失或与项目名称不对应，保留飞书审批单内容等待核对"
+
+
+def test_stored_read_failure_reasons_name_the_feishu_approval():
+    from modules.integration.use_cases.finance_approval_reads import _reason
+
+    codes = [
+        "part_time_source_discrepancy",
+        "finance_approval_amount_missing",
+        "finance_approval_fields_unconfirmed",
+        "finance_approval_source_changed",
+        "unknown_code",
+    ]
+    for code in codes:
+        assert "来源" not in _reason(code), code
+    assert _reason("unknown_code") == "飞书审批读取未完成，保留此前成功读取的内容及失败原因"
 
 
 def test_actual_feishu_ext_foreign_currency_cannot_fall_back_to_cny():
