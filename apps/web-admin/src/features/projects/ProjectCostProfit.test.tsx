@@ -386,7 +386,8 @@ it('reuses weekly value data for two cost dialogs and the value panel', async ()
     fireEvent.click(await screen.findByRole('button', { name: row.person_name }));
     const dialog = within(await screen.findByRole('dialog'));
     fireEvent.click(dialog.getByRole('tab', { name: '产值与成本对比' }));
-    expect(await dialog.findByRole('region', { name: '人员每日经营趋势' }, { timeout: 5000 })).toBeVisible();
+    const comparison = await dialog.findByRole('tabpanel', { name: '产值与成本对比' });
+    await within(comparison).findByRole('region', { name: '人员每日经营趋势' }, { timeout: 5000 });
     fireEvent.click(dialog.getByRole('button', { name: /close|关闭/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   }
