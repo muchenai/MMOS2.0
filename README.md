@@ -264,6 +264,22 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 
 在 ERP 环境执行 `python manage.py check_onboarding_candidate_source`，输出北京时间当天的读取、分流和编号异常数量。预检只读取配置视图，不创建或修改候选人；视图内重复计数仅用于核对本批。
 
+### 飞书人员主库来源预检
+
+将 `FEISHU_PERSONNEL_SOURCE` 配置为 JSON 对象，包含已核对的 `tenant_key`、`base_id`、`table_id`、`view_id`、`anchor_fields` 及 108 项 `fields`。`anchor_fields` 固定人员编号、招聘编号、人员阶段、在职状态、人员出勤状态同步、企业飞书账号、个人飞书账号和身份证号的字段 ID；`fields` 使用实时字段名作为键、字段 ID 作为值。系统会用 HR 飞书应用校验租户、字段类型、锚点唯一性、108 项字段名与 ID 的对应关系，再读取视图的首批记录检查稳定 `record_id`。
+
+在 ERP 环境执行 `python manage.py check_personnel_source`。命令只输出字段数量、映射数量和首批记录数量，不写入人员、任职或登录身份。人员详情的“飞书来源”页签读取 `PersonDetail.feishu_source`，点击“刷新飞书来源”后按员工编号读取单条来源记录，保存最近一次成功快照和失败原因；失败时保留最近一次成功值。身份证、联系方式、附件、银行和薪资字段继续按现有人员、资料、银行及薪资权限脱敏。
+
+使用 Docker Compose 时需通过根目录 `.env` 提供 `FEISHU_PERSONNEL_SOURCE`，`deploy/compose/compose.yaml` 已将该变量传入 ERP、Celery worker 和 beat。直接在宿主机运行管理命令时，要先把同一环境文件注入进程。
+
+需要核对单条来源时执行 `python manage.py read_personnel_record <员工编号>`。自动编号字段会按飞书规则去掉固定前缀后查询，命令只输出源记录标识、映射字段数和本条实际返回的非空字段数，不回显个人资料。
+
+### 飞书个人出勤真实读取
+
+将 `FEISHU_PERSONAL_ATTENDANCE` 配置为 JSON 对象，例如 `{"enabled":true,"employee_type":"employee_id"}`。系统使用 HR 飞书应用调用官方考勤接口 `attendance/v1/user_tasks/query` 和 `attendance/v1/user_stats_datas/query`，每日打卡结果与月度统计分别保存为可追溯读取版本。人员定位只接受已核实的 `FeishuPersonMapping`，且员工编号快照必须与 MMOS 人员一致。
+
+人员详情“出勤记录”页的刷新按钮调用 `POST /api/v1/hr/people/{person_id}/attendance/sync?month=YYYY-MM`。读取失败会保存失败版本并保留最近一次成功数据。HR 应用需要开通考勤数据读取权限，并在考勤管理后台将测试员工纳入应用可读数据范围。若月度统计字段不是默认的“出勤时长/实际出勤时长/考勤时长/工作时长”，可在该 JSON 中增加 `duration_codes` 或 `duration_titles`。
+
 ### 飞书招聘 Offer 与入职资料表
 
 `HR_ONBOARDING_ENABLED=true` 开放候选人、入职及人员合同工作流，仍按 IAM 角色和范围授权。

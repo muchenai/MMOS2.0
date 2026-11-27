@@ -304,6 +304,22 @@ it('shows the attendance framework and loads only the selected person’s recrui
   expect(screen.getByText('应发金额')).toBeInTheDocument();
 });
 
+it('refreshes personal attendance through the real sync endpoint', async () => {
+  post.mockResolvedValue(ok({
+    state: 'AVAILABLE', month: '2026-11', total_hours: '8.000', total_days: '1.000',
+    read_at: '2026-11-26T01:00:00Z', daily: [], history: [], source: 'FEISHU_PERSONAL_ATTENDANCE',
+  }));
+  page('/people/7');
+  fireEvent.click(await screen.findByRole('tab', { name: '出勤记录' }));
+  const refresh = await screen.findByRole('button', { name: /刷新本月出勤/ });
+  await waitFor(() => expect(refresh).not.toBeDisabled());
+  fireEvent.click(refresh);
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    '/api/v1/hr/people/{person_id}/attendance/sync',
+    expect.objectContaining({ params: { path: { person_id: 7 }, query: { month: expect.any(String) } } }),
+  ));
+});
+
 it('shows real before/after change evidence without inventing a source approval', async () => {
   page('/personnel-changes/9');
   expect(await screen.findByText('原部门')).toBeInTheDocument();

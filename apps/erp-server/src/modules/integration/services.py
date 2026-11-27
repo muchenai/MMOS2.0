@@ -118,6 +118,12 @@ from .use_cases.outing_pilot import (
     start_outing_test,
 )
 from .use_cases.person_link_access import person_link_people, person_link_status
+from .use_cases.personal_attendance import (
+    personal_attendance,
+    refresh_personal_attendance,
+)
+from .use_cases.personnel_source import personnel_source_snapshot, refresh_personnel_source
+from .use_cases.personnel_source_preflight import check_personnel_source, read_personnel_record
 from .use_cases.sync_configuration import directory_configs
 from .use_cases.sync_initialization import initialize_directory_config
 from .use_cases.trial_resource_dispatch import (
@@ -145,6 +151,12 @@ __all__ = [
     "sync_feishu_employment",
     "person_link_people",
     "person_link_status",
+    "check_personnel_source",
+    "read_personnel_record",
+    "personnel_source_snapshot",
+    "refresh_personnel_source",
+    "personal_attendance",
+    "refresh_personal_attendance",
     "prepare_hr_application",
     "approval_display_detail",
     "approval_display_page",
