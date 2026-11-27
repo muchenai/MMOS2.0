@@ -401,9 +401,7 @@ def test_create_is_immediate_atomic_and_idempotent(admin, setup_project):
     assert ProjectInitiationRequest.objects.filter(project_id=project["project_id"]).count() == 1
     assert ProjectStatusHistory.objects.filter(project_id=project["project_id"]).count() == 1
     assert (
-        ProjectTrial.objects.filter(
-            project_id=project["project_id"], status="IN_PROGRESS"
-        ).count()
+        ProjectTrial.objects.filter(project_id=project["project_id"], status="IN_PROGRESS").count()
         == 1
     )
     assert post(admin, BASE + "projects", payload).json()["project_id"] == project["project_id"]
@@ -947,9 +945,7 @@ def test_unresolved_legacy_downstream_does_not_reintroduce_void(admin, setup_pro
     _, _, _, payload = setup_project
     project = post(admin, BASE + "projects", payload).json()
     ProjectTrial.objects.create(details={"unmapped": "private"})
-    response = post(
-        admin, BASE + f"projects/{project['project_id']}/void", {"version": 1}
-    )
+    response = post(admin, BASE + f"projects/{project['project_id']}/void", {"version": 1})
     assert response.status_code == 404
 
 
