@@ -109,7 +109,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     }] : []),
     {
       key: 'attendance', label: '出勤记录',
-      children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} />,
+      children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} navigate={navigate} />,
     },
     ...(readOnboardingCases ? [{
       key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} navigate={navigate} />,

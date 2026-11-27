@@ -6,6 +6,7 @@ import { useResource } from '../projects/useResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi, type LocalOnboardingRow } from './api';
 import type { Schema } from '../projects/api';
+import { ApprovalListPage } from './ApprovalListPage';
 import { TrainingSubsidySummary } from './TrainingSubsidySummary';
 
 const hiringIntentLabels: Record<NonNullable<LocalOnboardingRow['hiring_intent']>, string> = {
@@ -105,9 +106,10 @@ export function PersonRecruitmentPanel({ personId, navigate }: {
   />;
 }
 
-export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
+export function PersonAttendancePanel({ personId, canReadApprovalRecords, navigate }: {
   personId: number;
   canReadApprovalRecords: boolean;
+  navigate: (path: string) => void;
 }) {
   const [month, setMonth] = useState(() => dayjs(new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -133,13 +135,14 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
       setSyncing(false);
     }
   };
+  // 请假/加班直接读本人的飞书审批记录：不经出勤底表，也不写入考勤事实。
   const approvalTabs = [
-    { key: 'leave', label: '请假记录' },
-    { key: 'overtime', label: '加班记录' },
+    { key: 'leave', label: '请假记录', type: 'LEAVE' as const },
+    { key: 'overtime', label: '加班记录', type: 'OVERTIME' as const },
   ].map(tab => ({
     ...tab,
     children: canReadApprovalRecords
-      ? <Alert type="info" showIcon title={`${tab.label}待接入`} />
+      ? <ApprovalListPage key={tab.key} embedded personId={personId} approvalType={tab.type} navigate={navigate} />
       : <Alert type="warning" showIcon title="当前账号没有人事审批读取权限" />,
   }));
 
