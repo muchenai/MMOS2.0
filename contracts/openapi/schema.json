@@ -63213,6 +63213,11 @@
             "title": "Classification",
             "type": "string"
           },
+          "classification_reason": {
+            "default": "",
+            "title": "Classification Reason",
+            "type": "string"
+          },
           "delivery_attempts": {
             "anyOf": [
               {

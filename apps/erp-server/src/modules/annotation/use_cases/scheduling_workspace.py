@@ -314,16 +314,22 @@ def _roster(projects, project_ids):
         if kind == "SECONDMENT":
             loans[pid].add(person_id)
     ids = set().union(*members.values())
-    periods = {}
+    # Only one verified period covering today identifies the person type; any
+    # other state stays UNKNOWN and keeps its reason for the roster to show.
+    periods, unresolved = {}, {}
     for period in covering_day(
         PersonnelManagementPeriod.objects.select_related("manager", "evidence").filter(
             person_id__in=ids, superseded_at__isnull=True
         ),
         today,
     ):
-        periods[period.person_id] = (
-            period if period.evidence.verified and period.person_id not in periods else None
-        )
+        if period.person_id in periods or period.person_id in unresolved:
+            periods.pop(period.person_id, None)
+            unresolved[period.person_id] = "MANAGEMENT_PERIOD_CONFLICT"
+        elif period.evidence.verified:
+            periods[period.person_id] = period
+        else:
+            unresolved[period.person_id] = "MANAGEMENT_PERIOD_UNVERIFIED"
     releases = {
         p.person_id: p
         for p in _plans().filter(person_id__in=ids, kind="RELEASE", status="PUBLISHED")
@@ -342,15 +348,29 @@ def _roster(projects, project_ids):
         project = projects[pid]
         for person in people[pid]:
             period, release = periods.get(person.pk), releases.get(person.pk)
+            classification = period.classification if period else "UNKNOWN"
+            if period is None:
+                reason = unresolved.get(person.pk, "NO_MANAGEMENT_PERIOD")
+            else:
+                reason = "CLASSIFICATION_UNCONFIRMED" if classification == "UNKNOWN" else ""
+            # Release plans only apply to full-time staff, so interns carry no
+            # plan status unless a published plan really exists.
+            if release:
+                status = "PUBLISHED"
+            elif classification == "INTERN":
+                status = ""
+            else:
+                status = "UNPUBLISHED"
             row = _base(
                 person,
                 models[pid],
                 period.manager if period else None,
                 "PERSON",
-                "PUBLISHED" if release else "UNPUBLISHED",
+                status,
                 f"p:{pid}:{person.pk}",
                 relation="BORROWED" if person.pk in loans[pid] else "OWN",
-                classification=period.classification if period else "UNKNOWN",
+                classification=classification,
+                classification_reason=reason,
             )
             if period and period.manager_id == project["pm_id"] and person.pk not in loans[pid]:
                 rights = project["actions"]

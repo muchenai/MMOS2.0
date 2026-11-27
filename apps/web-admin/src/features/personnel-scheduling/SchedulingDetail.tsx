@@ -52,7 +52,10 @@ export function SchedulingDetail({
           ['项目', record.project_name],
           ['业务编号', record.case_id ?? record.arrangement_id ?? record.person_id],
           ['所属或办理 PM', record.manager_name],
-          ['状态', query.view === 'history' && record.status === 'PENDING' ? '待投递' : label(record.status)],
+          [
+            query.view === 'roster' ? '可用计划' : '状态',
+            query.view === 'history' && record.status === 'PENDING' ? '待投递' : label(record.status) || '—',
+          ],
           ...(query.view === 'history' ? [['实际办理人', record.actor_name], ['授权人', record.authorizer_name], ['本人投递次数', record.delivery_attempts ?? '—']] : []),
           ['开始日期', record.starts_on],
           ['截止日期', record.ends_on],

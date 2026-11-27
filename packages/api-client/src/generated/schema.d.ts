@@ -31148,6 +31148,11 @@ export interface components {
              * @default
              */
             classification: string;
+            /**
+             * Classification Reason
+             * @default
+             */
+            classification_reason: string;
             /** Delivery Attempts */
             delivery_attempts?: number | null;
             /** Details */
