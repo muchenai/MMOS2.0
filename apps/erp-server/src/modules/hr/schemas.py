@@ -169,6 +169,25 @@ class PersonBenefits(StrictSchema):
     benefits: dict[str, str] | None = None
 
 
+class PersonFeishuSourceField(StrictSchema):
+    name: str
+    field_id: str | None = None
+    value: Any | None = None
+    redacted: bool = False
+
+
+class PersonFeishuSource(StrictSchema):
+    state: Literal["UNCONFIGURED", "NOT_READ", "AVAILABLE", "STALE", "FAILED"]
+    source: str
+    source_record_id: str | None = None
+    mapped_field_count: int = 0
+    mapping_digest: str | None = None
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    failure_reason: str | None = None
+    fields: list[PersonFeishuSourceField] = []
+
+
 class PersonProjectAssociation(StrictSchema):
     project_id: int
     project_code: str
@@ -198,7 +217,7 @@ class PersonAttendanceHistoryEntry(StrictSchema):
 
 
 class PersonAttendance(StrictSchema):
-    state: Literal["AVAILABLE", "NOT_CONNECTED"]
+    state: Literal["AVAILABLE", "NOT_CONNECTED", "FAILED"]
     month: str
     total_hours: str | None = None
     total_days: str | None = None
@@ -206,6 +225,9 @@ class PersonAttendance(StrictSchema):
     daily: list[PersonAttendanceDay] = []
     history: list[PersonAttendanceHistoryEntry] = []
     source: str
+    failure_reason: str | None = None
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
 
 
 class ContractRenewalRow(StrictSchema):
@@ -403,6 +425,7 @@ class PersonDetail(PersonnelDirectoryEntry):
     dossier: PersonDossier | None = None
     benefits: PersonBenefits | None = None
     projects: list[PersonProjectAssociation] = []
+    feishu_source: PersonFeishuSource | None = None
     hire_date: date | None
     employment_type: str
     job_level: str

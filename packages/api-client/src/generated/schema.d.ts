@@ -4842,23 +4842,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/annotation-projects/projects/{project_id}/void": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Void Project */
-        post: operations["modules_annotation_api_void_project"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/annotation-projects/quotation-adjustments/{adjustment_id}/resolution-context": {
         parameters: {
             query?: never;
@@ -7567,6 +7550,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/people/{person_id}/attendance/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Person Attendance */
+        post: operations["refreshPersonAttendance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/people/{person_id}/bank-accounts": {
         parameters: {
             query?: never;
@@ -7578,6 +7578,23 @@ export interface paths {
         get: operations["listPersonBankAccounts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/{person_id}/feishu-source/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Person Feishu Source */
+        post: operations["refreshPersonFeishuSource"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25299,11 +25316,17 @@ export interface components {
              * @default []
              */
             daily: components["schemas"]["PersonAttendanceDay"][];
+            /** Failure Reason */
+            failure_reason?: string | null;
             /**
              * History
              * @default []
              */
             history: components["schemas"]["PersonAttendanceHistoryEntry"][];
+            /** Last Attempt At */
+            last_attempt_at?: string | null;
+            /** Last Success At */
+            last_success_at?: string | null;
             /** Month */
             month: string;
             /** Read At */
@@ -25314,7 +25337,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "AVAILABLE" | "NOT_CONNECTED";
+            state: "AVAILABLE" | "NOT_CONNECTED" | "FAILED";
             /** Total Days */
             total_days?: string | null;
             /** Total Hours */
@@ -25421,6 +25444,7 @@ export interface components {
             employment_status?: ("PENDING_ONBOARDING" | "EMPLOYED" | "LEAVING" | "LEFT") | null;
             /** Employment Type */
             employment_type: string;
+            feishu_source?: components["schemas"]["PersonFeishuSource"] | null;
             /** Hire Date */
             hire_date: string | null;
             /** Job Level */
@@ -25529,6 +25553,50 @@ export interface components {
             resume_supplement?: string | null;
             /** School */
             school: string | null;
+        };
+        /** PersonFeishuSource */
+        PersonFeishuSource: {
+            /** Failure Reason */
+            failure_reason?: string | null;
+            /**
+             * Fields
+             * @default []
+             */
+            fields: components["schemas"]["PersonFeishuSourceField"][];
+            /** Last Attempt At */
+            last_attempt_at?: string | null;
+            /** Last Success At */
+            last_success_at?: string | null;
+            /**
+             * Mapped Field Count
+             * @default 0
+             */
+            mapped_field_count: number;
+            /** Mapping Digest */
+            mapping_digest?: string | null;
+            /** Source */
+            source: string;
+            /** Source Record Id */
+            source_record_id?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "UNCONFIGURED" | "NOT_READ" | "AVAILABLE" | "STALE" | "FAILED";
+        };
+        /** PersonFeishuSourceField */
+        PersonFeishuSourceField: {
+            /** Field Id */
+            field_id?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /** Value */
+            value?: unknown | null;
         };
         /** PersonInput */
         PersonInput: {
@@ -33224,13 +33292,6 @@ export interface components {
             person_id: number | null;
             /** Status */
             status: string;
-        };
-        /** VoidInput */
-        VoidInput: {
-            /** Reason */
-            reason: string;
-            /** Version */
-            version: number;
         };
         /** WorkLocationCreate */
         WorkLocationCreate: {
@@ -50956,7 +51017,7 @@ export interface operations {
                 mine?: boolean;
                 search?: string;
                 stage?: ("applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "ENDED" | "VOIDED" | "CANCELLED") | null;
-                status?: components["schemas"]["ProjectStatus"] | "SUBMITTED" | null;
+                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | "SUBMITTED" | null;
                 offset?: number;
                 limit?: number;
             };
@@ -51027,7 +51088,7 @@ export interface operations {
             query?: {
                 mine?: boolean;
                 search?: string;
-                status?: components["schemas"]["ProjectStatus"] | "SUBMITTED" | null;
+                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | "SUBMITTED" | null;
             };
             header?: never;
             path?: never;
@@ -55633,77 +55694,6 @@ export interface operations {
             };
         };
     };
-    modules_annotation_api_void_project: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoidInput"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectOut"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     modules_annotation_quotation_amendment_api_quotation_adjustment_resolution_context: {
         parameters: {
             query?: {
@@ -59483,7 +59473,7 @@ export interface operations {
                 search?: string;
                 customer_id?: number | null;
                 pm_id?: number | null;
-                project_status?: components["schemas"]["ProjectStatus"] | null;
+                project_status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | null;
                 started_from?: string | null;
                 started_to?: string | null;
                 updated_from?: string | null;
@@ -68386,6 +68376,75 @@ export interface operations {
             };
         };
     };
+    refreshPersonAttendance: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAttendance"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listPersonBankAccounts: {
         parameters: {
             query?: never;
@@ -68404,6 +68463,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonBankAccountView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    refreshPersonFeishuSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonFeishuSource"];
                 };
             };
             /** @description Unauthorized */

@@ -162,6 +162,40 @@ def _inventory(entries):
     }
 
 
+def _reservation_conflicts(numbers):
+    """Find reservations that cannot be reconciled with the authoritative inventory."""
+    existing = list(CandidateNumberReservation.objects.all())
+    by_sequence = {row.sequence: row for row in existing}
+    by_employee_no = {row.employee_no: row for row in existing}
+    by_source_key = {row.source_key: row for row in existing if row.source_key}
+    conflicts = set()
+
+    for sequence, row in numbers.items():
+        current = by_sequence.get(sequence)
+        if current is None:
+            current = by_employee_no.get(row["employee_no"])
+            if current is not None and current.sequence != sequence:
+                conflicts.add(sequence)
+        if current is None:
+            source = row.get("source_key")
+            current = by_source_key.get(source) if source else None
+            if current is not None and current.sequence != sequence:
+                conflicts.add(sequence)
+        if current is None:
+            continue
+        if current.employee_no != row["employee_no"]:
+            conflicts.add(sequence)
+        if row.get("person_id") and current.person_id not in (None, row["person_id"]):
+            conflicts.add(sequence)
+        if row.get("source_key") and current.source_key not in (None, row["source_key"]):
+            conflicts.add(sequence)
+
+    for current in existing:
+        if current.sequence not in numbers:
+            conflicts.add(current.sequence)
+    return conflicts
+
+
 @transaction.atomic
 def initialize_candidate_numbers(*, entries, reference, digest, apply=False):
     """Require the complete authoritative inventory before enabling allocation."""
@@ -178,15 +212,34 @@ def initialize_candidate_numbers(*, entries, reference, digest, apply=False):
             raise ValueError("number_inventory_already_initialized")
         return {"state": "initialized", "max_sequence": counter.high_water}
     numbers, report = _inventory(entries)
+    reservation_conflicts = _reservation_conflicts(numbers)
+    if reservation_conflicts:
+        report = {**report, "conflicts": report["conflicts"] + len(reservation_conflicts)}
     if not apply or report["conflicts"] or report["invalid"]:
         return {
             **report,
             "state": "blocked" if report["conflicts"] or report["invalid"] else "preview",
         }
-    CandidateNumberReservation.objects.bulk_create(
-        [CandidateNumberReservation(sequence=sequence, **row) for sequence, row in numbers.items()],
-        batch_size=500,
-    )
+    existing = {
+        row.sequence: row
+        for row in CandidateNumberReservation.objects.select_for_update()
+    }
+    new_reservations = []
+    for sequence, row in numbers.items():
+        current = existing.get(sequence)
+        if current is None:
+            new_reservations.append(CandidateNumberReservation(sequence=sequence, **row))
+            continue
+        changed = []
+        if row.get("person_id") and current.person_id is None:
+            current.person_id = row["person_id"]
+            changed.append("person")
+        if row.get("source_key") and current.source_key is None:
+            current.source_key = row["source_key"]
+            changed.append("source_key")
+        if changed:
+            current.save(update_fields=changed)
+    CandidateNumberReservation.objects.bulk_create(new_reservations, batch_size=500)
     counter.high_water = report["max_sequence"]
     counter.inventory_reference = reference
     counter.inventory_digest = digest

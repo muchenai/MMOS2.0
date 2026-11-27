@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Empty, Flex, Space, Table, Tabs, Typography } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Empty, Flex, Space, Table, Tabs, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi, type LocalOnboardingRow } from './api';
+import type { Schema } from '../projects/api';
 import { TrainingSubsidySummary } from './TrainingSubsidySummary';
 
 const hiringIntentLabels: Record<NonNullable<LocalOnboardingRow['hiring_intent']>, string> = {
@@ -118,6 +119,20 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
   }).format(new Date());
   const isCurrentMonth = monthText === currentMonthText;
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.personAttendance(personId, monthText, signal), [personId, monthText]), { refreshOnPermissionsChanged: true });
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const sync = async () => {
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      await hrApi.refreshPersonAttendance(personId, monthText);
+      state.reload();
+    } catch (reason) {
+      setSyncError(reason instanceof Error ? reason.message : '读取飞书出勤失败');
+    } finally {
+      setSyncing(false);
+    }
+  };
   const approvalTabs = [
     { key: 'leave', label: '请假记录' },
     { key: 'overtime', label: '加班记录' },
@@ -133,8 +148,10 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
       <label htmlFor={monthInputId}>统计月份</label>
       <DatePicker id={monthInputId} picker="month" value={month} format="YYYY-MM" allowClear={false}
         onChange={value => { if (value) setMonth(value); }} />
-      <Button loading={state.loading} onClick={state.reload}>{isCurrentMonth ? '刷新本月出勤' : '重读所选月份出勤'}</Button>
+      <Button loading={state.loading || syncing} onClick={sync}>{isCurrentMonth ? '刷新本月出勤' : '重读所选月份出勤'}</Button>
     </Flex>
+    {syncError && <Alert type="error" showIcon title={syncError} />}
+    {state.data?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败，当前显示上次成功数据" description={state.data.failure_reason} />}
     <Tabs destroyOnHidden items={[
       { key: 'daily', label: '每日出勤', children: <Flex vertical gap={16}>
         <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
@@ -163,5 +180,74 @@ export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
       </Flex> },
       ...approvalTabs,
     ]} />
+  </Flex>;
+}
+
+const sourceStateLabels: Record<Schema['PersonFeishuSource']['state'], string> = {
+  UNCONFIGURED: '未配置',
+  NOT_READ: '尚未读取',
+  AVAILABLE: '读取成功',
+  STALE: '读取失败，保留上次成功数据',
+  FAILED: '读取失败',
+};
+
+function sourceValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return JSON.stringify(value);
+}
+
+export function PersonFeishuSourcePanel({
+  personId,
+  source,
+  reload,
+}: {
+  personId: number;
+  source?: Schema['PersonFeishuSource'] | null;
+  reload: () => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const state = source?.state ?? 'NOT_READ';
+  const refresh = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await hrApi.refreshPersonFeishuSource(personId);
+      reload();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '读取飞书来源失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+  return <Flex vertical gap={16}>
+    <Flex align="center" gap={8} wrap>
+      <Tag color={state === 'AVAILABLE' ? 'green' : state === 'STALE' || state === 'FAILED' ? 'red' : undefined}>
+        {sourceStateLabels[state]}
+      </Tag>
+      <Typography.Text type="secondary">
+        已映射 {source?.mapped_field_count ?? 0} 项，最近成功读取 {formatDateTime(source?.last_success_at)}
+      </Typography.Text>
+      <Button loading={loading} onClick={refresh}>刷新飞书来源</Button>
+    </Flex>
+    {error && <Alert type="error" showIcon title={error} />}
+    {source?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败" description={source.failure_reason} />}
+    {source?.source_record_id && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+      { key: 'source', label: '来源', children: source.source },
+      { key: 'record', label: '飞书记录号', children: source.source_record_id },
+      { key: 'attempt', label: '最近尝试时间', children: formatDateTime(source.last_attempt_at) },
+    ]} />}
+    <Table<Schema['PersonFeishuSource']['fields'][number]>
+      size="small"
+      rowKey="name"
+      dataSource={source?.fields ?? []}
+      pagination={{ pageSize: 20, showSizeChanger: false }}
+      locale={{ emptyText: state === 'UNCONFIGURED' ? '尚未配置飞书人员主库' : '尚未取得来源快照' }}
+      columns={[
+        { title: '来源字段', dataIndex: 'name' },
+        { title: '来源值', dataIndex: 'value', render: (value: unknown, field) => field.redacted ? <Typography.Text type="secondary">无权限查看</Typography.Text> : sourceValue(value) },
+      ]}
+    />
   </Flex>;
 }

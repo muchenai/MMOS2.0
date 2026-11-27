@@ -109,7 +109,7 @@ class BitableViewReader:
         self._token = token
 
     @sensitive_variables()
-    def _pages(self, kind, names=None):
+    def _pages(self, kind, names=None, *, filter=None):
         self._authenticate()
         prefix = f"{_ROOT}bitable/v1/apps/{self.base}/tables/{self.table}/"
         is_metadata = kind == "fields"
@@ -128,6 +128,9 @@ class BitableViewReader:
                 kwargs["json"] = {"field_names": names}
                 if self.view:
                     kwargs["json"]["view_id"] = self.view
+                if filter is not None:
+                    kwargs["json"]["filter"] = filter
+                    kwargs["json"]["automatic_fields"] = True
             data = self._request("GET" if is_metadata else "POST", url, **kwargs).get("data")
             if (
                 type(data) is not dict
@@ -151,8 +154,8 @@ class BitableViewReader:
     def fields(self):
         return [field for page in self._pages("fields") for field in page]
 
-    def record_pages(self, names):
-        return self._pages("records", names)
+    def record_pages(self, names, *, filter=None):
+        return self._pages("records", names, filter=filter)
 
 
 class ContractClient(BitableViewReader):

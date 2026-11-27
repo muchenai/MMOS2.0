@@ -98,6 +98,7 @@ from .schemas import (
     PersonAttendance,
     PersonBankAccountView,
     PersonDetail,
+    PersonFeishuSource,
     PersonInput,
     PersonnelChangeDetail,
     PersonnelChangeQuery,
@@ -176,6 +177,16 @@ def person_detail(request, person_id: int, response: HttpResponse):
     return services.person_detail(request.auth, person_id)
 
 
+@router.post(
+    "people/{person_id}/feishu-source/refresh",
+    response={200: PersonFeishuSource, **ERRORS},
+    operation_id="refreshPersonFeishuSource",
+)
+@sensitive_variables()
+def refresh_person_feishu_source(request, person_id: int):
+    return services.refresh_personnel_source(request.auth, person_id)
+
+
 @router.get(
     "people/{person_id}/bank-accounts",
     response={200: list[PersonBankAccountView], **ERRORS},
@@ -201,6 +212,24 @@ def person_attendance(request, person_id: int, month: str = ""):
     from modules.annotation import services as annotation_services
 
     return annotation_services.person_attendance(request.auth, person_id, selected)
+
+
+@router.post(
+    "people/{person_id}/attendance/sync",
+    response={200: PersonAttendance, **ERRORS},
+    operation_id="refreshPersonAttendance",
+)
+@sensitive_variables()
+def refresh_person_attendance(request, person_id: int, month: str = ""):
+    from datetime import datetime
+
+    try:
+        selected = (
+            datetime.strptime(month, "%Y-%m").date() if month else date.today().replace(day=1)
+        )
+    except ValueError as exc:
+        raise HttpError(422, "月份格式应为 YYYY-MM") from exc
+    return services.refresh_personal_attendance(request.auth, person_id, selected)
 
 
 @router.get("personnel-changes", response={200: PersonnelChangesPage, **ERRORS})

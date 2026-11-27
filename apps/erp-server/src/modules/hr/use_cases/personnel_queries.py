@@ -25,6 +25,12 @@ def _person_projects(actor, person_id):
         return []
 
 
+def _feishu_source(actor, person_id):
+    from modules.integration import services as integration_services
+
+    return integration_services.personnel_source_snapshot(actor, person_id)
+
+
 @sensitive_variables()
 def person_detail(actor, person_id):
     from modules.iam.services import business_read_scope
@@ -43,6 +49,7 @@ def person_detail(actor, person_id):
         dossier=person_dossier(actor, person.pk),
         benefits=person_benefits(actor, person.pk),
         projects=_person_projects(actor, person.pk),
+        feishu_source=_feishu_source(actor, person.pk),
     )
 
 

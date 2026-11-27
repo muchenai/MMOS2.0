@@ -1,0 +1,53 @@
+from django.db import models
+
+
+class FeishuPersonnelSourceSnapshot(models.Model):
+    class State(models.TextChoices):
+        AVAILABLE = "AVAILABLE", "已读取"
+        FAILED = "FAILED", "读取失败"
+
+    id = models.BigAutoField(primary_key=True)
+    person = models.ForeignKey(
+        "hr.Person", on_delete=models.PROTECT, related_name="feishu_personnel_source_snapshots"
+    )
+    source = models.CharField(max_length=64, default="FEISHU_PERSONNEL_MASTER")
+    employee_no_snapshot = models.CharField(max_length=64)
+    source_record_id = models.CharField(max_length=128, blank=True, default="")
+    snapshot = models.JSONField(default=dict, blank=True)
+    mapped_field_count = models.PositiveSmallIntegerField(default=0)
+    mapping_digest = models.CharField(max_length=64, blank=True, default="")
+    state = models.CharField(max_length=16, choices=State.choices, default=State.FAILED)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    failure_reason = models.CharField(max_length=128, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "feishu_personnel_source_snapshot"
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "source"], name="feishu_personnel_source_person_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(employee_no_snapshot__regex=r"^\S+$"),
+                name="feishu_personnel_source_employee_no_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(mapped_field_count__gte=0),
+                name="feishu_personnel_source_field_count_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["source", "employee_no_snapshot"],
+                name="fsp_source_emp_idx",
+            ),
+            models.Index(
+                fields=["state", "last_attempt_at"], name="fsp_source_state_idx"
+            ),
+        ]
+
+    def __str__(self):
+        return f"FeishuPersonnelSourceSnapshot:{self.pk}"
