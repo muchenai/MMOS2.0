@@ -41,10 +41,11 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def intern(roster):
     f = roster
+    # 当前办理按人员主库员工类型判断；期间类型只供历史补办和产出核对沿用。
+    f.worker.employment_type = "在校实习生"
+    f.worker.save(update_fields=["employment_type"])
     f.period.classification = "INTERN"
     f.period.save(update_fields=["classification"])
-    f.evidence.snapshot = {"employment_source_value": "在校实习生"}
-    f.evidence.save(update_fields=["snapshot"])
     for person, actions in (
         (f.original_person, ("leave", "extract")),
         (f.receiver_person, ("extract",)),
@@ -140,18 +141,13 @@ def approve_trial_secondment(request):
     )
 
 
-@pytest.mark.parametrize(
-    ("source_value", "employment_type"),
-    [("在校实习生", "INTERN"), ("往届实习生", "PART_TIME")],
-)
+@pytest.mark.parametrize("employment_type", ["在校实习生", "往届实习生", "INTERN"])
 def test_future_rest_keeps_projects_until_due_and_snapshots_former_pm(
-    intern, monkeypatch, source_value, employment_type
+    intern, monkeypatch, employment_type
 ):
     f = intern
     f.worker.employment_type = employment_type
     f.worker.save(update_fields=["employment_type"])
-    f.evidence.snapshot = {"employment_source_value": source_value}
-    f.evidence.save(update_fields=["snapshot"])
     planned = plan(f, starts_on=TOMORROW, actor=f.pa)
     assert planned["result"]["status"] == "CONFIRMED"
     assert start(planned)["status"] == "NOT_DUE"
@@ -177,16 +173,51 @@ def test_future_rest_keeps_projects_until_due_and_snapshots_former_pm(
     assert event.payload["original_pm_id"] == f.original_person.pk
     audit = BusinessOperation.objects.get(action="personnel_schedule.rest_started")
     assert audit.after["evidence_id"] == event.payload["evidence_id"]
+    # 调休记录的类型证据指向办理当时人员主库的员工类型。
+    rest_evidence = PersonnelScheduleEvidence.objects.get(pk=event.payload["evidence_id"])
+    assert rest_evidence.snapshot["classification"] == "INTERN"
+    employment = PersonnelScheduleEvidence.objects.get(
+        pk=rest_evidence.snapshot["classification_evidence_id"]
+    )
+    assert (employment.source_system, employment.source_key, employment.source_version) == (
+        "hr_employment_type",
+        str(f.worker.pk),
+        employment_type,
+    )
+    assert employment.snapshot == {
+        "employment_source_value": employment_type,
+        "classification": "INTERN",
+    }
     assert start(planned)["status"] == "STALE"
 
 
-def test_part_time_contract_without_verified_intern_classification_cannot_enter(intern):
+@pytest.mark.parametrize(
+    ("employment_type", "period_classification", "error_code"),
+    [
+        # 兼职协议不能单独认定实习生；期间里记过实习生也不再作数。
+        ("PART_TIME", "INTERN", "CLASSIFICATION_UNVERIFIED"),
+        ("兼职劳务", "INTERN", "CLASSIFICATION_UNVERIFIED"),
+        ("", "INTERN", "CLASSIFICATION_UNVERIFIED"),
+        ("FULL_TIME", "INTERN", "CLASSIFICATION_INELIGIBLE"),
+    ],
+)
+def test_rest_follows_person_master_employment_type_not_period(
+    intern, employment_type, period_classification, error_code
+):
     f = intern
-    f.worker.employment_type = "PART_TIME"
+    f.worker.employment_type = employment_type
     f.worker.save(update_fields=["employment_type"])
+    f.period.classification = period_classification
+    f.period.save(update_fields=["classification"])
+    assert plan(f)["error_code"] == error_code
+    assert not PersonnelArrangement.objects.filter(person=f.worker, kind="LEAVE").exists()
+
+
+def test_intern_employment_type_can_rest_even_if_period_recorded_unknown(intern):
+    f = intern
     f.period.classification = "UNKNOWN"
     f.period.save(update_fields=["classification"])
-    assert plan(f)["error_code"] == "CLASSIFICATION_UNVERIFIED"
+    assert plan(f)["status"] == "SUCCEEDED"
 
 
 def test_claim_blocks_pool_immediately_and_resumes_only_on_due_date(intern, monkeypatch):
@@ -229,12 +260,11 @@ def test_same_day_roster_rest_and_resume_preserves_period_without_rest_days(inte
                 "person_id": f.worker.pk,
                 "represented_pm_id": f.original_person.pk,
                 "starts_on": TODAY,
-                "classification": "INTERN",
                 "evidence": {
                     "source_system": "roster",
                     "source_key": "same-day",
                     "source_version": "1",
-                    "snapshot": {"employment_source_value": "在校实习生"},
+                    "snapshot": {"roster_row": "same-day"},
                 },
                 "projects": [
                     {
@@ -303,9 +333,8 @@ def test_initial_roster_protects_actual_rest_days(
 
     day = TODAY + timedelta(days=day_offset)
     row = {
-        **initial_roster_row(f, starts_on=day, source="在校实习生"),
+        **initial_roster_row(f, starts_on=day),
         "ends_on": day,
-        "classification": "INTERN",
         "projects": [],
     }
     result = services.confirm_personnel_roster(pmo, request_key="rest-roster", rows=[row])[0]
