@@ -4,14 +4,29 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('annotation', '0145_alter_project_status'),
+        ("annotation", "0145_alter_project_status"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='project',
-            options={'permissions': [('manage_all_projects', 'PMO 全量管理项目和需求'), ('direct_create_project', '直接立项'), ('view_project_history', '查看项目历史'), ('edit_project_basics', '维护基础资料'), ('update_project_progress', '更新项目进展'), ('reassign_project', '改派 PM'), ('view_settlement_summary', '查看财务汇总'), ('establish_project', '确认立项'), ('start_project_execution', '开始执行'), ('request_final_acceptance', '发起最终验收'), ('reopen_project_execution', '退回执行'), ('start_project_settlement', '进入结算'), ('close_project', '结项')]},
+            name="project",
+            options={
+                "permissions": [
+                    ("manage_all_projects", "PMO 全量管理项目和需求"),
+                    ("direct_create_project", "直接立项"),
+                    ("view_project_history", "查看项目历史"),
+                    ("edit_project_basics", "维护基础资料"),
+                    ("update_project_progress", "更新项目进展"),
+                    ("reassign_project", "改派 PM"),
+                    ("view_settlement_summary", "查看财务汇总"),
+                    ("establish_project", "确认立项"),
+                    ("start_project_execution", "开始执行"),
+                    ("request_final_acceptance", "发起最终验收"),
+                    ("reopen_project_execution", "退回执行"),
+                    ("start_project_settlement", "进入结算"),
+                    ("close_project", "结项"),
+                ]
+            },
         ),
     ]

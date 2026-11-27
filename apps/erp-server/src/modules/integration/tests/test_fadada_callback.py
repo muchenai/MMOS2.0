@@ -68,9 +68,7 @@ def test_json_callback_queues_followup(contract, monkeypatch):
         lambda onboarding_id, **kwargs: queued.append(onboarding_id),
     )
     event = receive_callback(
-        json.dumps(
-            {"event": "sign-task-signed", "bizContent": {"signTaskId": "task-42"}}
-        ).encode(),
+        json.dumps({"event": "sign-task-signed", "bizContent": {"signTaskId": "task-42"}}).encode(),
         "application/json",
         {},
     )

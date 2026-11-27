@@ -183,9 +183,7 @@ def read_personal_attendance(person, month, *, read_mode="MANUAL", transport=Non
     month = month.replace(day=1)
     config = settings.FEISHU_PERSONAL_ATTENDANCE
     employee_type = (
-        config.get("employee_type", "employee_id")
-        if isinstance(config, dict)
-        else "employee_id"
+        config.get("employee_type", "employee_id") if isinstance(config, dict) else "employee_id"
     )
     if employee_type not in {"employee_id", "employee_no"}:
         raise ValueError("attendance_employee_type_invalid")

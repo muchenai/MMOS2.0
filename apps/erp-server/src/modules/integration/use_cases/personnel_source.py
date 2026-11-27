@@ -134,9 +134,10 @@ def _mapping_digest():
 
 
 def _projection(actor, person_id, row=None):
-    row = row or FeishuPersonnelSourceSnapshot.objects.filter(
-        person_id=person_id, source=SOURCE
-    ).first()
+    row = (
+        row
+        or FeishuPersonnelSourceSnapshot.objects.filter(person_id=person_id, source=SOURCE).first()
+    )
     profile = _object_permission(actor, "hr.view_person_sensitive_profile", person_id)
     attachments = _object_permission(actor, "hr.view_person_material_attachments", person_id)
     bank = _all_permission(actor, "annotation.view_bank_accounts")
