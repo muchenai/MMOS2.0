@@ -585,3 +585,48 @@ def test_failed_attachment_and_missing_identity_keys_allow_cost_cash_and_source_
     assert services.part_time_cost_projection([row.pk])[row.pk]["amount"] == "10000.00"
     assert CashJournalEntry.objects.get(pk=entry["id"]).expense == 6000
     assert PartTimeSettlementLine.objects.count() == 0
+
+
+def test_snapshot_comparison_keeps_amount_discrepancy_over_attachment_change(
+    config, monkeypatch, finance
+):
+    # No stored archive, so content verification passes and freeze_approved_source compares.
+    row = imports.prepare(config, monkeypatch, copies=1)
+    archive = row.part_time_archives.get()
+    archive.state, archive.storage_name, archive.content_digest = "FAILED", "", ""
+    archive.save(update_fields=["state", "storage_name", "content_digest"])
+    renamed = {
+        "name": "另一份.xlsx",
+        "source_reference": "file",
+        "source_field_id": "field",
+        "status": "CONTROLLED",
+    }
+    fixtures.source(monkeypatch, fixtures.facts("99999", attachments=[renamed]))
+    retry = integration.retry_finance_approval_read(
+        finance, row.pk, {"version": row.version, "idempotency_key": "amount-and-file"}
+    )
+    integration.process_finance_approval_read_job(retry["id"])
+    row.refresh_from_db()
+    job = FinanceApprovalReadJob.objects.get(pk=retry["id"])
+    assert job.state == "FAILED"
+    assert job.error_code == "part_time_source_discrepancy"
+    assert row.failure_reason == "飞书审批单与审批通过时不一致，已保留原金额、项目和附件"
+
+
+def test_reread_with_only_attachments_removed_keeps_the_attachment_reason(
+    config, monkeypatch, finance
+):
+    # Same amount, project and application as approved; only the attachment list changes.
+    row = imports.prepare(config, monkeypatch, copies=1)
+    before_snapshot = row.approved_snapshot
+    fixtures.source(monkeypatch, fixtures.facts(attachments=[]))
+    retry = integration.retry_finance_approval_read(
+        finance, row.pk, {"version": row.version, "idempotency_key": "attachments-only"}
+    )
+    integration.process_finance_approval_read_job(retry["id"])
+    row.refresh_from_db()
+    job = FinanceApprovalReadJob.objects.get(pk=retry["id"])
+    assert job.state == "FAILED"
+    assert job.error_code == "part_time_attachment_changed"
+    assert row.failure_reason == "发佣附件已变更，请财务核对"
+    assert row.approved_snapshot == before_snapshot
