@@ -35,7 +35,7 @@ const pmCapabilities = {
 
 it.each([true, false])("requires the explicit PMO billing operation for application routes (%s)", async allowed => {
   // This verifies route authorization, not cold Vite chunk transformation time.
-  await import("../features/settlement/BillingApplications");
+  await Promise.all([import("../features/projects/BusinessPages"), import("../features/settlement/BillingApplications")]);
   window.history.replaceState(null, "", "/billing-applications/9");
   get.mockImplementation((path: string) => Promise.resolve({
     data: path === "/api/v1/iam/session" ? authorized
