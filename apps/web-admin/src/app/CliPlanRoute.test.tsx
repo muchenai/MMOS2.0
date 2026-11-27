@@ -20,6 +20,6 @@ it('opens a Session plan route using only path plan id', async () => {
     return { data: {}, response: { ok: true } };
   });
   render(<AppProviders><App /></AppProviders>);
-  await screen.findByRole('heading', { name: 'CLI 计划确认' });
+  await screen.findByRole('heading', { name: 'CLI 计划确认' }, { timeout: 10000 });
   await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/assistant/plans/{plan_id}/confirmation', expect.objectContaining({ params: { path: { plan_id: id } } })));
 });

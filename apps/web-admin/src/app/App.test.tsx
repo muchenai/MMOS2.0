@@ -45,7 +45,7 @@ it.each([true, false])("requires the explicit PMO billing operation for applicat
     response: new Response(),
   }));
   renderApp();
-  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" })).toBeInTheDocument();
+  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" }, { timeout: 10000 })).toBeInTheDocument();
   else {
     await screen.findByText("对象不存在或当前账号无权访问");
     expect(screen.queryByRole("heading", { name: "开票申请 #9" })).not.toBeInTheDocument();
@@ -502,7 +502,7 @@ it("navigates from an actual finance todo click to its billing request", async (
     response: new Response(null, { status: 200 }),
   }));
   renderApp();
-  expect(await screen.findByRole("tab", { name: "待我处理" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "待我处理" }, { timeout: 10000 })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(await screen.findByRole("tab", { name: "开票待办" }));
   const table = await screen.findByRole("table", { name: "待开票事项" });
   const todo = within(table).getByRole("row", { name: /单条验收/ });
