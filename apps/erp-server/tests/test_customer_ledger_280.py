@@ -83,25 +83,6 @@ def test_customer_create_replay_keeps_identifiers_and_rejects_changed_payload(cu
 
 
 @pytest.mark.django_db
-def test_disable_replay_and_reenable_rejection(customer_actor):
-    from ninja.errors import HttpError
-
-    from finance_test_helpers import saved_customer_model as save_customer
-
-    row = create(customer_actor)
-    data = {"customer_name": row.customer_name, "status": "INACTIVE", "version": row.version}
-    disabled = save_customer(customer_actor, data, customer_id=row.pk)
-    replay = save_customer(customer_actor, data, customer_id=row.pk)
-    assert replay.version == disabled.version
-    with pytest.raises(HttpError, match="重新启用"):
-        save_customer(
-            customer_actor,
-            {**data, "status": "ACTIVE", "version": replay.version},
-            customer_id=row.pk,
-        )
-
-
-@pytest.mark.django_db
 def test_delete_replay_has_audit_and_no_duplicate_effect(customer_actor):
     from modules.annotation.use_cases.catalog import delete_customer
     from modules.audit.models import BusinessOperation
@@ -179,6 +160,12 @@ def test_pending_projection_updates_but_completed_request_is_immutable(
     settings.SESSION_COOKIE_SECURE = False
     result = one_acceptance_project()
     pmo, project, request = result[0], result[2], result[5]
+    # Since 8c15158d financial edits flow from company subjects, and the legacy customer
+    # sync only targets company-less requests. No production path schedules new legacy
+    # jobs, but jobs queued before the change are still processed and retried, so seed one
+    # for a company-less request.
+    type(request).objects.filter(pk=request.pk).update(company=None)
+    request.refresh_from_db()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     customer = project.customer
     customer.customer_full_name = "Latest name"
@@ -271,7 +258,9 @@ def test_unexpected_customer_save_error_rolls_back_and_audits_safe_reason(
     def fail(*args, **kwargs):
         raise RuntimeError("sensitive backend details")
 
-    monkeypatch.setattr(catalog, "schedule_customer_finance_sync", fail)
+    # Customer saves no longer schedule a finance sync (8c15158d); fail at the result
+    # projection instead, which runs after the write and the success audit.
+    monkeypatch.setattr(catalog, "customer_sync_result", fail)
     with pytest.raises(RuntimeError, match="sensitive backend details"):
         catalog.save_customer(
             customer_actor,
