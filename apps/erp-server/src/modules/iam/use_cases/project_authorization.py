@@ -19,7 +19,7 @@ from ..models import (
     User,
     UserPersonLink,
 )
-from ..read_scope import memoized_read
+from ..read_scope import memoized_shared_read
 from .authorization import (
     active,
     current_assignment,
@@ -78,8 +78,9 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
 )
 
 
-@memoized_read
+@memoized_shared_read
 def runtime_context(actor, *, now=None):
+    """Read-only: the result is shared across one read scope, never mutate it."""
     from .lifecycle_access import access_ended_user_ids
 
     now = now or timezone.now()
