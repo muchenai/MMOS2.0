@@ -229,12 +229,18 @@ def test_signed_payment_attachment_is_archived_and_imported_once_through_retries
             )
             integration.process_finance_approval_read_job(retry["id"])
             row.refresh_from_db()
+            # A re-read downloads the file once more, only to verify the archived bytes
+            # are unchanged (a swapped file behind the same link must not be trusted).
+            assert [str(url) for url in requests] == [signed, signed]
         assert integration.queue_part_time_attachments(row.pk, generation=generation) == 1
         integration.archive_part_time_attachment(row.pk, key, generation=generation)
         services.import_part_time_attachment(row.pk, key, generation=generation)
         services.ensure_part_time_approval_cost(row.pk, generation=generation)
+        if not attempt:
+            assert [str(url) for url in requests] == [signed]
     assert row.read_jobs.filter(state="SUCCEEDED").count() == 2
-    assert [str(url) for url in requests] == [signed]
+    # Archiving still downloads once: the second archive call reuses the stored file.
+    assert [str(url) for url in requests] == [signed, signed]
     stored = row.part_time_archives.get()
     assert (stored.state, stored.attempts, stored.byte_count) == ("ARCHIVED", 1, len(content))
     line = PartTimeSettlementLine.objects.get()
