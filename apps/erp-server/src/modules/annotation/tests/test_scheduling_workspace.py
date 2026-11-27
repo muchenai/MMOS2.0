@@ -7,6 +7,8 @@ from tests.granular_helpers import grant_operation
 from modules.annotation import services
 from modules.annotation.models import (
     PersonnelArrangement,
+    PersonnelManagementPeriod,
+    PersonnelScheduleEvidence,
     ProjectOutputFact,
     SchedulingProjectManagerPeriod,
 )
@@ -354,6 +356,68 @@ def test_all_projects_selects_each_person_once_with_real_release_origin(roster):
     assert rows["total"] == 1
     assert rows["items"][0]["arrangement_id"] == published["arrangement_id"]
     assert rows["items"][0]["project_id"] == roster.source.pk
+
+
+def roster_rows(f, **query):
+    query = {"view": "roster", "project_id": f.source.pk, "search": f.worker.employee_no, **query}
+    response = authenticated_client(f.original).get(ROOT + "rows", query)
+    assert response.status_code == 200
+    return response.json()["items"]
+
+
+@pytest.mark.parametrize(
+    "case,reason",
+    [
+        ("verified", ""),
+        ("missing", "NO_MANAGEMENT_PERIOD"),
+        ("unverified", "MANAGEMENT_PERIOD_UNVERIFIED"),
+        ("overlap", "MANAGEMENT_PERIOD_CONFLICT"),
+        ("unconfirmed", "CLASSIFICATION_UNCONFIRMED"),
+    ],
+)
+def test_roster_explains_why_person_type_awaits_verification(roster, case, reason):
+    if case == "missing":
+        roster.period.delete()
+    elif case == "unverified":
+        roster.evidence.verified = False
+        roster.evidence.save(update_fields=["verified"])
+    elif case == "overlap":
+        PersonnelManagementPeriod.objects.create(
+            person=roster.worker,
+            manager=roster.original_person,
+            starts_on=TODAY - timedelta(days=3),
+            classification="FULL_TIME",
+            evidence=PersonnelScheduleEvidence.objects.create(
+                source_system="roster",
+                source_key="worker-1-overlap",
+                source_version="2026",
+                verified=True,
+            ),
+            confirmed_by=roster.original,
+        )
+    elif case == "unconfirmed":
+        roster.period.classification = "UNKNOWN"
+        roster.period.save(update_fields=["classification"])
+    (row,) = roster_rows(roster)
+    assert row["classification"] == ("FULL_TIME" if case == "verified" else "UNKNOWN")
+    assert row["classification_reason"] == reason
+    # A person whose type awaits verification still has no published plan.
+    assert row["status"] == "UNPUBLISHED"
+    assert roster_rows(roster, status="UNPUBLISHED") == [row]
+    assert ("publish" in row["actions"]) == (case == "verified")
+
+
+def test_intern_roster_row_carries_no_release_plan_status(intern):
+    (row,) = roster_rows(intern)
+    assert (row["classification"], row["classification_reason"], row["status"]) == (
+        "INTERN",
+        "",
+        "",
+    )
+    assert row["actions"] == ["rest"]
+    assert roster_rows(intern, status="UNPUBLISHED") == []
+    assert roster_rows(intern, status="PUBLISHED") == []
+    assert roster_rows(intern, classification="INTERN") == [row]
 
 
 def test_backfill_only_offers_verified_projects_and_stops_after_request(historical):

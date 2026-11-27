@@ -26,11 +26,22 @@ const titles: Record<View, string> = {
 };
 const listColumns: TableColumnsType<Row> = [
   personnelColumn,
-  { title: '人员类型', width: 100, render: (_, r) => label(r.classification) },
+  {
+    title: '人员类型',
+    width: 130,
+    render: (_, r) => (
+      <>
+        {label(r.classification)}
+        {r.classification_reason && <small>{label(r.classification_reason)}</small>}
+      </>
+    ),
+  },
   periodColumn,
   { title: '所属 / 前任 PM', dataIndex: 'manager_name', width: 130 },
   statusColumn,
 ];
+// The roster status is the person's full-time release plan, matching its filter title.
+const rosterColumns: TableColumnsType<Row> = [...listColumns.slice(0, -1), { ...statusColumn, title: '可用计划' }];
 const logs: TableColumnsType<Row> = [
   personnelColumn,
   { title: '业务动作', dataIndex: 'kind', width: 170, render: label },
@@ -51,7 +62,9 @@ const columnsFor = (v: View) =>
         ? reviewColumns
         : v === 'history'
           ? logs
-          : listColumns;
+          : v === 'roster'
+            ? rosterColumns
+            : listColumns;
 const statusOptions = (v: View) =>
   v === 'roster'
     ? ['PUBLISHED', 'UNPUBLISHED']

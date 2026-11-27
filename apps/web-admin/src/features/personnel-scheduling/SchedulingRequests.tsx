@@ -30,7 +30,7 @@ export const periodColumn: TableColumnsType<Row>[number] = {
 export const statusColumn: TableColumnsType<Row>[number] = {
   title: '状态',
   width: 120,
-  render: (_, r) => <Tag>{label(r.status)}</Tag>,
+  render: (_, r) => (r.status ? <Tag>{label(r.status)}</Tag> : '—'),
 };
 export const requestColumns: TableColumnsType<Row> = [
   {
