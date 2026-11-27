@@ -72,6 +72,7 @@ from .use_cases.directory_snapshot import (
 )
 from .use_cases.employment_sync import sync_feishu_employment
 from .use_cases.events import ingest_feishu_approval_event, mark_approval_event_processing
+from .use_cases.fadada_callback import receive_callback as receive_fadada_callback
 from .use_cases.finance_approval_history import (
     process_part_time_history_sync,
     recover_part_time_history_sync,
@@ -184,6 +185,7 @@ __all__ = [
     "process_approval_inbox_event",
     "process_due_approval_changes",
     "receive_approval_request",
+    "receive_fadada_callback",
     "check_approval_observation_config",
     "observe_approval_event",
     "directory_configs",

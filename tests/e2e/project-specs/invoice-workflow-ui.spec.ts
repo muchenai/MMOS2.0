@@ -52,9 +52,11 @@ for (const width of [1280, 390]) test(`unified ledger, invoice feedback and assi
   await page.screenshot({ path: resolve(dir, `matters-${width}.png`), fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: '查看详情', exact: true }).first().click();
   await expect(page.getByLabel('当前路由')).toHaveText('/finance/billing-applications/9');
-  await page.getByRole('button', { name: '反馈开票问题', exact: true }).click();
-  await page.getByLabel('开票问题说明').fill('请 PMO 核对开票资料');
-  await page.getByRole('button', { name: '提交反馈', exact: true }).click();
+  await expect(page.getByRole('button', { name: '刷新申请', exact: true })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath(`application-detail-${width}.png`), fullPage: true, animations: 'disabled' });
+  await page.getByRole('button', { name: '驳回申请', exact: true }).click();
+  await page.getByLabel('驳回原因').fill('请 PMO 核对开票资料');
+  await page.getByRole('button', { name: '确认驳回', exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toMatchObject({ path: '/api/v1/annotation-projects/finance/billing-applications/9/return', body: { version: 4, reason: '请 PMO 核对开票资料' } });
   await page.getByRole('button', { name: '开票管理入口' }).click();

@@ -40,6 +40,8 @@ beforeEach(() => {
           can_manage_visits: false,
           can_manage_project_customers_all: false,
         }
+      : path.endsWith("/customer-company-options")
+        ? { count: 1, items: [{ company_id: 18, company_code: "ZT18", customer_id: 8, customer_code: "KH8", customer_name: "客户乙", short_name: "主体乙", full_name: "主体乙有限公司", status: "ACTIVE" }] }
       : path.endsWith("/customer-contacts")
         ? {
             count: 1,
@@ -98,7 +100,8 @@ it.each([
         />
       </AppProviders>,
     );
-    expect(await screen.findByText("客户甲有限公司")).toBeVisible();
+    // The read-only ledger lists business customers; full legal names now live on company subjects.
+    expect(await screen.findByText("客户甲")).toBeVisible();
     expect(get.mock.calls.map(([path]) => path)).toEqual([
       "/api/v1/annotation-projects/customers/summary-fields",
     ]);
@@ -125,14 +128,19 @@ it("uses customer summaries to move an unreferenced contact without project perm
       }),
     ),
   );
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "客户" }));
+  // Contacts belong to a company subject: pick the business customer first, then its subject.
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选客户" }));
   fireEvent.click(await screen.findByText("KH8 · 客户乙"));
+  // Changing customer remounts the subject picker for that customer; wait for its options.
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/customer-company-options", expect.objectContaining({ params: { query: expect.objectContaining({ customer_id: 8 }) } })));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "所属公司主体" }));
+  fireEvent.click(await screen.findByText("主体乙 · 主体乙有限公司"));
   fireEvent.click(screen.getByRole("button", { name: "保存联系人" }));
   await waitFor(() =>
     expect(patch).toHaveBeenCalledWith(
       "/api/v1/annotation-projects/customer-contacts/{contact_id}",
       expect.objectContaining({
-        body: { customer_id: 8, name: "联系人甲", version: 1 },
+        body: { company_id: 18, name: "联系人甲", version: 1 },
       }),
     ),
   );

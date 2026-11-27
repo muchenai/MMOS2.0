@@ -609,6 +609,12 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
                         and launch_state == "needs_review"
                         and not facts.get("retry_blocked_reason")
                     ),
+                    "can_relaunch": (
+                        can_recover
+                        and launch_state == "needs_review"
+                        and facts.get("provider_terminal") is True
+                        and bool(facts.get("task_id"))
+                    ),
                     "execution": contract_execution(
                         direct["contract_status"],
                         direct_contracts[direct["id"]].details.get("terms"),

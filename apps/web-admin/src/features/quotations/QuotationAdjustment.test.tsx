@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { QuotationAdjustmentPanel } from "./QuotationAdjustmentPanel";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
-import { fullFinanceAccess } from "../../test/financeFixtures";
+import { fullFinanceAccess, withFinanceFields } from "../../test/financeFixtures";
 import { amendmentApi } from "./amendmentApi";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -37,6 +37,11 @@ it("does not display or select raw receipt options without their own map", async
   expect(post).not.toHaveBeenCalled();
 });
 it("requires evidence and uses exact typed refund payload without changing originals", async () => {
+  const base = get.getMockImplementation()!;
+  // Refunds record the paying bank account and actual refund date (defaults to today).
+  get.mockImplementation(async (path: string, ...rest: unknown[]) => path.endsWith("/bank-account-options")
+    ? ok(withFinanceFields({ count: 1, items: [{ id: 3, bank_name: "测试银行", name: "基本户", account_number: "6222", status: "ACTIVE" }] }, "bank"))
+    : base(path, ...rest));
   render(<AppProviders><QuotationAdjustmentPanel projectId={12} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "登记差额处理" }));
   fireEvent.mouseDown(await screen.findByLabelText("处理方式"));
@@ -44,6 +49,8 @@ it("requires evidence and uses exact typed refund payload without changing origi
   fireEvent.mouseDown(await screen.findByLabelText("原收款流水"));
   fireEvent.click(screen.getByText("BANK-9 · 可用 30.00 CNY", { selector: ".ant-select-item-option-content" }));
   fireEvent.change(screen.getByLabelText("处理金额（CNY）"), { target: { value: "30.00" } });
+  fireEvent.mouseDown(await screen.findByLabelText("银行账户"));
+  fireEvent.click(await screen.findByText("测试银行 · 基本户 · 6222", { selector: ".ant-select-item-option-content" }));
   fireEvent.click(screen.getByRole("button", { name: "保存处理凭证" }));
   await waitFor(() => expect(screen.getByText("请填写凭证链接")).toBeVisible());
   expect(post).not.toHaveBeenCalled();
@@ -51,7 +58,7 @@ it("requires evidence and uses exact typed refund payload without changing origi
   fireEvent.change(screen.getByLabelText("处理凭证编号"), { target: { value: "REFUND-30" } });
   fireEvent.change(screen.getByLabelText("处理说明"), { target: { value: "银行已退款" } });
   fireEvent.click(screen.getByRole("button", { name: "保存处理凭证" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/resolve"), expect.objectContaining({ body: expect.objectContaining({ method: "REFUND", amount: "30.00", receipt_id: 9, target_project_id: null, version: 2, reference: "REFUND-30" }) })));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/resolve"), expect.objectContaining({ body: expect.objectContaining({ method: "REFUND", amount: "30.00", receipt_id: 9, target_project_id: null, version: 2, reference: "REFUND-30", bank_account_id: 3, business_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }) })));
 });
 it("does not offer processing for a read-only difference", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ ...adjustment, can_resolve: false }] }));

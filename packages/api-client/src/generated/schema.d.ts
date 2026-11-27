@@ -7033,6 +7033,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-contract-samples/{onboarding_id}/relaunch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Relaunch Onboarding Contract
+         * @description Re-issue a contract that Fadada ended without a signature (rejected/expired).
+         */
+        post: operations["relaunchOnboardingContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-contract-samples/{onboarding_id}/termination": {
         parameters: {
             query?: never;
@@ -7646,6 +7666,26 @@ export interface paths {
         get: operations["modules_hr_api_personnel_change_detail"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/personnel-changes/{change_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Past Personnel Change
+         * @description Confirm a past-dated change that arrived before the integration boundary.
+         */
+        post: operations["releasePastPersonnelChange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8602,6 +8642,29 @@ export interface paths {
         put?: never;
         /** Contract Sync */
         post: operations["modules_integration_contract_api_contract_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/fadada/sign-task-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fadada Sign Task Event
+         * @description Queue a follow-up read when Fadada reports a signing-task event.
+         *
+         *     The payload never writes contract state: it only identifies the task, and the
+         *     worker re-reads the authoritative status from the Fadada API.
+         */
+        post: operations["modules_integration_api_fadada_sign_task_event"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19602,6 +19665,13 @@ export interface components {
              */
             work_stage: "TRIAL" | "PRODUCTION";
         };
+        /** FadadaCallbackResponse */
+        FadadaCallbackResponse: {
+            /** Code */
+            code: string;
+            /** Msg */
+            msg?: string | null;
+        };
         /** FileOut */
         FileOut: {
             /** Content Type */
@@ -21181,6 +21251,11 @@ export interface components {
             /** Task Id */
             task_id: string;
         };
+        /** LocalContractRelaunchInput */
+        LocalContractRelaunchInput: {
+            /** Reason */
+            reason: string;
+        };
         /** LocalContractResult */
         LocalContractResult: {
             /**
@@ -21261,6 +21336,11 @@ export interface components {
             can_export_original?: boolean | null;
             /** Can Record Terms */
             can_record_terms?: boolean | null;
+            /**
+             * Can Relaunch
+             * @default false
+             */
+            can_relaunch: boolean;
             /**
              * Can Verify Retry
              * @default false
@@ -25995,6 +26075,11 @@ export interface components {
             /** Applied At */
             applied_at: string | null;
             before: components["schemas"]["PersonnelChangeSummary"];
+            /**
+             * Can Release
+             * @default false
+             */
+            can_release: boolean;
             /** Change Type */
             change_type: string;
             /**
@@ -26008,6 +26093,8 @@ export interface components {
             employee_no: string | null;
             /** Id */
             id: number;
+            /** Late Kind */
+            late_kind?: ("backfill" | "runtime_late" | "unknown") | null;
             /** Person Id */
             person_id: number;
             /** Person Name */
@@ -26074,6 +26161,13 @@ export interface components {
             q: string;
             /** Status */
             status?: ("WAITING" | "APPLIED" | "REVIEW_REQUIRED" | "CONFLICT" | "CANCELED" | "COMPENSATION_REQUIRED" | "UNCHANGED") | null;
+        };
+        /** PersonnelChangeReleaseInput */
+        PersonnelChangeReleaseInput: {
+            /** Effective From */
+            effective_from?: string | null;
+            /** Reason */
+            reason: string;
         };
         /** PersonnelChangeSummary */
         PersonnelChangeSummary: {
@@ -50789,8 +50883,8 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
-                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | null;
-                statuses?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED")[] | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
+                statuses?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED")[] | null;
                 stage?: ("TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING") | null;
                 customer_id?: number | null;
                 customer_ids?: number[] | null;
@@ -51017,7 +51111,7 @@ export interface operations {
                 mine?: boolean;
                 search?: string;
                 stage?: ("applications" | "TRIAL" | "QUOTING" | "OPERATING" | "ACCEPTING" | "SETTLING" | "CLOSED" | "ENDED" | "VOIDED" | "CANCELLED") | null;
-                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | "SUBMITTED" | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
                 offset?: number;
                 limit?: number;
             };
@@ -51088,7 +51182,7 @@ export interface operations {
             query?: {
                 mine?: boolean;
                 search?: string;
-                status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | "SUBMITTED" | null;
+                status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | "SUBMITTED" | null;
             };
             header?: never;
             path?: never;
@@ -59473,7 +59567,7 @@ export interface operations {
                 search?: string;
                 customer_id?: number | null;
                 pm_id?: number | null;
-                project_status?: ("TRIAL" | "RETROSPECTIVE" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED") | null;
+                project_status?: ("WAITING_TRIAL" | "TRIAL" | "TRIAL_SUCCEEDED" | "RETROSPECTIVE" | "TRIAL_FAILED" | "ENDED" | "WAITING_QUOTE" | "QUOTING" | "ESTABLISHED" | "WAITING_START" | "OPERATING" | "PAUSED" | "DELIVERY_COMPLETED" | "STAGE_DELIVERED" | "FINAL_DELIVERED" | "ACCEPTING" | "SETTLING" | "CLOSED" | "VOIDED" | "CANCELLED") | null;
                 started_from?: string | null;
                 started_to?: string | null;
                 updated_from?: string | null;
@@ -65779,6 +65873,77 @@ export interface operations {
             };
         };
     };
+    relaunchOnboardingContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                onboarding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalContractRelaunchInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     recordLocalOnboardingContractTermination: {
         parameters: {
             query?: never;
@@ -68728,6 +68893,77 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonnelChangeDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    releasePastPersonnelChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonnelChangeReleaseInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -73078,6 +73314,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContractQueued"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_api_fadada_sign_task_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FadadaCallbackResponse"];
                 };
             };
             /** @description Unauthorized */

@@ -44,9 +44,12 @@ CURRENT_PROJECT_STATUS_VALUES = (
     ProjectStatus.SETTLING,
     ProjectStatus.CLOSED,
 )
-ProjectStatusFilter = Literal[
+_PROJECT_STATUS_LITERALS = [
+    "WAITING_TRIAL",
     "TRIAL",
+    "TRIAL_SUCCEEDED",
     "RETROSPECTIVE",
+    "TRIAL_FAILED",
     "ENDED",
     "WAITING_QUOTE",
     "QUOTING",
@@ -54,11 +57,38 @@ ProjectStatusFilter = Literal[
     "WAITING_START",
     "OPERATING",
     "PAUSED",
+    "DELIVERY_COMPLETED",
     "STAGE_DELIVERED",
     "FINAL_DELIVERED",
     "ACCEPTING",
     "SETTLING",
     "CLOSED",
+    "VOIDED",
+    "CANCELLED",
+]
+assert tuple(_PROJECT_STATUS_LITERALS) == PROJECT_STATUS_VALUES, "筛选类型须与状态枚举同步"
+# 列表筛选按全量状态查询：作废、取消、交付完成等终态也要能查回。
+ProjectStatusFilter = Literal[
+    "WAITING_TRIAL",
+    "TRIAL",
+    "TRIAL_SUCCEEDED",
+    "RETROSPECTIVE",
+    "TRIAL_FAILED",
+    "ENDED",
+    "WAITING_QUOTE",
+    "QUOTING",
+    "ESTABLISHED",
+    "WAITING_START",
+    "OPERATING",
+    "PAUSED",
+    "DELIVERY_COMPLETED",
+    "STAGE_DELIVERED",
+    "FINAL_DELIVERED",
+    "ACCEPTING",
+    "SETTLING",
+    "CLOSED",
+    "VOIDED",
+    "CANCELLED",
 ]
 LEGACY_PROJECT_STATUS_VALUES = tuple(
     status for status in ProjectStatus if status not in CURRENT_PROJECT_STATUS_VALUES

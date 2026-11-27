@@ -22,7 +22,14 @@ from modules.hr.candidate_sample_schemas import (
     LocalContractTermsInput,
 )
 from modules.hr.contract_execution_policy import contract_execution
-from modules.hr.models import Candidate, EmploymentContract, PendingOnboarding, Person
+from modules.hr.models import (
+    Candidate,
+    EmploymentContract,
+    OnboardingAnomaly,
+    OnboardingAnomalyDispatch,
+    PendingOnboarding,
+    Person,
+)
 from modules.integration.adapters.fadada import FadadaClient
 from modules.integration.adapters.fadada_template import FadadaTemplateLauncher
 from modules.integration.direct_contract_types import (
@@ -128,7 +135,7 @@ def test_direct_contract_launch_writeback_and_archive(
         {
             "signTemplateId": "synthetic-template",
             "autoStart": True,
-            "businessScene": {"transReferenceId": reference},
+            "transReferenceId": reference,
         }
     ]
     provider.result = DirectContractResult(
@@ -169,6 +176,7 @@ def test_direct_contract_launch_writeback_and_archive(
     assert listed["contract_number"] == "contract-1"
     assert listed["archive_status"] == "archived"
     assert listed["execution"]["issue"] == "term_type_missing"
+
     assert listed["can_record_terms"] is True
     terms = LocalContractTermsInput(
         term_type="fixed",
@@ -254,6 +262,133 @@ def test_direct_contract_launch_writeback_and_archive(
     provider.result = replace(provider.result, completed_at=None)
     assert process(onboarding.pk) == "archived"
     assert len(provider.payloads) == EmploymentContract.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_terminal_provider_status_is_written_as_review_and_stops_polling(
+    onboarding, provider, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        services.request_direct_onboarding_contract(onboarding.pk)
+    contract = EmploymentContract.objects.get()
+    provider.result = DirectContractResult(
+        task_id="task-1",
+        person_id=onboarding.person_id,
+        reference=contract.details["reference"],
+        raw_status="expired",
+        task_completed=False,
+    )
+
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "needs_review"
+    contract.refresh_from_db()
+    assert contract.details["state"] == "needs_review"
+    assert contract.details["provider_status"] == "expired"
+    assert contract.details["provider_terminal"] is True
+
+    onboarding.refresh_from_db()
+    assert onboarding.details["direct_contract_status"] == "failed"
+    assert "过期" in onboarding.details["direct_contract_failure_reason"]
+    anomaly = OnboardingAnomaly.objects.get(onboarding=onboarding)
+    assert anomaly.kind == OnboardingAnomaly.Kind.CONTRACT_UNSIGNED
+    assert anomaly.state == OnboardingAnomaly.State.NEEDS_REVIEW
+    assert anomaly.priority is True
+    assert "过期" in anomaly.reason
+    assert OnboardingAnomalyDispatch.objects.get(anomaly=anomaly).state == "BLOCKED"
+
+
+@pytest.mark.django_db
+def test_terminal_contract_can_be_relaunched_once_and_stays_idempotent(
+    onboarding, provider, django_user_model, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        services.request_direct_onboarding_contract(onboarding.pk)
+    contract = EmploymentContract.objects.get()
+    first_reference = contract.details["reference"]
+    provider.result = DirectContractResult(
+        task_id="task-1",
+        person_id=onboarding.person_id,
+        reference=first_reference,
+        raw_status="task_terminated",
+        task_completed=False,
+    )
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "needs_review"
+    assert len(provider.payloads) == 1
+
+    hr = django_user_model.objects.create_superuser(username="relaunch-contract")
+    with pytest.raises(PermissionDenied):
+        services.retry_terminal_direct_contract(
+            django_user_model.objects.create_user(username="relaunch-denied"),
+            onboarding.pk,
+            reason="员工拒签",
+        )
+    with pytest.raises(HttpError, match="原因"):
+        services.retry_terminal_direct_contract(hr, onboarding.pk, reason="  ")
+
+    with django_capture_on_commit_callbacks(execute=False) as callbacks:
+        assert services.retry_terminal_direct_contract(hr, onboarding.pk, reason="员工拒签")
+        # A second click must not schedule a second attempt.
+        assert services.retry_terminal_direct_contract(hr, onboarding.pk, reason="员工拒签")
+    assert len(callbacks) == 1
+    contract.refresh_from_db()
+    assert contract.details["state"] == "retry_ready"
+    assert contract.details["task_id"] == ""
+    assert contract.details["terminal_retry"]["reference"] == first_reference
+    assert contract.details["terminal_retry"]["task_id"] == "task-1"
+    assert "signed_at" not in contract.details
+    onboarding.refresh_from_db()
+    assert onboarding.details["direct_contract_status"] == "waiting"
+    assert "direct_contract_failure_reason" not in onboarding.details
+    assert (
+        BusinessOperation.objects.filter(
+            action="employment_contract.direct_retry_requested", object_id=contract.pk
+        ).count()
+        == 1
+    )
+
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "launched"
+    contract.refresh_from_db()
+    second_reference = contract.details["reference"]
+    assert second_reference != first_reference
+    assert len(provider.payloads) == 2
+    assert provider.payloads[-1]["transReferenceId"] == second_reference
+
+    # The old task's result can no longer move the new attempt.
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "needs_review"
+    contract.refresh_from_db()
+    assert contract.details["state"] == "launched"
+
+    # A second sweep on an in-flight task must not create another signing task.
+    provider.result = DirectContractResult(
+        task_id="task-1",
+        person_id=onboarding.person_id,
+        reference=second_reference,
+        raw_status="签署中",
+    )
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "launched"
+    assert len(provider.payloads) == 2
+
+
+@pytest.mark.django_db
+def test_relaunch_is_refused_while_the_task_is_still_running(
+    onboarding, provider, django_user_model, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        services.request_direct_onboarding_contract(onboarding.pk)
+    contract = EmploymentContract.objects.get()
+    provider.result = DirectContractResult(
+        task_id="task-1",
+        person_id=onboarding.person_id,
+        reference=contract.details["reference"],
+        raw_status="签署中",
+    )
+    assert services.process_direct_onboarding_contract(onboarding.pk) == "launched"
+
+    hr = django_user_model.objects.create_superuser(username="relaunch-guard")
+    with pytest.raises(HttpError, match="明确终止"):
+        services.retry_terminal_direct_contract(hr, onboarding.pk, reason="催一下")
+    contract.refresh_from_db()
+    assert contract.details["state"] == "launched"
+    assert len(provider.payloads) == 1
 
 
 @pytest.mark.django_db
@@ -532,9 +667,7 @@ def test_contract_retry_requires_final_non_creation_and_survives_a_lost_publish(
     assert contract.details["non_creation_confirmations"][0]["reference"] == original_reference
     assert EmploymentContract.objects.count() == 1
     assert len(provider.payloads) == 2
-    assert (
-        provider.payloads[1]["businessScene"]["transReferenceId"] == contract.details["reference"]
-    )
+    assert provider.payloads[1]["transReferenceId"] == contract.details["reference"]
     assert services.approve_direct_contract_retry(hr, onboarding.pk, **request)
     audit = BusinessOperation.objects.get(
         action="employment_contract.direct_retry_approved", object_id=contract.pk

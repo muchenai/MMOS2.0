@@ -164,3 +164,80 @@ for (const width of [1280, 390]) test(`preview and explicitly post one statement
   await page.screenshot({ path: test.info().outputPath(`banking-${width}.png`), fullPage: true, animations: 'disabled' });
   expect(errors).toEqual([]);
 });
+
+for (const width of [1280, 390]) test(`finds import batches only under the account detail (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const batchQueries: (string | null)[] = [];
+  const account = { id: 1, bank_id: 1, bank_name: '合成银行', name: '合成基本户', holder_name: '合成公司', branch_name: '', account_number: '000123456789', currency: 'CNY', status: 'ACTIVE', version: 2, opening_version: 1, opening_date: '2026-11-01', opening_amount: '100.00', current_balance: '100.00', readiness: 'READY', field_access: access, can_manage: true, can_open: true, can_reconcile: true };
+  const batch = { id: 8, version: 1, status: 'PREVIEW', account_id: 1, bank_name: '合成银行', original_name: 'synthetic.xlsx', format: 'ICBC', source_count: 1, income: '10.00', expense: '0.00', warnings: [], completeness_pending: false, created_at: '2026-11-12T09:00:00+08:00', confirmed_at: null, cancelled_at: null, field_access: rowAccess, capabilities: { can_confirm: true, can_post: true, can_match: true, can_cancel: true, can_download: true }, rows: [{ id: 9, row_number: 3, transaction_at: '2026-11-02T09:00:00+08:00', income: '10.00', expense: '0.00', bank_balance: '110.00', counterparty_name: '合成付款方', counterparty_account: '0009999', summary: '合成原始摘要', bank_reference: 'SYNTH', status: 'READY', message: '', candidate_entry_ids: [], entry_id: null }] };
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url()); const path = url.pathname;
+    if (!path.startsWith('/api/')) return route.continue();
+    if (route.request().method() !== 'GET') return route.fulfill({ status: 500, json: { detail: 'Unexpected synthetic write' } });
+    if (path.endsWith('/bank-imports/8')) return route.fulfill({ json: batch });
+    if (path.endsWith('/bank-imports')) { batchQueries.push(url.searchParams.get('account_id')); return route.fulfill({ json: { count: 1, items: [batch] } }); }
+    if (path.endsWith('/banks')) return route.fulfill({ json: { count: 1, items: [{ id: 1, name: '合成银行', is_active: true, version: 1, field_access: access }], field_access: access } });
+    if (path.endsWith('/bank-accounts') || path.endsWith('/bank-account-options')) return route.fulfill({ json: { count: 1, items: [account], account_mode_active: true, field_access: access } });
+    if (path.endsWith('/bank-balances')) return route.fulfill({ json: { items: [account], total_balance: '100.00', account_mode_active: true, opening_date: '2026-11-01', version: 1, can_activate: false, field_access: access } });
+    return route.fulfill({ json: { items: [], count: 0 } });
+  });
+  await page.goto('/test/browser/banking.html');
+  const banking = page.getByRole('region', { name: '银行管理' });
+  await expect(banking.getByRole('tab')).toHaveText(['银行汇总', '银行账户']);
+  await banking.getByRole('tab', { name: '银行账户', exact: true }).click();
+  await banking.getByRole('button', { name: '账户详情', exact: true }).first().click();
+  const detail = page.getByRole('dialog', { name: '账户详情', exact: true });
+  await detail.getByRole('tab', { name: '导入记录', exact: true }).click();
+  await expect(detail.getByRole('cell', { name: 'synthetic.xlsx', exact: true })).toBeVisible();
+  await expect(detail.getByText('待入账', { exact: true })).toBeVisible();
+  expect(batchQueries).toEqual(['1']);
+  await page.screenshot({ path: test.info().outputPath(`account-import-records-${width}.png`), animations: 'disabled' });
+  await detail.getByRole('button', { name: /^查\s*看$/ }).click();
+  const review = page.getByRole('dialog', { name: '导入批次 #8', exact: true });
+  await expect(review.getByText('合成原始摘要', { exact: true })).toBeVisible();
+  await expect(review.getByRole('button', { name: '确认入账' })).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+for (const width of [1280, 390]) test(`one click posts a whole batch after a summary (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const confirmations: unknown[] = [];
+  const account = { id: 1, bank_id: 1, bank_name: '合成银行', name: '合成基本户', holder_name: '合成公司', branch_name: '', account_number: '000123456789', currency: 'CNY', status: 'ACTIVE', version: 2, opening_version: 1, opening_date: '2026-11-01', opening_amount: '100.00', current_balance: '100.00', readiness: 'READY', field_access: access, can_manage: true, can_open: true, can_reconcile: true };
+  const line = { transaction_at: '2026-11-02T09:00:00+08:00', income: '10.00', expense: '0.00', bank_balance: '110.00', counterparty_name: '合成付款方', counterparty_account: '0009999', bank_reference: 'SYNTH', message: '', candidate_entry_ids: [], entry_id: null };
+  const batch = (posted: boolean) => ({ id: 8, version: posted ? 2 : 1, status: posted ? 'CONFIRMED' : 'PREVIEW', account_id: 1, opening_confirmed: true, bank_name: '合成银行', original_name: 'synthetic.xlsx', format: 'ICBC', source_count: 2, income: '20.00', expense: '0.00', warnings: [], completeness_pending: false, created_at: '2026-11-12T09:00:00+08:00', confirmed_at: null, cancelled_at: null, field_access: rowAccess, capabilities: { can_confirm: !posted, can_post: !posted, can_match: !posted, can_cancel: true, can_download: true }, rows: [{ ...line, id: 9, row_number: 3, summary: '合成新到账', status: posted ? 'POSTED' : 'READY' }, { ...line, id: 10, row_number: 4, summary: '合成重复到账', status: posted ? 'SKIPPED' : 'DUPLICATE' }] });
+  await page.route('**/api/**', async route => {
+    const request = route.request(); const path = new URL(request.url()).pathname;
+    if (!path.startsWith('/api/')) return route.continue();
+    if (request.method() === 'POST') {
+      if (path.endsWith('/bank-imports/preview')) return route.fulfill({ json: batch(false) });
+      if (path.endsWith('/bank-imports/8/confirm')) { confirmations.push(request.postDataJSON()); return route.fulfill({ json: batch(true) }); }
+      return route.fulfill({ status: 500, json: { detail: 'Unexpected synthetic action' } });
+    }
+    if (path.endsWith('/banks')) return route.fulfill({ json: { count: 1, items: [{ id: 1, name: '合成银行', is_active: true, version: 1, field_access: access }], field_access: access } });
+    if (path.endsWith('/bank-accounts') || path.endsWith('/bank-account-options')) return route.fulfill({ json: { count: 1, items: [account], account_mode_active: true, field_access: access } });
+    if (path.endsWith('/bank-balances')) return route.fulfill({ json: { items: [account], total_balance: '100.00', account_mode_active: true, opening_date: '2026-11-01', version: 1, can_activate: false, field_access: access } });
+    return route.fulfill({ json: { items: [], count: 0 } });
+  });
+  await page.goto('/test/browser/banking.html');
+  await page.getByRole('button', { name: '导入流水', exact: true }).click();
+  const wizard = page.getByRole('dialog', { name: '导入流水', exact: true });
+  await wizard.getByRole('combobox', { name: '银行账户', exact: true }).click();
+  await page.locator('.ant-select-dropdown:visible').getByTitle('合成银行 · 合成基本户 · 0001…6789', { exact: true }).click();
+  await wizard.getByRole('button', { name: '下一步' }).click();
+  await wizard.getByLabel('流水文件', { exact: true }).setInputFiles({ name: 'synthetic.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('synthetic frontend fixture; parser separately tested') });
+  await wizard.getByRole('button', { name: /^预\s*览$/ }).click();
+  await expect(wizard.getByText('合成新到账', { exact: true })).toBeVisible();
+  await wizard.getByRole('button', { name: '一键入账', exact: true }).click();
+  const summary = page.locator('.ant-modal-confirm');
+  await expect(summary).toContainText('将入账 1 条、匹配已有 0 条、跳过 1 条，确认后写入日记账。');
+  await expect(summary).toHaveCSS('opacity', '1');
+  await expect(summary.getByRole('button', { name: '确认入账', exact: true })).toBeInViewport();
+  expect(confirmations).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath(`one-click-summary-${width}.png`), animations: 'disabled' });
+  await summary.getByRole('button', { name: '确认入账', exact: true }).click();
+  await expect(wizard.getByRole('button', { name: /^完\s*成$/ })).toBeVisible();
+  expect(confirmations).toEqual([{ version: 1, idempotency_key: expect.any(String), decisions: [{ row_id: 9, action: 'POST', reason: '' }, { row_id: 10, action: 'SKIP', reason: '重复流水' }] }]);
+  expect(errors).toEqual([]);
+});

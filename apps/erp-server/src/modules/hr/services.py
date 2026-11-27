@@ -6,6 +6,7 @@ from .use_cases.approval_changes import (
     due_approval_event_ids,
     hold_unprocessable_approval_change,
     reconcile_revoked_approval,
+    release_past_change,
     resume_approval_change,
     stage_approval_change,
 )
@@ -119,6 +120,7 @@ __all__ = [
     "due_approval_event_ids",
     "hold_unprocessable_approval_change",
     "reconcile_revoked_approval",
+    "release_past_change",
     "resume_approval_change",
     "stage_approval_change",
     "resignation_effective_at",
@@ -854,6 +856,12 @@ def recover_direct_contract(actor, onboarding_id, **request):
 
 def approve_direct_contract_retry(actor, onboarding_id, **request):
     from .use_cases.direct_onboarding_contract import approve_direct_contract_retry as execute
+
+    return execute(actor, onboarding_id, **request)
+
+
+def retry_terminal_direct_contract(actor, onboarding_id, **request):
+    from .use_cases.direct_onboarding_contract import retry_terminal_direct_contract as execute
 
     return execute(actor, onboarding_id, **request)
 

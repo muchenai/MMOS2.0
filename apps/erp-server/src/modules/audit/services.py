@@ -65,6 +65,8 @@ BUSINESS_FIELDS = {
         "starts_on",
         "ends_on",
         "termination_effective_on",
+        "termination_source",
+        "contract_category",
         "person_id",
         "has_original",
         "has_task",
@@ -78,6 +80,10 @@ BUSINESS_FIELDS = {
         "launch_reference",
         "provider_evidence_id",
         "provider_confirmed_at",
+        "previous_task_id",
+        "relaunch_reason",
+        "requested_at",
+        "provider_status",
         "status",
     },
     "contract_renewal": {
@@ -579,6 +585,8 @@ BUSINESS_ACTIONS = {
     "lifecycle.staged",
     "lifecycle.resumed",
     "lifecycle.applied",
+    "lifecycle.late_rejudged",
+    "lifecycle.past_released",
     "lifecycle.review_required",
     "lifecycle.processing_blocked",
     "directory_accounts.confirmed",
@@ -615,6 +623,7 @@ BUSINESS_ACTIONS = {
     "onboarding.local_materials_verified",
     "onboarding.local_contract_receipt",
     "onboarding.direct_signature_applied",
+    "onboarding.contract_terminated",
     "onboarding.signing_table_observed",
     "onboarding.signing_table_applied",
     "onboarding.local_exit_requested",
@@ -630,8 +639,11 @@ BUSINESS_ACTIONS = {
     "employment_contract.historical_restored",
     "employment_contract.direct_task_recovered",
     "employment_contract.direct_retry_approved",
+    "employment_contract.direct_retry_requested",
     "employment_contract.originals_exported",
     "employment_contract.termination_recorded",
+    "employment_contract.terminated_by_exit",
+    "employment_contract.exit_link_failed",
     "contract_renewal.transferred_to_hr",
     "contract_renewal.manual_result_recorded",
     "contract_renewal.employee_decision_recorded",
@@ -835,6 +847,7 @@ def record_business_operation(
         ("onboarding.material_match_changed", "onboarding_material_receipt"),
         ("onboarding.material_submitted", "onboarding_material_intake"),
         ("onboarding.direct_signature_applied", "pending_onboarding"),
+        ("onboarding.contract_terminated", "pending_onboarding"),
         ("onboarding.signing_table_observed", "pending_onboarding"),
         ("onboarding.signing_table_applied", "pending_onboarding"),
         ("onboarding.anomaly_evaluated", "onboarding_anomaly"),
@@ -857,6 +870,8 @@ def record_business_operation(
         ("personnel_schedule.rest_corrected", "personnel_schedule"),
         ("contract_renewal.reminder_scheduled", "contract_renewal"),
         ("contract_renewal.pm_task_reassigned", "contract_renewal"),
+        ("employment_contract.terminated_by_exit", "employment_contract"),
+        ("employment_contract.exit_link_failed", "employment_contract"),
     }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())
@@ -1311,6 +1326,10 @@ BUSINESS_FIELDS["pending_onboarding"] = {
     "applied_at",
     "person_id",
     "person_location_id",
+    "provider_status",
+    "reason",
+    "anomaly_id",
+    "task_id",
 }
 BUSINESS_ACTIONS.update(
     {
