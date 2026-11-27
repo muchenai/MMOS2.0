@@ -1003,6 +1003,26 @@ BUSINESS_ACTIONS.add("position_cost_import.applied")
 BUSINESS_FIELDS["contract_source"] = {"mapping_version", "generation", "sync_enabled", "job_id"}
 BUSINESS_ACTIONS.add("contract_source.configured")
 BUSINESS_ACTIONS.add("contract_source.deleted")
+BUSINESS_FIELDS["feishu_personnel_source"] = {
+    "state",
+    "mapped_field_count",
+    "mapping_digest",
+    "source_record_id",
+    "last_attempt_at",
+    "last_success_at",
+    "failure_reason",
+}
+BUSINESS_ACTIONS.add("feishu_personnel_source.refreshed")
+BUSINESS_FIELDS["feishu_personal_attendance_read"] = {
+    "person_id",
+    "month",
+    "state",
+    "version",
+    "total_hours",
+    "total_days",
+    "failure_reason",
+}
+BUSINESS_ACTIONS.add("feishu_personal_attendance.refreshed")
 BUSINESS_FIELDS["contract_source"].add("deleted_at")
 BUSINESS_ACTIONS.add("contract_sync.requested")
 BUSINESS_FIELDS["contract_attachment"] = {"contract_id", "size"}

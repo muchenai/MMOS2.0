@@ -2,7 +2,15 @@ from datetime import date, datetime
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
+import pytest
+from django.conf import settings
+
 from modules.annotation.use_cases import person_attendance
+
+
+@pytest.fixture(autouse=True)
+def legacy_attendance_projection(monkeypatch):
+    monkeypatch.setattr(settings, "FEISHU_PERSONAL_ATTENDANCE", {})
 
 
 class _Rows:

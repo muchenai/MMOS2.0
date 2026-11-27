@@ -4,6 +4,14 @@
 
 唯一主记录：`C:/MMOS2.0/docs/project-progress.md`。其他工作区只链接此文件，不另建同名进度副本。
 
+**真实飞书来源只读核验 · 2026-11-25**　使用运行环境中配置的人事 HR 应用完成租户校验，并通过项目 HR 适配器读取候选人表 `tbl97RFP1gsj0CdK`（视图 `vewHwzNQ95`）与人员主库 `tblgS8BD00FYBZrp`（用户链接视图 `vewghkCzdt`）。候选人表返回 71 个字段，人员主库返回 126 个字段，两个来源的首批记录均返回有效 `record_id`。候选人字段和人员主库 108 项映射已写入 `C:/MMOS2.0/.env`，同步开关保持关闭。映射当前只用于来源预检和字段名核对，尚未接入受权限控制的人员详情展示或历史资料保存。命令行默认机器人缺少 `base:record:read`，后续联调统一使用项目 HR 应用。
+
+**代码基线对齐 · 2026-11-25**　已核对 `origin/main` 从 `7c0c596f` 前进到 `007c6559` 的 14 个提交，`hrchange3` 是其严格祖先，已在 `C:/MMOS2.0` 将 `hrchange3` 快进到 `007c6559`。对齐保留本条真实飞书核验记录，未重置或覆盖 `.env`，未推送远端。人员主库只读预检和 108 项来源映射校验已在该最新基线上补齐，下一步接入受权限控制的人员详情只读投影。
+
+**人员主库只读预检 · 2026-11-25**　在最新 `hrchange3` 基线上新增 `FEISHU_PERSONNEL_SOURCE` 配置、`check_personnel_source` 服务和管理命令。使用本地 HR 应用真实读取人员主库，结果为 `state=validated field_count=126 anchor_fields=8 sample_records=500 mapped_fields=108`。预检验证租户、字段类型、锚点唯一性、108 项字段 ID 与实时字段名一致，以及首批记录的稳定 `record_id`，不写入人员或身份。108 项映射尚未接入详情展示和历史资料保存。
+
+**人员主库单条核号 · 2026-11-25**　新增 `read_personnel_record` 只读服务和管理命令，按员工编号精确查询并保持唯一记录约束。实测自动编号字段按飞书要求去掉固定前缀后筛选，返回 `record_verified=true mapped_values=52`，说明该条记录的 108 项映射可读但只有 52 项有值。当前仍未把源值写入 `hr.Person` 或人员详情接口。
+
 **人事基础最新核对 · 2026-11-19 13:19 交付（北京时间）**　资料准备到正式建档六项已有五项本地交付，未建档资料更正仍为部分交付。另已交付签完后转在职及退出保护，真实签署来源联调待验。重新核对关联可显示原因、保留原关联并在撤权后清除反馈。2.8.0 全版 69% 为 11 月 18 日登记的旧估算。开发目录 `C:/MMOS2.0`。[签署联动与验证范围](#hr-foundation-20261119-signing-delivered)
 
 ### 11 月 17 日留存的初始摘要
@@ -1673,3 +1681,90 @@
 - 已按现有 `attendance-test` profile 启动 `attendance-test-postgres`、`attendance-test-redis`、`attendance-test-web` 和 `attendance-test-worker`，不改代码、镜像、正式数据库或测试数据卷。
 - 当前 PostgreSQL、Redis healthy，Web running/healthy，Worker running。Web 容器内 `/health/ready` 返回 200，最近 2 分钟 Web/Worker 无 DNS、Traceback 或 Worker boot 错误。
 - 本次是服务器运行状态修复，没有新增代码提交。业务实现仍对应远端 main `22cef237`。
+
+### 2026-11-25 人员主库 108 项来源接入详情页（hrchange3，待提交）
+
+- 在已对齐 `origin/main` `007c6559` 的 `C:/MMOS2.0`、`hrchange3` 分支上，新增 `FeishuPersonnelSourceSnapshot`。按员工编号调用真实飞书人员主库单条读取，保存来源记录号、108 项来源快照、映射数量、映射摘要、最近尝试时间、最近成功时间和失败原因。失败只更新失败状态，不清空最近一次成功快照。
+- `GET /api/v1/hr/people/{person_id}` 增加 `feishu_source` 投影，新增 `POST /api/v1/hr/people/{person_id}/feishu-source/refresh` 手动刷新入口。详情页新增“飞书来源”页签，展示 108 项字段、读取状态和最近一次失败原因。身份证、联系方式、个人飞书账号、附件、银行、社保和薪资字段按现有人员资料、附件、银行及薪资权限脱敏，刷新动作写入业务审计但不记录来源原值。
+- OpenAPI 与生成客户端已同步。已验证 Ruff、Django check、迁移漂移检查、前端 TypeScript 及既有真实来源预检/单条读取回归。当前 PostgreSQL 测试库不可连接，带数据库 HR 回归暂未执行。代码未提交、未推送、未部署，真实来源映射配置仍在本地 `.env`。
+- `deploy/compose/compose.yaml` 已把 `FEISHU_PERSONNEL_SOURCE` 传入 ERP、worker 和 beat。使用同一 `.env` 注入宿主机进程后，真实预检仍返回 `field_count=126`、`mapped_fields=108`；未注入环境文件的直接命令会按未配置处理。
+
+### 2026-11-26 人员主库来源接入验证补充
+
+- 复核后端 Ruff、Django check、迁移漂移检查、OpenAPI/TypeScript 契约检查、web-admin TypeScript、ESLint 和 HR 页面回归 `59/59`。真实来源预检回归 `15/15`，继续返回 126 个实时字段、108 项映射。
+- 新增数据库回归用例覆盖“成功后读取失败仍保留上次快照”，但本机 PostgreSQL 当前不可连接，未把该用例计入本地通过。待测试库恢复后执行该用例及 HR API 回归。
+
+### 2026-11-26 个人出勤真实读取（hrchange3，待提交）
+
+- 新增 `FeishuPersonalAttendanceRead` 读取证据表，按人员、月份和版本保留每次真实读取、失败原因、每日明细、月度工时、出勤天数及原始接口的安全快照。读取失败时新增失败版本，不清空上次成功结果。
+- 新增飞书考勤适配器，调用官方 `attendance/v1/user_tasks/query` 获取每日打卡结果，调用 `attendance/v1/user_stats_datas/query` 获取月度统计字段。人员只能通过已核实的 `FeishuPersonMapping` 和员工编号快照定位，不按姓名或邮箱兜底。时区固定为 Asia/Shanghai，工时和天数保留三位小数。
+- 新增 `POST /api/v1/hr/people/{person_id}/attendance/sync?month=YYYY-MM`，原有查询优先展示最新成功的飞书数据并保留读取历史。默认前端“刷新本月出勤/重读所选月份出勤”现在触发真实读取后再刷新页面。
+- 新增 `FEISHU_PERSONAL_ATTENDANCE` 配置边界，默认关闭。需要 HR 应用开通考勤数据读取权限、配置 `enabled=true` 和 `employee_type`，并为测试员工建立与 MMOS 人员严格一致的 `FeishuPersonMapping`。
+- 已验证目标 Ruff、Django check、迁移漂移检查、考勤适配器与历史出勤单测 `6/6`、前端 TypeScript、ESLint、HR 页面回归 `60/60` 及 OpenAPI/客户端契约检查。真实 UAT 考勤接口和数据库迁移尚未执行，数据库回归因测试库已被其他会话占用而无法重建，且 UAT 尚未提供已授权的考勤测试员工映射。
+- 全仓 `scripts/static_checks.py` 目前还剩一处既有 `tests/test_project_signing_management.py` import 排序提示，目标改动文件的 Ruff 已通过。该既有静态问题未在本轮顺手改动。
+
+### 2026-11-26 个人出勤联调前置恢复（hrchange3，待提交）
+
+- 已启动 Docker Desktop，复用现有 `mmos12-local-postgres-1` 和 `mmos12-local-redis-1`，数据库恢复可连接。未启动会争抢 15432/6379 端口的另一套 compose 数据服务。
+- 已在本地业务库应用 `integration.0051_feishu_personnel_source_snapshot` 和 `integration.0052_feishu_personal_attendance_read`。个人出勤配置已在本地 `.env` 开启，配置内容不包含凭据。
+- 业务库现有 8 名人员，存在 3 条历史 `FeishuPersonMapping`，均不同时满足 HR 应用、允许租户、`user_id` 和员工编号快照条件。HR 应用通讯录接口可读取 30 名成员，但与现有 8 名 MMOS 人员员工编号没有匹配，未猜测绑定或写入伪造映射。
+- 显式使用 `erp_server.settings.test` 并复用测试数据库后，个人出勤适配器、历史出勤投影和人员主库来源快照回归 `7/7` 通过。新增测试模块显式注册 `sync_roster` 与共享 `roster` fixture，修复了测试底座缺少 fixture 的问题。
+- 真实考勤读取尚未发起。继续联调只需一条已授权测试员工的 MMOS `person_id`、同一员工的飞书员工编号/`user_id` 映射和目标月份。收到这些前置条件后，按真实接口读取并验证失败后保留上次成功快照。
+
+### 2026-11-26 个人出勤 UAT 真实读取完成（hrchange3，待提交）
+
+- 未使用原有 8 条本地测试人员。直接从 UAT 飞书通讯录读取在职员工，按员工编号和稳定 `user_id` 选择一名 2026-10 实际工时大于 0 的成员，创建新的 MMOS 人员记录并建立 HR 应用、允许租户、员工编号快照一致的 `FeishuPersonMapping`。
+- 真实接口读取成功。新 MMOS 人员 `person_id=28` 的 2026-10 读取状态为 `SUCCESS`，月度实际出勤时长为 `201.200` 小时，按 8 小时折算为 `25.150` 天，保存 31 条每日结果。
+- 联调时发现考勤读取审计动作未注册到 `audit.BUSINESS_FIELDS`，已补充 `feishu_personal_attendance_read` 审计字段和 `feishu_personal_attendance.refreshed` 动作。修复后真实读取成功落库。
+- 使用受控 503 MockTransport 模拟下一次读取失败，生成版本 2 的 `FAILED` 读取记录，失败原因 `feishu_unavailable`。查询投影仍为 `AVAILABLE`，继续展示上一成功版本的 `201.200` 小时，并保留本次失败原因。
+- 目标 Ruff、个人出勤/历史快照回归 `7/7`、Django check、迁移漂移检查和差异检查通过。UAT 读取结果已写入本地 Docker PostgreSQL，尚未提交、推送或部署。
+
+### 2026-11-26 个人出勤企业飞书真实环境复核（hrchange3，待提交）
+
+- 环境口径已更正：当前 `.env` 的 HR 应用通过正式飞书 API `open.feishu.cn` 访问企业租户，之前记录中的“UAT 真实读取”称呼不准确。本次结果按企业飞书真实环境验证统计，不作为 UAT 验收证据。
+- 通过 MMOS 正常 `refresh_personal_attendance` 入口再次读取 `person_id=28` 的 `2026-10` 数据，映射存在，返回 `AVAILABLE`，实际出勤时长 `201.200` 小时、折算 `25.150` 天、每日明细 31 条，最新成功版本为 3。
+- 真实环境配置保持开启，后续读取必须继续使用已授权的企业测试账号和允许租户。代码未提交、未推送、未部署。
+
+### 2026-11-26 候选人主库真实源只读探查（hrchange3，待提交）
+
+- 当前企业飞书候选人源已配置，候选字段映射和选项校验通过。按招聘编号非空条件查询返回 5 条记录，源表总计 13,497 条招聘编号非空记录，未执行同步写入。
+- 候选同步开关未开启，`number_scope.offers` 未配置，当前无法证明候选记录与 Offer 使用同一招聘编号。下一步需要提供实际 Offer 表的 Base/Table/招聘编号字段，或在现有配置中补入已核实的 Offer 来源，再对单条真实候选执行受控读取和 MMOS 回写核对。
+
+### 2026-11-26 Offer 来源与招聘编号真实核对（hrchange3，待提交）
+
+- 已读取用户提供的 Offer 表，确认表结构可用，招聘入职编号字段为 `fldYaeRL7f`，字段类型为文本。当前页找到的第一条有效 Offer 招聘编号在候选人主库中命中且仅命中 1 条候选记录。
+- 本地忽略配置已补入 `number_scope.offers`，绑定该 Offer 表和招聘编号字段。没有向飞书 Offer 表写入数据。
+- 尝试通过正式候选补采入口执行单条同步时，被 MMOS 权限校验拒绝。当前本地可用账号没有 `integration.supplement_candidates`，因此尚未写入候选同步任务或候选事实。需要给实际操作账号授予该权限后，再执行同一招聘编号的单条同步和回写核对。
+
+### 2026-11-26 本地候选补采权限开通与单条回写（hrchange3，待提交）
+
+- 通过 MMOS 正式授权服务创建并绑定本地联调角色，授予当前本地账号 `integration.view_candidate_sync` 和 `integration.supplement_candidates`，没有修改局域网权限。临时启用的本地超级管理员账号已恢复停用。
+- 使用企业飞书 Offer 与候选主库同一招聘编号执行单条补采。候选源记录已写入本地 MMOS，任务 #4 读取到 1 条候选并创建候选事实，招聘编号在外部两表中均唯一命中。
+- 任务最终为 `PARTIAL`，候选事实保留 `recruitment_number_number_inventory_pending`。本地 `CandidateNumberCounter` 尚未初始化，且现有本地测试人员包含非标准 MCE 编号，不能在未核实完整库存前强行分配新员工编号。外部读取和招聘编号核验已完成，候选最终编号状态仍待本地库存治理。
+
+### 2026-11-26 全量员工编号库存核验（hrchange3，待提交）
+
+- 用户提供的库存文件 `C:\Users\Administrator\WorkBuddy\2026-11-18-10-16-32\mce_inventory_attributed.json` 已核对存在，共 2994 条，SHA-256 为 `e78570774e7ab24410a9b5d39af7485a0de8baa580b1b84b667f3c88262bfd33`。按全量名单初始化后，最大序号应为 3105，新号从 3106 开始。
+- 首次库存预检被 5 条非数字 MCE 工号和 1 条序号 1 的格式冲突阻断。person 21、24 仍有飞书映射记录，person 27 有映射记录和 1 条出勤读取，清理或改号必须在本地事务中同步处理关联数据。
+- 按用户确认的 A 方案完成本地可逆清理。先将 person 21-25、27 改为 `TEST-*` 员工编号，删除 3 条本地测试飞书映射和 1 条探针出勤读取，并将 6 条原有编号预留完整备份到项目外，再在同一数据库事务中执行全量库存预检和应用。两份备份分别为 `mce_dirty_records_backup_20261126.json`、`mce_dirty_reservations_backup_20261126.json`，均位于 `C:\Users\Administrator\WorkBuddy\2026-11-18-10-16-32`。
+- 全量库存已成功应用。状态为 `initialized`，占用 2994 条，冲突 0，非法 0，最大序号 3105，候选编号库存已解除 `number_inventory_pending`。
+
+### 2026-11-26 Offer 候选真实补采与编号回写（hrchange3，待提交）
+
+- 使用同一条企业飞书 Offer/候选招聘编号，新建受控补采请求并通过 MMOS 正式服务执行，未向飞书写入数据。候选源读取到 1 条，招聘编号在候选表与 Offer 表均唯一命中。
+- 库存初始化后已成功预留新员工编号，候选事实中的员工编号尾号为 `3106`，编号核验状态已写入。数据库中库存预留数为 2995（原全量 2994 条加本次候选预留 1 条）。
+- 任务最终为 `PARTIAL`，唯一问题为 `training_scope_unverified`。这表示候选来源已读回、招聘编号和员工编号已核验，但培训项目/部门归属尚未有可确认的来源或人工范围配置，不能擅自补造归属。候选事实已保留，待确认培训范围后再继续正式建档。
+- 本条候选的来源项目和来源部门字段均有值，但本地 `.env` 未配置 `scope_map`。按现有规则来源项目优先，当前来源项目没有唯一可用的本地活动项目匹配，不能因为部门恰好存在同名组织就绕过项目优先级自动归属。后续需由 HR 确认项目映射，或明确该记录应按部门范围办理，再更新配置并重跑同一请求。
+- 候选同步与正式候选编号定向回归在正确加载本地 `.env` 后通过 17/19。剩余 2 条测试需要专用的 `test_mmos_granular_*` 可丢弃数据库，当前测试运行使用的是共享本地数据库，因此被测试保护逻辑拒绝；没有把这两条计为代码通过。真实补采后的本地业务库状态已复核，库存计数器仍为 3106，候选事实和任务仍在。
+
+### 2026-11-26 人员主库来源权限收口（hrchange3，待提交）
+
+- 按用户要求暂缓候选培训归属确认、个人出勤定时读取、续签真实通知和主库个人信息变更审批，转而收口人员主库 108 项来源展示。
+- 核对真实映射字段后发现 `社保购买停止日期` 未归入薪资敏感字段集合。已补入来源投影的薪资权限边界，普通人员查看权限不会读取该原值；有薪资权限的投影路径保持可用。
+- 新增回归用例覆盖薪资字段和社保停止日期的统一脱敏，同时确认员工编号等普通来源字段仍可读。Ruff 和人员来源快照定向回归 `2/2` 通过，使用独立的可丢弃测试库；未修改本地业务库或外部飞书数据。
+- 已使用现有真实企业飞书源读取 `person_id=28` 的一条脱敏样本，并通过 MMOS 正式来源刷新服务保存本地快照。108 项映射中本次返回 56 项非空值，MMOS 快照非空 56 项，按字段哈希逐项匹配 56/56。脱敏对照报告位于项目外 `C:\Users\Administrator\WorkBuddy\2026-11-26-personnel-source-108-field-redacted-report.json`，只包含字段名、字段 ID、类型、是否有值、长度和哈希，不包含原始值。
+
+### 2026-11-26 局域网人事审批三类只读版本核对
+
+- 局域网前端静态版本为 `d3e1bc59`。本地提交历史确认已推送的 `75f35d7c` 是该版本祖先，因此出差、薪资变动、居家办公三类只读映射和 `API_POLL` 最新记录修复已包含在局域网代码版本中。
+- 当前匿名调用人事审批目录接口返回 401，服务器 SSH 维护账号的密钥认证被拒绝，本轮无法代替当前登录用户验证运行时的读取配置和页面状态。该项暂不重复改代码，待取得可读运行状态后再核对配置、账号范围和数据投影。

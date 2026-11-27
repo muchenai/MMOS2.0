@@ -341,6 +341,9 @@ export const hrApi = {
   personAttendance: (person_id: number, month: string, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/people/{person_id}/attendance', { params: { path: { person_id }, query: { month } }, signal }),
   ),
+  refreshPersonAttendance: (person_id: number, month: string) => result(
+    erpApi.POST('/api/v1/hr/people/{person_id}/attendance/sync', { params: { path: { person_id }, query: { month } } }),
+  ),
   supplementCandidateCopy: (body: CandidateCopyInput) => result(erpApi.POST('/api/v1/hr/candidate-samples/copy-supplement', { body })),
   candidateSampleConfirmations: (signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/candidate-samples/confirmations', { signal })),
   confirmCandidateSamples: (source_ids: string[], recruitment_number?: string) => result(erpApi.POST('/api/v1/hr/candidate-samples/confirmations', { body: { source_ids, ...(recruitment_number ? { recruitment_number } : {}) } })),
@@ -356,6 +359,9 @@ export const hrApi = {
   approval: (instance_code: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}', { params: { path: { instance_code } }, signal })),
   syncOutingApprovals: () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
   person: (person_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}', { params: { path: { person_id } }, signal })),
+  refreshPersonFeishuSource: (person_id: number) => result(
+    erpApi.POST('/api/v1/hr/people/{person_id}/feishu-source/refresh', { params: { path: { person_id } } }),
+  ),
   changes: (query: ChangeQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/personnel-changes', { params: { query }, signal })),
   change: (change_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/personnel-changes/{change_id}', { params: { path: { change_id } }, signal })),
 };

@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 
 from modules.hr.models import Person
@@ -25,6 +26,15 @@ def _decimal_text(value, *, scale="0.001"):
 
 
 def person_attendance(actor, person_id: int, month: date):
+    if (
+        isinstance(getattr(settings, "FEISHU_PERSONAL_ATTENDANCE", None), dict)
+        and settings.FEISHU_PERSONAL_ATTENDANCE.get("enabled") is True
+    ):
+        from modules.integration import services as integration_services
+
+        projection = integration_services.personal_attendance(actor, person_id, month)
+        if projection is not None:
+            return projection
     if actor is None:
         rows = visible_effectives(actor, month).filter(person_id=person_id)
     else:
