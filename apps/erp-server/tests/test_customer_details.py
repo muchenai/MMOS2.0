@@ -99,8 +99,9 @@ def test_detail_roundtrip_and_name_update_preserve_historical_financial_fields(c
     assert changed.json()["taxpayer_id"] == "TAX001"
     assert changed.json()["customer_code"] == row["customer_code"]
     assert changed.json()["project_prefix"] == row["project_prefix"]
-    # 6020e102 (11-10) deliberately dropped tax ID from customer search.
-    assert client.get(BASE, {"search": "客户全称"}).json()["count"] == 1
+    # The list searches each field the caller can fully read, tax ID included.
+    for query in ("客户全称", "TAX001"):
+        assert client.get(BASE, {"search": query}).json()["count"] == 1
 
 
 def test_company_payment_terms_roundtrip_and_audit(client):
@@ -315,9 +316,8 @@ def test_company_requires_full_name_and_tax_number_on_create_and_edit(client, fi
 
 
 def test_customer_rename_preserves_pending_request_name_and_acceptance_snapshot(settings):
-    # Financial edits now flow from company subjects; their pending/completed handling is
-    # covered by test_company_edit_syncs_pending_request_but_never_a_confirmed_invoice and
-    # test_company_sync_only_updates_same_company_pending_records.
+    # Financial edits flow from company subjects since 8c15158d; see
+    # test_company_edit_refreshes_pending_work_but_preserves_acceptance_snapshot.
     from tests.test_customer_billing_and_confirmation import one_acceptance_project
 
     settings.FEISHU_SSO_ENABLED = True
@@ -337,6 +337,63 @@ def test_customer_rename_preserves_pending_request_name_and_acceptance_snapshot(
     request.refresh_from_db()
     assert request.customer_name == original_name
     assert group.members.get().snapshot == original_snapshot
+
+
+def test_company_edit_refreshes_pending_work_but_preserves_acceptance_snapshot(settings):
+    # The original customer-level test, moved to the company subject that now owns the
+    # financial details (8c15158d).
+    from tests.test_customer_billing_and_confirmation import one_acceptance_project
+
+    from modules.annotation.models import CompanyFinanceSync
+
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "review-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
+    settings.SESSION_COOKIE_SECURE = False
+    client, _, project, _, group, request, work, _ = one_acceptance_project()
+    original_name = request.customer_name
+    original_snapshot = group.members.get().snapshot.copy()
+    company = CustomerCompany.objects.get(pk=project.company_id)
+
+    def process_syncs():
+        for job in CompanyFinanceSync.objects.filter(company=company).exclude(status="COMPLETE"):
+            services.process_company_finance_sync(job.pk)
+
+    response = client.patch(
+        f"{COMPANY_BASE}/{company.pk}",
+        {
+            "full_name": "新的购买方全名",
+            "taxpayer_id": "NEW-TAX",
+            "invoice_project_name": "真实开票项目",
+            "tax_classification_code": "3040101",
+            "version": company.version,
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    process_syncs()
+    request.refresh_from_db()
+    work.refresh_from_db()
+    assert request.customer_name == original_name
+    assert group.members.get().snapshot == original_snapshot
+    assert request.customer_full_name == "新的购买方全名"
+    assert work.evidence["members"][0]["customer_full_name"] == "新的购买方全名"
+    assert work.evidence["members"][0]["taxpayer_id"] == "NEW-TAX"
+    assert work.evidence["members"][0]["invoice_project_name"] == "真实开票项目"
+
+    request.status = "COMPLETED"
+    request.save(update_fields=["status"])
+    response = client.patch(
+        f"{COMPANY_BASE}/{company.pk}",
+        {"taxpayer_id": "LATER-TAX", "version": response.json()["version"]},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    process_syncs()
+    request.refresh_from_db()
+    work.refresh_from_db()
+    assert request.taxpayer_id == "NEW-TAX"
+    assert work.evidence["members"][0]["taxpayer_id"] == "NEW-TAX"
 
 
 @pytest.mark.parametrize("name", ["客户ABC", "客户abc", "\t 客户ABC\u3000"])

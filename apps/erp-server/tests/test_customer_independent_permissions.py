@@ -72,6 +72,14 @@ def patch_company(client, company, **values):
     )
 
 
+def delete_company(client, company):
+    return client.delete(
+        f"{COMPANY_BASE}/{company.pk}",
+        {"version": company.version},
+        content_type="application/json",
+    )
+
+
 def test_read_only_cannot_create_edit_disable_delete_or_retry(context):
     client, person, row = context
     grant(person, "view_customers")
@@ -81,6 +89,7 @@ def test_read_only_cannot_create_edit_disable_delete_or_retry(context):
     assert patch(client, row, customer_name="禁止修改").status_code == 403
     assert patch_company(client, company, status="INACTIVE").status_code == 403
     assert delete(client, row).status_code == 403
+    assert delete_company(client, company).status_code == 403
     assert client.post(f"{BASE}/{row.pk}/sync/retry").status_code == 403
     assert (
         client.post(
@@ -131,6 +140,7 @@ def test_edit_does_not_imply_status_or_delete_and_omission_preserves_status(cont
         patch_company(client, company, short_name="越权混合", status="INACTIVE").status_code == 403
     )
     assert delete(client, row).status_code == 403
+    assert delete_company(client, company).status_code == 403
     row.refresh_from_db()
     company.refresh_from_db()
     assert (row.customer_name, row.status, row.version) == ("新名称", "ACTIVE", 2)
@@ -181,13 +191,18 @@ def test_status_only_patch_does_not_require_or_modify_profile_fields(context):
 def test_delete_only_cannot_edit_and_explicit_read_deny_blocks_delete(context):
     client, person, row = context
     grant(person, "view_customers", "delete_customer")
+    company = company_of(row)
     assert patch(client, row, customer_name="不能改名").status_code == 403
-    # The company subject would block deleting its customer; this test covers permissions.
-    company_of(row).delete()
+    assert patch_company(client, company, short_name="不能改名").status_code == 403
     deny = grant_operation(person, "annotation.view_customers", effect="deny")
+    assert delete_company(client, company).status_code == 403
     assert delete(client, row).status_code == 403
+    assert CustomerCompany.objects.filter(pk=company.pk).exists()
     assert Customer.objects.filter(pk=row.pk).exists()
     deny.delete()
+    # The company subject blocks deleting its customer, so it is deleted first.
+    assert delete_company(client, company).status_code == 200
+    assert not CustomerCompany.objects.filter(pk=company.pk).exists()
     assert delete(client, row).status_code == 200
     assert not Customer.objects.filter(pk=row.pk).exists()
 
