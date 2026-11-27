@@ -51,12 +51,34 @@ it('keeps journal controls in the fixed chrome above the scrolling records', asy
   const column = await screen.findByRole("columnheader", { name: "实际收付日期" });
   const filters = page.querySelector(".erp-scroll-list-filters")!;
   expect(page).toHaveClass("erp-scroll-list");
-  expect(filters).toContainElement(screen.getByLabelText("财务开始日期"));
+  const [dateFrom] = screen.getAllByRole("textbox", { name: "财务日期范围" });
+  expect(filters).toContainElement(dateFrom);
   expect(filters).toContainElement(screen.getByRole("toolbar", { name: "日记账操作" }));
   expect(filters).toContainElement(screen.getByRole("combobox", { name: "筛选银行账户" }));
-  expect(screen.getByLabelText("财务开始日期").closest(".cash-filters")).toHaveClass("cash-filters--compact");
+  expect(dateFrom.closest(".cash-filters")).toHaveClass("cash-filters--compact");
   expect(column.closest(".erp-scroll-list-table")).toBeInTheDocument();
   expect(column.closest(".ant-table-sticky-holder")).toBeNull();
+});
+
+it('filters the journal through one date range and lists every date once the range is cleared', async () => {
+  const journalQuery = () => get.mock.calls.filter(([path]) => path === "/api/v1/annotation-projects/cash-journal").at(-1)?.[1].params.query;
+  render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate /></AppProviders>);
+  const [from, to] = screen.getAllByRole("textbox", { name: "财务日期范围" });
+  expect(from.closest(".ant-picker-range")).toContainElement(to);
+  expect(screen.queryByLabelText("财务开始日期")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("财务结束日期")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "全部日期" })).not.toBeInTheDocument();
+  await waitFor(() => expect(journalQuery()?.date_from).toEqual(expect.any(String)));
+  fireEvent.change(from, { target: { value: "2026-10-01" } });
+  fireEvent.keyDown(from, { key: "Enter" });
+  fireEvent.change(to, { target: { value: "2026-10-31" } });
+  fireEvent.keyDown(to, { key: "Enter" });
+  await waitFor(() => expect(journalQuery()).toEqual(expect.objectContaining({ date_from: "2026-10-01", date_to: "2026-10-31" })));
+  fireEvent.mouseDown(from.closest(".ant-picker-range")!.querySelector(".ant-picker-clear")!);
+  fireEvent.click(from.closest(".ant-picker-range")!.querySelector(".ant-picker-clear")!);
+  await waitFor(() => expect([journalQuery()?.date_from, journalQuery()?.date_to]).toEqual([undefined, undefined]));
+  expect(from).toHaveValue("");
+  expect(to).toHaveValue("");
 });
 
 it('keeps the pager and total outside the scrolling journal table', async () => {
