@@ -261,6 +261,10 @@ it("retains the successful source facts while clearly displaying the failed late
 it("keeps unavailable attachment references without treating them as download links", async () => {
   page("/finance/approvals/records/7");
   expect(await screen.findByText("结算资料.pdf")).toBeInTheDocument();
+  const attachments = within(screen.getByRole("region", { name: "附件" }));
+  expect(attachments.getByRole("heading", { name: "附件" })).toBeInTheDocument();
+  expect(attachments.getByText("结算资料.pdf")).toBeInTheDocument();
+  expect(screen.queryByText("来源附件")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "展开行" }));
   expect(screen.getByText("source-file-reference")).toBeInTheDocument();
   expect(screen.getByText("附件访问权限未取得")).toBeInTheDocument();

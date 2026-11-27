@@ -206,6 +206,35 @@ it('keeps pending and reverted approvals out of payable columns while preserving
   expect(approved.getAllByText('100.00 CNY')).toHaveLength(2);
 });
 
+it('names the sync filter after its column and shows where each person came from in plain words', async () => {
+  const record = { id: 7, field_access: fullFinanceAccess('finance_approval'), serial_number: 'P7', read_status: 'READ', conclusion: 'APPROVED' };
+  const person = { id: 9, record_id: 7, name: '人员甲', serial_number: '', association_status: 'MATCHED', amount: '25.00',
+    attachment_ordinal: 1, attachment_name: '发佣.xlsx', attachment_occurrence: '7:attachment:1', sheet_name: 'Sheet1', row_number: 8 };
+  get.mockImplementation((path: string) => Promise.resolve({ data: { total: 1, offset: 0, limit: 20,
+    items: [path.endsWith('settlement-lines') ? person : record] }, response: new Response() }));
+  render(<AppProviders><PartTimeSettlementsPage path={projectPaymentPath} capabilities={capabilities} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByRole('button', { name: 'P7' });
+  expect(screen.getByRole('columnheader', { name: '同步状态' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '更多筛选' }));
+  const sync = await screen.findByRole('combobox', { name: '同步状态' });
+  expect(screen.queryByLabelText('来源读取')).not.toBeInTheDocument();
+  fireEvent.mouseDown(sync);
+  fireEvent.click(await screen.findByTitle('读取失败'));
+  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.read_status).toBe('FAILED'));
+  fireEvent.click(screen.getByRole('tab', { name: '人员明细' }));
+  const name = await screen.findByRole('button', { name: '人员甲' });
+  expect(screen.getByRole('columnheader', { name: '附件位置' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '查看审批' })).toBeInTheDocument();
+  fireEvent.click(name);
+  const dialog = within(await screen.findByRole('dialog'));
+  for (const [label, value] of [['所在附件', '1. 发佣.xlsx'], ['工作表', 'Sheet1'], ['原表行号', '8']]) {
+    expect(dialog.getByText(label)).toBeInTheDocument();
+    expect(dialog.getByText(value)).toBeInTheDocument();
+  }
+  expect(dialog.getByRole('button', { name: '查看审批' })).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/来源(位置|附件|行号|审批|读取)/);
+});
+
 it('keeps amount and status in the three mobile columns and opens the source from person details', async () => {
   const defaultMatch = window.matchMedia;
   const media = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
