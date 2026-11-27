@@ -61,9 +61,16 @@ def test_personnel_uses_current_identity_deduplicates_roles_and_excludes_exited(
     response = pm.get(BASE + f"projects/{project_id}/personnel")
     assert response.status_code == 200
     rows = response.json()
-    assert len(rows) == 3
-    assert len([row for row in rows if row["name"] == "同名人员"]) == 2
-    owner = next(row for row in rows if row["employee_no"] == person.employee_no)
+    by_no = {row["employee_no"]: row for row in rows}
+    # 4da0fca2 (11-21): exited members stay listed as history, not as current members.
+    current = [row for row in rows if row["current_member"]]
+    assert {row["employee_no"] for row in current} == {person.employee_no, "ACTIVE", "ACTIVE2"}
+    assert len([row for row in current if row["name"] == "同名人员"]) == 2
+    assert by_no["EXITED"]["current_member"] is False
+    assert "FUTURE" not in by_no
+    # No production path writes a PENDING member; only require that it is not current.
+    assert not by_no.get("PENDING", {}).get("current_member", False)
+    owner = by_no[person.employee_no]
     assert owner["name"] == person.name
     assert owner["position"] == "组长"
     assert owner["roles"] == ["PM", "PA", "QA"]

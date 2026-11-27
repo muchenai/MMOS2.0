@@ -1,6 +1,7 @@
 from datetime import date
 
 from modules.annotation.models import ProjectOutputError, ProjectOutputFact, ProjectOutputSyncJob
+from modules.annotation.tests.test_output_effective_policy import accepted
 from modules.annotation.tests.test_project_metrics import metrics_fixture as metrics_fixture
 from modules.annotation.use_cases.project_metric_numbers import rejected_number_issues
 from modules.annotation.use_cases.project_metrics import summarize_metrics
@@ -97,6 +98,8 @@ def test_operating_calculation_excludes_type_rejected_fact_and_recovers(sync_fix
     from modules.annotation.use_cases.operations.sources import load_report_sources
 
     f = sync_fixture
+    # Source 有效产出量 only replaces 产出量 inside an accepted period.
+    accepted(f, end=date(2026, 10, 11))
     f.sync([f.row(有效产出量="10", 出勤工时="8")])
     f.sync([f.row(人员类型="Unknown"), f.row(日期="2026-10-11", 有效产出量="7", 出勤工时="4")])
     report = SimpleNamespace(
