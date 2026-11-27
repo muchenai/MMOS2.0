@@ -8,3 +8,7 @@ export const canReadPersonDetail = (caps: Capabilities) => caps.permissions_mode
 
 export const canOpenRenewalManagement = (caps: Capabilities) =>
   canOperate(caps, 'hr.view_employmentcontract') && canOperate(caps, 'hr.change_employmentcontract');
+
+export const canReleasePastChange = (caps: Capabilities, changeType: string) =>
+  caps.permissions_mode === 'GRANULAR' &&
+  canOperate(caps, changeType === 'RESIGNATION' ? 'hr.set_person_status' : 'hr.change_primary_assignment');

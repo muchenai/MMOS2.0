@@ -178,6 +178,17 @@ export const hrApi = {
       params: { path: { onboarding_id } }, body: { reference, reason },
     }),
   ),
+  relaunchOnboardingContract: (onboarding_id: number, reason: string) => result(
+    erpApi.POST('/api/v1/hr/onboarding-contract-samples/{onboarding_id}/relaunch', {
+      params: { path: { onboarding_id } }, body: { reason },
+    }),
+  ),
+  releaseChange: (change_id: number, reason: string, effective_from?: string) => result(
+    erpApi.POST('/api/v1/hr/personnel-changes/{change_id}/release', {
+      params: { path: { change_id } },
+      body: effective_from ? { reason, effective_from } : { reason },
+    }),
+  ),
   exportOnboardingContracts: (onboarding_ids: number[]) => result(
     erpApi.POST('/api/v1/hr/onboarding-contract-samples/export', {
       body: { onboarding_ids }, parseAs: "blob",

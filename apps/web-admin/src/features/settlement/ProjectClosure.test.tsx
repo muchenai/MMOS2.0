@@ -53,6 +53,8 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
     if (path.endsWith("/receipts")) return ok({ count: 0, items: [] });
     if (path.endsWith("/invoice-options")) return ok({ count: 1, items: [{ id: 8, sequence: 1, title: "最终批次", available_amount: "10.00" }] });
     if (path.endsWith("/billing-requests")) return ok({ count: 1, summary: { PENDING: 1 }, items: [{ ...request, amount: billingAmount, can_complete_zero: billingAmount === "0.00" }] });
+    // Project finance lists historical billing requests as read-only invoice matters.
+    if (path.endsWith("/invoice-matters")) return ok({ count: 1, items: [{ key: `REQUEST:${request.id}`, source_type: "REQUEST", source_id: request.id, target_url: `/invoices/requests/${request.id}`, status: "PENDING", source_status: "PENDING", total_amount: billingAmount, customer_name: request.customer_name, company_snapshot: {}, created_at: request.created_at, members: [{ project_name: request.project_name, acceptance_no: request.acceptance_no }] }] });
     if (path.endsWith("/quotation-adjustments")) return ok({ count: 1, items: [adjustment] });
     if (path.endsWith("/resolution-context")) return ok(withFinanceFields({ adjustment, available_methods: ["RECONCILE"], max_outgoing_amount: "0.00", receipts: [], receipt_count: 0, transfer_projects: [], transfer_project_count: 0 }, "receipt"));
     throw new Error(`Unexpected request: ${path}`);
@@ -85,8 +87,8 @@ function mount(initialStatus: Project["status"], billingAmount = "0.00", withAdj
 
 it("does not complete historical zero items outside a PMO application", async () => {
   mount("DELIVERY_COMPLETED");
-  fireEvent.click(await screen.findByRole("tab", { name: "待开票事项" }));
-  await screen.findByText("2610000001");
+  fireEvent.click(await screen.findByRole("tab", { name: "开票事项" }));
+  await screen.findByText(/2610000001/);
   expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -103,8 +105,8 @@ it("keeps historical project invoice details read-only without reopening a close
 
 it("does not invoice historical project requests without a PMO application", async () => {
   mount("DELIVERY_COMPLETED", "10.00");
-  fireEvent.click(await screen.findByRole("tab", { name: "待开票事项" }));
-  await screen.findByText("2610000001");
+  fireEvent.click(await screen.findByRole("tab", { name: "开票事项" }));
+  await screen.findByText(/2610000001/);
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });

@@ -1,14 +1,14 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { ObjectDetailPage } from '@mmos/ui';
-import { Alert, Button, Descriptions, Table, Typography } from 'antd';
+import { Alert, Button, Descriptions, Input, Modal, Space, Table, Typography } from 'antd';
 import type { Capabilities, Schema } from '../projects/api';
 import { ResourceState } from '../projects/ResourceState';
-import { useResource } from '../projects/useResource';
+import { useMutation, useResource } from '../projects/useResource';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import { enumLabel } from '../../shared/presentation/enumPresentation';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { approvalPath, hrApi } from './api';
-import { canReadApprovals } from './permissions';
+import { canReadApprovals, canReleasePastChange } from './permissions';
 
 const fields: { key: keyof Schema['PersonnelChangeSummary']; label: string }[] = [
   { key: 'company_name', label: '公司' },
@@ -21,7 +21,9 @@ const fields: { key: keyof Schema['PersonnelChangeSummary']; label: string }[] =
 ];
 export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: number; capabilities: Capabilities; navigate: (path: string) => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.change(id, signal), [id]), { refreshOnPermissionsChanged: true });
+  const [releasing, setReleasing] = useState(false);
   const row = state.data;
+  const canRelease = !!row?.can_release && canReleasePastChange(capabilities, row.change_type);
   const sourceApproval = row?.source_instance_code && canReadApprovals(capabilities)
     ? approvalPath(row.source_instance_code)
     : null;
@@ -68,6 +70,17 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
           {row.unprocessed_reason && (
             <Alert type="warning" showIcon title="未处理原因" description={row.unprocessed_reason} />
           )}
+          {canRelease && (
+            <Space orientation="vertical" style={{ width: '100%' }}>
+              <Alert
+                type="info"
+                showIcon
+                title="该异动在接入启用前已获批，生效日早于系统启用时间"
+                description="核对审批与人事事实后可确认放行；放行按获批日期立即执行，并保留放行依据。"
+              />
+              <Button type="primary" onClick={() => setReleasing(true)}>确认放行</Button>
+            </Space>
+          )}
           <Typography.Title level={2}>变更前后</Typography.Title>
           <Table
             bordered
@@ -86,6 +99,40 @@ export function PersonnelChangeDetailPage({ id, capabilities, navigate }: { id: 
           />
         </>}
       </ObjectDetailPage>
+      {row && releasing && (
+        <ReleaseChangeDialog
+          id={row.id}
+          close={() => setReleasing(false)}
+          saved={() => { setReleasing(false); state.reload(); }}
+        />
+      )}
     </div>
+  );
+}
+
+function ReleaseChangeDialog({ id, close, saved }: { id: number; close: () => void; saved: () => void }) {
+  const [reason, setReason] = useState('');
+  const release = useMutation();
+  return (
+    <Modal
+      open
+      title="确认放行历史异动"
+      okText="确认放行"
+      confirmLoading={release.pending}
+      okButtonProps={{ disabled: !reason.trim() }}
+      onCancel={() => { if (!release.pending) close(); }}
+      onOk={() => void release.run(() => hrApi.releaseChange(id, reason.trim()), saved)}
+    >
+      <Space orientation="vertical" style={{ width: '100%' }}>
+        <Alert
+          type="info"
+          title="放行后按获批日期立即执行"
+          description="如该日期之后已有新的任职记录，系统会保留现有记录并转人工核实，不会倒改历史任职段。"
+        />
+        {release.error && <Alert type="error" title={release.error.message} />}
+        <label htmlFor="release-reason">放行依据</label>
+        <Input.TextArea id="release-reason" maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} />
+      </Space>
+    </Modal>
   );
 }

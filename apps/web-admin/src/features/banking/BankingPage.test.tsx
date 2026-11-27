@@ -21,7 +21,8 @@ it('keeps tabs, actions and filters in the fixed chrome and each tab table in th
   const addBank = tabs.getByRole('button', { name: '新增银行' });
   const importAction = tabs.getByRole('button', { name: '导入流水' });
   const refresh = tabs.getByRole('button', { name: /刷\s*新/ });
-  const lastTab = tabs.getByRole('tab', { name: '导入批次' });
+  const lastTab = tabs.getByRole('tab', { name: '银行账户' });
+  expect(within(tablist).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['银行汇总', '银行账户']);
   expect(within(tablist).queryByRole('button', { name: '新增银行' })).not.toBeInTheDocument();
   expect(lastTab.compareDocumentPosition(addBank) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(addBank.compareDocumentPosition(importAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -42,9 +43,6 @@ it('keeps tabs, actions and filters in the fixed chrome and each tab table in th
   expect(filters).toContainElement(screen.getByRole('button', { name: '新增账户' }));
   expect(filters).toContainElement(screen.getByLabelText('搜索账户'));
   expect(await within(page.querySelector<HTMLElement>('.erp-scroll-list-pager')!).findByText('共 2 条')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: '导入批次' }));
-  expect((await screen.findByRole('columnheader', { name: '批次' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
-  expect(screen.queryByLabelText('搜索账户')).not.toBeInTheDocument();
   expect(tabs.getByRole('button', { name: '新增银行' })).toBeVisible();
   fireEvent.click(tabs.getByRole('button', { name: '导入流水' }));
   const dialog = await screen.findByRole('dialog');
@@ -76,6 +74,18 @@ it('keeps refresh on the bank tab row when import is unavailable', async () => {
   await screen.findByText(/^全部银行余额：待完善/);
   fireEvent.click(tabs.getByRole('button', { name: /刷\s*新/ }));
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith('/bank-balances'))).toHaveLength(2));
+});
+
+it('hides account import records without the import permission', async () => {
+  openPage({ ...caps, operations: { 'annotation.view_bank_accounts': true } });
+  fireEvent.click(await screen.findByRole('tab', { name: '银行账户' }));
+  fireEvent.click((await screen.findAllByRole('button', { name: '账户详情' }))[0]);
+  // Test ids are not unique under jsdom, so locate the only dialog and check its title instead of its accessible name.
+  const detail = await screen.findByRole('dialog');
+  expect(within(detail).getByText('账户详情')).toBeInTheDocument();
+  expect(within(detail).getByRole('tab', { name: '期初记录' })).toBeInTheDocument();
+  expect(within(detail).queryByRole('tab', { name: '导入记录' })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith('/bank-imports'))).toBe(false);
 });
 
 it('shows unknown and authorized zero separately and hides an unavailable total', async () => {
@@ -110,8 +120,18 @@ it('uses bank summaries without an account activation gate', async () => {
 
 it('requires explicit import decisions and keeps original bank facts read-only', async () => {
   const batch = { id: 8, version: 1, status: 'PREVIEW', account_id: 1, bank_name: '测试银行', original_name: 'synthetic.xlsx', format: 'ICBC', source_count: 1, income: '5.00', expense: '0.00', warnings: [], field_access: access, capabilities: { can_confirm: true, can_post: true, can_match: true, can_cancel: true, can_download: true }, rows: [{ id: 9, row_number: 2, transaction_at: '2026-11-12T09:00:00', income: '5.00', expense: '0.00', bank_balance: '5.00', counterparty_name: '测试方', counterparty_account: '00009', summary: '原始摘要', bank_reference: 'R-1', status: 'SUSPECT', message: '疑似重复', candidate_entry_ids: [12], entry_id: null }] };
-  get.mockImplementation(async (path: string) => ok(path.includes('{batch_id}') ? batch : path.endsWith('/bank-imports') ? { items: [batch], count: 1 } : path.endsWith('/banks') ? { items: [], count: 0 } : path.endsWith('/bank-balances') ? { items: [], total_balance: null, account_mode_active: true, version: 1, field_access: access } : { items: [account], count: 1, account_mode_active: true, field_access: access }));
-  openPage(); fireEvent.click(await screen.findByRole('tab', { name: '导入批次' })); fireEvent.click(await screen.findByRole('button', { name: /查\s*看/ }));
+  get.mockImplementation(async (path: string) => ok(path.includes('{batch_id}') ? batch : path.endsWith('/bank-imports') ? { items: [batch], count: 1 } : path.endsWith('/cash-journal') ? { items: [], total: 0 } : path.endsWith('/opening-history') || path.endsWith('/reconciliations') ? { items: [], count: 0 } : path.endsWith('/banks') ? { items: [], count: 0 } : path.endsWith('/bank-balances') ? { items: [], total_balance: null, account_mode_active: true, version: 1, field_access: access } : { items: [account], count: 1, account_mode_active: true, field_access: access }));
+  openPage();
+  fireEvent.click(await screen.findByRole('tab', { name: '银行账户' }));
+  fireEvent.click(await screen.findByRole('button', { name: '账户详情' }));
+  // Test ids are not unique under jsdom, so locate the only dialog and check its title instead of its accessible name.
+  const detail = await screen.findByRole('dialog');
+  expect(within(detail).getByText('账户详情')).toBeInTheDocument();
+  fireEvent.click(within(detail).getByRole('tab', { name: '导入记录' }));
+  expect(await within(detail).findByText('synthetic.xlsx')).toBeInTheDocument();
+  expect(within(detail).queryByRole('columnheader', { name: '银行' })).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-imports', expect.objectContaining({ params: { query: { account_id: 1, offset: 0, limit: 20 } } }));
+  fireEvent.click(within(detail).getByRole('button', { name: /查\s*看/ }));
   expect(await screen.findByText('原始摘要')).toBeInTheDocument();
   expect(screen.queryByDisplayValue('原始摘要')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '确认入账' })).toBeDisabled();
@@ -170,4 +190,5 @@ it('uploads against the selected account without an additional confirmation chec
   expect(options.body.account_id).toBe(1);
   expect(options.body).not.toHaveProperty('confirm_account');
   expect(options.bodySerializer().has('confirm_account')).toBe(false);
+  expect(await screen.findByText('本次导入可在“银行账户 → 账户详情 → 导入记录”中查看和继续处理。')).toBeInTheDocument();
 });
