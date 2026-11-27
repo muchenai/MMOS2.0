@@ -180,7 +180,18 @@ def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
     [
         (
             "hr.manage_people",
-            {"hr.view_people", "hr.create_person", "hr.edit_person", "hr.set_person_status"},
+            {
+                "hr.view_people",
+                "hr.view_people_dashboard",
+                "hr.create_person",
+                "hr.edit_person",
+                "hr.set_person_status",
+                "hr.view_onboarding_candidates",
+                "hr.assess_onboarding_candidates",
+                "hr.manage_onboarding_candidate_scope",
+                "hr.view_onboarding_cases",
+                "hr.manage_onboarding_cases",
+            },
         ),
         (
             "hr.manage_assignment",
