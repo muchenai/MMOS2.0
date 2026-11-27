@@ -113,7 +113,7 @@ def test_hr_outing_display_reads_feishu_compact_out_group(settings):
     )
     client = adapter(settings, httpx.Response(200, json={"code": 0, "data": payload}), [])
     result = client.fetch_display_metadata("synthetic-instance", OUTING_CODE)
-    assert result.outing_fields == {
+    assert result.form_fields == {
         "start_at": "2026-10-19T09:00:00+08:00",
         "end_at": "2026-10-19T10:30:00+08:00",
         "duration_hours": "1.5",

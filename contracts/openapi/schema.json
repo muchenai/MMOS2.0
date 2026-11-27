@@ -2802,7 +2802,10 @@
               "POSITION_TRANSFER",
               "BUSINESS_TRIP",
               "SALARY_ADJUSTMENT",
-              "REMOTE_WORK"
+              "REMOTE_WORK",
+              "PERSONAL_INFO_CHANGE",
+              "LEAVE",
+              "OVERTIME"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -2913,6 +2916,20 @@
           "feishu_status": {
             "title": "Feishu Status",
             "type": "string"
+          },
+          "form_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Detail"
           },
           "instance_code": {
             "title": "Instance Code",
@@ -3064,7 +3081,10 @@
               "POSITION_TRANSFER",
               "BUSINESS_TRIP",
               "SALARY_ADJUSTMENT",
-              "REMOTE_WORK"
+              "REMOTE_WORK",
+              "PERSONAL_INFO_CHANGE",
+              "LEAVE",
+              "OVERTIME"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -3155,6 +3175,20 @@
           "feishu_status": {
             "title": "Feishu Status",
             "type": "string"
+          },
+          "form_detail": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Detail"
           },
           "instance_code": {
             "title": "Instance Code",
@@ -3359,7 +3393,10 @@
                   "POSITION_TRANSFER",
                   "BUSINESS_TRIP",
                   "SALARY_ADJUSTMENT",
-                  "REMOTE_WORK"
+                  "REMOTE_WORK",
+                  "PERSONAL_INFO_CHANGE",
+                  "LEAVE",
+                  "OVERTIME"
                 ],
                 "type": "string"
               },
@@ -30963,7 +31000,9 @@
               "POSITION_TRANSFER",
               "PROBATION_CONVERSION",
               "REMOTE_WORK",
-              "RESIGNATION"
+              "RESIGNATION",
+              "LEAVE_REQUEST",
+              "OVERTIME_REQUEST"
             ],
             "title": "Category",
             "type": "string"
@@ -30997,7 +31036,10 @@
                   "POSITION_TRANSFER",
                   "BUSINESS_TRIP",
                   "SALARY_ADJUSTMENT",
-                  "REMOTE_WORK"
+                  "REMOTE_WORK",
+                  "PERSONAL_INFO_CHANGE",
+                  "LEAVE",
+                  "OVERTIME"
                 ],
                 "type": "string"
               },
@@ -131548,7 +131590,10 @@
                     "POSITION_TRANSFER",
                     "BUSINESS_TRIP",
                     "SALARY_ADJUSTMENT",
-                    "REMOTE_WORK"
+                    "REMOTE_WORK",
+                    "PERSONAL_INFO_CHANGE",
+                    "LEAVE",
+                    "OVERTIME"
                   ],
                   "type": "string"
                 },

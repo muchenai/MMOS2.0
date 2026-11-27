@@ -11,7 +11,12 @@ export const HR_APPROVAL_ROOT = '/hr-approvals';
 export const HR_APPROVAL_TYPES = '/hr-approvals/types';
 export const LEGACY_ONBOARDING_APPROVAL = '/hr-approvals/onboarding';
 
-export const approvalCategoryPath = (category: ApprovalDefinition['category']) => `${HR_APPROVAL_TYPES}/${category}`;
+// 审批记录里的 approval_type 与目录 category 不是同一套枚举：
+// 请假、加班在记录侧是 LEAVE / OVERTIME，在目录侧是 LEAVE_REQUEST / OVERTIME_REQUEST。
+const categoryAlias = { LEAVE: 'LEAVE_REQUEST', OVERTIME: 'OVERTIME_REQUEST' } as const;
+export const approvalCategoryPath = (
+  category: ApprovalDefinition['category'] | keyof typeof categoryAlias,
+) => `${HR_APPROVAL_TYPES}/${(categoryAlias as Record<string, string>)[category] ?? category}`;
 
 const legacyApprovalPaths = new Map([
   ['/hr-approvals/probation', approvalCategoryPath('PROBATION_CONVERSION')],

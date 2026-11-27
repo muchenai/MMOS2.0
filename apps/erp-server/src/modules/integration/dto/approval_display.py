@@ -12,6 +12,9 @@ ApprovalType = Literal[
     "BUSINESS_TRIP",
     "SALARY_ADJUSTMENT",
     "REMOTE_WORK",
+    "PERSONAL_INFO_CHANGE",
+    "LEAVE",
+    "OVERTIME",
 ]
 ERPStatus = Literal[
     "OBSERVED",
@@ -64,6 +67,8 @@ class ApprovalDisplayEntry(StrictSchema):
     erp_status: ERPStatus
     metadata_status: Literal["NOT_READ", "READ", "FAILED"]
     metadata_error_code: str
+    # 请假/加班等组控件审批归一后的表单明细；没有明细的审批为 null。
+    form_detail: dict[str, str] | None = None
     received_at: datetime
     occurred_at: datetime | None
     effective_at: datetime | None
