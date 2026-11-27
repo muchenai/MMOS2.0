@@ -18,8 +18,8 @@ concurrency:
 jobs:
   verify:
     runs-on: [self-hosted, linux, x64, mmos2]
-    # Backend pytest (~5.9k tests, serial) takes ~80 min on the self-hosted runner.
-    timeout-minutes: 150
+    # Backend pytest has ~10k tests (~3h serially); temporary headroom until the suite is green under xdist.
+    timeout-minutes: 240
     services:
       postgres:
         image: postgres:18-alpine
@@ -106,7 +106,9 @@ jobs:
           uv run python manage.py check
           uv run python manage.py makemigrations --check --dry-run
           uv run python manage.py migrate --noinput
-          uv run pytest --junitxml=../../scratch/test-results/backend.xml --durations=25
+          # Parallel workers each get their own test_mmos_*_gwN database; loadfile keeps a module on one worker.
+          # -rfE prints every failure and error in the summary.
+          uv run pytest -n auto --dist loadfile -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25
 
       - name: Upload backend test timings
         id: backend_timings
