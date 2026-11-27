@@ -131,10 +131,9 @@ const PROJECT_PAGE_TEST_TIMEOUT = 60_000;
 
 it("PM detail exposes editable basics and scoped role options without privileged options", async () => {
   mount();
-  expect(
-    (await screen.findAllByText("AC202609170001", {}, { timeout: 5_000 }))[0],
-  ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "编辑资料" }));
+  const edit = await findPageButton("编辑资料");
+  expect(screen.getAllByText("AC202609170001")[0]).toBeInTheDocument();
+  fireEvent.click(edit);
   expect(screen.getByLabelText("备注")).toBeInTheDocument();
   expect(screen.getByLabelText("管理文档")).toBeInTheDocument();
   expect(screen.getByLabelText("关键进展")).toBeInTheDocument();
