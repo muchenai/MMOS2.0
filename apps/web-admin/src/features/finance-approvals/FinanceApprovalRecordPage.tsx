@@ -72,7 +72,7 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
           </Space> : "—" },
         ]} />
       </section>
-      <Collapse items={[{ key: "sync", label: "同步记录与来源信息", children: <section aria-label="读取任务记录">
+      <Collapse items={[{ key: "sync", label: "读取记录与技术信息", children: <section aria-label="读取任务记录">
         <ApprovalReadHistory row={row} />
       </section> }]} />
     </Space>}
