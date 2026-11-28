@@ -9,7 +9,6 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
-from tests.finance_test_helpers import grant_finance
 from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
@@ -18,6 +17,7 @@ from tests.granular_helpers import (
 )
 
 from modules.audit.models import BusinessOperation
+from modules.iam.finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE
 from modules.iam.models import FeishuIdentity, PermissionScope, User
 from modules.organization.models import Organization, Position
 from modules.payroll import services
@@ -31,8 +31,13 @@ def roster(settings):
     actor, person = create_ready_actor(settings)
     company = attach_company_fixture(person)
     activate_granular_permissions()
-    # Position costs sit behind the independent finance workspace (6020e102).
-    grant_finance(person, "position_cost")
+    # Position costs sit behind the independent finance workspace (6020e102). Granted inline:
+    # tests/finance_test_helpers imports bare ``granular_helpers`` and so depends on tests/
+    # being collected first.
+    grant_operation(person, FINANCE_WORKSPACE)
+    for field in FINANCE_FIELDS["position_cost"].values():
+        for action in field.actions:
+            grant_operation(person, field.code(action))
     for action in ("view", "create", "change", "delete", "import"):
         Permission.objects.get_or_create(
             content_type=ContentType.objects.get_for_model(PositionCostVersion),
