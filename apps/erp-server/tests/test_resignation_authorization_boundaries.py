@@ -203,7 +203,7 @@ def test_identity_conflict_blocks_revocation_without_cross_account_writes(
     pipeline["person"].refresh_from_db()
     assert pipeline["user"].is_active
     assert pipeline["user"].auth_version == 1
-    assert pipeline["person"].employment_status == "EMPLOYED"
+    assert pipeline["person"].employment_status == "LEAVING"  # staged by 4da0fca2, not LEFT
     assert LoginGrant.objects.get(pk=pipeline["grant"].pk).is_active
     assert not Resignation.objects.exists()
 
