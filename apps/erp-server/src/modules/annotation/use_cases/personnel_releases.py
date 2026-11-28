@@ -13,7 +13,7 @@ from .personnel_scheduling_state import (
     arrangement_snapshot,
     authorize_project_row,
     check_version,
-    covering_day,
+    covering_secondments,
     effective_secondments,
     has_work_project,
     lock_schedule_projects,
@@ -24,6 +24,7 @@ from .personnel_scheduling_state import (
     schedule_date,
     schedule_today,
     scheduling_operation,
+    unreturned_secondments,
 )
 
 
@@ -174,7 +175,10 @@ def available_personnel_releases(actor, *, project_id=None, represented_pm_id=No
             validate_release_context(release, today)
         except (SchedulingVerificationRequired, SchedulingConflict):
             continue
-        if covering_day(
+        # 借调确认后、归还或取消前，此人不出现在全职池中。
+        if unreturned_secondments(release.person_id).exists():
+            continue
+        if covering_secondments(
             effective_secondments(release.person_id), max(today, release.starts_on)
         ).exists():
             continue

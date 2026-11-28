@@ -411,7 +411,11 @@ def test_activation_rechecks_lifecycle(roster, monkeypatch, lifecycle):
 
 def test_loan_inclusive_end_and_future_ownership_block_conflicting_transfers(roster):
     f = roster
-    PersonnelArrangement.objects.create(
+    published = release(f)
+    overlapping = request(f, published)
+    next_day = TOMORROW + timedelta(days=1)
+    pending = request(f, published, key="request-day-after", starts_on=next_day.isoformat())
+    loan = PersonnelArrangement.objects.create(
         person=f.worker,
         project=f.extra,
         actor=f.original,
@@ -421,11 +425,13 @@ def test_loan_inclusive_end_and_future_ownership_block_conflicting_transfers(ros
         starts_on=TODAY,
         ends_on=TOMORROW,
     )
-    published = release(f)
-    pending = request(f, published)
-    assert decide(f, pending, key="loan-conflict")["status"] == "FAILED"
-    next_day = TOMORROW + timedelta(days=1)
-    pending = request(f, published, key="request-day-after", starts_on=next_day.isoformat())
+    assert decide(f, overlapping, key="loan-conflict")["error_code"] == "SECONDMENT_OVERLAP"
+    # 借调归还前，计划截止日之后的长期使用也不能确认。
+    assert decide(f, pending, key="loan-not-returned")["error_code"] == "LOAN_NOT_RETURNED"
+    assert request(f, published, key="request-while-held")["error_code"] == "LOAN_NOT_RETURNED"
+    loan.status = "RETURNED"
+    loan.save(update_fields=["status"])
+    assert decide(f, overlapping, key="returned-conflict")["error_code"] == "SECONDMENT_OVERLAP"
     f.period.ends_on = next_day
     f.period.save(update_fields=["ends_on"])
     future = PersonnelManagementPeriod.objects.create(

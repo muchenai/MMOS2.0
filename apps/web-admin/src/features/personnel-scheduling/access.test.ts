@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { eligibleTarget } from './access';
+import { displayActions, eligibleTarget } from './access';
 import type { Project, Row } from './api';
 
 const target: Project = {
@@ -22,4 +22,20 @@ it('按钮与拖动共用目标校验，同 PM 内部调配及跨 PM 公开资�
   expect(eligibleTarget({ ...target, pm_id: 7 }, 'loan', [{ ...member, kind: 'RELEASE' }])).toBe(false);
   expect(eligibleTarget({ ...target, actions: [] }, 'claim', [member])).toBe(false);
   expect(eligibleTarget({ ...target, eligible_target: false }, 'claim', [member])).toBe(false);
+});
+
+it('提到我的项目只能把跨 PM 预计释放人员提到有申请权的项目', () => {
+  const release = { ...member, kind: 'RELEASE' };
+  expect(eligibleTarget(target, 'pick', [release])).toBe(true);
+  expect(eligibleTarget({ ...target, pm_id: 7 }, 'pick', [release])).toBe(false);
+  expect(eligibleTarget({ ...target, id: 1 }, 'pick', [release])).toBe(false);
+  expect(eligibleTarget({ ...target, actions: ['extract'] }, 'pick', [release])).toBe(false);
+});
+
+it('全职池把长期、短期合并为一个入口，其他视图保持原动作', () => {
+  expect(displayActions(['transfer', 'loan', 'withdraw'], 'fulltime')).toEqual(['pick', 'withdraw']);
+  expect(displayActions(['loan'], 'fulltime')).toEqual(['pick']);
+  expect(displayActions(['withdraw'], 'fulltime')).toEqual(['withdraw']);
+  expect(displayActions(['transfer', 'publish'], 'roster')).toEqual(['transfer', 'publish']);
+  expect(displayActions(['claim'], 'intern')).toEqual(['claim']);
 });

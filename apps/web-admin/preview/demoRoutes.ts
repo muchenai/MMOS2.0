@@ -414,7 +414,7 @@ function polish(obj: unknown, model: string, index: number): unknown {
         actions: ['request', 'extract', 'change'],
       })),
     };
-  if (model === 'ScheduleCounts') return { ...obj, coordination: 0, confirm: 0, backfill: 0 };
+  if (model === 'ScheduleCounts') return { ...obj, coordination: 0, confirm: 0, backfill: 0, returns: 0 };
   if (model === 'ScheduleRow') {
     const project = previewProjects[index % previewProjects.length];
     return {

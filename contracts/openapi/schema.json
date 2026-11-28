@@ -63194,6 +63194,11 @@
           "coordination": {
             "title": "Coordination",
             "type": "integer"
+          },
+          "returns": {
+            "default": 0,
+            "title": "Returns",
+            "type": "integer"
           }
         },
         "required": [
@@ -63683,6 +63688,11 @@
                 "type": "null"
               }
             ]
+          },
+          "overdue": {
+            "default": false,
+            "title": "Overdue",
+            "type": "boolean"
           },
           "person_id": {
             "anyOf": [

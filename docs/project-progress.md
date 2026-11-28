@@ -1861,3 +1861,46 @@
   - HTTP 层的查询次数未单独测量。
 - 与其他会话未合并分支的关系：`perf/request-identity-once`（`c592a824`）和 `perf/request-read-scope`（`77cafd91`）本轮只读查看，未改动。它们的 `ReadRequestScopeMiddleware` 只覆盖 HTTP GET/HEAD 的 `/api/` 请求，直接调用服务时不生效；本分支在服务层建立 scope，两者互补。它们改了 `finance_authorization.py` 的 import 区域和 `position_cost_access.cost_actor`；本分支在该文件新增 `from functools import cache` 并修改 `finance_field_access` 函数体，未改 `position_cost_access.py`。后合并的一方可能要在 import 区域手工解决冲突，合并后需复跑 `test_position_cost_summary_performance.py`。
 - 下一步：待用户确认后合并入 main 并清理 worktree 与分支；推送另行确认。
+
+### 2026-11-28 在项人员与待分配人员重构（feat/personnel-pool-refactor，待合并）
+
+- 角色：全栈工程师。目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\personnel-pool-refactor`，分支 `feat/personnel-pool-refactor`，基于本地 main `fad59b9cd7bfcadd21aeb2df93daa1f88f5ea95e`。提交：`188176ee164395bf2f01a96a7b0e7f04d149a20b`（后端：短期使用须主动归还）、`95e58ac9d52594635c027b03105111aad0c17069`（测试按显式归还规则对齐）、`c5602567a70142a74774787b6224a9b254efe641`（契约与 API Client）、`1850c647039f44d53d9137ee96dc18465264758d`（前端拆页与统一提人弹窗），另含本条文档提交。未合并 main、未推送、未部署。
+- 需求口径（用户 2026-11-28 确认，详见 `docs/domain/personnel-scheduling.md` “2026-11-28 用户确认”）：
+  - 记录类页签只放在“在项人员”，“待分配人员”只保留人员池；
+  - 短期使用到期不自动结束，显示“已到期待归还”，提醒借入 PM 和 PA，归还前继续占用；只有借入项目当前 PM 或其 PA 能归还，原 PM 不能代为归还；
+  - 调休实习生保持直接提取，无需审批，也不选长短期；
+  - 借调确认后到归还或取消前，此人从全职池隐藏，不能再对其发起或确认短期、长期使用；存量预订通过预检人工处理。
+- 后端（annotation 模块，无模型改动、无新迁移）：
+  - 新增未归还借调占用规则：冲突按 `[starts_on, ∞)` 计算，每日覆盖到归还为止；
+  - 新错误码 `LOAN_NOT_RETURNED`、`FOLLOWING_PLAN_EXISTS`、`AWAITING_RETURN`；
+  - 到期任务中，`end_loan` 仅处理历史补办借调；新增 `overdue_loan`，按 `loan_overdue:{pk}:{version}` 每个版本只提醒一次，收件人为借入 PM 和借入项目 PA；
+  - 允许超期归还，归还后 `ends_on` 为当日；
+  - 在项人员借入行带 `return` 动作与 `overdue` 字段；新增待办 `PERSONNEL_RETURN`；
+  - 预检命令 `preview_personnel_scheduling` 新增 `BOOKED_BEFORE_RETURN`。
+  - 按用户 2026-11-28 确认，人员调配通知（`personnel_notices.LABELS`）与待归还待办标题统一为“长期使用”“短期使用”“预计释放”（提交 `66b1475d2c7f00bda20e29f8a4e526abfc0ed20d`）；权限名称（如“人员预释放”“归还借调人员”）和内部代码保持原名，改权限名需新增迁移，未做。
+- 契约：`ScheduleRow.overdue` 与待归还待办计数已导出到 `contracts/openapi`，并重新生成 `packages/api-client`。本机没有 uv，改用主仓库 venv python 直接运行 `scripts/export_openapi.py`。
+- 前端：
+  - `PersonnelSchedulingPage` 拆为 `ProjectPeoplePage`（人员列表、申请与审批、调休记录、产出核实与补办、通知与日志）和 `PersonnelPoolPage`（调休实习生、已释放全职）；旧的待分配人员记录链接替换跳转到在项人员对应页签；
+  - 抽出 `useSchedulingWorkspace`、`viewConfig`、`ScheduleFilters`、`ProjectSidebar`、`ScheduleTable`；
+  - 已释放全职的按钮、拖拽和批量操作都进入同一个“提到我的项目”弹窗。弹窗内选择长期或短期使用，分别提交原有的 `transfer`、`loan` 命令；短期使用必填“计划使用至”；
+  - 预计释放时间提供快捷选项；借入行显示“归还”与“已到期待归还”；文案统一为长期使用、短期使用、预计释放。
+- 本地验证：
+  - 后端：改动文件经测试门禁定向运行 109 项通过；Ruff（`scripts/static_checks.py`）、`python manage.py check`、`makemigrations --check --dry-run` 通过，无新迁移。
+  - 前端：ESLint、`pnpm typecheck`、`pnpm build:web` 通过。没有 uv，所以 `pnpm verify:static` 拆为 `static_checks.py` 与 `pnpm lint` 两步运行。
+  - Vitest：人员调配、待办与 `src/app` 目录共 25 个文件 302 项，首次运行 2 项失败。一项是新增归还用例未等待弹窗完成显示，补上等待后 `ProjectPeoplePage.test.tsx` 19 项通过。另一项是 `App.test.tsx` 在 25 个文件并发时超过 15 秒，单独重跑 35 项通过，未改代码。`preview` 相关 11 个文件 90 项通过。
+- 数据库基线不一致：AGENTS.md 所写的 `C:\MMOS2.0\.env` 不存在，`C:\MMOS2.0` 整个目录也不存在。主仓库 `.env` 中没有数据库连接项，Django 和 Pytest 使用 settings 默认值连接 `127.0.0.1:5432`。2026-11-28 复查时，该端口由 `enterprise-erp-postgres-1` 映射；`mmos12-local-postgres-1` 未映射宿主机端口，AGENTS.md 所写的 `15432` 当前没有映射。本轮测试结果基于实际连接的库，基线问题待用户确认后修正。
+- 进度主记录：AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 不存在，本条写在仓库副本 `docs/project-progress.md` 中。
+- 未完成项：ChatGPT 内置浏览器实际验收未执行；定向 Playwright 主流程未运行；指定提交的完整远端 CI 未运行。待用户确认后再合并 main，并清理 worktree 与分支。
+
+### 2026-11-28 在项人员与待分配人员重构合并入 main
+
+- 用户 2026-11-28 确认两项：后端通知文案统一，分支合并。
+- 文案统一：提交 `66b1475d2c7f00bda20e29f8a4e526abfc0ed20d`、`b128f31b7d7b1f9783de40b533f1d77ba3fa6de1`。人员调配通知标题和待归还待办标题改为“长期使用”“短期使用”“预计释放”，例如“长期使用已同意”“短期使用已到期待归还”“预计释放已取消”。权限名称和内部代码不变。测试断言同步更新：PA 代办通知写明“长期使用已同意”，到期提醒不再出现“借调”。
+- 同步 main：分支同步本地 main `7173414a491d584bf66e2109fa630040e6891db9`，同步提交 `ed9245180730c376be692e9883d17278e7f70f58`。唯一冲突在本文件末尾，两边都追加了条目，已按时间顺序保留。main 新增改动只涉及财务、薪资和测试，与人员调配代码没有重叠。
+- 同步后复验（本地局部验证）：
+  - 全仓 Ruff（`scripts/static_checks.py`）退出 0；
+  - `manage.py check` 无问题；`makemigrations --check --dry-run` 无变更；
+  - 测试门禁 `backend-fc7cda18fd6b`（HEAD `ed924518`，6 个人员调配测试文件 222 项）：221 项通过，1 项失败。失败项是 `test_pa_notice_failure_retry_deduplicates_without_business_replay` 仍断言标题含“确认”，与新文案不符。修正断言后，门禁对该文件复跑（HEAD `b128f31b`，29 项）全部通过；
+  - 前端与契约没有新改动，本轮未复跑前端检查。
+- 合并：以 `--no-ff` 合入本地 main，随后移除 worktree 和分支。未推送，未部署。
+- 未完成项不变：ChatGPT 内置浏览器实际验收、定向 Playwright 主流程、远端 CI 均未执行。数据库基线问题见上一条。

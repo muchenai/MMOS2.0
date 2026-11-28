@@ -31180,6 +31180,11 @@ export interface components {
             confirm: number;
             /** Coordination */
             coordination: number;
+            /**
+             * Returns
+             * @default 0
+             */
+            returns: number;
         };
         /** ScheduleEvidenceDetail */
         ScheduleEvidenceDetail: {
@@ -31337,6 +31342,11 @@ export interface components {
             /** Original Pm Name */
             original_pm_name?: string | null;
             output_check?: components["schemas"]["ScheduleOutputCheck"] | null;
+            /**
+             * Overdue
+             * @default false
+             */
+            overdue: boolean;
             /** Person Id */
             person_id: number | null;
             /** Project Id */

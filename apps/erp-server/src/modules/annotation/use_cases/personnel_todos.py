@@ -28,6 +28,7 @@ from .personnel_reconciliation import (
 from .personnel_routing import with_live_routes
 from .personnel_scheduling import SchedulingVerificationRequired
 from .personnel_scheduling_access import active_schedule_actor
+from .personnel_scheduling_state import day_start, schedule_today
 
 
 def coordination_allowed(actor):
@@ -41,10 +42,12 @@ def coordination_allowed(actor):
     )
 
 
-def schedule_target(*, case_id=None, arrangement_id=None, project_id=None, intern=False):
+def schedule_target(*, case_id=None, arrangement_id=None, project_id=None, intern=False, view=""):
+    """记录类页签统一在在项人员页；调休记录用 view=rests 打开。"""
     key, value = ("case_id", case_id) if case_id else ("arrangement_id", arrangement_id)
-    page = "/project-intern-pool" if intern else "/project-people"
-    return f"{page}?{key}={value}" + (f"&project_id={project_id}" if project_id else "")
+    view = "rests" if intern else view
+    query = (f"view={view}&" if view else "") + f"{key}={value}"
+    return f"/project-people?{query}" + (f"&project_id={project_id}" if project_id else "")
 
 
 def _case_state(case, *, counts_only):
@@ -75,6 +78,43 @@ def _schedule_todos(actor, *, counts_only):
     person_id = active_person_id(actor)
     if not person_id:
         return
+    yield from _arrangement_todos(actor, person_id, counts_only=counts_only)
+    yield from _return_todos(actor, person_id, counts_only=counts_only)
+
+
+def _return_todos(actor, person_id, *, counts_only):
+    """短期使用到期不自动结束；借入项目的 PM 或其 PA 收到归还待办，直到归还。"""
+    if not business_has_permission(
+        actor, "annotation.return_personnel_schedule", owner_person_id=person_id
+    ):
+        return
+    loans = PersonnelArrangement.objects.filter(
+        ~Q(source__has_key="historical_evidence"),
+        kind="SECONDMENT",
+        status="ACTIVE",
+        ends_on__lt=schedule_today(),
+        project__in=Project.objects.filter(operator_filter(person_id), pm_id__isnull=False),
+    ).select_related("project")
+    for loan in loans.order_by("pk"):
+        if counts_only:
+            yield "PERSONNEL_RETURN"
+            continue
+        yield dict(
+            kind="PERSONNEL_RETURN",
+            title="短期使用已到期待归还",
+            arrangement_id=loan.pk,
+            person_id=loan.person_id,
+            project_id=loan.project_id,
+            represented_pm_id=loan.project.pm_id,
+            version=loan.version,
+            created_at=day_start(loan.ends_on + date.resolution),
+            target_url=schedule_target(
+                arrangement_id=loan.pk, project_id=loan.project_id, view="requests"
+            ),
+        )
+
+
+def _arrangement_todos(actor, person_id, *, counts_only):
     plans = PersonnelArrangement.objects.filter(
         status="PENDING", kind__in=["SECONDMENT", "TRANSFER"]
     )
@@ -223,11 +263,12 @@ def personnel_schedule_todos(actor):
 
 
 def personnel_schedule_todo_counts(actor):
-    counts = {"confirm": 0, "backfill": 0, "coordination": 0}
+    counts = {"confirm": 0, "backfill": 0, "coordination": 0, "returns": 0}
     keys = {
         "PERSONNEL_CONFIRM": "confirm",
         "PERSONNEL_BACKFILL": "backfill",
         "PERSONNEL_COORDINATE": "coordination",
+        "PERSONNEL_RETURN": "returns",
     }
     for kind in _schedule_todos(actor, counts_only=True):
         counts[keys[kind]] += 1
