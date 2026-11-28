@@ -109,6 +109,9 @@ from .use_cases.integration_authorization import (
 from .use_cases.integration_authorization import (
     require_sync_operation as require_sync_operation,
 )
+from .use_cases.lifecycle_access import (
+    existing_rights_employment as existing_rights_employment,
+)
 from .use_cases.lifecycle_access import person_access_ended
 from .use_cases.lifecycle_access import (
     revoke_resigned_person_access as revoke_resigned_person_access,

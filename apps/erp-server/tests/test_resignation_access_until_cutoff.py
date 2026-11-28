@@ -14,6 +14,7 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from granular_helpers import grant_operation
+from modules.hr import services as hr
 from modules.hr.models import EmploymentAssignment, Person, PersonnelChange
 from modules.iam import services as iam
 from modules.iam.models import (
@@ -26,7 +27,9 @@ from modules.iam.models import (
     User,
     UserPersonLink,
 )
-from modules.organization.models import Organization
+from modules.integration import services as integration
+from modules.integration.models import IntegrationInboxEvent
+from modules.organization.models import Organization, Position
 from test_approval_inbox import approval_config, ingest  # noqa: F401
 from test_approval_inbox import request as signed_request
 from test_approval_lifecycle_pipeline import pipeline as lifecycle_pipeline  # noqa: F401
@@ -113,6 +116,22 @@ def test_canceled_resignation_does_not_keep_leaving_rights(resignation, monkeypa
     assert iam.business_permission_scope(user, CODE) == "none"
 
 
+def test_plan_held_for_review_keeps_rights_until_cutoff(resignation, monkeypatch):
+    user, person = resignation["user"], resignation["person"]
+    department_role(person.organization, CODE)
+    change = stage_resignation(resignation)
+    # Later processing of the approval failed for good, so the plan goes to manual review.
+    IntegrationInboxEvent.objects.filter(pk=change.source_event_id).update(status="CONFLICT")
+    hr.hold_unprocessable_approval_change(change.source_event_id)
+    change.refresh_from_db()
+    assert (change.status, change.error_code) == ("REVIEW_REQUIRED", "approval_processing_blocked")
+    at(monkeypatch, change.access_cutoff_at - timedelta(seconds=1))
+    # A hold changes neither the person nor the accepted cutoff, so the rights stay.
+    assert iam.business_permission_scope(user, CODE) == "all"
+    at(monkeypatch, change.access_cutoff_at)
+    assert iam.business_permission_scope(user, CODE) == "none"
+
+
 def test_staged_leaving_keeps_department_scoped_reads_until_cutoff(resignation, monkeypatch):
     user, person = resignation["user"], resignation["person"]
     grant_operation(person, CODE, "department")
@@ -174,6 +193,23 @@ def test_staged_leaving_operator_keeps_assignment_rights_until_cutoff(resignatio
         iam.require_assignment_operator(user, target.pk)
 
 
+def test_leaving_operator_without_a_pending_resignation_is_refused(resignation):
+    user, person = resignation["user"], resignation["person"]
+    grant_operation(person, "hr.change_primary_assignment")
+    target = Person.objects.create(
+        employee_no="APPROVAL-TARGET",
+        name="调岗对象",
+        company=person.company,
+        organization=person.organization,
+        employment_status="EMPLOYED",
+    )
+    iam.require_assignment_operator(user, target.pk)
+    Person.objects.filter(pk=person.pk).update(employment_status="LEAVING")
+    # Only an accepted resignation places the boundary; a bare LEAVING keeps nothing.
+    with pytest.raises(PermissionDenied):
+        iam.require_assignment_operator(user, target.pk)
+
+
 def test_subordinate_of_staged_leaving_manager_keeps_qualification_until_cutoff(
     resignation, monkeypatch
 ):
@@ -202,11 +238,12 @@ def test_subordinate_of_staged_leaving_manager_keeps_qualification_until_cutoff(
     # Structure decisions for new work still treat a resigning manager as invalid.
     assert iam.company_assignment_qualification(subordinate.pk) == "STRUCTURE_INVALID"
     at(monkeypatch, change.access_cutoff_at)
-    # At the cutoff the chain already fails, as it will once the worker applies LEFT.
-    assert (
-        iam.company_assignment_qualification(subordinate.pk, allow_leaving=True)
-        == "STRUCTURE_INVALID"
-    )
+    at_cutoff = iam.company_assignment_qualification(subordinate.pk, allow_leaving=True)
+    integration.process_due_approval_changes()
+    assert PersonnelChange.objects.get(pk=change.pk).status == "APPLIED"
+    # The cutoff alone gives the subordinate what the worker's LEFT gives, whatever the
+    # policy for a departed manager's team is; it does not wait for the worker.
+    assert iam.company_assignment_qualification(subordinate.pk, allow_leaving=True) == at_cutoff
 
 
 def test_staged_leaving_keeps_company_business_permission_until_cutoff(resignation, monkeypatch):
@@ -252,12 +289,12 @@ def login_ready_operator(state):
         open_id="ou_operator",
         employee_no=person.employee_no,
     )
-    return user
+    return user, person
 
 
 def test_structure_change_still_counts_staged_leaving_rights_until_cutoff(resignation, monkeypatch):
     person = resignation["person"]
-    operator = login_ready_operator(resignation)
+    operator, _ = login_ready_operator(resignation)
     sibling = Organization.objects.create(
         organization_code="cutoff-sibling",
         organization_name="兄弟部门",
@@ -281,3 +318,81 @@ def test_structure_change_still_counts_staged_leaving_rights_until_cutoff(resign
     at(monkeypatch, change.access_cutoff_at)
     # Once those rights end, the same move changes nobody's access and is allowed.
     move_sibling_under_leaving_department()
+
+
+def test_staged_leaving_recruitment_manager_keeps_own_rights_until_cutoff(
+    resignation, monkeypatch, settings
+):
+    user, person = resignation["user"], resignation["person"]
+    position = Position.objects.create(
+        position_code="CUTOFF-RECRUITER", position_name="招聘经理", company=person.company
+    )
+    settings.RECRUITMENT_MANAGER_POSITION_ID = position.pk
+    Person.objects.filter(pk=person.pk).update(position=position)
+    EmploymentAssignment.objects.filter(person=person).update(position=position)
+    grant_operation(person, "hr.view_recruitment_requests")
+
+    def eligible():
+        single = hr.recruitment_manager_eligible(user)
+        return single, hr.recruitment_manager_eligibilities([user])[user.pk]
+
+    assert eligible() == (True, True)
+    hr.recruitment_request_options(user)
+    change = stage_resignation(resignation)
+    at(monkeypatch, change.access_cutoff_at - timedelta(seconds=1))
+    # The position and the own assignment behind a new request are existing rights.
+    assert eligible() == (True, True)
+    hr.recruitment_request_options(user)
+    at(monkeypatch, change.access_cutoff_at)
+    assert eligible() == (False, False)
+
+
+def test_account_readiness_still_refuses_a_staged_leaving_person(
+    resignation, monkeypatch, settings
+):
+    from dataclasses import replace
+
+    from modules.iam.permission_catalog import BUSINESS_CATALOG
+
+    person, mapping = resignation["person"], resignation["mapping"]
+    code = "iam.provision_directory_accounts"
+    monkeypatch.setitem(
+        BUSINESS_CATALOG, code, replace(BUSINESS_CATALOG[code], integration_status="integrated")
+    )
+    settings.FEISHU_CLIENT_ID = mapping.app_id
+    operator, operator_person = login_ready_operator(resignation)
+    for permission in (code, CODE):
+        grant_operation(operator_person, permission)
+
+    def status():
+        return iam.directory_account_readiness(
+            operator, person_id=person.pk, mapping_id=mapping.pk
+        )["status"]
+
+    assert status() == "READY"
+    change = stage_resignation(resignation)
+    at(monkeypatch, change.access_cutoff_at - timedelta(seconds=1))
+    # Opening or confirming an account is a new selection, not an existing right.
+    assert status() == "CONFLICT"
+
+
+def test_manager_options_still_exclude_a_staged_leaving_person(resignation, monkeypatch):
+    manager = resignation["person"]
+    operator, operator_person = login_ready_operator(resignation)
+    grant_operation(operator_person, "hr.change_primary_assignment")
+    target = Person.objects.create(
+        employee_no="APPROVAL-TARGET",
+        name="调岗对象",
+        company=manager.company,
+        organization=manager.organization,
+        employment_status="EMPLOYED",
+    )
+
+    def managers():
+        return {row["id"] for row in hr.assignment_options(operator, target.pk)["managers"]}
+
+    assert manager.pk in managers()
+    change = stage_resignation(resignation)
+    at(monkeypatch, change.access_cutoff_at - timedelta(seconds=1))
+    # Choosing a manager for new work is a new selection: a resigning person is not offered.
+    assert manager.pk not in managers()

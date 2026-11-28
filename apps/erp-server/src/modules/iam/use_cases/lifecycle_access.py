@@ -12,17 +12,18 @@ from modules.organization.services import lock_structure_mutation
 from ..models import LoginGrant, User, UserPersonLink
 
 
-def _verified_resignations():
+def _accepted_resignations():
+    """Verified, uncanceled plans: their accepted cutoff is the single access boundary."""
     return PersonnelChange.objects.filter(
         change_type="RESIGNATION",
         source_event__provider="FEISHU_APPROVAL_V1",
         source_event__verified_at__isnull=False,
         approval_evidence__isnull=False,
-    )
+    ).exclude(status="CANCELED")
 
 
 def _access_ended_changes(now):
-    return _verified_resignations().filter(access_cutoff_at__lte=now).exclude(status="CANCELED")
+    return _accepted_resignations().filter(access_cutoff_at__lte=now)
 
 
 def access_ended_person_ids(now):
@@ -30,15 +31,27 @@ def access_ended_person_ids(now):
 
 
 def resignation_pending_person_ids(now):
-    """Verified resignations still waiting for their access cutoff.
+    """Accepted resignations whose access cutoff is still ahead.
 
-    A LEAVING person keeps existing rights only while one of these exists; LEAVING
-    without such a plan cannot place the boundary, so it stays ineligible.
+    The same plans as ``_access_ended_changes``, split at the cutoff. A plan held for
+    review keeps its accepted cutoff, so it keeps existing rights until then too. A
+    LEAVING person without such a plan cannot place the boundary and stays ineligible.
     """
     return (
-        _verified_resignations()
-        .filter(status="WAITING", access_cutoff_at__gt=now)
+        _accepted_resignations()
+        .filter(access_cutoff_at__gt=now)
         .values_list("person_id", flat=True)
+    )
+
+
+def existing_rights_employment(now):
+    """Person filter for an actor's own existing rights where a module checks employment.
+
+    In service, or LEAVING inside an accepted resignation before its cutoff. Choosing
+    people for new work keeps filtering on EMPLOYED.
+    """
+    return Q(employment_status="EMPLOYED") | Q(
+        employment_status="LEAVING", pk__in=resignation_pending_person_ids(now)
     )
 
 
