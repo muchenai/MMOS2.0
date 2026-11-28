@@ -55,10 +55,25 @@ class AuthorizationDeleteSave(AuthorizationDelete):
     preview_token: str
 
 
+PermissionKind = Literal[
+    "entry", "operation", "field", "module_gate", "scope_extension", "delegation"
+]
+
+
 class AuthorizationCatalogItem(Schema):
     finance_resource: str | None = None
     finance_field: str | None = None
     finance_action: str | None = None
+    # Display-only location metadata (iam.permission_locations); never grants access.
+    kind: PermissionKind = "operation"
+    kind_label: str = ""
+    page_key: str = "unmapped"
+    page_area: str = ""
+    also_on_pages: list[str] = Field(default_factory=list)
+    description: str = ""
+    finance_resource_label: str | None = None
+    finance_field_name: str | None = None
+    finance_action_label: str | None = None
     dependencies: list[str] = Field(default_factory=list)
     dependency_names: list[str] = Field(default_factory=list)
     scope_description: str = ""
@@ -120,10 +135,23 @@ class AuthorizationEvent(Schema):
     created_at: datetime
 
 
+class AuthorizationMenuPage(Schema):
+    key: str
+    section: str
+    menu_path: list[str]
+    route: str | None = None
+    labels: list[str] = Field(default_factory=list)
+    entry: list[list[str]] = Field(default_factory=list)
+    note: str = ""
+    in_navigation: bool = True
+    order: int
+
+
 class AuthorizationState(Schema):
     revision: int
     notice: str
     catalog: list[AuthorizationCatalogItem]
+    menu_pages: list[AuthorizationMenuPage] = Field(default_factory=list)
     roles: list[AuthorizationRole]
     bindings: list[AuthorizationRecord]
     exceptions: list[AuthorizationRecord]

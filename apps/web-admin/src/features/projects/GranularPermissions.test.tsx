@@ -133,6 +133,8 @@ it("marks deprecated catalog actions read-only and shows actual integration", as
     { code: "annotation.update_project_progress", name: "更新项目进展", module: "标注", object: "项目", action: "progress", supported_scopes: ["self", "all"], integration_status: "integrated", deprecated: false },
   ] }));
   mount(<PermissionManagementPage canManage />);
+  // 找权限 is now the default tab; role creation lives under 角色管理.
+  fireEvent.click(await screen.findByRole("tab", { name: "角色管理" }));
   fireEvent.click(await screen.findByRole("button", { name: "新建角色" }));
   fireEvent.change(screen.getByLabelText("角色名称"), { target: { value: "测试角色" } });
   fireEvent.change(screen.getByLabelText("变更原因"), { target: { value: "核对目录只读状态" } });

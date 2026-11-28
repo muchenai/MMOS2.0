@@ -8627,6 +8627,13 @@
             "title": "Action",
             "type": "string"
           },
+          "also_on_pages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Also On Pages",
+            "type": "array"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -8656,6 +8663,11 @@
             "title": "Deprecated",
             "type": "boolean"
           },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
           "finance_action": {
             "anyOf": [
               {
@@ -8666,6 +8678,17 @@
               }
             ],
             "title": "Finance Action"
+          },
+          "finance_action_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Action Label"
           },
           "finance_field": {
             "anyOf": [
@@ -8678,6 +8701,17 @@
             ],
             "title": "Finance Field"
           },
+          "finance_field_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Field Name"
+          },
           "finance_resource": {
             "anyOf": [
               {
@@ -8689,8 +8723,37 @@
             ],
             "title": "Finance Resource"
           },
+          "finance_resource_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finance Resource Label"
+          },
           "integration_status": {
             "title": "Integration Status",
+            "type": "string"
+          },
+          "kind": {
+            "default": "operation",
+            "enum": [
+              "entry",
+              "operation",
+              "field",
+              "module_gate",
+              "scope_extension",
+              "delegation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "default": "",
+            "title": "Kind Label",
             "type": "string"
           },
           "module": {
@@ -8703,6 +8766,16 @@
           },
           "object": {
             "title": "Object",
+            "type": "string"
+          },
+          "page_area": {
+            "default": "",
+            "title": "Page Area",
+            "type": "string"
+          },
+          "page_key": {
+            "default": "unmapped",
+            "title": "Page Key",
             "type": "string"
           },
           "scope_description": {
@@ -9223,6 +9296,75 @@
           "items"
         ],
         "title": "AuthorizationLegacyPage",
+        "type": "object"
+      },
+      "AuthorizationMenuPage": {
+        "properties": {
+          "entry": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Entry",
+            "type": "array"
+          },
+          "in_navigation": {
+            "default": true,
+            "title": "In Navigation",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "menu_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Menu Path",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "order": {
+            "title": "Order",
+            "type": "integer"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "section",
+          "menu_path",
+          "order"
+        ],
+        "title": "AuthorizationMenuPage",
         "type": "object"
       },
       "AuthorizationOperation": {
@@ -9938,6 +10080,13 @@
               "$ref": "#/components/schemas/AuthorizationLegacy"
             },
             "title": "Legacy",
+            "type": "array"
+          },
+          "menu_pages": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationMenuPage"
+            },
+            "title": "Menu Pages",
             "type": "array"
           },
           "notice": {

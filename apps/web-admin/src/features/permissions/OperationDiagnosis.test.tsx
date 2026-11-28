@@ -44,6 +44,7 @@ async function selectApplication() { await choose("诊断人员", "测试人员�
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState(null, "", "/permissions");
   get.mockImplementation(async (path: string, options?: { params?: { query?: { offset?: number; object_type?: string } } }) => {
     if (path.endsWith("/state")) return ok(base);
     if (path.endsWith("/people-options")) return ok(base.people);
@@ -51,6 +52,20 @@ beforeEach(() => {
     return ok({ count: 0, items: [] });
   });
   post.mockResolvedValue(ok(diagnosis));
+});
+
+it("jumps from a diagnosed authorization source to the permission in the locator", async () => {
+  const approve = { code: "annotation.approve_application", name: "审核通过", module: "annotation", object: "application", action: "approve", deprecated: false, integration_status: "integrated", supported_scopes: ["self", "all", "assigned"], scope_description: "", description: "", kind: "operation" as const, kind_label: "业务操作", page_key: "applications", page_area: "" };
+  get.mockImplementation(async (path: string) => path.endsWith("/state") ? ok({ ...base, catalog: [approve] }) : path.endsWith("/people-options") ? ok(base.people) : ok({ count: 1, items: [{ id: 31, label: "立项测试单" }] }));
+  await openDiagnosis();
+  await selectApplication();
+  fireEvent.click(screen.getByRole("button", { name: "开始诊断" }));
+  await screen.findByRole("region", { name: "诊断结果" });
+  fireEvent.click(screen.getByText("检查详情"));
+  fireEvent.click(await screen.findByRole("button", { name: "在找权限中查看" }));
+  expect(await screen.findByRole("tab", { name: "找权限", selected: true })).toBeInTheDocument();
+  expect(new URLSearchParams(window.location.search).get("code")).toBe(approve.code);
+  expect(await screen.findByRole("region", { name: "使用情况" })).toBeInTheDocument();
 });
 
 it("does not expose diagnosis without the independent capability", async () => {

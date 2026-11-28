@@ -54,7 +54,9 @@ function SourceDetails({ source }: { source: Schema["DiagnosisSource"] }) {
   </div>;
 }
 
-function DiagnosisResult({ data }: { data: Diagnosis }) {
+export type DiagnosisLocate = { codes: ReadonlySet<string>; open: (code: string) => void };
+
+function DiagnosisResult({ data, locate }: { data: Diagnosis; locate?: DiagnosisLocate }) {
   const outcome = { allowed: ["当前条件通过", "success"], blocked: ["当前不可执行", "error"], conditional: ["有条件通过", "warning"] } as const;
   const operation = Object.values(operations).flat().find(item => item.value === data.operation)?.label;
   const blockers = data.checks.filter(check => check.state === "fail" && check.blocking);
@@ -97,7 +99,7 @@ function DiagnosisResult({ data }: { data: Diagnosis }) {
       <Typography.Title level={4}>授权来源与明确禁止</Typography.Title>
 
       <Table<Schema["DiagnosisPermission"]> size="small" rowKey="code" pagination={false} scroll={{ x: 720 }} dataSource={data.permissions} locale={{ emptyText: "本次没有相关授权来源" }} columns={[
-        { title: "权限", width: 180, render: (_, row) => <><div>{row.label}</div></> },
+        { title: "权限", width: 180, render: (_, row) => <><div>{row.label}</div>{locate?.codes.has(row.code) && <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => locate.open(row.code)}>在找权限中查看</Button>}</> },
         { title: "本对象判定", width: 130, render: (_, row) => <><Tag color={row.allowed ? "success" : "error"}>{row.allowed ? "通过" : "未通过"}</Tag><div>{ownValue(scopeLabels, row.effective_scope) ?? ownValue({ none: "无有效范围", restricted: "按组合条件判定", all_except_self: "全部（本人除外）" }, row.effective_scope) ?? "按有效范围判定"}</div></> },
         { title: "来源及有效期", render: (_, row) => row.sources.length ? row.sources.map(source => <SourceDetails key={source.reference} source={source} />) : "无来源" },
       ]} />
@@ -106,7 +108,7 @@ function DiagnosisResult({ data }: { data: Diagnosis }) {
   </section>;
 }
 
-function DiagnosisSelection({ personId, operation, objectType, onDenied }: { personId?: number; operation: Input["operation"]; objectType: Input["object_type"]; onDenied: (error: unknown) => void }) {
+function DiagnosisSelection({ personId, operation, objectType, onDenied, locate }: { personId?: number; operation: Input["operation"]; objectType: Input["object_type"]; onDenied: (error: unknown) => void; locate?: DiagnosisLocate }) {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const [object, setObject] = useState<Schema["PermissionDiagnosisOptions"]["items"][number]>();
@@ -165,13 +167,13 @@ function DiagnosisSelection({ personId, operation, objectType, onDenied }: { per
     </div>
     <Button type="primary" aria-label="开始诊断" disabled={!personId || !object || pending} loading={pending} onClick={() => void diagnose()}>开始诊断</Button></div>
     {error && <Alert type="error" showIcon title={error} />}
-    {result && <DiagnosisResult data={result} />}
+    {result && <DiagnosisResult data={result} locate={locate} />}
   </>;
 }
 
 const diagnosisLayers = [":scope > .operation-diagnosis-filters"];
 
-export function OperationDiagnosis({ knownPeople }: { knownPeople: State["people"] }) {
+export function OperationDiagnosis({ knownPeople, locate }: { knownPeople: State["people"]; locate?: DiagnosisLocate }) {
   const panel = useRef<HTMLDivElement>(null);
   useStickyStack(panel, diagnosisLayers);
   const [personId, setPersonId] = useState<number>();
@@ -186,6 +188,6 @@ export function OperationDiagnosis({ knownPeople }: { knownPeople: State["people
       <div><label htmlFor="diagnosis-direction">业务场景</label><Select id="diagnosis-direction" aria-label="诊断方向" value={direction} options={[{ value: "application", label: "立项审核" }, { value: "quotation", label: "报价提交" }, { value: "cost", label: "项目成本查看" }]} onChange={(value: Direction) => { setDirection(value); setOperation(operations[value][0].value); }} /></div>
       <div><label htmlFor="diagnosis-operation">诊断操作</label><Select id="diagnosis-operation" aria-label="诊断操作" value={operation} options={operations[direction]} onChange={setOperation} /></div>
     </div>
-    <DiagnosisSelection key={`${personId ?? "none"}:${direction}:${operation}`} personId={personId} operation={operation} objectType={direction === "application" ? "application" : "project"} onDenied={onDenied} />
+    <DiagnosisSelection key={`${personId ?? "none"}:${direction}:${operation}`} personId={personId} operation={operation} objectType={direction === "application" ? "application" : "project"} onDenied={onDenied} locate={locate} />
   </div>;
 }

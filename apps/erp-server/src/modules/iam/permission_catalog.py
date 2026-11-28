@@ -11,7 +11,9 @@ from .finance_field_catalog import (
     FINANCE_WORKSPACE,
     finance_permission_dependencies,
 )
+from .permission_descriptions import permission_description
 from .permission_guidance import permission_guidance
+from .permission_locations import permission_location_fields
 from .permission_refinements import REFINED_DEFINITIONS, REFINED_DEPENDENCIES
 
 
@@ -1049,6 +1051,8 @@ def catalog_items():
             finance_resource=item.finance_resource,
             finance_field=item.finance_field,
             finance_action=item.finance_action,
+            description=permission_description(key, item),
+            **permission_location_fields(key, item),
             **permission_guidance(
                 key, item, PERMISSION_CATALOG, business_permission_dependencies(key)
             ),

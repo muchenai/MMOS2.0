@@ -1768,3 +1768,17 @@
 
 - 局域网前端静态版本为 `d3e1bc59`。本地提交历史确认已推送的 `75f35d7c` 是该版本祖先，因此出差、薪资变动、居家办公三类只读映射和 `API_POLL` 最新记录修复已包含在局域网代码版本中。
 - 当前匿名调用人事审批目录接口返回 401，服务器 SSH 维护账号的密钥认证被拒绝，本轮无法代替当前登录用户验证运行时的读取配置和页面状态。该项暂不重复改代码，待取得可读运行状态后再核对配置、账号范围和数据投影。
+
+### 2026-11-27 权限「找得到」改造：按菜单定位、反查与就地开通（feature/permission-locator，待合并）
+
+- 目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\permission-locator`，分支 `feature/permission-locator`，基于 main `db8ddfd2`。功能提交 `bffc55d92b0ebe135c6f77d62c5e2dfaaac6f01a`、`c9c408850977b66a0de21c8188af0bac7907b0d0`、`65d32dac048ba2ab4a612527a458f55608121949`、`870e23d5121dbe1a993ad36b45c75baf448f3ad1`、`f6da8860b4afac1645eecd2384053881efd571c3`、`870e4344b4da5d69f04882b12c1f5bf8f7c13430`，另含本条文档提交。未合并 main、未推送、未部署。
+- 后端新增展示用登记表 `iam/permission_locations.py`（656 个可授权码全部归到左侧菜单“分区 › 页面”，另有页签、也用于页面和类型）及 `permission_descriptions.py`（迁移前端 43 条说明）；目录 DTO 增加 `kind`、`page_key`、`description`、财务资源/字段/动作标签，状态接口增加 `menu_pages`，已重新生成 OpenAPI 与 API Client。不改权限校验、权限代码、模型或迁移。
+- 前端权限管理新增首个默认页签“找权限”（替代“权限目录”，`?tab=catalog` 兼容）：菜单树、多关键词同时命中搜索、类型筛选、页面入口条件、权限详情与使用情况反查（角色、经角色的授权及其范围、人员例外；缺范围标红“不生效”），支持 `?tab=locator&code=` 深链和从操作诊断跳转；可就地“加入角色”（前置权限默认不勾选，进入现有角色编辑器同步范围并预览保存）、“补范围”、人员额外授予/明确禁止。角色选择器与授权编辑器改按菜单页面分组。
+- 修复：财务字段矩阵原只列 9 类资源，银行账户、公司总余额约 69 项字段权限无法在授权界面勾选；银行 11 项操作因对象名不一致误归“项目管理”。
+- 本地验证：后端定位与目录说明测试 12 项通过；授权相关 9 个文件中 4 项失败在未改动的 main 上同样复现（财务字段资源断言、业务码数量 110≠111 等测试落后于目录），非本次引入；`manage.py check`、`makemigrations --check --dry-run` 无问题。`pnpm verify:static`、`pnpm typecheck`、`pnpm build:web` 通过。权限相关 Vitest 8 文件 93 项通过；相对基线受影响的 362 项中 `App.test.tsx` 2 项在基线临时 worktree 同样失败，其余通过。Playwright：`permission-categories`、新增 `permission-locator`（2 项）、`nexerp-rollout` 权限页通过；`authorization-groups`、`authorization-batch`、`permission-diagnosis`、`role-permission-workspace` 失败在基线源码已不存在的文案或已折叠的结构上（静态核对，未在基线运行）；`nexerp-rollout` 需求/待办/财务/同步页失败与本次改动页面无关；`project-specs` 中改为 `?tab=roles` 的四个规格需真实后端，未运行。
+- 未完成项：ChatGPT 内置浏览器验收未执行；远端 CI 未运行；待用户确认后再合并与清理 worktree。观察到角色编辑器下方的同步范围下拉选项在自动化中点击不可操作，疑似被吸底栏遮挡，未核实。
+### 2026-11-28 权限「找得到」改造合并入 main
+
+- 用户 2026-11-28 确认合并。分支 `feature/permission-locator` 先同步 main `0460318e`（同步提交 `7a498d0d`，无冲突；main 新增改动仅涉及人员调配类型与 iam 读取范围缓存，与本分支文件不重叠）。
+- 同步后复跑：后端 Ruff、定位/目录说明/授权读取性能 pytest 16 项、`manage.py check`、`makemigrations --check --dry-run` 通过；全工作区 `pnpm typecheck` 通过；权限相关 Vitest 8 文件 102 项通过。
+- 随后以 `--no-ff` 合并入本地 main，并按约定移除 worktree 与分支。未推送、未部署；远端 CI 与内置浏览器验收仍未执行，上一条记录中列出的既有失败与未运行规格不变。

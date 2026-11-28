@@ -34,6 +34,7 @@ from ..models import (
     UserPersonLink,
 )
 from ..permission_catalog import BUSINESS_CATALOG, CATALOG, LEGACY_CATALOG, catalog_items
+from ..permission_locations import menu_pages
 from .authorization_expansion import (
     propagate_role_permissions,
     referenced_people,
@@ -225,6 +226,7 @@ def authorization_state(actor):
         or 0,
         notice=NOTICE + " 历史授权与变更记录支持分页查询；人员可按姓名或工号搜索。",
         catalog=catalog_items(),
+        menu_pages=menu_pages(),
         roles=[
             role_data(r)
             for r in RoleProfile.objects.select_related("group").prefetch_related(
