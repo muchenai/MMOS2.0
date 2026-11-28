@@ -3,9 +3,11 @@
 from django.db import transaction
 from django.utils import timezone
 
+from modules.approval.models import ApprovalTask
 from modules.audit.services import record_business_operation
 
 from ..models import ContractRenewal, Person
+from .renewal_policy import confirmation_source_ready, lock_renewal_updates, record_person_id
 
 
 def sync_contract_renewal_pm_tasks():
@@ -15,16 +17,58 @@ def sync_contract_renewal_pm_tasks():
     reassigned = 0
     unchanged = 0
     skipped = 0
+    cancelled = 0
     items = []
-    records = ContractRenewal.objects.filter(status="ACTIVE", details__stage="待PM确认")
+    records = ContractRenewal.objects.filter(
+        pk__in=ApprovalTask.objects.filter(
+            instance__approval_type="HR_CONTRACT_RENEWAL", status="PENDING"
+        ).values("instance__object_id")
+    )
     for record_id in records.values_list("pk", flat=True):
         with transaction.atomic():
+            lock_renewal_updates()
             record = ContractRenewal.objects.select_for_update().get(pk=record_id)
             details = record.details if isinstance(record.details, dict) else {}
-            person_id = details.get("person_id") or details.get("personId")
-            try:
-                person_id = int(person_id)
-            except (TypeError, ValueError):
+            current_round = (
+                details.get("round_no") or details.get("round") or details.get("current_round") or 1
+            )
+            employee_decision = details.get("employee_decision") or details.get("employee_opinion")
+            pending_rounds = ApprovalTask.objects.filter(
+                instance__approval_type="HR_CONTRACT_RENEWAL",
+                instance__object_id=record.pk,
+                status="PENDING",
+            ).values_list("round", flat=True)
+            valid = (
+                record.status == "ACTIVE"
+                and confirmation_source_ready(record)
+                and details.get("stage") == "待PM确认"
+                and employee_decision == "同意续签"
+                and details.get("employee_decision_round", current_round) == current_round
+            )
+            for task_round in list(pending_rounds):
+                if valid and task_round == current_round:
+                    continue
+                approval_services.finish_business_task(
+                    approval_type="HR_CONTRACT_RENEWAL",
+                    object_id=record.pk,
+                    actor_id=None,
+                    status="CANCELLED",
+                    at=timezone.now(),
+                    round=task_round,
+                )
+                cancelled += 1
+                record_business_operation(
+                    actor=None,
+                    action="contract_renewal.pm_task_cancelled",
+                    object_type="contract_renewal",
+                    object_id=record.pk,
+                    after={"task_round": task_round, "current_round": current_round},
+                    reason="当前员工决定或轮次不再支持PM确认，关闭遗留待办",
+                )
+            if not valid:
+                continue
+            person_id = record_person_id(details)
+            if person_id is None:
                 skipped += 1
                 continue
             person = Person.objects.filter(pk=person_id).first()
@@ -92,5 +136,6 @@ def sync_contract_renewal_pm_tasks():
         "reassigned": reassigned,
         "unchanged": unchanged,
         "skipped": skipped,
+        "cancelled": cancelled,
         "items": items,
     }

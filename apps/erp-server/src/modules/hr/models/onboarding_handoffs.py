@@ -25,7 +25,9 @@ class OnboardingHandoff(models.Model):
 
     project = models.ForeignKey("annotation.Project", on_delete=models.PROTECT)
     candidate = models.ForeignKey("hr.Candidate", on_delete=models.PROTECT)
-    onboarding = models.ForeignKey("hr.PendingOnboarding", on_delete=models.PROTECT)
+    onboarding = models.ForeignKey(
+        "hr.PendingOnboarding", null=True, blank=True, on_delete=models.PROTECT
+    )
     item_kind = models.CharField(max_length=16, choices=ItemKind.choices)
     anomaly = models.ForeignKey(
         "hr.OnboardingAnomaly", null=True, blank=True, on_delete=models.PROTECT
@@ -62,7 +64,16 @@ class OnboardingHandoff(models.Model):
             models.UniqueConstraint(
                 fields=["onboarding", "item_kind", "trigger_key"],
                 name="hr_onboarding_handoff_idempotency",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["candidate", "item_kind", "trigger_key"],
+                condition=models.Q(onboarding__isnull=True),
+                name="hr_training_handoff_without_case_uq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(onboarding__isnull=False) | models.Q(item_kind="TRAINING"),
+                name="hr_handoff_case_or_training",
+            ),
         ]
         indexes = [
             models.Index(fields=["project", "state"]),

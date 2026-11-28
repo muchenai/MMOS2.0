@@ -48,17 +48,39 @@ def set_current_owner(path):
     # 0600 paths. Preserve the restricted DACL, but assign the actual user before
     # any session material is written. Failure must abort credential generation.
     if os.name == "nt":
+        pwsh = shutil.which("pwsh")
+        # Persist only the modified owner section. The Set-Acl provider also
+        # requests audit permissions unavailable to ordinary local test runs.
+        persist_owner = (
+            "[System.IO.FileSystemAclExtensions]::SetAccessControl($item,$acl)"
+            if pwsh
+            else "$item.SetAccessControl($acl)"
+        )
         subprocess.run(
             [
-                shutil.which("pwsh") or "powershell",
+                pwsh or "powershell",
                 "-NoProfile",
                 "-Command",
                 (
                     "$ErrorActionPreference='Stop'; "
+                    "$item=Get-Item -LiteralPath $env:PROJECT_E2E_PRIVATE_PATH; "
                     "$acl=Get-Acl -LiteralPath $env:PROJECT_E2E_PRIVATE_PATH; "
                     "$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; "
+                    "$sidType=[System.Security.Principal.SecurityIdentifier]; "
+                    "if($acl.GetOwner($sidType).Value -ne $sid.Value){"
                     "$acl.SetOwner($sid); "
-                    "Set-Acl -LiteralPath $env:PROJECT_E2E_PRIVATE_PATH -AclObject $acl"
+                    "$full=[System.Security.AccessControl.FileSystemRights]::FullControl; "
+                    "$rules=@($acl.GetAccessRules($true,$true,$sidType) | Where-Object {"
+                    "$_.IdentityReference.Value -eq $sid.Value -and "
+                    "$_.AccessControlType -eq 'Allow' -and "
+                    "($_.FileSystemRights -band $full) -eq $full}); "
+                    "if(-not $rules){"
+                    "$inherit=if($item.PSIsContainer){'ContainerInherit,ObjectInherit'}"
+                    "else{'None'}; "
+                    "$rule=[System.Security.AccessControl.FileSystemAccessRule]::new("
+                    "$sid,$full,$inherit,'None','Allow'); $acl.AddAccessRule($rule)}; "
+                    f"{persist_owner}"
+                    "}"
                 ),
             ],
             env={

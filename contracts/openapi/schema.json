@@ -1485,8 +1485,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -1502,6 +1509,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -1566,6 +1584,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal_id": {
             "anyOf": [
@@ -3354,12 +3383,39 @@
             "title": "Count",
             "type": "integer"
           },
+          "history_read_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "NOT_READ",
+                  "READING",
+                  "FAILED",
+                  "COMPLETED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Read State"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ApprovalDisplayEntry"
             },
             "title": "Items",
             "type": "array"
+          },
+          "pending_reads": {
+            "default": 0,
+            "title": "Pending Reads",
+            "type": "integer"
+          },
+          "read_failures": {
+            "default": 0,
+            "title": "Read Failures",
+            "type": "integer"
           },
           "statistics": {
             "$ref": "#/components/schemas/ApprovalDisplayStatistics"
@@ -3459,6 +3515,30 @@
             "minimum": 1,
             "title": "Limit",
             "type": "integer"
+          },
+          "occurred_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred From"
+          },
+          "occurred_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred To"
           },
           "offset": {
             "default": 0,
@@ -4264,6 +4344,122 @@
           "pending_count"
         ],
         "title": "ApprovedSettlementCostOut",
+        "type": "object"
+      },
+      "ArrivalCandidate": {
+        "properties": {
+          "arrival_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Date"
+          },
+          "first_day_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day Status"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "project_owner": {
+            "title": "Project Owner"
+          },
+          "recruiter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruiter"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "project",
+          "recruiter",
+          "role",
+          "arrival_date",
+          "first_day_status"
+        ],
+        "title": "ArrivalCandidate",
+        "type": "object"
+      },
+      "ArrivalCandidatePage": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ArrivalCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "total",
+          "items"
+        ],
+        "title": "ArrivalCandidatePage",
         "type": "object"
       },
       "AssignmentCoordinates": {
@@ -7014,8 +7210,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -7031,6 +7234,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -7095,6 +7309,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal_id": {
             "anyOf": [
@@ -7347,6 +7572,24 @@
           "items"
         ],
         "title": "AttendanceProjectPage",
+        "type": "object"
+      },
+      "AttendanceReadError": {
+        "properties": {
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "error_code"
+        ],
+        "title": "AttendanceReadError",
         "type": "object"
       },
       "AttendanceReviewInput": {
@@ -8251,8 +8494,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -8268,6 +8518,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -8332,6 +8593,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal_id": {
             "anyOf": [
@@ -14859,6 +15131,17 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "can_eliminate_first_day": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Eliminate First Day"
+          },
           "can_issue_material_link": {
             "title": "Can Issue Material Link",
             "type": "boolean"
@@ -14923,6 +15206,13 @@
               }
             ],
             "title": "Department"
+          },
+          "detail_groups": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateDetailGroup"
+            },
+            "title": "Detail Groups",
+            "type": "array"
           },
           "employee_no": {
             "anyOf": [
@@ -15070,6 +15360,16 @@
             ],
             "title": "Project"
           },
+          "project_training": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectTrainingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recruiter": {
             "anyOf": [
               {
@@ -15117,16 +15417,7 @@
           "source": {
             "anyOf": [
               {
-                "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
+                "additionalProperties": true,
                 "type": "object"
               },
               {
@@ -15142,14 +15433,28 @@
             "title": "Source Issues",
             "type": "array"
           },
+          "source_read": {
+            "$ref": "#/components/schemas/CandidateSourceRead"
+          },
           "source_record_id": {
             "title": "Source Record Id",
             "type": "string"
           },
+          "source_training_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Training Result"
+          },
           "subsidy_amount": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
@@ -15179,6 +15484,11 @@
             ],
             "title": "Training Department Id"
           },
+          "training_flow": {
+            "default": "legacy",
+            "title": "Training Flow",
+            "type": "string"
+          },
           "training_passed_date": {
             "anyOf": [
               {
@@ -15201,6 +15511,17 @@
               }
             ],
             "title": "Training Project Id"
+          },
+          "training_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Result"
           },
           "training_schedule": {
             "anyOf": [
@@ -15271,9 +15592,71 @@
           "source",
           "mapping_version",
           "number_verified_at",
-          "training_scope_version"
+          "training_scope_version",
+          "detail_groups",
+          "source_read"
         ],
         "title": "CandidateDetail",
+        "type": "object"
+      },
+      "CandidateDetailField": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "redacted": {
+            "default": false,
+            "title": "Redacted",
+            "type": "boolean"
+          },
+          "source_field": {
+            "default": false,
+            "title": "Source Field",
+            "type": "boolean"
+          },
+          "source_value": {
+            "title": "Source Value"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "CandidateDetailField",
+        "type": "object"
+      },
+      "CandidateDetailGroup": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateDetailField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "fields"
+        ],
+        "title": "CandidateDetailGroup",
         "type": "object"
       },
       "CandidateJobDetail": {
@@ -15343,7 +15726,8 @@
             "enum": [
               "regular",
               "refresh",
-              "supplement"
+              "supplement",
+              "arrival"
             ],
             "title": "Kind",
             "type": "string"
@@ -15449,7 +15833,8 @@
             "enum": [
               "regular",
               "refresh",
-              "supplement"
+              "supplement",
+              "arrival"
             ],
             "title": "Kind",
             "type": "string"
@@ -15651,7 +16036,8 @@
             "enum": [
               "regular",
               "refresh",
-              "supplement"
+              "supplement",
+              "arrival"
             ],
             "title": "Kind",
             "type": "string"
@@ -15884,6 +16270,17 @@
             "title": "Can Edit",
             "type": "boolean"
           },
+          "can_eliminate_first_day": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Eliminate First Day"
+          },
           "can_issue_material_link": {
             "title": "Can Issue Material Link",
             "type": "boolean"
@@ -16072,6 +16469,16 @@
             ],
             "title": "Project"
           },
+          "project_training": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectTrainingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recruiter": {
             "anyOf": [
               {
@@ -16127,10 +16534,21 @@
             "title": "Source Record Id",
             "type": "string"
           },
+          "source_training_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Training Result"
+          },
           "subsidy_amount": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
@@ -16160,6 +16578,11 @@
             ],
             "title": "Training Department Id"
           },
+          "training_flow": {
+            "default": "legacy",
+            "title": "Training Flow",
+            "type": "string"
+          },
           "training_passed_date": {
             "anyOf": [
               {
@@ -16182,6 +16605,17 @@
               }
             ],
             "title": "Training Project Id"
+          },
+          "training_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Result"
           },
           "training_schedule": {
             "anyOf": [
@@ -16288,6 +16722,47 @@
           "confirmed_ids"
         ],
         "title": "CandidateSampleConfirmations",
+        "type": "object"
+      },
+      "CandidateSourceRead": {
+        "properties": {
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "state": {
+            "enum": [
+              "cached",
+              "live",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "CandidateSourceRead",
         "type": "object"
       },
       "Capabilities": {
@@ -19336,6 +19811,34 @@
         "title": "CashTrendPoint",
         "type": "object"
       },
+      "CheckoutResolveInput": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "exclusiveMinimum": 0,
+            "title": "Candidate Id",
+            "type": "integer"
+          },
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "expected_version",
+          "reason"
+        ],
+        "title": "CheckoutResolveInput",
+        "type": "object"
+      },
       "CleanupFile": {
         "properties": {
           "confirmed_at": {
@@ -21936,6 +22439,25 @@
             ],
             "title": "Department Name"
           },
+          "discovery_issues": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Discovery Issues",
+            "type": "array"
+          },
+          "discovery_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discovery State"
+          },
           "employee_decided_at": {
             "anyOf": [
               {
@@ -22015,6 +22537,18 @@
             "title": "Id",
             "type": "integer"
           },
+          "initial_reminder_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Reminder At"
+          },
           "manager_name": {
             "anyOf": [
               {
@@ -22066,6 +22600,17 @@
               }
             ],
             "title": "Original Contract Number"
+          },
+          "original_contract_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Contract Url"
           },
           "original_ends_on": {
             "anyOf": [
@@ -22265,6 +22810,10 @@
             "title": "Stage",
             "type": "string"
           },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
           "work_location": {
             "anyOf": [
               {
@@ -22280,9 +22829,63 @@
         "required": [
           "id",
           "stage",
-          "round_no"
+          "round_no",
+          "version"
         ],
         "title": "ContractRenewalDetail",
+        "type": "object"
+      },
+      "ContractRenewalDiscoveryResult": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "existing": {
+            "title": "Existing",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "needs_review": {
+            "title": "Needs Review",
+            "type": "integer"
+          },
+          "scanned": {
+            "title": "Scanned",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "COMPLETED",
+              "PARTIAL"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "scanned",
+          "created",
+          "updated",
+          "existing",
+          "skipped",
+          "needs_review",
+          "failed"
+        ],
+        "title": "ContractRenewalDiscoveryResult",
         "type": "object"
       },
       "ContractRenewalEmployeeDecisionInput": {
@@ -22295,10 +22898,22 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "expected_round": {
+            "minimum": 1,
+            "title": "Expected Round",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
           }
         },
         "required": [
-          "decision"
+          "decision",
+          "expected_round",
+          "expected_version"
         ],
         "title": "ContractRenewalEmployeeDecisionInput",
         "type": "object"
@@ -22424,6 +23039,11 @@
       "ContractRenewalPage": {
         "additionalProperties": false,
         "properties": {
+          "can_discover": {
+            "default": false,
+            "title": "Can Discover",
+            "type": "boolean"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -22433,6 +23053,19 @@
               "$ref": "#/components/schemas/ContractRenewalRow"
             },
             "title": "Items",
+            "type": "array"
+          },
+          "review_count": {
+            "default": 0,
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "review_items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContractRenewalRow"
+            },
+            "title": "Review Items",
             "type": "array"
           },
           "source_state": {
@@ -22462,10 +23095,22 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "expected_round": {
+            "minimum": 1,
+            "title": "Expected Round",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
           }
         },
         "required": [
-          "decision"
+          "decision",
+          "expected_round",
+          "expected_version"
         ],
         "title": "ContractRenewalPmDecisionInput",
         "type": "object"
@@ -22489,6 +23134,14 @@
             "format": "date",
             "title": "Original Ends On",
             "type": "string"
+          },
+          "reasons": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
           },
           "recipient_kind": {
             "title": "Recipient Kind",
@@ -22736,12 +23389,17 @@
           "stage": {
             "title": "Stage",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "stage",
-          "round_no"
+          "round_no",
+          "version"
         ],
         "title": "ContractRenewalRow",
         "type": "object"
@@ -22847,8 +23505,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -22864,6 +23529,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -22928,6 +23604,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal": {
             "$ref": "#/components/schemas/ContractRenewalDetail"
@@ -34507,7 +35194,7 @@
           "subsidy_amount": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
@@ -34847,6 +35534,16 @@
             ],
             "title": "Project"
           },
+          "project_training_schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalProjectTrainingSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recruiter": {
             "anyOf": [
               {
@@ -35063,6 +35760,43 @@
         "title": "LocalOnboardingTrainingSchedule",
         "type": "object"
       },
+      "LocalProjectTrainingSchedule": {
+        "properties": {
+          "calendar_issue": {
+            "title": "Calendar Issue",
+            "type": "string"
+          },
+          "deadline_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline On"
+          },
+          "locked_days": {
+            "title": "Locked Days",
+            "type": "integer"
+          },
+          "started_on": {
+            "format": "date",
+            "title": "Started On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locked_days",
+          "started_on",
+          "deadline_on",
+          "calendar_issue"
+        ],
+        "title": "LocalProjectTrainingSchedule",
+        "type": "object"
+      },
       "LocalRegistrationOption": {
         "properties": {
           "id": {
@@ -35189,6 +35923,17 @@
           "can_edit": {
             "title": "Can Edit",
             "type": "boolean"
+          },
+          "can_eliminate_first_day": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Eliminate First Day"
           },
           "can_verify_number": {
             "anyOf": [
@@ -35379,7 +36124,7 @@
           "subsidy_amount": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
@@ -35844,6 +36589,28 @@
       },
       "MaterialReviewRow": {
         "properties": {
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "enterprise_account_linked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Account Linked"
+          },
           "has_registered_binding": {
             "default": false,
             "title": "Has Registered Binding",
@@ -35875,6 +36642,28 @@
                 "type": "null"
               }
             ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "recruitment_number": {
             "title": "Recruitment Number",
@@ -36806,8 +37595,15 @@
             "type": "string"
           },
           "onboarding_id": {
-            "title": "Onboarding Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
           },
           "original_recipient_key": {
             "anyOf": [
@@ -41679,8 +42475,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -41699,6 +42502,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -41763,6 +42577,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal_id": {
             "anyOf": [
@@ -46236,6 +47061,17 @@
       "PersonAttendance": {
         "additionalProperties": false,
         "properties": {
+          "can_refresh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Refresh"
+          },
           "daily": {
             "default": [],
             "items": {
@@ -46381,14 +47217,52 @@
       "PersonAttendanceHistoryEntry": {
         "additionalProperties": false,
         "properties": {
+          "is_original_snapshot": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Original Snapshot"
+          },
           "read_at": {
             "format": "date-time",
             "title": "Read At",
             "type": "string"
           },
+          "read_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MANUAL",
+                  "PREVIOUS_MONTH",
+                  "REREAD"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Mode"
+          },
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
           },
           "total_days": {
             "anyOf": [
@@ -46411,6 +47285,17 @@
               }
             ],
             "title": "Total Hours"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "required": [
@@ -46582,6 +47467,65 @@
           }
         },
         "title": "PersonBenefits",
+        "type": "object"
+      },
+      "PersonDailyRecords": {
+        "properties": {
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/PersonAttendanceDay"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
+          "date_from": {
+            "format": "date",
+            "title": "Date From",
+            "type": "string"
+          },
+          "date_to": {
+            "format": "date",
+            "title": "Date To",
+            "type": "string"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "read_errors": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceReadError"
+            },
+            "title": "Read Errors",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "AVAILABLE",
+              "NOT_CONNECTED",
+              "FAILED"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date_from",
+          "date_to",
+          "state",
+          "read_at",
+          "daily",
+          "read_errors"
+        ],
+        "title": "PersonDailyRecords",
         "type": "object"
       },
       "PersonDetail": {
@@ -48627,6 +49571,74 @@
           }
         },
         "title": "PersonUpdateInput",
+        "type": "object"
+      },
+      "PersonalTrainingCheckout": {
+        "properties": {
+          "decline_reason": {
+            "title": "Decline Reason",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "intention": {
+            "enum": [
+              "participate",
+              "decline"
+            ],
+            "title": "Intention",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "match_issue": {
+            "title": "Match Issue",
+            "type": "string"
+          },
+          "match_state": {
+            "enum": [
+              "pending",
+              "matched"
+            ],
+            "title": "Match State",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "training_location": {
+            "title": "Training Location",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "training_location",
+          "intention",
+          "decline_reason",
+          "language",
+          "submitted_at",
+          "match_state",
+          "match_issue"
+        ],
+        "title": "PersonalTrainingCheckout",
         "type": "object"
       },
       "PersonnelChangeDetail": {
@@ -54877,6 +55889,22 @@
       },
       "ProjectPersonnelOut": {
         "properties": {
+          "can_assess_training": {
+            "default": false,
+            "title": "Can Assess Training",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
           "current_member": {
             "default": false,
             "title": "Current Member",
@@ -55940,6 +56968,526 @@
         ],
         "title": "ProjectStatus",
         "type": "string"
+      },
+      "ProjectTrainingAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "exclusiveMinimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "passed",
+              "eliminated"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "subsidy_days": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsidy Days"
+          }
+        },
+        "required": [
+          "outcome",
+          "expected_version"
+        ],
+        "title": "ProjectTrainingAssessment",
+        "type": "object"
+      },
+      "ProjectTrainingDetail": {
+        "properties": {
+          "can_retry_training_link": {
+            "title": "Can Retry Training Link",
+            "type": "boolean"
+          },
+          "first_day_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day Status"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
+          },
+          "onboarding_link_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Link Issue"
+          },
+          "project_training": {
+            "$ref": "#/components/schemas/ProjectTrainingOut"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "first_day_status",
+          "project_training",
+          "onboarding_id",
+          "onboarding_link_issue",
+          "can_retry_training_link"
+        ],
+        "title": "ProjectTrainingDetail",
+        "type": "object"
+      },
+      "ProjectTrainingOut": {
+        "properties": {
+          "assessed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessed At"
+          },
+          "calendar_issue": {
+            "title": "Calendar Issue",
+            "type": "string"
+          },
+          "can_assess": {
+            "title": "Can Assess",
+            "type": "boolean"
+          },
+          "can_repair_schedule": {
+            "title": "Can Repair Schedule",
+            "type": "boolean"
+          },
+          "can_retry_writeback": {
+            "title": "Can Retry Writeback",
+            "type": "boolean"
+          },
+          "deadline_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline On"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "locked_days": {
+            "title": "Locked Days",
+            "type": "integer"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "started_on": {
+            "format": "date",
+            "title": "Started On",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "training",
+              "passed",
+              "eliminated"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "subsidy_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsidy Amount"
+          },
+          "subsidy_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsidy Days"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "writeback_error": {
+            "title": "Writeback Error",
+            "type": "string"
+          },
+          "writeback_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writeback State"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "project_id",
+          "state",
+          "locked_days",
+          "started_on",
+          "deadline_on",
+          "calendar_issue",
+          "overdue",
+          "assessed_at",
+          "can_assess",
+          "subsidy_days",
+          "subsidy_amount",
+          "writeback_state",
+          "writeback_error",
+          "can_retry_writeback",
+          "can_repair_schedule"
+        ],
+        "title": "ProjectTrainingOut",
+        "type": "object"
+      },
+      "ProjectTrainingTodoDetail": {
+        "properties": {
+          "acceptance_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Id"
+          },
+          "amendment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amendment Id"
+          },
+          "application_id": {
+            "title": "Application Id",
+            "type": "integer"
+          },
+          "assignment_version": {
+            "default": 0,
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "attendance_month_change_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Month Change Id"
+          },
+          "attendance_submission_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Submission Id"
+          },
+          "can_reassign": {
+            "default": false,
+            "title": "Can Reassign",
+            "type": "boolean"
+          },
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "handled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "initiator_department_name": {
+            "title": "Initiator Department Name",
+            "type": "string"
+          },
+          "initiator_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
+          },
+          "initiator_name": {
+            "title": "Initiator Name",
+            "type": "string"
+          },
+          "output_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "quotation_policy_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ORDINARY_QUOTATION",
+                  "SUBPROJECT_INITIAL",
+                  "QUOTATION_AMENDMENT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Kind"
+          },
+          "quotation_policy_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUIRED",
+                  "AUTHORIZED_BYPASS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Policy Mode"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "recruitment_request_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
+          },
+          "renewal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Id"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "routing_mode": {
+            "default": "LEGACY",
+            "enum": [
+              "LEGACY",
+              "CONFIGURED",
+              "QUOTATION_POLICY"
+            ],
+            "title": "Routing Mode",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_snapshot": {
+            "additionalProperties": true,
+            "title": "Submitted Snapshot",
+            "type": "object"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "training": {
+            "$ref": "#/components/schemas/TrainingReminderDetail"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "customer_name",
+          "initiator_name",
+          "initiator_department_name",
+          "id",
+          "application_id",
+          "status",
+          "round",
+          "title",
+          "initiator_id",
+          "created_at",
+          "handled_at",
+          "can_review",
+          "training",
+          "submitted_snapshot"
+        ],
+        "title": "ProjectTrainingTodoDetail",
+        "type": "object"
       },
       "ProjectUpdate": {
         "additionalProperties": false,
@@ -57267,8 +58815,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -57284,6 +58839,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -57348,6 +58914,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal_id": {
             "anyOf": [
@@ -59320,8 +60897,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -59337,6 +60921,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -59404,6 +60999,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal_id": {
             "anyOf": [
@@ -68520,8 +70126,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -68537,6 +70150,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -68613,6 +70237,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal_id": {
             "anyOf": [
@@ -68785,8 +70420,15 @@
             "type": "string"
           },
           "initiator_id": {
-            "title": "Initiator Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiator Id"
           },
           "initiator_name": {
             "title": "Initiator Name",
@@ -68802,6 +70444,17 @@
               }
             ],
             "title": "Output Request Id"
+          },
+          "overdue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue"
           },
           "project_id": {
             "anyOf": [
@@ -68866,6 +70519,17 @@
               }
             ],
             "title": "Recruitment Request Id"
+          },
+          "remaining_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Count"
           },
           "renewal_id": {
             "anyOf": [
@@ -69210,18 +70874,401 @@
         "title": "TrainingAccountExitView",
         "type": "object"
       },
+      "TrainingCheckoutInput": {
+        "additionalProperties": false,
+        "properties": {
+          "decline_reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Decline Reason",
+            "type": "string"
+          },
+          "intention": {
+            "enum": [
+              "participate",
+              "decline"
+            ],
+            "title": "Intention",
+            "type": "string"
+          },
+          "language": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Phone",
+            "type": "string"
+          },
+          "training_location": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Training Location",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "training_location",
+          "intention"
+        ],
+        "title": "TrainingCheckoutInput",
+        "type": "object"
+      },
+      "TrainingCheckoutPage": {
+        "properties": {
+          "can_resolve": {
+            "title": "Can Resolve",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingCheckoutRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "can_resolve",
+          "items"
+        ],
+        "title": "TrainingCheckoutPage",
+        "type": "object"
+      },
+      "TrainingCheckoutRow": {
+        "properties": {
+          "can_retry_writeback": {
+            "default": false,
+            "title": "Can Retry Writeback",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "decline_reason": {
+            "title": "Decline Reason",
+            "type": "string"
+          },
+          "group_link": {
+            "title": "Group Link"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "intention": {
+            "enum": [
+              "participate",
+              "decline"
+            ],
+            "title": "Intention",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "match_issue": {
+            "title": "Match Issue",
+            "type": "string"
+          },
+          "match_state": {
+            "enum": [
+              "pending",
+              "matched"
+            ],
+            "title": "Match State",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "training_location": {
+            "title": "Training Location",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "work_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Location"
+          },
+          "writeback_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writeback State"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "training_location",
+          "intention",
+          "decline_reason",
+          "language",
+          "submitted_at",
+          "match_state",
+          "match_issue",
+          "version",
+          "candidate_id",
+          "project",
+          "work_location"
+        ],
+        "title": "TrainingCheckoutRow",
+        "type": "object"
+      },
+      "TrainingCheckoutSession": {
+        "properties": {
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "locations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Locations",
+            "type": "array"
+          },
+          "submission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonalTrainingCheckout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "authenticated",
+          "configured",
+          "locations",
+          "languages",
+          "submission"
+        ],
+        "title": "TrainingCheckoutSession",
+        "type": "object"
+      },
+      "TrainingPolicy": {
+        "properties": {
+          "can_configure": {
+            "title": "Can Configure",
+            "type": "boolean"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "days",
+          "version",
+          "can_configure"
+        ],
+        "title": "TrainingPolicy",
+        "type": "object"
+      },
+      "TrainingPolicyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "title": "Days",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "expected_version"
+        ],
+        "title": "TrainingPolicyInput",
+        "type": "object"
+      },
+      "TrainingReminderDetail": {
+        "properties": {
+          "deadline_on": {
+            "format": "date",
+            "title": "Deadline On",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrainingReminderPerson"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "remaining_count": {
+            "title": "Remaining Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "deadline_on",
+          "overdue",
+          "remaining_count",
+          "items"
+        ],
+        "title": "TrainingReminderDetail",
+        "type": "object"
+      },
+      "TrainingReminderPerson": {
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "integer"
+          },
+          "locked_days": {
+            "title": "Locked Days",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "name",
+          "locked_days",
+          "version"
+        ],
+        "title": "TrainingReminderPerson",
+        "type": "object"
+      },
       "TrainingSubsidyBasis": {
         "properties": {
           "amount": {
             "title": "Amount",
-            "type": "integer"
+            "type": "number"
           },
           "basis": {
             "enum": [
               "day_one",
               "day_two",
               "corrected",
-              "confirmed_exit"
+              "confirmed_exit",
+              "project_elimination"
             ],
             "title": "Basis",
             "type": "string"
@@ -69243,7 +71290,7 @@
         "properties": {
           "amount": {
             "title": "Amount",
-            "type": "integer"
+            "type": "number"
           },
           "days": {
             "title": "Days",
@@ -69316,7 +71363,8 @@
               "day_one",
               "day_two",
               "corrected",
-              "confirmed_exit"
+              "confirmed_exit",
+              "project_elimination"
             ],
             "title": "Basis",
             "type": "string"
@@ -113586,6 +115634,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ContractRenewalTodoDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProjectTrainingTodoDetail"
                     }
                   ],
                   "title": "Response"
@@ -115745,6 +117796,105 @@
         ]
       }
     },
+    "/api/v1/hr/candidate-arrivals": {
+      "get": {
+        "operationId": "modules_hr_project_training_api_candidate_arrivals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unsigned",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Unsigned",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalCandidatePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Candidate Arrivals",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
     "/api/v1/hr/candidate-samples/confirmations": {
       "get": {
         "operationId": "candidateSampleConfirmations",
@@ -116680,6 +118830,16 @@
               "title": "Candidate Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "refresh_source",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh Source",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -116752,6 +118912,487 @@
         "summary": "Candidate Detail",
         "tags": [
           "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/candidates/{candidate_id}/attachments/{field}/{key}": {
+      "get": {
+        "operationId": "candidateAttachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "enum": [
+                "resume_attachment",
+                "minor_certificate",
+                "written_test"
+              ],
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Candidate Attachment",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/candidates/{candidate_id}/project-assessment": {
+      "post": {
+        "operationId": "modules_hr_project_training_api_assess_project_training",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTrainingAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTrainingOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Assess Project Training",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/candidates/{candidate_id}/project-training": {
+      "get": {
+        "operationId": "modules_hr_project_training_api_project_training_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTrainingDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Training Detail",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/candidates/{candidate_id}/training-calendar/retry": {
+      "post": {
+        "operationId": "modules_hr_project_training_api_repair_training_schedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTrainingOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Repair Training Schedule",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/candidates/{candidate_id}/training-writeback/retry": {
+      "post": {
+        "operationId": "modules_hr_project_training_api_retry_training_writeback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProjectTrainingOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Retry Training Writeback",
+        "tags": [
+          "hr",
+          "project-training"
         ]
       }
     },
@@ -116915,6 +119556,83 @@
           }
         ],
         "summary": "Contract Renewals",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/discover": {
+      "post": {
+        "operationId": "discoverContractRenewals",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractRenewalDiscoveryResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Discover Contract Renewals",
         "tags": [
           "hr"
         ]
@@ -124277,6 +126995,258 @@
         ]
       }
     },
+    "/api/v1/hr/people/{person_id}/attendance-approvals": {
+      "get": {
+        "operationId": "modules_hr_attendance_records_api_attendance_approval_records",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "LEAVE",
+                "OVERTIME"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDisplayPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Attendance Approval Records",
+        "tags": [
+          "hr",
+          "person-attendance"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/attendance-days": {
+      "get": {
+        "operationId": "modules_hr_attendance_records_api_attendance_daily_records",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDailyRecords"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Attendance Daily Records",
+        "tags": [
+          "hr",
+          "person-attendance"
+        ]
+      }
+    },
     "/api/v1/hr/people/{person_id}/attendance/sync": {
       "post": {
         "operationId": "refreshPersonAttendance",
@@ -125002,6 +127972,190 @@
         "summary": "Release Past Personnel Change",
         "tags": [
           "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/project-training-policies/{project_id}": {
+      "get": {
+        "operationId": "modules_hr_project_training_api_training_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Training Policy",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      },
+      "put": {
+        "operationId": "modules_hr_project_training_api_save_training_policy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingPolicyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Training Policy",
+        "tags": [
+          "hr",
+          "project-training"
         ]
       }
     },
@@ -125952,6 +129106,540 @@
         "tags": [
           "hr",
           "recruitment"
+        ]
+      }
+    },
+    "/api/v1/hr/training-checkout": {
+      "post": {
+        "operationId": "modules_hr_project_training_api_submit_training_checkout",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingCheckoutInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalTrainingCheckout"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Submit Training Checkout",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/training-checkout/oauth/callback": {
+      "get": {
+        "operationId": "modules_hr_project_training_api_training_checkout_oauth_callback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Error",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Training Checkout Oauth Callback",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/training-checkout/oauth/start": {
+      "get": {
+        "operationId": "modules_hr_project_training_api_training_checkout_oauth_start",
+        "parameters": [],
+        "responses": {
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Training Checkout Oauth Start",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/training-checkout/session": {
+      "get": {
+        "operationId": "modules_hr_project_training_api_training_checkout_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingCheckoutSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Training Checkout Session",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/training-checkouts": {
+      "get": {
+        "operationId": "modules_hr_project_training_api_training_checkouts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingCheckoutPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Training Checkouts",
+        "tags": [
+          "hr",
+          "project-training"
+        ]
+      }
+    },
+    "/api/v1/hr/training-checkouts/{checkout_id}/resolve": {
+      "post": {
+        "operationId": "modules_hr_project_training_api_resolve_training_checkout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkout_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Checkout Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutResolveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingCheckoutRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Resolve Training Checkout",
+        "tags": [
+          "hr",
+          "project-training"
         ]
       }
     },
@@ -131860,6 +135548,40 @@
                 }
               ],
               "title": "Received To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "occurred_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Occurred From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "occurred_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Occurred To"
             }
           }
         ],

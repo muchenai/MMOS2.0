@@ -14,7 +14,11 @@ from tests.granular_helpers import (
 
 from modules.hr.models import Candidate, CandidateSourceRecord
 from modules.iam.models import FeishuIdentity
-from modules.integration.feishu.candidate_reader import CANDIDATE_TYPES, CandidateReader
+from modules.integration.feishu.candidate_reader import (
+    CANDIDATE_TYPES,
+    CandidateReader,
+    candidate_snapshot,
+)
 from modules.integration.feishu.contract_client import ContractClientError
 from modules.integration.models import CandidateSyncItem, CandidateSyncJob
 from modules.integration.use_cases import candidate_sync
@@ -94,8 +98,8 @@ def test_page_failure_preserves_partial_facts_and_fixed_day_when_resumed(
 
     monkeypatch.setattr(candidate_sync, "CandidateReader", Reader)
     created = candidate_sync.schedule_candidate_syncs(now=MIDNIGHT + timedelta(days=1, seconds=-1))
-    assert len(created) == 2
-    job = CandidateSyncJob.objects.get(kind="regular")
+    assert len(created) == 1
+    job = CandidateSyncJob.objects.get(kind="arrival")
     assert str(job.business_date) == "2026-11-17"
     assert candidate_sync.run_candidate_sync(job.pk) == "PENDING"
     job.refresh_from_db()
@@ -112,21 +116,20 @@ def test_page_failure_preserves_partial_facts_and_fixed_day_when_resumed(
     job.save(update_fields=["next_attempt_at"])
     assert candidate_sync.run_candidate_sync(job.pk) == "PARTIAL"
     job.refresh_from_db()
-    assert job.read_complete and job.page_count == 2
+    assert job.read_complete and job.page_count == 3
     assert [cursor for cursor, _ in calls] == ["", "page-2", "page-2"]
     assert all(filters == calls[0][1] for _, filters in calls)
     assert calls[0][1] == [
         {
             "field_name": "arrival_date",
             "operator": "isGreater",
-            "value": ["ExactDate", str(STAMP - 1)],
+            "value": ["ExactDate", str(STAMP - 7 * 86_400_000 - 1)],
         },
         {
             "field_name": "arrival_date",
             "operator": "isLess",
-            "value": ["ExactDate", str(STAMP + 86_400_000)],
+            "value": ["ExactDate", str(STAMP + 8 * 86_400_000)],
         },
-        {"field_name": "first_day_status", "operator": "is", "value": ["培训中"]},
     ]
     assert Candidate.objects.count() == 2
     assert not Candidate.objects.filter(details__recruitment_link="ready").exists()
@@ -139,7 +142,7 @@ def test_scheduled_jobs_freeze_beijing_business_date_across_midnight(verified_co
     after_midnight = MIDNIGHT + timedelta(seconds=1)
     candidate_sync.schedule_candidate_syncs(now=before_midnight)
     candidate_sync.schedule_candidate_syncs(now=after_midnight)
-    jobs = list(CandidateSyncJob.objects.filter(kind="regular").order_by("pk"))
+    jobs = list(CandidateSyncJob.objects.filter(kind="arrival").order_by("pk"))
     assert [str(job.business_date) for job in jobs] == ["2026-11-16", "2026-11-17"]
     assert all(job.mapping_version == 1 for job in jobs)
 
@@ -248,7 +251,7 @@ def test_failing_record_does_not_stop_page_and_expired_worker_is_recovered(
 
     monkeypatch.setattr(candidate_sync.hr, "apply_formal_candidate_observation", apply)
     candidate_sync.schedule_candidate_syncs(now=MIDNIGHT)
-    job = CandidateSyncJob.objects.get(kind="regular")
+    job = CandidateSyncJob.objects.get(kind="arrival")
     crashed = candidate_sync._claim(job.pk)
     assert crashed.lease_token
     assert candidate_sync.run_candidate_sync(job.pk) is None
@@ -313,7 +316,7 @@ def test_reset_does_not_publish_unapplied_rows_from_the_old_read(
 
     monkeypatch.setattr(candidate_sync, "CandidateReader", Reader)
     candidate_sync.schedule_candidate_syncs(now=MIDNIGHT)
-    job = CandidateSyncJob.objects.get(kind="regular")
+    job = CandidateSyncJob.objects.get(kind="arrival")
     job.items.create(
         record_id="recOld",
         observed_at=MIDNIGHT,
@@ -349,8 +352,24 @@ def test_resumed_later_batch_cannot_publish_older_provider_snapshot(
 
     monkeypatch.setattr(candidate_sync, "CandidateReader", Reader)
     config = current_candidate_sync_config()
-    candidate_sync.schedule_candidate_syncs(now=MIDNIGHT)
-    candidate_sync.schedule_candidate_syncs(now=MIDNIGHT + timedelta(minutes=30))
+    candidate_sync._create_job(
+        actor=None,
+        kind="regular",
+        request_key="earlier",
+        request_scope="system:retry-test",
+        config=config,
+        conditions={},
+        now=MIDNIGHT,
+    )
+    candidate_sync._create_job(
+        actor=None,
+        kind="regular",
+        request_key="later",
+        request_scope="system:retry-test",
+        config=config,
+        conditions={},
+        now=MIDNIGHT,
+    )
     earlier, later = CandidateSyncJob.objects.filter(kind="regular").order_by("pk")
     claimed = candidate_sync._claim(later.pk)
     names = {key: key for key in config.fields}
@@ -376,7 +395,15 @@ def test_resumed_later_batch_cannot_publish_older_provider_snapshot(
     assert source.candidate.details["work_location"] == "已更正地点"
 
     provider_row = raw_record("recTarget", modified=None, work_location="未核实地点")
-    candidate_sync.schedule_candidate_syncs(now=MIDNIGHT + timedelta(hours=1))
+    candidate_sync._create_job(
+        actor=None,
+        kind="regular",
+        request_key="last",
+        request_scope="system:retry-test",
+        config=config,
+        conditions={},
+        now=MIDNIGHT,
+    )
     last = CandidateSyncJob.objects.filter(kind="regular").latest("pk")
     assert candidate_sync.run_candidate_sync(last.pk) == "PARTIAL"
     assert last.items.get().state == CandidateSyncItem.State.FAILED
@@ -422,3 +449,155 @@ def test_filter_and_known_record_http_contract(verified_configuration):
     assert reader.known_records(["recA"])[0]["fields"]["first_day_status"] == "通过"
     with pytest.raises(ContractClientError, match="candidate_filter_required"):
         reader.search_page(["recruitment_number"], [])
+
+
+def test_candidate_snapshot_normalizes_recruitment_field_shapes_without_urls():
+    names = {
+        "name": "姓名",
+        "phone": "联系方式",
+        "department": "部门",
+        "project_owner": "项目负责人",
+        "minor_language_levels": "小语种等级水平（多选）",
+        "resume_attachment": "简历附件",
+        "interview_registration": "面试登记",
+        "arrival_date": "人员到岗日期",
+        "training_result": "培训结果评定",
+    }
+    row = {
+        "fields": {
+            "姓名": [{"type": "text", "text": "候选人"}],
+            "联系方式": "13800000000",
+            "部门": {"type": 1, "value": ["交付部"]},
+            "项目负责人": {"type": 11, "value": [{"name": "负责人", "id": "ou_test"}]},
+            "小语种等级水平（多选）": ["B2", "C1"],
+            "简历附件": [
+                {
+                    "file_token": "file_test",
+                    "name": "resume.pdf",
+                    "type": "pdf",
+                    "size": 12,
+                    "tmp_url": "secret-url",
+                }
+            ],
+            "面试登记": {"link_record_ids": ["rec_interview"]},
+            "人员到岗日期": STAMP,
+            "培训结果评定": "通过",
+        }
+    }
+    assert candidate_snapshot(row, names) == {
+        "name": "候选人",
+        "phone": "13800000000",
+        "department": "交付部",
+        "project_owner": [{"name": "负责人", "id": "ou_test"}],
+        "minor_language_levels": ["B2", "C1"],
+        "resume_attachment": [
+            {"file_token": "file_test", "name": "resume.pdf", "type": "pdf", "size": 12}
+        ],
+        "interview_registration": {"linked_record_ids": ["rec_interview"]},
+        "arrival_date": "2026-11-17",
+        "training_result": "通过",
+    }
+
+
+@pytest.mark.django_db
+def test_manual_arrival_interval_refreshes_a_rescheduled_known_record(
+    verified_configuration, monkeypatch
+):
+    from datetime import date
+
+    config = current_candidate_sync_config()
+    candidate_sync.hr.apply_formal_candidate_observation(
+        source=config.source,
+        record_id="recMoved",
+        batch_id=1,
+        mapping_version=1,
+        observed_at=MIDNIGHT,
+        source_modified_ms=STAMP,
+        snapshot={
+            "name": "新人",
+            "role": "工程师",
+            "arrival_date": "2026-11-17",
+            "first_day_status": "待确定",
+        },
+        is_part_time=False,
+        kind="arrival",
+        business_date=MIDNIGHT.date(),
+        conditions={"arrival_from": "2026-11-01", "arrival_through": "2026-11-30"},
+        scope_map={"projects": {}, "departments": {}},
+        number_status="missing",
+    )
+    actor, _ = create_ready_actor(verified_configuration, suffix="arrival-manual")
+    actor.user_permissions.add(
+        Permission.objects.get(content_type__app_label="integration", codename="sync_candidates")
+    )
+    looked_up = []
+
+    class Reader:
+        def __init__(self, source):
+            pass
+
+        def verify_candidate_schema(self, mapping):
+            return {key: key for key in mapping}, {"工程师", "兼职"}
+
+        def search_page(self, names, conditions, *, cursor=""):
+            assert len(conditions) == 2
+            assert int(conditions[0]["value"][1]) < int(
+                datetime(2026, 11, 1, tzinfo=candidate_sync.BUSINESS_TZ).timestamp() * 1000
+            )
+            return [], "", 0
+
+        def known_records(self, ids):
+            looked_up.extend(ids)
+            result = raw_record("recMoved", modified=STAMP + 1)
+            result["fields"]["arrival_date"] = int(
+                datetime(2026, 12, 10, tzinfo=candidate_sync.BUSINESS_TZ).timestamp() * 1000
+            )
+            return [result]
+
+    monkeypatch.setattr(candidate_sync, "CandidateReader", Reader)
+    result = candidate_sync.request_candidate_sync(
+        actor,
+        kind="arrival",
+        request_key="full-manual-range",
+        arrival_from=date(2026, 11, 1),
+        arrival_through=date(2026, 11, 30),
+    )
+    job = CandidateSyncJob.objects.get(public_id=result["id"])
+    assert candidate_sync.run_candidate_sync(job.pk) == "PARTIAL"
+    assert looked_up == ["recMoved"]
+    assert Candidate.objects.count() == 1
+    assert Candidate.objects.get().details["arrival_date"] == "2026-12-10"
+    assert job.items.get().from_known_refresh
+    assert (
+        candidate_sync.request_candidate_sync(
+            actor,
+            kind="arrival",
+            request_key="full-manual-range",
+            arrival_from=date(2026, 11, 1),
+            arrival_through=date(2026, 11, 30),
+        )["id"]
+        == result["id"]
+    )
+
+
+def test_personnel_type_is_preferred_for_part_time_classification():
+    config = type("Config", (), {"internal_roles": frozenset({"工程师"})})()
+    assert (
+        candidate_sync._part_time(
+            {"personnel_type": "兼职劳务", "role": "工程师"}, config, {"工程师", "兼职"}
+        )
+        is True
+    )
+    assert (
+        candidate_sync._part_time(
+            {"personnel_type": "全职", "role": "兼职"}, config, {"工程师", "兼职"}
+        )
+        is False
+    )
+    assert (
+        candidate_sync._part_time(
+            {"personnel_type": "新类型", "role": "工程师"}, config, {"工程师", "兼职"}
+        )
+        is None
+    )
+    assert candidate_sync._part_time({"role": "工程师"}, config, {"工程师", "兼职"}) is False

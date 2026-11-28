@@ -157,14 +157,6 @@ class BitableViewReader:
     def record_pages(self, names, *, filter=None):
         return self._pages("records", names, filter=filter)
 
-
-class ContractClient(BitableViewReader):
-    def __init__(self, source, *, transport=None):
-        super().__init__(source, app_profile="finance", transport=transport)
-
-    def metadata(self, mapping):
-        return validate_metadata(mapping, self.fields())
-
     @sensitive_variables()
     def download_attachment(self, token, field_id, record_id, *, max_bytes):
         token, field_id, record_id = map(_identifier, (token, field_id, record_id))
@@ -200,6 +192,14 @@ class ContractClient(BitableViewReader):
                 return bytes(body)
         except httpx.HTTPError:
             raise ContractClientError("contract_attachment_source_unavailable") from None
+
+
+class ContractClient(BitableViewReader):
+    def __init__(self, source, *, transport=None):
+        super().__init__(source, app_profile="finance", transport=transport)
+
+    def metadata(self, mapping):
+        return validate_metadata(mapping, self.fields())
 
     def records(self, mapping, schema):
         mapping = validate_contract_mapping(mapping)

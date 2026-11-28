@@ -9,9 +9,20 @@ from django.db.migrations.state import ModelState
 from django.db.migrations.writer import MigrationWriter
 from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 
-# Approved project/organization-sync/routing work authorizes these additive fields only.
+# Approved project/organization-sync/routing/renewal work authorizes these additive fields only.
 # Every frozen original field and migration still must match; unrelated changes fail.
 V1_ADDITIONS = {
+    "ContractRenewal": {"discovery_key"},
+    "Candidate": {"source_key", "training_department", "training_project"},
+    "PendingOnboarding": {
+        "person",
+        "work_location",
+        "work_location_version",
+        "work_location_applied_at",
+        "next_contract_launch_at",
+        "registration_due_at",
+    },
+    "EmploymentContract": {"next_followup_at"},
     "ExternalWorkSubject": {"version", "merged_into"},
     "User": {"is_integration_principal"},
     "FeishuTenant": {"tenant_key", "name"},
@@ -124,6 +135,9 @@ V1_ADDITIONS = {
         "version",
     },
     "Project": {
+        "company",
+        "member_permission_defaults",
+        "member_permission_revision",
         "flow_revision",
         "first_started_at",
         "project_origin",
@@ -150,6 +164,8 @@ V1_ADDITIONS = {
         "is_legacy",
     },
     "ProjectRequirement": {
+        "creation_token",
+        "creation_fingerprint",
         "flow_revision",
         "expires_at",
         "unpublished_at",
@@ -326,6 +342,10 @@ def _freeze_original_status_choices(model_name, fields):
     for name in names:
         field = fields[name].clone()
         field.choices = FROZEN_PROJECT_STATUS_CHOICES
+        if model_name == "Project":
+            # annotation.0145 explicitly changed the initial project status.
+            # Its complete current field is checked against that migration below.
+            field.default = "WAITING_TRIAL"
         fields[name] = field
     return fields
 
@@ -380,38 +400,137 @@ def test_approval_task_routing_fields_match_additive_migration_contract():
     assert actual_state == expected_state
 
 
+def test_renewal_discovery_key_matches_additive_migration_contract():
+    from importlib import import_module
+
+    from django.db import migrations, models
+
+    model = apps.get_model("hr", "ContractRenewal")
+    field = model._meta.get_field("discovery_key")
+    assert isinstance(field, models.CharField)
+    assert field.null and field.blank and field.unique
+    assert field.max_length == 128
+    assert model().discovery_key is None
+    migration = import_module("modules.hr.migrations.0061_renewal_discovery_key").Migration
+    fields = {
+        operation.name: operation.field
+        for operation in migration.operations
+        if isinstance(operation, migrations.AddField) and operation.model_name == "contractrenewal"
+    }
+    assert fields.keys() == {"discovery_key"}
+    runtime = ModelState.from_model(model).fields
+    assert (
+        MigrationWriter.serialize({name: runtime[name] for name in fields})[0]
+        == (MigrationWriter.serialize(fields)[0])
+    )
+
+
 @pytest.mark.parametrize(
-    ("model_name", "migration_name", "field_names"),
+    ("app_label", "model_name", "migration_name", "field_names"),
     [
         (
+            "annotation",
             "Customer",
             "0070_customer_financial_details",
             {"customer_full_name", "taxpayer_id", "payment_terms_days"},
         ),
         (
+            "annotation",
             "Project",
             "0073_revision7_startup_foundation",
             {"flow_revision", "first_started_at"},
         ),
-        ("ProjectRequirement", "0073_revision7_startup_foundation", {"flow_revision"}),
-        ("ProjectInitiationRequest", "0073_revision7_startup_foundation", {"flow_revision"}),
-        ("ProjectTrial", "0074_revision7_trial_responsibility", {"responsibility"}),
-        ("ProjectTrialResultRevision", "0074_revision7_trial_responsibility", {"responsibility"}),
+        (
+            "annotation",
+            "ProjectRequirement",
+            "0073_revision7_startup_foundation",
+            {"flow_revision"},
+        ),
+        (
+            "annotation",
+            "ProjectInitiationRequest",
+            "0073_revision7_startup_foundation",
+            {"flow_revision"},
+        ),
+        ("annotation", "ProjectTrial", "0074_revision7_trial_responsibility", {"responsibility"}),
+        (
+            "annotation",
+            "ProjectTrialResultRevision",
+            "0074_revision7_trial_responsibility",
+            {"responsibility"},
+        ),
+        ("annotation", "Project", "0117_company_project_links", {"company"}),
+        (
+            "annotation",
+            "Project",
+            "0143_project_member_permissions",
+            {"member_permission_defaults"},
+        ),
+        (
+            "annotation",
+            "Project",
+            "0144_project_member_permission_revision",
+            {"member_permission_revision"},
+        ),
+        ("annotation", "Project", "0145_alter_project_status", {"status"}),
+        (
+            "annotation",
+            "ProjectRequirement",
+            "0127_requirement_creation_idempotency",
+            {"creation_token", "creation_fingerprint"},
+        ),
+        ("hr", "Candidate", "0027_candidate_source_key", {"source_key"}),
+        (
+            "hr",
+            "Candidate",
+            "0032_candidate_training_scope",
+            {"training_department", "training_project"},
+        ),
+        (
+            "hr",
+            "PendingOnboarding",
+            "0022_onboarding_work_location",
+            {"person", "work_location", "work_location_version"},
+        ),
+        (
+            "hr",
+            "PendingOnboarding",
+            "0023_onboarding_location_application",
+            {"work_location_applied_at"},
+        ),
+        (
+            "hr",
+            "PendingOnboarding",
+            "0036_contract_launch_recovery_and_offer_material",
+            {"next_contract_launch_at"},
+        ),
+        ("hr", "PendingOnboarding", "0045_formal_registration_due", {"registration_due_at"}),
+        (
+            "hr",
+            "EmploymentContract",
+            "0029_employment_contract_followup_and_original_permission",
+            {"next_followup_at"},
+        ),
     ],
 )
-def test_approved_customer_and_revision7_fields_match_additive_contract(
-    model_name, migration_name, field_names
+def test_approved_fields_match_migration_contract(
+    app_label, model_name, migration_name, field_names
 ):
     from importlib import import_module
 
     from django.db import migrations
 
-    model = apps.get_model("annotation", model_name)
-    migration = import_module(f"modules.annotation.migrations.{migration_name}").Migration
+    model = apps.get_model(app_label, model_name)
+    migration = import_module(f"modules.{app_label}.migrations.{migration_name}").Migration
+    operation_type = (
+        migrations.AlterField
+        if migration_name == "0145_alter_project_status"
+        else migrations.AddField
+    )
     declared = {
         operation.name: operation.field
         for operation in migration.operations
-        if isinstance(operation, migrations.AddField) and operation.model_name == model_name.lower()
+        if isinstance(operation, operation_type) and operation.model_name == model_name.lower()
     }
     assert declared.keys() == field_names
     runtime = ModelState.from_model(model).fields

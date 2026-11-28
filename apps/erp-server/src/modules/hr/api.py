@@ -1,9 +1,10 @@
 from datetime import date
+from io import BytesIO
 from typing import Annotated, Literal
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.views.decorators.debug import sensitive_variables
 from ninja import File, Form, Query, Router, Status
 from ninja.errors import HttpError
@@ -79,6 +80,7 @@ from .schemas import (
     CompanyAssignmentPreview,
     CompanyAssignmentSubmitInput,
     ContractRenewalDetail,
+    ContractRenewalDiscoveryResult,
     ContractRenewalEmployeeDecisionInput,
     ContractRenewalManualCompleteInput,
     ContractRenewalManualResultInput,
@@ -116,6 +118,12 @@ from .work_location_schemas import (
 )
 
 router = Router(tags=["hr"])
+from .project_training_api import router as project_training_router  # noqa: E402
+
+router.add_router("", project_training_router)
+from .attendance_records_api import router as attendance_records_router  # noqa: E402
+
+router.add_router("", attendance_records_router)
 
 from .recruitment_api import router as recruitment_router  # noqa: E402
 
@@ -132,8 +140,43 @@ def candidate_page(request, query: Query[CandidatePageQuery]):
     response={200: CandidateDetail, **ERRORS},
     operation_id="candidateDetail",
 )
-def candidate_detail(request, candidate_id: int):
-    return services.candidate_detail(request.auth, candidate_id)
+def candidate_detail(
+    request, candidate_id: int, response: HttpResponse, refresh_source: bool = False
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.candidate_detail(request.auth, candidate_id, refresh_source=refresh_source)
+
+
+@router.get(
+    "candidates/{candidate_id}/attachments/{field}/{key}",
+    response={200: None, **ERRORS},
+    operation_id="candidateAttachment",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                }
+            }
+        }
+    },
+)
+def candidate_attachment(
+    request,
+    candidate_id: int,
+    field: Literal["resume_attachment", "minor_certificate", "written_test"],
+    key: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+):
+    file = services.candidate_attachment(request.auth, candidate_id, field, key)
+    response = FileResponse(
+        BytesIO(file["content"]),
+        as_attachment=True,
+        filename=file["name"],
+        content_type="application/octet-stream",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @router.get(
@@ -211,9 +254,7 @@ def person_attendance(request, person_id: int, month: str = ""):
         )
     except ValueError as exc:
         raise HttpError(422, "月份格式应为 YYYY-MM") from exc
-    from modules.annotation import services as annotation_services
-
-    return annotation_services.person_attendance(request.auth, person_id, selected)
+    return services.person_attendance(request.auth, person_id, selected)
 
 
 @router.post(
@@ -627,6 +668,15 @@ def contract_renewals(
     )
 
 
+@router.post(
+    "contract-renewals/discover",
+    response={200: ContractRenewalDiscoveryResult, **ERRORS},
+    operation_id="discoverContractRenewals",
+)
+def discover_contract_renewals(request):
+    return services.discover_contract_renewals(request.auth)
+
+
 @router.get(
     "contract-renewals/{renewal_id}",
     response={200: ContractRenewalDetail, **ERRORS},
@@ -655,7 +705,7 @@ def record_contract_renewal_employee_decision(
     request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalEmployeeDecisionInput
 ):
     return services.record_contract_renewal_employee_decision(
-        request.auth, renewal_id, decision=payload.decision
+        request.auth, renewal_id, **payload.model_dump()
     )
 
 
@@ -667,7 +717,7 @@ def record_contract_renewal_pm_decision(
     request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalPmDecisionInput
 ):
     return services.record_contract_renewal_pm_decision(
-        request.auth, renewal_id, decision=payload.decision
+        request.auth, renewal_id, **payload.model_dump()
     )
 
 

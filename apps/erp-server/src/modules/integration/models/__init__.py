@@ -8,6 +8,7 @@ from .approval_execution import (
     ApprovalExecutionPolicy,
 )
 from .approval_mapping import ApprovalTargetMapping
+from .attendance_approval_reads import AttendanceApprovalHistory, AttendanceApprovalRead
 from .candidate_sync import CandidateSyncItem, CandidateSyncJob, CandidateSyncRetryRequest
 from .cli_files import CliFileUpload
 from .contract_attachments import ContractAttachment
@@ -39,7 +40,7 @@ from .finance_approval import (
 )
 from .outing_pilot import FeishuOutingTestRequest
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
-from .personal_attendance import FeishuPersonalAttendanceRead
+from .personal_attendance import FeishuPersonalAttendanceRead, PersonalAttendanceMonthlyRequest
 from .personnel_source import FeishuPersonnelSourceSnapshot
 from .project_incentives import (
     ProjectIncentiveAttachment,
@@ -56,6 +57,9 @@ from .sync import (
 )
 
 __all__ = [
+    "PersonalAttendanceMonthlyRequest",
+    "AttendanceApprovalHistory",
+    "AttendanceApprovalRead",
     "CandidateSyncItem",
     "CandidateSyncJob",
     "CandidateSyncRetryRequest",

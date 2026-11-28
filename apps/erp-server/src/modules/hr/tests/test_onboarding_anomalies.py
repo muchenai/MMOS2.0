@@ -19,13 +19,8 @@ from modules.iam.models import User
 
 
 def test_reminder_dates_and_priority_follow_beijing_calendar():
-    assert reminder_dates(2026, 2) == {
-        date(2026, 2, 5),
-        date(2026, 2, 10),
-        date(2026, 2, 15),
-        date(2026, 2, 20),
-        date(2026, 2, 28),
-    }
+    assert {day.day for day in reminder_dates(2026, 2)} == {5, 10, 11, 12, 13, 14, 15, 20, 28}
+    assert date(2028, 2, 29) in reminder_dates(2028, 2)
 
 
 def test_anomaly_schedule_task_skips_without_configured_owner(settings):

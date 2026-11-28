@@ -82,6 +82,7 @@ def test_contract_renewals_projects_confirmed_fields_and_filters(settings):
         "assignee_name": "林经理",
         "assignee_kind": "PM",
         "round_no": 1,
+        "version": 1,
         "decision": None,
         "source_status": "LOCAL_SOURCE",
     }
@@ -201,7 +202,9 @@ def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
     pending = services.contract_renewal_detail(actor, record.pk)
     assert pending["can_record_employee_decision"] is True
 
-    result = services.record_contract_renewal_employee_decision(actor, record.pk, decision="renew")
+    result = services.record_contract_renewal_employee_decision(
+        actor, record.pk, decision="renew", expected_round=1, expected_version=1
+    )
 
     assert result["stage"] == "待PM确认"
     assert result["employee_decision"] == "同意续签"
@@ -209,7 +212,7 @@ def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
     assert record.details["decision"] == "同意续签"
     assert record.details["employee_decided_at"]
     repeated = services.record_contract_renewal_employee_decision(
-        actor, record.pk, decision="renew"
+        actor, record.pk, decision="renew", expected_round=1, expected_version=1
     )
     assert repeated["stage"] == "待PM确认"
 
@@ -221,7 +224,9 @@ def test_contract_renewal_employee_decision_opens_pm_todo(settings):
     grant_operation(manager, "hr.view_people", "all")
     record = _renewal(employee)
 
-    services.record_contract_renewal_employee_decision(employee_actor, record.pk, decision="renew")
+    services.record_contract_renewal_employee_decision(
+        employee_actor, record.pk, decision="renew", expected_round=1, expected_version=1
+    )
 
     from modules.approval import services as approval_services
     from modules.approval.models import ApprovalTask
@@ -240,7 +245,7 @@ def test_contract_renewal_employee_decision_opens_pm_todo(settings):
     result = approval_services.review_todo(
         manager_actor,
         task.pk,
-        {"version": 1, "decision": "APPROVE", "reason": "同意续签"},
+        {"version": 2, "decision": "APPROVE", "reason": "同意续签"},
     )
     assert result["stage"] == "待发放合同"
     task.refresh_from_db()
@@ -255,7 +260,9 @@ def test_contract_renewal_pm_todo_follows_current_manager(settings):
     grant_operation(old_manager, "hr.view_people", "all")
     grant_operation(new_manager, "hr.view_people", "all")
     record = _renewal(employee)
-    services.record_contract_renewal_employee_decision(employee_actor, record.pk, decision="renew")
+    services.record_contract_renewal_employee_decision(
+        employee_actor, record.pk, decision="renew", expected_round=1, expected_version=1
+    )
     Person.objects.filter(pk=employee.pk).update(manager=new_manager)
 
     result = services.sync_contract_renewal_pm_tasks()
@@ -272,12 +279,14 @@ def test_contract_renewal_pm_todo_follows_current_manager(settings):
 def test_contract_renewal_pm_decision_requires_current_manager(settings):
     employee_actor, employee = _actor(settings, suffix="renewal-pm-employee")
     manager_actor, manager = _actor(settings, suffix="renewal-pm-manager")
+    manager.name = "实际确认经理"
+    manager.save(update_fields=["name"])
     Person.objects.filter(pk=employee.pk).update(manager=manager)
     grant_operation(manager, "hr.view_people", "all")
     record = _renewal(employee, stage="待PM确认", employee_decision="同意续签")
 
     result = services.record_contract_renewal_pm_decision(
-        manager_actor, record.pk, decision="approve"
+        manager_actor, record.pk, decision="approve", expected_round=1, expected_version=1
     )
 
     assert result["stage"] == "待发放合同"
@@ -285,7 +294,9 @@ def test_contract_renewal_pm_decision_requires_current_manager(settings):
     record.refresh_from_db()
     assert record.details["pm_name"] == manager.name
     with pytest.raises(HttpError) as error:
-        services.record_contract_renewal_pm_decision(employee_actor, record.pk, decision="approve")
+        services.record_contract_renewal_pm_decision(
+            employee_actor, record.pk, decision="approve", expected_round=1, expected_version=1
+        )
     assert error.value.status_code == 404
 
 

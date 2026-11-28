@@ -8,7 +8,8 @@ from django.utils import timezone
 
 from modules.audit.services import record_business_operation
 
-from ..models import ContractRenewal
+from ..models import ContractRenewal, Person
+from .renewal_policy import confirmation_source_ready, lock_renewal_updates, record_person_id
 
 EXPIRY_REMINDER_DAYS = frozenset({30, 25, 20, 15, 10, 5, 4, 3, 2, 1, 0})
 TERMINAL_STAGES = frozenset({"已完成", "不续签"})
@@ -33,17 +34,34 @@ def _reminder_fact(record, today):
     stage = details.get("stage") or details.get("renewal_status") or details.get("process_status")
     if not ends_on or stage in TERMINAL_STAGES:
         return None
+    if not confirmation_source_ready(record):
+        return None
+    initial_on = _date_value(details.get("initial_reminder_at"))
+    if initial_on and today < initial_on:
+        return None
+    first = bool(
+        initial_on and initial_on <= today and not details.get("initial_reminder_recorded_on")
+    )
     due_days = (ends_on - today).days
-    if due_days not in EXPIRY_REMINDER_DAYS and due_days >= 0:
+    checkpoint = due_days in EXPIRY_REMINDER_DAYS or due_days < 0
+    if not checkpoint and not first:
         return None
     key_suffix = str(due_days) if due_days >= 0 else f"overdue-{today.isoformat()}"
     assignee = details.get("assignee")
     assignee = assignee if isinstance(assignee, dict) else {}
     assignee_kind = details.get("assignee_kind") or assignee.get("kind")
     assignee_name = details.get("assignee_name") or assignee.get("name")
+    if record.discovery_key and stage == "待PM确认":
+        person = (
+            Person.objects.select_related("manager").filter(pk=record_person_id(details)).first()
+        )
+        assignee_kind = "PM" if person and person.manager else "HR"
+        assignee_name = person.manager.name if person and person.manager else "待人事指定确认人"
     return {
-        "key": f"renewal:{record.pk}:expiry:{key_suffix}:{stage}",
-        "kind": "contract_renewal_expiry",
+        "key": f"renewal:{record.pk}:expiry:{key_suffix}:{stage}"
+        if checkpoint
+        else f"renewal:{record.pk}:initial",
+        "kind": "contract_renewal_expiry" if checkpoint else "contract_renewal_initial",
         "due_days": due_days,
         "original_ends_on": ends_on.isoformat(),
         "stage": stage,
@@ -51,6 +69,7 @@ def _reminder_fact(record, today):
         "recipient_name": assignee_name or "人事",
         "scheduled_for": f"{today.isoformat()}T10:00:00+08:00",
         "state": "SCHEDULED_LOCAL",
+        **({"reasons": ["initial", "expiry"] if checkpoint else ["initial"]} if first else {}),
     }
 
 
@@ -68,6 +87,7 @@ def refresh_contract_renewal_reminders(*, today=None):
     items = []
     for record_id in ContractRenewal.objects.filter(status="ACTIVE").values_list("pk", flat=True):
         with transaction.atomic():
+            lock_renewal_updates()
             record = ContractRenewal.objects.select_for_update().get(pk=record_id)
             fact = _reminder_fact(record, today)
             if fact is None:
@@ -80,7 +100,15 @@ def refresh_contract_renewal_reminders(*, today=None):
                 existing += 1
                 items.append({"renewal_id": record.pk, **fact, "created": False})
                 continue
-            record.details = {**details, "reminders": [*reminders, fact]}
+            record.details = {
+                **details,
+                "reminders": [*reminders, fact],
+                **(
+                    {"initial_reminder_recorded_on": today.isoformat()}
+                    if "initial" in fact.get("reasons", [])
+                    else {}
+                ),
+            }
             record.save(update_fields=["details", "updated_at"])
             record_business_operation(
                 actor=None,

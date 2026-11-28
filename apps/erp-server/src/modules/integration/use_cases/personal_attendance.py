@@ -7,9 +7,11 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.db import transaction
+from django.core.exceptions import PermissionDenied
+from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from ninja.errors import HttpError
 
 from ..feishu.apps import business_app
 from ..feishu.attendance_client import FeishuAttendanceClient
@@ -244,12 +246,25 @@ def _projection(person_id, month):
         (row for row in rows if row.state == FeishuPersonalAttendanceRead.State.SUCCESS), None
     )
     latest = rows[0]
+    original = next(
+        (
+            row.pk
+            for row in reversed(rows)
+            if row.state == FeishuPersonalAttendanceRead.State.SUCCESS
+            and row.read_mode == FeishuPersonalAttendanceRead.ReadMode.PREVIOUS_MONTH
+        ),
+        None,
+    )
     history = [
         {
             "read_at": row.read_at or row.attempted_at,
             "total_hours": row.total_hours or None,
             "total_days": row.total_days or None,
             "source": SOURCE,
+            "read_mode": row.read_mode,
+            "version": row.version,
+            "state": row.state,
+            "is_original_snapshot": row.pk == original,
         }
         for row in rows
     ]
@@ -292,57 +307,120 @@ def personal_attendance(actor, person_id, month):
     return _projection(person_id, month)
 
 
-def refresh_personal_attendance(actor, person_id, month, *, read_mode="MANUAL", transport=None):
-    month = month.replace(day=1)
-    person = _person(actor, person_id)
-    attempted_at = timezone.now()
-    try:
-        result = read_personal_attendance(person, month, read_mode=read_mode, transport=transport)
-        state = FeishuPersonalAttendanceRead.State.SUCCESS
-        failure_reason = ""
-    except (FeishuError, ValueError) as exc:
-        result = None
-        state = FeishuPersonalAttendanceRead.State.FAILED
-        failure_reason = str(exc)[:128] or "attendance_source_unavailable"
-    with transaction.atomic():
-        previous = list(
-            FeishuPersonalAttendanceRead.objects.select_for_update()
-            .filter(person=person, month=month)
-            .order_by("-version", "-pk")[:1]
-        )
-        version = previous[0].version + 1 if previous else 1
-        row = FeishuPersonalAttendanceRead.objects.create(
-            person=person,
-            month=month,
-            source_user_id=result["source_user_id"] if result else "",
-            source_employee_type=result["source_employee_type"] if result else "",
-            read_mode=read_mode,
-            state=state,
-            daily=result["daily"] if result else [],
-            total_hours=result["total_hours"] if result and result["total_hours"] else "",
-            total_days=result["total_days"] if result and result["total_days"] else "",
-            source_snapshot=result["source_snapshot"] if result else {},
-            mapping=result["mapping"] if result else {},
-            failure_reason=failure_reason,
-            attempted_at=attempted_at,
-            read_at=attempted_at if result else None,
-            version=version,
-        )
-        from modules.audit.services import record_business_operation
+def can_refresh_personal_attendance(actor):
+    from modules.iam import services as iam
 
-        record_business_operation(
-            actor=actor,
-            action="feishu_personal_attendance.refreshed",
-            object_type="feishu_personal_attendance_read",
-            object_id=row.pk,
-            after={
-                "person_id": person.pk,
-                "month": month.isoformat(),
-                "state": state,
-                "version": version,
-                "total_hours": row.total_hours,
-                "total_days": row.total_days,
-                "failure_reason": row.failure_reason,
-            },
+    if (
+        not actor
+        or not actor.is_active
+        or not actor.is_authenticated
+        or iam.interactive_login_forbidden(actor.pk)
+        or iam.person_access_ended(actor.pk)
+    ):
+        return False
+    if iam.business_permissions_enabled():
+        return iam.business_permission_scope(actor, "hr.sync_person_attendance") == "all"
+    return actor.has_perm("hr.sync_person_attendance")
+
+
+def fetch_attendance_result(person, month, *, transport=None):
+    try:
+        return read_personal_attendance(person, month, transport=transport), ""
+    except (FeishuError, ValueError) as exc:
+        code = str(exc)
+        if not code.startswith("attendance_") or not code.replace("_", "").isalnum():
+            code = "attendance_source_unavailable"
+        return None, code[:128]
+
+
+@transaction.atomic
+def save_attendance_result(
+    person, month, *, result, failure_reason, read_mode, attempted_at, actor=None, request_key=""
+):
+    from modules.audit.services import record_business_operation
+
+    # Lock the allocation even when the person has no previous read rows. Network
+    # I/O has already finished, so unrelated HR writes do not wait for the source.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            [f"personal-attendance:{person.pk}:{month.isoformat()}"],
         )
-    return _projection(person.pk, month)
+    if request_key:
+        previous_result = FeishuPersonalAttendanceRead.objects.filter(
+            request_key=request_key
+        ).first()
+        if previous_result:
+            return previous_result
+    previous = (
+        FeishuPersonalAttendanceRead.objects.filter(person=person, month=month)
+        .order_by("-version", "-pk")
+        .first()
+    )
+    version = previous.version + 1 if previous else 1
+    state = (
+        FeishuPersonalAttendanceRead.State.SUCCESS
+        if result is not None
+        else FeishuPersonalAttendanceRead.State.FAILED
+    )
+    row = FeishuPersonalAttendanceRead.objects.create(
+        person=person,
+        month=month,
+        request_key=request_key,
+        source_user_id=result["source_user_id"] if result else "",
+        source_employee_type=result["source_employee_type"] if result else "",
+        read_mode=read_mode,
+        state=state,
+        daily=result["daily"] if result else [],
+        total_hours=result["total_hours"] or "" if result else "",
+        total_days=result["total_days"] or "" if result else "",
+        source_snapshot=result["source_snapshot"] if result else {},
+        mapping=result["mapping"] if result else {},
+        failure_reason=failure_reason,
+        attempted_at=attempted_at,
+        read_at=timezone.now() if result is not None else None,
+        version=version,
+    )
+    record_business_operation(
+        actor=actor,
+        action="feishu_personal_attendance.refreshed",
+        object_type="feishu_personal_attendance_read",
+        object_id=row.pk,
+        after={
+            "person_id": person.pk,
+            "month": month.isoformat(),
+            "state": state,
+            "version": version,
+            "read_mode": read_mode,
+            "failure_reason": row.failure_reason,
+        },
+    )
+    return row
+
+
+def refresh_personal_attendance(actor, person_id, month, *, transport=None):
+    if not can_refresh_personal_attendance(actor):
+        raise PermissionDenied
+    person = _person(actor, person_id)
+    month = month.replace(day=1)
+    current_month = timezone.localdate(timezone=BEIJING).replace(day=1)
+    if month > current_month:
+        raise HttpError(422, "只能同步本月或重读历史月份")
+    if not enabled():
+        raise HttpError(503, "飞书个人考勤来源尚未启用")
+    attempted_at = timezone.now()
+    result, error = fetch_attendance_result(person, month, transport=transport)
+    # Permissions can change while the bounded source request is in flight.
+    if not can_refresh_personal_attendance(actor):
+        raise PermissionDenied
+    _person(actor, person_id)
+    save_attendance_result(
+        person,
+        month,
+        result=result,
+        failure_reason=error,
+        read_mode="REREAD" if month < current_month else "MANUAL",
+        attempted_at=attempted_at,
+        actor=actor,
+    )
+    return {**_projection(person.pk, month), "can_refresh": True}

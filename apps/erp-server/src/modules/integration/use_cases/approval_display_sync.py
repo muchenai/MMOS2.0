@@ -14,7 +14,7 @@ from django.utils import timezone
 from ..feishu.approval_client import ApprovalReadError, FeishuApprovalClient
 from ..feishu.approval_field_mapping import DISPLAY_MAPPINGS
 from ..feishu.outing import OUTING_CODE
-from ..models import IntegrationInboxEvent
+from ..models import FeishuSyncConfig, IntegrationInboxEvent
 from .approval_display_access import outing_configs
 from .approval_display_metadata import enrich_approval_display
 from .approval_inbox import PROVIDER, scoped_digest
@@ -51,9 +51,7 @@ def _record(config, detail):
         payload_hash,
     )
     with transaction.atomic():
-        existing = IntegrationInboxEvent.objects.filter(event_key=event_key).first()
-        if existing:
-            return existing, False
+        FeishuSyncConfig.objects.select_for_update().get(pk=config.pk)
         latest = (
             IntegrationInboxEvent.objects.filter(
                 provider=PROVIDER,
@@ -65,6 +63,13 @@ def _record(config, detail):
             .order_by("-event_version", "-pk")
             .first()
         )
+        existing = IntegrationInboxEvent.objects.filter(event_key=event_key).first()
+        if existing and latest and existing.pk == latest.pk:
+            return existing, False
+        if existing and latest:
+            # A later webhook is a prompt to verify the current provider state.
+            # A historical receipt with the same status cannot replace that read.
+            event_key = scoped_digest(event_key, "current-read", latest.pk)
         event_version = (
             max(observed_version, (latest.event_version or 0) + 1) if latest else observed_version
         )

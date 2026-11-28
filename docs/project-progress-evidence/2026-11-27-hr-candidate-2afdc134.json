@@ -1,0 +1,384 @@
+{
+  "when": "2026-11-27T18:09:11.480356+08:00",
+  "role": "全栈开发 5 号实现与本地自测",
+  "root": "C:\\MMOS2.0",
+  "branch": "hr-candidate",
+  "head": "2afdc1349811f3f80cde60d220e22ff715de595f",
+  "delivery_state": "local_uncommitted",
+  "requirements": [
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.8.0 人事基础管理相关模块开发交付文档.md",
+      "sha256": "754b83410c2a25f8c6f61a7e1d65d224bcf02ece5c42d1dbe005ba639903d733"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.8.1 人事基础管理开发变更说明.md",
+      "sha256": "0192ed3ab35ff1d89a8e6c87980d47a917382da2e3dd559612dc36eaf9819054"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.14.0 新人培训与候选人库开发交付文档.md",
+      "sha256": "3016b1426e76bbe8e15a9865c6ee115f523f99f037e1d3e075f02c695e8304b1"
+    }
+  ],
+  "scope": {
+    "historical_source_baseline": 65,
+    "current_live_source_fields": 71,
+    "excluded_source_fields": 5,
+    "mapped_fields": 66,
+    "extra_current_field": "创建时间",
+    "mapping_version": 2,
+    "detail_groups": [
+      "基础信息",
+      "应聘与项目",
+      "教育履历",
+      "能力资料",
+      "招聘跟进",
+      "培训记录",
+      "入职摘要"
+    ],
+    "business_columns": [
+      "员工编号",
+      "招聘编号",
+      "姓名",
+      "应聘岗位",
+      "工作地点",
+      "需求项目",
+      "招聘联络人",
+      "第一天状态",
+      "培训结果评定"
+    ],
+    "source_key": "training_result",
+    "legacy_key_compatibility": "second_day_status",
+    "historical_detail_strategy": "Known source record_id single-record read with saved-data fallback",
+    "protected_facts": [
+      "local training assessments",
+      "subsidy",
+      "employee numbering",
+      "onboarding facts"
+    ]
+  },
+  "verification": {
+    "backend": {
+      "passed": 78,
+      "exit_code": 0,
+      "database": "test_mmos_granular_5bd82803dccb71f7f71d",
+      "files": [
+        "apps/erp-server/src/modules/hr/tests/test_candidate_profiles.py",
+        "apps/erp-server/src/modules/hr/tests/test_formal_candidates.py",
+        "apps/erp-server/src/modules/hr/tests/test_candidate_training.py",
+        "apps/erp-server/src/modules/integration/tests/test_candidate_sync.py",
+        "apps/erp-server/src/modules/integration/tests/test_candidate_source.py",
+        "apps/erp-server/src/modules/integration/tests/test_contract_client.py",
+        "apps/erp-server/src/modules/integration/tests/test_contract_media.py",
+        "apps/erp-server/src/modules/integration/tests/test_onboarding_signing_sync.py"
+      ],
+      "settings": "erp_server.settings.test",
+      "reuse_db": true
+    },
+    "frontend": {
+      "passed": 174,
+      "test_files": 5,
+      "exit_code": 0,
+      "files": [
+        "src/features/hr/FormalCandidatesPage.test.tsx",
+        "src/features/hr/CandidateDetailPage.test.tsx",
+        "src/features/hr/HrPages.test.tsx",
+        "src/app/navigation.test.tsx",
+        "src/app/breadcrumbs.test.ts"
+      ]
+    },
+    "changed_python_ruff": {
+      "passed": true,
+      "files": 17
+    },
+    "changed_python_format": {
+      "passed": true,
+      "files": 17
+    },
+    "eslint": "pnpm lint passed",
+    "typescript": "pnpm typecheck passed",
+    "web_build": "pnpm build:web passed with chunk-size warning",
+    "django_check": "System check identified no issues",
+    "migration_drift": "No changes detected",
+    "contracts": "OpenAPI snapshot and TypeScript client are up to date",
+    "diff_check": "passed",
+    "global_static": {
+      "command": "pnpm verify:static",
+      "exit_code": 1,
+      "lint_failure": "I001 in tests/test_project_signing_management.py",
+      "backend_format_command": "ruff format --check . from apps/erp-server, same scope as scripts/static_checks.py",
+      "backend_format_exit_code": 1,
+      "preexisting_files": [
+        {
+          "path": "apps/erp-server/src/erp_server/settings/base.py",
+          "sha256": "64749cc88390c8a6bdbc8cbf2b3860ba118b67dd248c11f4ffe580089188dfed",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/annotation/migrations/0145_alter_project_status.py",
+          "sha256": "54c3ca00d1df3f5cdd28538ecfe1165101587f348bdce69e62a8ea5c43b68788",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/annotation/migrations/0146_alter_project_options.py",
+          "sha256": "f597c5438de8e750af85a52cbab1e9b7813ed272ae53a51ba39bb8d52b4302ac",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/hr/tests/test_contract_exit.py",
+          "sha256": "3c8a5b8d1de874c4a4cc05cc4152a2be9a5d62f4e4db0a375cd69171af5f426b",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/hr/use_cases/candidate_numbers.py",
+          "sha256": "b3665c60a702c71703f02a7dffb20f005484cc2e5f5be3a2098bb4a72bec2339",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/hr/use_cases/direct_onboarding_contract.py",
+          "sha256": "0bf09635cf5a0942346622e18f63dde265abe462b3d86be476f305df4f7f38bb",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/integration/models/personnel_source.py",
+          "sha256": "eaa2340fac150e16fdeda488a63fe75c8b61256129b24855f34fffaf80340d06",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/integration/tests/test_fadada_callback.py",
+          "sha256": "b667547e78435bf38294fd26746f0e0742981b940c471f6b15bba4d6a2a0b4c1",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/integration/tests/test_personnel_source_preflight.py",
+          "sha256": "8a49f18eb099215318ff33fb14edce722debe3dd03aff866946d092881122a63",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/integration/use_cases/personal_attendance.py",
+          "sha256": "9ef898a1ad116a029d8f65b875e288e5b7f96d28b2c40094d93bc73d0b14198d",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/integration/use_cases/personnel_source.py",
+          "sha256": "cef603e2a19be0aa5e2c161045065995094c0bdb7547b58d03e4f57ed4b82cac",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/src/modules/integration/use_cases/personnel_source_preflight.py",
+          "sha256": "0011863a2a491d85c2415748f7f942130f8eb921b56894a17a07c3e2d9f57964",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/tests/test_project_v1.py",
+          "sha256": "15a695978f22ec4bfac7420941c5338577b0084b7a7d21c93daa1fd85d86b372",
+          "matches_head_bytes": false,
+          "matches_head_git_content": true
+        },
+        {
+          "path": "apps/erp-server/tests/test_project_signing_management.py",
+          "sha256": "acb1edd66e86de61d215f196f23e14256eae853792b1cd0e83333ba2a74f2b3f",
+          "matches_head_bytes": true,
+          "matches_head_git_content": true
+        }
+      ]
+    },
+    "in_app_browser": {
+      "mode": "synthetic read-only transport and source DTO fixture",
+      "verified": [
+        "9 business columns",
+        "name navigation",
+        "7 detail groups",
+        "populated complex fields",
+        "saved data after refresh failure",
+        "return navigation",
+        "390px responsive layout"
+      ],
+      "final_console_errors_and_warnings": [],
+      "actual_logged_in_lan_acceptance": false
+    },
+    "feishu": {
+      "mode": "read-only single source record parse",
+      "mapped": 66,
+      "nonempty": 31,
+      "values_in_evidence": false,
+      "business_sync_job_started": false
+    },
+    "independent_review": "pending",
+    "remote_ci_for_these_changes": "not run; uncommitted changes"
+  },
+  "configuration": {
+    "ignored_local_env_updated": true,
+    "updated_keys": [
+      "FEISHU_CANDIDATE_SYNC_SOURCE.fields",
+      "FEISHU_CANDIDATE_SYNC_SOURCE.mapping_version"
+    ],
+    "mapped_fields": 66,
+    "mapping_version": 2,
+    "new_migrations": 0
+  },
+  "rollback": "Expanded structured snapshots require the controlled compatible detail read layer or disabling candidate details before reverting to the old backend DTO. Preserve business facts.",
+  "preexisting_worktree_changes": [
+    "AGENTS.md",
+    "docs/project-progress.md"
+  ],
+  "workspace_correction": "Development uses C:/MMOS2.0. Task edits were transferred from the old Codex clone and reverted there while preserving its unrelated work.",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "fa3c470e830a1ab834cb6cfade61eb285788aaa852ea3c1ff20cf77d3b2554ed"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/api.py",
+      "sha256": "25bdf618cdbca54f785a664adb1b3c60904811d63350fdf167b28e919c006dcd"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_fields.py",
+      "sha256": "9c89fb427439491da0d89441ab30f9ce56e409ed22976059ed5fa23c95418540"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_schemas.py",
+      "sha256": "43ca939f0ccc00f87419563b7509e4c9449dff90b04bbc87f7e26d5f25e4fb68"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/services.py",
+      "sha256": "46b28956514215ea1d1dab224a1281f144976ed08da529527e6392459722ab6b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_candidate_profiles.py",
+      "sha256": "334b390a6ace8edcfa9d5253aff1ee2b0a220412c6640aa3a26d59e2f320c6a3"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/candidate_profile.py",
+      "sha256": "a11a6ef6764cf3108f4d72eab7f8011ae3cc03d3996f506c9b99814217630432"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_candidate_intake.py",
+      "sha256": "f6d54f9b5fd4fc3698788778bf71e0e808a224ff8e68ce41d1ca456aa1a41e33"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_candidate_queries.py",
+      "sha256": "485f9b2394e18e008c40748c0c3db1646faabde671ad7239b2a9b7c3c9f8abcd"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+      "sha256": "bfadb066c04c7a9d1b75231634208c4c82324cfa540ba89b96f9f8a438ac1ae5"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/candidate_reader.py",
+      "sha256": "3da40437a084119c052dcef4fb1bc9364f83d25e11cdc459200c14ce8f8d2726"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/contract_client.py",
+      "sha256": "9842d6a156a7bc7ac35da3cc091a0d21f1bcdcd4c85b2578e938bc1994e0d84c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/services.py",
+      "sha256": "90f71171944119e11b01209a6bf988048a62b8989ef65a229d82bf180b490e59"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tests/test_candidate_source.py",
+      "sha256": "7770d587100678980fcd252c2121656f0f313accb3af3dab24f4c91ebed07374"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tests/test_candidate_sync.py",
+      "sha256": "a5849821f7f1ade8edbe48c983ba6be8c5675746f845c529b4a73d577d2e2718"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/candidate_source.py",
+      "sha256": "0b92004dcac1b8383ac26e4b43fff1a4be6088b779aeb45aacaf35a59314423b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/candidate_sync.py",
+      "sha256": "2b43b56ac8c6492abe494ad9849ad2012d63feac8116992c0431a2225a7ddce4"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/candidate_sync_config.py",
+      "sha256": "efc670c31b301ea147ea41881b3d73537791927602ec1fa1616d6381637f8bc7"
+    },
+    {
+      "path": "apps/web-admin/src/app/AppRoutes.tsx",
+      "sha256": "30d3cf0bea2e30a45af210d7d1883cde0805a00355842dd003210aff3f17ca3a"
+    },
+    {
+      "path": "apps/web-admin/src/app/breadcrumbs.ts",
+      "sha256": "1adc19996a7ab4dd6044b55afab61b6777c7eb1012faf903300d0a48dd9b720b"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateDetailPage.test.tsx",
+      "sha256": "15a5bd6f1bf0fa679c9fa688a752c085154acf22dcec13f5c01dbadee68f0a7e"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateDetailPage.tsx",
+      "sha256": "6cdd93fce05289eac341179a393746095fe43719aa7aa7f833ef3a64ec2b6487"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateProfileGroups.tsx",
+      "sha256": "16d5ed9013d73dbb4e8258b32c29c1048dde59dac5845a354ca9885d8a4e7ee0"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/FormalCandidatesPage.test.tsx",
+      "sha256": "a389e01598bb0bc38a6c46ab2dcce0bc671fe67851541f5c0de7240c24d5247f"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/FormalCandidatesPage.tsx",
+      "sha256": "407d405f351185aee8fa0b778fcdd5694e6aa62fe7e66b94954ae994ad6c4b17"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/api.ts",
+      "sha256": "34e20349c7ad6a11c583dee0742f5a5700aec54492177e7ed13490556e8262e1"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/candidateSourceLabels.ts",
+      "sha256": "19af07018f07fb5605e1b13bed9bd0bf1c8418b8fcea05bf0800b4b17645f1bc"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/BusinessPages.tsx",
+      "sha256": "9d7b882af28b36b51566f2ef79344b5c187a2e56436b657ae9c867b8c66266a3"
+    },
+    {
+      "path": "apps/web-admin/src/test/browser/CandidateProfileHarness.tsx",
+      "sha256": "2a31a0b3289a187169ca4c8105e6f3fe33655741c1e0c0eec4553bc870c56d73"
+    },
+    {
+      "path": "apps/web-admin/src/test/candidateProfileFixture.json",
+      "sha256": "94d95e330d508c19e8c39d686aa1124168b0a71eabb94cb8860cb5d14aad2e37"
+    },
+    {
+      "path": "apps/web-admin/test/browser/candidate-profile.html",
+      "sha256": "107253dfc1622644d277a1d9bbdb43b7b8bd1c5bf7f4d8c35da43c6ba90ec68d"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "sha256": "b95efad88b231d9b91743241764dd81dfba99d889ce0b91e9f0783cfe35600ab"
+    },
+    {
+      "path": "deploy/config/candidate-fields.json",
+      "sha256": "845b0610a508aa628fb370a7a1a78fa7847f9164f72ee3560edbcddb7b987d11"
+    },
+    {
+      "path": "docs/project-progress.md",
+      "sha256": "e223b2622817d02c82f205ce2ba8011090fea5a025587a6217c359df1995a288"
+    },
+    {
+      "path": "docs/runbooks/candidate-sync-fields.md",
+      "sha256": "23544bd6b54f15f53cc53a3921f70686389a09fba70d5e51737975d9258cb49b"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "sha256": "c4d122c903b7c32a797c821bb69d5d33ef79d0afd647f17a52cd8df8ce0b4396"
+    }
+  ],
+  "progress_hash_note": "Progress file hash is captured before the append-only handoff below; code/config/contract hashes identify the reviewed work."
+}
