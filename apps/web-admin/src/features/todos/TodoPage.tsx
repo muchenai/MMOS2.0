@@ -26,8 +26,9 @@ import { QuotationSigningDetails } from "../quotations/QuotationSigningDetails";
 import "../quotations/quotations.css";
 import { ReviewFacts, SubmissionDetails } from "./SubmissionDetails";
 import { AmendmentComparison, AmendmentDecision } from "../quotations/QuotationAmendmentReview";
+import { ProjectTrainingTodo } from "./ProjectTrainingTodo";
 
-type TaskDetail = Schema["AttendanceMonthTodoDetail"] | Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'] | Schema["QuotationAmendmentTodoDetail"] | Schema["ContractRenewalTodoDetail"];
+type TaskDetail = Schema["AttendanceMonthTodoDetail"] | Schema["TodoDetail"] | Schema["QuotationTodoDetail"] | Schema["AcceptanceTodoDetail"] | Schema["OutputBackfillTodoDetail"] | Schema['AttendanceTodoDetail'] | Schema["QuotationAmendmentTodoDetail"] | Schema["ContractRenewalTodoDetail"] | Schema["ProjectTrainingTodoDetail"];
 const amendmentStatus: Record<string, string> = { APPLIED: "已生效", RETURNED: "已退回", WITHDRAWN: "已撤回" };
 function isAcceptance(task: TaskDetail): task is Schema["AcceptanceTodoDetail"] { return "acceptance" in task; }
 
@@ -53,7 +54,7 @@ function ContractRenewalTodo({ task, navigate, reload, deny }: { task: Schema["C
   const submit = (decision: "APPROVE" | "RETURN") => {
     if (!task.can_review || mutation.pending) return;
     void mutation.run(
-      () => todoApi.review(task.id, task.round, decision, ""),
+      () => todoApi.review(task.id, task.renewal.version, decision, ""),
       () => { refreshTodos(); reload(); },
     );
   };
@@ -112,6 +113,7 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   }, []);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
+  if ("training" in task) return <ProjectTrainingTodo task={task} navigate={navigate} reload={state.reload} />;
   if (task.type === "RECRUITMENT_REQUEST" && task.recruitment_request_id) return <RecruitmentPage path={`/recruitment-requests/${task.recruitment_request_id}`} navigate={navigate} />;
   if ("renewal" in task) return <ContractRenewalTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;
   if ("attendance_month_change" in task) return <AttendanceMonthTodo task={task} navigate={navigate} reload={state.reload} />;

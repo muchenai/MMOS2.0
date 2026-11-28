@@ -49,6 +49,7 @@ BUSINESS_FIELDS = {
         "recipient_user_id",
         "handoff_basis",
         "created",
+        "merged_into_anomaly_id",
     },
     "onboarding_handoff": {"item_kind", "trigger", "recipient_key", "state", "created"},
     "onboarding_material_intake": {"candidate_id", "offer_source_id", "version", "changed_fields"},
@@ -65,6 +66,8 @@ BUSINESS_FIELDS = {
         "starts_on",
         "ends_on",
         "termination_effective_on",
+        "termination_source",
+        "contract_category",
         "person_id",
         "has_original",
         "has_task",
@@ -78,6 +81,10 @@ BUSINESS_FIELDS = {
         "launch_reference",
         "provider_evidence_id",
         "provider_confirmed_at",
+        "previous_task_id",
+        "relaunch_reason",
+        "requested_at",
+        "provider_status",
         "status",
     },
     "contract_renewal": {
@@ -96,6 +103,11 @@ BUSINESS_FIELDS = {
         "current_manager_person_id",
         "result",
         "contract_id",
+        "task_round",
+        "current_round",
+        "original_contract_id",
+        "discovery_state",
+        "issue_codes",
     },
     "candidate": {
         "source_record_id",
@@ -579,6 +591,8 @@ BUSINESS_ACTIONS = {
     "lifecycle.staged",
     "lifecycle.resumed",
     "lifecycle.applied",
+    "lifecycle.late_rejudged",
+    "lifecycle.past_released",
     "lifecycle.review_required",
     "lifecycle.processing_blocked",
     "directory_accounts.confirmed",
@@ -615,6 +629,7 @@ BUSINESS_ACTIONS = {
     "onboarding.local_materials_verified",
     "onboarding.local_contract_receipt",
     "onboarding.direct_signature_applied",
+    "onboarding.contract_terminated",
     "onboarding.signing_table_observed",
     "onboarding.signing_table_applied",
     "onboarding.local_exit_requested",
@@ -630,8 +645,11 @@ BUSINESS_ACTIONS = {
     "employment_contract.historical_restored",
     "employment_contract.direct_task_recovered",
     "employment_contract.direct_retry_approved",
+    "employment_contract.direct_retry_requested",
     "employment_contract.originals_exported",
     "employment_contract.termination_recorded",
+    "employment_contract.terminated_by_exit",
+    "employment_contract.exit_link_failed",
     "contract_renewal.transferred_to_hr",
     "contract_renewal.manual_result_recorded",
     "contract_renewal.employee_decision_recorded",
@@ -639,6 +657,9 @@ BUSINESS_ACTIONS = {
     "contract_renewal.restarted",
     "contract_renewal.reminder_scheduled",
     "contract_renewal.pm_task_reassigned",
+    "contract_renewal.pm_task_cancelled",
+    "contract_renewal.discovery_created",
+    "contract_renewal.discovery_updated",
     "onboarding.local_registered",
     "person.historical_imported",
     "feishu_mapping.saved",
@@ -812,6 +833,38 @@ BUSINESS_ACTIONS.update(
 )
 
 
+BUSINESS_FIELDS["project_training"] = {
+    "days",
+    "version",
+    "project_id",
+    "candidate_id",
+    "state",
+    "onboarding_id",
+    "subsidy_days",
+    "subsidy_amount",
+    "remaining_count",
+    "error_code",
+}
+BUSINESS_FIELDS["training_checkout"] = {"candidate_id", "project_id", "state", "version"}
+BUSINESS_FIELDS["project_training_policy"] = {"days", "version", "project_id"}
+BUSINESS_FIELDS["candidate_training_writeback"] = {"candidate_id", "version", "state", "error_code"}
+BUSINESS_FIELDS["project_training_reminder"] = {"project_id", "remaining_count", "state"}
+BUSINESS_FIELDS["training_notification"] = {"state", "error_code"}
+BUSINESS_ACTIONS.update(
+    {
+        "training_checkout.submitted",
+        "training_checkout.matched",
+        "project_training.policy_saved",
+        "project_training.assessed",
+        "project_training.schedule_repaired",
+        "project_training.writeback",
+        "project_training.notification",
+        "project_training.writeback_retried",
+        "project_training.reminder_created",
+    }
+)
+
+
 def record_business_operation(
     *, actor, action, object_type, object_id, before=None, after=None, reason=""
 ):
@@ -821,6 +874,11 @@ def record_business_operation(
 
     before, after = before or {}, after or {}
     if actor is None and (action, object_type) not in {
+        ("training_checkout.submitted", "training_checkout"),
+        ("training_checkout.matched", "training_checkout"),
+        ("project_training.writeback", "candidate_training_writeback"),
+        ("project_training.notification", "training_notification"),
+        ("project_training.reminder_created", "project_training_reminder"),
         ("project_group.execution_resumed", "project_group_execution"),
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
@@ -835,6 +893,7 @@ def record_business_operation(
         ("onboarding.material_match_changed", "onboarding_material_receipt"),
         ("onboarding.material_submitted", "onboarding_material_intake"),
         ("onboarding.direct_signature_applied", "pending_onboarding"),
+        ("onboarding.contract_terminated", "pending_onboarding"),
         ("onboarding.signing_table_observed", "pending_onboarding"),
         ("onboarding.signing_table_applied", "pending_onboarding"),
         ("onboarding.anomaly_evaluated", "onboarding_anomaly"),
@@ -857,6 +916,12 @@ def record_business_operation(
         ("personnel_schedule.rest_corrected", "personnel_schedule"),
         ("contract_renewal.reminder_scheduled", "contract_renewal"),
         ("contract_renewal.pm_task_reassigned", "contract_renewal"),
+        ("contract_renewal.pm_task_cancelled", "contract_renewal"),
+        ("contract_renewal.discovery_created", "contract_renewal"),
+        ("contract_renewal.discovery_updated", "contract_renewal"),
+        ("feishu_personal_attendance.refreshed", "feishu_personal_attendance_read"),
+        ("employment_contract.terminated_by_exit", "employment_contract"),
+        ("employment_contract.exit_link_failed", "employment_contract"),
     }:
         raise ValueError("Only approved system operations may omit an actor")
     allowed = BUSINESS_FIELDS.get(object_type, set())
@@ -988,6 +1053,27 @@ BUSINESS_ACTIONS.add("position_cost_import.applied")
 BUSINESS_FIELDS["contract_source"] = {"mapping_version", "generation", "sync_enabled", "job_id"}
 BUSINESS_ACTIONS.add("contract_source.configured")
 BUSINESS_ACTIONS.add("contract_source.deleted")
+BUSINESS_FIELDS["feishu_personnel_source"] = {
+    "state",
+    "mapped_field_count",
+    "mapping_digest",
+    "source_record_id",
+    "last_attempt_at",
+    "last_success_at",
+    "failure_reason",
+}
+BUSINESS_ACTIONS.add("feishu_personnel_source.refreshed")
+BUSINESS_FIELDS["feishu_personal_attendance_read"] = {
+    "person_id",
+    "month",
+    "state",
+    "version",
+    "total_hours",
+    "total_days",
+    "failure_reason",
+    "read_mode",
+}
+BUSINESS_ACTIONS.add("feishu_personal_attendance.refreshed")
 BUSINESS_FIELDS["contract_source"].add("deleted_at")
 BUSINESS_ACTIONS.add("contract_sync.requested")
 BUSINESS_FIELDS["contract_attachment"] = {"contract_id", "size"}
@@ -1291,6 +1377,10 @@ BUSINESS_FIELDS["pending_onboarding"] = {
     "applied_at",
     "person_id",
     "person_location_id",
+    "provider_status",
+    "reason",
+    "anomaly_id",
+    "task_id",
 }
 BUSINESS_ACTIONS.update(
     {
@@ -1348,6 +1438,7 @@ BUSINESS_FIELDS["personnel_schedule"] = {
     "historical_evidence_ids",
     "historical_confirmation",
     "classification",
+    "classification_evidence_id",
     "work_arrangement_ids",
     "project_manager_period_ids",
     "closed_member_ids",

@@ -174,6 +174,27 @@ def test_inventory_conflict_blocks_new_numbers_and_reserved_number_cannot_be_tak
 
 
 @pytest.mark.django_db
+def test_inventory_reconciles_existing_number_reservations():
+    person = Person.objects.create(name="已有预留人员", employee_no="MCE00000042")
+    source_key = f"feishu-candidate:{SOURCE}:recExisting"
+    reservation = CandidateNumberReservation.objects.create(
+        employee_no=person.employee_no,
+        sequence=42,
+        source_key=source_key,
+        person=person,
+    )
+
+    result = initialize(
+        [{"employee_no": person.employee_no, "person_id": person.pk, "source_key": source_key}]
+    )
+
+    assert result["state"] == "initialized"
+    assert result["conflicts"] == 0
+    assert CandidateNumberReservation.objects.get(pk=reservation.pk).person_id == person.pk
+    assert CandidateNumberReservation.objects.count() == 1
+
+
+@pytest.mark.django_db
 def test_training_fact_and_binding_survive_failure_number_correction_and_stale_sources(
     django_user_model, monkeypatch, settings
 ):

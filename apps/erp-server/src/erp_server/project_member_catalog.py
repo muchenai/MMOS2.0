@@ -17,6 +17,11 @@ ACTIONS = {
     "output_read": MemberAction("查看产出", "read", ("annotation.view_project_output",)),
     "acceptance_read": MemberAction("查看验收", "read", ("annotation.view_acceptance",)),
     "recruitment_read": MemberAction("查看招聘", "read", ("hr.view_recruitment_requests",)),
+    "training_assess": MemberAction(
+        "项目培训评定",
+        "write",
+        ("hr.view_onboarding_candidates", "hr.assess_onboarding_candidates"),
+    ),
     "trial_pass": MemberAction(
         "试标成功", "write", ("annotation.view_trial", "annotation.record_trial_result")
     ),

@@ -1,0 +1,191 @@
+"""Version project periods and count only confirmed company calendar workdays."""
+
+from datetime import date, timedelta
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from modules.annotation.models import Project
+from modules.annotation.project_status import TERMINAL_PROJECT_STATUSES
+from modules.audit.services import record_business_operation
+from modules.iam import services as iam
+from modules.organization import services as organization
+
+from ..models import OnboardingHandoff, ProjectTrainingPolicyRevision
+
+
+def require_training_actor(actor):
+    if (
+        not actor
+        or not actor.is_active
+        or not actor.is_authenticated
+        or iam.interactive_login_forbidden(actor.pk)
+        or iam.person_access_ended(actor.pk)
+    ):
+        raise PermissionDenied
+
+
+def training_permission(actor, code):
+    require_training_actor(actor)
+    if iam.business_permissions_enabled():
+        return iam.business_permission_scope(actor, code) == "all"
+    return actor.has_perm(code)
+
+
+def _hr_training_handoffs(actor):
+    from .onboarding_access import permits_onboarding_action
+
+    if actor.pk == getattr(settings, "HR_ONBOARDING_BUSINESS_OWNER_USER_ID", None) and all(
+        permits_onboarding_action(actor, permission)
+        for permission in (
+            "hr.view_candidate",
+            "hr.manage_candidate_training_scope",
+            "hr.correct_candidate_training",
+            "hr.change_pendingonboarding",
+        )
+    ):
+        return OnboardingHandoff.objects.filter(
+            recipient_user=actor,
+            recipient_role=OnboardingHandoff.RecipientRole.HR,
+            item_kind=OnboardingHandoff.ItemKind.TRAINING,
+            trigger=OnboardingHandoff.Trigger.PROJECT_ENDED,
+            state__in=[OnboardingHandoff.State.OPEN, OnboardingHandoff.State.RESOLVED],
+            project__status__in=TERMINAL_PROJECT_STATUSES,
+        )
+    return OnboardingHandoff.objects.none()
+
+
+def assessment_project_ids(actor):
+    from modules.annotation.services import member_project_ids
+
+    require_training_actor(actor)
+    if not settings.HR_ONBOARDING_ENABLED:
+        return set()
+    projects = set(member_project_ids(actor, "training_assess"))
+    pm_may_assess = (
+        training_permission(actor, "hr.assess_onboarding_candidates")
+        if iam.business_permissions_enabled()
+        else actor.has_perm("hr.change_candidate")
+    )
+    if pm_may_assess:
+        person_id = iam.active_person_id(actor)
+        if person_id:
+            projects.update(Project.objects.filter(pm_id=person_id).values_list("pk", flat=True))
+    active = set(
+        Project.objects.filter(pk__in=projects)
+        .exclude(status__in=TERMINAL_PROJECT_STATUSES)
+        .values_list("pk", flat=True)
+    )
+    active.update(_hr_training_handoffs(actor).values_list("project_id", flat=True))
+    return active
+
+
+def can_assess_candidate(actor, candidate_id, project_id, *, projects=None):
+    projects = assessment_project_ids(actor) if projects is None else projects
+    if project_id not in projects:
+        return False
+    if Project.objects.filter(pk=project_id, status__in=TERMINAL_PROJECT_STATUSES).exists():
+        return (
+            _hr_training_handoffs(actor)
+            .filter(candidate_id=candidate_id, project_id=project_id)
+            .exists()
+        )
+    return True
+
+
+def policy_at(project_id, at):
+    return (
+        ProjectTrainingPolicyRevision.objects.filter(project_id=project_id, effective_at__lte=at)
+        .order_by("-effective_at", "-version")
+        .first()
+    )
+
+
+def training_policy(actor, project_id):
+    from .onboarding_access import permits_onboarding_action
+
+    require_training_actor(actor)
+    configure = training_permission(actor, "hr.configure_project_training")
+    if (
+        not configure
+        and project_id not in assessment_project_ids(actor)
+        and not permits_onboarding_action(actor, "hr.manage_candidate_training_scope")
+    ):
+        raise PermissionDenied
+    if not Project.objects.filter(pk=project_id).exists():
+        raise HttpError(404, "未找到项目")
+    current = policy_at(project_id, timezone.now())
+    return {
+        "project_id": project_id,
+        "days": current.days if current else 3,
+        "version": current.version if current else 0,
+        "can_configure": configure,
+    }
+
+
+@transaction.atomic
+def save_training_policy(actor, project_id, *, days, expected_version):
+    if not training_permission(actor, "hr.configure_project_training"):
+        raise PermissionDenied
+    if type(days) is not int or days < 1 or days > 2**63 - 1:
+        raise HttpError(422, "培训天数须为正整数")
+    project = Project.objects.select_for_update().filter(pk=project_id).first()
+    if project is None:
+        raise HttpError(404, "未找到项目")
+    current = policy_at(project.pk, timezone.now())
+    version = current.version if current else 0
+    if expected_version != version:
+        raise HttpError(409, "培训周期配置已变化，请刷新后重试")
+    revision = ProjectTrainingPolicyRevision.objects.create(
+        project=project,
+        version=version + 1,
+        days=days,
+        changed_by=actor,
+        effective_at=timezone.now(),
+    )
+    record_business_operation(
+        actor=actor,
+        action="project_training.policy_saved",
+        object_type="project_training_policy",
+        object_id=project.pk,
+        before={"days": current.days if current else 3, "version": version},
+        after={"days": days, "version": revision.version, "project_id": project.pk},
+    )
+    return training_policy(actor, project_id)
+
+
+def locked_schedule(project_id, submitted_at):
+    """Read in bounded chunks, with no business ceiling on the configured period."""
+    revision = policy_at(project_id, submitted_at)
+    count = revision.days if revision else 3
+    start = submitted_at.astimezone(timezone.get_default_timezone()).date()
+    company_id = organization.sole_calendar_company_id()
+    result = {
+        "policy_revision": revision,
+        "locked_days": count,
+        "company_id": company_id,
+        "started_on": start,
+        "deadline_on": None,
+        "calendar_issue": "",
+    }
+    if company_id is None:
+        return {**result, "calendar_issue": "calendar_company_unknown"}
+    cursor = start
+    remaining = count
+    while cursor <= date.max:
+        through = min(date.max, cursor + timedelta(days=min(365, (date.max - cursor).days)))
+        days = organization.company_calendar_projection(company_id, cursor, through)["days"]
+        while cursor <= through:
+            if cursor not in days:
+                return {**result, "calendar_issue": "calendar_incomplete"}
+            if days[cursor]:
+                remaining -= 1
+                if remaining == 0:
+                    return {**result, "deadline_on": cursor}
+            if cursor == date.max:
+                return {**result, "calendar_issue": "calendar_incomplete"}
+            cursor += timedelta(days=1)
+    return {**result, "calendar_issue": "calendar_incomplete"}

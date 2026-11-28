@@ -4,15 +4,39 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('annotation', '0144_project_member_permission_revision'),
+        ("annotation", "0144_project_member_permission_revision"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='project',
-            name='status',
-            field=models.CharField(choices=[('WAITING_TRIAL', '待试标'), ('TRIAL', '试标中'), ('TRIAL_SUCCEEDED', '试标成功'), ('RETROSPECTIVE', '项目复盘'), ('TRIAL_FAILED', '试标失败'), ('ENDED', '试标结束'), ('WAITING_QUOTE', '待报价'), ('QUOTING', '报价中'), ('ESTABLISHED', '已立项'), ('WAITING_START', '待启动'), ('OPERATING', '进行中'), ('PAUSED', '已暂停'), ('DELIVERY_COMPLETED', '交付完成'), ('STAGE_DELIVERED', '阶段交付'), ('FINAL_DELIVERED', '最终交付'), ('ACCEPTING', '最终验收中'), ('SETTLING', '结算中'), ('CLOSED', '项目结束'), ('VOIDED', '已作废'), ('CANCELLED', '已取消')], default='TRIAL', max_length=32),
+            model_name="project",
+            name="status",
+            field=models.CharField(
+                choices=[
+                    ("WAITING_TRIAL", "待试标"),
+                    ("TRIAL", "试标中"),
+                    ("TRIAL_SUCCEEDED", "试标成功"),
+                    ("RETROSPECTIVE", "项目复盘"),
+                    ("TRIAL_FAILED", "试标失败"),
+                    ("ENDED", "试标结束"),
+                    ("WAITING_QUOTE", "待报价"),
+                    ("QUOTING", "报价中"),
+                    ("ESTABLISHED", "已立项"),
+                    ("WAITING_START", "待启动"),
+                    ("OPERATING", "进行中"),
+                    ("PAUSED", "已暂停"),
+                    ("DELIVERY_COMPLETED", "交付完成"),
+                    ("STAGE_DELIVERED", "阶段交付"),
+                    ("FINAL_DELIVERED", "最终交付"),
+                    ("ACCEPTING", "最终验收中"),
+                    ("SETTLING", "结算中"),
+                    ("CLOSED", "项目结束"),
+                    ("VOIDED", "已作废"),
+                    ("CANCELLED", "已取消"),
+                ],
+                default="TRIAL",
+                max_length=32,
+            ),
         ),
     ]

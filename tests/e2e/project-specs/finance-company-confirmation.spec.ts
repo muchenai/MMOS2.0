@@ -94,6 +94,8 @@ for (const width of [1280, 390]) test(`finance confirms buyer before invoice reg
   await page.getByRole('button', { name: '查看详情', exact: true }).click();
   await expect(page.getByRole('button', { name: '登记发票', exact: true })).toBeDisabled();
   await expect(page.getByText('待确认', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: '确认开票主体' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath(`pending-company-${width}.png`), fullPage: true, animations: 'disabled' });
   await page.getByRole('combobox', { name: '公司主体', exact: true }).click();
   await page.getByText('合成主体 · 合成购方有限公司', { exact: true }).click();
   await expect(page.getByRole('button', { name: '登记发票', exact: true })).toBeDisabled();
@@ -113,5 +115,59 @@ for (const width of [1280, 390]) test(`finance confirms buyer before invoice reg
   await expect(page.getByRole('button', { name: '查看真实发票', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '确认主体', exact: true })).toHaveCount(0);
   expect(registered).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+for (const width of [1280, 390]) test(`finance reviews the application cards and rejects it from the header (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const access = fullFinanceAccess('invoice');
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const writes: { path: string; body: unknown }[] = [];
+  const company = { company_id: 31, short_name: '合成主体', full_name: '合成购方有限公司' };
+  const member = (id: number, amount: string) => ({ batch_id: id, acceptance_id: id, billing_request_id: 8, version: 3, project_id: 12, project_code: 'SYNTH12', project_name: '合成验收项目', acceptance_no: `SYNTH-A${id}`, amount, target_amount: amount, customer_name: '合成客户', company_id: 31, company_snapshot: company, evidence_file_id: 70 + id, field_access: access });
+  const detail = { id: 9, version: 5, status: 'SUBMITTED', customer_id: 7, customer_name: '合成客户', total_amount: '5300.00', reason: '合并开票', closed_reason: '', company_id: 31, company_snapshot: company, company_current_status: 'ACTIVE', company_confirmed: true, company_confirmed_at: '2026-11-12T08:00:00Z', company_confirmed_by_id: 2, company_confirmed_by_name: '合成财务', customer_full_name: '合成购方有限公司', taxpayer_id: 'SYNTH-TAX31', invoice_project_name: '技术服务', tax_classification_code: 'SYNTH-SERVICE', payment_terms_days: null, can_confirm_company: true, can_create_invoice: true, can_return: true, can_complete_zero: false, needs_reconfirmation: false, invoice_id: null, field_access: access,
+    members: [member(5, '3000.00'), member(6, '2300.00')],
+    application_history: [
+      { id: 1, action: 'SUBMITTED', reason: '合并开票', actor_id: 3, created_at: '2026-11-10T08:00:00Z', field_access: access },
+      { id: 2, action: 'COMPANY_CONFIRMED', reason: '合成主体', actor_id: 2, created_at: '2026-11-12T08:00:00Z', field_access: access },
+    ] };
+  await page.route('**/api/**', async route => {
+    const request = route.request(); const path = new URL(request.url()).pathname;
+    if (!path.startsWith('/api/')) return route.continue();
+    if (request.method() === 'GET') {
+      if (path.endsWith('/invoice-matters')) return route.fulfill({ json: { count: 1, field_access: access, items: [{ key: 'APPLICATION:9', source_type: 'APPLICATION', source_id: 9, target_url: '/finance/billing-applications/9', status: 'PENDING', source_status: 'SUBMITTED', customer_name: '合成客户', total_amount: '5300.00', created_at: '2026-11-12T08:00:00Z', company_snapshot: company, field_access: access, members: detail.members }] } });
+      if (path.endsWith('/billing-applications/9')) return route.fulfill({ json: detail });
+      return route.fulfill({ json: { count: 0, items: [] } });
+    }
+    writes.push({ path, body: request.postDataJSON() });
+    if (path.endsWith('/billing-applications/9/return')) return route.fulfill({ json: { ...detail, status: 'RETURNED' } });
+    return route.fulfill({ status: 500, json: { detail: 'Unexpected synthetic write' } });
+  });
+  await page.goto('/test/browser/invoice-workflow.html');
+  await page.getByRole('button', { name: '查看详情', exact: true }).click();
+  const header = page.locator('header.erp-detail-header');
+  await expect(header.getByRole('heading', { name: '开票申请 #9' })).toBeVisible();
+  await expect(header.getByText('待财务开票', { exact: true })).toBeVisible();
+  await expect(header.locator('.erp-detail-header-actions').getByRole('button')).toHaveText(['驳回申请', '登记发票']);
+  await expect(page.getByRole('button', { name: '刷新申请', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '确认开票主体' })).toHaveCount(0);
+  const info = page.getByRole('region', { name: '开票信息' });
+  await expect(info.getByLabel('开票总金额')).toHaveText('开票总金额¥5,300.00');
+  await expect(info.getByText('SYNTH-TAX31', { exact: true })).toBeVisible();
+  await expect(info.getByText('账期天数', { exact: true })).toHaveCount(0);
+  const members = page.getByRole('region', { name: '开票明细' });
+  await expect(members.getByText('共 2 项', { exact: true })).toBeVisible();
+  await expect(members.getByRole('cell', { name: '3,000.00' })).toHaveCSS('text-align', 'right');
+  const history = page.getByRole('region', { name: '申请记录' });
+  await expect(history.locator('strong')).toHaveText(['确认主体', '提交申请']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath(`application-detail-${width}.png`), fullPage: true, animations: 'disabled' });
+  await header.getByRole('button', { name: '驳回申请', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '驳回申请' });
+  await dialog.getByLabel('驳回原因').fill('购买方税号需核实');
+  await dialog.getByRole('button', { name: '确认驳回', exact: true }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({ path: '/api/v1/annotation-projects/finance/billing-applications/9/return', body: { version: 5, reason: '购买方税号需核实' } });
   expect(errors).toEqual([]);
 });

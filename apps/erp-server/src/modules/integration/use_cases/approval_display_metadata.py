@@ -23,21 +23,50 @@ SAFE_ERRORS = frozenset(
         "approval_read_not_configured",
         "approval_display_invalid",
         "approval_display_stale",
+        "approval_subject_unmatched",
+        "approval_subject_missing",
+        "approval_subject_ambiguous",
     }
 )
+
+
+def _contact(mapping, controls):
+    """顶层优先；「加班人」这类控件藏在组控件里，按声明再做一层组内查找。"""
+    top = [c for c in controls if c.get("id") == mapping.subject_widget_id]
+    if top:
+        return top[0] if len(top) == 1 else None
+    if not mapping.subject_nested:
+        return None
+    found = []
+    subject_id = mapping.subject_widget_id
+    for control in controls:
+        value = control.get("value")
+        if control.get("id") in mapping.container_widget_ids and isinstance(value, list):
+            found.extend(c for c in value if isinstance(c, dict) and c.get("id") == subject_id)
+    return found[0] if len(found) == 1 else None
 
 
 def _subject(detail, mapping):
     if mapping.subject_policy == "SELF_APPLICANT":
         return detail.initiator_open_id, None
-    controls = [c for c in detail.controls if c.get("id") == mapping.subject_widget_id]
-    if len(controls) != 1 or controls[0].get("type") != "contact":
+    if mapping.subject_policy != "FORM_CONTACT":
         return None, None
-    ids, users = controls[0].get("open_ids"), controls[0].get("value", [])
+    control = _contact(mapping, detail.controls)
+    if control is not None and control.get("type") != "contact":
+        return None, None
+    ids = control.get("open_ids") if control is not None else None
+    if not ids:
+        # 非必填的人员控件为空时按声明回退发起人；多选仍保留未关联状态。
+        initiator = detail.initiator_open_id if mapping.subject_fallback else None
+        return initiator, None
+    users = control.get("value", [])
     if not isinstance(ids, list) or len(ids) != 1 or not isinstance(users, list) or len(users) > 1:
         return None, None
     if not isinstance(ids[0], str) or not re.fullmatch(r"ou_[a-zA-Z0-9_-]{1,125}", ids[0]):
         return None, None
+    if mapping.subject_fallback:
+        # 「加班人」这类多选联系人控件的 value 是显示名而非 user_id，归属只按 open_id 校验。
+        return ids[0], None
     user = users[0] if users else None
     if user is not None and (
         not isinstance(user, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", user)
@@ -170,10 +199,11 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             (m for m in DISPLAY_MAPPINGS.values() if m.approval_code == event.approval_code), None
         )
         effective_at = None if outing else _effective(detail, mapping)
+        form_fields = payload.form_fields or {}
         if outing and (
             detail.instance_code != event.instance_code
             or detail.approval_code not in OUTING_CODES
-            or not payload.outing_fields
+            or not form_fields
         ):
             raise ApprovalReadError("approval_display_invalid")
         with transaction.atomic():
@@ -222,17 +252,31 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
             projection.mapping_version = person_mapping.version if person_mapping else None
             projection.serial_number = payload.serial_number
             projection.effective_at = effective_at
-            if outing:
-                projection.outing_fields = {
-                    **payload.outing_fields,
-                    "feishu_status": "REVERTED" if detail.reverted else detail.status,
-                }
-            else:
+            # 组控件审批（外出/请假/加班）的明细存在同一列；其他审批保持为空。
+            projection.outing_fields = (
+                {**form_fields, "feishu_status": "REVERTED" if detail.reverted else detail.status}
+                if form_fields
+                else {}
+            )
+            if not outing:
                 projection.target_department = _target(
                     event, detail, mapping, "department", "DEPARTMENT"
                 )
                 projection.target_position = _target(event, detail, mapping, "position", "POSITION")
             projection.status, projection.error_code = "READ", ""
+            from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+
+            if event.approval_code in {LEAVE_CODE, OVERTIME_CODE} and person_mapping is None:
+                projection.error_code = (
+                    "approval_subject_unmatched" if open_id else "approval_subject_missing"
+                )
+                contact = (
+                    _contact(mapping, detail.controls)
+                    if mapping.subject_policy == "FORM_CONTACT"
+                    else None
+                )
+                if contact and len(contact.get("open_ids") or []) > 1:
+                    projection.error_code = "approval_subject_ambiguous"
             projection.read_at = timezone.now()
             projection.lease_until = None
             projection.save()
@@ -301,5 +345,18 @@ def queue_approval_display_reads(*, limit=20):
     )
     selected = list(ids.values_list("pk", flat=True)[: max(1, min(limit, 100))])
     for pk in selected:
-        transaction.on_commit(lambda pk=pk: enrich_approval_display_task.delay(pk))
+        from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+        from ..models import IntegrationInboxEvent
+
+        code = (
+            IntegrationInboxEvent.objects.filter(pk=pk)
+            .values_list("approval_code", flat=True)
+            .first()
+        )
+        if code in {LEAVE_CODE, OVERTIME_CODE}:
+            from .attendance_approval_reads import request_attendance_event_read
+
+            request_attendance_event_read(pk)
+        else:
+            transaction.on_commit(lambda pk=pk: enrich_approval_display_task.delay(pk))
     return len(selected)

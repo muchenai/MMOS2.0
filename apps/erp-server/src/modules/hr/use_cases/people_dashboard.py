@@ -3,9 +3,11 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
+from itertools import combinations
 from typing import Literal
+from zoneinfo import ZoneInfo
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -16,11 +18,18 @@ from ..schemas import (
     PeopleDashboardDetailsQuery,
     PeopleDashboardGroup,
     PeopleDashboardIssue,
+    PeopleDashboardIssueObject,
     PeopleDashboardOut,
     PeopleDashboardQuery,
     PeopleDashboardTrendPoint,
 )
 from .people import require_people_admin
+
+BJ = ZoneInfo("Asia/Shanghai")
+# 每类问题最多列出的待核实对象；计数仍按全部问题累计。
+ISSUE_OBJECT_LIMIT = 20
+
+Attribution = Literal["ASSIGNMENT", "PERSON_CURRENT", "MISSING"]
 
 
 @dataclass(frozen=True)
@@ -46,6 +55,36 @@ class DashboardFact:
     source_id: int | None = None
     source_type: str = "ASSIGNMENT"
     source_version: int | None = None
+    # 部门/职位/类型的归属依据：业务日任职履历、当天的人员当前资料，或缺失待核实。
+    attribution: Attribution = "ASSIGNMENT"
+    person_created_on: date | None = None
+
+
+@dataclass(frozen=True)
+class ResignationFact:
+    """已通过且未撤销审批对应的一条离职结果；人员三方一致后才会进入统计。"""
+
+    person_id: int
+    last_working_date: date
+    change_id: int
+    evidence_id: int
+    source_type: Literal["RESIGNATION", "RESIGNATION_SCHEDULED"]
+    source_version: int | None
+    # 同一审批多条结果时的取舍顺序：已生效优先，其次结果版本，最后变动编号。
+    rank: tuple[int, int, int]
+
+
+@dataclass
+class DashboardSources:
+    people: list
+    people_by_id: dict
+    assignment_map: dict
+    assignments: list
+    assignment_versions: dict
+    resignations: list[ResignationFact]
+    latest_resignation: dict[int, ResignationFact]
+    # 与统计期间无关的来源异常，每次构建事实时重新计入问题清单。
+    anomalies: list[dict]
 
 
 def dashboard_field_sources() -> dict[str, FieldSource | str]:
@@ -68,6 +107,7 @@ def dashboard_field_sources() -> dict[str, FieldSource | str]:
         "last_working_date": "hr.Resignation.last_working_date",
         "approval_effective_at": "hr.PersonnelChange.effective_at",
         "source_version": "hr.PersonnelChange.result_version",
+        "person_created_at": "hr.Person.created_at",
     }
 
 
@@ -167,16 +207,31 @@ def _visible_people(actor) -> QuerySet:
     )
 
 
-def _assignment_for_day(rows: list[EmploymentAssignment], business_day: date):
-    candidates = [
+def _day_candidates(rows: list[EmploymentAssignment], business_day: date):
+    return [
         row
         for row in rows
         if row.effective_from <= business_day
         and (row.effective_to is None or row.effective_to >= business_day)
     ]
+
+
+def _assignment_for_day(rows: list[EmploymentAssignment], business_day: date):
+    candidates = _day_candidates(rows, business_day)
     if not candidates:
         return None
     return max(candidates, key=lambda row: (row.effective_from, row.assignment_id))
+
+
+def _overlapping_assignment_ids(candidates) -> list[int]:
+    """Segments sharing real time; a handoff (end == next start) or a zero-length day is not one."""
+    overlapping = set()
+    for first, second in combinations(candidates, 2):
+        start = max(first.effective_from, second.effective_from)
+        end = min(first.effective_to or date.max, second.effective_to or date.max)
+        if start < end:
+            overlapping.update((first.assignment_id, second.assignment_id))
+    return sorted(overlapping)
 
 
 def _assignment_values(assignment, person):
@@ -197,6 +252,23 @@ def _assignment_values(assignment, person):
     }
 
 
+def _attributed_values(assignment, person, business_day: date, today: date):
+    """履历优先；仅当业务日就是今天时，人员当前资料才代表当天归属，历史缺失不回填当前值。"""
+    if assignment is not None:
+        return _assignment_values(assignment, person), "ASSIGNMENT"
+    if business_day == today:
+        return {
+            "department_id": person.organization_id,
+            "department_name": person.organization.organization_name
+            if person.organization_id
+            else None,
+            "position_id": person.position_id,
+            "position_name": person.position.position_name if person.position_id else None,
+            "employment_type": person.employment_type or None,
+        }, "PERSON_CURRENT"
+    return _assignment_values(None, person), "MISSING"
+
+
 def _verified_hire_date(person):
     hire_date = dashboard_field_sources()["hire_date"]
     if isinstance(hire_date, FieldSource) and hire_date.status != "VERIFIED":
@@ -211,91 +283,343 @@ def _cycle_start(person, assignment, business_day):
     return None
 
 
-def _valid_resignations(person_ids):
-    rows = (
+def _person_created_on(person):
+    return timezone.localtime(person.created_at, BJ).date() if person.created_at else None
+
+
+def _issue(
+    issues,
+    code,
+    message,
+    *,
+    person=None,
+    source_type=None,
+    source_id=None,
+    detail=None,
+    amount=1,
+):
+    """Count one problem and keep the object that needs checking (bounded per issue)."""
+    entry = issues.setdefault((code, message), {"count": 0, "objects": []})
+    entry["count"] += amount
+    if (person is not None or source_id is not None or detail) and len(
+        entry["objects"]
+    ) < ISSUE_OBJECT_LIMIT:
+        entry["objects"].append(
+            {
+                "person_id": person.pk if person is not None else None,
+                "employee_no": person.employee_no if person is not None else None,
+                "name": person.name if person is not None else None,
+                "source_type": source_type,
+                "source_id": source_id,
+                "detail": detail,
+            }
+        )
+
+
+def _issue_rows(issues):
+    return [
+        PeopleDashboardIssue(
+            code=code,
+            count=entry["count"],
+            message=message,
+            objects=[PeopleDashboardIssueObject(**item) for item in entry["objects"]],
+        )
+        for (code, message), entry in sorted(issues.items(), key=lambda item: item[0])
+    ]
+
+
+def _person_label(person_id, people_by_id):
+    if person_id is None:
+        return "未关联"
+    person = people_by_id.get(person_id)
+    if person is None:
+        # 不暴露范围外人员身份，只说明存在不一致。
+        return "范围外人员"
+    return person.employee_no or person.name
+
+
+def _first_visible(people_by_id, *person_ids):
+    return next((people_by_id[pk] for pk in person_ids if pk in people_by_id), None)
+
+
+def _collect_resignations(people_by_id):
+    """Return (rows, latest-by-person, anomalies) for approved, non-reverted resignations.
+
+    A row is counted only when the resignation, its change and the approval evidence name the
+    same person; otherwise it is reported for checking and excluded. Only the newest result of
+    one approval is counted.
+    """
+    person_ids = list(people_by_id)
+    anomalies = []
+    candidates: list[ResignationFact] = []
+
+    applied = (
         Resignation.objects.filter(
-            person_id__in=person_ids,
+            Q(person_id__in=person_ids)
+            | Q(change__person_id__in=person_ids)
+            | Q(change__approval_evidence__person_id__in=person_ids),
             status="APPLIED",
             change__status="APPLIED",
             change__change_type="RESIGNATION",
             change__approval_evidence__approval_status="APPROVED",
             change__approval_evidence__reverted=False,
         )
-        .select_related("change")
-        .order_by("person_id", "-last_working_date", "-pk")
+        .select_related("change", "change__approval_evidence")
+        .order_by("pk")
     )
-    latest = {}
-    unique_rows = []
+    for row in applied:
+        change = row.change
+        evidence = change.approval_evidence
+        located = _first_visible(people_by_id, row.person_id, change.person_id, evidence.person_id)
+        if row.person_id is None:
+            anomalies.append(
+                dict(
+                    code="resignation_person_missing",
+                    message="离职记录未关联人员，已排除统计",
+                    person=located,
+                    source_type="RESIGNATION",
+                    source_id=change.pk,
+                    detail=(
+                        f"人事变动：{_person_label(change.person_id, people_by_id)}；"
+                        f"审批证据：{_person_label(evidence.person_id, people_by_id)}"
+                    ),
+                )
+            )
+            continue
+        if not row.person_id == change.person_id == evidence.person_id:
+            anomalies.append(
+                dict(
+                    code="resignation_person_conflict",
+                    message="离职记录与审批人员不一致，已排除统计",
+                    person=located,
+                    source_type="RESIGNATION",
+                    source_id=change.pk,
+                    detail=(
+                        f"离职记录：{_person_label(row.person_id, people_by_id)}；"
+                        f"人事变动：{_person_label(change.person_id, people_by_id)}；"
+                        f"审批证据：{_person_label(evidence.person_id, people_by_id)}"
+                    ),
+                )
+            )
+            continue
+        if row.last_working_date is None:
+            anomalies.append(
+                dict(
+                    code="resignation_date_missing",
+                    message="离职记录缺少最后工作日，已排除统计",
+                    person=located,
+                    source_type="RESIGNATION",
+                    source_id=change.pk,
+                )
+            )
+            continue
+        candidates.append(
+            ResignationFact(
+                person_id=row.person_id,
+                last_working_date=row.last_working_date,
+                change_id=change.pk,
+                evidence_id=evidence.pk,
+                source_type="RESIGNATION",
+                source_version=change.result_version,
+                rank=(1, change.result_version or 0, change.pk),
+            )
+        )
+
+    # 已通过、待零点生效的离职：最后工作日当天仍在职，同时计入离职人数。
+    waiting = (
+        PersonnelChange.objects.filter(
+            Q(person_id__in=person_ids) | Q(approval_evidence__person_id__in=person_ids),
+            change_type="RESIGNATION",
+            status="WAITING",
+            effective_at__isnull=False,
+            approval_evidence__approval_status="APPROVED",
+            approval_evidence__reverted=False,
+        )
+        .select_related("approval_evidence")
+        .order_by("pk")
+    )
+    for change in waiting:
+        evidence = change.approval_evidence
+        if change.person_id != evidence.person_id:
+            anomalies.append(
+                dict(
+                    code="resignation_person_conflict",
+                    message="离职记录与审批人员不一致，已排除统计",
+                    person=_first_visible(people_by_id, change.person_id, evidence.person_id),
+                    source_type="RESIGNATION_SCHEDULED",
+                    source_id=change.pk,
+                    detail=(
+                        f"人事变动：{_person_label(change.person_id, people_by_id)}；"
+                        f"审批证据：{_person_label(evidence.person_id, people_by_id)}"
+                    ),
+                )
+            )
+            continue
+        candidates.append(
+            ResignationFact(
+                person_id=change.person_id,
+                last_working_date=change.effective_at.astimezone(BJ).date() - timedelta(days=1),
+                change_id=change.pk,
+                evidence_id=evidence.pk,
+                source_type="RESIGNATION_SCHEDULED",
+                source_version=None,
+                rank=(0, 0, change.pk),
+            )
+        )
+
+    by_evidence = defaultdict(list)
+    for item in candidates:
+        by_evidence[item.evidence_id].append(item)
+    chosen = []
+    for items in by_evidence.values():
+        items.sort(key=lambda item: item.rank, reverse=True)
+        winner, stale_items = items[0], items[1:]
+        chosen.append(winner)
+        for stale in stale_items:
+            anomalies.append(
+                dict(
+                    code="resignation_superseded",
+                    message="同一审批存在多条离职结果，仅统计最新结果",
+                    person=people_by_id.get(stale.person_id),
+                    source_type=stale.source_type,
+                    source_id=stale.change_id,
+                    detail=(
+                        f"最后工作日{stale.last_working_date.isoformat()}的结果已由"
+                        f"人事变动#{winner.change_id}"
+                        f"（最后工作日{winner.last_working_date.isoformat()}）取代"
+                    ),
+                )
+            )
+
+    chosen.sort(key=lambda item: (item.person_id, item.last_working_date, item.rank), reverse=True)
+    latest: dict[int, ResignationFact] = {}
+    unique_rows: list[ResignationFact] = []
     seen_dates = set()
-    for row in rows:
-        latest.setdefault(row.person_id, row)
-        key = (row.person_id, row.last_working_date)
+    for item in chosen:
+        latest.setdefault(item.person_id, item)
+        key = (item.person_id, item.last_working_date)
         if key not in seen_dates:
             seen_dates.add(key)
-            unique_rows.append(row)
-    return unique_rows, latest
+            unique_rows.append(item)
+    return unique_rows, latest, anomalies
 
 
-def _issue(counter, code, message, amount=1):
-    counter[code, message] += amount
-
-
-def _issue_rows(counter):
-    return [
-        PeopleDashboardIssue(code=code, count=count, message=message)
-        for (code, message), count in sorted(counter.items())
-    ]
-
-
-def _facts(actor, date_from: date, date_to: date):
+def _load_sources(actor) -> DashboardSources:
     people = list(
         _visible_people(actor).select_related("organization", "position").order_by("person_id")
     )
     people_by_id = {person.pk: person for person in people}
-    person_ids = [person.pk for person in people]
     assignments = list(
-        EmploymentAssignment.objects.filter(person_id__in=person_ids, is_primary=True).order_by(
+        EmploymentAssignment.objects.filter(person_id__in=people_by_id, is_primary=True).order_by(
             "person_id", "effective_from", "assignment_id"
         )
     )
-    assignment_source_versions = {}
+    assignment_versions = {}
     for change in PersonnelChange.objects.filter(
         assignment_id__in=[row.assignment_id for row in assignments],
         result_version__isnull=False,
     ).order_by("-id"):
-        assignment_source_versions.setdefault(change.assignment_id, change.result_version)
+        assignment_versions.setdefault(change.assignment_id, change.result_version)
     assignment_map = defaultdict(list)
     for assignment in assignments:
         assignment_map[assignment.person_id].append(assignment)
-    resignation_rows, latest_resignation = _valid_resignations(person_ids)
-    issues = defaultdict(int)
+    resignations, latest, anomalies = _collect_resignations(people_by_id)
+    return DashboardSources(
+        people=people,
+        people_by_id=people_by_id,
+        assignment_map=assignment_map,
+        assignments=assignments,
+        assignment_versions=assignment_versions,
+        resignations=resignations,
+        latest_resignation=latest,
+        anomalies=anomalies,
+    )
+
+
+def _build_facts(sources: DashboardSources, date_from: date, date_to: date, today: date):
+    issues = {}
+    for anomaly in sources.anomalies:
+        _issue(issues, **anomaly)
     facts = []
     active_statuses = {Person.EmploymentStatus.EMPLOYED, Person.EmploymentStatus.LEAVING}
+    overlap_reported = set()
 
-    for person in people:
-        person_assignments = assignment_map[person.pk]
+    def assignment_on(person, business_day):
+        candidates = _day_candidates(sources.assignment_map[person.pk], business_day)
+        overlapping = _overlapping_assignment_ids(candidates)
+        if overlapping and person.pk not in overlap_reported:
+            overlap_reported.add(person.pk)
+            _issue(
+                issues,
+                "assignment_overlap",
+                "人员存在时间重叠的主任职履历，按最新开始的任职统计",
+                person=person,
+                source_type="ASSIGNMENT",
+                source_id=overlapping[-1],
+                detail=(
+                    f"{business_day.isoformat()}重叠任职："
+                    + "、".join(f"#{pk}" for pk in overlapping)
+                ),
+            )
+        return _assignment_for_day(candidates, business_day)
+
+    def missing_detail(attribution, business_day):
+        if attribution == "PERSON_CURRENT":
+            return "已按人员当前部门和职位统计"
+        return f"{business_day.isoformat()}的部门和职位归属待核实"
+
+    for person in sources.people:
+        person_assignments = sources.assignment_map[person.pk]
+        created_on = _person_created_on(person)
         if person.employment_status is None:
-            _issue(issues, "employment_status_missing", "人员缺少可核实的在职状态")
+            _issue(
+                issues,
+                "employment_status_missing",
+                "人员缺少可核实的在职状态",
+                person=person,
+                source_type="PERSON",
+                source_id=person.pk,
+            )
             continue
         if person.employment_status in active_statuses and person.hire_date is None:
-            _issue(issues, "hire_date_missing", "部分人员缺少可核实的入职日期")
+            _issue(
+                issues,
+                "hire_date_missing",
+                "部分人员缺少可核实的入职日期",
+                person=person,
+                source_type="PERSON",
+                source_id=person.pk,
+            )
         if person.employment_status == Person.EmploymentStatus.PENDING_ONBOARDING:
             continue
 
-        resignation = latest_resignation.get(person.pk)
+        resignation = sources.latest_resignation.get(person.pk)
         last_working_date = resignation.last_working_date if resignation else None
         if person.employment_status == Person.EmploymentStatus.LEFT and last_working_date is None:
-            _issue(issues, "last_working_date_missing", "已离职人员缺少可核实的最后工作日")
+            _issue(
+                issues,
+                "last_working_date_missing",
+                "已离职人员缺少可核实的最后工作日",
+                person=person,
+                source_type="PERSON",
+                source_id=person.pk,
+            )
         excluded_from_active = (
             person.employment_status == Person.EmploymentStatus.LEFT and last_working_date is None
         ) or (last_working_date is not None and last_working_date < date_to)
-        if excluded_from_active:
-            pass
-        else:
-            assignment = _assignment_for_day(person_assignments, date_to)
+        if not excluded_from_active:
+            assignment = assignment_on(person, date_to)
+            values, attribution = _attributed_values(assignment, person, date_to, today)
             if assignment is None:
-                _issue(issues, "assignment_history_missing", "人员缺少结束日有效任职履历")
-            values = _assignment_values(assignment, person)
+                _issue(
+                    issues,
+                    "assignment_history_missing",
+                    "人员缺少结束日有效任职履历",
+                    person=person,
+                    source_type="PERSON",
+                    source_id=person.pk,
+                    detail=missing_detail(attribution, date_to),
+                )
             facts.append(
                 DashboardFact(
                     person_id=person.pk,
@@ -308,15 +632,17 @@ def _facts(actor, date_from: date, date_to: date):
                     **values,
                     source_id=assignment.assignment_id if assignment else None,
                     source_type="ASSIGNMENT" if assignment else "PERSON_CURRENT",
-                    source_version=assignment_source_versions.get(assignment.assignment_id)
+                    source_version=sources.assignment_versions.get(assignment.assignment_id)
                     if assignment
                     else None,
+                    attribution=attribution,
+                    person_created_on=created_on,
                 )
             )
 
         if person.hire_date is not None and date_from <= person.hire_date <= date_to:
             assignment = _assignment_for_day(person_assignments, person.hire_date)
-            values = _assignment_values(assignment, person)
+            values, attribution = _attributed_values(assignment, person, person.hire_date, today)
             facts.append(
                 DashboardFact(
                     person_id=person.pk,
@@ -327,20 +653,30 @@ def _facts(actor, date_from: date, date_to: date):
                     cycle_start=person.hire_date,
                     **values,
                     source_type="PERSON_HIRE_DATE",
+                    attribution=attribution,
+                    person_created_on=created_on,
                 )
             )
 
-    for resignation in resignation_rows:
+    for resignation in sources.resignations:
         business_day = resignation.last_working_date
-        if business_day is None or not date_from <= business_day <= date_to:
+        if not date_from <= business_day <= date_to:
             continue
-        person = people_by_id.get(resignation.person_id)
+        person = sources.people_by_id.get(resignation.person_id)
         if person is None:
             continue
-        assignment = _assignment_for_day(assignment_map[person.pk], business_day)
+        assignment = assignment_on(person, business_day)
+        values, attribution = _attributed_values(assignment, person, business_day, today)
         if assignment is None:
-            _issue(issues, "assignment_history_missing", "离职事件缺少对应任职履历")
-        values = _assignment_values(assignment, person)
+            _issue(
+                issues,
+                "assignment_history_missing",
+                "离职事件缺少对应任职履历",
+                person=person,
+                source_type=resignation.source_type,
+                source_id=resignation.change_id,
+                detail=missing_detail(attribution, business_day),
+            )
         facts.append(
             DashboardFact(
                 person_id=person.pk,
@@ -352,11 +688,19 @@ def _facts(actor, date_from: date, date_to: date):
                 cycle_end=business_day,
                 **values,
                 source_id=resignation.change_id,
-                source_type="RESIGNATION",
-                source_version=resignation.change.result_version,
+                source_type=resignation.source_type,
+                source_version=resignation.source_version,
+                attribution=attribution,
+                person_created_on=_person_created_on(person),
             )
         )
-    return facts, issues, people, assignments
+    return facts, issues
+
+
+def _facts(actor, date_from: date, date_to: date):
+    sources = _load_sources(actor)
+    facts, issues = _build_facts(sources, date_from, date_to, timezone.localdate())
+    return facts, issues, sources.people, sources.assignments
 
 
 def _source_fields():
@@ -431,27 +775,28 @@ def _dimension_value(row, dimension):
     return row.employment_type, row.employment_type
 
 
+def _employment_type_unverified():
+    source = dashboard_field_sources().get("employment_type")
+    return isinstance(source, FieldSource) and source.status == "NEEDS_CONFIRMATION"
+
+
+def _group_for(row: DashboardFact, dimension: str) -> tuple[str, str, str]:
+    """The one grouping rule shared by the structure chart and its detail filter."""
+    if row.attribution == "MISSING":
+        return f"{dimension}:history_unverified", "历史待核实", "HISTORY_UNVERIFIED"
+    identifier, label = _dimension_value(row, dimension)
+    if identifier is None or identifier == "":
+        return f"{dimension}:unfilled", "未填写", "UNFILLED"
+    if not label:
+        return f"{dimension}:{identifier}", "历史待核实", "HISTORY_UNVERIFIED"
+    unverified = dimension == "employment_type" and _employment_type_unverified()
+    return f"{dimension}:{identifier}", label, "HISTORY_UNVERIFIED" if unverified else "VALID"
+
+
 def _structure(active_facts, dimension):
-    dimension_source = dashboard_field_sources().get("employment_type")
-    dimension_unverified = (
-        dimension == "employment_type"
-        and isinstance(dimension_source, FieldSource)
-        and dimension_source.status == "NEEDS_CONFIRMATION"
-    )
     groups = {}
     for row in active_facts:
-        identifier, label = _dimension_value(row, dimension)
-        if identifier is None or identifier == "":
-            key, display, state = f"{dimension}:unfilled", "未填写", "UNFILLED"
-        elif not label:
-            key, display, state = f"{dimension}:{identifier}", "历史待核实", "HISTORY_UNVERIFIED"
-        else:
-            key, display, state = (
-                f"{dimension}:{identifier}",
-                label,
-                "HISTORY_UNVERIFIED" if dimension_unverified else "VALID",
-            )
-        groups.setdefault((key, display, state), set()).add(row.person_id)
+        groups.setdefault(_group_for(row, dimension), set()).add(row.person_id)
     total = len({row.person_id for row in active_facts})
     return [
         PeopleDashboardGroup(
@@ -465,7 +810,7 @@ def _structure(active_facts, dimension):
     ]
 
 
-def _period(query: PeopleDashboardQuery, today: date, visible_people):
+def _period(query: PeopleDashboardQuery, today: date, sources: DashboardSources):
     if query.preset != "all":
         return normalize_period(
             query.preset,
@@ -473,24 +818,25 @@ def _period(query: PeopleDashboardQuery, today: date, visible_people):
             date_from=query.date_from,
             date_to=query.date_to,
         )
-    dates = [hire_date for person in visible_people if (hire_date := _verified_hire_date(person))]
+    dates = [hire_date for person in sources.people if (hire_date := _verified_hire_date(person))]
     dates.extend(
-        EmploymentAssignment.objects.filter(
-            person_id__in=[person.pk for person in visible_people]
-        ).values_list("effective_from", flat=True)
+        EmploymentAssignment.objects.filter(person_id__in=sources.people_by_id).values_list(
+            "effective_from", flat=True
+        )
     )
-    start = min(dates) if dates else today
-    return start, today
+    # 全部期间也要覆盖只留下离职结果的历史人员。
+    dates.extend(row.last_working_date for row in sources.resignations)
+    return min([*dates, today]), today
 
 
 def _query_result(actor, query: PeopleDashboardQuery):
     today = timezone.localdate()
-    visible_people = list(_visible_people(actor).only("person_id", "hire_date"))
+    sources = _load_sources(actor)
     try:
-        date_from, date_to = _period(query, today, visible_people)
+        date_from, date_to = _period(query, today, sources)
     except ValueError as exc:
         raise HttpError(422, str(exc)) from exc
-    facts, issues, _, _ = _facts(actor, date_from, date_to)
+    facts, issues = _build_facts(sources, date_from, date_to, today)
     source_status = dashboard_source_status()
     if issues:
         source_status = "PARTIAL"
@@ -530,6 +876,20 @@ def people_dashboard(actor, query: PeopleDashboardQuery):
     )
 
 
+def _validity(row: DashboardFact):
+    if row.attribution == "MISSING":
+        return "HISTORY_UNVERIFIED"
+    if row.department_id is None and row.position_id is None and not row.employment_type:
+        return "UNFILLED"
+    if (
+        (row.department_id and not row.department_name)
+        or (row.position_id and not row.position_name)
+        or (row.employment_type and _employment_type_unverified())
+    ):
+        return "HISTORY_UNVERIFIED"
+    return "VALID"
+
+
 def _detail_row(row: DashboardFact):
     return PeopleDashboardDetail(
         person_id=row.person_id,
@@ -541,33 +901,23 @@ def _detail_row(row: DashboardFact):
         on_duty_days=(row.business_date - row.cycle_start).days + 1
         if row.cycle_start and row.cycle_start <= row.business_date
         else None,
+        person_created_on=row.person_created_on,
         department_id=row.department_id,
         department_name=row.department_name,
         position_id=row.position_id,
         position_name=row.position_name,
         employment_type=row.employment_type,
+        attribution=row.attribution,
         source_type=row.source_type,
         source_id=row.source_id,
         source_version=row.source_version,
-        validity=(
-            "UNFILLED"
-            if row.department_id is None and row.position_id is None and not row.employment_type
-            else "HISTORY_UNVERIFIED"
-            if (
-                (row.department_id and not row.department_name)
-                or (row.position_id and not row.position_name)
-                or (
-                    row.employment_type
-                    and isinstance(dashboard_field_sources()["employment_type"], FieldSource)
-                    and dashboard_field_sources()["employment_type"].status == "NEEDS_CONFIRMATION"
-                )
-            )
-            else "VALID"
-        ),
+        validity=_validity(row),
     )
 
 
 def people_dashboard_details(actor, query: PeopleDashboardDetailsQuery):
+    if query.group_key is not None and not query.group_key.startswith(f"{query.dimension}:"):
+        raise HttpError(422, "明细分组与统计维度不一致")
     date_from, date_to, facts, issues, _, _, source_status = _query_result(actor, query)
     wanted_type = {"active": "ACTIVE", "hire": "HIRE", "leave": "LEAVE"}[query.event_type]
     rows = [
@@ -575,6 +925,7 @@ def people_dashboard_details(actor, query: PeopleDashboardDetailsQuery):
         for row in facts
         if row.event_type == wanted_type
         and (wanted_type == "ACTIVE" or date_from <= row.business_date <= date_to)
+        and (query.group_key is None or _group_for(row, query.dimension)[0] == query.group_key)
     ]
     rows.sort(key=lambda row: (row.business_date, row.person_id, row.source_id or 0), reverse=True)
     people_count = len({row.person_id for row in rows})

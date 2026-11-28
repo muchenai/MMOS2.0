@@ -30,11 +30,11 @@ it.each(["drawer", "page"])("shows Chinese acceptance actions and recorded opera
   expect(within(history).queryByText("HANDOFF", { exact: true })).not.toBeInTheDocument();
   expect(within(history).queryByText("RETURN", { exact: true })).not.toBeInTheDocument();
 });
-it("filters acceptance workbench with server-wide counts and opens the project picker", async () => {
+it("filters acceptance workbench by server stage and opens the project picker", async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith("/acceptances") ? { count: 1, summary: { ALL: 40, SUBMITTED: 30, NEEDS_CHANGES: 5, ACCEPTED: 5 }, items: [batch] } : { count: 0, items: [] }));
   render(<AcceptancePage navigate={vi.fn()} canCreate />);
-  expect(await screen.findByLabelText("待审核数量")).toHaveTextContent("30");
-  fireEvent.click(screen.getByRole("tab", { name: "待修改" }));
+  // The workbench no longer shows summary count cards; stage tabs drive server-side filtering.
+  fireEvent.click(await screen.findByRole("tab", { name: "待修改" }));
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/acceptances"), expect.objectContaining({ params: { query: expect.objectContaining({ stage: "CHANGES", offset: 0 }) }, signal: expect.any(AbortSignal) })));
   fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
   const picker = await screen.findByRole("dialog");

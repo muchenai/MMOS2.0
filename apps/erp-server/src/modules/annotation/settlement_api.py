@@ -1,3 +1,5 @@
+from typing import Literal
+
 from ninja import Router
 
 from erp_server.business import ERRORS, PositiveId
@@ -109,6 +111,7 @@ def receipts(
     search: str = "",
     project_search: str = "",
     project_id: PositiveId | None = None,
+    status: Literal["POSTED", "REVERSED"] | None = None,
     offset: Offset = 0,
     limit: Limit = 50,
 ):
@@ -117,6 +120,7 @@ def receipts(
         search=search,
         project_search=project_search,
         project_id=project_id,
+        status=status,
         offset=offset,
         limit=limit,
     )

@@ -328,6 +328,16 @@ def test_explicit_fresh_retry_can_resume_only_transient_future_hold(manual_resum
     assert result.applied_at is None
 
 
+@pytest.mark.parametrize("changes", [{"status": "INACTIVE"}, {"employment_status": "LEFT"}])
+def test_retry_cannot_resume_an_inactive_or_departed_person(manual_resume, changes):
+    evidence, change, command = manual_resume
+    type(change.person).objects.filter(pk=change.person_id).update(**changes)
+    with pytest.raises((PermissionDenied, HttpError)):
+        hr.resume_approval_change(evidence.pk, command.pk)
+    change.refresh_from_db()
+    assert change.status == "REVIEW_REQUIRED"
+
+
 @pytest.mark.parametrize(
     "problem", ["business_conflict", "version", "overdue", "old_command", "no_marker"]
 )

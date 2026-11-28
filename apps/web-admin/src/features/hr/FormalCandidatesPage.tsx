@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
-import { Alert, Button, Collapse, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { CandidateArrivals, CandidateCheckouts, TrainingCheckoutCode } from "./CandidateActivities";
 import { useMutation, useResource } from "../projects/useResource";
 import { CandidateSyncDialog, type CandidateSyncPermissions } from "./CandidateSyncDialog";
 import { CandidateTrainingPanel } from "./LocalCandidateTraining";
@@ -25,17 +26,22 @@ const sourceFields = [
   ["name", "姓名"], ["recruitment_number", "招聘编号"], ["arrival_date", "人员到岗日期"],
   ["role", "应聘岗位"], ["work_location", "工作地点"], ["project", "需求项目"],
   ["department", "部门"], ["recruiter", "招聘联络人"], ["first_day_status", "第一天状态"],
-  ["second_day_status", "培训结果评定"], ["legacy_employee_no", "来源旧员工编号"],
+  ["training_result", "培训结果评定"], ["legacy_employee_no", "来源旧员工编号"],
 ] as const;
 
-function trainingResult(row: Pick<CandidateDetail, "day_one_outcome" | "day_two_outcome" | "onboarding_link_issue">) {
+function trainingResult(row: Pick<CandidateDetail, "day_one_outcome" | "day_two_outcome" | "onboarding_link_issue" | "training_result" | "source_training_result">) {
+  if (row.training_result) return row.training_result;
+  if (row.source_training_result) return `${row.source_training_result} · 来源`;
   if (row.day_one_outcome === "eliminated" && !row.day_two_outcome) return "首日淘汰";
   if (row.day_two_outcome === "passed" && row.onboarding_link_issue) return "通过 · 入职待核对";
   return resultOptions.find(option => option.value === row.day_two_outcome)?.label ?? "待评定";
 }
 
-function textOrDash(value: string | null | undefined) {
-  return value || "—";
+function textOrDash(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (Array.isArray(value)) return value.length ? value.map(textOrDash).join("、") : "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
 }
 
 type CandidateRow = Awaited<ReturnType<typeof hrApi.candidatePage>>["items"][number];
@@ -48,12 +54,16 @@ function rowAction(row: CandidateRow) {
   return canAssess || row.can_correct || row.can_assign_scope || row.can_retry_training_link || canVerify || canIssueLink ? "办理" : "查看";
 }
 
-export function FormalCandidatesPage({ syncPermissions }: { syncPermissions: CandidateSyncPermissions }) {
+export function FormalCandidatesPage({ syncPermissions, navigate }: {
+  syncPermissions: CandidateSyncPermissions;
+  navigate?: (path: string) => void;
+}) {
   const initialSearch = new URLSearchParams(window.location.search).get("recruitment_number")?.trim();
   const [query, setQuery] = useState<CandidateQuery>({ q: initialSearch, page: 1, page_size: 20 });
   const [detailId, setDetailId] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [tab, setTab] = useState("candidates");
   const load = useCallback((signal: AbortSignal) => hrApi.candidatePage(query, signal), [query]);
   const records = useResource(load, {
     refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true,
@@ -67,6 +77,12 @@ export function FormalCandidatesPage({ syncPermissions }: { syncPermissions: Can
   }
 
   return <EntityListPage title="候选人库">
+    <TrainingCheckoutCode />
+    <Tabs activeKey={tab} onChange={setTab} items={[
+      { key: "candidates", label: "候选人" }, { key: "arrivals", label: "应到名单" },
+      { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
+    ]} />
+    {tab === "candidates" && <>
     <Form<CandidateQuery> layout="vertical" initialValues={{ q: initialSearch }} onFinish={values => {
       const fields = Object.fromEntries(queryFields.map(([key]) => [key, values[key]?.trim()]));
       setQuery({ ...values, ...fields, q: values.q?.trim(), page: 1, page_size: query.page_size });
@@ -98,7 +114,11 @@ export function FormalCandidatesPage({ syncPermissions }: { syncPermissions: Can
       columns={[
         { title: "员工编号", dataIndex: "employee_no", render: textOrDash },
         { title: "招聘编号", dataIndex: "recruitment_number", render: textOrDash },
-        { title: "姓名", dataIndex: "name", render: value => value || "姓名待核对" },
+        { title: "姓名", dataIndex: "name", render: (value, row) => {
+          const label = value || "姓名待核对";
+          return navigate ? <Button type="link" style={{ padding: 0, height: "auto" }}
+            aria-label={`查看候选人详情 ${label}`} onClick={() => navigate(`/hr/candidates/${row.id}`)}>{label}</Button> : label;
+        } },
         { title: "应聘岗位", dataIndex: "role", render: textOrDash },
         { title: "工作地点", dataIndex: "work_location", render: textOrDash },
         { title: "需求项目", dataIndex: "project", render: textOrDash },
@@ -113,6 +133,9 @@ export function FormalCandidatesPage({ syncPermissions }: { syncPermissions: Can
         } },
       ]}
     />
+    </>}
+    {(tab === "arrivals" || tab === "unsigned") && <CandidateArrivals key={tab} unsigned={tab === "unsigned"} navigate={navigate} />}
+    {tab === "checkouts" && <CandidateCheckouts navigate={navigate} />}
     {detailId !== undefined && <CandidateDialog key={detailId} id={detailId} open={detailOpen}
       onClose={() => setDetailOpen(false)} afterClose={returnToRow} refresh={records.reload} />}
     {syncOpen && canUseSync && <CandidateSyncDialog permissions={syncPermissions} close={() => setSyncOpen(false)} refreshCandidates={records.reload} />}

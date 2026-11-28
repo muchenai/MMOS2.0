@@ -10,7 +10,7 @@ from modules.hr.models import Candidate, Person
 from ..models import ProjectMember, ProjectOutputParticipation
 from ..project_roles import role_owners
 from ..project_status import TERMINAL_PROJECT_STATUSES
-from .access import project_for_actor
+from .access import project_for_actor, require_project_operation
 
 ROLE_LABELS = {
     "ANNOTATOR": "标注员",
@@ -19,6 +19,29 @@ ROLE_LABELS = {
     "PA": "PA",
     "QA": "QA",
 }
+
+
+def authorize_personnel_handoff(actor, project_id, trigger):
+    """Validate the originating project action at the HR service boundary."""
+    project = project_for_actor(actor, project_id, include_members=True)
+    if trigger == "RESPONSIBLE_CHANGED":
+        require_project_operation(actor, project, "reassign_project")
+    elif trigger == "PROJECT_ENDED":
+        from .settlement_access import operation_allowed, require_operation
+
+        if not any(
+            operation_allowed(actor, project, code)
+            for code in (
+                "annotation.approve_acceptance",
+                "annotation.confirm_acceptance",
+                "annotation.retry_acceptance_billing",
+            )
+        ):
+            require_operation(actor, project, "annotation.close_project")
+    else:
+        from ninja.errors import HttpError
+
+        raise HttpError(422, "不支持的人员交接类型")
 
 
 def _merge_review_state(current, incoming):
@@ -210,9 +233,19 @@ def project_personnel(actor, project_id):
     candidates = Candidate.objects.filter(training_project_id=project.pk).only(
         "pk", "details", "status"
     )
+    from modules.hr.services import project_training_personnel
+
+    training = project_training_personnel(actor, project.pk)
     for candidate in candidates:
+        current_training = training.get(candidate.pk)
+        if candidate.details.get("training_flow") == "project_v1" and current_training is None:
+            continue
         candidate_row = _training_candidate_row(
             candidate, project_is_current=project.status not in TERMINAL_PROJECT_STATUSES
         )
+        if current_training:
+            candidate_row["candidate_id"] = candidate.pk
+            candidate_row["can_assess_training"] = current_training["can_assess"]
+            candidate_row["current_member"] &= current_training["current_member"]
         rows.setdefault(candidate_row["key"], candidate_row)
     return list(rows.values())

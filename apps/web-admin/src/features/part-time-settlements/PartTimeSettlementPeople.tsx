@@ -52,7 +52,7 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
       <span className="payment-list-primary">{full('project_name') ? row.project_name || '—' : '无权限'}</span>
       <span className="payment-list-secondary">{full('project_code') ? row.project_code || '—' : '无权限'}</span>
     </> },
-    { title: '审批单号', width: 142, render: (_, row) => <Button type="link" onClick={() => openSource(row)}>{full('serial_number') && row.serial_number || '来源审批'}</Button> },
+    { title: '审批单号', width: 142, render: (_, row) => <Button type="link" onClick={() => openSource(row)}>{full('serial_number') && row.serial_number || '查看审批'}</Button> },
   ];
   const content = <>
     {ledgerSlot(slots?.filters, <div className="payment-list-filters" role="search" aria-label="人员明细筛选">
@@ -79,7 +79,7 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
           {canLinkPeople(capabilities) && row.can_link && row.association_status !== 'MATCHED' &&
             <div><Button type="link" onClick={() => setLinkId(row.id)}>关联</Button></div>}
         </> },
-        { title: '来源位置', width: 175, hidden: narrow, render: (_, row) => <>
+        { title: '附件位置', width: 175, hidden: narrow, render: (_, row) => <>
           <span className="payment-list-primary">{attachmentLabel(row.attachment_ordinal, row.attachment_name, row.attachment_occurrence)}</span>
           <span className="payment-list-secondary">{row.sheet_name} · 第{row.row_number}行</span>
         </> },
@@ -97,11 +97,11 @@ export function PartTimeSettlementPeople({ recordId, attachmentOccurrence, capab
         { key: 'remark', label: '备注', children: detail.remark_available && canRevealIdentity(capabilities)
           ? <ProtectedValue label="查看备注" load={async () => (await settlementApi.remark(detail.id)).remark} /> : '—' },
         { key: 'record', label: '审批单号', children: recordId === undefined
-          ? <Button type="link" onClick={() => openSource(detail)}>{full('serial_number') && detail.serial_number || '来源审批'}</Button>
+          ? <Button type="link" onClick={() => openSource(detail)}>{full('serial_number') && detail.serial_number || '查看审批'}</Button>
           : full('serial_number') ? detail.serial_number || '—' : '无权限' },
-        { key: 'attachment', label: '来源附件', children: attachmentLabel(detail.attachment_ordinal, detail.attachment_name, detail.attachment_occurrence) },
+        { key: 'attachment', label: '所在附件', children: attachmentLabel(detail.attachment_ordinal, detail.attachment_name, detail.attachment_occurrence) },
         { key: 'sheet', label: '工作表', children: detail.sheet_name },
-        { key: 'row', label: '来源行号', children: detail.row_number },
+        { key: 'row', label: '原表行号', children: detail.row_number },
       ]} />
     </Modal>}
     {link && canLinkPeople(capabilities) && <PersonLink key={link.id} line={link} close={() => setLinkId(undefined)} deny={state.deny} changed={() => {

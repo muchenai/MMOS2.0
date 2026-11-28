@@ -1,6 +1,6 @@
 """审批待生效与生效事务；员工编号、登录绑定、历史项目不随异动重建。"""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
@@ -23,6 +23,33 @@ from .assignment_preview import current_for_change
 from .assignment_validation import target_resources
 from .assignment_write import replace_assignment
 
+BJ = ZoneInfo("Asia/Shanghai")
+PAST_EFFECTIVE_ERROR = "past_effective_date"
+SUPERSEDED_ERROR = "superseded_by_later_assignment"
+
+
+def classify_late_arrival(evidence):
+    """区分启用前存量与运行期迟到；口径与审批执行策略的启用边界一致。
+
+    缺启用时点或审批实际发生时间时返回 unknown，保留最近可信状态待核对。
+    """
+    event = evidence.event
+    job = event.execution_job if event.execution_job_id else None
+    started_at = job.policy.started_at if job is not None else None
+    occurred_at = event.approval_created_at
+    if started_at is None or occurred_at is None:
+        return "unknown"
+    return "backfill" if occurred_at < started_at else "runtime_late"
+
+
+def late_change_superseded(change_type, effective_date, assignment, today):
+    """迟到重判不能倒改已被后续任职取代的主任职。"""
+    return (
+        effective_date < today
+        and change_type in {"RESIGNATION", "POSITION_TRANSFER", "WORK_LOCATION_CHANGE"}
+        and assignment.effective_from > effective_date
+    )
+
 
 def _audit(actor, action, change):
     audit.record_business_operation(
@@ -41,54 +68,6 @@ def _audit(actor, action, change):
     )
 
 
-# 保密、竞业类约定独立于劳动关系，离职不随之终止。
-_CONTRACT_KEPT_ON_RESIGNATION = ("保密", "NDA", "竞业")
-
-
-def _terminate_labor_contracts_on_resignation(actor, person, effective_date):
-    """离职生效时按生效日终止主劳动合同，保密与竞业约定继续按自身条件履行。"""
-    from django.db.models import Q
-
-    from ..contract_execution_policy import contract_execution
-    from ..models import EmploymentContract
-
-    contracts = (
-        EmploymentContract.objects.select_for_update()
-        .filter(Q(details__person_id=person.pk) | Q(details__personId=person.pk))
-        .filter(status="ACTIVE")
-        .order_by("pk")
-    )
-    for contract in contracts:
-        details = contract.details if isinstance(contract.details, dict) else {}
-        contract_type = str(details.get("contract_type") or "")
-        if any(marker in contract_type for marker in _CONTRACT_KEPT_ON_RESIGNATION):
-            continue
-        terms = dict(details.get("terms") or {})
-        if terms.get("termination_effective_on"):
-            # 已有人工核对过的终止登记，不覆盖既有结论。
-            continue
-        signing_status = details.get("signing_status") or (
-            "signed" if details.get("signed_at") else "unknown"
-        )
-        if contract_execution(signing_status, terms, today=effective_date)["state"] != "in_effect":
-            # 未签署、未生效或已到期的合同不按离职改写。
-            continue
-        before = dict(terms)
-        terms["termination_effective_on"] = effective_date.isoformat()
-        terms["revision"] = before.get("revision", 0) + 1
-        contract.details = {**details, "terms": terms}
-        contract.save(update_fields=["details", "updated_at"])
-        audit.record_business_operation(
-            actor=actor,
-            action="employment_contract.termination_recorded",
-            object_type="employment_contract",
-            object_id=contract.pk,
-            before=before,
-            after=terms,
-            reason="离职生效，主劳动合同按生效日终止",
-        )
-
-
 @transaction.atomic
 def stage_approval_change(evidence_id):
     lock_structure_mutation()
@@ -104,12 +83,28 @@ def stage_approval_change(evidence_id):
         if existing.request_digest != evidence.detail_digest:
             raise HttpError(409, "同一审批的员工或生效内容已经变化，需要人工核查")
         return existing
-    today = timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date()
+    today = timezone.now().astimezone(BJ).date()
     current_for_change(person, today)
     if person.assignment_version != evidence.assignment_version:
         raise HttpError(409, "人员任职在审批核验期间发生变化")
-    past = evidence.effective_at.astimezone(ZoneInfo("Asia/Shanghai")).date() < today
-    # 已过期的首次到达不倒改历史；只有接受的离职计划才建立即时访问截止边界。
+    past = evidence.effective_at.astimezone(BJ).date() < today
+    # 2.8.1 §2：获批结果晚到按当前时间重判；启用前的历史存量仍交人工核对。
+    late_kind = classify_late_arrival(evidence) if past else ""
+    runtime_late = late_kind == "runtime_late"
+    hold = past and not runtime_late
+    details = {}
+    if past:
+        details = {
+            "late_kind": late_kind,
+            "late_approval_occurred_at": (
+                evidence.event.approval_created_at.isoformat()
+                if evidence.event.approval_created_at
+                else None
+            ),
+            "late_rejudged_at": timezone.now().isoformat() if runtime_late else None,
+        }
+    # 运行期迟到按获批日重判并立即生效；历史存量不倒改，保持待核对。
+    # 离职的访问截止仍取获批生效日，与数据库约束及即时撤权口径一致。
     change = PersonnelChange.objects.create(
         person=person,
         company_id=person.company_id,
@@ -121,10 +116,11 @@ def stage_approval_change(evidence_id):
         change_type=evidence.change_type,
         effective_at=evidence.effective_at,
         access_cutoff_at=evidence.effective_at
-        if evidence.change_type == "RESIGNATION" and not past
+        if evidence.change_type == "RESIGNATION" and (not past or runtime_late)
         else None,
-        status="REVIEW_REQUIRED" if past else "WAITING",
-        error_code="past_effective_date" if past else "",
+        status="REVIEW_REQUIRED" if hold else "WAITING",
+        error_code=PAST_EFFECTIVE_ERROR if hold else "",
+        details=details,
     )
     if (
         evidence.change_type == "RESIGNATION"
@@ -133,14 +129,12 @@ def stage_approval_change(evidence_id):
     ):
         person.employment_status = Person.EmploymentStatus.LEAVING
         person.save(update_fields=["employment_status", "updated_at"])
-    _audit(actor, "lifecycle.staged", change)
+    _audit(actor, "lifecycle.late_rejudged" if runtime_late else "lifecycle.staged", change)
     return change
 
 
 @transaction.atomic
 def apply_approval_change(change_id, evidence_id):
-    from modules.iam.services import advance_authorization_revision, revoke_resigned_person_access
-
     lock_structure_mutation()
     evidence, actor = verified_evidence(evidence_id)
     change = PersonnelChange.objects.select_for_update().get(pk=change_id)
@@ -154,13 +148,20 @@ def apply_approval_change(change_id, evidence_id):
         raise HttpError(409, "审批生效证据与原计划不一致")
     if change.status != "WAITING" or change.effective_at > timezone.now():
         return change
+    return _apply_change(change, evidence, actor)
+
+
+def _apply_change(change, evidence, actor):
+    """应用已核验的人事计划；调用方负责证据、范围与状态校验。"""
+    from modules.iam.services import advance_authorization_revision, revoke_resigned_person_access
+
     person = Person.objects.select_for_update().get(pk=change.person_id)
     if person.assignment_version != change.expected_version:
         change.status, change.error_code = "CONFLICT", "assignment_version_changed"
         change.save(update_fields=["status", "error_code", "updated_at"])
         _audit(actor, "lifecycle.review_required", change)
         return change
-    today = timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date()
+    today = timezone.now().astimezone(BJ).date()
     assignment = current_for_change(
         person,
         today,
@@ -170,7 +171,21 @@ def apply_approval_change(change_id, evidence_id):
         raise HttpError(409, "缺少有效主任职")
     before = person.employment_status
     before_probation = person.probation_status
-    effective_date = change.effective_at.astimezone(ZoneInfo("Asia/Shanghai")).date()
+    effective_date = change.effective_at.astimezone(BJ).date()
+    # 迟到重判倒改不了已被后续任职取代的历史：保留核对依据，不硬插旧段。
+    if late_change_superseded(change.change_type, effective_date, assignment, today):
+        change.status, change.error_code = "REVIEW_REQUIRED", SUPERSEDED_ERROR
+        change.details = {
+            **(change.details or {}),
+            "superseded": {
+                "effective_date": effective_date.isoformat(),
+                "current_assignment_from": assignment.effective_from.isoformat(),
+                "checked_at": timezone.now().isoformat(),
+            },
+        }
+        change.save(update_fields=["status", "error_code", "details", "updated_at"])
+        _audit(actor, "lifecycle.review_required", change)
+        return change
     if change.change_type == "RESIGNATION":
         assignment.status, assignment.effective_to = "CLOSED", effective_date
         assignment.save(update_fields=["status", "effective_to", "updated_at"])
@@ -189,7 +204,16 @@ def apply_approval_change(change_id, evidence_id):
             effective_at=change.effective_at,
             source_change_id=change.pk,
         )
-        _terminate_labor_contracts_on_resignation(actor, person, effective_date)
+        # 2.10.0 §3.1／§4.7：离职正式生效时结束对应劳动、劳务或实习主合同执行，
+        # 保密等其他协议按自身期限独立判断。单份合同失败只留痕，不回退离职。
+        from .contract_exit import terminate_main_contracts_for_exit
+
+        terminate_main_contracts_for_exit(
+            person,
+            effective_on=effective_date,
+            change_id=change.pk,
+            reason="离职正式生效，按最后工作日次日结束主合同执行",
+        )
     elif change.change_type == "POSITION_TRANSFER":
         company, department, position, manager = target_resources(
             person,
@@ -281,6 +305,76 @@ def apply_approval_change(change_id, evidence_id):
         revoke_resigned_person_access(change.pk)
     advance_authorization_revision()
     _audit(actor, "lifecycle.applied", change)
+    return change
+
+
+@transaction.atomic
+def release_past_change(actor, change_id, *, effective_from=None, reason=""):
+    """人工放行启用前存量计划：确认后按当前时点应用，生效日可指定但不晚于今天。"""
+    from .onboarding_access import permits_onboarding_action
+
+    lock_structure_mutation()
+    change = PersonnelChange.objects.select_for_update().filter(pk=change_id).first()
+    if change is None:
+        raise HttpError(404, "人事计划不存在")
+    if change.status != "REVIEW_REQUIRED" or change.error_code != PAST_EFFECTIVE_ERROR:
+        raise HttpError(409, "当前人事计划不需要人工放行")
+    evidence = change.approval_evidence
+    if evidence is None:
+        raise HttpError(409, "缺少可核验的审批证据，请重新核验审批结果")
+    permission = (
+        "hr.set_person_status"
+        if change.change_type == "RESIGNATION"
+        else "hr.change_primary_assignment"
+    )
+    if not permits_onboarding_action(actor, permission):
+        raise PermissionDenied
+    reason = (reason or "").strip()
+    if not reason:
+        raise HttpError(422, "请填写放行依据")
+    person = Person.objects.select_for_update().get(pk=change.person_id)
+    now = timezone.now()
+    previous_effective = change.effective_at
+    if effective_from is not None and (
+        previous_effective is None or effective_from != previous_effective.astimezone(BJ).date()
+    ):
+        target = datetime.combine(effective_from, time.min, tzinfo=BJ)
+        if target > now:
+            raise HttpError(422, "放行日期不能晚于当前时间")
+        change.effective_at = target
+        if change.change_type == "RESIGNATION":
+            change.access_cutoff_at = target
+    if change.change_type == "RESIGNATION" and change.access_cutoff_at is None:
+        # 人工放行即视为接受该离职计划，补建访问截止边界并立即撤权。
+        change.access_cutoff_at = change.effective_at
+    # 人工确认即接受当前任职事实，避免放行后立刻因版本变化转冲突。
+    change.expected_version = person.assignment_version
+    change.details = {
+        **(change.details or {}),
+        "past_release": {
+            "reason": reason,
+            "released_by": getattr(actor, "pk", None),
+            "released_at": now.isoformat(),
+            "original_effective_at": (
+                previous_effective.astimezone(BJ).isoformat() if previous_effective else None
+            ),
+        },
+    }
+    change.status, change.error_code = "WAITING", ""
+    change.save(
+        update_fields=[
+            "effective_at",
+            "access_cutoff_at",
+            "expected_version",
+            "details",
+            "status",
+            "error_code",
+            "updated_at",
+        ]
+    )
+    _audit(actor, "lifecycle.past_released", change)
+    if change.effective_at <= timezone.now():
+        return _apply_change(change, evidence, actor)
     return change
 
 
@@ -421,7 +515,11 @@ def resume_approval_change(evidence_id, retry_command_id):
         or evidence.reverted
     ):
         raise HttpError(409, "当前人事计划需要人工核实，不能自动恢复")
-    current_for_change(person, timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date())
+    current_for_change(
+        person,
+        timezone.now().astimezone(BJ).date(),
+        allow_leaving=change.change_type == "RESIGNATION",
+    )
     change.status, change.error_code = "WAITING", ""
     change.save(update_fields=["status", "error_code", "updated_at"])
     _audit(actor, "lifecycle.resumed", change)

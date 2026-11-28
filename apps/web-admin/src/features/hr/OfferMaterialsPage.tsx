@@ -107,7 +107,7 @@ function MaterialReview() {
   const accessDenied = state.error instanceof ApiError && [401, 403, 404].includes(state.error.status);
   return <>
     <FilterPanel>
-      <Input.Search aria-label="搜索招聘编号或 Offer 来源" placeholder="招聘编号或 Offer 来源" allowClear
+      <Input.Search aria-label="搜索姓名、资料编号、招聘编号或员工编号" placeholder="姓名、资料编号、招聘编号、员工编号或 Offer 来源" allowClear
         onSearch={value => { setPage(1); setSearch(value.trim()); }} />
       <Select aria-label="关联状态" value={status} onChange={value => { setPage(1); setStatus(value); }}
         options={[...Object.entries(statuses).map(([value, label]) => ({ value, label })), { value: "all", label: "全部" }]} />
@@ -137,13 +137,17 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1600 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
         { title: "资料编号", dataIndex: "id" },
+        { title: "姓名", dataIndex: "name", render: value => value || "待核对" },
+        { title: "联系方式", dataIndex: "phone", render: value => value || "待核对" },
         { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },
         { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
+        { title: "员工编号", dataIndex: "employee_no", render: value => value || "待关联" },
+        { title: "企业账号关联", dataIndex: "enterprise_account_linked", render: value => value === true ? "已关联" : "待核验" },
         { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
         { title: "本人资料", render: (_, row) => row.material_check ? materialCheckLabels[row.material_check.state] : "—" },
         { title: "具体缺项", render: (_, row) => row.material_check?.missing_fields?.length

@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Empty, Flex, Space, Table, Tabs, Typography } from 'antd';
-import dayjs from 'dayjs';
+import { Alert, Button, Descriptions, Flex, Space, Table, Tag, Typography } from 'antd';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { hrApi, type LocalOnboardingRow } from './api';
+import type { Schema } from '../projects/api';
+import { PersonAttendanceRecords } from './PersonAttendanceRecords';
 import { TrainingSubsidySummary } from './TrainingSubsidySummary';
 
 const hiringIntentLabels: Record<NonNullable<LocalOnboardingRow['hiring_intent']>, string> = {
@@ -58,8 +59,14 @@ function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: 
       { key: 'role', label: '应聘岗位', children: row.role || '待核对' },
       { key: 'work-location', label: '工作地点', children: row.work_location || '待核对' },
       { key: 'department', label: '部门', children: row.department || '待核对' },
-      { key: 'arrival-date', label: '首日培训日期', children: row.training_schedule?.day_one || row.arrival_date || '待核对' },
-      { key: 'second-date', label: '次日培训日期', children: row.training_schedule?.day_two || '待核对' },
+      ...(row.project_training_schedule ? [
+        { key: 'training-days', label: '本次培训工作日天数', children: String(row.project_training_schedule.locked_days) },
+        { key: 'arrival-date', label: '培训开始日期', children: String(row.project_training_schedule.started_on) },
+        { key: 'training-deadline', label: '评定截止日期', children: row.project_training_schedule.deadline_on ? `${String(row.project_training_schedule.deadline_on)} 18:00` : '公司日历待补齐' },
+      ] : [
+        { key: 'arrival-date', label: '首日培训日期', children: row.training_schedule?.day_one || row.arrival_date || '待核对' },
+        { key: 'second-date', label: '次日培训日期', children: row.training_schedule?.day_two || '待核对' },
+      ]),
       ...(row.training_schedule?.issue ? [{ key: 'schedule-issue', label: '培训日程状态', children: trainingScheduleIssueLabels[row.training_schedule.issue] }] : []),
       { key: 'hiring-intent', label: '入职意愿', children: row.hiring_intent ? hiringIntentLabels[row.hiring_intent] : '待确认' },
       { key: 'hiring-confirmed', label: '入职确认', children: row.hiring_confirmed ? '已确认' : '待确认' },
@@ -104,64 +111,79 @@ export function PersonRecruitmentPanel({ personId, navigate }: {
   />;
 }
 
-export function PersonAttendancePanel({ personId, canReadApprovalRecords }: {
+export function PersonAttendancePanel({ personId }: {
   personId: number;
   canReadApprovalRecords: boolean;
+  navigate: (path: string) => void;
 }) {
-  const [month, setMonth] = useState(() => dayjs(new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date())).startOf('month'));
-  const monthInputId = `person-${personId}-attendance-month`;
-  const monthText = month.format('YYYY-MM');
-  const currentMonthText = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit',
-  }).format(new Date());
-  const isCurrentMonth = monthText === currentMonthText;
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.personAttendance(personId, monthText, signal), [personId, monthText]), { refreshOnPermissionsChanged: true });
-  const approvalTabs = [
-    { key: 'leave', label: '请假记录' },
-    { key: 'overtime', label: '加班记录' },
-  ].map(tab => ({
-    ...tab,
-    children: canReadApprovalRecords
-      ? <Alert type="info" showIcon title={`${tab.label}待接入`} />
-      : <Alert type="warning" showIcon title="当前账号没有人事审批读取权限" />,
-  }));
+  return <PersonAttendanceRecords key={personId} personId={personId} />;
+}
 
+const sourceStateLabels: Record<Schema['PersonFeishuSource']['state'], string> = {
+  UNCONFIGURED: '未配置',
+  NOT_READ: '尚未读取',
+  AVAILABLE: '读取成功',
+  STALE: '读取失败，保留上次成功数据',
+  FAILED: '读取失败',
+};
+
+function sourceValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return JSON.stringify(value);
+}
+
+export function PersonFeishuSourcePanel({
+  personId,
+  source,
+  reload,
+}: {
+  personId: number;
+  source?: Schema['PersonFeishuSource'] | null;
+  reload: () => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const state = source?.state ?? 'NOT_READ';
+  const refresh = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await hrApi.refreshPersonFeishuSource(personId);
+      reload();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '读取飞书来源失败');
+    } finally {
+      setLoading(false);
+    }
+  };
   return <Flex vertical gap={16}>
     <Flex align="center" gap={8} wrap>
-      <label htmlFor={monthInputId}>统计月份</label>
-      <DatePicker id={monthInputId} picker="month" value={month} format="YYYY-MM" allowClear={false}
-        onChange={value => { if (value) setMonth(value); }} />
-      <Button loading={state.loading} onClick={state.reload}>{isCurrentMonth ? '刷新本月出勤' : '重读所选月份出勤'}</Button>
+      <Tag color={state === 'AVAILABLE' ? 'green' : state === 'STALE' || state === 'FAILED' ? 'red' : undefined}>
+        {sourceStateLabels[state]}
+      </Tag>
+      <Typography.Text type="secondary">
+        已映射 {source?.mapped_field_count ?? 0} 项，最近成功读取 {formatDateTime(source?.last_success_at)}
+      </Typography.Text>
+      <Button loading={loading} onClick={refresh}>刷新飞书来源</Button>
     </Flex>
-    <Tabs destroyOnHidden items={[
-      { key: 'daily', label: '每日出勤', children: <Flex vertical gap={16}>
-        <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
-          { key: 'days', label: '月度出勤天数', children: state.data?.state === 'AVAILABLE' ? state.data.total_days ?? '已读取但未汇总' : state.data?.state === 'NOT_CONNECTED' ? '待接入' : '未取得数据' },
-          { key: 'hours', label: '月度总工时', children: state.data?.state === 'AVAILABLE' ? state.data.total_hours ?? '已读取但未汇总' : state.data?.state === 'NOT_CONNECTED' ? '待接入' : '未取得工时' },
-          { key: 'source', label: '资料来源', children: state.data?.source ?? (state.data?.state === 'NOT_CONNECTED' ? '待接入' : '待核对') },
-          { key: 'read-at', label: '最近读取时间', children: formatDateTime(state.data?.read_at) },
-        ]} />
-        <section aria-label="每日出勤明细">
-          <Typography.Title level={5}>每日出勤明细</Typography.Title>
-          {state.data?.state === 'AVAILABLE' && state.data.daily.length > 0
-            ? <Table size="small" rowKey="date" dataSource={state.data.daily} pagination={false} columns={[{ title: '日期', dataIndex: 'date' }, { title: '状态', dataIndex: 'status', render: value => value ?? '—' }, { title: '明细', dataIndex: 'values', render: value => JSON.stringify(value) }]} />
-            : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`${month.format('YYYY-MM')} 的飞书出勤明细${state.data?.state === 'NOT_CONNECTED' ? '尚未接入' : '暂无记录'}`} />}
-        </section>
-        <section aria-label="出勤异常记录">
-          <Typography.Title level={5}>异常记录</Typography.Title>
-          <Typography.Text type="secondary">异常记录来源待核实</Typography.Text>
-        </section>
-        <section aria-label="出勤读取历史">
-          <Typography.Title level={5}>读取历史</Typography.Title>
-          {state.data?.history?.length
-            ? <Table size="small" rowKey="read_at" dataSource={state.data.history} pagination={false}
-              columns={[{ title: '读取时间', dataIndex: 'read_at', render: formatDateTime }, { title: '总工时', dataIndex: 'total_hours', render: value => value ?? '未取得' }, { title: '出勤天数', dataIndex: 'total_days', render: value => value ?? '未汇总' }, { title: '来源', dataIndex: 'source' }]} />
-            : <Typography.Text type="secondary">暂无读取历史</Typography.Text>}
-        </section>
-      </Flex> },
-      ...approvalTabs,
-    ]} />
+    {error && <Alert type="error" showIcon title={error} />}
+    {source?.failure_reason && <Alert type="warning" showIcon title="最近一次读取失败" description={source.failure_reason} />}
+    {source?.source_record_id && <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+      { key: 'source', label: '来源', children: source.source },
+      { key: 'record', label: '飞书记录号', children: source.source_record_id },
+      { key: 'attempt', label: '最近尝试时间', children: formatDateTime(source.last_attempt_at) },
+    ]} />}
+    <Table<Schema['PersonFeishuSource']['fields'][number]>
+      size="small"
+      rowKey="name"
+      dataSource={source?.fields ?? []}
+      pagination={{ pageSize: 20, showSizeChanger: false }}
+      locale={{ emptyText: state === 'UNCONFIGURED' ? '尚未配置飞书人员主库' : '尚未取得来源快照' }}
+      columns={[
+        { title: '来源字段', dataIndex: 'name' },
+        { title: '来源值', dataIndex: 'value', render: (value: unknown, field) => field.redacted ? <Typography.Text type="secondary">无权限查看</Typography.Text> : sourceValue(value) },
+      ]}
+    />
   </Flex>;
 }

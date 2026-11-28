@@ -75,6 +75,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   const financialRecord = /^\/(invoices|receipts)\/[1-9]\d*$/.exec(currentPath);
   if (financialRecord && labels.has(`/${financialRecord[1]}`)) return [root, { label: "财务" }, { label: labels.get(`/${financialRecord[1]}`)!, href: `/${financialRecord[1]}` }, { label: financialRecord[1] === "invoices" ? "发票详情" : "收款详情" }];
   if (currentLabel) return [root, { label: currentLabel }];
+  if (/^\/hr\/candidates\/[1-9]\d*$/.test(currentPath) && labels.has("/hr/candidates")) {
+    return [root, { label: "候选人库", href: "/hr/candidates" }, { label: "候选人详情" }];
+  }
   const group = /^\/(acceptance-groups|finance-groups)\/\d+$/.exec(currentPath);
   if (group) {
     const parent = group[1] === "finance-groups" ? "/invoices" : "/acceptances";
@@ -122,7 +125,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   const section = /^\/projects\/(\d+)\/(stages|acceptances|finance|history|signing|pricing)$/.exec(currentPath);
   if (section?.[2] === "pricing" && !labels.has("/projects")) return [root, { label: "工作台", href: "/" }, { label: "项目计费参数" }];
   if (section && labels.has("/projects")) {
-    const sectionLabels: Record<string, string> = { stages: "概况", acceptances: "分期验收", finance: "开票与回款", history: "变更记录", signing: "客户标识与签单", pricing: "规则与经营" };
+    const sectionLabels: Record<string, string> = { stages: "概况", acceptances: "阶段验收", finance: "开票与回款", history: "变更记录", signing: "客户标识与签单", pricing: "规则与经营" };
     return [root, { label: labels.get("/projects")!, href: "/projects" },
       { label: "项目详情", href: `/projects/${section[1]}` }, { label: sectionLabels[section[2]] }];
   }

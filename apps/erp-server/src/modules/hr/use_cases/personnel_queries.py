@@ -12,6 +12,7 @@ from ..models import (
     PersonnelChange,
     ProbationConversion,
 )
+from .approval_changes import PAST_EFFECTIVE_ERROR, SUPERSEDED_ERROR
 from .people_queries import directory_entries
 from .person_dossier import person_benefits, person_dossier
 
@@ -23,6 +24,12 @@ def _person_projects(actor, person_id):
         return annotation_services.person_project_associations(actor, person_id)
     except PermissionDenied:
         return []
+
+
+def _feishu_source(actor, person_id):
+    from modules.integration import services as integration_services
+
+    return integration_services.personnel_source_snapshot(actor, person_id)
 
 
 @sensitive_variables()
@@ -43,6 +50,7 @@ def person_detail(actor, person_id):
         dossier=person_dossier(actor, person.pk),
         benefits=person_benefits(actor, person.pk),
         projects=_person_projects(actor, person.pk),
+        feishu_source=_feishu_source(actor, person.pk),
     )
 
 
@@ -214,6 +222,15 @@ def personnel_change_detail(actor, change_id):
     ).first()
     if conversion:
         after["conversion_date"] = conversion.conversion_date
+    details = change.details if isinstance(change.details, dict) else {}
+    late_kind = details.get("late_kind")
+    reason = None
+    if change.status not in {"APPLIED", "UNCHANGED"}:
+        reason = "尚未生效，请核实业务处理状态"
+        if change.error_code == PAST_EFFECTIVE_ERROR:
+            reason = "获批生效日早于当前日期，需人事确认后放行"
+        elif change.error_code == SUPERSEDED_ERROR:
+            reason = "生效日之后已有新的任职记录，需人工核实后处理"
     return dict(
         **_entry(change, _approval_refs(actor, [change])),
         before=before,
@@ -221,7 +238,9 @@ def personnel_change_detail(actor, change_id):
         result_available=change.assignment_id is not None
         or lifecycle is not None
         or conversion is not None,
-        unprocessed_reason=None
-        if change.status in {"APPLIED", "UNCHANGED"}
-        else "尚未生效，请核实业务处理状态",
+        unprocessed_reason=reason,
+        late_kind=late_kind if late_kind in {"backfill", "runtime_late", "unknown"} else None,
+        can_release=change.status == "REVIEW_REQUIRED"
+        and change.error_code == PAST_EFFECTIVE_ERROR
+        and change.approval_evidence_id is not None,
     )

@@ -82,6 +82,47 @@ def _merge_known(old, new):
     return copy.deepcopy(old), False, type(old) is not type(new) or old != new
 
 
+def approved_facts_differ(record, values, snapshot):
+    """Read-only twin of freeze_approved_source's part_time_source_discrepancy checks.
+
+    Lets a read that fails earlier (attachment verification) still report that the
+    amount, project, applicant or application differs from what was approved.
+    """
+    frozen = record.approved_snapshot or {}
+    if not frozen or values["conclusion"] != "APPROVED":
+        return False
+    prior = frozen.get("completeness", {})
+    old_application = copy.deepcopy(frozen.get("application", {}))
+    incoming_application = copy.deepcopy(snapshot["application"])
+    for key in ("source_start_time", "source_end_time"):
+        old_application.pop(key, None)
+        incoming_application.pop(key, None)
+    old_requested = old_application.pop("requested_amount", None)
+    incoming_requested = incoming_application.pop("requested_amount", None)
+    _, _, conflict = _merge_known(old_application, incoming_application)
+    if snapshot.get("source_completeness", {}).get("application", True) and not conflict:
+        _, _, conflict = _merge_known(old_requested, incoming_requested)
+    if conflict:
+        return True
+    applicant = snapshot.get("source_applicant_open_id", "")
+    saved_applicant = frozen.get("source_applicant_open_id")
+    if saved_applicant and applicant and saved_applicant != applicant:
+        return True
+    if values["approved_amount"] is not None and prior.get("amount"):
+        # freeze_approved_source fills a missing currency before comparing it.
+        currency = frozen.get("currency", snapshot["currency"])
+        if frozen.get("approved_amount") != snapshot["approved_amount"]:
+            return True
+        if currency != snapshot["currency"]:
+            return True
+    has_project = values["project_code"] or values["application"].get("payment_details")
+    return bool(
+        has_project
+        and prior.get("project")
+        and any(frozen.get(key) != snapshot[key] for key in ("project_code", "project_name"))
+    )
+
+
 def freeze_approved_source(record, values, snapshot, *, config):
     # Caller owns settlement/config/record/job locks and a valid read lease.
     from .finance_approval_reads import _digest, _match_project
@@ -197,7 +238,10 @@ def freeze_approved_source(record, values, snapshot, *, config):
                     for item in snapshot["attachments"]
                 ]
                 if old != current:
-                    diagnostic = "part_time_attachment_changed"
+                    # An amount, project or applicant discrepancy outranks an attachment
+                    # change: its message already says the original attachments were kept.
+                    if not diagnostic:
+                        diagnostic = "part_time_attachment_changed"
                 else:
                     for frozen_item, current_item in zip(
                         frozen["attachments"], snapshot["attachments"], strict=True

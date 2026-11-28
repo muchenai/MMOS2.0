@@ -69,6 +69,7 @@ function publishedRows() {
     arrangement_id: index + 11,
     version: 3,
     classification: 'FULL_TIME',
+    classification_reason: '',
     relation: 'OWN',
     reason: '',
     recorded_at: '',
@@ -226,6 +227,44 @@ it('在项人员的修改可用日期入口常驻，仅在所选人员均可办�
   expect(action).toBeEnabled();
   fireEvent.click(within(screen.getByRole('row', { name: /乙.*A1/ })).getByRole('checkbox'));
   expect(action).toBeDisabled();
+});
+
+it('在项人员以可用计划列展示，实习生不显示计划，不能办理时写明原因', async () => {
+  const [base] = publishedRows();
+  const person = (index: number, updates: Partial<Row>): Row => ({
+    ...base, key: `p:7:${index}`, person_id: index, name: `员工${index}`, employee_no: `P${index}`,
+    kind: 'PERSON', status: 'UNPUBLISHED', actions: [], ...updates,
+  });
+  const rows = [
+    person(1, {}),
+    person(2, { classification: 'INTERN', status: '' }),
+    person(3, { classification: 'UNKNOWN', classification_reason: 'EMPLOYMENT_TYPE_UNMAPPED' }),
+    person(4, { classification: 'FULL_TIME', classification_reason: 'NO_MANAGEMENT_PERIOD' }),
+  ];
+  vi.mocked(schedulingApi.rows).mockImplementation(async (query) => {
+    const items = query.row_key ? rows.filter((row) => row.key === query.row_key) : rows;
+    return { items, total: items.length };
+  });
+  render(<PersonnelSchedulingPage pool={false} navigate={vi.fn()} />);
+  expect(await screen.findByRole('columnheader', { name: '可用计划' })).toBeVisible();
+  expect(screen.queryByRole('columnheader', { name: '状态' })).toBeNull();
+  const fulltime = within(screen.getByRole('row', { name: /员工1.*P1/ }));
+  expect(fulltime.getByRole('cell', { name: '全职' })).toBeVisible();
+  expect(fulltime.getByRole('cell', { name: '未发布' })).toBeVisible();
+  const intern = within(screen.getByRole('row', { name: /员工2.*P2/ }));
+  expect(intern.getByRole('cell', { name: '实习生' })).toBeVisible();
+  expect(intern.getByRole('cell', { name: '—' })).toBeVisible();
+  expect(intern.queryByText('未发布')).toBeNull();
+  const unknown = within(screen.getByRole('row', { name: /员工3.*P3/ }));
+  expect(unknown.getByText('员工类型未对应')).toBeVisible();
+  expect(unknown.getByRole('cell', { name: /^待核实/ })).toHaveTextContent('待核实员工类型未对应');
+  // 员工类型已对应但缺少管理期间时，显示主库类型并写明不能办理的原因。
+  const unmanaged = within(screen.getByRole('row', { name: /员工4.*P4/ }));
+  expect(unmanaged.getByRole('cell', { name: /^全职/ })).toHaveTextContent('全职缺少管理期间');
+  fireEvent.click(intern.getByRole('button', { name: '详情' }));
+  await screen.findByText('业务编号');
+  const field = screen.getByText('可用计划', { selector: '.ant-descriptions-item-label' });
+  expect(field.closest('.ant-descriptions-item')).toHaveTextContent('可用计划—');
 });
 
 it('批量修改安排需要所有选中人员共用一个符合条件的目标项目', async () => {

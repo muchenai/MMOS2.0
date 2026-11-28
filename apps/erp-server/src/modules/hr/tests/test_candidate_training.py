@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
-from django.db import DatabaseError
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -26,7 +25,6 @@ from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
 from modules.hr.use_cases.local_onboarding_account import apply_local_contract_evidence
 from modules.iam.models import LoginGrant, UserPersonLink
 from modules.organization.models import CompanyCalendarDay, Organization, Position, WorkLocation
-from modules.payroll import services as payroll
 from modules.payroll.models import TrainingSubsidyPayable
 
 
@@ -978,20 +976,23 @@ def test_hr_exit_stops_onboarding_without_faking_approval(
 
 @pytest.mark.django_db
 def test_training_subsidy_retry_preserves_training_fact_and_reads_are_passive(
-    settings, django_user_model, monkeypatch
+    settings, django_user_model
 ):
     settings.HR_ONBOARDING_ENABLED = True
     actor = django_user_model.objects.create_superuser(username="subsidy-retry")
-    candidate = Candidate.objects.create(source_key=f"{COPY_SOURCE_PREFIX}subsidy-retry")
-
-    def fail(*args, **kwargs):
-        raise DatabaseError("synthetic payroll failure")
-
-    with monkeypatch.context() as patch:
-        patch.setattr(payroll, "record_training_subsidy", fail)
-        services.record_local_training_pass(
-            actor, candidate.pk, day=1, outcome="eliminated", subsidy_days="1.8"
-        )
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}subsidy-retry",
+        details={
+            "local_training": {
+                "day_1": {
+                    "outcome": "eliminated",
+                    "subsidy_days": "1.8",
+                    "subsidy_amount": 144,
+                    "subsidy_generation": "failed",
+                }
+            }
+        },
+    )
     for _ in range(2):
         record = services.local_training_candidates(actor)[0]
         assert record["day_one_outcome"] == "eliminated"

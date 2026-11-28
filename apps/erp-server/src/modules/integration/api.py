@@ -1,3 +1,5 @@
+import logging
+
 from django.http import JsonResponse
 from ninja import Query, Router, Schema
 from ninja.errors import HttpError
@@ -46,6 +48,9 @@ from .person_link_api import router as person_link_router
 from .project_group_api import router as project_group_router
 from .project_incentive_api import router as project_incentive_router
 from .runtime_status_api import router as runtime_status_router
+from .use_cases.fadada_callback import CallbackRejected
+
+logger = logging.getLogger("modules.integration.fadada")
 
 router = Router(tags=["integration"])
 router.add_router("runtime-status", runtime_status_router)
@@ -270,6 +275,39 @@ def feishu_approval_event(request):
     if isinstance(result, VerificationChallenge):
         return JsonResponse({"challenge": result.challenge})
     return JsonResponse({"code": "ok"})
+
+
+class FadadaCallbackResponse(Schema):
+    code: str
+    msg: str | None = None
+
+
+@router.post(
+    "fadada/sign-task-events",
+    auth=None,
+    response={200: FadadaCallbackResponse, **ERRORS},
+)
+def fadada_sign_task_event(request):
+    """Queue a follow-up read when Fadada reports a signing-task event.
+
+    The payload never writes contract state: it only identifies the task, and the
+    worker re-reads the authoritative status from the Fadada API.
+    """
+    try:
+        event = services.receive_fadada_callback(
+            request.body, request.headers.get("Content-Type", ""), request.headers
+        )
+    except CallbackRejected as error:
+        return JsonResponse({"code": error.code, "msg": "callback rejected"}, status=error.status)
+    logger.info(
+        "fadada_callback event=%s task=%s onboarding=%s queued=%s ignored=%s",
+        event.event or "-",
+        event.task_id,
+        event.onboarding_id or "-",
+        event.queued,
+        event.ignored or "-",
+    )
+    return JsonResponse({"code": "100000", "msg": "success"})
 
 
 router.add_router("project-incentives", project_incentive_router)

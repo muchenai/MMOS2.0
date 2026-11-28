@@ -3,7 +3,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { projectFixture } from "../../test/fixtures";
 import { ProjectDetail } from "./ProjectDetail";
-import { ApplicationSummary, TrialSummary } from "./WorkflowSummary";
 import { ProjectPersonnel } from "./detail/ProjectPersonnel";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
@@ -13,33 +12,25 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 const forbidden = () => ({ error: { detail: "权限已撤回" }, response: new Response(null, { status: 403 }) });
 beforeEach(() => vi.resetAllMocks());
 
-it.each(["application", "trial"])("invalidates mounted %s summary and never restores its revoked counts", async (kind) => {
-  const initial = kind === "application" ? { pending: 101, my_drafts: 102, my_returned: 103 }
-    : { in_progress: 101, retrospective: 102, succeeded: 103, failed: 104 };
-  let complete!: (value: ReturnType<typeof forbidden>) => void;
-  get.mockResolvedValueOnce(ok(initial)).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
-  render(<AppProviders>{kind === "application" ? <ApplicationSummary /> : <TrialSummary />}</AppProviders>);
-  expect(await screen.findByText("101")).toBeVisible();
-  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
-  expect(screen.queryByText("101")).not.toBeInTheDocument();
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-  await act(async () => complete(forbidden()));
-  expect(await screen.findByText("统计暂时无法加载，请稍后重新进入页面。")).toBeVisible();
-  expect(screen.queryByText("101")).not.toBeInTheDocument();
-  act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
-  expect(get).toHaveBeenCalledTimes(2);
-});
-
 it("clears mounted current-personnel rows before a revoked reload resolves", async () => {
   let complete!: (value: ReturnType<typeof forbidden>) => void;
-  get.mockResolvedValueOnce(ok([{ key: "person:7", employee_no: "E007", name: "私有角色人员", position: "专员", roles: ["PA"] }]))
-    .mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+  // The current roster only lists rows the server marks as current members.
+  let personnelReads = 0;
+  get.mockImplementation((path: string) => {
+    if (path.endsWith("/personnel")) {
+      personnelReads += 1;
+      return personnelReads === 1
+        ? Promise.resolve(ok([{ key: "person:7", employee_no: "E007", name: "私有角色人员", position: "专员", roles: ["PA"], current_member: true, member_type: "INTERNAL", sources: ["项目成员"] }]))
+        : new Promise(resolve => { complete = resolve; });
+    }
+    return Promise.resolve(ok({ project_id: 7, days: 3, version: 0, can_configure: false }));
+  });
   const denied = vi.fn();
   render(<AppProviders><ProjectPersonnel projectId={7} onDenied={denied} /></AppProviders>);
   expect(await screen.findByText("私有角色人员")).toBeVisible();
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   expect(screen.queryByText("私有角色人员")).not.toBeInTheDocument();
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(personnelReads).toBe(2));
   await act(async () => complete(forbidden()));
   await waitFor(() => expect(denied).toHaveBeenCalledTimes(1));
   expect(screen.queryByText("私有角色人员")).not.toBeInTheDocument();

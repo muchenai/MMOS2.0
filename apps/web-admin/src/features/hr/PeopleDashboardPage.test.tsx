@@ -4,11 +4,14 @@ import { AppProviders } from "../../app/AppProviders";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { peopleDashboardApi } from "./peopleDashboardApi";
 import { PeopleDashboardPage } from "./PeopleDashboardPage";
+import { hireColor, unverifiedColor } from "./peopleDashboardPresentation";
 
-const chart = vi.hoisted(() => ({ select: undefined as undefined | ((name: string, index: number, series?: string) => void) }));
+type Select = (name: string, index: number, series?: string) => void;
+const chart = vi.hoisted(() => ({ select: {} as Record<string, Select | undefined>, option: {} as Record<string, unknown> }));
 vi.mock("../operations/OperatingChart", () => ({
-  OperatingChart: ({ title, onSelect }: { title: string; onSelect?: (name: string, index: number, series?: string) => void }) => {
-    if (title === "入离职趋势") chart.select = onSelect;
+  OperatingChart: ({ title, option, onSelect }: { title: string; option: unknown; onSelect?: Select }) => {
+    chart.select[title] = onSelect;
+    chart.option[title] = option;
     return <div role="img" aria-label={title} />;
   },
 }));
@@ -35,34 +38,43 @@ const summary = {
   structure: [
     { key: "department:1", label: "研发", people_count: 100, ratio: 0.8, state: "VALID" },
     { key: "department:2", label: "测试", people_count: 20, ratio: 0.16, state: "VALID" },
-    { key: "unfilled", label: "未填写部门", people_count: 5, ratio: 0.04, state: "UNFILLED" },
+    { key: "department:unfilled", label: "未填写", people_count: 5, ratio: 0.04, state: "UNFILLED" },
   ],
   trend: [
     { period_start: "2026-11-01", period_end: "2026-11-01", hire_people: 1, leave_people: 0 },
     { period_start: "2026-11-02", period_end: "2026-11-02", hire_people: 0, leave_people: 1 },
   ],
-  issues: [{ code: "hire_date_missing", count: 2, message: "部分人员缺少可核实的入职日期" }],
-};
-
-const details = {
-  count: 1,
-  people_count: 1,
-  data_state: "INCOMPLETE",
-  issues: summary.issues,
-  items: [{
-    person_id: 2, employee_no: "E2", name: "李四", event_type: "LEAVE", business_date: "2026-11-20", period: "2026-11",
-    on_duty_days: 20, department_id: 1, department_name: "研发", position_id: 2, position_name: "工程师",
-    employment_type: "FULL_TIME", source_type: "RESIGNATION", source_id: 12, source_version: 1, validity: "VALID",
+  issues: [{
+    code: "hire_date_missing", count: 2, message: "部分人员缺少可核实的入职日期",
+    objects: [{ person_id: 3, employee_no: "E3", name: "王五", source_type: "PERSON", source_id: 3, detail: null }],
   }],
 };
+
+const leaveRow = {
+  person_id: 2, employee_no: "E2", name: "李四", event_type: "LEAVE", business_date: "2026-11-20", period: "2026-11",
+  on_duty_days: 20, person_created_on: "2026-03-02", department_id: 1, department_name: "研发", position_id: 2,
+  position_name: "工程师", employment_type: "FULL_TIME", attribution: "ASSIGNMENT", source_type: "RESIGNATION",
+  source_id: 12, source_version: 1, validity: "VALID",
+};
+const details = { count: 1, people_count: 1, data_state: "INCOMPLETE", issues: summary.issues, items: [leaveRow] };
 
 beforeEach(() => {
   vi.mocked(peopleDashboardApi.read).mockReset().mockResolvedValue(summary as never);
   vi.mocked(peopleDashboardApi.details).mockReset().mockResolvedValue(details as never);
-  chart.select = undefined;
+  chart.select = {};
+  chart.option = {};
 });
 
 const mount = () => render(<AppProviders><PeopleDashboardPage /></AppProviders>);
+const pick = (label: string, value: string) => {
+  const input = screen.getByRole("textbox", { name: label });
+  // A real click focuses the input; jsdom's mouseDown does not, so focus it explicitly.
+  act(() => input.focus());
+  fireEvent.mouseDown(input);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  return input;
+};
 
 it("shows the period, headline cards and a folded data notice without loading details", async () => {
   mount();
@@ -70,7 +82,8 @@ it("shows the period, headline cards and a folded data notice without loading de
   expect(within(active).getByText("148")).toBeVisible();
   expect(within(active).getByText("统计时点 2026-11-25")).toBeVisible();
   expect(within(screen.getByRole("region", { name: "当期入职" })).getByText("人次 23")).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "开始日期" })).toHaveValue("2026-11-01");
+  // The picker can fill its input a tick after the cards render on a loaded machine.
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "开始日期" })).toHaveValue("2026-11-01"));
   expect(screen.getByRole("textbox", { name: "结束日期" })).toHaveValue("2026-11-25");
   expect(peopleDashboardApi.read).toHaveBeenCalledWith(expect.objectContaining({ preset: "month", granularity: "day", dimension: "department" }), expect.anything());
   expect(screen.getByText("数据有 2 项待核实，相关记录未计入有效统计")).toBeVisible();
@@ -78,6 +91,14 @@ it("shows the period, headline cards and a folded data notice without loading de
   fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
   expect(screen.getByText("部分人员缺少可核实的入职日期（涉及 2 条记录）")).toBeVisible();
   expect(peopleDashboardApi.details).not.toHaveBeenCalled();
+});
+
+it("names the people behind a notice and says how many are not listed", async () => {
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+  const objects = screen.getByRole("list", { name: "部分人员缺少可核实的入职日期（涉及 2 条记录）涉及记录" });
+  expect(within(objects).getByText("E3 王五")).toBeVisible();
+  expect(within(objects).getByText("另有 1 条未列出")).toBeVisible();
 });
 
 it("opens a card's details in a drawer with Chinese event and source labels", async () => {
@@ -94,27 +115,128 @@ it("opens a card's details in a drawer with Chinese event and source labels", as
   expect(within(drawer).getByText("共 1 条 · 1 人")).toBeVisible();
 });
 
-it("drills a trend point into that period's leave details", async () => {
+it("lists the period, type and person master creation date of each detail row", async () => {
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: /查看离职明细/ }));
+  const drawer = await screen.findByRole("dialog");
+  const row = await within(drawer).findByRole("row", { name: /李四/ });
+  for (const title of ["类型", "周期", "人员主库新增日期"]) {
+    expect(within(drawer).getByRole("columnheader", { name: title })).toBeInTheDocument();
+  }
+  expect(within(row).getByText("离职")).toBeVisible();
+  expect(within(row).getByText("2026-11")).toBeVisible();
+  expect(within(row).getByText("2026-03-02")).toBeVisible();
+});
+
+it("marks unknown on-duty days, unattributed history and scheduled resignations for checking", async () => {
+  vi.mocked(peopleDashboardApi.details).mockResolvedValue({
+    ...details, count: 2, people_count: 2,
+    items: [
+      {
+        ...leaveRow, person_id: 5, employee_no: "E5", name: "王五", on_duty_days: null, person_created_on: null,
+        department_id: null, department_name: null, position_id: null, position_name: null, attribution: "MISSING",
+        source_type: "RESIGNATION_SCHEDULED", source_id: 21, validity: "HISTORY_UNVERIFIED",
+      },
+      {
+        ...leaveRow, person_id: 6, employee_no: "E6", name: "赵六", source_id: 22,
+        department_id: null, department_name: null, position_id: 7, position_name: null,
+      },
+    ],
+  } as never);
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: /查看离职明细/ }));
+  const drawer = await screen.findByRole("dialog");
+  const pending = await within(drawer).findByRole("row", { name: /王五/ });
+  expect(within(pending).getByText("待核实")).toBeVisible();
+  // No person master creation date is shown as a dash, not as a date.
+  expect(within(pending).getByText("—")).toBeInTheDocument();
+  // Department, position and the validity tag all say the history needs checking.
+  expect(within(pending).getAllByText("历史待核实")).toHaveLength(3);
+  expect(within(pending).getByText("已批离职（待生效）")).toBeVisible();
+  const partial = within(drawer).getByRole("row", { name: /赵六/ });
+  expect(within(partial).getByText("未填写")).toBeVisible();
+  expect(within(partial).getByText("历史待核实")).toBeVisible();
+});
+
+it("moves the dashboard to a clicked trend point and drills into that period's leave details", async () => {
   mount();
   await screen.findByRole("region", { name: "入离职趋势" });
-  chart.select?.("11-02", 1, "离职");
+  act(() => chart.select["入离职趋势"]?.("11-02", 1, "离职"));
   await waitFor(() => expect(peopleDashboardApi.details).toHaveBeenCalledWith(expect.objectContaining({
     event_type: "leave", preset: "custom", date_from: "2026-11-02", date_to: "2026-11-02",
+  }), expect.anything()));
+  // The cards and structure are read again for the clicked period, not only the drawer.
+  await waitFor(() => expect(peopleDashboardApi.read).toHaveBeenLastCalledWith(expect.objectContaining({
+    preset: "custom", date_from: "2026-11-02", date_to: "2026-11-02", granularity: "day",
   }), expect.anything()));
   expect(within(await screen.findByRole("dialog")).getByText("2026-11-02")).toBeVisible();
 });
 
-it("keeps unverified groups out of the ranked structure and lists every group on demand", async () => {
+it("reports a reversed date range instead of querying or collapsing it", async () => {
+  mount();
+  await screen.findByRole("region", { name: "在职人数" });
+  const calls = vi.mocked(peopleDashboardApi.read).mock.calls.length;
+  const end = pick("结束日期", "2026-10-15");
+  expect(await screen.findByText("结束日期不能早于开始日期")).toBeVisible();
+  expect(end).toHaveValue("2026-10-15");
+  expect(screen.getByRole("textbox", { name: "开始日期" })).toHaveValue("2026-11-01");
+  expect(peopleDashboardApi.read).toHaveBeenCalledTimes(calls);
+  // Fixing the other end makes the range valid again and only then queries it.
+  pick("开始日期", "2026-10-01");
+  await waitFor(() => expect(peopleDashboardApi.read).toHaveBeenLastCalledWith(expect.objectContaining({
+    preset: "custom", date_from: "2026-10-01", date_to: "2026-10-15",
+  }), expect.anything()));
+  expect(screen.queryByText("结束日期不能早于开始日期")).not.toBeInTheDocument();
+});
+
+it("keeps unverified groups out of the ranked slices and lists every group on demand", async () => {
   mount();
   const legend = await screen.findByRole("list", { name: "部门占比明细" });
   expect(within(legend).getByText("研发")).toBeVisible();
   expect(within(legend).getByText("待核实/未填写")).toBeVisible();
-  expect(within(legend).queryByText("未填写部门")).not.toBeInTheDocument();
+  expect(within(legend).queryByText("未填写")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /查看全部 3 项/ }));
   const dialog = await screen.findByRole("dialog");
-  const row = within(dialog).getByRole("row", { name: /未填写部门/ });
-  expect(within(row).getByText("未填写")).toBeInTheDocument();
+  const row = within(dialog).getByRole("row", { name: /未填写/ });
+  // The label and the state tag both read 未填写.
+  expect(within(row).getAllByText("未填写")).toHaveLength(2);
   expect(within(row).getByText("5")).toBeInTheDocument();
+});
+
+it("shows every group in the bar chart, pending groups last and in gray", async () => {
+  mount();
+  const bars = await screen.findByRole("region", { name: "部门人数对比" });
+  expect(within(bars).getByText("共 3 类（含 1 类待核实，浅灰） · 单位：人")).toBeVisible();
+  const option = chart.option["部门人数对比"] as {
+    xAxis: { data: string[] };
+    series: { data: { value: number; itemStyle: { color: string } }[] }[];
+  };
+  expect(option.xAxis.data).toEqual(["研发", "测试", "未填写"]);
+  expect(option.series[0].data.map(item => item.value)).toEqual([100, 20, 5]);
+  expect(option.series[0].data.map(item => item.itemStyle.color)).toEqual([hireColor, hireColor, unverifiedColor]);
+});
+
+it("opens one structure group's active people from the pie, the bars and the full list", async () => {
+  mount();
+  await screen.findByRole("list", { name: "部门占比明细" });
+  // The pending slice folds several groups, so it opens the full list to choose from.
+  act(() => chart.select["部门占比"]?.("待核实/未填写", 2));
+  const list = await screen.findByRole("dialog");
+  fireEvent.click(within(list).getByRole("button", { name: "查看未填写明细" }));
+  await waitFor(() => expect(peopleDashboardApi.details).toHaveBeenLastCalledWith(expect.objectContaining({
+    event_type: "active", dimension: "department", group_key: "department:unfilled",
+  }), expect.anything()));
+
+  act(() => chart.select["部门占比"]?.("研发", 0));
+  await waitFor(() => expect(peopleDashboardApi.details).toHaveBeenLastCalledWith(expect.objectContaining({
+    event_type: "active", group_key: "department:1",
+  }), expect.anything()));
+  expect(await screen.findByText("部门：研发 · 统计时点 2026-11-25")).toBeVisible();
+
+  act(() => chart.select["部门人数对比"]?.("测试", 1));
+  await waitFor(() => expect(peopleDashboardApi.details).toHaveBeenLastCalledWith(expect.objectContaining({
+    event_type: "active", group_key: "department:2",
+  }), expect.anything()));
 });
 
 it("keeps the dashboard on screen while a new structure dimension loads", async () => {
@@ -149,12 +271,7 @@ it("switches the structure dimension and custom dates through the dashboard quer
   await screen.findByRole("region", { name: "人员结构" });
   fireEvent.click(screen.getByText("岗位"));
   await waitFor(() => expect(peopleDashboardApi.read).toHaveBeenLastCalledWith(expect.objectContaining({ dimension: "position" }), expect.anything()));
-  const start = screen.getByRole("textbox", { name: "开始日期" });
-  // A real click focuses the input; jsdom's mouseDown does not, so focus it explicitly.
-  act(() => start.focus());
-  fireEvent.mouseDown(start);
-  fireEvent.change(start, { target: { value: "2026-10-01" } });
-  fireEvent.keyDown(start, { key: "Enter" });
+  pick("开始日期", "2026-10-01");
   await waitFor(() => expect(peopleDashboardApi.read).toHaveBeenLastCalledWith(expect.objectContaining({
     preset: "custom", date_from: "2026-10-01", date_to: "2026-11-25", granularity: "week",
   }), expect.anything()));

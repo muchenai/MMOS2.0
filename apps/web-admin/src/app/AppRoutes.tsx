@@ -175,7 +175,7 @@ export function AppRoutes({
       : <PageState state="forbidden" />;
   }
 
-  const isBusinessRoute = (path === "/hr/candidates" || path === "/hr/onboarding-materials" || /^\/hr\/onboarding(?:\/\d+)?$/.test(path)) ||
+  const isBusinessRoute = (/^\/hr\/candidates(?:\/\d+)?$/.test(path) || path === "/hr/onboarding-materials" || /^\/hr\/onboarding(?:\/\d+)?$/.test(path)) ||
     /^\/finance\/(?:customers|billing-applications)(?:\/|$)/.test(path) ||
     /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|billing-applications|finance-groups|invoices|receipts|customers|people|external-people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,

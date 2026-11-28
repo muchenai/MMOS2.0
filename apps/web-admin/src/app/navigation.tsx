@@ -70,7 +70,7 @@ export function buildNavigation({
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }
 
-  if (finance && Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '合同管理' });
+  if (finance && Object.values(capabilities.contracts ?? {}).some(Boolean)) financeItems.push({ key: '/contracts', label: '公司合同管理' });
   const generalApprovals = canViewFinanceApprovals(capabilities);
   const paymentAccess = canViewSettlements(capabilities);
   if (generalApprovals && canGroupFinanceApprovals(capabilities)) {

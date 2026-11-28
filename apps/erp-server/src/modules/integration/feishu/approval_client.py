@@ -12,6 +12,8 @@ from django.views.decorators.debug import sensitive_variables
 from .approval_controls import project_approval_controls
 from .approval_field_mapping import DISPLAY_MAPPINGS, MAPPINGS
 from .apps import approval_app, approval_app_for_id, business_app
+from .attendance_forms import SPECS as FORM_SPECS
+from .attendance_forms import read_form_detail
 from .oauth_client import TENANT_TOKEN_URL
 from .outing import OUTING_CODES, read_outing_form
 
@@ -44,7 +46,19 @@ class ApprovalInstanceDetail:
 class ApprovalDisplayDetail:
     instance: ApprovalInstanceDetail = field(repr=False)
     serial_number: str | None
-    outing_fields: dict | None = field(default=None, repr=False)
+    # 外出/请假/加班的组控件明细；其他审批为 None。
+    form_fields: dict | None = field(default=None, repr=False)
+
+
+def _form_reader(approval_code, app):
+    """只有人事应用读到的考勤类审批才有表单明细读取器。"""
+    if app != business_app("hr"):
+        return None
+    if approval_code in OUTING_CODES:
+        return read_outing_form
+    if approval_code in FORM_SPECS:
+        return lambda controls: read_form_detail(approval_code, controls)
+    return None
 
 
 @dataclass(frozen=True)
@@ -97,8 +111,8 @@ class FeishuApprovalClient:
 
     @sensitive_variables()
     def fetch_display_metadata(self, instance_code, approval_code) -> ApprovalDisplayDetail:
-        detail, serial, outing = self._fetch_instance(instance_code, approval_code, display=True)
-        return ApprovalDisplayDetail(detail, serial, outing)
+        detail, serial, fields = self._fetch_instance(instance_code, approval_code, display=True)
+        return ApprovalDisplayDetail(detail, serial, fields)
 
     @sensitive_variables()
     def list_instances(
@@ -174,10 +188,10 @@ class FeishuApprovalClient:
         mapping = next(
             (m for m in DISPLAY_MAPPINGS.values() if m.approval_code == approval_code), None
         )
-        outing = display and approval_code in OUTING_CODES and self.app == business_app("hr")
+        reader = _form_reader(approval_code, self.app) if display else None
         if (
-            (execution_mapping is None and not display and not outing)
-            or (mapping is None and display and not outing)
+            (execution_mapping is None and not display)
+            or (mapping is None and reader is None)
             or not self.app.app_id
             or not self.app.app_secret
         ):
@@ -240,7 +254,7 @@ class FeishuApprovalClient:
             raise ApprovalReadError()
         try:
             projection = mapping if display else execution_mapping
-            if display and not outing:
+            if display and reader is None:
                 # Only identifiers, dates and explicit target option values survive;
                 # resignation reason and narrative probation fields never leave the adapter.
                 keys = {
@@ -254,8 +268,9 @@ class FeishuApprovalClient:
                 projection = replace(
                     mapping, fields={k: v for k, v in mapping.fields.items() if k in keys}
                 )
-            safe = () if outing else project_approval_controls(controls, projection)
-            outing_fields = read_outing_form(controls) if outing else None
+            # 组控件审批（外出/请假/加班）只保留读取器归一后的明细，不投影原始控件。
+            safe = () if reader else project_approval_controls(controls, projection)
+            form_fields = reader(controls) if reader else None
         except ValueError:
             raise ApprovalReadError() from None
         serial = data.get("serial_number") if display else None
@@ -282,5 +297,5 @@ class FeishuApprovalClient:
                 start_time,
             ),
             serial,
-            outing_fields,
+            form_fields,
         )

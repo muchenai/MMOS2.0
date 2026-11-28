@@ -1,12 +1,13 @@
 """Contract for the candidate register and training details."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from ninja import Schema
 from pydantic import Field
 
 from .candidate_sample_schemas import LocalTrainingRow
+from .project_training_schemas import ProjectTrainingOut
 
 
 class CandidatePageQuery(Schema):
@@ -22,6 +23,8 @@ class CandidatePageQuery(Schema):
 
 
 class CandidateRow(LocalTrainingRow):
+    training_flow: str = "legacy"
+    project_training: ProjectTrainingOut | None = None
     formal: bool
     employee_no: str | None
     work_location: str | None
@@ -31,13 +34,38 @@ class CandidateRow(LocalTrainingRow):
     has_onboarding: bool
     can_issue_material_link: bool
     can_retry_training_link: bool
+    training_result: str | None = None
+    source_training_result: str | None = None
+
+
+class CandidateDetailField(Schema):
+    key: str
+    label: str
+    value: Any = None
+    source_value: Any = None
+    redacted: bool = False
+    source_field: bool = False
+
+
+class CandidateDetailGroup(Schema):
+    key: str
+    label: str
+    fields: list[CandidateDetailField]
+
+
+class CandidateSourceRead(Schema):
+    state: Literal["cached", "live", "failed"]
+    read_at: datetime | None = None
+    error_code: str | None = None
 
 
 class CandidateDetail(CandidateRow):
-    source: dict[str, str | None] | None
+    source: dict[str, Any] | None
     mapping_version: int | None
     number_verified_at: datetime | None
     training_scope_version: str | None
+    detail_groups: list[CandidateDetailGroup]
+    source_read: CandidateSourceRead
 
 
 class CandidatePage(Schema):

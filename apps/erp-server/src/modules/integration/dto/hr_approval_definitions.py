@@ -14,6 +14,8 @@ HRApprovalCategory = Literal[
     "PROBATION_CONVERSION",
     "REMOTE_WORK",
     "RESIGNATION",
+    "LEAVE_REQUEST",
+    "OVERTIME_REQUEST",
 ]
 ApprovalRecordsStatus = Literal["SUPPORTED", "PENDING", "PAUSED", "UNAVAILABLE"]
 

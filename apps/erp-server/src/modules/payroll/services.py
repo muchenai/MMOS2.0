@@ -103,18 +103,20 @@ def position_cost_reminder_company_scope(actor):
 __all__ += ["position_cost_reminder_company_scope"]
 
 
-def parse_training_subsidy_days(value):
+def parse_training_subsidy_days(value, *, maximum=2, decimal_places=1):
     from .use_cases.training_subsidy import training_days
 
-    return training_days(value)
+    return training_days(value, maximum=maximum, decimal_places=decimal_places)
 
 
-def record_training_subsidy(candidate_id, *, basis, days, actor_id, reason=""):
+def record_training_subsidy(candidate_id, *, basis, days, actor_id, reason="", maximum=2):
     from .use_cases.training_subsidy import PayableAlreadyUsed
     from .use_cases.training_subsidy import record_training_subsidy as record
 
     try:
-        record(candidate_id, basis=basis, days=days, actor_id=actor_id, reason=reason)
+        record(
+            candidate_id, basis=basis, days=days, actor_id=actor_id, reason=reason, maximum=maximum
+        )
     except PayableAlreadyUsed:
         return False
     return True

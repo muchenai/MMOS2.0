@@ -24,7 +24,7 @@ it('searches by button and Enter without a project selector', async () => {
   fireEvent.change(search, { target: { value: '审批2' } });
   fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
   await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.search).toBe('审批2'));
-  expect(screen.queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '同步飞书审批' })).not.toBeInTheDocument();
 });
 
 it('keeps source refresh on the payment tab bar when switching to people', async () => {
@@ -45,12 +45,12 @@ it('keeps source refresh on the payment tab bar when switching to people', async
   expect(list.querySelector('.erp-scroll-list-chrome')).toContainElement(tablist);
   const tabBar = within(tablist.closest<HTMLElement>('.erp-scroll-list-tabs-row')!);
   expect(tabBar.getByRole('tab', { name: '付款记录' })).toHaveAttribute('aria-selected', 'true');
-  expect(tabBar.getByRole('button', { name: '刷新来源' })).toBeVisible();
-  expect(within(tablist).queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
+  expect(tabBar.getByRole('button', { name: '同步飞书审批' })).toBeVisible();
+  expect(within(tablist).queryByRole('button', { name: '同步飞书审批' })).not.toBeInTheDocument();
   fireEvent.click(tabBar.getByRole('tab', { name: '人员明细' }));
   await screen.findByText('暂无明细');
-  fireEvent.click(tabBar.getByRole('button', { name: '刷新来源' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('已提交刷新');
+  fireEvent.click(tabBar.getByRole('button', { name: '同步飞书审批' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('已提交同步，新的飞书审批稍后出现在列表中');
   expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/part-time-settlements/refresh', {
     body: { idempotency_key: expect.any(String) },
   });
@@ -155,11 +155,11 @@ it('restores legacy approval filters and opens a failed record with its list con
       { project_name: '项目乙', field_access: fields }, { project_name: '项目丙', field_access: fields },
     ] } }], total: 40, connection: { state: 'READ_FAILED', reason: '' } }, response: new Response() });
   render(<AppProviders><PartTimeSettlementsPage path={projectPaymentPath} capabilities={finance} navigate={navigate} /></AppProviders>);
-  expect(await screen.findByText('审批同步失败，请核对来源配置')).toBeVisible();
+  expect(await screen.findByText('飞书审批同步失败，请联系管理员核对读取配置')).toBeVisible();
   expect(screen.getByText('项目乙、项目丙')).toBeVisible();
   expect(get.mock.calls.at(-1)?.[1].params.query).toMatchObject({ offset: 20, search: 'P7', read_status: 'FAILED' });
   fireEvent.click(screen.getByRole('button', { name: '失败原因' }));
-  expect(await screen.findByText('来源字段内容不符合已确认的映射。')).toBeInTheDocument();
+  expect(await screen.findByText('飞书审批单字段内容与已确认的对应关系不符。')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '前往重试' }));
   const target = new URL(navigate.mock.lastCall![0], window.location.origin);
   expect(target.pathname).toBe(projectPaymentRecordPath(7));
@@ -177,7 +177,7 @@ it('omits unauthorized filters, people queries and financial fields for a scoped
     project_name: 'hidden-project', serial_number: 'hidden-serial', read_status: 'READ' }], total: 1 }, response: new Response() });
   render(<AppProviders><PartTimeSettlementsPage path={projectPaymentPath} capabilities={finance} navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByRole('button', { name: '查看详情' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: '刷新来源' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '同步飞书审批' })).not.toBeInTheDocument();
   expect(screen.queryByRole('tab', { name: '人员明细' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('审批状态')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('付款状态')).not.toBeInTheDocument();
@@ -204,6 +204,35 @@ it('keeps pending and reverted approvals out of payable columns while preserving
   const approved = within(screen.getByRole('button', { name: 'P3' }).closest('tr')!);
   expect(approved.getByText('未付款')).toBeVisible();
   expect(approved.getAllByText('100.00 CNY')).toHaveLength(2);
+});
+
+it('names the sync filter after its column and shows where each person came from in plain words', async () => {
+  const record = { id: 7, field_access: fullFinanceAccess('finance_approval'), serial_number: 'P7', read_status: 'READ', conclusion: 'APPROVED' };
+  const person = { id: 9, record_id: 7, name: '人员甲', serial_number: '', association_status: 'MATCHED', amount: '25.00',
+    attachment_ordinal: 1, attachment_name: '发佣.xlsx', attachment_occurrence: '7:attachment:1', sheet_name: 'Sheet1', row_number: 8 };
+  get.mockImplementation((path: string) => Promise.resolve({ data: { total: 1, offset: 0, limit: 20,
+    items: [path.endsWith('settlement-lines') ? person : record] }, response: new Response() }));
+  render(<AppProviders><PartTimeSettlementsPage path={projectPaymentPath} capabilities={capabilities} navigate={vi.fn()} /></AppProviders>);
+  await screen.findByRole('button', { name: 'P7' });
+  expect(screen.getByRole('columnheader', { name: '同步状态' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '更多筛选' }));
+  const sync = await screen.findByRole('combobox', { name: '同步状态' });
+  expect(screen.queryByLabelText('来源读取')).not.toBeInTheDocument();
+  fireEvent.mouseDown(sync);
+  fireEvent.click(await screen.findByTitle('读取失败'));
+  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.read_status).toBe('FAILED'));
+  fireEvent.click(screen.getByRole('tab', { name: '人员明细' }));
+  const name = await screen.findByRole('button', { name: '人员甲' });
+  expect(screen.getByRole('columnheader', { name: '附件位置' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '查看审批' })).toBeInTheDocument();
+  fireEvent.click(name);
+  const dialog = within(await screen.findByRole('dialog'));
+  for (const [label, value] of [['所在附件', '1. 发佣.xlsx'], ['工作表', 'Sheet1'], ['原表行号', '8']]) {
+    expect(dialog.getByText(label)).toBeInTheDocument();
+    expect(dialog.getByText(value)).toBeInTheDocument();
+  }
+  expect(dialog.getByRole('button', { name: '查看审批' })).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/来源(位置|附件|行号|审批|读取)/);
 });
 
 it('keeps amount and status in the three mobile columns and opens the source from person details', async () => {

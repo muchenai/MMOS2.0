@@ -34,6 +34,7 @@ from .personnel_scheduling_state import (
     day_start,
     effective_management_periods,
     effective_secondments,
+    employment_type_evidence,
     has_work_project,
     lock_schedule_projects,
     record_arrangement_change,
@@ -98,7 +99,8 @@ def _rest_origin(person, project_id, pm_id, starts_on, *, version=0):
         person=person, kind="TRANSFER", status="CONFIRMED"
     ).exists():
         raise SchedulingConflict("TRANSFER_OCCUPIED", current_version=version)
-    return period, _classification_source(period.evidence)
+    # 调休依据办理当时人员主库的员工类型，而非管理期间里记录的类型。
+    return period, employment_type_evidence(person)
 
 
 def _save(item, arrangement, action, *, before=None, **details):

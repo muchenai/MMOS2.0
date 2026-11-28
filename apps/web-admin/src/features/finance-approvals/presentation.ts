@@ -24,25 +24,34 @@ export const conclusionLabels: Record<string, string> = { PENDING: "审批中", 
 export const projectMatchLabels: Record<string, string> = { MATCHED: "已匹配", UNMATCHED: "未匹配", NOT_APPLICABLE: "不适用" };
 export function sourceDiagnostic(reason: string | null | undefined) {
   const labels: Record<string, string> = {
-    finance_approval_not_configured: "财务审批来源尚未完成配置。",
+    finance_approval_not_configured: "飞书审批读取尚未配置，请联系管理员。",
     finance_approval_rejected: "飞书审批接口拒绝访问，请核对财务应用的授权和可访问范围。",
     finance_approval_unavailable: "暂时无法读取飞书审批，请稍后重试。",
-    finance_approval_source_invalid: "来源字段不完整或结构不符合要求，已保留此前成功内容。",
-    finance_approval_fields_unconfirmed: "来源字段映射尚未确认。",
-    finance_approval_source_unconfigured: "财务审批来源尚未完成配置。",
-    finance_approval_observation_not_configured: "审批事件来源尚未完成配置。",
-    finance_approval_queue_unavailable: "读取任务暂时无法投递，已保留来源内容，请稍后重试。",
+    finance_approval_source_invalid: "飞书审批单内容不完整或格式不符合要求，已保留此前成功读取的内容。",
+    finance_approval_fields_unconfirmed: "飞书审批单字段对应关系尚未确认，请联系管理员。",
+    finance_approval_source_unconfigured: "飞书审批读取尚未配置，请联系管理员。",
+    finance_approval_observation_not_configured: "飞书审批推送尚未配置，请联系管理员。",
+    finance_approval_queue_unavailable: "读取任务暂时无法提交，已保留此前读取的内容，请稍后重试。",
     finance_approval_read_unavailable: "读取任务暂不可用，请稍后重试。",
     finance_approval_read_exhausted: "自动重试已用尽，请核对原因后重新读取。",
-    finance_approval_source_changed: "来源配置已变化，请核对后重新读取。",
-    finance_approval_event_conflict: "审批事件与已保存来源不一致，请核对。",
+    finance_approval_source_changed: "飞书审批读取配置已变更，请核对后重新读取。",
+    finance_approval_event_conflict: "飞书审批推送的内容与已保存的审批单不一致，请核对。",
     finance_approval_amount_missing: "审批通过金额缺失，未将本次读取标为成功。",
-    finance_approval_fields_invalid: "来源字段内容不符合已确认的映射。",
-    finance_approval_currency_unconfirmed: "来源币种尚未确认。",
-    finance_approval_attachment_unconfirmed: "来源附件结构尚未确认。",
+    finance_approval_fields_invalid: "飞书审批单字段内容与已确认的对应关系不符。",
+    finance_approval_currency_unconfirmed: "飞书审批单币种尚未确认。",
+    finance_approval_attachment_unconfirmed: "飞书审批单附件格式尚未确认。",
     part_time_attachment_changed: "发佣附件已变更，请财务核对",
   };
   return labels[reason ?? ""] || reason || "未提供";
+}
+
+/** Cost errors are internal codes; finance sees what happened and whether the system keeps retrying. */
+export function costErrorLabel(code: string | null | undefined) {
+  const labels: Record<string, string> = {
+    part_time_cost_unavailable: "成本归集暂未完成，系统会自动重试。",
+    part_time_cost_exhausted: "成本归集多次失败，需人工核对。",
+  };
+  return labels[code ?? ""] ?? sourceDiagnostic(code);
 }
 
 export function costStatusLabel(status: string | null | undefined) {

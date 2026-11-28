@@ -16,11 +16,22 @@ const data = {
 const ok = (value: unknown) => ({ data: value, response: new Response() });
 beforeEach(() => { get.mockReset(); get.mockResolvedValue(ok(data)); });
 
+async function openPersonnel() {
+  fireEvent.click(await screen.findByRole('button', { name: '人员成本明细' }));
+  await waitFor(() => expect(screen.getByRole('region', { name: '人员成本明细' })).toBeVisible());
+}
+
+async function openSettlement() {
+  fireEvent.click(await screen.findByRole('button', { name: '财务结算成本' }));
+  await waitFor(() => expect(screen.getByRole('region', { name: '项目付款' })).toBeVisible());
+}
+
 it('defaults to all project history and does not send a hidden one-year date cap', async () => {
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
   await screen.findByText('1,000.00');
   expect(screen.getByText(/2024-01-01/)).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith(expect.stringContaining('/cost-profit'), expect.objectContaining({ params: { path: { project_id: 3 }, query: { offset: 0, limit: 50 } } }));
+  await openPersonnel();
   expect(screen.getByText('测试甲')).toBeInTheDocument();
   expect(screen.queryByText('暂未接入')).not.toBeInTheDocument();
   expect(screen.getByText(/已包含在外部成本中/)).toBeInTheDocument();
@@ -84,18 +95,28 @@ it('keeps complete components while total cost and profit are unknown', async ()
   expect(screen.queryByText('0.00')).not.toBeInTheDocument();
 });
 
-it('uses existing business links with the current project fixed', async () => {
+it.each([
+  ['2024-01-01', '2026-10-28', '查看已提交周报', '&reportStatus=CONFIRMED'],
+  ['2026-10-01', '2026-10-28', '查看经营周报', ''],
+])('groups the report action before pricing while preserving navigation for %s to %s', async (start, end, label, suffix) => {
   const navigate = vi.fn();
+  get.mockResolvedValue(ok({ ...data, date_from: start, date_to: end }));
   render(<ProjectCostProfit projectId={3} navigate={navigate} />);
   await screen.findByText('1,000.00');
-  fireEvent.click(screen.getByRole('button', { name: '维护经营参数' }));
+  const actions = within(screen.getByRole('group', { name: '经营操作' }));
+  const report = actions.getByRole('button', { name: label });
+  const pricing = actions.getByRole('button', { name: '维护经营参数' });
+  expect(actions.getAllByRole('button')).toEqual([report, pricing]);
+  expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
+  fireEvent.click(pricing);
   expect(navigate).toHaveBeenCalledWith('/projects/3/pricing');
-  fireEvent.click(screen.getByRole('button', { name: '查看已提交周报' }));
-  expect(navigate).toHaveBeenCalledWith('/workbench?tab=reports&start=2024-01-01&end=2026-10-28&project=3&reportStatus=CONFIRMED');
+  fireEvent.click(report);
+  expect(navigate).toHaveBeenCalledWith('/workbench?tab=reports&start=' + start + '&end=' + end + '&project=3' + suffix);
 });
 
 it('clears sensitive rows on permission invalidation and does not keep a denied result', async () => {
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
   await screen.findByText('测试甲');
   get.mockResolvedValue({ error: { detail: '无权查看' }, response: new Response(null, { status: 403 }) });
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
@@ -119,6 +140,7 @@ it.each([
 ])('identifies the cost operand needing correction for %s', async (code, message) => {
   get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], source_kind: 'external', amount: null, issues: [code] }] }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
   const row = (await screen.findByText('测试甲')).closest('tr')!;
   expect(within(row).getByText(message)).toBeVisible();
   expect(within(row).queryByText('存在未识别的数据异常，请查看异常详情')).not.toBeInTheDocument();
@@ -131,6 +153,7 @@ it.each([
 ])('shows the external trial source amount %s without requesting a rate', async (amount, displayed) => {
   get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], source_kind: 'external', cost_pricing_method: null, cost_quantity_field: 'trial_cost', cost_quantity: amount, cost_quantity_unit: '元', cost_unit_price: null, additional_trial_cost: '0', amount, issues: amount === null ? ['invalid:trial_cost'] : [] }] }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
   const row = within((await screen.findByText('测试甲')).closest('tr')!);
   expect(row.getByText('按来源表试标成本')).toBeVisible();
   expect(row.getByText('来源表试标成本')).toBeVisible();
@@ -147,6 +170,7 @@ it('shows training cost in person-days calculated from attendance', async () => 
     cost_quantity: '0.5', cost_quantity_unit: '人天', cost_unit_price: '80', amount: '40',
   }] }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
   const row = within((await screen.findByText('测试甲')).closest('tr')!);
   for (const label of ['按培训人天', '出勤工时', '0.5 人天', '80.00 元/人天', '40.00']) {
     expect(row.getByText(label)).toBeVisible();
@@ -156,6 +180,7 @@ it('shows training cost in person-days calculated from attendance', async () => 
 it('shows actual piecework cost operands independently of attendance hours', async () => {
   get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '120', cost_quantity_unit: '件', cost_unit_price: '2', amount: '240' }] }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
   const row = (await screen.findByText('测试甲')).closest('tr')!;
   expect(within(row).getByText('产出量')).toBeVisible();
   expect(within(row).getByText('120 件')).toBeVisible();
@@ -167,6 +192,7 @@ it('shows actual piecework cost operands independently of attendance hours', asy
 it('includes the separate trial fee in the displayed final line amount without summing it twice', async () => {
   get.mockResolvedValue(ok({ ...data, rows: [{ ...data.rows[0], cost_pricing_method: '计件', cost_quantity_field: 'output_quantity', cost_quantity: '12', cost_quantity_unit: '件', cost_unit_price: '2', additional_trial_cost: '5', amount: '29' }] }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
   const row = (await screen.findByText('测试甲')).closest('tr')!;
   expect(within(row).getByText('12 件')).toBeVisible();
   expect(within(row).getByText('2.00 元/件')).toBeVisible();
@@ -189,8 +215,9 @@ it('renders restricted cost and profit as permissions, not unknown or zero monet
 it('separates pending financial settlement from operating cost and masks unauthorized settlement data', async () => {
   get.mockResolvedValue(ok({ ...data, approved_settlement: { ...metric(null), permitted: true, subtotal: '1234.56', currency: 'CNY', record_count: 2, pending_count: 1, undated_count: 0, undated_amount: '0.00', period_complete: false } }));
   const view = render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openSettlement();
   const settlement = await screen.findByRole('region', { name: '项目付款' });
-  expect(within(settlement).getByRole('heading', { name: '财务结算成本' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '财务结算成本' })).toBeVisible();
   expect(screen.getByText('理论成本（元）').parentElement).toHaveTextContent('600.00');
   expect(within(settlement).getAllByText('1,234.56')[0]).toBeVisible();
   expect(within(settlement).getByText('归集处理中')).toBeVisible();
@@ -210,6 +237,52 @@ it('shows an empty settlement period without claiming a completed payment', asyn
     record_count: 0, pending_count: 0, undated_count: 0, undated_amount: '0.00', period_complete: true,
   } }));
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openSettlement();
   const settlement = await screen.findByRole('region', { name: '项目付款' });
   expect(within(settlement).getByText('暂无结算')).toBeVisible();
+});
+
+it('orders cost sections and lets users independently open both collapsed details without another request', async () => {
+  get.mockResolvedValue(ok({ ...data, approved_settlement: {
+    ...metric('1234.56'), permitted: true, subtotal: '1234.56', currency: 'CNY',
+    record_count: 2, pending_count: 0, undated_count: 0, undated_amount: '0.00', period_complete: true,
+  } }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const settlementButton = await screen.findByRole('button', { name: '财务结算成本' });
+  const personnelButton = screen.getByRole('button', { name: '人员成本明细' });
+  const headings = screen.getAllByRole('heading', { level: 3 });
+  expect(headings.map(heading => heading.textContent)).toEqual(['成本构成', '财务结算成本', '人员成本明细']);
+  expect(within(screen.getByRole('region', { name: '成本构成' })).getByText('内部出勤成本')).toBeVisible();
+  expect(settlementButton).toHaveAttribute('aria-expanded', 'false');
+  expect(personnelButton).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('1,234.56')).not.toBeInTheDocument();
+  expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
+
+  fireEvent.click(settlementButton);
+  await waitFor(() => expect(screen.getAllByText('1,234.56')[0]).toBeVisible());
+  expect(personnelButton).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(personnelButton);
+  await waitFor(() => expect(screen.getByText('测试甲')).toBeVisible());
+  expect(settlementButton).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(settlementButton);
+  expect(settlementButton).toHaveAttribute('aria-expanded', 'false');
+  expect(personnelButton).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('测试甲')).toBeVisible();
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+it('keeps personnel details expanded after paging and preserves the existing request parameters', async () => {
+  get.mockImplementation(async (_path, options) => ok({
+    ...data, row_count: 51, offset: options.params.query.offset,
+    rows: [{ ...data.rows[0], person_name: options.params.query.offset ? '测试乙' : '测试甲' }],
+  }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  await openPersonnel();
+  expect(screen.getByText('测试甲')).toBeVisible();
+  fireEvent.click(screen.getByTitle('2'));
+  expect(await screen.findByText('测试乙')).toBeVisible();
+  expect(screen.getByRole('button', { name: '人员成本明细' })).toHaveAttribute('aria-expanded', 'true');
+  expect(get).toHaveBeenLastCalledWith(expect.stringContaining('/cost-profit'), expect.objectContaining({
+    params: { path: { project_id: 3 }, query: { offset: 50, limit: 50 } },
+  }));
 });

@@ -9,6 +9,7 @@ import { EnumTag } from '../../shared/presentation/EnumTag';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { hrApi } from './api';
+import { formDetailRows } from './approvalFormDetail';
 import { canReadChanges } from './permissions';
 import { approvalCategoryPath, HR_APPROVAL_ROOT } from './approvalSections';
 
@@ -57,6 +58,11 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
         { key: 'execution_start', label: '启用起点', children: formatDateTime(row.execution_started_at) }, { key: 'applied', label: '实际生效时间', children: formatDateTime(row.applied_at) },
         { key: 'department', label: '目标部门', children: row.target.department_name ?? '未匹配' }, { key: 'position', label: '目标职位', children: row.target.position_name ?? '未匹配' },
       ]} />
+      {row.form_detail && <>
+        <Typography.Title level={2}>申请内容</Typography.Title>
+        <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}
+          items={formDetailRows(row.form_detail).map(item => ({ key: item.key, label: item.label, children: item.value }))} />
+      </>}
       {row.unprocessed_reason && <Alert type="warning" showIcon title="未处理原因" description={row.unprocessed_reason} />}
       {row.execution_error && row.execution_error !== row.unprocessed_reason && <Alert type="warning" showIcon title="执行说明" description={row.execution_error} />}
       <ExecutionDifference row={row} />
