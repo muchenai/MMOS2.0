@@ -1782,3 +1782,38 @@
 - 用户 2026-11-28 确认合并。分支 `feature/permission-locator` 先同步 main `0460318e`（同步提交 `7a498d0d`，无冲突；main 新增改动仅涉及人员调配类型与 iam 读取范围缓存，与本分支文件不重叠）。
 - 同步后复跑：后端 Ruff、定位/目录说明/授权读取性能 pytest 16 项、`manage.py check`、`makemigrations --check --dry-run` 通过；全工作区 `pnpm typecheck` 通过；权限相关 Vitest 8 文件 102 项通过。
 - 随后以 `--no-ff` 合并入本地 main，并按约定移除 worktree 与分支。未推送、未部署；远端 CI 与内置浏览器验收仍未执行，上一条记录中列出的既有失败与未运行规格不变。
+
+### 2026-11-28 远端 CI 后端原有失败排查（docs/ci-failure-triage-20261128，待合并）
+
+- 角色：全栈工程师（CI 排查）。目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\ci-failure-triage`；被查提交为 origin/main `526be0bb79f4b186367255f382edd1890fd7733b`，其中包含 2.13.0 人事看板修复推送 `7d45b1eb101910b9361e08fca1a82bd3cda06825` 和 PR #17。本条记录分支基于本地 main `c5cf6598bd6de0eec966a6ff113144241046ef35`。本轮只做排查，未修改代码或测试。
+- 远端 CI：Engineering baseline run `45976560109` 在 2h30 上限处超时。前端步骤通过；后端串行运行到 7920/10445 项时被截停，已出现 277 F、38 E，共 315 项。由于被截停，CI 没有输出失败名单，也没有生成 junit。失败测试名是用本地同一提交的 `pytest --collect-only` 顺序与 CI 进度字符逐位对齐推算的，每行百分比与收集总数吻合。与推送前的 run `45953011024`（`7d378a9c`）相比，两次都是 315 项失败；以前失败的 437 项变为通过，新增失败 0 项。该 run 不能视为通过。
+- 隔离复现：在分离头 `526be0bb` 上用 `scripts/test-backend.py --jobs 4` 只运行 CI 中有失败的 70 个文件，共 1650 项：1374 通过，276 F，0 E。CI 的 315 项中：
+  - 273 项单独运行也失败，属于确定性失败；
+  - 42 项只在 CI 全量顺序中失败；
+  - 另有 1 项只在本地分片顺序中失败：`test_hr_approval_definitions.py::test_verified_catalog_metadata_does_not_expand_execution_mappings`。原因是本地数据库里多出 2 条带审批编码的定义；该项在 CI 中通过。
+- 只在全量顺序中失败的 42 项，原因已定位，都出在测试写法上，与业务代码无关：
+  - **`test_contract_sync.py` 和 `test_contract_source_deletion.py`（38 个 E）**：两者都通过 `pytest_plugins = ["test_contract_projection"]` 引入 `source` fixture。全量收集时，`test_contract_projection.py` 已经先作为测试模块被收集；pytest 8.4 的 `FixtureManager.parsefactories` 按模块对象去重，所以该模块再注册为插件时，其中的 fixture 不会登记为全局 fixture，结果是 `fixture 'source' not found`。
+    - 证据：对全量收集执行 `--setup-plan`（不连数据库），只出现 38 个 setup 错误，全部在这两个文件，与 CI 的 38 个 E 一一对应。不先收集 `test_contract_projection.py` 时，错误为 0。
+    - 这 38 项里有 2 项 `test_contract_sync` 在隔离运行中也会因财务模块权限失败，已计入确定性失败。
+  - **`test_person_dossier.py`（4 个 F）**：它通过 `pytest_plugins = ("test_organization_scope",)` 引入 `roster`，同样因去重而失效。另外，`tests/test_position_cost_retry_scope.py` 把 `modules.payroll.tests.test_position_cost_commands` 注册成了插件，使薪资模块的 `roster(settings)` 成为全局 fixture。这 4 项在 setup 时取到的是薪资模块的 `roster`，所以测试实际运行了，然后失败。已用只收集、不执行测试的探针确认了解析结果。
+  - **`test_finance_approval_records.py::test_original_applied_migration_bytes_are_preserved`**：测试里写死的 SHA-256 是按 CRLF 字节计算的，只有在 Windows `core.autocrlf=true` 检出时才匹配。Git 中保存的 LF 字节哈希为 `478da720b9e7bbc64110bb39cf366c54bb1c1f8721ee2173e625143cd2e22a54`，所以在 Linux CI 上必然失败。这项与执行顺序无关，是换行符问题。
+  - **`test_hr_approval_query_performance.py::test_current_config_receipt_lookup_does_not_sort_its_entire_history`**：该测试断言 `EXPLAIN` 计划中没有排序节点，隔离运行通过。CI 没有输出失败详情，原因未确认。
+- 确定性失败 273 项的主要原因如下。分类方法是按每个文件抽取的失败信息归类，再结合规则提交前后测试文件的历史；数量是文件级近似值，未逐项核对。
+  1. 财务模块独立权限（`6020e102`，报“无财务模块访问权限”）：payroll 岗位成本系列约 41 项，`test_contract_sync` 2 项。`test_position_cost_commands.py` 在该规则提交后没有修改过。
+  2. 客户改由公司主体维护（`8c15158d`）：`test_customer_details` 31 项，`test_customer_independent_permissions` 6 项（422 与预期的 403 不符），`test_requirement_intake` 13 项。
+  3. 银行账户改为必选（`42578cb0`，报“请选择银行账户”）：报价调整、结算等共 18 项。`test_quotation_adjustments.py` 在该规则提交后没有修改过。
+  4. 旧发票登记入口停用（`e99c09ce`）：7 项。
+  5. 成本、利润金额为 0 或为空：约 48 项，例如 `test_project_cost_profit` 15 项、`test_member_financial_reads` 14 项、`test_part_time_settlement_cost` 9 项、`test_operating_daily_empty` 7 项。口径变化点和引入提交尚未定位。
+  6. 查询次数和性能预算超标：约 34 项。需要逐项判断是代码回归，还是预算没有随业务调整。
+  7. 权限和数据范围行为变化：约 43 项，例如组织写范围返回 403、项目运营细粒度权限等。
+  8. 其他：状态和枚举值变化、权限目录计数不符、迁移测试（`test_holiday_calendar_migration` 报缺列；`test_permission_conversion` 迁移 90 秒超时，按用户决定保持不改）、依赖当天日期、monkeypatch 目标已被删除等。
+- 后续变化：`526be0bb` 之后，`9b5f54cd` 和 `86c80987` 已更新 `test_customer_details`、`test_customer_independent_permissions`、`test_customer_ledger_280`，这两个提交已随 origin/main `0460318e276198fe6a082ac456e9aeb3b915c961` 推送。客户相关失败在当前 main 上的结果尚未复跑。与顺序依赖有关的文件在 `526be0bb..c5cf6598` 之间没有改动。
+- 证据位置：本地 `scratch/ci-logs/`，已被 git 忽略，不提交。包括 `current-failures.txt`、`ci-only-failures.txt`、`setup-plan-526be0bb.txt`，以及 `triage-526be0bb/`（隔离测试报告、解析结果和 fixture 解析探针）。CI 原始日志含环境变量，只保留在本地。
+- 未验证和阻塞：
+  - CI 被截停后剩下的 2525 项没有在任何环境运行；
+  - `0460318e` 及之后提交的远端 CI 未查看；
+  - 成本口径类失败的引入提交尚未定位。
+- 下一步：等用户决定是否修复以及修复顺序。建议先改两处低风险的测试写法：
+  - 三处 `pytest_plugins` 改为显式 `from ... import` 引入 fixture；
+  - 0028 迁移哈希改为按规范化后的 LF 字节计算。
+  然后再逐类同步业务规则变更后的测试预期。`ci/self-hosted-runner` 分支上有未合并的 `dc6ce4b9`（xdist 并行、`-rfE`、超时放宽），可以解决 CI 超时后没有失败详情的问题；该分支由其他窗口负责，本轮未改动。
