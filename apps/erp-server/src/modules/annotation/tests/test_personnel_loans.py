@@ -190,6 +190,9 @@ def test_overdue_loan_stays_held_and_reminds_borrowing_side_once(loan_roster, mo
         f.receiver_person.pk,
         target_pa.person_id,
     }
+    # 通知用页面称谓“短期使用”，不再出现“借调”。
+    for title in event.notices.values_list("title", flat=True):
+        assert "短期使用已到期待归还" in title and "借调" not in title
     assert not PersonnelScheduleEvent.objects.filter(action="loan_ended").exists()
     assert not BusinessOperation.objects.filter(action="personnel_schedule.loan_ended").exists()
 

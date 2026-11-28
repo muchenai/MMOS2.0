@@ -323,7 +323,7 @@ def test_future_rest_notice_includes_planned_business_date_and_pa(intern):
     event = PersonnelScheduleEvent.objects.get(action="rest_planned")
     assert event.actor_id == f.pa.pk
     inbox = event.notices.get(person=f.original_person)
-    assert "调休" in inbox.title and "换项" not in inbox.title
+    assert "调休" in inbox.title and "长期使用" not in inbox.title
     assert TOMORROW.isoformat() in inbox.title
     assert f.pa_role.person.name in inbox.title
     # 调休记录统一在在项人员页的调休页签打开。
@@ -480,6 +480,7 @@ def test_overdue_loan_return_todo_reaches_only_borrowing_side(loan_roster, monke
             t for t in services.personnel_schedule_todos(actor) if t["kind"] == "PERSONNEL_RETURN"
         ]
         assert todo["target_url"] == target
+        assert todo["title"] == "短期使用已到期待归还"
         assert todo["represented_pm_id"] == f.receiver_person.pk
         assert services.personnel_schedule_todo_counts(actor)["returns"] == 1
     assert services.personnel_schedule_todo_counts(f.original)["returns"] == 0

@@ -101,7 +101,7 @@ def _return_todos(actor, person_id, *, counts_only):
             continue
         yield dict(
             kind="PERSONNEL_RETURN",
-            title="借调已到期待归还",
+            title="短期使用已到期待归还",
             arrangement_id=loan.pk,
             person_id=loan.person_id,
             project_id=loan.project_id,
