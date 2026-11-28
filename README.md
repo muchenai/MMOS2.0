@@ -146,8 +146,9 @@ pnpm test:e2e:sync
 
 日常前端开发可运行 `pnpm test:web:changed`，只验证未提交改动影响到的测试；
 提交、合并及 CI 仍运行 `pnpm test:web` 全量回归。
-后端全量约 1 万项，串行需数小时；CI 使用 `uv run pytest -n auto --dist loadfile -rfE` 并行执行，
-每个 worker 使用独立的 `test_mmos_*_gwN` 测试库。本地全量回归可使用同一参数。
+后端全量约 1 万项，串行需数小时（迁移图测试每项 3–10 分钟）；CI 使用
+`uv run pytest -n 8 --dist loadfile -rfE` 并行执行。每个 worker 使用独立的 `test_mmos_*_gwN` 测试库、
+独立的 Redis 库（8–15）和媒体目录，最多 8 个 worker。本地全量回归可使用同一参数。
 `pnpm test:web:profile` 执行全量测试并生成 `scratch/test-results/frontend.json` 耗时报告。
 测试环境固定使用 jsdom 30.1.0，Node 补丁版本同步固定为 22.22.2，详见
 [前端测试与性能说明](docs/runbooks/frontend-testing.md)。

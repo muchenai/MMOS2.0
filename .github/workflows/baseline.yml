@@ -106,9 +106,11 @@ jobs:
           uv run python manage.py check
           uv run python manage.py makemigrations --check --dry-run
           uv run python manage.py migrate --noinput
-          # Parallel workers each get their own test_mmos_*_gwN database; loadfile keeps a module on one worker.
+          # Each worker gets its own test_mmos_*_gwN database, Redis database and media directory
+          # (settings/test.py allows at most 8). loadfile keeps a module on one worker; the
+          # migration-graph tests take 3-10 min each and are why the suite needs parallel workers.
           # -rfE prints every failure and error in the summary.
-          uv run pytest -n auto --dist loadfile -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25
+          uv run pytest -n 8 --dist loadfile -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25
 
       - name: Upload backend test timings
         id: backend_timings
