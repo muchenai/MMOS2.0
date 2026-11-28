@@ -12,18 +12,34 @@ from modules.organization.services import lock_structure_mutation
 from ..models import LoginGrant, User, UserPersonLink
 
 
-def _access_ended_changes(now):
+def _verified_resignations():
     return PersonnelChange.objects.filter(
         change_type="RESIGNATION",
-        access_cutoff_at__lte=now,
         source_event__provider="FEISHU_APPROVAL_V1",
         source_event__verified_at__isnull=False,
         approval_evidence__isnull=False,
-    ).exclude(status="CANCELED")
+    )
+
+
+def _access_ended_changes(now):
+    return _verified_resignations().filter(access_cutoff_at__lte=now).exclude(status="CANCELED")
 
 
 def access_ended_person_ids(now):
     return _access_ended_changes(now).values_list("person_id", flat=True)
+
+
+def resignation_pending_person_ids(now):
+    """Verified resignations still waiting for their access cutoff.
+
+    A LEAVING person keeps existing rights only while one of these exists; LEAVING
+    without such a plan cannot place the boundary, so it stays ineligible.
+    """
+    return (
+        _verified_resignations()
+        .filter(status="WAITING", access_cutoff_at__gt=now)
+        .values_list("person_id", flat=True)
+    )
 
 
 def access_ended_user_ids(now):

@@ -47,7 +47,11 @@ def quotation_responsibility_decision(actor, *, authorization=None):
         person_id = (
             authorization.get("person_id") if authorization is not None else active_person_id(actor)
         )
-        if not person_id or company_assignment_qualification(person_id) != "VALID":
+        # The actor's own responsibility: a LEAVING actor keeps it until the access cutoff.
+        if (
+            not person_id
+            or company_assignment_qualification(person_id, allow_leaving=True) != "VALID"
+        ):
             return _denied("identity.quotation_assignment")
         allowed = (
             authorization["scopes"].get("annotation.perform_project_quotation") == "all"

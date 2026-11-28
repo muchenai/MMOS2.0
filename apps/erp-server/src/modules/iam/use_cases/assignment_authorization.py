@@ -36,8 +36,20 @@ def require_assignment_operator(actor, person_id, *, department_id=None, manager
     scope = business_object_scope(actor, "hr.change_primary_assignment")
     user = User.objects.get(pk=actor.pk, is_active=True)
     if not user.is_superuser:
+        from .lifecycle_access import resignation_pending_person_ids
+
         link = UserPersonLink.objects.select_related("person").filter(user=user).first()
-        if not link or not employee_valid(link.person) or link.person_id == person_id:
+        # The operator's own rights: a LEAVING operator keeps them until the access cutoff.
+        resigning = (
+            set(resignation_pending_person_ids(timezone.now()).filter(person_id=link.person_id))
+            if link and link.person.employment_status == "LEAVING"
+            else set()
+        )
+        if (
+            not link
+            or not employee_valid(link.person, resigning=resigning)
+            or link.person_id == person_id
+        ):
             raise PermissionDenied
     person = get_object_or_404(Person.objects.filter(scope.people_filter()), pk=person_id)
     if (
@@ -97,7 +109,8 @@ def _context(now):
 
 
 def _operations(person, context, now):
-    if not employee_valid(person):
+    # Mirrors the runtime evaluator, which keeps a LEAVING person's rights until the cutoff.
+    if not employee_valid(person, resigning=context.get("resignation_pending", frozenset())):
         return dict(login_ready=False, operations=[])
     result = business_explanation(person, now, context)
     return dict(
