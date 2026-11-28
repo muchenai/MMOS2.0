@@ -109,8 +109,13 @@ jobs:
           # Each worker gets its own test_mmos_*_gwN database, Redis database and media directory
           # (settings/test.py allows at most 8). loadfile keeps a module on one worker; the
           # migration-graph tests take 3-10 min each and are why the suite needs parallel workers.
+          # Transactional tests flush data-migration rows, so they run in a second invocation
+          # (see conftest.py); both always run and either failing fails the step.
           # -rfE prints every failure and error in the summary.
-          uv run pytest -n 8 --dist loadfile -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25
+          status=0
+          uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25 || status=$?
+          uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25 || status=$?
+          exit "$status"
 
       - name: Upload backend test timings
         id: backend_timings
@@ -121,7 +126,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-timings
-          path: scratch/test-results/backend.xml
+          path: |
+            scratch/test-results/backend.xml
+            scratch/test-results/backend-transactional.xml
           if-no-files-found: ignore
           retention-days: 7
 
