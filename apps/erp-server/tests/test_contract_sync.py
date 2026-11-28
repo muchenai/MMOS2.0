@@ -2,7 +2,7 @@
 
 import pytest
 
-pytest_plugins = ["test_contract_projection"]
+from test_contract_projection import source as source
 
 pytestmark = pytest.mark.django_db
 
@@ -430,12 +430,14 @@ def test_sync_receipt_rechecks_permission_after_revocation(source, settings):
     from django.core.exceptions import PermissionDenied
 
     from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.iam.finance_field_catalog import FINANCE_WORKSPACE
     from modules.integration import services
 
     activate_granular_permissions()
     actor, person = create_ready_actor(settings)
     person.company = source.company
     person.save(update_fields=["company"])
+    grant_operation(person, FINANCE_WORKSPACE)
     grant = grant_operation(person, "integration.sync_contracts")
     job = services.request_contract_sync(actor, source.pk, "revoked")
     grant.is_active = False
@@ -549,12 +551,14 @@ def test_human_retry_requires_independent_permission_each_time(source, settings)
     from django.core.exceptions import PermissionDenied
 
     from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.iam.finance_field_catalog import FINANCE_WORKSPACE
     from modules.integration import services
 
     activate_granular_permissions()
     actor, person = create_ready_actor(settings)
     person.company = source.company
     person.save(update_fields=["company"])
+    grant_operation(person, FINANCE_WORKSPACE)
     grant_operation(person, "integration.sync_contracts")
     job = services.request_contract_sync(actor, source.pk, "independent")
     attempt = services.claim_contract_sync(job.pk)

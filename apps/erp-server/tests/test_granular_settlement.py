@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.utils import timezone
 from ninja.errors import HttpError
+from tests.test_finance_1030_cash import default_cash_account
 
 from finance_test_helpers import grant_finance
 from granular_helpers import grant_operation
@@ -64,6 +65,7 @@ def cash_data(due, **changes):
             business_date=timezone.localdate(),
             payer="客户",
             summary="实际收款",
+            bank_account_id=default_cash_account().pk,
             income="10.00",
             idempotency_key="cash",
             allocations=[dict(receivable_id=due.pk, amount="10.00")],
@@ -202,7 +204,7 @@ def test_summary_batch_history_requires_separate_read(settings):
 
 def test_all_read_self_write_and_current_pm_recheck(settings):
     ctx = create_settlement_context(settings)
-    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable", "bank")
     grant(
         ctx,
         "view_cash_journal",
@@ -259,7 +261,7 @@ def test_all_except_self_filters_before_search_count_and_page(settings):
 @pytest.mark.parametrize("change", ["expired", "person", "user", "revoked"])
 def test_current_authorization_blocks_read_and_idempotent_replay(settings, change):
     ctx = create_settlement_context(settings)
-    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable", "bank")
     grants = grant_cash(ctx)
     _, due, _, _ = facts(ctx)
     services.cash_create_entry(ctx.actor, cash_data(due))
@@ -358,7 +360,7 @@ def test_nested_allocation_rolls_back_all_facts_and_audit(settings):
 
 def test_nested_replay_rechecks_allocate_grant_before_return(settings):
     ctx = create_settlement_context(settings)
-    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable", "bank")
     _, due, _, _ = facts(ctx)
     grant(
         ctx,
@@ -446,7 +448,7 @@ def test_concurrent_allocations_serialize_receivable_balance(settings):
     from modules.iam.models import User
 
     ctx = create_settlement_context(settings)
-    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable")
+    grant_finance(ctx.person, "cash", "invoice", "receipt", "receivable", "bank")
     _, due, _, _ = facts(ctx)
     grant_cash(ctx)
     entries = [

@@ -2,6 +2,8 @@ from uuid import uuid4
 
 import pytest
 
+from finance_test_helpers import business_values
+
 pytest_plugins = ["tests.test_position_cost_api"]
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/payroll/position-costs"
@@ -29,7 +31,7 @@ def test_preview_impact_and_retry_route_return_scoped_status(admin_client, monke
         URL + "/batch/preview", data={"commands": [command]}, content_type="application/json"
     )
     assert preview.status_code == 200
-    assert preview.json()["groups"][0]["impact"] == {
+    assert business_values(preview.json()["groups"][0]["impact"]) == {
         "affected_project_count": 0,
         "saved_report_count": 0,
         "unsubmitted_week_count": 0,
