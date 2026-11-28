@@ -13,10 +13,22 @@ from .external_people_schemas import (
     ExternalPersonLink,
     ExternalPersonSplit,
     ExternalPersonVerify,
+    ExternalProjectConflictInput,
 )
 from .schemas import Limit, Offset
 
 router = Router(tags=["external-people"])
+
+
+@router.post(
+    "/external-people/{subject_id}/project-conflict", response={200: ExternalPersonDetail, **ERRORS}
+)
+def resolve_project_conflict(
+    request, subject_id: PositiveId, payload: ExternalProjectConflictInput
+):
+    return services.resolve_external_project_conflict(
+        request.auth, subject_id, payload.model_dump()
+    )
 
 
 @router.get("/external-people", response={200: ExternalPeoplePage, **ERRORS})

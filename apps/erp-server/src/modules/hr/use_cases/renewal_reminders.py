@@ -1,4 +1,4 @@
-"""Local renewal reminder facts before real notification delivery is configured."""
+"""Expiry facts and per-recipient notification scheduling."""
 
 from datetime import date
 from zoneinfo import ZoneInfo
@@ -55,8 +55,11 @@ def _reminder_fact(record, today):
         person = (
             Person.objects.select_related("manager").filter(pk=record_person_id(details)).first()
         )
-        assignee_kind = "PM" if person and person.manager else "HR"
-        assignee_name = person.manager.name if person and person.manager else "待人事指定确认人"
+        from .renewal_notifications import usable_manager
+
+        manager = usable_manager(record, person) if person else None
+        assignee_kind = "PM" if manager else "HR"
+        assignee_name = manager.name if manager else "待人事指定确认人"
     return {
         "key": f"renewal:{record.pk}:expiry:{key_suffix}:{stage}"
         if checkpoint
@@ -74,11 +77,7 @@ def _reminder_fact(record, today):
 
 
 def refresh_contract_renewal_reminders(*, today=None):
-    """Persist one deduplicated local reminder fact per due checkpoint.
-
-    This deliberately stops before sending Feishu messages. The stored fact is
-    the retryable handoff for a later notification adapter.
-    """
+    """Persist due facts and queue per-recipient delivery after commit."""
 
     today = today or timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     created = 0
@@ -89,6 +88,9 @@ def refresh_contract_renewal_reminders(*, today=None):
         with transaction.atomic():
             lock_renewal_updates()
             record = ContractRenewal.objects.select_for_update().get(pk=record_id)
+            from .renewal_notifications import schedule_renewal_event, schedule_stage_reminders
+
+            schedule_stage_reminders(record, today)
             fact = _reminder_fact(record, today)
             if fact is None:
                 skipped += 1
@@ -121,9 +123,20 @@ def refresh_contract_renewal_reminders(*, today=None):
                     "stage": fact["stage"],
                     "recipient_kind": fact["recipient_kind"],
                 },
-                reason="续签本地到期提醒事实已生成，等待通知适配器",
+                reason="续签到期提醒事实已生成并排入通知队列",
             )
             created += 1
+            from django.utils.dateparse import parse_datetime
+
+            due = parse_datetime(fact["scheduled_for"])
+            schedule_renewal_event(
+                record,
+                "expiry_hr" if fact["due_days"] < 0 else "expiry",
+                scheduled_for=due,
+                daily=True,
+            )
+            if fact["due_days"] == 0:
+                schedule_renewal_event(record, "expiry_hr", scheduled_for=due, daily=True)
             items.append({"renewal_id": record.pk, **fact, "created": True})
     return {
         "state": "READY",

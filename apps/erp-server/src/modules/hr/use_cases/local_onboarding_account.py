@@ -943,6 +943,11 @@ def save_onboarding_preparation(actor, onboarding_id, payload):
     from ..services import schedule_formal_onboarding_registration
 
     schedule_formal_onboarding_registration(row.pk)
+    from .onboarding_anomalies import _row_candidate, sync_onboarding_intent_reminders
+
+    candidate = _row_candidate(row)
+    if candidate:
+        sync_onboarding_intent_reminders(row, candidate)
     return {
         "version": row.updated_at.isoformat(timespec="microseconds"),
         "hiring_intent": after["hiring_intent"],
@@ -1081,6 +1086,13 @@ def view_local_onboarding_contract_pdf(actor, onboarding_id):
 def _archived_contract_path(contract):
     path = contract.details.get("pdf_path")
     pattern = rf"hr/direct-contracts/{contract.pk}/[0-9a-f]{{64}}\.pdf"
+    if contract.details.get("source") == "fadada_renewal":
+        from ..models import RenewalSigningAttempt
+
+        attempt = RenewalSigningAttempt.objects.filter(contract=contract).first()
+        if attempt is None:
+            return None
+        pattern = rf"hr/renewals/{attempt.renewal_id}/{attempt.round_no}/[0-9a-f]{{64}}\.pdf"
     return path if isinstance(path, str) and re.fullmatch(pattern, path) else None
 
 

@@ -22,6 +22,7 @@ import { PersonDossierPanel } from './PersonDossierPanel';
 import { PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
+import { HistoricalAssignments } from './HistoricalAssignments';
 
 const personTypeLabels: Record<string, string> = {
   EMPLOYEE: '员工', INTERNAL: '内部人员', EXTERNAL: '外部人员',
@@ -84,6 +85,9 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         { key: 'phone', label: '联系电话', children: dossier.values.phone ?? '暂无资料' },
       ] : []),
       { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
+      { key: 'probation-start', label: '试用期开始日期', children: row.probation_start_date ?? '待核对' },
+      { key: 'first-work', label: '首次参加工作日期', children: row.first_work_date ?? '待核对' },
+      { key: 'special-plans', label: '特殊计划', children: row.special_plans?.length ? row.special_plans.map(plan => <Tag key={plan}>{plan}</Tag>) : '暂无已确认计划' },
       { key: 'on-duty', label: '在岗时长', children: row.on_duty_days == null ? '待核实' : `${row.on_duty_days} 天` },
       { key: 'person-type', label: '人员类型', children: row.person_type ? personTypeLabels[row.person_type] ?? row.person_type : '待核对' },
       { key: 'type', label: '用工类型', children: row.employment_type || '—' },
@@ -100,7 +104,10 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
     ...((hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') || hasBusinessAccess(capabilities, 'payroll.view_current_position_costs')) ? [{ key: 'benefits', label: '银行与薪资保障', children: <PersonBenefitsPanel capabilities={capabilities} data={row?.benefits} /> }] : []),
     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
-    ...(history ? [{ key: 'assignments', label: '任职记录', children: <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} /> }] : []),
+    ...(history ? [{ key: 'assignments', label: '任职记录', children: <>
+      <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} />
+      <HistoricalAssignments personId={id} canImport={hasBusinessAccess(capabilities, 'hr.import_assignment_history')} onSaved={state.reload} />
+    </> }] : []),
     ...(readApprovalRecords ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
     ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事变动', children: <PersonnelChangesPage personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
     ...(readOnboardingCases || readHistoricalContracts ? [{

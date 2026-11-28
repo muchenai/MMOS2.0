@@ -203,7 +203,7 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "project-training-and-attendance-explicit-grants.v25"
+CONVERTER_COVERAGE_VERSION = "historical-assignment-explicit-grants.v26"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(code for code, *_ in REFINED_DEFINITIONS)
@@ -220,6 +220,7 @@ MANUAL_ONLY_OPERATIONS = (
             "hr.configure_project_training",
             "hr.review_training_checkout",
             "hr.sync_person_attendance",
+            "hr.import_assignment_history",
             # These newer bank, personnel scheduling, recruitment, candidate sync,
             # and outing operations have no legacy permission source.
             "annotation.cancel_bank_imports",

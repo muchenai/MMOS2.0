@@ -521,10 +521,19 @@ it('shows independent probation status without assuming existing employees are o
   expect(screen.getByText('人员阶段')).toBeInTheDocument();
   expect(screen.getByText('待确认')).toBeInTheDocument();
   expect(screen.getByText('入职异常')).toBeInTheDocument();
-  expect(screen.getByText('待核对')).toBeInTheDocument();
+  expect(screen.getAllByText('待核对').length).toBeGreaterThan(0);
   expect(screen.getAllByText('未确认').length).toBeGreaterThan(0);
   expect(screen.getByText('转正日期')).toBeInTheDocument();
   expect(screen.queryByText('试用期')).not.toBeInTheDocument();
+});
+
+it('shows confirmed business dates and source special-plan labels in the person summary', async () => {
+  get.mockResolvedValue(ok({ ...person, probation_start_date: '2026-11-02', first_work_date: '2026-11-01', special_plans: ['魔鬼训练营', '晨星计划'] }));
+  page('/people/7');
+  expect(await screen.findByText('2026-11-02')).toBeVisible();
+  expect(screen.getByText('2026-11-01')).toBeVisible();
+  expect(screen.getByText('魔鬼训练营')).toBeVisible();
+  expect(screen.getByText('晨星计划')).toBeVisible();
 });
 
 it('rechecks executable approvals once and preserves safe evidence on an upstream failure', async () => {

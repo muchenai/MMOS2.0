@@ -76,6 +76,9 @@ class CurrentAssignmentResource(MinimalOption):
 
 
 class PersonnelDirectoryEntry(PersonOut):
+    probation_start_date: date | None = None
+    first_work_date: date | None = None
+    special_plans: list[str] = Field(default_factory=list)
     conversion_date: date | None
     personnel_stage: Literal["INTERNSHIP", "PROBATION", "REGULAR", "REEMPLOYED"] | None = None
     onboarding_contract_status: Literal["UNSIGNED", "SIGNED"] | None = None
@@ -282,7 +285,51 @@ class ContractRenewalReminder(StrictSchema):
     reasons: list[str] = []
 
 
+class RenewalSigningField(StrictSchema):
+    key: str
+    label: str
+    value: str | None
+    redacted: bool
+
+
+class RenewalNoticeView(StrictSchema):
+    id: int
+    recipient_role: str
+    recipient_id: int
+    state: str
+    scheduled_for: datetime
+    sent_at: datetime | None
+    attempts: int
+    issue: str
+    reasons: list[str]
+    delivery_history: list[dict] = []
+
+
+class RenewalRoundView(StrictSchema):
+    round_no: int | None = None
+    stage: str | None = None
+    employee_decision: str | None = None
+    pm_decision: str | None = None
+    reason: str | None = None
+    restarted_at: str | None = None
+
+
 class ContractRenewalDetail(ContractRenewalRow):
+    salary_basis: str | None = None
+    salary_amount: str | None = None
+    salary_unit: str | None = None
+    salary_captured_at: str | None = None
+    salary_issue: str | None = None
+    signing_fields: list[RenewalSigningField] = []
+    signing_attempt_state: str | None = None
+    signing_issue: str | None = None
+    signing_task_id: str | None = None
+    pdf_url: str | None = None
+    notifications: list[RenewalNoticeView] = []
+    notification_issue: str | None = None
+    round_history: list[RenewalRoundView] = []
+    can_manage_signing: bool = False
+    can_record_manual_salary: bool = False
     missing_items: list[str] = []
     history: list[ContractRenewalHistoryEntry] = []
     reminders: list[ContractRenewalReminder] = []
@@ -316,7 +363,27 @@ class ContractRenewalTransferInput(StrictSchema):
     reason: NonEmpty = Field(max_length=200)
 
 
+class RenewalSigningActionInput(StrictSchema):
+    action: Literal["retry", "recover_task", "request_non_renewal", "retry_notifications"]
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
+    reason: NonEmpty = Field(max_length=1000)
+    task_id: str | None = Field(default=None, max_length=128)
+
+
+class RenewalConfirmerInput(StrictSchema):
+    person_id: StrictInt = Field(gt=0)
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
+    reason: NonEmpty = Field(max_length=1000)
+
+
+class RenewalActionResult(StrictSchema):
+    queued: bool
+
+
 class ContractRenewalEmployeeDecisionInput(StrictSchema):
+    expected_salary_basis: str | None = Field(default=None, max_length=64)
     decision: Literal["renew", "not_renewed"]
     expected_round: StrictInt = Field(ge=1)
     expected_version: StrictInt = Field(ge=1)
@@ -340,6 +407,9 @@ class ContractRenewalManualResultInput(StrictSchema):
 class ContractRenewalManualCompleteInput(StrictSchema):
     contract_id: StrictInt = Field(gt=0)
     reason: NonEmpty = Field(max_length=200)
+    salary_amount: str | None = Field(default=None, max_length=32)
+    salary_unit: str | None = Field(default=None, max_length=32)
+    signing_company: str | None = Field(default=None, max_length=200)
 
 
 class ContractRenewalPage(StrictSchema):

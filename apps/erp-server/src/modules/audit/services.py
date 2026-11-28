@@ -378,6 +378,22 @@ BUSINESS_FIELDS = {
         "assignment_id",
         "assignment_version",
     },
+    "assignment_history": {
+        "id",
+        "person_id",
+        "assignment_id",
+        "record_version",
+        "source_reference",
+        "evidence_reference",
+        "effective_from",
+        "effective_to",
+        "before",
+        "after",
+        "reason",
+        "status",
+        "review_issues",
+        "updated_at",
+    },
     "person_link": {"user_id", "person_id"},
     "customer": {
         "customer_code",
@@ -728,6 +744,7 @@ BUSINESS_ACTIONS = {
     "work_location.updated",
     "work_location.deleted",
     "assignment.changed",
+    "assignment.history_saved",
     "person_link.created",
     "customer.created",
     "customer.updated",
@@ -789,6 +806,8 @@ BUSINESS_ACTIONS.update(
     }
 )
 BUSINESS_FIELDS["external_people"] = {
+    "members",
+    "member_id",
     "version",
     "identity_status",
     "target_subject_id",
@@ -916,9 +935,11 @@ def record_business_operation(
         ("personnel_schedule.rest_corrected", "personnel_schedule"),
         ("contract_renewal.reminder_scheduled", "contract_renewal"),
         ("contract_renewal.pm_task_reassigned", "contract_renewal"),
+        ("contract_renewal.pm_task_restored", "contract_renewal"),
         ("contract_renewal.pm_task_cancelled", "contract_renewal"),
         ("contract_renewal.discovery_created", "contract_renewal"),
         ("contract_renewal.discovery_updated", "contract_renewal"),
+        ("contract_renewal.signing_updated", "contract_renewal"),
         ("feishu_personal_attendance.refreshed", "feishu_personal_attendance_read"),
         ("employment_contract.terminated_by_exit", "employment_contract"),
         ("employment_contract.exit_link_failed", "employment_contract"),
@@ -1076,6 +1097,15 @@ BUSINESS_FIELDS["feishu_personal_attendance_read"] = {
 BUSINESS_ACTIONS.add("feishu_personal_attendance.refreshed")
 BUSINESS_FIELDS["contract_source"].add("deleted_at")
 BUSINESS_ACTIONS.add("contract_sync.requested")
+BUSINESS_ACTIONS.update(
+    {
+        "external_people.project_conflict_resolved",
+        "contract_renewal.signing_updated",
+        "contract_renewal.signing_managed",
+        "contract_renewal.confirmer_assigned",
+        "contract_renewal.pm_task_restored",
+    }
+)
 BUSINESS_FIELDS["contract_attachment"] = {"contract_id", "size"}
 BUSINESS_FIELDS["contract_source"].update(
     {"contracts", "attachments", "ready", "failed", "last_id", "limit", "after_id"}
@@ -1172,6 +1202,7 @@ BUSINESS_ACTIONS.update(
 BUSINESS_ACTIONS.update({"customer.failed", "customer.denied"})
 
 BUSINESS_ACTIONS.update({"customer_contacts.replayed", "customer_contacts.unchanged"})
+BUSINESS_FIELDS["position"].update({"key_position_type", "bonus_level"})
 
 BUSINESS_ACTIONS.add("customer.unchanged")
 BUSINESS_FIELDS["file_migration"] = {"batch_id", "item_count", "item_id", "kind"}

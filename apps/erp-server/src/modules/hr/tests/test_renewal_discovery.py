@@ -11,9 +11,17 @@ from modules.audit.models import BusinessOperation
 from modules.hr import services
 from modules.hr.models import ContractRenewal, EmploymentContract, PendingOnboarding, Person
 from modules.hr.tests.test_contract_renewals import _actor, _renewal
-from modules.hr.use_cases import renewal_discovery
+from modules.hr.use_cases import renewal_discovery, renewal_signing_basis
 from modules.hr.use_cases.renewal_policy import renewal_period
 from modules.iam.models import FeishuIdentity
+
+TEST_SALARY = {
+    "amount": "182.73",
+    "unit": "元/天",
+    "source_record_id": "test-salary",
+    "mapping_digest": "test-mapping",
+}
+TEST_SALARY_BASIS = renewal_signing_basis.salary_basis_digest(TEST_SALARY)
 
 DAY = date(2026, 11, 15)
 NOW = datetime(2026, 11, 15, 9, tzinfo=renewal_discovery.BJ)
@@ -22,6 +30,7 @@ NOW = datetime(2026, 11, 15, 9, tzinfo=renewal_discovery.BJ)
 @pytest.fixture
 def discovery_setup(settings, monkeypatch):
     settings.HR_CONTRACT_RENEWALS_ENABLED = True
+    monkeypatch.setattr(renewal_signing_basis, "current_salary", lambda person: dict(TEST_SALARY))
     monkeypatch.setattr(renewal_discovery.timezone, "now", lambda: NOW)
     actor, person = _actor(settings, suffix="renewal-discovery")
     grant_operation(person, "hr.change_employmentcontract")
@@ -273,7 +282,12 @@ def test_stale_source_and_version_cannot_confirm_then_recheck_updates_dates(disc
     contract.save(update_fields=["details"])
     with pytest.raises(HttpError) as error:
         services.record_contract_renewal_employee_decision(
-            f.actor, record.pk, decision="renew", expected_round=1, expected_version=1
+            f.actor,
+            record.pk,
+            decision="renew",
+            expected_round=1,
+            expected_version=1,
+            expected_salary_basis=TEST_SALARY_BASIS,
         )
     assert error.value.status_code == 409
     services.scan_contract_renewals(now=NOW)
@@ -282,7 +296,12 @@ def test_stale_source_and_version_cannot_confirm_then_recheck_updates_dates(disc
     assert record.details["renewal_starts_on"] == "2026-12-15"
     with pytest.raises(HttpError):
         services.record_contract_renewal_employee_decision(
-            f.actor, record.pk, decision="renew", expected_round=1, expected_version=1
+            f.actor,
+            record.pk,
+            decision="renew",
+            expected_round=1,
+            expected_version=1,
+            expected_salary_basis=TEST_SALARY_BASIS,
         )
     assert (
         services.record_contract_renewal_employee_decision(
@@ -291,6 +310,7 @@ def test_stale_source_and_version_cannot_confirm_then_recheck_updates_dates(disc
             decision="renew",
             expected_round=1,
             expected_version=record.details["record_version"],
+            expected_salary_basis=TEST_SALARY_BASIS,
         )["stage"]
         == "待PM确认"
     )
@@ -425,6 +445,7 @@ def test_duplicate_legacy_rows_and_conflicting_aliases_cannot_be_confirmed(disco
                 decision="renew",
                 expected_round=1,
                 expected_version=row.details["record_version"],
+                expected_salary_basis=TEST_SALARY_BASIS,
             )
         assert error.value.status_code == 409
     audits = BusinessOperation.objects.count()
@@ -481,6 +502,7 @@ def test_changed_terms_after_consent_are_retained_until_hr_restarts(discovery_se
         decision="renew",
         expected_round=1,
         expected_version=1,
+        expected_salary_basis=TEST_SALARY_BASIS,
     )
     assert result["assignee_kind"] == "PM"
     assert result["assignee_name"] == manager.name
@@ -513,6 +535,7 @@ def test_changed_terms_after_consent_are_retained_until_hr_restarts(discovery_se
             decision="renew",
             expected_round=2,
             expected_version=restarted["version"],
+            expected_salary_basis=TEST_SALARY_BASIS,
         )["stage"]
         == "待PM确认"
     )
@@ -532,6 +555,7 @@ def test_leaving_person_remains_eligible_until_effective_exit(discovery_setup):
         decision="renew",
         expected_round=1,
         expected_version=1,
+        expected_salary_basis=TEST_SALARY_BASIS,
     )
     Person.objects.filter(pk=f.person.pk).update(employment_status="LEAVING")
     assert services.scan_contract_renewals(now=NOW)["existing"] == 1

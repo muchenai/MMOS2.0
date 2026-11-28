@@ -234,6 +234,23 @@ it.each([
   expect(api.recordLocalTrainingAction).toHaveBeenCalledExactlyOnceWith(42, { action });
 });
 
+it("corrects a recorded non-pass to second-day pass with an explicit reason", async () => {
+  useRow({ can_correct: true, can_create_onboarding: true, day_one_passed: true,
+    day_one_outcome: "passed", day_two_outcome: "reserve" });
+  api.recordLocalTrainingAction.mockResolvedValue(true);
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  fireEvent.click(await screen.findByRole("button", { name: "办理 候选甲" }));
+  fireEvent.click(await screen.findByRole("button", { name: "更正为次日通过" }));
+  const form = within(await dialogForTitle("更正培训结果"));
+  expect(form.getByRole("button", { name: "保存更正" })).toBeDisabled();
+  expect(form.queryByLabelText("实际补贴天数")).not.toBeInTheDocument();
+  fireEvent.change(form.getByLabelText("更正原因"), { target: { value: "已核对原评定材料" } });
+  fireEvent.click(form.getByRole("button", { name: "保存更正" }));
+  await waitFor(() => expect(api.recordLocalTrainingAction).toHaveBeenCalledExactlyOnceWith(42, {
+    action: "day_two", correction_reason: "已核对原评定材料",
+  }));
+});
+
 it("allows a separate material-link grant without showing training actions", async () => {
   useRow({ can_issue_material_link: true, number_verified: true });
   api.issueOnboardingMaterialsLink.mockResolvedValue({ path: "/public/onboarding/qa-receipt" });

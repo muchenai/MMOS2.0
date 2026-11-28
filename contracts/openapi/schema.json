@@ -22522,9 +22522,19 @@
             ],
             "title": "Assignee Name"
           },
+          "can_manage_signing": {
+            "default": false,
+            "title": "Can Manage Signing",
+            "type": "boolean"
+          },
           "can_record_employee_decision": {
             "default": false,
             "title": "Can Record Employee Decision",
+            "type": "boolean"
+          },
+          "can_record_manual_salary": {
+            "default": false,
+            "title": "Can Record Manual Salary",
             "type": "boolean"
           },
           "can_record_pm_decision": {
@@ -22728,6 +22738,25 @@
             ],
             "title": "New Contract Id"
           },
+          "notification_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notification Issue"
+          },
+          "notifications": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RenewalNoticeView"
+            },
+            "title": "Notifications",
+            "type": "array"
+          },
           "original_contract_id": {
             "anyOf": [
               {
@@ -22784,6 +22813,17 @@
               }
             ],
             "title": "Original Starts On"
+          },
+          "pdf_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Url"
           },
           "person_id": {
             "anyOf": [
@@ -22918,9 +22958,83 @@
             ],
             "title": "Replacement Status"
           },
+          "round_history": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RenewalRoundView"
+            },
+            "title": "Round History",
+            "type": "array"
+          },
           "round_no": {
             "title": "Round No",
             "type": "integer"
+          },
+          "salary_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Amount"
+          },
+          "salary_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Basis"
+          },
+          "salary_captured_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Captured At"
+          },
+          "salary_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Issue"
+          },
+          "salary_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Unit"
+          },
+          "signing_attempt_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Attempt State"
           },
           "signing_company": {
             "anyOf": [
@@ -22932,6 +23046,36 @@
               }
             ],
             "title": "Signing Company"
+          },
+          "signing_fields": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RenewalSigningField"
+            },
+            "title": "Signing Fields",
+            "type": "array"
+          },
+          "signing_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Issue"
+          },
+          "signing_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Task Id"
           },
           "signing_task_status": {
             "anyOf": [
@@ -23053,6 +23197,18 @@
             "title": "Expected Round",
             "type": "integer"
           },
+          "expected_salary_basis": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Salary Basis"
+          },
           "expected_version": {
             "minimum": 1,
             "title": "Expected Version",
@@ -23154,6 +23310,42 @@
             "minLength": 1,
             "title": "Reason",
             "type": "string"
+          },
+          "salary_amount": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Amount"
+          },
+          "salary_unit": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Unit"
+          },
+          "signing_company": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Company"
           }
         },
         "required": [
@@ -29307,6 +29499,11 @@
             "title": "Can Merge",
             "type": "boolean"
           },
+          "can_resolve_project_conflict": {
+            "default": false,
+            "title": "Can Resolve Project Conflict",
+            "type": "boolean"
+          },
           "can_split": {
             "default": false,
             "title": "Can Split",
@@ -29370,6 +29567,11 @@
             },
             "title": "Projects",
             "type": "array"
+          },
+          "relation_review_state": {
+            "default": "NORMAL",
+            "title": "Relation Review State",
+            "type": "string"
           },
           "sources": {
             "items": {
@@ -29511,6 +29713,11 @@
             "title": "Can Merge",
             "type": "boolean"
           },
+          "can_resolve_project_conflict": {
+            "default": false,
+            "title": "Can Resolve Project Conflict",
+            "type": "boolean"
+          },
           "can_split": {
             "default": false,
             "title": "Can Split",
@@ -29563,6 +29770,11 @@
             },
             "title": "Projects",
             "type": "array"
+          },
+          "relation_review_state": {
+            "default": "NORMAL",
+            "title": "Relation Review State",
+            "type": "string"
           },
           "subject_code": {
             "title": "Subject Code",
@@ -29709,6 +29921,33 @@
           "reason"
         ],
         "title": "ExternalPersonVerify",
+        "type": "object"
+      },
+      "ExternalProjectConflictInput": {
+        "properties": {
+          "project_id": {
+            "minimum": 1,
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "project_id"
+        ],
+        "title": "ExternalProjectConflictInput",
         "type": "object"
       },
       "ExternalRateInput": {
@@ -31960,6 +32199,338 @@
           "service"
         ],
         "title": "HealthSchema",
+        "type": "object"
+      },
+      "HistoricalAssignmentInput": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalAssignmentSnapshot"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalAssignmentSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "evidence_reference": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "expected_assignment_version": {
+            "minimum": 0,
+            "title": "Expected Assignment Version",
+            "type": "integer"
+          },
+          "expected_record_version": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Record Version"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_reference": {
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Source Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_reference",
+          "reason",
+          "expected_assignment_version"
+        ],
+        "title": "HistoricalAssignmentInput",
+        "type": "object"
+      },
+      "HistoricalAssignmentOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "HistoricalAssignmentOption",
+        "type": "object"
+      },
+      "HistoricalAssignmentOptionQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "department",
+              "position",
+              "work_location",
+              "manager"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "HistoricalAssignmentOptionQuery",
+        "type": "object"
+      },
+      "HistoricalAssignmentPage": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment_version": {
+            "title": "Assignment Version",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalAssignmentReceipt"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assignment_version",
+          "items"
+        ],
+        "title": "HistoricalAssignmentPage",
+        "type": "object"
+      },
+      "HistoricalAssignmentReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/HistoricalAssignmentSnapshot"
+          },
+          "assignment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignment Id"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalAssignmentSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "evidence_reference": {
+            "title": "Evidence Reference",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "record_version": {
+            "title": "Record Version",
+            "type": "integer"
+          },
+          "review_issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Issues",
+            "type": "array"
+          },
+          "source_reference": {
+            "title": "Source Reference",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW_REQUIRED",
+              "APPLIED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "assignment_id",
+          "record_version",
+          "source_reference",
+          "evidence_reference",
+          "effective_from",
+          "effective_to",
+          "before",
+          "after",
+          "reason",
+          "status",
+          "review_issues",
+          "updated_at"
+        ],
+        "title": "HistoricalAssignmentReceipt",
+        "type": "object"
+      },
+      "HistoricalAssignmentReference": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "HistoricalAssignmentReference",
+        "type": "object"
+      },
+      "HistoricalAssignmentSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "department": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalAssignmentReference"
+              }
+            ]
+          },
+          "manager": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalAssignmentReference"
+              }
+            ]
+          },
+          "position": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalAssignmentReference"
+              }
+            ]
+          },
+          "work_location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalAssignmentReference"
+              }
+            ]
+          }
+        },
+        "title": "HistoricalAssignmentSnapshot",
         "type": "object"
       },
       "HistoricalContractChange": {
@@ -37627,7 +38198,8 @@
             "enum": [
               "ACCOUNT_UNACTIVATED",
               "CONTRACT_UNSIGNED",
-              "MATERIAL_INCOMPLETE"
+              "MATERIAL_INCOMPLETE",
+              "INTENT_UNCONFIRMED"
             ],
             "title": "Kind",
             "type": "string"
@@ -47838,6 +48410,18 @@
               }
             ]
           },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Work Date"
+          },
           "hire_date": {
             "anyOf": [
               {
@@ -47955,6 +48539,18 @@
             ],
             "title": "Position Name"
           },
+          "probation_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Start Date"
+          },
           "probation_status": {
             "default": "UNKNOWN",
             "enum": [
@@ -47971,6 +48567,13 @@
               "$ref": "#/components/schemas/PersonProjectAssociation"
             },
             "title": "Projects",
+            "type": "array"
+          },
+          "special_plans": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Special Plans",
             "type": "array"
           },
           "status": {
@@ -50468,6 +51071,18 @@
             ],
             "title": "Employment Type"
           },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Work Date"
+          },
           "hire_date": {
             "anyOf": [
               {
@@ -50581,6 +51196,18 @@
             ],
             "title": "Position Name"
           },
+          "probation_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probation Start Date"
+          },
           "probation_status": {
             "default": "UNKNOWN",
             "enum": [
@@ -50590,6 +51217,13 @@
             ],
             "title": "Probation Status",
             "type": "string"
+          },
+          "special_plans": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Special Plans",
+            "type": "array"
           },
           "status": {
             "title": "Status",
@@ -50737,6 +51371,31 @@
           "items"
         ],
         "title": "PmoRequirementPage",
+        "type": "object"
+      },
+      "PositionConfigurationOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "bonus_level": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bonus Level",
+            "type": "array"
+          },
+          "key_position_type": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Key Position Type",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key_position_type",
+          "bonus_level"
+        ],
+        "title": "PositionConfigurationOptions",
         "type": "object"
       },
       "PositionCostBatchApply": {
@@ -52737,6 +53396,18 @@
       "PositionProfileInput": {
         "additionalProperties": false,
         "properties": {
+          "bonus_level": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bonus Level"
+          },
           "company_id": {
             "exclusiveMinimum": 0,
             "title": "Company Id",
@@ -52782,6 +53453,18 @@
               }
             ],
             "title": "Idempotency Key"
+          },
+          "key_position_type": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Position Type"
           },
           "name": {
             "maxLength": 128,
@@ -56122,6 +56805,24 @@
             "title": "Name",
             "type": "string"
           },
+          "onboarding_anomalies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Onboarding Anomalies",
+            "type": "array"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
           "position": {
             "title": "Position",
             "type": "string"
@@ -56150,6 +56851,24 @@
             "title": "Sources",
             "type": "array"
           },
+          "special_plans": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Special Plans",
+            "type": "array"
+          },
+          "training_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Stage"
+          },
           "work_types": {
             "items": {
               "type": "string"
@@ -56166,6 +56885,215 @@
           "roles"
         ],
         "title": "ProjectPersonnelOut",
+        "type": "object"
+      },
+      "ProjectPersonnelSummary": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectPersonnelSummaryRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "people_count": {
+            "title": "People Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "people_count",
+          "items"
+        ],
+        "title": "ProjectPersonnelSummary",
+        "type": "object"
+      },
+      "ProjectPersonnelSummaryRow": {
+        "properties": {
+          "can_assess_training": {
+            "default": false,
+            "title": "Can Assess Training",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "current_member": {
+            "default": false,
+            "title": "Current Member",
+            "type": "boolean"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "external_subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Subject Id"
+          },
+          "first_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Work Date"
+          },
+          "identity_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Status"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Work Date"
+          },
+          "member_type": {
+            "default": "INTERNAL",
+            "title": "Member Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "onboarding_anomalies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Onboarding Anomalies",
+            "type": "array"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "position": {
+            "title": "Position",
+            "type": "string"
+          },
+          "project_code": {
+            "title": "Project Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "relation_review_state": {
+            "default": "NORMAL",
+            "enum": [
+              "NORMAL",
+              "HISTORICAL",
+              "PENDING_REVIEW"
+            ],
+            "title": "Relation Review State",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "special_plans": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Special Plans",
+            "type": "array"
+          },
+          "training_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Stage"
+          },
+          "work_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Work Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "employee_no",
+          "name",
+          "position",
+          "roles",
+          "project_id",
+          "project_code",
+          "project_name"
+        ],
+        "title": "ProjectPersonnelSummaryRow",
         "type": "object"
       },
       "ProjectQuotationSummary": {
@@ -62720,6 +63648,289 @@
           "unread_count"
         ],
         "title": "ReminderUnreadCount",
+        "type": "object"
+      },
+      "RenewalActionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "queued": {
+            "title": "Queued",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "title": "RenewalActionResult",
+        "type": "object"
+      },
+      "RenewalConfirmerInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_round": {
+            "minimum": 1,
+            "title": "Expected Round",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "person_id": {
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "expected_round",
+          "expected_version",
+          "reason"
+        ],
+        "title": "RenewalConfirmerInput",
+        "type": "object"
+      },
+      "RenewalNoticeView": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "delivery_history": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Delivery History",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "issue": {
+            "title": "Issue",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "recipient_id": {
+            "title": "Recipient Id",
+            "type": "integer"
+          },
+          "recipient_role": {
+            "title": "Recipient Role",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "format": "date-time",
+            "title": "Scheduled For",
+            "type": "string"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "recipient_role",
+          "recipient_id",
+          "state",
+          "scheduled_for",
+          "sent_at",
+          "attempts",
+          "issue",
+          "reasons"
+        ],
+        "title": "RenewalNoticeView",
+        "type": "object"
+      },
+      "RenewalRoundView": {
+        "additionalProperties": false,
+        "properties": {
+          "employee_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Decision"
+          },
+          "pm_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Decision"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "restarted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restarted At"
+          },
+          "round_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round No"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "title": "RenewalRoundView",
+        "type": "object"
+      },
+      "RenewalSigningActionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "retry",
+              "recover_task",
+              "request_non_renewal",
+              "retry_notifications"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expected_round": {
+            "minimum": 1,
+            "title": "Expected Round",
+            "type": "integer"
+          },
+          "expected_version": {
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "action",
+          "expected_round",
+          "expected_version",
+          "reason"
+        ],
+        "title": "RenewalSigningActionInput",
+        "type": "object"
+      },
+      "RenewalSigningField": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "redacted": {
+            "title": "Redacted",
+            "type": "boolean"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "redacted"
+        ],
+        "title": "RenewalSigningField",
         "type": "object"
       },
       "RequirementClaim": {
@@ -71549,7 +72760,8 @@
               "not_generated",
               "failed",
               "generated",
-              "downstream_locked"
+              "downstream_locked",
+              "review_required"
             ],
             "title": "State",
             "type": "string"
@@ -90930,6 +92142,105 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/external-people/{subject_id}/project-conflict": {
+      "post": {
+        "operationId": "modules_annotation_external_people_api_resolve_project_conflict",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Subject Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalProjectConflictInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalPersonDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Resolve Project Conflict",
+        "tags": [
+          "annotation-projects",
+          "external-people"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/external-people/{subject_id}/split": {
       "post": {
         "operationId": "modules_annotation_external_people_api_split_external_person",
@@ -99311,6 +100622,180 @@
         "tags": [
           "annotation-projects",
           "project-notifications"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/project-personnel": {
+      "get": {
+        "operationId": "modules_annotation_api_project_personnel_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "member_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Member Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "training_stage",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Training Stage",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "anomaly",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Anomaly",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "special_plan",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Special Plan",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "work_type",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Work Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPersonnelSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Personnel Summary",
+        "tags": [
+          "annotation-projects"
         ]
       }
     },
@@ -119885,6 +121370,103 @@
         ]
       }
     },
+    "/api/v1/hr/contract-renewals/{renewal_id}/confirmer": {
+      "post": {
+        "operationId": "modules_hr_api_assign_renewal_confirmer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewalConfirmerInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewalActionResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Assign Renewal Confirmer",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/contract-renewals/{renewal_id}/employee-decision": {
       "post": {
         "operationId": "modules_hr_api_record_contract_renewal_employee_decision",
@@ -120179,6 +121761,96 @@
         ]
       }
     },
+    "/api/v1/hr/contract-renewals/{renewal_id}/pdf": {
+      "get": {
+        "operationId": "modules_hr_api_renewal_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Download",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Renewal Pdf",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/contract-renewals/{renewal_id}/pm-decision": {
       "post": {
         "operationId": "modules_hr_api_record_contract_renewal_pm_decision",
@@ -120370,6 +122042,103 @@
           }
         ],
         "summary": "Restart Contract Renewal",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-renewals/{renewal_id}/signing": {
+      "post": {
+        "operationId": "modules_hr_api_manage_renewal_signing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "renewal_id",
+            "required": true,
+            "schema": {
+              "title": "Renewal Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewalSigningActionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewalActionResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Manage Renewal Signing",
         "tags": [
           "hr"
         ]
@@ -127676,6 +129445,305 @@
           }
         ],
         "summary": "Refresh Person Feishu Source",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/historical-assignment-options": {
+      "get": {
+        "operationId": "modules_hr_api_historical_assignment_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "department",
+                "position",
+                "work_location",
+                "manager"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Search",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HistoricalAssignmentOption"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Historical Assignment Options",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/historical-assignments": {
+      "get": {
+        "operationId": "modules_hr_api_historical_assignments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalAssignmentPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Historical Assignments",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "modules_hr_api_save_historical_assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoricalAssignmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalAssignmentReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Historical Assignment",
         "tags": [
           "hr"
         ]
@@ -140131,6 +142199,54 @@
         ]
       }
     },
+    "/api/v1/integrations/feishu/renewal/card": {
+      "post": {
+        "operationId": "modules_integration_api_renewal_card",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Renewal Card",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
     "/api/v1/integrations/files": {
       "post": {
         "operationId": "modules_integration_file_api_upload_file",
@@ -144505,6 +146621,94 @@
           }
         ],
         "summary": "Manager Options",
+        "tags": [
+          "organization",
+          "organization"
+        ]
+      }
+    },
+    "/api/v1/organization/structure/position-configuration-options": {
+      "get": {
+        "operationId": "modules_organization_foundation_api_position_configuration_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "title": "Company Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionConfigurationOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Position Configuration Options",
         "tags": [
           "organization",
           "organization"

@@ -314,6 +314,9 @@ def apply_formal_candidate_observation(
     row.save()
     if candidate:
         _resolve_downstream(candidate, previous, actor)
+        from .personnel_summary import refresh_candidate_person_summary
+
+        refresh_candidate_person_summary(candidate)
     if candidate and (
         created or changed or before != (row.disposition, row.issues, row.read_issue)
     ):

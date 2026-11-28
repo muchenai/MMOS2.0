@@ -61,8 +61,12 @@ def test_daily_hr_reminders_and_regular_recipients_merge_duplicate_scans(
     for _ in range(2):
         rows = refresh_onboarding_anomalies(hr, run_date=date(2026, 11, day))
         assert len(rows) == expected
-    assert OnboardingAnomaly.objects.count() == expected
-    assert OnboardingAnomalyDispatch.objects.count() == expected
+    assert OnboardingAnomaly.objects.exclude(kind="INTENT_UNCONFIRMED").count() == expected
+    assert OnboardingAnomaly.objects.filter(kind="INTENT_UNCONFIRMED").count() == 2
+    assert (
+        OnboardingAnomalyDispatch.objects.exclude(anomaly__kind="INTENT_UNCONFIRMED").count()
+        == expected
+    )
     assert {row.recipient_user_id for row in rows} == ({hr.pk, manager.pk} if regular else {hr.pk})
     if not regular:
         assert all(row.priority for row in rows)
@@ -73,3 +77,9 @@ def test_daily_hr_reminders_and_regular_recipients_merge_duplicate_scans(
     recipients = _recipients(candidate)
     assert len(recipients) == 1
     assert recipients[0][2].pk == hr.pk
+    refresh_onboarding_anomalies(hr, run_date=date(2026, 11, day))
+    intent = OnboardingAnomaly.objects.filter(kind="INTENT_UNCONFIRMED")
+    assert list(intent.filter(state="OPEN").values_list("recipient_user_id", flat=True)) == [hr.pk]
+    retired = intent.get(recipient_user=manager)
+    assert retired.state == "RESOLVED"
+    assert retired.dispatches.get().state == "NOT_REQUIRED"
