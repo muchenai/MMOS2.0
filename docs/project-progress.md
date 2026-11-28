@@ -1866,16 +1866,20 @@
 
 - 角色：全栈工程师。按用户指令"3. 现在修"。
 - 目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\fix-legacy-acceptance-reviewer-rows`，分支 `fix/legacy-acceptance-reviewer-rows`，基于本地 main `7173414a`，代码提交 `b047737e2743f10e4099a9506aa19cb07161110f`。未合并 main、未推送；远端 CI 未针对本分支运行，不能视为通过。
-- 问题：旧权限（LEGACY）模式下，`annotation/use_cases/settlement_access.py` 的 `operation_rows` 对 `annotation.approve_acceptance`、`annotation.return_acceptance` 只校验项目管理权限，不校验 PMO 审核人资格。而 `legacy_operation_allowed` 和授权快照分支的 `operation_allowed` 自 `44107a86` 起要求当前 PMO 审核人。结果是合并审批候选列表（`acceptance_groups.acceptance_group_candidates`）会把批次列给非审核人，真正办理时才被拒。
+- 问题：旧权限（LEGACY）模式下，`annotation/use_cases/settlement_access.py` 的 `operation_rows` 对 `annotation.approve_acceptance`、`annotation.return_acceptance` 只校验项目管理权限，不校验 PMO 审核人资格。而 `legacy_operation_allowed` 和授权快照分支的 `operation_allowed` 自 `44107a86` 起要求当前 PMO 审核人。结果是合并审批候选接口（`acceptance_groups.acceptance_group_candidates`，`GET /api/v1/annotation-projects/acceptance-groups/candidates`）会把批次列给非审核人。实际影响有限：合并审批办理入口 `approve_acceptance_group` 已对所有人返回 409"合并审批已停用"；web-admin 中 `groupApi.candidates` 只有定义、没有调用方；单笔审核入口（`acceptance_v2.py` 的旧权限分支）会拒绝非审核人。因此只有直接调用该 API 的非审核人能看到自己无权审核的批次。
 - 改法：
   - 两个审核码提为常量 `_REVIEW_CODES`，`legacy_operation_allowed`、`operation_allowed` 改用该常量，语义不变。
-  - `operation_rows` 的授权快照分支和旧权限直查分支，在范围过滤之后，对这两个码且操作人不是当前 PMO 审核人时返回空集。原有 PermissionDenied 路径不变，细粒度模式不变。
+  - `operation_rows` 的授权快照分支和旧权限直查分支，在范围过滤之后，对这两个码且操作人不是当前 PMO 审核人时返回空集。原有 PermissionDenied 路径不变，细粒度模式不变。非审核人得到空列表（200），非管理人仍是 403，与 `acceptance_task_scope` 的做法一致。
+  - 直查分支目前没有生产调用方：唯一带审核码的旧权限调用方 `acceptance_group_candidates` 走快照分支。这处检查是与 `legacy_operation_allowed` 保持一致的防御性检查。
   - 影响面核对：`delivery.read_project_filter` 也经 `operation_rows`，但只在细粒度模式下用于审核码；`acceptance_v2.acceptance_task_scope` 的旧权限分支本来就校验审核人。未发现其他漏校验的同类入口。
 - 测试：新增 `tests/test_granular_acceptance.py::test_legacy_review_rows_need_a_pmo_reviewer`（approve、return 两个参数），同时断言直查和快照两条路径：非审核人结果为空；对照项 `confirm_acceptance` 仍可见；设为 PMO 审核人后可见。
+  - 按独立复审建议补入口级用例 `test_legacy_group_candidates_need_a_pmo_reviewer`：通过公开服务 `services.acceptance_group_candidates` 断言，非审核人 count 为 0，设为 PMO 审核人后列出该批次。
 - 验证（本地局部验证）：
   - main 对照：新测试 2 项失败（非审核人能看到批次），问题复现。
   - 分支：`test_granular_acceptance`、`test_acceptance_groups`、`test_cli_finance_preview` 共 224 项通过。
   - 变异测试：分别去掉快照分支、直查分支的新检查，新测试各自失败（分别是快照侧、直查侧多出批次），两处检查各有测试守着。
   - `scripts/static_checks.py` 退出 0；`manage.py check` 无问题；`makemigrations --check --dry-run` 无变更。
-- 未验证：远端 CI 与全量回归；HTTP 层合并审批候选接口未单独断言，只在服务层断言；独立复审未做。
-- 下一步：交独立复审；通过后待用户确认合并入 main 并清理 worktree 与分支；推送另行确认。
+  - 入口级用例：分支上与原有 2 项一起 3 项通过；在 main 上失败（非审核人 count 为 1），问题在服务层复现；去掉快照分支的新检查后同样失败，入口级也守着这处检查。
+- 独立复审（子代理，审查 `513fa9ae`）：通过，未发现缺陷。建议 1（补入口级用例）和建议 3（影响描述）已在本记录所在提交中采纳，该增量待复审确认。复审自测：3 个文件加 2 个相关文件共 256 项通过；main 复现；3 种变异均被新测试抓到。
+- 未验证：远端 CI 与全量回归；HTTP 层合并审批候选接口未在仓库测试中断言（复审时用临时探针验证过，未保留）。
+- 下一步：增量复审确认后，待用户确认合并入 main 并清理 worktree 与分支；推送另行确认。

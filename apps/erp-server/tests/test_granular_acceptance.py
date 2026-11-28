@@ -867,3 +867,25 @@ def test_legacy_review_rows_need_a_pmo_reviewer(settings, code):
     assert rows("annotation." + code) == ([], [])
     make_pmo_reviewer(ctx.person)
     assert rows("annotation." + code) == ([ctx.batch], [ctx.batch])
+
+
+def test_legacy_group_candidates_need_a_pmo_reviewer(settings):
+    """The group candidate service lists nothing to review for a non-reviewer."""
+    from modules.iam.models import BusinessPermissionCutover
+
+    ctx = create_settlement_context(settings)
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    for key in ("change_project", "manage_all_projects"):
+        grant_operation(ctx.person, "annotation." + key)
+    type(ctx.project).objects.filter(pk=ctx.project.pk).update(flow_revision=7)
+    AcceptanceBatch.objects.filter(pk=ctx.batch.pk).update(
+        workflow_version=2, status="SUBMITTED", submitted_by=ctx.other
+    )
+
+    def candidates():
+        result = services.acceptance_group_candidates(ctx.actor)
+        return result["count"], [row["acceptance_id"] for row in result["items"]]
+
+    assert candidates() == (0, [])
+    make_pmo_reviewer(ctx.person)
+    assert candidates() == (1, [ctx.batch.pk])
