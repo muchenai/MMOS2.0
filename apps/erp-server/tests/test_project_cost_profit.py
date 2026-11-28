@@ -42,6 +42,8 @@ def costs(settings):
     person.position.company = company
     person.position.save(update_fields=["company"])
     start = date(2026, 10, 16)
+    # Projects now default to TRIAL (dd9adb77), whose non-trial output facts are
+    # excluded from operating totals; keep the pre-change non-trial status.
     project = Project.objects.create(
         project_code="COST",
         project_name="成本项目",
@@ -49,6 +51,7 @@ def costs(settings):
         customer=Customer.objects.create(customer_code="COST", customer_name="成本客户"),
         is_legacy=False,
         project_origin="HISTORICAL_IMPORT",
+        status="WAITING_TRIAL",
         started_on=start,
         ended_on=start + timedelta(days=6),
     )

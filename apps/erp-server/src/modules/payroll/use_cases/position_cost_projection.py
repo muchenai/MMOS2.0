@@ -5,6 +5,7 @@ from functools import wraps
 from django.core.exceptions import PermissionDenied
 
 from modules.iam.services import (
+    authorization_read_scope,
     finance_field_access,
     require_finance_fields,
     require_finance_workspace,
@@ -130,7 +131,13 @@ def cost_dto(raw, kind, access):
     return {**result, "field_access": access}
 
 
-def cost_response(kind, *, page=False):
+def cost_response(kind, *, page=False, read_only=False):
+    """Project position-cost DTOs through the actor's finance field access.
+
+    ``read_only`` calls run in one authorization read scope, so the finance context and
+    field access are built once per call. Never set it on a command that locks or writes.
+    """
+
     def decorate(function):
         @wraps(function)
         def execute(actor, *args, **kwargs):
@@ -144,7 +151,9 @@ def cost_response(kind, *, page=False):
                 if kwargs.get(query) and access[field]["read"] != "full":
                     raise PermissionDenied
             raw = function(actor, *args, **kwargs)
-            access = finance_field_access(actor, "position_cost")
+            if not read_only:
+                # Commands lock and write; project with the access that holds afterwards.
+                access = finance_field_access(actor, "position_cost")
             if page:
                 return {
                     **{key: raw[key] for key in ("total", "offset", "limit", "mode") if key in raw},
@@ -162,7 +171,7 @@ def cost_response(kind, *, page=False):
                 }
             return cost_dto(raw, kind, access)
 
-        return execute
+        return authorization_read_scope(execute) if read_only else execute
 
     return decorate
 

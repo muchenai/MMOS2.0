@@ -148,6 +148,9 @@ V1_ADDITIONS = {
         "risk_level",
         "version",
         "is_legacy",
+        "company",
+        "member_permission_defaults",
+        "member_permission_revision",
     },
     "ProjectRequirement": {
         "flow_revision",
@@ -180,6 +183,8 @@ V1_ADDITIONS = {
         "pricing_method",
         "version",
         "is_legacy",
+        "creation_token",
+        "creation_fingerprint",
     },
     "ProjectInitiationRequest": {
         "flow_revision",
@@ -297,6 +302,16 @@ V1_ADDITIONS = {
         "application_version",
         "decided_at",
     },
+    "Candidate": {"source_key", "training_department", "training_project"},
+    "PendingOnboarding": {
+        "person",
+        "work_location",
+        "work_location_version",
+        "work_location_applied_at",
+        "next_contract_launch_at",
+        "registration_due_at",
+    },
+    "EmploymentContract": {"next_followup_at"},
 }
 
 FROZEN_PROJECT_STATUS_CHOICES = [
@@ -326,6 +341,11 @@ def _freeze_original_status_choices(model_name, fields):
     for name in names:
         field = fields[name].clone()
         field.choices = FROZEN_PROJECT_STATUS_CHOICES
+        if model_name == "Project" and field.default == "TRIAL":
+            # dd9adb77 (11-25, migration 0145) moved only the Python default to TRIAL.
+            # Like the choices above it is not part of the stored column; any other
+            # default change still fails.
+            field.default = "WAITING_TRIAL"
         fields[name] = field
     return fields
 

@@ -9,6 +9,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from finance_test_helpers import business_values, grant_finance
 from granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
@@ -66,7 +67,7 @@ def test_current_cost_summary_query_count_is_bounded_at_one_five_twenty_rows(cos
         with CaptureQueriesContext(connection) as queries:
             result = services.current_position_cost_summary(actor, limit=limit)
         counts.append(len(queries))
-        assert result == dict(
+        assert business_values(result) == dict(
             items=[
                 dict(
                     position_name=position.position_name,
@@ -83,6 +84,38 @@ def test_current_cost_summary_query_count_is_bounded_at_one_five_twenty_rows(cos
     print(f"position cost summary: queries at 1/5/20 = {counts}")
     assert max(counts) <= min(counts) + 1
     assert max(counts) <= 8
+
+
+@pytest.mark.parametrize(
+    "read",
+    ["current_position_cost_summary", "list_position_costs", "position_cost_options"],
+)
+def test_each_cost_read_builds_the_finance_authorization_once(costs, settings, monkeypatch, read):
+    from modules.iam.use_cases import finance_authorization as finance
+
+    _, positions = costs
+    _version(positions[0], "2026-10", "182.73")
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="summary-once")
+    company = attach_company_fixture(person)
+    Position.objects.filter(pk=positions[0].pk).update(company=company)
+    grant_finance(person, "position_cost")
+    for code in ("payroll.view_position_costs", "payroll.view_current_position_costs"):
+        grant_operation(person, code, "all")
+    builds = []
+    summarize = finance.business_authorization_summary
+
+    def counted(*args, **kwargs):
+        builds.append(args[0].pk)
+        return summarize(*args, **kwargs)
+
+    # Granular mode summarizes the actor's grants once per finance context it builds.
+    monkeypatch.setattr(finance, "business_authorization_summary", counted)
+    for _ in range(2):
+        builds.clear()
+        result = getattr(services, read)(actor, limit=5)
+        assert result["items"]
+        assert builds == [actor.pk]
 
 
 def test_current_cost_summary_retains_alias_mapping_null_deleted_and_future_rules(costs):
@@ -133,6 +166,7 @@ def test_summary_company_scope_and_grant_are_fresh_on_reused_actor(costs, settin
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="summary-reader")
     company = attach_company_fixture(person)
+    grant_finance(person, "position_cost")
     Position.objects.filter(pk=positions[0].pk).update(company=company)
     other_company = Organization.objects.create(
         organization_code="summary-other-company",

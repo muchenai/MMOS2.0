@@ -7,8 +7,8 @@ from modules.annotation import services as contracts
 from modules.integration import services
 from modules.integration.models import ContractAttachment, ContractSource
 from modules.integration.use_cases.contract_fields import field_status
+from test_contract_projection import source as source
 
-pytest_plugins = ["test_contract_projection"]
 pytestmark = pytest.mark.django_db
 
 
