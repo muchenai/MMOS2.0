@@ -45,7 +45,7 @@ it.each([true, false])("requires the explicit PMO billing operation for applicat
     response: new Response(),
   }));
   renderApp();
-  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" })).toBeInTheDocument();
+  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" }, { timeout: 5000 })).toBeInTheDocument();
   else {
     await screen.findByText("对象不存在或当前账号无权访问");
     expect(screen.queryByRole("heading", { name: "开票申请 #9" })).not.toBeInTheDocument();

@@ -138,6 +138,8 @@ def schedule_training_operations(*, now=None):
 
 
 def training_task_ids(actor, *, tab):
+    if not settings.HR_ONBOARDING_ENABLED:
+        return []
     projects = assessment_project_ids(actor)
     rows = ProjectTrainingReminder.objects.filter(project_id__in=projects, task__isnull=False)
     if tab == "PENDING":

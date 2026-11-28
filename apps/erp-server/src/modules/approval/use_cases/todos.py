@@ -296,7 +296,9 @@ def _quotation_policy_task_ids(actor, tab, authorization, query):
     ]
 
 
-def _todo_query(actor, tab, authorization, *, task_id=None, include_initiation=True):
+def _todo_query(
+    actor, tab, authorization, *, task_id=None, include_initiation=True, task_types=None
+):
     from django.db.models import Q
 
     from modules.annotation import services as annotation_services
@@ -410,8 +412,16 @@ def _todo_query(actor, tab, authorization, *, task_id=None, include_initiation=T
         recruitment = recruitment.filter(handled_by=actor).exclude(status="PENDING")
     else:
         recruitment = recruitment.filter(initiator=actor)
-    renewals = _renewal_tasks(actor, tab, authorization)
-    training = hr_services.training_task_ids(actor, tab=tab)
+    renewals = (
+        _renewal_tasks(actor, tab, authorization)
+        if task_types is None or "HR_CONTRACT_RENEWAL" in task_types
+        else ApprovalTask.objects.none()
+    )
+    training = (
+        hr_services.training_task_ids(actor, tab=tab)
+        if task_types is None or "HR_PROJECT_TRAINING" in task_types
+        else []
+    )
     if task_id is not None:
         renewals = renewals.filter(pk=task_id)
     return ApprovalTask.objects.filter(
@@ -716,7 +726,9 @@ def _supervision_approval_rows(links, names, *, limit):
             link.user, pending, authorization=auth, facts=facts
         )
         try:
-            scoped_tasks = _todo_query(link.user, "PENDING", auth, include_initiation=False)
+            scoped_tasks = _todo_query(
+                link.user, "PENDING", auth, include_initiation=False, task_types=types
+            )
         except PermissionDenied:
             continue
         tasks = (

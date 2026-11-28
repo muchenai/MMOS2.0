@@ -59,7 +59,7 @@ def employee_valid(person):
         person
         and person.status == "ACTIVE"
         and person.person_type == "INTERNAL"
-        and person.employment_status in {None, "EMPLOYED"}
+        and person.employment_status in {None, "EMPLOYED", "LEAVING"}
     )
 
 
