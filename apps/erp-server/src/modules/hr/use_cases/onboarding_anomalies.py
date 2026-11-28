@@ -10,19 +10,25 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.annotation.project_status import TERMINAL_PROJECT_STATUSES
 from modules.audit.services import record_business_operation
+from modules.iam import services as iam
 from modules.iam.models import User, UserPersonLink
 
 from ..models import Candidate, OnboardingAnomaly, OnboardingAnomalyDispatch, PendingOnboarding
 from .local_onboarding_account import _visible_local_onboarding
-from .onboarding_access import authorize_onboarding_action
+from .onboarding_access import authorize_onboarding_action, permits_onboarding_action
 
 BJ = ZoneInfo("Asia/Shanghai")
 
 
-def reminder_dates(year: int, month: int) -> set[date]:
+def _regular_reminder_dates(year: int, month: int) -> set[date]:
     last_day = monthrange(year, month)[1]
     return {date(year, month, min(day, last_day)) for day in (5, 10, 15, 20, 30)}
+
+
+def reminder_dates(year: int, month: int) -> set[date]:
+    return _regular_reminder_dates(year, month) | {date(year, month, day) for day in range(10, 16)}
 
 
 def _priority(day: date, kind: str) -> bool:
@@ -61,9 +67,15 @@ def _target_user(user: User | None) -> tuple[User | None, str]:
         return None, "未配置接收人"
     if not user.is_active:
         return None, "接收账号已停用"
-    if not user.has_perm("hr.view_pendingonboarding"):
+    if (
+        user.is_integration_principal
+        or iam.interactive_login_forbidden(user.pk)
+        or iam.person_access_ended(user.pk)
+    ):
+        return None, "接收账号不能办理交互业务"
+    if not permits_onboarding_action(user, "hr.view_pendingonboarding"):
         return None, "接收账号没有查看入职清单权限"
-    if not user.has_perm("hr.change_pendingonboarding"):
+    if not permits_onboarding_action(user, "hr.change_pendingonboarding"):
         return None, "接收账号没有办理入职清单权限"
     return user, ""
 
@@ -77,10 +89,10 @@ def _hr_target() -> tuple[str, User | None, str]:
     return f"hr:{configured}", user, reason
 
 
-def _recipients(candidate: Candidate) -> list[tuple[str, str, User | None, str]]:
+def _business_recipient(candidate: Candidate) -> list[tuple[str, str, User | None, str]]:
     project = candidate.training_project
     if project is not None:
-        if project.status in {"CLOSED", "FINAL_DELIVERED", "CANCELED"}:
+        if project.status in TERMINAL_PROJECT_STATUSES:
             key, user, reason = _hr_target()
             return [
                 (
@@ -115,6 +127,18 @@ def _recipients(candidate: Candidate) -> list[tuple[str, str, User | None, str]]
         return [(OnboardingAnomaly.RecipientRole.DEPARTMENT_MANAGER, key, user, reason)]
     key, user, reason = _hr_target()
     return [(OnboardingAnomaly.RecipientRole.HR, key, user, reason or "候选人未关联项目或部门")]
+
+
+def _recipients(candidate: Candidate) -> list[tuple[str, str, User | None, str]]:
+    key, user, reason = _hr_target()
+    recipients = [(OnboardingAnomaly.RecipientRole.HR, key, user, reason)]
+    targets = {user.pk if user else key}
+    for recipient in _business_recipient(candidate):
+        target = recipient[2].pk if recipient[2] else recipient[1]
+        if target not in targets:
+            recipients.append(recipient)
+            targets.add(target)
+    return recipients
 
 
 def _row_candidate(row: PendingOnboarding) -> Candidate | None:
@@ -245,6 +269,7 @@ def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list
     run_date = run_date or timezone.localdate(timezone=BJ)
     if run_date not in reminder_dates(run_date.year, run_date.month):
         return []
+    regular_day = run_date in _regular_reminder_dates(run_date.year, run_date.month)
     rows, _ = _visible_local_onboarding(actor)
     result_rows = {
         item["id"]: item
@@ -262,12 +287,16 @@ def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list
         handoff = (
             "project_ended"
             if candidate.training_project
-            and candidate.training_project.status in {"CLOSED", "FINAL_DELIVERED", "CANCELED"}
+            and candidate.training_project.status in TERMINAL_PROJECT_STATUSES
             else ""
         )
         for kind in OnboardingAnomaly.Kind.values:
+            if not regular_day and kind == OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED:
+                continue
             state, reason = _fact(kind, row)
             for recipient in _recipients(candidate):
+                if not regular_day and recipient[0] != OnboardingAnomaly.RecipientRole.HR:
+                    continue
                 created.append(
                     _write_anomaly(
                         onboarding,

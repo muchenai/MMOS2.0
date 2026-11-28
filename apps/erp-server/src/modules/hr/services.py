@@ -67,8 +67,24 @@ from .use_cases.personnel_queries import (
     personnel_changes_page,
 )
 from .use_cases.probation import apply_probation_approval
+from .use_cases.project_training_periods import (
+    save_training_policy,
+    training_policy,
+)
+from .use_cases.renewal_discovery import discover_contract_renewals, scan_contract_renewals
 from .use_cases.renewal_reminders import refresh_contract_renewal_reminders
 from .use_cases.renewal_tasks import sync_contract_renewal_pm_tasks
+from .use_cases.training_checkout_identity import (
+    complete_checkout_oauth,
+    start_checkout_oauth,
+)
+from .use_cases.training_checkouts import (
+    arrival_candidate_page,
+    own_training_checkout,
+    resolve_training_checkout,
+    submit_training_checkout,
+    training_checkout_page,
+)
 from .use_cases.trial_recruitment import (
     confirm_trial_recruitment_person,
     create_trial_recruitment,
@@ -98,15 +114,152 @@ def refresh_personnel_source(actor, person_id):
     return integration_services.refresh_personnel_source(actor, person_id)
 
 
-def refresh_personal_attendance(actor, person_id, month, *, read_mode="MANUAL"):
+def training_checkout_session(request):
+    from .use_cases.training_checkout_identity import checkout_oauth_configured, checkout_principal
+    from .use_cases.training_checkouts import LANGUAGES, LOCATIONS
+
+    principal = checkout_principal(request, required=False)
+    return {
+        "authenticated": bool(principal),
+        "configured": checkout_oauth_configured(),
+        "locations": list(LOCATIONS),
+        "languages": list(LANGUAGES),
+        "submission": own_training_checkout(principal) if principal else None,
+    }
+
+
+def submit_personal_training_checkout(request, **payload):
+    from .use_cases.training_checkout_identity import checkout_principal
+
+    return submit_training_checkout(checkout_principal(request), **payload)
+
+
+def is_training_checkout_callback(request, state):
+    from .use_cases.training_checkout_identity import is_training_checkout_callback as execute
+
+    return execute(request, state)
+
+
+def assess_project_training(actor, candidate_id, **payload):
+    from .use_cases.project_training import assess_project_training as execute
+
+    return execute(actor, candidate_id, **payload)
+
+
+def project_training_detail(actor, candidate_id):
+    from .use_cases.project_training import project_training_detail as execute
+
+    return execute(actor, candidate_id)
+
+
+def repair_training_schedule(actor, candidate_id):
+    from .use_cases.project_training import repair_training_schedule as execute
+
+    return execute(actor, candidate_id)
+
+
+def retry_training_writeback(actor, candidate_id):
+    from .use_cases.project_training import retry_training_writeback as execute
+
+    return execute(actor, candidate_id)
+
+
+def training_task_ids(actor, *, tab):
+    from .use_cases.training_reminders import training_task_ids as execute
+
+    return execute(actor, tab=tab)
+
+
+def training_reminder_detail(actor, reminder_id):
+    from .use_cases.training_reminders import training_reminder_detail as execute
+
+    return execute(actor, reminder_id)
+
+
+def training_reminder_notifications(actor):
+    from .use_cases.training_reminders import training_reminder_notifications as execute
+
+    return execute(actor)
+
+
+def read_training_notifications(actor, ids=None):
+    from .use_cases.training_reminders import read_training_notifications as execute
+
+    return execute(actor, ids)
+
+
+def write_candidate_training(pk):
+    from .use_cases.training_effects import write_candidate_training as execute
+
+    return execute(pk)
+
+
+def deliver_training_notification(pk):
+    from .use_cases.training_reminders import deliver_training_notification as execute
+
+    return execute(pk)
+
+
+def maintain_project_training():
+    from .use_cases.onboarding_handoffs import recover_training_handoffs
+    from .use_cases.training_effects import recover_training_effects
+    from .use_cases.training_reminders import (
+        recover_training_notifications,
+        schedule_training_operations,
+    )
+
+    handoffs = recover_training_handoffs()
+    result = schedule_training_operations()
+    result["handoffs"] = handoffs
+    result["writebacks"] = recover_training_effects()
+    recover_training_notifications()
+    return result
+
+
+def project_training_personnel(actor, project_id):
+    from .use_cases.project_training import project_training_personnel as execute
+
+    return execute(actor, project_id)
+
+
+def attendance_approval_records(actor, person_id, **query):
+    from .use_cases.attendance_records import attendance_approval_records as execute
+
+    return execute(actor, person_id, **query)
+
+
+def attendance_daily_records(actor, person_id, **query):
+    from .use_cases.attendance_records import attendance_daily_records as execute
+
+    return execute(actor, person_id, **query)
+
+
+def person_attendance(actor, person_id, month):
+    from modules.annotation import services as annotation_services
     from modules.integration import services as integration_services
 
-    return integration_services.refresh_personal_attendance(
-        actor, person_id, month, read_mode=read_mode
-    )
+    return {
+        **annotation_services.person_attendance(actor, person_id, month),
+        "can_refresh": integration_services.can_refresh_personal_attendance(actor),
+    }
+
+
+def refresh_personal_attendance(actor, person_id, month):
+    from modules.integration import services as integration_services
+
+    return integration_services.refresh_personal_attendance(actor, person_id, month)
 
 
 __all__ = [
+    "training_policy",
+    "save_training_policy",
+    "submit_training_checkout",
+    "own_training_checkout",
+    "training_checkout_page",
+    "resolve_training_checkout",
+    "arrival_candidate_page",
+    "start_checkout_oauth",
+    "complete_checkout_oauth",
     "apply_directory_employment_states",
     "require_employment_sync_admin",
     "person_detail",
@@ -118,6 +271,7 @@ __all__ = [
     "personnel_changes_page",
     "refresh_personnel_source",
     "refresh_personal_attendance",
+    "person_attendance",
     "apply_approval_change",
     "due_approval_event_ids",
     "hold_unprocessable_approval_change",
@@ -148,6 +302,8 @@ __all__ = [
     "transfer_contract_renewal_to_hr",
     "refresh_contract_renewal_reminders",
     "sync_contract_renewal_pm_tasks",
+    "discover_contract_renewals",
+    "scan_contract_renewals",
     "change_primary_assignment",
     "apply_lifecycle_approval",
     "apply_probation_approval",
@@ -507,10 +663,16 @@ def candidate_page(actor, *, query):
     return execute(actor, query=query)
 
 
-def candidate_detail(actor, candidate_id):
+def candidate_detail(actor, candidate_id, *, refresh_source=False):
     from .use_cases.formal_candidate_queries import candidate_detail as execute
 
-    return execute(actor, candidate_id)
+    return execute(actor, candidate_id, refresh_source=refresh_source)
+
+
+def candidate_attachment(actor, candidate_id, field, key):
+    from .use_cases.formal_candidate_queries import candidate_attachment as execute
+
+    return execute(actor, candidate_id, field, key)
 
 
 def retry_formal_training_link(actor, candidate_id):

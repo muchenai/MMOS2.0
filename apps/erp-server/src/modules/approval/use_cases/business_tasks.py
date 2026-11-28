@@ -19,6 +19,7 @@ def _type(approval_type, object_type=None):
         "PROJECT_MONTHLY_ATTENDANCE": "monthly_attendance_submission",
         "PM_MONTH_ATTENDANCE": "attendance_month_change",
         "HR_CONTRACT_RENEWAL": "contract_renewal",
+        "HR_PROJECT_TRAINING": "project_training_reminder",
     }
     if approval_type not in allowed or (object_type and object_type != allowed[approval_type]):
         raise ValueError("Unsupported fixed approval type")
@@ -36,8 +37,10 @@ def open_business_task(*, approval_type, object_type, object_id, initiator_id, r
         object_id=object_id,
         defaults={"status": "PENDING", "current_round": round, "decided_at": None},
     )
-    user = User.objects.get(pk=initiator_id)
-    person = Person.objects.filter(pk=active_person_id(user)).first()
+    if initiator_id is None and approval_type != "HR_PROJECT_TRAINING":
+        raise ValueError("Only training reminders may be system initiated")
+    user = User.objects.get(pk=initiator_id) if initiator_id is not None else None
+    person = Person.objects.filter(pk=active_person_id(user)).first() if user else None
     today = timezone.localdate()
     assignment = (
         EmploymentAssignment.objects.filter(
@@ -60,7 +63,11 @@ def open_business_task(*, approval_type, object_type, object_id, initiator_id, r
         details={
             "snapshot": {
                 **snapshot,
-                "initiator_name": person.name if person else user.get_username(),
+                "initiator_name": person.name
+                if person
+                else user.get_username()
+                if user
+                else "系统",
                 "initiator_department": assignment.organization.organization_name
                 if assignment
                 else "",
@@ -113,21 +120,22 @@ def business_task_ids(*, approval_type, object_ids):
 
 
 @transaction.atomic
-def finish_business_task(*, approval_type, object_id, actor_id, status, at):
+def finish_business_task(*, approval_type, object_id, actor_id, status, at, round=None):
     _type(approval_type)
-    task = (
-        ApprovalTask.objects.select_for_update()
-        .filter(
-            instance__approval_type=approval_type, instance__object_id=object_id, status="PENDING"
-        )
-        .first()
+    rows = ApprovalTask.objects.select_for_update().filter(
+        instance__approval_type=approval_type, instance__object_id=object_id, status="PENDING"
     )
+    if round is not None:
+        rows = rows.filter(round=round)
+    task = rows.first()
     if task:
         task.status = status
         task.handled_by_id = actor_id
         task.handled_at = at
         task.save(update_fields=["status", "handled_by", "handled_at", "updated_at"])
-        ApprovalInstance.objects.filter(pk=task.instance_id).update(status=status, decided_at=at)
+        ApprovalInstance.objects.filter(pk=task.instance_id, current_round=task.round).update(
+            status=status, decided_at=at
+        )
     return task
 
 

@@ -421,10 +421,11 @@ def _transition(actor, project, target, reason, evidence):
             effective_at=timezone.now(),
             source=f"project_status:{previous}->{target}",
         )
-    if project.flow_revision >= 7 and target == PS.CLOSED:
-        from .project_reminders import finish_terminal_execution_reminders
+    if target == PS.CLOSED:
+        if project.flow_revision >= 7:
+            from .project_reminders import finish_terminal_execution_reminders
 
-        finish_terminal_execution_reminders(project, history_id=history.pk)
+            finish_terminal_execution_reminders(project, history_id=history.pk)
         from modules.hr.services import handoff_project_onboarding_items
 
         handoff_project_onboarding_items(

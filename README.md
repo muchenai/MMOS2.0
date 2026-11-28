@@ -146,6 +146,14 @@ pnpm test:e2e:sync
 
 日常前端开发可运行 `pnpm test:web:changed`，只验证未提交改动影响到的测试；
 提交、合并及 CI 仍运行 `pnpm test:web` 全量回归。
+后端全量约 1 万项，串行需数小时（迁移图测试每项 3–10 分钟）；CI 分两次并行执行：
+先 `uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE`，
+再 `uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE`。事务型测试结束时会清空整库，
+删掉数据迁移写入的种子数据，所以不能和普通测试混在同一个 worker 里（见 `apps/erp-server/conftest.py`）。
+每个 worker 使用独立的 `test_mmos_*_gwN` 测试库、独立的 Redis 库（8–15）和媒体目录，最多 8 个 worker。
+本地全量回归可使用同样的两条命令；不加 `--db-tests` 的串行运行保持原有顺序。
+8 个 worker 同时清库会超出 PostgreSQL 默认的锁表容量（报 `out of shared memory`），CI 的
+PostgreSQL 以 `max_locks_per_transaction=1024` 启动；本地并行运行的测试库也需要同样的设置。
 `pnpm test:web:profile` 执行全量测试并生成 `scratch/test-results/frontend.json` 耗时报告。
 测试环境固定使用 jsdom 30.1.0，Node 补丁版本同步固定为 22.22.2，详见
 [前端测试与性能说明](docs/runbooks/frontend-testing.md)。

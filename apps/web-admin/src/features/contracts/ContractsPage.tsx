@@ -244,8 +244,8 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   const caps = capabilities.contracts ?? {};
   const canManage = caps.configure || caps.delete || caps.sync || caps.retry || caps.history;
   if (!canView && !canManage) return <PageState state="forbidden" />;
-  return <div className="contracts"><ScrollableListPage title="合同管理" showTitle={false}
-    filters={<div role="search" aria-label="合同管理筛选" className="commercial-toolbar">
+  return <div className="contracts"><ScrollableListPage title="公司合同管理" showTitle={false}
+    filters={<div role="search" aria-label="公司合同管理筛选" className="commercial-toolbar">
       {canView && <>
         {canSearch && <Input aria-label="搜索合同" placeholder="搜索编号或名称" value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} />}
         {canReadField(fieldAccess, "contract_type") && <Input aria-label="合同类型" placeholder="合同类型" value={type} onChange={e => { setType(e.target.value); setOffset(0); }} />}

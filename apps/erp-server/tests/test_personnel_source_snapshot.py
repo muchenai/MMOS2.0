@@ -62,6 +62,7 @@ def test_payroll_source_fields_are_redacted_without_payroll_permission(
             "员工编号": "employee",
             "薪资": "salary",
             "社保购买停止日期": "social-security-end",
+            "雇主责任险": "employer-liability-insurance",
         }
     }
     monkeypatch.setattr(
@@ -73,8 +74,9 @@ def test_payroll_source_fields_are_redacted_without_payroll_permission(
                 "员工编号": employee_no,
                 "薪资": "不得外泄",
                 "社保购买停止日期": "2026-12-31",
+                "雇主责任险": "已购买",
             },
-            "mapped_fields": 3,
+            "mapped_fields": 4,
         },
     )
 
@@ -87,6 +89,12 @@ def test_payroll_source_fields_are_redacted_without_payroll_permission(
         "value": r.person.employee_no,
         "redacted": False,
     }
-    for name in ("薪资", "社保购买停止日期"):
+    for name in ("薪资", "社保购买停止日期", "雇主责任险"):
         assert fields[name]["value"] is None
         assert fields[name]["redacted"] is True
+
+    grant_operation(r.person, "payroll.view_current_position_costs", "all")
+    visible = personnel_source.personnel_source_snapshot(r.actor, r.person.pk)
+    insurance = next(field for field in visible["fields"] if field["name"] == "雇主责任险")
+    assert insurance["value"] == "已购买"
+    assert insurance["redacted"] is False

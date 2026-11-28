@@ -646,7 +646,7 @@ def test_confirmed_transfer_uses_explicit_targets_and_preserves_assignment_histo
     assert execution["assignment"].status == "CLOSED"
 
 
-def test_first_past_effective_date_goes_to_review_without_retroactive_resignation(execution):
+def test_runtime_late_resignation_is_rejudged_at_current_time(execution):
     from modules.integration.feishu.approval_field_mapping import MAPPINGS
 
     old_date = timezone.localdate() - timedelta(days=3)
@@ -661,10 +661,10 @@ def test_first_past_effective_date_goes_to_review_without_retroactive_resignatio
         ),
     )
     job = run(job_for(execution))
-    assert job.state == "REVIEW_REQUIRED", job.error_code
-    assert PersonnelChange.objects.get().access_cutoff_at is None
+    assert job.state == "APPLIED", job.error_code
+    assert PersonnelChange.objects.get().access_cutoff_at is not None
     execution["person"].refresh_from_db()
-    assert execution["person"].employment_status == "EMPLOYED"
+    assert execution["person"].employment_status == "LEFT"
 
 
 def test_job_uses_two_authenticated_official_reads_with_real_orm(execution, monkeypatch):

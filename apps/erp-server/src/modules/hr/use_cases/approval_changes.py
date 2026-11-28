@@ -515,7 +515,11 @@ def resume_approval_change(evidence_id, retry_command_id):
         or evidence.reverted
     ):
         raise HttpError(409, "当前人事计划需要人工核实，不能自动恢复")
-    current_for_change(person, timezone.now().astimezone(ZoneInfo("Asia/Shanghai")).date())
+    current_for_change(
+        person,
+        timezone.now().astimezone(BJ).date(),
+        allow_leaving=change.change_type == "RESIGNATION",
+    )
     change.status, change.error_code = "WAITING", ""
     change.save(update_fields=["status", "error_code", "updated_at"])
     _audit(actor, "lifecycle.resumed", change)

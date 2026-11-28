@@ -18,6 +18,7 @@ const bases: Record<Subsidy["basis"], string> = {
   day_two: "次日淘汰的实际天数",
   corrected: "人事确认的实际培训天数",
   confirmed_exit: "已确认未激活退出",
+  project_elimination: "项目淘汰的核定天数",
 };
 
 export function TrainingSubsidySummary({ subsidy, candidateId, reload, busy }: {

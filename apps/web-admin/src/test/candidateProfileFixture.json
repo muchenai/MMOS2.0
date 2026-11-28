@@ -1,0 +1,811 @@
+{
+  "training_schedule": null,
+  "last_assessed_at": null,
+  "training_passed_date": null,
+  "name": "候选甲",
+  "role": "质检工程师",
+  "project": "合成培训项目",
+  "department": null,
+  "arrival_date": null,
+  "first_day_status": "通过",
+  "id": 42,
+  "source_record_id": "rec-synthetic-42",
+  "recruitment_number": "RC-DEMO-42",
+  "number_verified": true,
+  "day_one_passed": true,
+  "day_one_outcome": "passed",
+  "day_two_outcome": "passed",
+  "onboarding_link_issue": null,
+  "subsidy_days": null,
+  "subsidy_amount": null,
+  "training_subsidy": null,
+  "reserve_requirement": null,
+  "onboarding_id": null,
+  "can_edit": false,
+  "can_create_onboarding": false,
+  "can_correct": false,
+  "can_verify_number": null,
+  "can_assign_scope": false,
+  "material_intake_id": null,
+  "training_project_id": null,
+  "training_department_id": null,
+  "formal": true,
+  "employee_no": "MCE00000042",
+  "work_location": "线上",
+  "recruiter": "合成联络人",
+  "source_issues": [],
+  "last_source_read_at": "2026-11-27T08:00:00Z",
+  "has_onboarding": true,
+  "can_issue_material_link": false,
+  "can_retry_training_link": false,
+  "training_result": "通过",
+  "source": {
+    "recruiter_work_no": null,
+    "written_test": null,
+    "arrival_date": "2026-11-27",
+    "source_checkout_status": null,
+    "resume_attachment": [
+      {
+        "name": "合成简历.pdf",
+        "type": "application/pdf",
+        "size": 1200,
+        "download_path": "/api/v1/hr/candidates/42/attachments/resume_attachment/2a3a895e6ffa476f024217471fd61316ab73ef74d8b2ede64aa3a44d5186af15"
+      }
+    ],
+    "source_hire_date": null,
+    "source_ad_account": null,
+    "delivery_line": null,
+    "project_owner": [
+      {
+        "id": "ou_synthetic_owner",
+        "name": "合成负责人"
+      }
+    ],
+    "capability_direction": null,
+    "source_message_status": null,
+    "name": "候选甲",
+    "phone": "13800000000",
+    "institution_level": "一本",
+    "project_rank": null,
+    "source": null,
+    "training_mentor": null,
+    "first_day_status": "培训中",
+    "english": "CET6",
+    "source_phone_check": null,
+    "actual_arrival": null,
+    "training_location": "总部",
+    "personal_feishu_account": null,
+    "source_account_reminder": null,
+    "key_position": null,
+    "group_link": null,
+    "interview_registration": null,
+    "education": "本科",
+    "project": "合成培训项目",
+    "minor_language_levels": [
+      "B2",
+      "日语N1"
+    ],
+    "graduation_year": "26届",
+    "recruitment_month": null,
+    "source_onboarding_score": null,
+    "source_person_link": null,
+    "source_project_joined": null,
+    "recruiter": "合成联络人",
+    "internal_referral": "是",
+    "personnel_type": "全职",
+    "email": "candidate@example.test",
+    "source_created_at": null,
+    "demand_reference": null,
+    "source_status": null,
+    "recruiter_backup": null,
+    "department": null,
+    "source_account_deleted": null,
+    "minor_certificate": null,
+    "remark": "候选人来源材料已核对。这是用于页面验收的合成资料。",
+    "source_onboarding_status": null,
+    "source_subsidy_days": null,
+    "role": "质检工程师",
+    "recruitment_number": "RC-DEMO-42",
+    "work_location": "线上",
+    "source_employment_status": null,
+    "major": "软件工程",
+    "source_security_level": null,
+    "source_checkin_account": null,
+    "source_reminder": null,
+    "source_offer_action": null,
+    "recruitment_date": null,
+    "source_workstation": null,
+    "training_plan": "晨星计划第三期",
+    "training_result": "淘汰",
+    "source_created_date": null,
+    "school": "合成样本大学"
+  },
+  "mapping_version": 2,
+  "number_verified_at": null,
+  "training_scope_version": null,
+  "detail_groups": [
+    {
+      "key": "basic",
+      "label": "基础信息",
+      "fields": [
+        {
+          "key": "source_system",
+          "label": "来源系统",
+          "value": "MMOS1",
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        },
+        {
+          "key": "source_record_id",
+          "label": "源记录标识",
+          "value": "rec-synthetic-42",
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        },
+        {
+          "key": "employee_no",
+          "label": "员工编号",
+          "value": "MCE00000042",
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        },
+        {
+          "key": "name",
+          "label": "姓名",
+          "value": "候选甲",
+          "source_value": "候选甲",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "recruitment_number",
+          "label": "招聘入职编号",
+          "value": "RC-DEMO-42",
+          "source_value": "RC-DEMO-42",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "email",
+          "label": "邮箱",
+          "value": "candidate@example.test",
+          "source_value": "candidate@example.test",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "phone",
+          "label": "联系方式",
+          "value": "13800000000",
+          "source_value": "13800000000",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "remark",
+          "label": "备注",
+          "value": "候选人来源材料已核对。这是用于页面验收的合成资料。",
+          "source_value": "候选人来源材料已核对。这是用于页面验收的合成资料。",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "personal_feishu_account",
+          "label": "个人飞书账号",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_phone_check",
+          "label": "来源手机号判断",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        }
+      ]
+    },
+    {
+      "key": "application",
+      "label": "应聘与项目",
+      "fields": [
+        {
+          "key": "role",
+          "label": "应聘岗位",
+          "value": "质检工程师",
+          "source_value": "质检工程师",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "training_plan",
+          "label": "培养计划",
+          "value": "晨星计划第三期",
+          "source_value": "晨星计划第三期",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "personnel_type",
+          "label": "人员类型",
+          "value": "全职",
+          "source_value": "全职",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "project",
+          "label": "需求项目",
+          "value": "合成培训项目",
+          "source_value": "合成培训项目",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "project_rank",
+          "label": "项目段位",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "project_owner",
+          "label": "项目负责人",
+          "value": [
+            {
+              "id": "ou_synthetic_owner",
+              "name": "合成负责人"
+            }
+          ],
+          "source_value": [
+            {
+              "id": "ou_synthetic_owner",
+              "name": "合成负责人"
+            }
+          ],
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "arrival_date",
+          "label": "人员到岗日期",
+          "value": "2026-11-27",
+          "source_value": "2026-11-27",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "actual_arrival",
+          "label": "实际到岗情况",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "demand_reference",
+          "label": "需求提报ID",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "department",
+          "label": "部门",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "key_position",
+          "label": "是否关键岗位",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_project_joined",
+          "label": "来源是否已入项",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "group_link",
+          "label": "群链接补充",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "work_location",
+          "label": "工作地点",
+          "value": "线上",
+          "source_value": "线上",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_security_level",
+          "label": "来源密级",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "delivery_line",
+          "label": "交付线归属",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        }
+      ]
+    },
+    {
+      "key": "education",
+      "label": "教育履历",
+      "fields": [
+        {
+          "key": "school",
+          "label": "学校",
+          "value": "合成样本大学",
+          "source_value": "合成样本大学",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "major",
+          "label": "专业",
+          "value": "软件工程",
+          "source_value": "软件工程",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "institution_level",
+          "label": "院校等级",
+          "value": "一本",
+          "source_value": "一本",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "graduation_year",
+          "label": "毕业年限",
+          "value": "26届",
+          "source_value": "26届",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "education",
+          "label": "学历",
+          "value": "本科",
+          "source_value": "本科",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "resume_attachment",
+          "label": "简历附件",
+          "value": [
+            {
+              "name": "合成简历.pdf",
+              "type": "application/pdf",
+              "size": 1200,
+              "download_path": "/api/v1/hr/candidates/42/attachments/resume_attachment/2a3a895e6ffa476f024217471fd61316ab73ef74d8b2ede64aa3a44d5186af15"
+            }
+          ],
+          "source_value": [
+            {
+              "name": "合成简历.pdf",
+              "type": "application/pdf",
+              "size": 1200,
+              "download_path": "/api/v1/hr/candidates/42/attachments/resume_attachment/2a3a895e6ffa476f024217471fd61316ab73ef74d8b2ede64aa3a44d5186af15"
+            }
+          ],
+          "redacted": false,
+          "source_field": true
+        }
+      ]
+    },
+    {
+      "key": "ability",
+      "label": "能力资料",
+      "fields": [
+        {
+          "key": "capability_direction",
+          "label": "能力方向",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "english",
+          "label": "英语能力",
+          "value": "CET6",
+          "source_value": "CET6",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "minor_language_levels",
+          "label": "小语种等级水平（多选）",
+          "value": [
+            "B2",
+            "日语N1"
+          ],
+          "source_value": [
+            "B2",
+            "日语N1"
+          ],
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "minor_certificate",
+          "label": "小语种等级水平证书",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "written_test",
+          "label": "笔试结果",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        }
+      ]
+    },
+    {
+      "key": "recruitment",
+      "label": "招聘跟进",
+      "fields": [
+        {
+          "key": "source",
+          "label": "来源",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "recruiter",
+          "label": "招聘联络人",
+          "value": "合成联络人",
+          "source_value": "合成联络人",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "recruiter_backup",
+          "label": "招聘联络人-备用",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "recruiter_work_no",
+          "label": "联络人工作号",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "recruitment_date",
+          "label": "招聘日期",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_status",
+          "label": "来源状态",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_reminder",
+          "label": "来源提醒按钮",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "recruitment_month",
+          "label": "招聘月份",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_offer_action",
+          "label": "来源进入offer审批",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "interview_registration",
+          "label": "面试登记",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "internal_referral",
+          "label": "是否内推",
+          "value": "是",
+          "source_value": "是",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_message_status",
+          "label": "来源消息推送",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_created_date",
+          "label": "来源创建记录日期",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_created_at",
+          "label": "来源创建时间",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        }
+      ]
+    },
+    {
+      "key": "training",
+      "label": "培训记录",
+      "fields": [
+        {
+          "key": "training_location",
+          "label": "培训地点",
+          "value": "总部",
+          "source_value": "总部",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "first_day_status",
+          "label": "第一天状态",
+          "value": "通过",
+          "source_value": "培训中",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "training_result",
+          "label": "培训结果评定",
+          "value": "通过",
+          "source_value": "淘汰",
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_subsidy_days",
+          "label": "来源培训补贴发放天数（项目经理填写）",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_checkout_status",
+          "label": "来源第一天签退情况",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "training_mentor",
+          "label": "带教PM",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_checkin_account",
+          "label": "来源个人账号-签到",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "training_stage",
+          "label": "培训阶段",
+          "value": "评定结果",
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        },
+        {
+          "key": "subsidy_days",
+          "label": "本地补贴天数",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        },
+        {
+          "key": "subsidy_amount",
+          "label": "本地应发金额",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        }
+      ]
+    },
+    {
+      "key": "onboarding",
+      "label": "入职摘要",
+      "fields": [
+        {
+          "key": "onboarding_status",
+          "label": "入职清单状态",
+          "value": "办理中",
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        },
+        {
+          "key": "onboarding_summary",
+          "label": "办理摘要",
+          "value": {
+            "hiring_intent": "CONFIRMED",
+            "account": "created",
+            "contract": "unsigned",
+            "materials": "INCOMPLETE",
+            "registration": false
+          },
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        },
+        {
+          "key": "person_link",
+          "label": "主库关联",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": false
+        },
+        {
+          "key": "source_employment_status",
+          "label": "来源在职状态",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_salary",
+          "label": "来源薪资",
+          "value": null,
+          "source_value": null,
+          "redacted": true,
+          "source_field": true
+        },
+        {
+          "key": "source_onboarding_score",
+          "label": "来源成功入职分数",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_hire_date",
+          "label": "来源入职日期",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_ad_account",
+          "label": "来源AD账号",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_account_deleted",
+          "label": "来源账号是否删除",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_intern_salary_check",
+          "label": "来源在校实习生薪资验证",
+          "value": null,
+          "source_value": null,
+          "redacted": true,
+          "source_field": true
+        },
+        {
+          "key": "source_workstation",
+          "label": "来源工位",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_account_reminder",
+          "label": "来源账号工位提醒",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_onboarding_status",
+          "label": "来源进入入职清单",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        },
+        {
+          "key": "source_person_link",
+          "label": "来源人员",
+          "value": null,
+          "source_value": null,
+          "redacted": false,
+          "source_field": true
+        }
+      ]
+    }
+  ],
+  "source_read": {
+    "state": "live",
+    "read_at": "2026-11-27T08:00:00Z",
+    "error_code": null
+  }
+}

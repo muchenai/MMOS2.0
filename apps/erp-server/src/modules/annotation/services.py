@@ -575,6 +575,12 @@ def project_personnel(actor, project_id):
     return execute(actor, project_id)
 
 
+def authorize_personnel_handoff(actor, project_id, trigger):
+    from .use_cases.project_personnel import authorize_personnel_handoff as execute
+
+    return execute(actor, project_id, trigger)
+
+
 def end_person_project_members(*, actor, person_id, effective_at, source_change_id):
     from .use_cases.person_lifecycle import end_person_project_members as execute
 
