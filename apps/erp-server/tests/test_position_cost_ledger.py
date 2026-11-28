@@ -4,10 +4,9 @@ from uuid import uuid4
 import pytest
 from django.db import IntegrityError, transaction
 
-pytest_plugins = [
-    "tests.test_operating_sources_db",
-    "modules.payroll.tests.test_position_cost_commands",
-]
+from modules.payroll.tests.test_position_cost_commands import roster as roster
+
+pytest_plugins = ["tests.test_operating_sources_db"]
 pytestmark = pytest.mark.django_db
 
 

@@ -4,10 +4,9 @@ import pytest
 from django.core.exceptions import PermissionDenied
 from tests.granular_helpers import grant_operation
 
-pytest_plugins = [
-    "modules.payroll.tests.test_position_cost_commands",
-    "modules.payroll.tests.test_position_cost_mapping",
-]
+from modules.payroll.tests.test_position_cost_commands import roster as roster
+from modules.payroll.tests.test_position_cost_mapping import admin as admin
+
 pytestmark = pytest.mark.django_db
 
 
