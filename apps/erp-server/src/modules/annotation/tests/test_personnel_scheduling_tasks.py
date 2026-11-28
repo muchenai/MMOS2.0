@@ -326,7 +326,10 @@ def test_future_rest_notice_includes_planned_business_date_and_pa(intern):
     assert "调休" in inbox.title and "换项" not in inbox.title
     assert TOMORROW.isoformat() in inbox.title
     assert f.pa_role.person.name in inbox.title
-    assert str(planned["result"]["arrangement_id"]) in inbox.target_url
+    # 调休记录统一在在项人员页的调休页签打开。
+    assert inbox.target_url.startswith(
+        f"/project-people?view=rests&arrangement_id={planned['result']['arrangement_id']}"
+    )
 
 
 def test_release_due_without_live_project_notifies_original_and_coordinator(
@@ -440,9 +443,49 @@ def test_work_center_and_badge_match_confirmation_authority(roster):
     assert len(actionable) == 1
     assert f"arrangement_id={pending['result']['arrangement_id']}" in actionable[0]["target_url"]
     counts = services.personnel_schedule_todo_counts(f.pa)
-    assert counts == {"confirm": 1, "backfill": 0, "coordination": 0}
+    assert counts == {"confirm": 1, "backfill": 0, "coordination": 0, "returns": 0}
     decide(f, pending, actor=f.pa)
     assert approval.todo_count(f.pa)["count"] == before
+
+
+def test_overdue_loan_return_todo_reaches_only_borrowing_side(loan_roster, monkeypatch):
+    from datetime import timedelta
+
+    from tests.granular_helpers import grant_operation
+
+    from modules.annotation.models import ProjectRoleAssignment
+    from modules.approval import services as approval
+
+    from .test_personnel_loans import decide as decide_loan
+    from .test_personnel_loans import request as request_loan
+    from .test_personnel_loans import return_loan, start
+    from .test_personnel_transfers import TODAY
+
+    f = loan_roster
+    active = start(decide_loan(f, request_loan(f, release(f, starts_on=TODAY))))
+    grant_operation(f.pa_role.person, "annotation.return_personnel_schedule", scope="self")
+    ProjectRoleAssignment.objects.create(project=f.target, person=f.pa_role.person, role="PA")
+    # 原 PM 即使有归还权限，也不是借入方，不收归还待办。
+    grant_operation(f.original_person, "annotation.return_personnel_schedule", scope="self")
+    set_date(monkeypatch, TOMORROW)
+    assert services.personnel_schedule_todo_counts(f.receiver)["returns"] == 0
+    set_date(monkeypatch, TOMORROW + timedelta(days=1))
+    before = approval.todo_count(f.receiver)["count"]
+    target = (
+        f"/project-people?view=requests&arrangement_id={active['arrangement_id']}"
+        f"&project_id={f.target.pk}"
+    )
+    for actor in (f.receiver, f.pa):
+        (todo,) = [
+            t for t in services.personnel_schedule_todos(actor) if t["kind"] == "PERSONNEL_RETURN"
+        ]
+        assert todo["target_url"] == target
+        assert todo["represented_pm_id"] == f.receiver_person.pk
+        assert services.personnel_schedule_todo_counts(actor)["returns"] == 1
+    assert services.personnel_schedule_todo_counts(f.original)["returns"] == 0
+    assert return_loan(f, active)["result"]["status"] == "RETURNED"
+    assert services.personnel_schedule_todo_counts(f.receiver)["returns"] == 0
+    assert approval.todo_count(f.receiver)["count"] == before - 1
 
 
 def test_same_output_revision_requeued_after_project_history_change(historical, monkeypatch):
@@ -640,6 +683,7 @@ def test_unrelated_pm_plans_do_not_increase_badge_queries(roster, coordinate):
                 "confirm": 0,
                 "backfill": 0,
                 "coordination": 0,
+                "returns": 0,
             }
         return len(queries)
 

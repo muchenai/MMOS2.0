@@ -58,9 +58,10 @@ LABELS = {
     "transfer_changed": "换项计划已修改",
     "transfer_cancelled": "换项已取消",
     "loan_cancelled": "借调已取消",
-    "loan_returned": "借调已提前归还",
+    "loan_returned": "借调已归还",
     "loan_started": "借调已生效",
     "loan_ended": "借调已到期",
+    "loan_overdue": "借调已到期待归还",
     "transfer_activated": "换项已生效",
     "rest_started": "调休已开始",
     "rest_planned": "调休计划已确认",
@@ -222,6 +223,15 @@ def prepare_schedule_notices(event, *, system=False):
         recipients = {receiver}
     elif action in {"loan_ended", "route_changed"}:
         recipients = {original, receiver}
+    elif action == "loan_overdue":
+        # 到期不自动结束：提醒借入 PM 和借入项目的 PA 主动归还。
+        recipients = {receiver}
+        recipients.update(Project.objects.filter(pk=project).values_list("pm_id", flat=True))
+        recipients.update(
+            ProjectRoleAssignment.objects.filter(project_id=project, role="PA").values_list(
+                "person_id", flat=True
+            )
+        )
     elif action == CROSS_PROJECT_HOURS_ACTION:
         case = _hours_notice_case(event)
         if case is None:
@@ -267,7 +277,11 @@ def prepare_schedule_notices(event, *, system=False):
         prefix += f"项目#{project} · "
     business_day = (
         data.get("restored_on")
-        or (data.get("ends_on") if action in {"loan_returned", "loan_ended"} else None)
+        or (
+            data.get("ends_on")
+            if action in {"loan_returned", "loan_ended", "loan_overdue"}
+            else None
+        )
         or data.get("starts_on")
     )
     title = prefix + label + (f" · {business_day}" if business_day else "")

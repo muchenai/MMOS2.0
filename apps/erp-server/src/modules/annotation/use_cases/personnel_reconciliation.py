@@ -29,6 +29,7 @@ from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequ
 from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
 from .personnel_scheduling_state import (
     covering_day,
+    covering_secondments,
     management_on,
     require_work_project,
     schedule_date,
@@ -299,16 +300,14 @@ def _coverage(row, proof):
     )
     if period.classification == "UNKNOWN":
         return "CLASSIFICATION_UNVERIFIED", period.manager_id, pm
-    arrangements = covering_day(
-        PersonnelArrangement.objects.filter(
-            person_id=row.person_id, project_id=row.project_id, manager_id=pm
-        ),
-        row.work_date,
+    arrangements = PersonnelArrangement.objects.filter(
+        person_id=row.person_id, project_id=row.project_id, manager_id=pm
     )
+    # 超过计划截止日但尚未归还的借调，仍覆盖借入项目的出勤。
     covered = (
-        arrangements.filter(
-            kind="SECONDMENT",
-            status__in=["ACTIVE", "RETURNED", "ENDED"],
+        covering_secondments(
+            arrangements.filter(kind="SECONDMENT", status__in=["ACTIVE", "RETURNED", "ENDED"]),
+            row.work_date,
         )
         .filter(
             Q(source__handling_pm_id=period.manager_id)
@@ -320,7 +319,10 @@ def _coverage(row, proof):
         covered = next(
             (
                 work
-                for work in arrangements.filter(kind="WORK", status__in=["ACTIVE", "ENDED"])
+                for work in covering_day(
+                    arrangements.filter(kind="WORK", status__in=["ACTIVE", "ENDED"]),
+                    row.work_date,
+                )
                 if _verified_work(work)
             ),
             None,

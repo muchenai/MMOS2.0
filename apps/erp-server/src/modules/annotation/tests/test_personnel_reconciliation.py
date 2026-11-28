@@ -60,6 +60,25 @@ def test_invalid_source_never_ends_rest(intern, hours, status, reason):
     assert PersonnelArrangement.objects.get(pk=leave["arrangement_id"]).restored_on is None
 
 
+def test_overdue_unreturned_loan_covers_borrowing_project_attendance(loan_roster, monkeypatch):
+    from . import test_personnel_loans as loans
+    from .test_personnel_transfers import TOMORROW, release
+
+    f = loan_roster
+    configure(f)
+    active = loans.start(loans.decide(f, loans.request(f, release(f, starts_on=TODAY))))
+    overdue_day = TOMORROW + timedelta(days=1)
+    set_date(monkeypatch, overdue_day)
+    # 超过计划截止日但未归还时此人仍在借入项目，当天出勤不应判为缺流程。
+    reviews = publish(create_hours(f, f.target, "3", day=overdue_day))
+    assert reviews(f.receiver, project_id=f.target.pk) == []
+    observation = PersonnelOutputObservation.objects.get(
+        person_id=f.worker.pk, work_date=overdue_day
+    )
+    assert observation.processed
+    assert PersonnelArrangement.objects.get(pk=active["arrangement_id"]).status == "ACTIVE"
+
+
 @pytest.mark.parametrize(("work_offset", "activation_delay"), [(0, 0), (1, 2)])
 def test_rest_activation_reconciles_previously_processed_attendance(
     intern, monkeypatch, work_offset, activation_delay
