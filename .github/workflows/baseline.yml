@@ -10,17 +10,125 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  verify:
+  changes:
+    # Switch to [self-hosted, linux, x64, mmos2-light] once mc01-mmos2-light is registered.
     runs-on: [self-hosted, linux, x64, mmos2]
-    # Backend pytest runs in two -n 8 passes (~20 + ~35 min); the whole job took ~65 min
-    # with the later steps skipped. Serially the suite needs ~5 h and never fits.
-    timeout-minutes: 150
+    timeout-minutes: 10
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed scopes
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ] || [ -z "$PR_BASE_SHA" ] || [ -z "$PR_HEAD_SHA" ]; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! CHANGED=$(git diff --name-only "${PR_BASE_SHA}...${PR_HEAD_SHA}" 2>/dev/null); then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          printf "Changed files:\n%s\n" "$CHANGED"
+
+          frontend=false
+          backend=false
+          e2e=false
+
+          if printf '%s\n' "$CHANGED" | grep -qE '^(apps/web-admin/|packages/|contracts/|patches/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.node-version$|scripts/|\.github/workflows/baseline\.yml$)'; then
+            frontend=true
+          fi
+          if printf '%s\n' "$CHANGED" | grep -qE '^(apps/erp-server/|contracts/|scripts/|\.python-version$|\.github/workflows/baseline\.yml$)'; then
+            backend=true
+          fi
+          if printf '%s\n' "$CHANGED" | grep -qE '^(apps/|packages/|contracts/|deploy/|tests/e2e/|patches/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|scripts/|\.github/workflows/baseline\.yml$)'; then
+            e2e=true
+          fi
+
+          echo "frontend=${frontend}" >> "$GITHUB_OUTPUT"
+          echo "backend=${backend}" >> "$GITHUB_OUTPUT"
+          echo "e2e=${e2e}" >> "$GITHUB_OUTPUT"
+
+  frontend-and-static:
+    needs: changes
+    # Switch to [self-hosted, linux, x64, mmos2-light] once mc01-mmos2-light is registered.
+    runs-on: [self-hosted, linux, x64, mmos2]
+    timeout-minutes: 30
+    env:
+      VITEST_MAX_WORKERS: "6"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.11.14
+          python-version: "3.13.13"
+          enable-cache: true
+          cache-dependency-glob: apps/erp-server/uv.lock
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        working-directory: apps/erp-server
+        run: uv sync --locked --dev
+
+      - name: Verify static checks
+        run: pnpm verify:static
+
+      - name: Verify test planning tool
+        run: pnpm verify:test-tools
+
+      - name: Verify generated contracts
+        run: |
+          pnpm contracts:check
+          pnpm --filter @mmos/api-client typecheck
+
+      - name: Verify frontend
+        if: needs.changes.outputs.frontend == 'true'
+        run: |
+          pnpm typecheck
+          pnpm test:web
+          pnpm build:web
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: [self-hosted, linux, x64, mmos2]
+    # Ephemeral tmpfs + fsync=off Postgres cuts DDL/migration flush overhead; two -n 8 passes.
+    timeout-minutes: 120
     services:
       postgres:
         image: postgres:18-alpine
@@ -28,13 +136,114 @@ jobs:
           POSTGRES_DB: enterprise_erp
           POSTGRES_USER: enterprise_erp
           POSTGRES_PASSWORD: ci-only-password
-          # Each transactional-test flush TRUNCATEs every table at once (~900 tables,
-          # indexes and sequences). Eight xdist workers flushing together overflow the
-          # default shared lock table (64 x 100 connections) with "out of shared memory".
-          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024"
+          # Ephemeral CI database: raise lock table for 8 parallel transactional flushes
+          # and disable crash-safety fsync/WAL overhead for migration-heavy test suites.
+          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=512MB -c work_mem=32MB -c max_wal_size=2GB -c checkpoint_timeout=30min"
         ports:
           - 5432
         options: >-
+          --shm-size=512m
+          --tmpfs /var/lib/postgresql:rw,size=6g
+          --health-cmd "pg_isready -U enterprise_erp -d enterprise_erp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DJANGO_SETTINGS_MODULE: erp_server.settings.test
+      POSTGRES_DB: enterprise_erp
+      POSTGRES_USER: enterprise_erp
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_HOST: 127.0.0.1
+
+    steps:
+      - name: Export dynamic service ports
+        run: |
+          PG_PORT="${{ job.services.postgres.ports['5432'] }}"
+          REDIS_PORT="${{ job.services.redis.ports['6379'] }}"
+          test -n "$PG_PORT" && test -n "$REDIS_PORT"
+          echo "POSTGRES_PORT=${PG_PORT}" >> "$GITHUB_ENV"
+          echo "REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/0" >> "$GITHUB_ENV"
+          echo "CELERY_BROKER_URL=redis://127.0.0.1:${REDIS_PORT}/1" >> "$GITHUB_ENV"
+          echo "CELERY_RESULT_BACKEND=redis://127.0.0.1:${REDIS_PORT}/2" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.11.14
+          python-version: "3.13.13"
+          enable-cache: true
+          cache-dependency-glob: apps/erp-server/uv.lock
+
+      - name: Install Python dependencies
+        working-directory: apps/erp-server
+        run: uv sync --locked --dev
+
+      - name: Verify Django and migrations
+        working-directory: apps/erp-server
+        run: |
+          uv run python ../../scripts/test-backend.py preflight
+          uv run python manage.py check
+          uv run python manage.py makemigrations --check --dry-run
+          uv run python manage.py migrate --noinput
+          # Each worker gets its own test_mmos_*_gwN database, Redis database and media directory
+          # (settings/test.py allows at most 8). loadfile keeps a module on one worker; the
+          # migration-graph tests take 3-10 min each and are why the suite needs parallel workers.
+          # Transactional tests flush data-migration rows, so they run in a second invocation
+          # (see conftest.py); both always run and either failing fails the step.
+          # -rfE prints every failure and error in the summary.
+          status=0
+          uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25 || status=$?
+          uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25 || status=$?
+          exit "$status"
+
+      - name: Upload backend test timings
+        id: backend_timings
+        if: always()
+        # Diagnostic uploads must not skip later verification when storage is full.
+        # The test step above remains a required, failing gate.
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-timings
+          path: |
+            scratch/test-results/backend.xml
+            scratch/test-results/backend-transactional.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Warn when backend timings cannot be uploaded
+        if: ${{ always() && steps.backend_timings.outcome == 'failure' }}
+        run: echo "::warning::Backend test timings could not be uploaded. Check the upload step and Actions storage quota. Test results remain in the Verify Django and migrations log; required checks are unchanged."
+
+  docker-and-e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: [self-hosted, linux, x64, mmos2]
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: enterprise_erp
+          POSTGRES_USER: enterprise_erp
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c shared_buffers=256MB -c work_mem=32MB"
+        ports:
+          - 5432
+        options: >-
+          --shm-size=512m
+          --tmpfs /var/lib/postgresql:rw,size=4g
           --health-cmd "pg_isready -U enterprise_erp -d enterprise_erp"
           --health-interval 5s
           --health-timeout 5s
@@ -91,60 +300,6 @@ jobs:
       - name: Install Python dependencies
         working-directory: apps/erp-server
         run: uv sync --locked --dev
-
-      - name: Verify static checks
-        run: pnpm verify:static
-
-      - name: Verify test planning tool
-        run: pnpm verify:test-tools
-
-      - name: Verify frontend
-        run: |
-          pnpm typecheck
-          pnpm test:web
-          pnpm build:web
-
-      - name: Verify Django and migrations
-        working-directory: apps/erp-server
-        run: |
-          uv run python ../../scripts/test-backend.py preflight
-          uv run python manage.py check
-          uv run python manage.py makemigrations --check --dry-run
-          uv run python manage.py migrate --noinput
-          # Each worker gets its own test_mmos_*_gwN database, Redis database and media directory
-          # (settings/test.py allows at most 8). loadfile keeps a module on one worker; the
-          # migration-graph tests take 3-10 min each and are why the suite needs parallel workers.
-          # Transactional tests flush data-migration rows, so they run in a second invocation
-          # (see conftest.py); both always run and either failing fails the step.
-          # -rfE prints every failure and error in the summary.
-          status=0
-          uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25 || status=$?
-          uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25 || status=$?
-          exit "$status"
-
-      - name: Upload backend test timings
-        id: backend_timings
-        if: always()
-        # Diagnostic uploads must not skip later verification when storage is full.
-        # The test step above remains a required, failing gate.
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-test-timings
-          path: |
-            scratch/test-results/backend.xml
-            scratch/test-results/backend-transactional.xml
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Warn when backend timings cannot be uploaded
-        if: ${{ always() && steps.backend_timings.outcome == 'failure' }}
-        run: echo "::warning::Backend test timings could not be uploaded. Check the upload step and Actions storage quota. Test results remain in the Verify Django and migrations log; required checks are unchanged."
-
-      - name: Verify generated contracts
-        run: |
-          pnpm contracts:check
-          pnpm --filter @mmos/api-client typecheck
 
       - name: Validate and build deployment images
         run: |
