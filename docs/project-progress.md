@@ -1861,3 +1861,21 @@
   - HTTP 层的查询次数未单独测量。
 - 与其他会话未合并分支的关系：`perf/request-identity-once`（`c592a824`）和 `perf/request-read-scope`（`77cafd91`）本轮只读查看，未改动。它们的 `ReadRequestScopeMiddleware` 只覆盖 HTTP GET/HEAD 的 `/api/` 请求，直接调用服务时不生效；本分支在服务层建立 scope，两者互补。它们改了 `finance_authorization.py` 的 import 区域和 `position_cost_access.cost_actor`；本分支在该文件新增 `from functools import cache` 并修改 `finance_field_access` 函数体，未改 `position_cost_access.py`。后合并的一方可能要在 import 区域手工解决冲突，合并后需复跑 `test_position_cost_summary_performance.py`。
 - 下一步：待用户确认后合并入 main 并清理 worktree 与分支；推送另行确认。
+
+### 2026-11-28 旧权限模式验收审核候选列表补 PMO 审核人校验（fix/legacy-acceptance-reviewer-rows，待复审）
+
+- 角色：全栈工程师。按用户指令"3. 现在修"。
+- 目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\fix-legacy-acceptance-reviewer-rows`，分支 `fix/legacy-acceptance-reviewer-rows`，基于本地 main `7173414a`，代码提交 `b047737e2743f10e4099a9506aa19cb07161110f`。未合并 main、未推送；远端 CI 未针对本分支运行，不能视为通过。
+- 问题：旧权限（LEGACY）模式下，`annotation/use_cases/settlement_access.py` 的 `operation_rows` 对 `annotation.approve_acceptance`、`annotation.return_acceptance` 只校验项目管理权限，不校验 PMO 审核人资格。而 `legacy_operation_allowed` 和授权快照分支的 `operation_allowed` 自 `44107a86` 起要求当前 PMO 审核人。结果是合并审批候选列表（`acceptance_groups.acceptance_group_candidates`）会把批次列给非审核人，真正办理时才被拒。
+- 改法：
+  - 两个审核码提为常量 `_REVIEW_CODES`，`legacy_operation_allowed`、`operation_allowed` 改用该常量，语义不变。
+  - `operation_rows` 的授权快照分支和旧权限直查分支，在范围过滤之后，对这两个码且操作人不是当前 PMO 审核人时返回空集。原有 PermissionDenied 路径不变，细粒度模式不变。
+  - 影响面核对：`delivery.read_project_filter` 也经 `operation_rows`，但只在细粒度模式下用于审核码；`acceptance_v2.acceptance_task_scope` 的旧权限分支本来就校验审核人。未发现其他漏校验的同类入口。
+- 测试：新增 `tests/test_granular_acceptance.py::test_legacy_review_rows_need_a_pmo_reviewer`（approve、return 两个参数），同时断言直查和快照两条路径：非审核人结果为空；对照项 `confirm_acceptance` 仍可见；设为 PMO 审核人后可见。
+- 验证（本地局部验证）：
+  - main 对照：新测试 2 项失败（非审核人能看到批次），问题复现。
+  - 分支：`test_granular_acceptance`、`test_acceptance_groups`、`test_cli_finance_preview` 共 224 项通过。
+  - 变异测试：分别去掉快照分支、直查分支的新检查，新测试各自失败（分别是快照侧、直查侧多出批次），两处检查各有测试守着。
+  - `scripts/static_checks.py` 退出 0；`manage.py check` 无问题；`makemigrations --check --dry-run` 无变更。
+- 未验证：远端 CI 与全量回归；HTTP 层合并审批候选接口未单独断言，只在服务层断言；独立复审未做。
+- 下一步：交独立复审；通过后待用户确认合并入 main 并清理 worktree 与分支；推送另行确认。
