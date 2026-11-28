@@ -818,11 +818,15 @@ def test_unowned_project_history_flag_and_private_revisions_follow_object_scope(
 
 # Kept at the end so line references in docs/permissions/2026-11-13-phase1/catalog.json hold.
 def make_pmo_reviewer(person):
-    """Bind the person's department to the PMO policy role, as a real PMO reviewer."""
+    """Bind the person's department to the PMO policy role, as a real PMO reviewer.
+
+    Only the reviewer binding is kept: the role's own grants are removed, so the
+    parametrized legacy permission combination still decides the operation.
+    """
     from django.contrib.auth.models import Group
 
     from granular_helpers import attach_company_fixture
-    from modules.iam.models import RoleProfile, User
+    from modules.iam.models import PermissionScope, RoleProfile, User
     from modules.iam.services import initialize_pmo_policy
 
     # Reviewer bindings only match a company-qualified current assignment.
@@ -830,3 +834,5 @@ def make_pmo_reviewer(person):
     role = RoleProfile.objects.create(group=Group.objects.create(name="验收审核PMO"))
     admin = User.objects.create(username="acceptance-review-admin", is_superuser=True)
     initialize_pmo_policy(department_id=person.organization_id, role_id=role.pk, actor=admin)
+    role.permissions.clear()
+    PermissionScope.objects.filter(binding__role=role).delete()
