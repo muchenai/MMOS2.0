@@ -540,6 +540,16 @@ def application_invoice_payload(client, legacy_payload):
             "reason": "PMO arranged",
         },
     )
+    # Finance confirms the buyer company before invoicing (9345e480).
+    application = services.billing_application_confirm_company(
+        actor,
+        application["id"],
+        {
+            "company_id": group.company_id,
+            "version": application["version"],
+            "idempotency_key": f"test-confirm-{group.pk}",
+        },
+    )
     return {
         key: value
         for key, value in legacy_payload.items()
