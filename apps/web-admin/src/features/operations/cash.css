@@ -93,6 +93,8 @@
 /* Wide enough for `重庆农村商业银行 · 尾号1234`; the account dropdown itself may grow past the field. */
 .cash-filters--compact .cash-filter-bank { flex-basis: 200px; max-width: 240px; }
 .cash-filters--compact .cash-filter-payer { flex: 1 1 150px; max-width: 240px; }
+/* Two YYYY-MM-DD values, the separator and the clear icon in one range field. */
+.cash-filters--compact .cash-filter-dates { flex: 0 1 240px; min-width: 220px; max-width: 260px; }
 .cash-filters--compact .cash-journal-inclusion.ant-select { flex: 0 1 120px; min-width: 112px; }
 .cash-filters--compact .cash-filter-actions { margin-left: auto; flex: 0 0 auto; }
 .cash-filters--compact .cash-filter-field > :is(.ant-select, .ant-picker),
@@ -105,7 +107,7 @@
 @media (max-width: 767px) {
   .cash-filters.cash-filters--compact { padding: 0; gap: 8px; }
   .cash-filters--compact .cash-filter-field { flex: 1 1 calc(50% - 8px); max-width: none; }
-  .cash-filters--compact :is(.cash-filter-payer, .cash-filter-bank) { flex-basis: 100%; max-width: none; }
+  .cash-filters--compact :is(.cash-filter-payer, .cash-filter-bank, .cash-filter-dates) { flex-basis: 100%; max-width: none; }
   .cash-filters--compact .cash-journal-inclusion.ant-select { flex: 1 1 calc(50% - 8px); min-width: 0; }
 }
 @media (max-width: 540px) {

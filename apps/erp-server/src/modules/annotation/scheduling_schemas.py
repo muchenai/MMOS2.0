@@ -83,6 +83,7 @@ class ScheduleRow(Schema):
     status: str
     actions: list[str]
     classification: str = ""
+    classification_reason: str = ""
     relation: str = ""
     starts_on: date | None = None
     ends_on: date | None = None

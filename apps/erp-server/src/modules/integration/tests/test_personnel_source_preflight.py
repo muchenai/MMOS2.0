@@ -172,9 +172,7 @@ def test_read_personnel_record_uses_employee_number_filter(settings, monkeypatch
         assert body["automatic_fields"] is True
         assert body["filter"] == {
             "conjunction": "and",
-            "conditions": [
-                {"field_name": "员工编号", "operator": "is", "value": ["0001"]}
-            ],
+            "conditions": [{"field_name": "员工编号", "operator": "is", "value": ["0001"]}],
         }
         return httpx.Response(
             200,

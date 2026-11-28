@@ -240,6 +240,38 @@ def test_transfer_backfill_preserves_later_effective_work_and_management(histori
     ).exists()
 
 
+def test_transfer_backfill_keeps_type_recorded_in_historical_period(historical):
+    from modules.annotation.models import PersonnelManagementPeriod
+
+    f, row, _ = historical
+    configure(f)
+    # 人员主库现在是实习生，但补办的是当时按全职管理的那段历史。
+    f.worker.employment_type = "实习生"
+    f.worker.save(update_fields=["employment_type"])
+    review = publish(ProjectOutputFact.objects.get(project=f.target))(
+        f.receiver, project_id=f.target.pk
+    )[0]
+    row["evidence_ids"] = [review["evidence_id"]]
+    pending = services.request_personnel_backfills(
+        f.receiver, kind="TRANSFER", request_key="historical-type", rows=[row]
+    )[0]
+    assert pending["result"]["status"] == "PENDING"
+    decision = services.decide_personnel_backfills(
+        f.original,
+        kind="TRANSFER",
+        request_key="historical-type-decision",
+        rows=[decision_row(f, pending)],
+    )[0]
+    assert decision["status"] == "SUCCEEDED"
+    replacement = PersonnelManagementPeriod.objects.get(
+        person=f.worker, manager=f.receiver_person, starts_on=row["starts_on"]
+    )
+    assert replacement.classification == "FULL_TIME"
+    assert replacement.evidence.snapshot["classification"] == "FULL_TIME"
+    assert replacement.evidence.snapshot["classification_evidence_id"] == f.evidence.pk
+    assert not PersonnelScheduleEvidence.objects.filter(source_system="hr_employment_type").exists()
+
+
 def test_business_date_pm_can_read_own_historical_exception_after_reassignment(historical):
     from django.core.exceptions import PermissionDenied
 

@@ -79,6 +79,7 @@ class Person(models.Model):
             ("view_person_sensitive_profile", "查看人员证件资料"),
             ("view_person_material_attachments", "查看人员资料附件"),
             ("sync_person_attendance", "人事同步及重读人员飞书考勤"),
+            ("view_people_dashboard", "查看人事看板"),
         ]
         constraints = [
             models.CheckConstraint(

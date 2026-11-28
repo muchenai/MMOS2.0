@@ -443,6 +443,57 @@ def test_historical_loan_cannot_fill_project_pm_gap_with_current_pm(historical):
     assert not PersonnelArrangement.objects.filter(kind="SECONDMENT").exists()
 
 
+@pytest.mark.parametrize(
+    ("period_classification", "employment_type", "status", "error_code"),
+    [
+        # 历史补办沿用当时期间记录的类型，不因人员主库现在是全职而放行。
+        ("UNKNOWN", "FULL_TIME", "NEEDS_VERIFICATION", "CLASSIFICATION_UNVERIFIED"),
+        ("INTERN", "FULL_TIME", "FAILED", "CLASSIFICATION_INELIGIBLE"),
+        # 当时按全职管理的历史，人员主库后来改成实习生也照常补办。
+        ("FULL_TIME", "实习生", "SUCCEEDED", ""),
+    ],
+)
+def test_historical_loan_uses_type_recorded_in_period(
+    historical, period_classification, employment_type, status, error_code
+):
+    f, row, _ = historical
+    f.period.classification = period_classification
+    f.period.save(update_fields=["classification"])
+    f.worker.employment_type = employment_type
+    f.worker.save(update_fields=["employment_type"])
+    result = personnel_loans.request_historical_personnel_loans(
+        f.receiver, request_key="historical-type", rows=[row]
+    )[0]
+    assert (result["status"], result["error_code"]) == (status, error_code)
+    assert PersonnelArrangement.objects.filter(kind="SECONDMENT").exists() == (not error_code)
+
+
+@pytest.mark.parametrize(
+    ("employment_type", "status", "error_code"),
+    [
+        ("实习生", "FAILED", "CLASSIFICATION_INELIGIBLE"),
+        ("兼职劳务", "NEEDS_VERIFICATION", "CLASSIFICATION_UNVERIFIED"),
+    ],
+)
+def test_current_loan_follows_person_master_employment_type(
+    loan_roster, employment_type, status, error_code
+):
+    f = loan_roster
+    published = release(f, starts_on=TODAY)
+    assert published["status"] == "SUCCEEDED"
+    pending = request(f, published)
+    assert pending["status"] == "SUCCEEDED"
+    # 期间仍记着全职，人员主库改了之后，原 PM 确认时按新的员工类型复核。
+    f.worker.employment_type = employment_type
+    f.worker.save(update_fields=["employment_type"])
+    result = decide(f, pending)
+    assert (result["status"], result["error_code"]) == (status, error_code)
+    assert PersonnelArrangement.objects.get(kind="SECONDMENT").status == "PENDING"
+    # 申请入口先复核释放记录，员工类型变了之后申请方不可见该人员。
+    again = request(f, published, key="loan-request-again")
+    assert (again["status"], again["error_code"]) == ("FAILED", "FORBIDDEN")
+
+
 @pytest.mark.parametrize("hours", ["NaN", "Infinity", 3, True, None, "0"])
 def test_historical_evidence_requires_finite_positive_decimal_text(historical, hours):
     f, row, evidence = historical
@@ -593,7 +644,6 @@ def test_roster_cannot_issue_output_evidence(historical):
             {
                 "person_id": f.worker.pk,
                 "represented_pm_id": f.original_person.pk,
-                "classification": "FULL_TIME",
                 "starts_on": TOMORROW,
                 "evidence": {
                     "source_system": "project_output",
@@ -601,7 +651,6 @@ def test_roster_cannot_issue_output_evidence(historical):
                     "source_version": "1",
                     "snapshot": {
                         **evidence.snapshot,
-                        "employment_source_value": "fulltime",
                         "work_date": row["starts_on"].isoformat(),
                     },
                 },

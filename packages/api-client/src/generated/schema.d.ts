@@ -25582,6 +25582,11 @@ export interface components {
         /** PeopleDashboardDetail */
         PeopleDashboardDetail: {
             /**
+             * Attribution
+             * @enum {string}
+             */
+            attribution: "ASSIGNMENT" | "PERSON_CURRENT" | "MISSING";
+            /**
              * Business Date
              * Format: date
              */
@@ -25605,6 +25610,8 @@ export interface components {
             on_duty_days: number | null;
             /** Period */
             period: string;
+            /** Person Created On */
+            person_created_on: string | null;
             /** Person Id */
             person_id: number;
             /** Position Id */
@@ -25663,6 +25670,8 @@ export interface components {
              * @enum {string}
              */
             granularity: "day" | "week" | "month";
+            /** Group Key */
+            group_key?: string | null;
             /**
              * Limit
              * @default 50
@@ -25704,6 +25713,26 @@ export interface components {
             count: number;
             /** Message */
             message: string;
+            /** Objects */
+            objects: components["schemas"]["PeopleDashboardIssueObject"][];
+        };
+        /**
+         * PeopleDashboardIssueObject
+         * @description One record that needs checking; out-of-scope people are never named.
+         */
+        PeopleDashboardIssueObject: {
+            /** Detail */
+            detail: string | null;
+            /** Employee No */
+            employee_no: string | null;
+            /** Name */
+            name: string | null;
+            /** Person Id */
+            person_id: number | null;
+            /** Source Id */
+            source_id: number | null;
+            /** Source Type */
+            source_type: string | null;
         };
         /** PeopleDashboardOut */
         PeopleDashboardOut: {
@@ -31963,6 +31992,11 @@ export interface components {
              * @default
              */
             classification: string;
+            /**
+             * Classification Reason
+             * @default
+             */
+            classification_reason: string;
             /** Delivery Attempts */
             delivery_attempts?: number | null;
             /** Details */
@@ -59496,6 +59530,7 @@ export interface operations {
                 search?: string;
                 project_search?: string;
                 project_id?: number | null;
+                status?: ("POSTED" | "REVERSED") | null;
                 offset?: number;
                 limit?: number;
             };
@@ -69449,6 +69484,7 @@ export interface operations {
                 dimension?: "department" | "employment_type" | "position";
                 granularity?: "day" | "week" | "month";
                 event_type?: "active" | "hire" | "leave";
+                group_key?: string | null;
                 offset?: number;
                 limit?: number;
             };

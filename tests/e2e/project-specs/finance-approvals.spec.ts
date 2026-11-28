@@ -78,7 +78,7 @@ test("finance reads four source types, preserves previous facts on retry failure
     const projectBefore = await (await finance.request.get(`${api}/${projectRecord.id}`)).json();
     await page.goto(`/finance/approvals/records/${projectRecord.id}`);
     await page.getByRole("button", { name: "下载附件", exact: true }).click();
-    await expect(page.getByText(/来源配置已停用或变化，暂不可下载/)).toBeVisible();
+    await expect(page.getByText(/飞书审批读取配置已停用或变更，暂不可下载/)).toBeVisible();
     await expect(page.getByText("合成审批申请事由", { exact: true }).first()).toBeVisible();
     expect((await pm.request.get(`${api}/${projectRecord.id}/attachments/0`)).status()).toBe(403);
     const projectAfter = await (await finance.request.get(`${api}/${projectRecord.id}`)).json();

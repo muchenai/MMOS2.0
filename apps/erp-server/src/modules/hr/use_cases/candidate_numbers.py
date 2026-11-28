@@ -220,10 +220,7 @@ def initialize_candidate_numbers(*, entries, reference, digest, apply=False):
             **report,
             "state": "blocked" if report["conflicts"] or report["invalid"] else "preview",
         }
-    existing = {
-        row.sequence: row
-        for row in CandidateNumberReservation.objects.select_for_update()
-    }
+    existing = {row.sequence: row for row in CandidateNumberReservation.objects.select_for_update()}
     new_reservations = []
     for sequence, row in numbers.items():
         current = existing.get(sequence)

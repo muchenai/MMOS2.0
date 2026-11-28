@@ -1438,6 +1438,7 @@ BUSINESS_FIELDS["personnel_schedule"] = {
     "historical_evidence_ids",
     "historical_confirmation",
     "classification",
+    "classification_evidence_id",
     "work_arrangement_ids",
     "project_manager_period_ids",
     "closed_member_ids",

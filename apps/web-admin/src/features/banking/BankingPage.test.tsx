@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { legacyCapabilities } from '../../test/fixtures';
 import BankingPage from './BankingPage';
+import { BALANCE_HINTS } from './balanceHints';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
@@ -116,6 +117,24 @@ it('uses bank summaries without an account activation gate', async () => {
   fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
   fireEvent.click((await screen.findAllByRole('button', { name: '确认期初' }))[0]);
   await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible());
+});
+
+it.each([
+  ['确认期初', BALANCE_HINTS.opening, '期初金额'],
+  ['余额核对', BALANCE_HINTS.reconcile, '银行余额'],
+])('explains %s on hover and again inside its dialog', async (name, hint, field) => {
+  openPage();
+  fireEvent.click(await screen.findByRole('tab', { name: '银行账户' }));
+  const button = (await screen.findAllByRole('button', { name }))[0];
+  expect(screen.queryByText(hint)).not.toBeInTheDocument();
+  fireEvent.mouseEnter(button);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
+  fireEvent.mouseLeave(button);
+  fireEvent.click(button);
+  const dialog = await screen.findByRole('dialog');
+  await waitFor(() => expect(within(dialog).getByLabelText(field)).toBeInTheDocument());
+  expect(within(dialog).getByText(hint)).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it('requires explicit import decisions and keeps original bank facts read-only', async () => {

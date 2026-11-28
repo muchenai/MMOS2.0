@@ -46027,6 +46027,15 @@
       "PeopleDashboardDetail": {
         "additionalProperties": false,
         "properties": {
+          "attribution": {
+            "enum": [
+              "ASSIGNMENT",
+              "PERSON_CURRENT",
+              "MISSING"
+            ],
+            "title": "Attribution",
+            "type": "string"
+          },
           "business_date": {
             "format": "date",
             "title": "Business Date",
@@ -46104,6 +46113,18 @@
             "title": "Period",
             "type": "string"
           },
+          "person_created_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Created On"
+          },
           "person_id": {
             "title": "Person Id",
             "type": "integer"
@@ -46174,11 +46195,13 @@
           "business_date",
           "period",
           "on_duty_days",
+          "person_created_on",
           "department_id",
           "department_name",
           "position_id",
           "position_name",
           "employment_type",
+          "attribution",
           "source_type",
           "source_id",
           "source_version",
@@ -46288,6 +46311,18 @@
             "title": "Granularity",
             "type": "string"
           },
+          "group_key": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Key"
+          },
           "limit": {
             "default": 50,
             "maximum": 100,
@@ -46371,14 +46406,104 @@
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/PeopleDashboardIssueObject"
+            },
+            "title": "Objects",
+            "type": "array"
           }
         },
         "required": [
           "code",
           "count",
-          "message"
+          "message",
+          "objects"
         ],
         "title": "PeopleDashboardIssue",
+        "type": "object"
+      },
+      "PeopleDashboardIssueObject": {
+        "additionalProperties": false,
+        "description": "One record that needs checking; out-of-scope people are never named.",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee No"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "name",
+          "source_type",
+          "source_id",
+          "detail"
+        ],
+        "title": "PeopleDashboardIssueObject",
         "type": "object"
       },
       "PeopleDashboardOut": {
@@ -64915,6 +65040,11 @@
           "classification": {
             "default": "",
             "title": "Classification",
+            "type": "string"
+          },
+          "classification_reason": {
+            "default": "",
+            "title": "Classification Reason",
             "type": "string"
           },
           "delivery_attempts": {
@@ -111603,6 +111733,26 @@
           },
           {
             "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "POSTED",
+                    "REVERSED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -126171,6 +126321,23 @@
               ],
               "title": "Event Type",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Key"
             }
           },
           {

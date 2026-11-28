@@ -186,6 +186,18 @@ for (const width of [1280, 390]) test(`finds import batches only under the accou
   const banking = page.getByRole('region', { name: '银行管理' });
   await expect(banking.getByRole('tab')).toHaveText(['银行汇总', '银行账户']);
   await banking.getByRole('tab', { name: '银行账户', exact: true }).click();
+  // The two similar balance actions explain themselves on hover, fully inside the viewport.
+  for (const [name, hint] of [['确认期初', '设定账户的计算起点'], ['余额核对', '只做记录，不修改余额']] as const) {
+    await banking.getByRole('button', { name, exact: true }).first().hover();
+    const tooltip = page.getByRole('tooltip').filter({ hasText: hint });
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toBeInViewport({ ratio: 1 });
+    // Wait for the fade-in so the screenshot shows the tooltip, not its first animation frame.
+    await expect(page.locator('.ant-tooltip').filter({ hasText: hint })).toHaveCSS('opacity', '1');
+    await page.screenshot({ path: test.info().outputPath(`balance-hint-${name}-${width}.png`), animations: 'disabled' });
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toBeHidden();
+  }
   await banking.getByRole('button', { name: '账户详情', exact: true }).first().click();
   const detail = page.getByRole('dialog', { name: '账户详情', exact: true });
   await detail.getByRole('tab', { name: '导入记录', exact: true }).click();

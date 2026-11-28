@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Form, Grid, Input, Modal, Pagination, Select, Space, Switch, Table, Tabs, Typography } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Form, Grid, Input, Modal, Pagination, Select, Space, Switch, Table, Tabs, Tooltip, Typography } from 'antd';
 import { ledgerSlot } from '../../shared/finance/ledgerSlot';
 import { ScrollListNotices, SlottedScrollList } from '../../shared/finance/scrollListSlots';
 import { BalanceAction } from './BankBalanceAction';
+import { BALANCE_HINTS } from './balanceHints';
 import { CashRecords } from '../operations/CashRecords';
 import { canReadField } from '../../shared/finance/fieldAccess';
 import { formatCashDisplay } from '../operations/cashDisplay';
@@ -90,7 +91,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
           <Table<BankAccount> rowKey="id" size="small" loading={accounts.loading} dataSource={rows} scroll={{ x: 1400 }} locale={{ emptyText: '暂无账户' }} pagination={false} columns={[
             { title: '银行', dataIndex: 'bank_name' }, { title: '账户名称', dataIndex: 'name' }, { title: '开户名称', dataIndex: 'holder_name' }, { title: '账号', dataIndex: 'account_number', render: value => value ?? '无权限' }, { title: '状态', dataIndex: 'status', render: value => accountStates[value] ?? '无权限' },
             { title: '期初金额', align: 'right', render: (_, row) => bankAmount(row, 'opening_amount') }, { title: '账户余额', align: 'right', render: (_, row) => bankAmount(row, 'current_balance') },
-            { title: '操作', fixed: screens.md ? 'right' : undefined, width: 360, render: (_, row) => <Space wrap>{row.can_manage && <Button size="small" onClick={() => { setSelectedAccount(row); setEditor('account'); }}>编辑</Button>}{row.can_open && <Button size="small" onClick={() => { setSelectedAccount(row); setAction('opening'); }}>确认期初</Button>}{row.can_reconcile && <Button size="small" onClick={() => { setSelectedAccount(row); setAction('reconcile'); }}>余额核对</Button>}<Button size="small" onClick={() => { setSelectedAccount(row); setAction('history'); }}>账户详情</Button></Space> },
+            { title: '操作', fixed: screens.md ? 'right' : undefined, width: 360, render: (_, row) => <Space wrap>{row.can_manage && <Button size="small" onClick={() => { setSelectedAccount(row); setEditor('account'); }}>编辑</Button>}{row.can_open && <Tooltip title={BALANCE_HINTS.opening}><Button size="small" onClick={() => { setSelectedAccount(row); setAction('opening'); }}>确认期初</Button></Tooltip>}{row.can_reconcile && <Tooltip title={BALANCE_HINTS.reconcile}><Button size="small" onClick={() => { setSelectedAccount(row); setAction('reconcile'); }}>余额核对</Button></Tooltip>}<Button size="small" onClick={() => { setSelectedAccount(row); setAction('history'); }}>账户详情</Button></Space> },
           ]} />
           {accounts.data && ledgerSlot(slots.pager, <>
             <Pagination size="small" current={page} pageSize={20} total={accounts.data.count} showSizeChanger={false} onChange={setPage} />

@@ -42,6 +42,7 @@ from .use_cases.employment_sync import (
     apply_directory_employment_states,
     require_employment_sync_admin,
 )
+from .use_cases.employment_types import scheduling_employment_category
 from .use_cases.execution_recruitment import (
     create_execution_recruitment,
     execution_recruitment_demands,
@@ -286,6 +287,7 @@ __all__ = [
     "company_backfill_inventory",
     "lock_company_backfill",
     "person_display_names",
+    "scheduling_employment_category",
     "apply_assignment_approval",
     "assignment_history",
     "assignment_options",

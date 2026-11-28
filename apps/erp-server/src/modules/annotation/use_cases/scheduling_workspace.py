@@ -44,6 +44,7 @@ from .personnel_scheduling_state import (
     covering_day,
     day_start,
     schedule_today,
+    scheduling_classification,
 )
 from .personnel_todos import personnel_schedule_todos
 from .scheduling_history import actor_name, history_rows
@@ -314,16 +315,22 @@ def _roster(projects, project_ids):
         if kind == "SECONDMENT":
             loans[pid].add(person_id)
     ids = set().union(*members.values())
-    periods = {}
+    # 人员类型取人员主库员工类型的当前值；只有一条已核实且覆盖今天的管理期间
+    # 才能确定管理 PM，其他状态保留原因，供名单说明为什么不能办理。
+    periods, unresolved = {}, {}
     for period in covering_day(
         PersonnelManagementPeriod.objects.select_related("manager", "evidence").filter(
             person_id__in=ids, superseded_at__isnull=True
         ),
         today,
     ):
-        periods[period.person_id] = (
-            period if period.evidence.verified and period.person_id not in periods else None
-        )
+        if period.person_id in periods or period.person_id in unresolved:
+            periods.pop(period.person_id, None)
+            unresolved[period.person_id] = "MANAGEMENT_PERIOD_CONFLICT"
+        elif period.evidence.verified:
+            periods[period.person_id] = period
+        else:
+            unresolved[period.person_id] = "MANAGEMENT_PERIOD_UNVERIFIED"
     releases = {
         p.person_id: p
         for p in _plans().filter(person_id__in=ids, kind="RELEASE", status="PUBLISHED")
@@ -342,15 +349,31 @@ def _roster(projects, project_ids):
         project = projects[pid]
         for person in people[pid]:
             period, release = periods.get(person.pk), releases.get(person.pk)
+            classification = scheduling_classification(person)
+            if classification == "UNKNOWN":
+                reason = "EMPLOYMENT_TYPE_UNMAPPED"
+            elif period is None:
+                reason = unresolved.get(person.pk, "NO_MANAGEMENT_PERIOD")
+            else:
+                reason = ""
+            # Release plans only apply to full-time staff, so interns carry no
+            # plan status unless a published plan really exists.
+            if release:
+                status = "PUBLISHED"
+            elif classification == "INTERN":
+                status = ""
+            else:
+                status = "UNPUBLISHED"
             row = _base(
                 person,
                 models[pid],
                 period.manager if period else None,
                 "PERSON",
-                "PUBLISHED" if release else "UNPUBLISHED",
+                status,
                 f"p:{pid}:{person.pk}",
                 relation="BORROWED" if person.pk in loans[pid] else "OWN",
-                classification=period.classification if period else "UNKNOWN",
+                classification=classification,
+                classification_reason=reason,
             )
             if period and period.manager_id == project["pm_id"] and person.pk not in loans[pid]:
                 rights = project["actions"]
@@ -363,11 +386,11 @@ def _roster(projects, project_ids):
                     )
                     if "release" in rights:
                         row["actions"] = ["withdraw", "release_date"]
-                elif not release and employed and period.classification == "FULL_TIME":
+                elif not release and employed and classification == "FULL_TIME":
                     row["actions"] = (["publish"] if "release" in rights else []) + (
                         ["transfer"] if "request" in rights else []
                     )
-                elif employed and period.classification == "INTERN" and "leave" in rights:
+                elif employed and classification == "INTERN" and "leave" in rights:
                     row["actions"] = ["rest"]
             rows.append(row)
     return rows

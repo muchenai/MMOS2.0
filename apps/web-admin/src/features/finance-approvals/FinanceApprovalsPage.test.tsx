@@ -10,6 +10,7 @@ import { buildBreadcrumbs } from "../../app/breadcrumbs";
 import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import type { Capabilities, Schema } from "../projects/api";
 import type { FieldAccessMap } from '../../shared/finance/fieldAccess';
+import { sourceDiagnostic } from "./presentation";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
@@ -129,7 +130,7 @@ it('groups expense details without losing invoice and technical information', as
   await screen.findByText('真实申请内容');
   for (const name of ['审批概况', '项目关联', '付款情况', '发票核验']) expect(screen.getByRole('region', { name })).toBeInTheDocument();
   expect(screen.queryByText('记录编号')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText('同步记录与来源信息'));
+  fireEvent.click(screen.getByText('读取记录与技术信息'));
   expect(screen.getByText('记录编号')).toBeInTheDocument();
 });
 it.each([['CORPORATE_PAYMENT', 'corporate-payment', '付款状态'], ['LOAN_REQUEST', 'loan-request', '放款状态']])('shows only relevant list fields for %s', async (type, slug, status) => {
@@ -145,7 +146,7 @@ it.each(['CORPORATE_PAYMENT', 'LOAN_REQUEST'])('omits project and expense invoic
   get.mockResolvedValue(ok({ ...detail, approval_type: type }));
   page('/finance/approvals/records/7');
   await screen.findByText('真实申请内容');
-  for (const name of ['项目名称', '项目编号', '项目匹配结果', '项目成本', '报销发票号码', '发票确认']) expect(screen.queryByText(name)).not.toBeInTheDocument();
+  for (const name of ['项目名称', '项目编号', '项目匹配结果', '成本归集', '报销发票号码', '发票确认']) expect(screen.queryByText(name)).not.toBeInTheDocument();
 });
 function page(path: string, capabilities: Capabilities = viewer) {
   return render(<AppProviders><Suspense fallback={<span>加载页面</span>}><AppRoutes path={path} user={{ id: 1, employee_no: "E1", display_name: "财务", permissions: [] }} capabilities={capabilities} capabilitiesFailed={false} canReadAudit={false} navigate={navigate} /></Suspense></AppProviders>);
@@ -247,7 +248,7 @@ it("retains the successful source facts while clearly displaying the failed late
   expect(await screen.findByText("真实申请内容")).toBeInTheDocument();
   expect(screen.getAllByText("120.50 CNY").length).toBeGreaterThan(0);
   expect(screen.getByText("本次读取失败，保留上次成功内容。")).toBeInTheDocument();
-  fireEvent.click(screen.getByText("同步记录与来源信息"));
+  fireEvent.click(screen.getByText("读取记录与技术信息"));
   expect(screen.getByText("最后成功读取时间")).toBeInTheDocument();
   expect(screen.getByText("不适用")).toBeInTheDocument();
   expect(screen.queryByText("NOT_APPLICABLE")).not.toBeInTheDocument();
@@ -258,11 +259,32 @@ it("retains the successful source facts while clearly displaying the failed late
   expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();
 });
 
+it("words every read and configuration diagnostic in terms of the Feishu approval, not an internal 来源", () => {
+  const codes = ["finance_approval_not_configured", "finance_approval_rejected", "finance_approval_unavailable", "finance_approval_source_invalid",
+    "finance_approval_fields_unconfirmed", "finance_approval_source_unconfigured", "finance_approval_observation_not_configured",
+    "finance_approval_queue_unavailable", "finance_approval_read_unavailable", "finance_approval_read_exhausted", "finance_approval_source_changed",
+    "finance_approval_event_conflict", "finance_approval_amount_missing", "finance_approval_fields_invalid", "finance_approval_currency_unconfirmed",
+    "finance_approval_attachment_unconfirmed", "part_time_attachment_changed"];
+  for (const code of codes) {
+    const text = sourceDiagnostic(code);
+    expect(text, code).not.toBe(code);
+    expect(text, code).not.toContain("来源");
+  }
+  expect(sourceDiagnostic("finance_approval_source_changed")).toBe("飞书审批读取配置已变更，请核对后重新读取。");
+});
+
 it("keeps unavailable attachment references without treating them as download links", async () => {
   page("/finance/approvals/records/7");
   expect(await screen.findByText("结算资料.pdf")).toBeInTheDocument();
+  const attachments = within(screen.getByRole("region", { name: "附件" }));
+  expect(attachments.getByRole("heading", { name: "附件" })).toBeInTheDocument();
+  expect(attachments.getByText("结算资料.pdf")).toBeInTheDocument();
+  expect(screen.queryByText("来源附件")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "展开行" }));
   expect(screen.getByText("source-file-reference")).toBeInTheDocument();
+  expect(screen.getByText("飞书控件编码")).toBeInTheDocument();
+  expect(screen.getByText("飞书附件引用")).toBeInTheDocument();
+  expect(screen.queryByText(/来源(字段|引用)/)).not.toBeInTheDocument();
   expect(screen.getByText("附件访问权限未取得")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "结算资料.pdf" })).not.toBeInTheDocument();
   expect(document.querySelector('a[href="source-file-reference"]')).toBeNull();
@@ -367,7 +389,7 @@ it("ignores a late response from a different approval record", async () => {
   expect(await screen.findByText("当前审批内容")).toBeInTheDocument();
   await act(async () => finishOld(ok(detail)));
   expect(screen.queryByText("真实申请内容")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText("同步记录与来源信息"));
+  fireEvent.click(screen.getByText("读取记录与技术信息"));
   expect(screen.getByText("instance-B")).toBeInTheDocument();
 });
 
@@ -377,9 +399,9 @@ it("shows read-job outcomes while excluding unregistered raw source content", as
   await screen.findByText("原申请内容");
   expect(screen.queryByText('<script>alert("source")</script>')).not.toBeInTheDocument();
   expect(document.querySelector("script")).toBeNull();
-  fireEvent.click(screen.getByText("同步记录与来源信息"));
-  expect(screen.getByText("审批事件")).toBeInTheDocument();
-  expect(screen.getByText("来源字段不完整或结构不符合要求，已保留此前成功内容。")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("读取记录与技术信息"));
+  expect(screen.getByText("飞书审批推送")).toBeInTheDocument();
+  expect(screen.getByText("飞书审批单内容不完整或格式不符合要求，已保留此前成功读取的内容。")).toBeInTheDocument();
 });
 
 it("shows a genuine unconfigured empty source without inventing approval records", async () => {
@@ -400,6 +422,11 @@ it("presents registered canonical facts and excludes arbitrary widget values", a
   expect(screen.queryByText("报销事由")).not.toBeInTheDocument();
   expect(screen.getAllByText("飞书审批单号").length).toBeGreaterThan(0);
   expect(screen.queryByText("requested_amount")).not.toBeInTheDocument();
+  // Feishu's raw state and the revert flag are shown in plain words.
+  const source = within(screen.getByRole("region", { name: "原申请登记字段" }));
+  expect(source.getByText("飞书审批状态").nextElementSibling ?? source.getByText("审批通过")).toHaveTextContent("审批通过");
+  expect(source.getByText("未撤销")).toBeInTheDocument();
+  expect(source.queryByText("APPROVED")).not.toBeInTheDocument();
 });
 
 it("does not claim previous success for a first read that is still pending", async () => {
@@ -415,9 +442,9 @@ it("shows source payment date and distinct project payment line amounts", async 
     { source_line_no: 2, project_name: "乙项目", project_code: "P-B", reason: "二期费用", amount: "20.20" },
   ] } }));
   page("/finance/approvals/records/7");
-  expect(await screen.findByText("来源付款日期")).toBeInTheDocument();
+  expect(await screen.findByText("申请单付款日期")).toBeInTheDocument();
   expect(screen.getByText("2026-10-30")).toBeInTheDocument();
-  const table = screen.getByRole("columnheader", { name: "来源行号" }).closest("table")!;
+  const table = screen.getByRole("columnheader", { name: "行号" }).closest("table")!;
   const first = within(table).getByText("甲项目").closest("tr")!;
   expect(within(first).getByText("80.10")).toBeInTheDocument();
   expect(within(first).queryByText("100.30")).not.toBeInTheDocument();
