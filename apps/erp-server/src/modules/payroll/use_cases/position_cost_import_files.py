@@ -234,7 +234,7 @@ def import_position_costs(actor, *, content, apply=False, preview_digest=None, a
         return archive.result
 
 
-@cost_response("archive", page=True)
+@cost_response("archive", page=True, read_only=True)
 def list_position_cost_import_archives(actor, *, offset=0, limit=20):
     from .position_cost_maintenance import _pagination
 
