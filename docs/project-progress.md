@@ -2043,3 +2043,25 @@
   - 前端与契约没有新改动，本轮未复跑前端检查。
 - 合并：以 `--no-ff` 合入本地 main，随后移除 worktree 和分支。未推送，未部署。
 - 未完成项不变：ChatGPT 内置浏览器实际验收、定向 Playwright 主流程、远端 CI 均未执行。数据库基线问题见上一条。
+
+### 2026-11-29 同步远端主线、推送并局域网部署 `53019950`
+
+- 用户 2026-11-29 明确要求“推送然后部署到服务器”。
+- 同步：在 worktree `chore/sync-origin-main` 中，把本地 main `29731253561667d06fc0a3ae7ad90bbe704448b8` 与 origin/main `b9a03c37982c42a12df213e8f720cfb71d1f0c23` 合并，得到 `53019950e37d16c580aa0cdbc9d111a07e53f031`。origin 一侧包含 PR #21（后端测试套件卡住修复）和 PR #22（HR 候选人库与项目培训），共 8 个非合并提交。冲突有三处：`apps/erp-server/tests/test_model_ownership.py` 和 `apps/erp-server/tests/test_resignation_authorization_boundaries.py` 采用 origin 版本；本文件两边都追加了条目，按时间顺序保留。
+- 本地验证（指定提交 `53019950`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`pnpm typecheck`、`manage.py check` 通过，`makemigrations --check --dry-run` 无变更；重新导出 OpenAPI 后契约无差异。
+  - 测试门禁 `backend-6f16b44b0bb6`：按改动范围选中 474 项（全量 10674 项），4 个分片均退出 0，`passed: true`，用时 1217 秒。
+  - Vitest：45 个文件与门禁并发运行时，`App.test.tsx:506` 超时失败；单独复跑该文件 35 项通过，未改代码。
+  - `pnpm build:web` 通过，`runtime-version.json` 的 revision 为 `53019950e37d16c580aa0cdbc9d111a07e53f031`，不带 `-dirty`。
+- 推送：主工作区 main 快进到 `53019950`。用户未提交的 `AGENTS.md` 先用唯一标签暂存，再按 SHA 恢复，恢复后内容与演练合并结果逐字一致。`git push origin main` 的范围为 `b9a03c37..53019950`，其中也包括此前只在本地 main 上的合并提交，例如 `7173414a`、`29731253`。
+- 部署：已通过 SSH 在 `mc@192.168.109.52` 完成发布。后端镜像为 `mmos-server:deploy-53019950-20261129`，前端镜像为 `mmos-web:deploy-53019950-frontend-20261129`，分别以 `2afdc134` 的两个镜像为基础覆盖源码和前端产物。正式服务从 `2afdc134` 切换到目标版本，attendance-test 专用服务仍停在 `64faa2ce`，未动。
+  - 发布归档目录为 `/home/mc/mmos/builds/main-53019950-20261129-0048`。目录中保存源码包、前端包、镜像构建日志、旧 Compose 与配置备份、sqlmigrate 预览、迁移日志、健康检查、容器清单，以及部署前后的 Beat 列表。
+  - 准备阶段只构建镜像和做检查，不触碰运行中的服务。结果：`manage.py check` 无问题，迁移计划共 13 条，漂移检查无变更。sqlmigrate 预览的语句为 ALTER TABLE 47 条、CREATE INDEX 25 条、CREATE TABLE 10 条、CREATE UNIQUE 3 条。第一次准备时，compose diff 管道在 `pipefail` 下退出 1，脚本中止，运行中的服务未受影响。确认没有容器使用新标签后，删除新标签，在该行末尾加上 `|| true` 后重跑，通过。
+  - 只读数据核对：`payroll_trainingsubsidypayable` 有 1 行，`min(days)=0.5`；`hr_onboardinghandoff` 和 `feishu_personal_attendance_read` 均为 0 行。`payroll.0012`、`hr.0060`、`integration.0057` 中的约束和精度变更对存量数据都成立。
+  - 切换前停止了 11 个写入服务和入口，然后生成 PostgreSQL custom-format 备份 `/home/mc/mmos/builds/main-53019950-20261129-0048/backup/enterprise_erp.dump`。备份大小 `216360135` 字节，SHA-256 为 `8106e06dff6c0d299aa883b52d71ed8b5d45eb3599b0c1b055413d0bb3ec397b`。在 PostgreSQL 容器内执行 `pg_restore --list`，校验到 338 个表数据条目。
+  - 数据库按完整迁移图应用了 13 条迁移：`annotation.0160`，`hr.0058`（两条）、`hr.0059` 至 `hr.0062`，`integration.0053` 至 `integration.0057`，以及 `payroll.0012`。迁移后 `migrate --check` 通过。
+  - 发布验证通过：`http://192.168.109.52:4175/health/ready` 返回数据库和缓存正常；前端 `runtime-version.json` 与后端 `/app/REVISION` 均为 `53019950e37d16c580aa0cdbc9d111a07e53f031`；11 个服务都运行在新镜像上；部署后 3 分钟内，5 个关键容器日志中没有 Traceback 或 ERROR。
+  - Beat 定时任务列表在部署前后一致，共 18 项。服务器 `backend.json` 中的 `CELERY_BEAT_SCHEDULE` 会覆盖代码中的定义，所以代码新增的定时任务（例如 `recover-attendance-approval-reads`）目前没有在服务器上启用。是否把它加入服务器配置，需要另行决定。
+  - 回滚时优先使用已归档的旧 Compose 和 `2afdc134` 旧镜像，不反向删除本次新增的表。如果新版本已经产生业务写入，恢复数据库备份前需要另行评估备份之后的数据差异。
+- 远端 CI：Engineering baseline run `46167098982`（push 触发，headSha `53019950`，创建于 2026-11-28T16:48:18Z）。2026-11-29 复查时状态仍为 queued，不能声明通过。
+- 未完成项：内置浏览器的登录后页面验收和定向 Playwright 主流程均未执行；远端 CI 尚未完成。AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 仍不存在，本条写在仓库副本中。
