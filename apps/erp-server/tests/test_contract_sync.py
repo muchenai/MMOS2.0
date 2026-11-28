@@ -2,7 +2,7 @@
 
 import pytest
 
-pytest_plugins = ["test_contract_projection"]
+from test_contract_projection import source as source
 
 pytestmark = pytest.mark.django_db
 
