@@ -49,6 +49,12 @@ def existing_rights_employment(now):
 
     In service, or LEAVING inside an accepted resignation before its cutoff. Choosing
     people for new work keeps filtering on EMPLOYED.
+
+    It only replaces an ``employment_status="EMPLOYED"`` filter and is narrower than
+    ``employee_valid``: it does not accept an empty employment status, and it does not
+    by itself exclude a person whose access already ended (for example an EMPLOYED
+    person whose late resignation awaits application). Callers keep their IAM scope
+    checks, which apply the access cutoff.
     """
     return Q(employment_status="EMPLOYED") | Q(
         employment_status="LEAVING", pk__in=resignation_pending_person_ids(now)
