@@ -1817,3 +1817,33 @@
   - 三处 `pytest_plugins` 改为显式 `from ... import` 引入 fixture；
   - 0028 迁移哈希改为按规范化后的 LF 字节计算。
   然后再逐类同步业务规则变更后的测试预期。`ci/self-hosted-runner` 分支上有未合并的 `dc6ce4b9`（xdist 并行、`-rfE`、超时放宽），可以解决 CI 超时后没有失败详情的问题；该分支由其他窗口负责，本轮未改动。
+
+### 2026-11-28 在项人员与待分配人员重构（feat/personnel-pool-refactor，待合并）
+
+- 角色：全栈工程师。目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\personnel-pool-refactor`，分支 `feat/personnel-pool-refactor`，基于本地 main `fad59b9cd7bfcadd21aeb2df93daa1f88f5ea95e`。提交：`188176ee164395bf2f01a96a7b0e7f04d149a20b`（后端：短期使用须主动归还）、`95e58ac9d52594635c027b03105111aad0c17069`（测试按显式归还规则对齐）、`c5602567a70142a74774787b6224a9b254efe641`（契约与 API Client）、`1850c647039f44d53d9137ee96dc18465264758d`（前端拆页与统一提人弹窗），另含本条文档提交。未合并 main、未推送、未部署。
+- 需求口径（用户 2026-11-28 确认，详见 `docs/domain/personnel-scheduling.md` “2026-11-28 用户确认”）：
+  - 记录类页签只放在“在项人员”，“待分配人员”只保留人员池；
+  - 短期使用到期不自动结束，显示“已到期待归还”，提醒借入 PM 和 PA，归还前继续占用；只有借入项目当前 PM 或其 PA 能归还，原 PM 不能代为归还；
+  - 调休实习生保持直接提取，无需审批，也不选长短期；
+  - 借调确认后到归还或取消前，此人从全职池隐藏，不能再对其发起或确认短期、长期使用；存量预订通过预检人工处理。
+- 后端（annotation 模块，无模型改动、无新迁移）：
+  - 新增未归还借调占用规则：冲突按 `[starts_on, ∞)` 计算，每日覆盖到归还为止；
+  - 新错误码 `LOAN_NOT_RETURNED`、`FOLLOWING_PLAN_EXISTS`、`AWAITING_RETURN`；
+  - 到期任务中，`end_loan` 仅处理历史补办借调；新增 `overdue_loan`，按 `loan_overdue:{pk}:{version}` 每个版本只提醒一次，收件人为借入 PM 和借入项目 PA；
+  - 允许超期归还，归还后 `ends_on` 为当日；
+  - 在项人员借入行带 `return` 动作与 `overdue` 字段；新增待办 `PERSONNEL_RETURN`；
+  - 预检命令 `preview_personnel_scheduling` 新增 `BOOKED_BEFORE_RETURN`。
+  - 后端通知文案中的“预释放”“借调”“换项”等称谓未改。
+- 契约：`ScheduleRow.overdue` 与待归还待办计数已导出到 `contracts/openapi`，并重新生成 `packages/api-client`。本机没有 uv，改用主仓库 venv python 直接运行 `scripts/export_openapi.py`。
+- 前端：
+  - `PersonnelSchedulingPage` 拆为 `ProjectPeoplePage`（人员列表、申请与审批、调休记录、产出核实与补办、通知与日志）和 `PersonnelPoolPage`（调休实习生、已释放全职）；旧的待分配人员记录链接替换跳转到在项人员对应页签；
+  - 抽出 `useSchedulingWorkspace`、`viewConfig`、`ScheduleFilters`、`ProjectSidebar`、`ScheduleTable`；
+  - 已释放全职的按钮、拖拽和批量操作都进入同一个“提到我的项目”弹窗。弹窗内选择长期或短期使用，分别提交原有的 `transfer`、`loan` 命令；短期使用必填“计划使用至”；
+  - 预计释放时间提供快捷选项；借入行显示“归还”与“已到期待归还”；文案统一为长期使用、短期使用、预计释放。
+- 本地验证：
+  - 后端：改动文件经测试门禁定向运行 109 项通过；Ruff（`scripts/static_checks.py`）、`python manage.py check`、`makemigrations --check --dry-run` 通过，无新迁移。
+  - 前端：ESLint、`pnpm typecheck`、`pnpm build:web` 通过。没有 uv，所以 `pnpm verify:static` 拆为 `static_checks.py` 与 `pnpm lint` 两步运行。
+  - Vitest：人员调配、待办与 `src/app` 目录共 25 个文件 302 项，首次运行 2 项失败。一项是新增归还用例未等待弹窗完成显示，补上等待后 `ProjectPeoplePage.test.tsx` 19 项通过。另一项是 `App.test.tsx` 在 25 个文件并发时超过 15 秒，单独重跑 35 项通过，未改代码。`preview` 相关 11 个文件 90 项通过。
+- 数据库基线不一致：AGENTS.md 所写的 `C:\MMOS2.0\.env` 不存在，`C:\MMOS2.0` 整个目录也不存在。主仓库 `.env` 中没有数据库连接项，Django 和 Pytest 使用 settings 默认值连接 `127.0.0.1:5432`。2026-11-28 复查时，该端口由 `enterprise-erp-postgres-1` 映射；`mmos12-local-postgres-1` 未映射宿主机端口，AGENTS.md 所写的 `15432` 当前没有映射。本轮测试结果基于实际连接的库，基线问题待用户确认后修正。
+- 进度主记录：AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 不存在，本条写在仓库副本 `docs/project-progress.md` 中。
+- 未完成项：ChatGPT 内置浏览器实际验收未执行；定向 Playwright 主流程未运行；指定提交的完整远端 CI 未运行。待用户确认后再合并 main，并清理 worktree 与分支。
