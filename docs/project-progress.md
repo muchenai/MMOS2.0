@@ -1891,3 +1891,16 @@
 - 数据库基线不一致：AGENTS.md 所写的 `C:\MMOS2.0\.env` 不存在，`C:\MMOS2.0` 整个目录也不存在。主仓库 `.env` 中没有数据库连接项，Django 和 Pytest 使用 settings 默认值连接 `127.0.0.1:5432`。2026-11-28 复查时，该端口由 `enterprise-erp-postgres-1` 映射；`mmos12-local-postgres-1` 未映射宿主机端口，AGENTS.md 所写的 `15432` 当前没有映射。本轮测试结果基于实际连接的库，基线问题待用户确认后修正。
 - 进度主记录：AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 不存在，本条写在仓库副本 `docs/project-progress.md` 中。
 - 未完成项：ChatGPT 内置浏览器实际验收未执行；定向 Playwright 主流程未运行；指定提交的完整远端 CI 未运行。待用户确认后再合并 main，并清理 worktree 与分支。
+
+### 2026-11-28 在项人员与待分配人员重构合并入 main
+
+- 用户 2026-11-28 确认两项：后端通知文案统一，分支合并。
+- 文案统一：提交 `66b1475d2c7f00bda20e29f8a4e526abfc0ed20d`、`b128f31b7d7b1f9783de40b533f1d77ba3fa6de1`。人员调配通知标题和待归还待办标题改为“长期使用”“短期使用”“预计释放”，例如“长期使用已同意”“短期使用已到期待归还”“预计释放已取消”。权限名称和内部代码不变。测试断言同步更新：PA 代办通知写明“长期使用已同意”，到期提醒不再出现“借调”。
+- 同步 main：分支同步本地 main `7173414a491d584bf66e2109fa630040e6891db9`，同步提交 `ed9245180730c376be692e9883d17278e7f70f58`。唯一冲突在本文件末尾，两边都追加了条目，已按时间顺序保留。main 新增改动只涉及财务、薪资和测试，与人员调配代码没有重叠。
+- 同步后复验（本地局部验证）：
+  - 全仓 Ruff（`scripts/static_checks.py`）退出 0；
+  - `manage.py check` 无问题；`makemigrations --check --dry-run` 无变更；
+  - 测试门禁 `backend-fc7cda18fd6b`（HEAD `ed924518`，6 个人员调配测试文件 222 项）：221 项通过，1 项失败。失败项是 `test_pa_notice_failure_retry_deduplicates_without_business_replay` 仍断言标题含“确认”，与新文案不符。修正断言后，门禁对该文件复跑（HEAD `b128f31b`，29 项）全部通过；
+  - 前端与契约没有新改动，本轮未复跑前端检查。
+- 合并：以 `--no-ff` 合入本地 main，随后移除 worktree 和分支。未推送，未部署。
+- 未完成项不变：ChatGPT 内置浏览器实际验收、定向 Playwright 主流程、远端 CI 均未执行。数据库基线问题见上一条。
