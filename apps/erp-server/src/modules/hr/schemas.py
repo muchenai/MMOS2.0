@@ -214,9 +214,14 @@ class PersonAttendanceHistoryEntry(StrictSchema):
     total_hours: str | None = None
     total_days: str | None = None
     source: str
+    read_mode: Literal["MANUAL", "PREVIOUS_MONTH", "REREAD"] | None = None
+    version: int | None = None
+    state: str | None = None
+    is_original_snapshot: bool | None = None
 
 
 class PersonAttendance(StrictSchema):
+    can_refresh: bool | None = None
     state: Literal["AVAILABLE", "NOT_CONNECTED", "FAILED"]
     month: str
     total_hours: str | None = None
@@ -248,6 +253,7 @@ class ContractRenewalRow(StrictSchema):
     assignee_name: str | None = None
     assignee_kind: str | None = None
     round_no: int
+    version: int
     decision: str | None = None
     source_status: str | None = None
 
@@ -273,6 +279,7 @@ class ContractRenewalReminder(StrictSchema):
     recipient_name: str
     scheduled_for: datetime
     state: str
+    reasons: list[str] = []
 
 
 class ContractRenewalDetail(ContractRenewalRow):
@@ -299,6 +306,10 @@ class ContractRenewalDetail(ContractRenewalRow):
     replacement_status: str | None = None
     contract_completed_at: datetime | None = None
     file_state: str | None = None
+    discovery_state: str | None = None
+    discovery_issues: list[str] = []
+    initial_reminder_at: datetime | None = None
+    original_contract_url: str | None = None
 
 
 class ContractRenewalTransferInput(StrictSchema):
@@ -307,10 +318,14 @@ class ContractRenewalTransferInput(StrictSchema):
 
 class ContractRenewalEmployeeDecisionInput(StrictSchema):
     decision: Literal["renew", "not_renewed"]
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
 
 
 class ContractRenewalPmDecisionInput(StrictSchema):
     decision: Literal["approve", "not_renewed"]
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
 
 
 class ContractRenewalRestartInput(StrictSchema):
@@ -331,6 +346,20 @@ class ContractRenewalPage(StrictSchema):
     items: list[ContractRenewalRow]
     count: int
     source_state: Literal["AVAILABLE", "NO_RECORDS"]
+    can_discover: bool = False
+    review_items: list[ContractRenewalRow] = []
+    review_count: int = 0
+
+
+class ContractRenewalDiscoveryResult(StrictSchema):
+    state: Literal["COMPLETED", "PARTIAL"]
+    scanned: int
+    created: int
+    updated: int
+    existing: int
+    skipped: int
+    needs_review: int
+    failed: int
 
 
 class PeopleDashboardQuery(StrictSchema):

@@ -316,9 +316,11 @@ def _linked_material_check(row, submissions, *, can_review):
 
 
 @sensitive_variables()
-def list_local_onboarding_accounts(actor, *, person_id=None):
+def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None):
     """查询本地培训生成的入职清单及账号回执。"""
     rows, candidates = _visible_local_onboarding(actor)
+    if onboarding_id is not None:
+        rows = rows.filter(pk=onboarding_id)
     if person_id is not None:
         rows = rows.filter(person_id=person_id)
     can_manage = permits_onboarding_action(actor, "hr.change_pendingonboarding")
@@ -389,11 +391,23 @@ def list_local_onboarding_accounts(actor, *, person_id=None):
     for intake in intakes:
         submitted[intake.receipt.onboarding_id].append(intake)
     results = []
+    from ..models import ProjectTrainingEnrollment
+
+    project_schedules = {
+        str(row["candidate_id"]): row
+        for row in ProjectTrainingEnrollment.objects.filter(candidate_id__in=candidates).values(
+            "candidate_id", "locked_days", "started_on", "deadline_on", "calendar_issue"
+        )
+    }
     for row in rows:
         direct = _direct_contract_view(row, direct_contracts)
         candidate = candidates[row.training_candidate]
         training = candidate.get("local_training", {})
-        training_schedule = _training_schedule(candidate, training.get("schedule"))
+        training_schedule = (
+            None
+            if candidate.get("training_flow") == "project_v1"
+            else _training_schedule(candidate, training.get("schedule"))
+        )
         subsidy = subsidies.get(int(row.training_candidate))
         material_check, intake = _linked_material_check(
             row, submitted[row.pk], can_review=can_view_material
@@ -473,6 +487,11 @@ def list_local_onboarding_accounts(actor, *, person_id=None):
                 "department": candidate.get("department"),
                 "arrival_date": candidate.get("arrival_date"),
                 "training_schedule": training_schedule,
+                **(
+                    {"project_training_schedule": project_schedules[row.training_candidate]}
+                    if row.training_candidate in project_schedules
+                    else {}
+                ),
                 "hiring_confirmed": hiring_intent == "CONFIRMED",
                 "hiring_intent": hiring_intent if formal else None,
                 "can_prepare": can_prepare,
@@ -1289,7 +1308,9 @@ def request_local_onboarding_exit(actor, onboarding_id, *, reason):
         "account_cleanup": (
             "awaiting_approval" if activated else "pending" if has_account else "not_required"
         ),
-        "subsidy_amount": None if activated else 160,
+        "subsidy_amount": None
+        if activated or candidates[row.training_candidate].get("training_flow") == "project_v1"
+        else 160,
         "requested_at": timezone.now().isoformat(),
     }
     row.status = row.status if activated else "TERMINATED"

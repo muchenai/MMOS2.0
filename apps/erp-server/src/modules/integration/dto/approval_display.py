@@ -47,11 +47,15 @@ class ApprovalDisplayQuery(StrictSchema):
     erp_status: ERPStatus | None = None
     received_from: date | None = None
     received_to: date | None = None
+    occurred_from: date | None = None
+    occurred_to: date | None = None
 
     @model_validator(mode="after")
     def validate_received_range(self):
         if self.received_from and self.received_to and self.received_from > self.received_to:
             raise ValueError("接收日期开始日不能晚于结束日")
+        if self.occurred_from and self.occurred_to and self.occurred_from > self.occurred_to:
+            raise ValueError("实际发生日期开始日不能晚于结束日")
         return self
 
 
@@ -90,6 +94,9 @@ class ApprovalDisplayStatistics(StrictSchema):
 
 
 class ApprovalDisplayPage(StrictSchema):
+    history_read_state: Literal["NOT_READ", "READING", "FAILED", "COMPLETED"] | None = None
+    read_failures: int = 0
+    pending_reads: int = 0
     count: int
     items: list[ApprovalDisplayEntry]
     summary: dict[str, int]

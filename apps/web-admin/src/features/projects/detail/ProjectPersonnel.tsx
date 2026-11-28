@@ -4,6 +4,8 @@ import { api, ApiError, type Schema } from "../api";
 import { useResource } from "../useResource";
 import { ResourceState } from "../ResourceState";
 import { ProjectExternalPeopleTools } from "../../external-people/ProjectExternalPeopleTools";
+import { ProjectTrainingAssessmentDialog } from "../../hr/ProjectTrainingPanel";
+import { ProjectTrainingPolicy } from "../../hr/ProjectTrainingPolicy";
 
 type Person = Schema["ProjectPersonnelOut"];
 const identityColumns: TableColumnsType<Person> = [
@@ -56,6 +58,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [historyMemberType, setHistoryMemberType] = useState("ALL");
+  const [trainingCandidateId, setTrainingCandidateId] = useState<number>();
   const state = useResource(useCallback((signal: AbortSignal) => api.projectPersonnel(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   useEffect(() => {
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
@@ -70,7 +73,8 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()));
   return <>
     <Flex vertical className="project-personnel-layout" gap={16}>
-    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={outputColumns} width={960} actions={<Flex wrap gap={8}>
+    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={[...outputColumns, { title: "操作", key: "training", render: (_, row) => row.can_assess_training && row.candidate_id && <Button type="link" onClick={() => setTrainingCandidateId(row.candidate_id!)}>培训评定</Button> }]} width={1040} actions={<Flex wrap gap={8}>
+      <ProjectTrainingPolicy projectId={projectId} />
       <Button onClick={() => setHistoryOpen(true)}>查看历史参与人员（{past.length}）</Button>
       {navigate && <ProjectExternalPeopleTools projectId={projectId} onDenied={onDenied} onApplied={state.reload} />}
     </Flex>} filters={<Flex wrap gap={12}>
@@ -90,5 +94,6 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
           pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: historyRows.length <= 10, showTotal: total => `共 ${total} 人` }} />
       </Flex>
     </Modal>
+    {trainingCandidateId !== undefined && <ProjectTrainingAssessmentDialog candidateId={trainingCandidateId} close={() => setTrainingCandidateId(undefined)} saved={() => { setTrainingCandidateId(undefined); state.reload(); }} />}
   </>;
 }

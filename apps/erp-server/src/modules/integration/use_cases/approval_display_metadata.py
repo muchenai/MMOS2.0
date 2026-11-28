@@ -23,6 +23,9 @@ SAFE_ERRORS = frozenset(
         "approval_read_not_configured",
         "approval_display_invalid",
         "approval_display_stale",
+        "approval_subject_unmatched",
+        "approval_subject_missing",
+        "approval_subject_ambiguous",
     }
 )
 
@@ -261,6 +264,19 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
                 )
                 projection.target_position = _target(event, detail, mapping, "position", "POSITION")
             projection.status, projection.error_code = "READ", ""
+            from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+
+            if event.approval_code in {LEAVE_CODE, OVERTIME_CODE} and person_mapping is None:
+                projection.error_code = (
+                    "approval_subject_unmatched" if open_id else "approval_subject_missing"
+                )
+                contact = (
+                    _contact(mapping, detail.controls)
+                    if mapping.subject_policy == "FORM_CONTACT"
+                    else None
+                )
+                if contact and len(contact.get("open_ids") or []) > 1:
+                    projection.error_code = "approval_subject_ambiguous"
             projection.read_at = timezone.now()
             projection.lease_until = None
             projection.save()
@@ -329,5 +345,18 @@ def queue_approval_display_reads(*, limit=20):
     )
     selected = list(ids.values_list("pk", flat=True)[: max(1, min(limit, 100))])
     for pk in selected:
-        transaction.on_commit(lambda pk=pk: enrich_approval_display_task.delay(pk))
+        from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
+        from ..models import IntegrationInboxEvent
+
+        code = (
+            IntegrationInboxEvent.objects.filter(pk=pk)
+            .values_list("approval_code", flat=True)
+            .first()
+        )
+        if code in {LEAVE_CODE, OVERTIME_CODE}:
+            from .attendance_approval_reads import request_attendance_event_read
+
+            request_attendance_event_read(pk)
+        else:
+            transaction.on_commit(lambda pk=pk: enrich_approval_display_task.delay(pk))
     return len(selected)

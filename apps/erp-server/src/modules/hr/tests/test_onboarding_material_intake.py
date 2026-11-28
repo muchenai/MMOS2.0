@@ -137,6 +137,15 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     person = Person.objects.create(employee_no="MATERIAL-EMPLOYEE", name="Material employee")
     intake.receipt.bound_person = person
     intake.receipt.save(update_fields=["bound_person"])
+    for search in ("Synthetic applicant", str(intake.pk), "MATERIAL-EMPLOYEE"):
+        roster = browser.get(
+            "/api/v1/hr/onboarding-materials/submissions", {"status": "all", "search": search}
+        ).json()
+        assert roster["count"] == 1
+        assert roster["items"][0]["name"] == "Synthetic applicant"
+        assert roster["items"][0]["phone"] == "100"
+        assert roster["items"][0]["employee_no"] == "MATERIAL-EMPLOYEE"
+        assert roster["items"][0]["enterprise_account_linked"] is None
     staff_detail = browser.get(staff_path).json()
     assert {"label": "姓名", "value": "Synthetic applicant"} in staff_detail["fields"]
     assert staff_detail["material_check"] == {"state": "COMPLETE", "missing_fields": []}

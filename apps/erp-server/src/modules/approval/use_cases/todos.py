@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Q
 
 from ..models import ApprovalTask
 
@@ -410,6 +411,7 @@ def _todo_query(actor, tab, authorization, *, task_id=None, include_initiation=T
     else:
         recruitment = recruitment.filter(initiator=actor)
     renewals = _renewal_tasks(actor, tab, authorization)
+    training = hr_services.training_task_ids(actor, tab=tab)
     if task_id is not None:
         renewals = renewals.filter(pk=task_id)
     return ApprovalTask.objects.filter(
@@ -429,6 +431,7 @@ def _todo_query(actor, tab, authorization, *, task_id=None, include_initiation=T
         )
         | Q(pk__in=quotation_ids)
         | Q(pk__in=renewals.values("pk"))
+        | Q(pk__in=training)
     ).select_related("instance", "quotation_policy_version__policy")
 
 
@@ -463,23 +466,50 @@ def _renewal_tasks(actor, tab, authorization):
             "pk", flat=True
         )
         person_id_set = set(person_ids)
-        renewal_ids = []
+        renewal_tasks = Q(pk__in=[])
         for renewal in ContractRenewal.objects.filter(details__stage="待PM确认").only(
             "pk", "details"
         ):
             details = renewal.details if isinstance(renewal.details, dict) else {}
-            candidate_id = details.get("person_id") or details.get("personId")
             try:
-                candidate_id = int(candidate_id)
+                person_refs = {
+                    int(details[key]) for key in ("person_id", "personId") if key in details
+                }
             except (TypeError, ValueError):
                 continue
+            if len(person_refs) != 1 or any(
+                isinstance(details.get(key), bool) for key in ("person_id", "personId")
+            ):
+                continue
+            candidate_id = person_refs.pop()
             if candidate_id in person_id_set:
-                renewal_ids.append(renewal.pk)
-        return ApprovalTask.objects.filter(
-            instance__approval_type="HR_CONTRACT_RENEWAL",
-            instance__object_id__in=renewal_ids,
-            status="PENDING",
-        ).exclude(initiator=actor)
+                round_no = (
+                    details.get("round_no")
+                    or details.get("round")
+                    or details.get("current_round")
+                    or 1
+                )
+                employee_decision = details.get("employee_decision") or details.get(
+                    "employee_opinion"
+                )
+                discovery = details.get("discovery") or {}
+                if (
+                    renewal.status != "ACTIVE"
+                    or discovery.get("state") not in {None, "eligible"}
+                    or discovery.get("issues")
+                    or employee_decision != "同意续签"
+                    or details.get("employee_decision_round", round_no) != round_no
+                ):
+                    continue
+                renewal_tasks |= Q(instance__object_id=renewal.pk, round=round_no)
+        return (
+            ApprovalTask.objects.filter(
+                instance__approval_type="HR_CONTRACT_RENEWAL",
+                status="PENDING",
+            )
+            .filter(renewal_tasks)
+            .exclude(initiator=actor)
+        )
     rows = ApprovalTask.objects.filter(instance__approval_type="HR_CONTRACT_RENEWAL")
     if tab == "HANDLED":
         return rows.filter(handled_by=actor).exclude(status="PENDING")
@@ -487,13 +517,30 @@ def _renewal_tasks(actor, tab, authorization):
 
 
 def _todo_result(actor, task, *, can_review, authorization=None):
+    from datetime import datetime, time
+    from zoneinfo import ZoneInfo
+
+    from django.utils import timezone
+
     from .routing import task_assignment_metadata
 
     snapshot = task.details.get("snapshot", {})
     is_renewal = task.instance.approval_type == "HR_CONTRACT_RENEWAL"
+    is_training = task.instance.approval_type == "HR_PROJECT_TRAINING"
+    deadline = (
+        datetime.combine(
+            datetime.strptime(snapshot["deadline_on"], "%Y-%m-%d").date(),
+            time(18),
+            ZoneInfo("Asia/Shanghai"),
+        )
+        if is_training
+        else None
+    )
     return {
         **task_assignment_metadata(actor, task, authorization=authorization),
         "type": task.instance.approval_type,
+        "overdue": bool(deadline and task.status == "PENDING" and timezone.now() > deadline),
+        "remaining_count": snapshot.get("remaining_count") if is_training else None,
         "customer_name": snapshot.get("customer_name", ""),
         "initiator_name": snapshot.get("initiator_name", ""),
         "initiator_department_name": snapshot.get("initiator_department", ""),
@@ -760,6 +807,7 @@ def todo_detail(actor, task_id):
             "PROJECT_MONTHLY_ATTENDANCE",
             "PM_MONTH_ATTENDANCE",
             "HR_CONTRACT_RENEWAL",
+            "HR_PROJECT_TRAINING",
         ],
     )
     authorization = _read_authorization(actor)
@@ -774,6 +822,17 @@ def todo_detail(actor, task_id):
         return {
             **_todo_result(actor, task, can_review=pending, authorization=authorization),
             "renewal": hr_services.contract_renewal_todo_detail(actor, task.instance.object_id),
+            "submitted_snapshot": task.details.get("snapshot", {}),
+        }
+    if task.instance.approval_type == "HR_PROJECT_TRAINING":
+        from modules.hr import services as hr_services
+
+        detail = hr_services.training_reminder_detail(actor, task.instance.object_id)
+        return {
+            **_todo_result(
+                actor, task, can_review=task.status == "PENDING", authorization=authorization
+            ),
+            "training": detail,
             "submitted_snapshot": task.details.get("snapshot", {}),
         }
     if task.instance.approval_type == "RECRUITMENT_REQUEST":
@@ -924,7 +983,8 @@ def review_todo(actor, task_id, data):
             actor,
             renewal_task.instance.object_id,
             decision="approve" if data["decision"] == "APPROVE" else "not_renewed",
-            expected_round=data["version"],
+            expected_round=renewal_task.round,
+            expected_version=data["version"],
         )
     from modules.annotation import services as annotation_services
     from modules.organization.services import lock_structure_mutation
@@ -992,6 +1052,10 @@ def review_todo(actor, task_id, data):
     detail = todo_detail(actor, task_id)
     if not detail["can_review"]:
         raise PermissionDenied
+    if detail["type"] == "HR_PROJECT_TRAINING":
+        from ninja.errors import HttpError
+
+        raise HttpError(422, "请逐人完成项目培训评定")
     if detail["type"] == "PROJECT_OUTPUT_BACKFILL":
         if data.get("period_start") is not None or data.get("period_end") is not None:
             from ninja.errors import HttpError

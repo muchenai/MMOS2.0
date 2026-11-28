@@ -14,6 +14,7 @@ from modules.annotation.types import (
     QuotationAmendmentOut,
     QuotationOut,
 )
+from modules.hr.project_training_schemas import TrainingReminderDetail
 from modules.hr.schemas import ContractRenewalDetail
 from modules.hr.types import RecruitmentRequestOut
 
@@ -27,6 +28,8 @@ from .routing_schemas import RoutingAssignmentOut  # noqa: E402
 
 
 class TodoOut(RoutingAssignmentOut):
+    overdue: bool | None = None
+    remaining_count: int | None = None
     recruitment_request_id: int | None = None
     amendment_id: int | None = None
     type: str
@@ -45,7 +48,7 @@ class TodoOut(RoutingAssignmentOut):
     status: str
     round: int
     title: str
-    initiator_id: int
+    initiator_id: int | None
     created_at: datetime
     handled_at: datetime | None
     can_review: bool
@@ -111,6 +114,11 @@ class ContractRenewalTodoDetail(TodoOut):
     submitted_snapshot: dict
 
 
+class ProjectTrainingTodoDetail(TodoOut):
+    training: TrainingReminderDetail
+    submitted_snapshot: dict
+
+
 @router.get("todos", response={200: TodoPage, **ERRORS})
 def todos(
     request,
@@ -162,7 +170,8 @@ def project_manager_todos(
         | AttendanceTodoDetail
         | AttendanceMonthTodoDetail
         | QuotationAmendmentTodoDetail
-        | ContractRenewalTodoDetail,
+        | ContractRenewalTodoDetail
+        | ProjectTrainingTodoDetail,
         **ERRORS,
     },
 )

@@ -58,6 +58,41 @@ class FeishuOAuthClient:
         return body
 
     @sensitive_variables()
+    def fetch_checkout_subject(self, code, verifier, redirect_uri):
+        """Personal checkout identity has no ERP employee provisioning side effect."""
+        with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
+            token = self._json(
+                client,
+                "POST",
+                TOKEN_URL,
+                json={
+                    "grant_type": "authorization_code",
+                    "client_id": settings.FEISHU_CLIENT_ID,
+                    "client_secret": settings.FEISHU_CLIENT_SECRET,
+                    "code": code,
+                    "code_verifier": verifier,
+                    "redirect_uri": redirect_uri,
+                },
+            )
+            info = object_field(
+                self._json(
+                    client,
+                    "GET",
+                    USER_INFO_URL,
+                    headers={"Authorization": f"Bearer {identifier(token, 'access_token', 4096)}"},
+                ),
+                "data",
+            )
+            tenant = identifier(info, "tenant_key")
+            if tenant not in settings.FEISHU_ALLOWED_TENANT_KEYS:
+                raise FeishuError("tenant_denied")
+            return {
+                "app_id": settings.FEISHU_CLIENT_ID,
+                "tenant_key": tenant,
+                "open_id": identifier(info, "open_id"),
+            }
+
+    @sensitive_variables()
     def fetch_profile(self, code, verifier):
         with httpx.Client(timeout=10, follow_redirects=False, transport=self.transport) as client:
             token = self._json(

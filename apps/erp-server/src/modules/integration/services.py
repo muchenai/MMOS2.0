@@ -117,10 +117,20 @@ from .use_cases.outing_pilot import (
     refresh_outing_test,
     start_outing_test,
 )
-from .use_cases.person_link_access import person_link_people, person_link_status
+from .use_cases.person_link_access import (
+    person_link_people,
+    person_link_status,
+    verified_hr_account_person_ids,
+)
 from .use_cases.personal_attendance import (
+    can_refresh_personal_attendance,
     personal_attendance,
     refresh_personal_attendance,
+)
+from .use_cases.personal_attendance_schedule import (
+    read_monthly_personal_attendance,
+    recover_monthly_personal_attendance,
+    schedule_monthly_personal_attendance,
 )
 from .use_cases.personnel_source import personnel_source_snapshot, refresh_personnel_source
 from .use_cases.personnel_source_preflight import check_personnel_source, read_personnel_record
@@ -156,7 +166,12 @@ __all__ = [
     "personnel_source_snapshot",
     "refresh_personnel_source",
     "personal_attendance",
+    "verified_hr_account_person_ids",
     "refresh_personal_attendance",
+    "can_refresh_personal_attendance",
+    "read_monthly_personal_attendance",
+    "recover_monthly_personal_attendance",
+    "schedule_monthly_personal_attendance",
     "prepare_hr_application",
     "approval_display_detail",
     "approval_display_page",
@@ -1271,6 +1286,18 @@ def active_candidate_number_scope_digest():
         return ""
 
 
+def read_candidate_source(source, record_id, *, transport=None):
+    from .use_cases.candidate_source import read_candidate_source as execute
+
+    return execute(source, record_id, transport=transport)
+
+
+def read_candidate_attachment(source, record_id, field, key, *, transport=None):
+    from .use_cases.candidate_source import read_candidate_attachment as execute
+
+    return execute(source, record_id, field, key, transport=transport)
+
+
 def candidate_sync_capabilities(actor):
     from .use_cases.candidate_sync import candidate_sync_capabilities as execute
 
@@ -1415,3 +1442,71 @@ def send_personnel_schedule_notice(person_id, text, *, message_key):
     if len(ids) != 1 or not ids[0]:
         raise FeishuError("bot_recipient_unverified")
     return FeishuBotClient("project").send_text(ids[0], text, message_key=message_key)
+
+
+def fetch_training_checkout_identity(code, verifier, redirect_uri, *, transport=None):
+    from .feishu.oauth_client import FeishuError, FeishuOAuthClient
+
+    try:
+        return FeishuOAuthClient(transport=transport).fetch_checkout_subject(
+            code, verifier, redirect_uri
+        )
+    except FeishuError:
+        raise ValueError("training_identity_unavailable") from None
+
+
+def write_candidate_training_source(source, record_id, values, *, transport=None):
+    from .use_cases.training_source import write_candidate_training_source as execute
+
+    return execute(source, record_id, values, transport=transport)
+
+
+def send_training_notification(**payload):
+    from .use_cases.training_notifications import send_training_notification as execute
+
+    return execute(**payload)
+
+
+def request_attendance_event_read(event_id):
+    from .use_cases.attendance_approval_reads import request_attendance_event_read as execute
+
+    return execute(event_id)
+
+
+def request_attendance_approval_history(**payload):
+    from .use_cases.attendance_approval_reads import request_attendance_approval_history as execute
+
+    return execute(**payload)
+
+
+def read_attendance_approval(pk):
+    from .use_cases.attendance_approval_reads import read_attendance_approval as execute
+
+    return execute(pk)
+
+
+def read_attendance_approval_history(pk):
+    from .use_cases.attendance_approval_reads import read_attendance_approval_history as execute
+
+    return execute(pk)
+
+
+def recover_attendance_approval_reads():
+    from .use_cases.attendance_approval_reads import recover_attendance_approval_reads as execute
+
+    return execute()
+
+
+def person_attendance_approvals(actor, person_id, *, kind, date_from, date_to, offset=0, limit=20):
+    from .use_cases.approval_display import approval_display_page
+
+    return approval_display_page(
+        actor,
+        person_id=person_id,
+        approval_type=kind,
+        occurred_from=date_from,
+        occurred_to=date_to,
+        offset=offset,
+        limit=limit,
+        _attendance_person=True,
+    )

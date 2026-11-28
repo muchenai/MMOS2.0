@@ -85,9 +85,27 @@ def poll_onboarding_feishu_activation_task():
 
 @shared_task(ignore_result=True)
 def refresh_contract_renewal_reminders_task():
-    from .services import refresh_contract_renewal_reminders
+    from .services import refresh_contract_renewal_reminders, scan_contract_renewals
 
+    result = scan_contract_renewals()
+    if result.get("state") == "SKIPPED":
+        return result
     return refresh_contract_renewal_reminders()
+
+
+@shared_task(bind=True, ignore_result=True, max_retries=3)
+def scan_contract_renewals_task(self):
+    from django.db import DatabaseError
+
+    from .services import scan_contract_renewals
+
+    try:
+        result = scan_contract_renewals()
+    except DatabaseError:
+        raise self.retry(exc=RuntimeError("renewal_discovery_unavailable"), countdown=60) from None
+    if result.get("failed"):
+        raise self.retry(exc=RuntimeError("renewal_discovery_incomplete"), countdown=60)
+    return result
 
 
 @shared_task(ignore_result=True)
@@ -95,3 +113,24 @@ def sync_contract_renewal_pm_tasks_task():
     from .services import sync_contract_renewal_pm_tasks
 
     return sync_contract_renewal_pm_tasks()
+
+
+@shared_task(ignore_result=True)
+def write_candidate_training_task(pk):
+    from .services import write_candidate_training
+
+    return write_candidate_training(pk)
+
+
+@shared_task(ignore_result=True)
+def deliver_training_notification_task(pk):
+    from .services import deliver_training_notification
+
+    return deliver_training_notification(pk)
+
+
+@shared_task(ignore_result=True)
+def maintain_project_training_task():
+    from .services import maintain_project_training
+
+    return maintain_project_training()

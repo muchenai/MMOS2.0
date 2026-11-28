@@ -265,12 +265,25 @@ BUSINESS_CATALOG = {
         "view",
         ("self", "department", "department_tree", "departments", "people", "all"),
     ),
+    "hr.sync_person_attendance": PermissionDefinition(
+        "人事同步及重读人员飞书考勤", "person", "sync_attendance", ("all",), "integrated"
+    ),
     "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
     "hr.view_onboarding_candidates": PermissionDefinition(
         "查看候选人培训记录", "onboarding_candidate", "view", ("all",), "integrated"
     ),
     "hr.assess_onboarding_candidates": PermissionDefinition(
         "评定候选人培训", "onboarding_candidate", "assess", ("all",), "integrated"
+    ),
+    "hr.configure_project_training": PermissionDefinition(
+        "配置项目培训工作日天数",
+        "project_training_policy_revision",
+        "configure",
+        ("all",),
+        "integrated",
+    ),
+    "hr.review_training_checkout": PermissionDefinition(
+        "核对新人签退匹配异常", "training_checkout", "review", ("all",), "integrated"
     ),
     "hr.manage_onboarding_candidate_scope": PermissionDefinition(
         "核对候选人及培训归属", "onboarding_candidate", "manage", ("all",), "integrated"

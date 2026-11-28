@@ -12,6 +12,7 @@ class CandidateSyncJob(models.Model):
         REGULAR = "regular", "常规新增"
         REFRESH = "refresh", "已知记录刷新"
         SUPPLEMENT = "supplement", "人事补采"
+        ARRIVAL = "arrival", "到岗区间同步"
 
     class State(models.TextChoices):
         PENDING = "PENDING", "待执行"
@@ -25,6 +26,7 @@ class CandidateSyncJob(models.Model):
     request_scope = models.CharField(max_length=80)
     request_key = models.CharField(max_length=128)
     kind = models.CharField(max_length=12, choices=Kind.choices)
+    phase = models.CharField(max_length=8, default="source")
     source = models.CharField(max_length=64)
     business_date = models.DateField()
     conditions = models.JSONField(default=dict)
@@ -86,6 +88,7 @@ class CandidateSyncItem(models.Model):
     observed_at = models.DateTimeField()
     source_modified_ms = models.PositiveBigIntegerField(null=True)
     read_revision = models.PositiveIntegerField(default=0)
+    from_known_refresh = models.BooleanField(default=False)
     state = models.CharField(max_length=10, choices=State.choices, default=State.PENDING)
     outcome = models.CharField(max_length=16, blank=True)
     issue = models.CharField(max_length=64, blank=True)

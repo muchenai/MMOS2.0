@@ -26,6 +26,7 @@ const PersonDetailPage = lazy(() => import('../hr/PersonDetailPage').then(module
 const LocalOnboardingPage = lazy(() => import('../hr/LocalOnboardingPage').then(module => ({ default: module.LocalOnboardingPage })));
 const OfferMaterialsPage = lazy(() => import('../hr/OfferMaterialsPage').then(module => ({ default: module.OfferMaterialsPage })));
 const FormalCandidatesPage = lazy(() => import("../hr/FormalCandidatesPage").then(module => ({ default: module.FormalCandidatesPage })));
+const CandidateDetailPage = lazy(() => import("../hr/CandidateDetailPage").then(module => ({ default: module.CandidateDetailPage })));
 const CandidateListPage = lazy(() => import('../hr/CandidateListPage').then(module => ({ default: module.CandidateListPage })));
 const ExternalPeoplePage = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPeoplePage })));
 const ExternalPersonDetail = lazy(() => import('../external-people/ExternalPeople').then(module => ({ default: module.ExternalPersonDetail })));
@@ -92,12 +93,16 @@ function BusinessRoute({
     const canReview = can("hr.review_onboarding_materials");
     if (canIssue || canReview) return <OfferMaterialsPage canIssue={canIssue} canReview={canReview} />;
   }
+  const candidateDetail = /^\/hr\/candidates\/(\d+)$/.exec(path);
+  if (candidateDetail && can("hr.view_onboarding_candidates") && can("hr.view_formal_candidate_register")) {
+    return <CandidateDetailPage key={path} id={Number(candidateDetail[1])} navigate={navigate} />;
+  }
   if (path === "/hr/candidates" && can("hr.view_onboarding_candidates")) {
     if (can("hr.view_formal_candidate_register")) return <FormalCandidatesPage syncPermissions={{
       view: can("integration.view_candidate_sync"),
       sync: can("integration.sync_candidates"),
       supplement: can("integration.supplement_candidates"),
-    }} />;
+    }} navigate={navigate} />;
     return <CandidateListPage canImportCandidates={can("hr.manage_onboarding_candidate_scope")}
       canViewExternalPeople={can("annotation.view_project") && can("annotation.view_external_people")} />;
   }

@@ -568,6 +568,10 @@ if HR_ONBOARDING_ENABLED:
     }
 
 if HR_CONTRACT_RENEWALS_ENABLED:
+    CELERY_BEAT_SCHEDULE["scan-contract-renewals"] = {
+        "task": "modules.hr.tasks.scan_contract_renewals_task",
+        "schedule": crontab(minute="*/10"),
+    }
     CELERY_BEAT_SCHEDULE["sync-contract-renewal-pm-tasks"] = {
         "task": "modules.hr.tasks.sync_contract_renewal_pm_tasks_task",
         "schedule": crontab(minute="*/10"),
@@ -593,6 +597,19 @@ if FEISHU_ONBOARDING_ACTIVATION_ENABLED:
 
 
 FEISHU_CANDIDATE_SYNC_ENABLED = env_bool("FEISHU_CANDIDATE_SYNC_ENABLED")
+FEISHU_TRAINING_CHECKOUT_REDIRECT_URI = os.getenv("FEISHU_TRAINING_CHECKOUT_REDIRECT_URI", "")
+FEISHU_TRAINING_WRITE_ENABLED = env_bool("FEISHU_TRAINING_WRITE_ENABLED")
+FEISHU_TRAINING_NOTIFICATIONS_ENABLED = env_bool("FEISHU_TRAINING_NOTIFICATIONS_ENABLED")
+FEISHU_TRAINING_RECRUITMENT_CHAT_ID = os.getenv("FEISHU_TRAINING_RECRUITMENT_CHAT_ID", "")
+CELERY_BEAT_SCHEDULE["recover-attendance-approval-reads"] = {
+    "task": "modules.integration.tasks.recover_attendance_approval_reads_task",
+    "schedule": 60.0,
+}
+if HR_ONBOARDING_ENABLED:
+    CELERY_BEAT_SCHEDULE["maintain-project-training"] = {
+        "task": "modules.hr.tasks.maintain_project_training_task",
+        "schedule": 60.0,
+    }
 FEISHU_CANDIDATE_SYNC_SOURCE = (
     env_object("FEISHU_CANDIDATE_SYNC_SOURCE") if os.getenv("FEISHU_CANDIDATE_SYNC_SOURCE") else {}
 )
@@ -600,14 +617,21 @@ FEISHU_PERSONNEL_SOURCE = (
     env_object("FEISHU_PERSONNEL_SOURCE") if os.getenv("FEISHU_PERSONNEL_SOURCE") else {}
 )
 FEISHU_PERSONAL_ATTENDANCE = (
-    env_object("FEISHU_PERSONAL_ATTENDANCE")
-    if os.getenv("FEISHU_PERSONAL_ATTENDANCE")
-    else {}
+    env_object("FEISHU_PERSONAL_ATTENDANCE") if os.getenv("FEISHU_PERSONAL_ATTENDANCE") else {}
 )
+if FEISHU_PERSONAL_ATTENDANCE.get("enabled") is True:
+    CELERY_BEAT_SCHEDULE["read-previous-month-personal-attendance"] = {
+        "task": "modules.integration.tasks.schedule_monthly_personal_attendance_task",
+        "schedule": crontab(day_of_month=3, hour=3, minute=0),
+    }
+    CELERY_BEAT_SCHEDULE["recover-monthly-personal-attendance"] = {
+        "task": "modules.integration.tasks.recover_monthly_personal_attendance_task",
+        "schedule": 60.0,
+    }
 if HR_ONBOARDING_ENABLED and FEISHU_CANDIDATE_SYNC_ENABLED:
     CELERY_BEAT_SCHEDULE["schedule-candidate-syncs"] = {
         "task": "modules.integration.tasks.schedule_candidate_syncs_task",
-        "schedule": crontab(minute="*/30"),
+        "schedule": crontab(hour=0, minute=0),
     }
     CELERY_BEAT_SCHEDULE["recover-candidate-syncs"] = {
         "task": "modules.integration.tasks.recover_candidate_syncs_task",

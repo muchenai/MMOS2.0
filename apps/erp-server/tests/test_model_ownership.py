@@ -9,9 +9,10 @@ from django.db.migrations.state import ModelState
 from django.db.migrations.writer import MigrationWriter
 from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 
-# Approved project/organization-sync/routing work authorizes these additive fields only.
+# Approved project/organization-sync/routing/renewal work authorizes these additive fields only.
 # Every frozen original field and migration still must match; unrelated changes fail.
 V1_ADDITIONS = {
+    "ContractRenewal": {"discovery_key"},
     "ExternalWorkSubject": {"version", "merged_into"},
     "User": {"is_integration_principal"},
     "FeishuTenant": {"tenant_key", "name"},
@@ -378,6 +379,31 @@ def test_approval_task_routing_fields_match_additive_migration_contract():
     actual_state = MigrationWriter.serialize({name: runtime[name] for name in declared})[0]
     expected_state = MigrationWriter.serialize(declared)[0]
     assert actual_state == expected_state
+
+
+def test_renewal_discovery_key_matches_additive_migration_contract():
+    from importlib import import_module
+
+    from django.db import migrations, models
+
+    model = apps.get_model("hr", "ContractRenewal")
+    field = model._meta.get_field("discovery_key")
+    assert isinstance(field, models.CharField)
+    assert field.null and field.blank and field.unique
+    assert field.max_length == 128
+    assert model().discovery_key is None
+    migration = import_module("modules.hr.migrations.0061_renewal_discovery_key").Migration
+    fields = {
+        operation.name: operation.field
+        for operation in migration.operations
+        if isinstance(operation, migrations.AddField) and operation.model_name == "contractrenewal"
+    }
+    assert fields.keys() == {"discovery_key"}
+    runtime = ModelState.from_model(model).fields
+    assert (
+        MigrationWriter.serialize({name: runtime[name] for name in fields})[0]
+        == (MigrationWriter.serialize(fields)[0])
+    )
 
 
 @pytest.mark.parametrize(

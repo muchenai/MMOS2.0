@@ -75,6 +75,9 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   const financialRecord = /^\/(invoices|receipts)\/[1-9]\d*$/.exec(currentPath);
   if (financialRecord && labels.has(`/${financialRecord[1]}`)) return [root, { label: "财务" }, { label: labels.get(`/${financialRecord[1]}`)!, href: `/${financialRecord[1]}` }, { label: financialRecord[1] === "invoices" ? "发票详情" : "收款详情" }];
   if (currentLabel) return [root, { label: currentLabel }];
+  if (/^\/hr\/candidates\/[1-9]\d*$/.test(currentPath) && labels.has("/hr/candidates")) {
+    return [root, { label: "候选人库", href: "/hr/candidates" }, { label: "候选人详情" }];
+  }
   const group = /^\/(acceptance-groups|finance-groups)\/\d+$/.exec(currentPath);
   if (group) {
     const parent = group[1] === "finance-groups" ? "/invoices" : "/acceptances";

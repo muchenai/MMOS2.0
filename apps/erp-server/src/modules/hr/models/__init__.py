@@ -32,6 +32,15 @@ from .people import (
     EmploymentAssignment,
     Person,
 )
+from .project_training import (
+    CandidateTrainingWriteback,
+    ProjectTrainingEnrollment,
+    ProjectTrainingPolicyRevision,
+    ProjectTrainingReminder,
+    ProjectTrainingReminderRead,
+    TrainingCheckout,
+    TrainingNotificationDelivery,
+)
 from .recruitment import (
     Candidate,
     CandidateApplication,
@@ -60,6 +69,13 @@ from .recruitment_requests import (
 )
 
 __all__ = [
+    "CandidateTrainingWriteback",
+    "ProjectTrainingEnrollment",
+    "ProjectTrainingPolicyRevision",
+    "ProjectTrainingReminder",
+    "ProjectTrainingReminderRead",
+    "TrainingCheckout",
+    "TrainingNotificationDelivery",
     "CandidateNumberCounter",
     "CandidateNumberReservation",
     "CandidateSourceRecord",
