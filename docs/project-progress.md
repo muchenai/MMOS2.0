@@ -1777,3 +1777,8 @@
 - 修复：财务字段矩阵原只列 9 类资源，银行账户、公司总余额约 69 项字段权限无法在授权界面勾选；银行 11 项操作因对象名不一致误归“项目管理”。
 - 本地验证：后端定位与目录说明测试 12 项通过；授权相关 9 个文件中 4 项失败在未改动的 main 上同样复现（财务字段资源断言、业务码数量 110≠111 等测试落后于目录），非本次引入；`manage.py check`、`makemigrations --check --dry-run` 无问题。`pnpm verify:static`、`pnpm typecheck`、`pnpm build:web` 通过。权限相关 Vitest 8 文件 93 项通过；相对基线受影响的 362 项中 `App.test.tsx` 2 项在基线临时 worktree 同样失败，其余通过。Playwright：`permission-categories`、新增 `permission-locator`（2 项）、`nexerp-rollout` 权限页通过；`authorization-groups`、`authorization-batch`、`permission-diagnosis`、`role-permission-workspace` 失败在基线源码已不存在的文案或已折叠的结构上（静态核对，未在基线运行）；`nexerp-rollout` 需求/待办/财务/同步页失败与本次改动页面无关；`project-specs` 中改为 `?tab=roles` 的四个规格需真实后端，未运行。
 - 未完成项：ChatGPT 内置浏览器验收未执行；远端 CI 未运行；待用户确认后再合并与清理 worktree。观察到角色编辑器下方的同步范围下拉选项在自动化中点击不可操作，疑似被吸底栏遮挡，未核实。
+### 2026-11-28 权限「找得到」改造合并入 main
+
+- 用户 2026-11-28 确认合并。分支 `feature/permission-locator` 先同步 main `0460318e`（同步提交 `7a498d0d`，无冲突；main 新增改动仅涉及人员调配类型与 iam 读取范围缓存，与本分支文件不重叠）。
+- 同步后复跑：后端 Ruff、定位/目录说明/授权读取性能 pytest 16 项、`manage.py check`、`makemigrations --check --dry-run` 通过；全工作区 `pnpm typecheck` 通过；权限相关 Vitest 8 文件 102 项通过。
+- 随后以 `--no-ff` 合并入本地 main，并按约定移除 worktree 与分支。未推送、未部署；远端 CI 与内置浏览器验收仍未执行，上一条记录中列出的既有失败与未运行规格不变。
