@@ -201,6 +201,7 @@ def test_quote_in_project_a_and_cost_in_project_b_never_combine(member):
         customer=ctx.project.customer,
         is_legacy=False,
         project_origin="HISTORICAL_IMPORT",
+        status=ctx.project.status,
     )
     ProjectRoleAssignment.objects.create(project=other, person=ctx.person, role="QA")
     # Use the quote/report source for A and a cost-only copy of the report in B.
@@ -296,6 +297,7 @@ def test_weekly_lookups_require_separate_parent_project_read(member, parent_acce
         pm=parent.pm,
         customer=parent.customer,
         is_legacy=False,
+        status=parent.status,
     )
     ProjectRoleAssignment.objects.create(project=child, person=ctx.person, role="QA")
     report = OperatingWeeklyReport.objects.create(

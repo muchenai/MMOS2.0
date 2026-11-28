@@ -191,9 +191,10 @@ def test_original_applied_migration_bytes_are_preserved():
         Path(__file__).parents[1]
         / "src/modules/integration/migrations/0028_finance_approval_record.py"
     )
+    # Hash the committed (LF) content so Windows autocrlf checkouts and Linux CI agree.
     assert (
-        hashlib.sha256(path.read_bytes()).hexdigest()
-        == "9e976f527172fc31469fe2aa9e119145edb8019dfcf5e487269fadf3ddbb105e"
+        hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        == "478da720b9e7bbc64110bb39cf366c54bb1c1f8721ee2173e625143cd2e22a54"
     )
 
 

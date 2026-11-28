@@ -29,6 +29,8 @@ test('role drafts, permission selection and explicit preview save stay separate'
   await page.goto('/permissions');
   await page.getByRole('menuitem', { name: '工作台', exact: true }).click();
   await page.getByRole('menuitem', { name: '权限管理', exact: true }).click();
+  // 找权限 is the default tab; role management is one tab over.
+  await page.getByRole('tab', { name: '角色管理' }).click();
   await expect(page.getByRole('columnheader', { name: '授权记录数' })).toBeVisible();
   await page.getByRole('button', { name: '项目查看员', exact: true }).click();
   await expect(page.getByRole('tab', { name: '角色权限（1）' })).toBeVisible();

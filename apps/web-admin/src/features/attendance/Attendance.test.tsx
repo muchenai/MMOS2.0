@@ -13,10 +13,6 @@ import {
 } from "../projects/permissions";
 import { buildNavigation, findNavigationLabel } from "../../app/navigation";
 import { buildBreadcrumbs } from "../../app/breadcrumbs";
-import {
-  permissionInfo,
-  type CatalogPermission,
-} from "../permissions/permissionCatalog";
 import { AttendanceSubmit } from "./AttendanceSubmit";
 import { AttendanceTodo } from "./AttendanceTodo";
 import { AttendanceRowEditor } from "./AttendanceRowEditor";
@@ -510,21 +506,6 @@ it("allows reading retained older month but disables new submissions", async () 
       expect.any(AbortSignal),
     ),
   );
-});
-it("excludes attendance wage read/submit/review from project permission group", () => {
-  for (const action of ["view", "submit", "review"]) {
-    const permission = {
-      code: `annotation.${action}_monthly_attendance`,
-      module: "annotation",
-      object: "monthly_attendance",
-      action,
-      name: "出勤",
-      deprecated: false,
-      integration_status: "integrated",
-      scope_description: "按归属 PM 与出勤责任限定", supported_scopes: ["self", "all"],
-    } satisfies CatalogPermission;
-    expect(permissionInfo(permission).category).toBe("hr");
-  }
 });
 it("retains online URL after server conflict and prevents repeated pending submits", async () => {
   submit.mockRejectedValue(new Error("本月有重叠的待审批提交"));

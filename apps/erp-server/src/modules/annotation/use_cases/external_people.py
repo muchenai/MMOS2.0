@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import timedelta
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied
@@ -111,6 +112,7 @@ def _visible_subjects(projects):
                 "external_subject_id"
             )
         )
+        | Q(pk__in=ProjectMember.objects.filter(project__in=projects).values("external_subject_id"))
     ).exclude(identity_status="MERGED")
 
 
@@ -163,6 +165,18 @@ def _summaries(subjects, visible, *, permissions):
         .values("external_subject_id")
         .annotate(first=Min("first_work_date"), last=Max("last_work_date"))
     }
+    conflicts = set(
+        _current_external_members()
+        .values("external_subject_id")
+        .annotate(project_count=Count("project_id", distinct=True))
+        .filter(project_count__gt=1)
+        .values_list("external_subject_id", flat=True)
+    )
+    conflicts.update(
+        ProjectOutputParticipation.objects.filter(
+            external_subject_id__in=project_ids, relation_review_state="PENDING_REVIEW"
+        ).values_list("external_subject_id", flat=True)
+    )
     return [
         dict(
             id=subject.pk,
@@ -170,6 +184,12 @@ def _summaries(subjects, visible, *, permissions):
             display_name=subject.display_name,
             identity_status=subject.identity_status,
             version=subject.version,
+            relation_review_state="PENDING_REVIEW" if subject.pk in conflicts else "NORMAL",
+            can_resolve_project_conflict=(
+                subject.pk in conflicts
+                and permissions["can_verify"]
+                and project_ids[subject.pk] <= visible_rows.keys()
+            ),
             projects=[
                 visible_rows[pk] for pk in sorted(project_ids[subject.pk]) if pk in visible_rows
             ],
@@ -191,26 +211,122 @@ def _summaries(subjects, visible, *, permissions):
 
 def _current_external_members():
     now = timezone.now()
-    members = ProjectMember.objects.filter(
-        member_type=ProjectMember.MemberType.EXTERNAL,
-        external_subject__is_active=True,
-        external_subject__subject_type=ExternalWorkSubject.SubjectType.PART_TIME_PERSON,
-        status="ACTIVE",
-        joined_at__lte=now,
-        exited_at__isnull=True,
-        project__isnull=False,
-    ).exclude(
-        Q(project__status__in=TERMINAL_PROJECT_STATUSES)
-        | Q(external_subject__identity_status=ExternalWorkSubject.IdentityStatus.MERGED)
+    members = (
+        ProjectMember.objects.filter(
+            member_type=ProjectMember.MemberType.EXTERNAL,
+            external_subject__is_active=True,
+            external_subject__subject_type=ExternalWorkSubject.SubjectType.PART_TIME_PERSON,
+            status="ACTIVE",
+            joined_at__lte=now,
+            project__isnull=False,
+        )
+        .filter(Q(exited_at__isnull=True) | Q(exited_at__gt=now))
+        .exclude(
+            Q(project__status__in=TERMINAL_PROJECT_STATUSES)
+            | Q(external_subject__identity_status=ExternalWorkSubject.IdentityStatus.MERGED)
+        )
     )
-    # 两个项目同时在项时，保留历史，当前名单等核对后再显示。
-    conflicting = (
-        members.values("external_subject_id")
-        .annotate(project_count=Count("project_id", distinct=True))
-        .filter(project_count__gt=1)
-        .values("external_subject_id")
+    return members
+
+
+@transaction.atomic
+def resolve_external_project_conflict(actor, subject_id, data):
+    """Resolve only after every related project is visible to the authorized verifier."""
+    lock_structure_mutation()
+    actor = _actor(actor)
+    if not _manage(actor, "verify_external_person"):
+        raise PermissionDenied
+    project_ids = _subject_projects([subject_id])
+    visible = _view_projects(actor)
+    if not project_ids or project_ids != set(
+        visible.filter(pk__in=project_ids).values_list("pk", flat=True)
+    ):
+        raise PermissionDenied
+    list(Project.objects.filter(pk__in=project_ids).order_by("pk").select_for_update())
+    subject = get_object_or_404(ExternalWorkSubject.objects.select_for_update(), pk=subject_id)
+    if _subject_projects([subject_id]) != project_ids:
+        raise HttpError(409, "人员项目来源已更新，请刷新后核对")
+    reason = _validate(data, subject)
+    project_id = data.get("project_id")
+    if project_id not in project_ids:
+        raise HttpError(422, "请选择来源中已有的项目")
+    project = Project.objects.get(pk=project_id)
+    if (
+        project.status in TERMINAL_PROJECT_STATUSES
+        or subject.identity_status != "VERIFIED"
+        or not subject.is_active
+    ):
+        raise HttpError(409, "当前项目或人员状态不允许确认在项关系")
+    now = timezone.now()
+    members = list(
+        _current_external_members()
+        .filter(external_subject=subject)
+        .order_by("pk")
+        .select_for_update()
     )
-    return members.exclude(external_subject_id__in=conflicting)
+    before = [{"id": member.pk, "project_id": member.project_id} for member in members]
+    pending = ProjectOutputParticipation.objects.filter(
+        external_subject=subject, relation_review_state="PENDING_REVIEW"
+    )
+    current_projects = {member.project_id for member in members}
+    if len(current_projects) < 2 and not pending.exists():
+        raise HttpError(409, "当前没有待核对的并行项目关系")
+    chosen = next((member for member in members if member.project_id == project_id), None)
+    if chosen is None:
+        if not pending.filter(project_id=project_id).exists():
+            raise HttpError(409, "所选项目不在本次冲突核对范围")
+        from .external_output_identity import external_candidate_facts
+
+        today = timezone.localdate(timezone=timezone.get_fixed_timezone(480))
+        facts = external_candidate_facts(project).filter(
+            external_subject=subject,
+            work_date__gte=today - timedelta(days=15),
+            work_date__lte=today,
+        )
+        last_exit = (
+            ProjectMember.objects.filter(project=project, external_subject=subject)
+            .exclude(exited_at__isnull=True)
+            .order_by("-exited_at")
+            .values_list("exited_at", flat=True)
+            .first()
+        )
+        if last_exit:
+            facts = facts.filter(work_date__gt=timezone.localdate(last_exit))
+        if not facts.exists():
+            raise HttpError(409, "所选项目缺少近期有效产出依据，请先核对来源及已结束关系")
+    for member in members:
+        if member is chosen:
+            continue
+        member.status, member.exited_at = "EXITED", now
+        member.save(update_fields=["status", "exited_at"])
+    ProjectOutputParticipation.objects.filter(external_subject=subject).update(
+        relation_review_state="HISTORICAL"
+    )
+    ProjectOutputParticipation.objects.filter(
+        external_subject=subject, project_id=project_id
+    ).update(relation_review_state="NORMAL")
+    if chosen is None:
+        chosen = ProjectMember.objects.create(
+            project=project,
+            external_subject=subject,
+            member_type="EXTERNAL",
+            project_role="MEMBER",
+            work_type="产出",
+            joined_at=now,
+            status="ACTIVE",
+            name_snapshot=subject.display_name,
+        )
+    subject.version += 1
+    subject.save(update_fields=["version", "updated_at"])
+    _audit(
+        actor,
+        "project_conflict_resolved",
+        subject,
+        before={"members": before},
+        after={"project_id": project_id, "member_id": chosen.pk, "version": subject.version},
+        reason=reason,
+    )
+    return external_person_detail(actor, subject_id)
 
 
 def external_people(actor, *, search="", project_id=None, offset=0, limit=20, current_only=False):

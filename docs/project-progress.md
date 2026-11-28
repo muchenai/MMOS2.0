@@ -1908,3 +1908,160 @@
 - 全仓后端计划10638项、610文件，完成分片2594通过、65失败、1夹具错误，另3分片超过7200秒。2070项补跑按用户收束范围停止并保留部分日志。远端主线59项样本为7通过、51失败、1夹具错误，静态目录648项与历史用例155项断言不符。样本只证明对应范围，其余失败按具体用例核对。
 - 新增 `hr.0062_merge_dashboard_and_training` 保留两侧人员权限，已在备份后完整应用。备份2065367字节，SHA-256 `edd3fee2960607678e82fad93fe6c2f6fc52fe3fdc0f5ce7ea3b2b1d990acb07`，目录校验通过。工作区归档SHA-256 `39b960de7335d8954837cc0508842dc1a7ce686e851ea3640322bc8fad15d3fc`。本轮测试库和诊断缓存按归属清理，本地业务库与数据卷保留。
 - 默认前端4185、后端8080恢复，database/cache健康。Worker使用 `mmos-hr-candidate-214-preview`，Beat限定9项任务，培训真实通知和来源回写关闭。已观察维护与扫描成功，回写0、扫描11人、失败0。报告为 `C:/Users/Administrator/Desktop/学/2026-11-28_远端合并与负责模块本地回归_75103505.md`，证据为 `C:/MMOS2.0/docs/project-progress-evidence/2026-11-28-hr-main-integration-75103505.json`，日志位于 `C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128`。
+### 2026-11-27 权限「找得到」改造：按菜单定位、反查与就地开通（feature/permission-locator，待合并）
+
+- 目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\permission-locator`，分支 `feature/permission-locator`，基于 main `db8ddfd2`。功能提交 `bffc55d92b0ebe135c6f77d62c5e2dfaaac6f01a`、`c9c408850977b66a0de21c8188af0bac7907b0d0`、`65d32dac048ba2ab4a612527a458f55608121949`、`870e23d5121dbe1a993ad36b45c75baf448f3ad1`、`f6da8860b4afac1645eecd2384053881efd571c3`、`870e4344b4da5d69f04882b12c1f5bf8f7c13430`，另含本条文档提交。未合并 main、未推送、未部署。
+- 后端新增展示用登记表 `iam/permission_locations.py`（656 个可授权码全部归到左侧菜单“分区 › 页面”，另有页签、也用于页面和类型）及 `permission_descriptions.py`（迁移前端 43 条说明）；目录 DTO 增加 `kind`、`page_key`、`description`、财务资源/字段/动作标签，状态接口增加 `menu_pages`，已重新生成 OpenAPI 与 API Client。不改权限校验、权限代码、模型或迁移。
+- 前端权限管理新增首个默认页签“找权限”（替代“权限目录”，`?tab=catalog` 兼容）：菜单树、多关键词同时命中搜索、类型筛选、页面入口条件、权限详情与使用情况反查（角色、经角色的授权及其范围、人员例外；缺范围标红“不生效”），支持 `?tab=locator&code=` 深链和从操作诊断跳转；可就地“加入角色”（前置权限默认不勾选，进入现有角色编辑器同步范围并预览保存）、“补范围”、人员额外授予/明确禁止。角色选择器与授权编辑器改按菜单页面分组。
+- 修复：财务字段矩阵原只列 9 类资源，银行账户、公司总余额约 69 项字段权限无法在授权界面勾选；银行 11 项操作因对象名不一致误归“项目管理”。
+- 本地验证：后端定位与目录说明测试 12 项通过；授权相关 9 个文件中 4 项失败在未改动的 main 上同样复现（财务字段资源断言、业务码数量 110≠111 等测试落后于目录），非本次引入；`manage.py check`、`makemigrations --check --dry-run` 无问题。`pnpm verify:static`、`pnpm typecheck`、`pnpm build:web` 通过。权限相关 Vitest 8 文件 93 项通过；相对基线受影响的 362 项中 `App.test.tsx` 2 项在基线临时 worktree 同样失败，其余通过。Playwright：`permission-categories`、新增 `permission-locator`（2 项）、`nexerp-rollout` 权限页通过；`authorization-groups`、`authorization-batch`、`permission-diagnosis`、`role-permission-workspace` 失败在基线源码已不存在的文案或已折叠的结构上（静态核对，未在基线运行）；`nexerp-rollout` 需求/待办/财务/同步页失败与本次改动页面无关；`project-specs` 中改为 `?tab=roles` 的四个规格需真实后端，未运行。
+- 未完成项：ChatGPT 内置浏览器验收未执行；远端 CI 未运行；待用户确认后再合并与清理 worktree。观察到角色编辑器下方的同步范围下拉选项在自动化中点击不可操作，疑似被吸底栏遮挡，未核实。
+### 2026-11-28 权限「找得到」改造合并入 main
+
+- 用户 2026-11-28 确认合并。分支 `feature/permission-locator` 先同步 main `0460318e`（同步提交 `7a498d0d`，无冲突；main 新增改动仅涉及人员调配类型与 iam 读取范围缓存，与本分支文件不重叠）。
+- 同步后复跑：后端 Ruff、定位/目录说明/授权读取性能 pytest 16 项、`manage.py check`、`makemigrations --check --dry-run` 通过；全工作区 `pnpm typecheck` 通过；权限相关 Vitest 8 文件 102 项通过。
+- 随后以 `--no-ff` 合并入本地 main，并按约定移除 worktree 与分支。未推送、未部署；远端 CI 与内置浏览器验收仍未执行，上一条记录中列出的既有失败与未运行规格不变。
+
+### 2026-11-28 远端 CI 后端原有失败排查（docs/ci-failure-triage-20261128，待合并）
+
+- 角色：全栈工程师（CI 排查）。目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\ci-failure-triage`；被查提交为 origin/main `526be0bb79f4b186367255f382edd1890fd7733b`，其中包含 2.13.0 人事看板修复推送 `7d45b1eb101910b9361e08fca1a82bd3cda06825` 和 PR #17。本条记录分支基于本地 main `c5cf6598bd6de0eec966a6ff113144241046ef35`。本轮只做排查，未修改代码或测试。
+- 远端 CI：Engineering baseline run `45976560109` 在 2h30 上限处超时。前端步骤通过；后端串行运行到 7920/10445 项时被截停，已出现 277 F、38 E，共 315 项。由于被截停，CI 没有输出失败名单，也没有生成 junit。失败测试名是用本地同一提交的 `pytest --collect-only` 顺序与 CI 进度字符逐位对齐推算的，每行百分比与收集总数吻合。与推送前的 run `45953011024`（`7d378a9c`）相比，两次都是 315 项失败；以前失败的 437 项变为通过，新增失败 0 项。该 run 不能视为通过。
+- 隔离复现：在分离头 `526be0bb` 上用 `scripts/test-backend.py --jobs 4` 只运行 CI 中有失败的 70 个文件，共 1650 项：1374 通过，276 F，0 E。CI 的 315 项中：
+  - 273 项单独运行也失败，属于确定性失败；
+  - 42 项只在 CI 全量顺序中失败；
+  - 另有 1 项只在本地分片顺序中失败：`test_hr_approval_definitions.py::test_verified_catalog_metadata_does_not_expand_execution_mappings`。原因是本地数据库里多出 2 条带审批编码的定义；该项在 CI 中通过。
+- 只在全量顺序中失败的 42 项，原因已定位，都出在测试写法上，与业务代码无关：
+  - **`test_contract_sync.py` 和 `test_contract_source_deletion.py`（38 个 E）**：两者都通过 `pytest_plugins = ["test_contract_projection"]` 引入 `source` fixture。全量收集时，`test_contract_projection.py` 已经先作为测试模块被收集；pytest 8.4 的 `FixtureManager.parsefactories` 按模块对象去重，所以该模块再注册为插件时，其中的 fixture 不会登记为全局 fixture，结果是 `fixture 'source' not found`。
+    - 证据：对全量收集执行 `--setup-plan`（不连数据库），只出现 38 个 setup 错误，全部在这两个文件，与 CI 的 38 个 E 一一对应。不先收集 `test_contract_projection.py` 时，错误为 0。
+    - 这 38 项里有 2 项 `test_contract_sync` 在隔离运行中也会因财务模块权限失败，已计入确定性失败。
+  - **`test_person_dossier.py`（4 个 F）**：它通过 `pytest_plugins = ("test_organization_scope",)` 引入 `roster`，同样因去重而失效。另外，`tests/test_position_cost_retry_scope.py` 把 `modules.payroll.tests.test_position_cost_commands` 注册成了插件，使薪资模块的 `roster(settings)` 成为全局 fixture。这 4 项在 setup 时取到的是薪资模块的 `roster`，所以测试实际运行了，然后失败。已用只收集、不执行测试的探针确认了解析结果。
+  - **`test_finance_approval_records.py::test_original_applied_migration_bytes_are_preserved`**：测试里写死的 SHA-256 是按 CRLF 字节计算的，只有在 Windows `core.autocrlf=true` 检出时才匹配。Git 中保存的 LF 字节哈希为 `478da720b9e7bbc64110bb39cf366c54bb1c1f8721ee2173e625143cd2e22a54`，所以在 Linux CI 上必然失败。这项与执行顺序无关，是换行符问题。
+  - **`test_hr_approval_query_performance.py::test_current_config_receipt_lookup_does_not_sort_its_entire_history`**：该测试断言 `EXPLAIN` 计划中没有排序节点，隔离运行通过。CI 没有输出失败详情，原因未确认。
+- 确定性失败 273 项的主要原因如下。分类方法是按每个文件抽取的失败信息归类，再结合规则提交前后测试文件的历史；数量是文件级近似值，未逐项核对。
+  1. 财务模块独立权限（`6020e102`，报“无财务模块访问权限”）：payroll 岗位成本系列约 41 项，`test_contract_sync` 2 项。`test_position_cost_commands.py` 在该规则提交后没有修改过。
+  2. 客户改由公司主体维护（`8c15158d`）：`test_customer_details` 31 项，`test_customer_independent_permissions` 6 项（422 与预期的 403 不符），`test_requirement_intake` 13 项。
+  3. 银行账户改为必选（`42578cb0`，报“请选择银行账户”）：报价调整、结算等共 18 项。`test_quotation_adjustments.py` 在该规则提交后没有修改过。
+  4. 旧发票登记入口停用（`e99c09ce`）：7 项。
+  5. 成本、利润金额为 0 或为空：约 48 项，例如 `test_project_cost_profit` 15 项、`test_member_financial_reads` 14 项、`test_part_time_settlement_cost` 9 项、`test_operating_daily_empty` 7 项。口径变化点和引入提交尚未定位。
+  6. 查询次数和性能预算超标：约 34 项。需要逐项判断是代码回归，还是预算没有随业务调整。
+  7. 权限和数据范围行为变化：约 43 项，例如组织写范围返回 403、项目运营细粒度权限等。
+  8. 其他：状态和枚举值变化、权限目录计数不符、迁移测试（`test_holiday_calendar_migration` 报缺列；`test_permission_conversion` 迁移 90 秒超时，按用户决定保持不改）、依赖当天日期、monkeypatch 目标已被删除等。
+- 后续变化：`526be0bb` 之后，`9b5f54cd` 和 `86c80987` 已更新 `test_customer_details`、`test_customer_independent_permissions`、`test_customer_ledger_280`，这两个提交已随 origin/main `0460318e276198fe6a082ac456e9aeb3b915c961` 推送。客户相关失败在当前 main 上的结果尚未复跑。与顺序依赖有关的文件在 `526be0bb..c5cf6598` 之间没有改动。
+- 证据位置：本地 `scratch/ci-logs/`，已被 git 忽略，不提交。包括 `current-failures.txt`、`ci-only-failures.txt`、`setup-plan-526be0bb.txt`，以及 `triage-526be0bb/`（隔离测试报告、解析结果和 fixture 解析探针）。CI 原始日志含环境变量，只保留在本地。
+- 未验证和阻塞：
+  - CI 被截停后剩下的 2525 项没有在任何环境运行；
+  - `0460318e` 及之后提交的远端 CI 未查看；
+  - 成本口径类失败的引入提交尚未定位。
+- 下一步：等用户决定是否修复以及修复顺序。建议先改两处低风险的测试写法：
+  - 三处 `pytest_plugins` 改为显式 `from ... import` 引入 fixture；
+  - 0028 迁移哈希改为按规范化后的 LF 字节计算。
+  然后再逐类同步业务规则变更后的测试预期。`ci/self-hosted-runner` 分支上有未合并的 `dc6ce4b9`（xdist 并行、`-rfE`、超时放宽），可以解决 CI 超时后没有失败详情的问题；该分支由其他窗口负责，本轮未改动。
+
+### 2026-11-28 CI 原有失败修复：测试写法与规则变更后的预期同步（fix/test-fixture-isolation，待合并）
+
+- 角色：全栈工程师（CI 失败修复）。目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\ci-failure-triage`，分支 `fix/test-fixture-isolation`，基于本地 main `fad59b9cd7bfcadd21aeb2df93daa1f88f5ea95e`，HEAD `bb3feeef651ddbd0f9f2708050b8804c8e6f2550`。共 11 个提交，只改 23 个测试文件，没有改业务代码、模型或迁移。未合并 main、未推送；远端 CI 未针对本分支运行，不能视为通过。
+- 提交：`0bee30cd`（显式导入借用的 fixture，0028 迁移哈希改为按仓库 LF 字节计算）、`61365eb6`/`6ba241ce`/`e94ae0f8`（岗位成本测试补财务工作台和字段权限，DTO 预期加 `field_access`，对应 `6020e102`）、`7e359e74`（cutover 快照补有效产出规则标记）、`22744b1b`（收款、退款显式传银行账户，对应 `42578cb0`）、`8944df78`（冻结的 RoleProfile 权限改与 `0042_bank_permissions` 比较）、`b009371c`（payroll roster/admin fixture 显式导入）、`22f719e9`（子项目已付历史测试改用历史发票种子，对应 `e99c09ce`）、`f1cc065a`（开票前先确认购方公司；stale 测试改由验收目标金额变化触发，对应 `9345e480`）、`bb3feeef`（成本利润 fixture 项目显式使用非试标状态，对应 `dd9adb77`）。
+- 各类结果与依据：
+  - 第 3 类“请选择银行账户”与前期测试写法问题：网关 `backend-0d986d6dc8ba`（HEAD `b009371c`，12 个文件 218 项）212 通过；相对 `526be0bb` 隔离基线，基线失败转通过 59 项，基线通过转失败 0 项。
+  - 第 4 类“发票相关”7 项：原归类“旧登记入口停用”需修正，其中只有 `test_subproject_amendments` 2 项属于 `e99c09ce`；另外 5 项（`test_independent_group_rejects_existing_invoice_number_and_file`、`test_concurrent_invoice_confirmation_has_one_winner` 3 个参数、`test_stale_application_is_needs_info_before_pagination`）由 `9345e480` 的“开票前财务确认公司主体”规则引起。网关 `backend-d758cc6fdc11`（HEAD `f1cc065a`，6 个文件 172 项）169 通过，基线失败转通过 17 项，基线通过转失败 0 项。
+  - 第 5 类成本利润为 0 或为空，共 45 项：`dd9adb77` 把 `Project.status` 默认值从 `WAITING_TRIAL` 改为 `TRIAL`；共享 `costs` fixture 用 ORM 建项目且未传状态，`trial_output_filter()` 因此排除了全部非“试标”产出事实，产值 160、内部成本 200、外部成本 32 归零，只剩手工费用 30。改为显式 `status="WAITING_TRIAL"`（测试编写时的默认值），金额预期不变；未用 `OPERATING`，因为它会额外触发缺周统计和操作能力等逻辑。网关 `backend-0daac72fd351`（HEAD `bb3feeef`，4 个文件 107 项）全部通过，基线失败 45 项全部转通过。
+  - 第 2 类客户：`9b5f54cd`、`86c80987` 已更新测试，本分支未改。网关 `backend-905b2b43bec2`（HEAD `bb3feeef`，3 个文件 59 项）全部通过；基线失败 40 项中 32 项转通过，其余 8 项已被改名或删除，改名后的 10 项全部通过。
+- 仍失败的原有问题（本轮未处理）：`test_finance_field_permissions::test_registry_metadata_registration_and_contract_slots_are_complete`（注册资源多出 `bank`）、`test_settlements` 客户账期 2 项、`test_finance_annotation_fields` 3 项。
+- 第 6 类只排查未改：`test_position_cost_summary_performance::test_current_cost_summary_query_count_is_bounded_at_one_five_twenty_rows` 在 1/5/20 行时都是 17 次查询，上限为 8。次数不随行数增长，不是 N+1。静态证据：`6020e102` 让每次请求 4 次构建财务授权上下文（`cost_response` 前后各一次、`summary_positions`、`cost_order`），每次都查用户和权限开关。未逐条抓取 SQL 核实。需由用户决定优化代码（如单次请求复用上下文）还是调整预算。其他会话未合并的 `perf/request-identity-once` 可能影响结果，未验证。
+- 观察项（未修）：
+  - `tests/` 目录下的测试裸名导入 `finance_test_helpers`，只有在某个 `tests/*.py` 先被收集后才能导入成功。src 下的测试如果间接依赖它，又单独成片或排在分片首位，就会出现收集错误。这是原有问题，本轮验证通过调整分片顺序避开。
+  - 退款服务的 `inherited_account_id` 参数未被使用，退款必须显式传 `bank_account_id`，是否为预期行为待确认。
+  - `test_hr_approval_query_performance::test_current_config_receipt_lookup_does_not_sort_its_entire_history` 只在 CI 失败，原因未确认。
+- 第 7、8 类由 `fix/preexisting-test-failures` 窗口负责，本轮未碰。CI 被截停后剩下的 2525 项仍未在任何环境运行。
+- 下一步：待用户确认后合并入 main 并清理 worktree 与分支；推送另行确认；第 6 类待用户决定处理方式。
+
+### 2026-11-28 岗位成本只读接口单次构建财务授权（perf/finance-auth-context-once，待合并）
+
+- 角色：全栈工程师（第 6 类性能修复）。前序：按用户指令，`fix/test-fixture-isolation` 已以 `--no-ff` 合入本地 main，合并提交 `84477b03358d7673e2f234065ba13718b5cfc512`，未推送；对应 worktree 与分支已清理。
+- 目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\perf-finance-auth-context`，分支 `perf/finance-auth-context-once`，基于本地 main `84477b03`，代码提交 `92bdca9628b2bec8162986b503d04f6c6c149f63`。未合并 main、未推送；远端 CI 未针对本分支运行，不能视为通过。
+- 原因（按代码静态拆分，未逐条抓取 SQL）：superuser、legacy 模式下汇总共 17 次查询：
+  - `finance_authorization` 构建 4 次（`cost_response` 调用前、调用后、`summary_positions`、`cost_order`），每次查权限开关和用户 2 条，共 8 条。该函数虽有 `@memoized_immutable_read`，但岗位成本读取不在 read scope 内，缓存不生效。
+  - legacy 手工字段权限每次检查都重新查用户，共 3 条。
+  - `cost_actor` 2 条，数据查询 4 条（分页、两条日成本、count）。
+- 改法：
+  - `payroll/use_cases/position_cost_projection.py`：`cost_response` 增加 `read_only` 参数。为真时整个调用在 `authorization_read_scope` 内执行，财务授权上下文在本次调用内只构建一次，DTO 投影沿用调用前得到的字段权限。命令（默认 `read_only=False`）仍在加锁写入后重新读取字段权限。
+  - 标为 `read_only=True` 的 5 个只读接口：`position_cost_options`、`current_position_cost_summary`、`list_position_cost_changes`、`list_position_costs`、`list_position_cost_import_archives`。`create_position_cost`、两个导入命令和 `preview_position_cost_batch` 未改。
+  - `iam/use_cases/finance_authorization.py`：`finance_field_access` 中 legacy 手工字段需要的用户改为每次调用惰性查询一次（局部 `functools.cache`）。granular 模式不走该路径，语义不变。
+  - 预期查询数 2 + 2 + 4 = 8。原有预算断言 `max(counts) <= 8` 未放宽。
+  - 新增 `tests/test_position_cost_summary_performance.py::test_each_cost_read_builds_the_finance_authorization_once`（汇总、列表、选项 3 个参数）：granular 模式下每次调用只执行一次 `business_authorization_summary`；同一 actor 连续调用两次，每次都重新构建，不跨调用复用。
+- 验证（本地局部验证）：
+  - 5 个改动文件 Ruff check/format 通过；`scripts/static_checks.py` 退出 0；`manage.py check` 无问题；`makemigrations --check --dry-run` 无变更。
+  - 网关 `backend-95b073930075`（HEAD `92bdca96`，17 个文件 257 项，jobs 4，424.77s）：255 通过，2 失败。查询预算测试通过；新增 3 项通过；`526be0bb` 基线中失败的 `test_summary_company_scope_and_grant_are_fresh_on_reused_actor` 也通过。
+  - 2 项失败在 `526be0bb` 隔离基线中已经失败，失败信息一致，与本次改动无关：`test_finance_field_permissions::test_registry_metadata_registration_and_contract_slots_are_complete`（注册资源多出 `bank`）；`test_finance_source_fields::test_resolution_fields_are_independent_from_ordinary_receipt_edits`（`FINANCE_FIELDS["receipt"]["reason"].actions` 含 `edit`，属于字段目录层面）。
+- 未验证：
+  - 远端 CI 与全量回归；
+  - 实际查询次数未从报告中读出（测试 print 输出未被保存），只能确认 ≤ 8，且 1/5/20 行之间相差不超过 1；
+  - 两项原有失败未在 `84477b03` 上复跑；
+  - HTTP 层的查询次数未单独测量。
+- 与其他会话未合并分支的关系：`perf/request-identity-once`（`c592a824`）和 `perf/request-read-scope`（`77cafd91`）本轮只读查看，未改动。它们的 `ReadRequestScopeMiddleware` 只覆盖 HTTP GET/HEAD 的 `/api/` 请求，直接调用服务时不生效；本分支在服务层建立 scope，两者互补。它们改了 `finance_authorization.py` 的 import 区域和 `position_cost_access.cost_actor`；本分支在该文件新增 `from functools import cache` 并修改 `finance_field_access` 函数体，未改 `position_cost_access.py`。后合并的一方可能要在 import 区域手工解决冲突，合并后需复跑 `test_position_cost_summary_performance.py`。
+- 下一步：待用户确认后合并入 main 并清理 worktree 与分支；推送另行确认。
+
+### 2026-11-28 在项人员与待分配人员重构（feat/personnel-pool-refactor，待合并）
+
+- 角色：全栈工程师。目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\personnel-pool-refactor`，分支 `feat/personnel-pool-refactor`，基于本地 main `fad59b9cd7bfcadd21aeb2df93daa1f88f5ea95e`。提交：`188176ee164395bf2f01a96a7b0e7f04d149a20b`（后端：短期使用须主动归还）、`95e58ac9d52594635c027b03105111aad0c17069`（测试按显式归还规则对齐）、`c5602567a70142a74774787b6224a9b254efe641`（契约与 API Client）、`1850c647039f44d53d9137ee96dc18465264758d`（前端拆页与统一提人弹窗），另含本条文档提交。未合并 main、未推送、未部署。
+- 需求口径（用户 2026-11-28 确认，详见 `docs/domain/personnel-scheduling.md` “2026-11-28 用户确认”）：
+  - 记录类页签只放在“在项人员”，“待分配人员”只保留人员池；
+  - 短期使用到期不自动结束，显示“已到期待归还”，提醒借入 PM 和 PA，归还前继续占用；只有借入项目当前 PM 或其 PA 能归还，原 PM 不能代为归还；
+  - 调休实习生保持直接提取，无需审批，也不选长短期；
+  - 借调确认后到归还或取消前，此人从全职池隐藏，不能再对其发起或确认短期、长期使用；存量预订通过预检人工处理。
+- 后端（annotation 模块，无模型改动、无新迁移）：
+  - 新增未归还借调占用规则：冲突按 `[starts_on, ∞)` 计算，每日覆盖到归还为止；
+  - 新错误码 `LOAN_NOT_RETURNED`、`FOLLOWING_PLAN_EXISTS`、`AWAITING_RETURN`；
+  - 到期任务中，`end_loan` 仅处理历史补办借调；新增 `overdue_loan`，按 `loan_overdue:{pk}:{version}` 每个版本只提醒一次，收件人为借入 PM 和借入项目 PA；
+  - 允许超期归还，归还后 `ends_on` 为当日；
+  - 在项人员借入行带 `return` 动作与 `overdue` 字段；新增待办 `PERSONNEL_RETURN`；
+  - 预检命令 `preview_personnel_scheduling` 新增 `BOOKED_BEFORE_RETURN`。
+  - 按用户 2026-11-28 确认，人员调配通知（`personnel_notices.LABELS`）与待归还待办标题统一为“长期使用”“短期使用”“预计释放”（提交 `66b1475d2c7f00bda20e29f8a4e526abfc0ed20d`）；权限名称（如“人员预释放”“归还借调人员”）和内部代码保持原名，改权限名需新增迁移，未做。
+- 契约：`ScheduleRow.overdue` 与待归还待办计数已导出到 `contracts/openapi`，并重新生成 `packages/api-client`。本机没有 uv，改用主仓库 venv python 直接运行 `scripts/export_openapi.py`。
+- 前端：
+  - `PersonnelSchedulingPage` 拆为 `ProjectPeoplePage`（人员列表、申请与审批、调休记录、产出核实与补办、通知与日志）和 `PersonnelPoolPage`（调休实习生、已释放全职）；旧的待分配人员记录链接替换跳转到在项人员对应页签；
+  - 抽出 `useSchedulingWorkspace`、`viewConfig`、`ScheduleFilters`、`ProjectSidebar`、`ScheduleTable`；
+  - 已释放全职的按钮、拖拽和批量操作都进入同一个“提到我的项目”弹窗。弹窗内选择长期或短期使用，分别提交原有的 `transfer`、`loan` 命令；短期使用必填“计划使用至”；
+  - 预计释放时间提供快捷选项；借入行显示“归还”与“已到期待归还”；文案统一为长期使用、短期使用、预计释放。
+- 本地验证：
+  - 后端：改动文件经测试门禁定向运行 109 项通过；Ruff（`scripts/static_checks.py`）、`python manage.py check`、`makemigrations --check --dry-run` 通过，无新迁移。
+  - 前端：ESLint、`pnpm typecheck`、`pnpm build:web` 通过。没有 uv，所以 `pnpm verify:static` 拆为 `static_checks.py` 与 `pnpm lint` 两步运行。
+  - Vitest：人员调配、待办与 `src/app` 目录共 25 个文件 302 项，首次运行 2 项失败。一项是新增归还用例未等待弹窗完成显示，补上等待后 `ProjectPeoplePage.test.tsx` 19 项通过。另一项是 `App.test.tsx` 在 25 个文件并发时超过 15 秒，单独重跑 35 项通过，未改代码。`preview` 相关 11 个文件 90 项通过。
+- 数据库基线不一致：AGENTS.md 所写的 `C:\MMOS2.0\.env` 不存在，`C:\MMOS2.0` 整个目录也不存在。主仓库 `.env` 中没有数据库连接项，Django 和 Pytest 使用 settings 默认值连接 `127.0.0.1:5432`。2026-11-28 复查时，该端口由 `enterprise-erp-postgres-1` 映射；`mmos12-local-postgres-1` 未映射宿主机端口，AGENTS.md 所写的 `15432` 当前没有映射。本轮测试结果基于实际连接的库，基线问题待用户确认后修正。
+- 进度主记录：AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 不存在，本条写在仓库副本 `docs/project-progress.md` 中。
+- 未完成项：ChatGPT 内置浏览器实际验收未执行；定向 Playwright 主流程未运行；指定提交的完整远端 CI 未运行。待用户确认后再合并 main，并清理 worktree 与分支。
+
+### 2026-11-28 在项人员与待分配人员重构合并入 main
+
+- 用户 2026-11-28 确认两项：后端通知文案统一，分支合并。
+- 文案统一：提交 `66b1475d2c7f00bda20e29f8a4e526abfc0ed20d`、`b128f31b7d7b1f9783de40b533f1d77ba3fa6de1`。人员调配通知标题和待归还待办标题改为“长期使用”“短期使用”“预计释放”，例如“长期使用已同意”“短期使用已到期待归还”“预计释放已取消”。权限名称和内部代码不变。测试断言同步更新：PA 代办通知写明“长期使用已同意”，到期提醒不再出现“借调”。
+- 同步 main：分支同步本地 main `7173414a491d584bf66e2109fa630040e6891db9`，同步提交 `ed9245180730c376be692e9883d17278e7f70f58`。唯一冲突在本文件末尾，两边都追加了条目，已按时间顺序保留。main 新增改动只涉及财务、薪资和测试，与人员调配代码没有重叠。
+- 同步后复验（本地局部验证）：
+  - 全仓 Ruff（`scripts/static_checks.py`）退出 0；
+  - `manage.py check` 无问题；`makemigrations --check --dry-run` 无变更；
+  - 测试门禁 `backend-fc7cda18fd6b`（HEAD `ed924518`，6 个人员调配测试文件 222 项）：221 项通过，1 项失败。失败项是 `test_pa_notice_failure_retry_deduplicates_without_business_replay` 仍断言标题含“确认”，与新文案不符。修正断言后，门禁对该文件复跑（HEAD `b128f31b`，29 项）全部通过；
+  - 前端与契约没有新改动，本轮未复跑前端检查。
+- 合并：以 `--no-ff` 合入本地 main，随后移除 worktree 和分支。未推送，未部署。
+- 未完成项不变：ChatGPT 内置浏览器实际验收、定向 Playwright 主流程、远端 CI 均未执行。数据库基线问题见上一条。
+
+### 2026-11-29 同步远端主线、推送并局域网部署 `53019950`
+
+- 用户 2026-11-29 明确要求“推送然后部署到服务器”。
+- 同步：在 worktree `chore/sync-origin-main` 中，把本地 main `29731253561667d06fc0a3ae7ad90bbe704448b8` 与 origin/main `b9a03c37982c42a12df213e8f720cfb71d1f0c23` 合并，得到 `53019950e37d16c580aa0cdbc9d111a07e53f031`。origin 一侧包含 PR #21（后端测试套件卡住修复）和 PR #22（HR 候选人库与项目培训），共 8 个非合并提交。冲突有三处：`apps/erp-server/tests/test_model_ownership.py` 和 `apps/erp-server/tests/test_resignation_authorization_boundaries.py` 采用 origin 版本；本文件两边都追加了条目，按时间顺序保留。
+- 本地验证（指定提交 `53019950`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`pnpm typecheck`、`manage.py check` 通过，`makemigrations --check --dry-run` 无变更；重新导出 OpenAPI 后契约无差异。
+  - 测试门禁 `backend-6f16b44b0bb6`：按改动范围选中 474 项（全量 10674 项），4 个分片均退出 0，`passed: true`，用时 1217 秒。
+  - Vitest：45 个文件与门禁并发运行时，`App.test.tsx:506` 超时失败；单独复跑该文件 35 项通过，未改代码。
+  - `pnpm build:web` 通过，`runtime-version.json` 的 revision 为 `53019950e37d16c580aa0cdbc9d111a07e53f031`，不带 `-dirty`。
+- 推送：主工作区 main 快进到 `53019950`。用户未提交的 `AGENTS.md` 先用唯一标签暂存，再按 SHA 恢复，恢复后内容与演练合并结果逐字一致。`git push origin main` 的范围为 `b9a03c37..53019950`，其中也包括此前只在本地 main 上的合并提交，例如 `7173414a`、`29731253`。
+- 部署：已通过 SSH 在 `mc@192.168.109.52` 完成发布。后端镜像为 `mmos-server:deploy-53019950-20261129`，前端镜像为 `mmos-web:deploy-53019950-frontend-20261129`，分别以 `2afdc134` 的两个镜像为基础覆盖源码和前端产物。正式服务从 `2afdc134` 切换到目标版本，attendance-test 专用服务仍停在 `64faa2ce`，未动。
+  - 发布归档目录为 `/home/mc/mmos/builds/main-53019950-20261129-0048`。目录中保存源码包、前端包、镜像构建日志、旧 Compose 与配置备份、sqlmigrate 预览、迁移日志、健康检查、容器清单，以及部署前后的 Beat 列表。
+  - 准备阶段只构建镜像和做检查，不触碰运行中的服务。结果：`manage.py check` 无问题，迁移计划共 13 条，漂移检查无变更。sqlmigrate 预览的语句为 ALTER TABLE 47 条、CREATE INDEX 25 条、CREATE TABLE 10 条、CREATE UNIQUE 3 条。第一次准备时，compose diff 管道在 `pipefail` 下退出 1，脚本中止，运行中的服务未受影响。确认没有容器使用新标签后，删除新标签，在该行末尾加上 `|| true` 后重跑，通过。
+  - 只读数据核对：`payroll_trainingsubsidypayable` 有 1 行，`min(days)=0.5`；`hr_onboardinghandoff` 和 `feishu_personal_attendance_read` 均为 0 行。`payroll.0012`、`hr.0060`、`integration.0057` 中的约束和精度变更对存量数据都成立。
+  - 切换前停止了 11 个写入服务和入口，然后生成 PostgreSQL custom-format 备份 `/home/mc/mmos/builds/main-53019950-20261129-0048/backup/enterprise_erp.dump`。备份大小 `216360135` 字节，SHA-256 为 `8106e06dff6c0d299aa883b52d71ed8b5d45eb3599b0c1b055413d0bb3ec397b`。在 PostgreSQL 容器内执行 `pg_restore --list`，校验到 338 个表数据条目。
+  - 数据库按完整迁移图应用了 13 条迁移：`annotation.0160`，`hr.0058`（两条）、`hr.0059` 至 `hr.0062`，`integration.0053` 至 `integration.0057`，以及 `payroll.0012`。迁移后 `migrate --check` 通过。
+  - 发布验证通过：`http://192.168.109.52:4175/health/ready` 返回数据库和缓存正常；前端 `runtime-version.json` 与后端 `/app/REVISION` 均为 `53019950e37d16c580aa0cdbc9d111a07e53f031`；11 个服务都运行在新镜像上；部署后 3 分钟内，5 个关键容器日志中没有 Traceback 或 ERROR。
+  - Beat 定时任务列表在部署前后一致，共 18 项。服务器 `backend.json` 中的 `CELERY_BEAT_SCHEDULE` 会覆盖代码中的定义，所以代码新增的定时任务（例如 `recover-attendance-approval-reads`）目前没有在服务器上启用。是否把它加入服务器配置，需要另行决定。
+  - 回滚时优先使用已归档的旧 Compose 和 `2afdc134` 旧镜像，不反向删除本次新增的表。如果新版本已经产生业务写入，恢复数据库备份前需要另行评估备份之后的数据差异。
+- 远端 CI：Engineering baseline run `46167098982`（push 触发，headSha `53019950`，创建于 2026-11-28T16:48:18Z）。2026-11-29 复查时状态仍为 queued，不能声明通过。
+- 未完成项：内置浏览器的登录后页面验收和定向 Playwright 主流程均未执行；远端 CI 尚未完成。AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 仍不存在，本条写在仓库副本中。

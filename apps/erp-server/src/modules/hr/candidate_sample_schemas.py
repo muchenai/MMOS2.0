@@ -184,7 +184,9 @@ class OnboardingAnomalyDispatchView(Schema):
 
 class OnboardingAnomalyView(Schema):
     id: int
-    kind: Literal["ACCOUNT_UNACTIVATED", "CONTRACT_UNSIGNED", "MATERIAL_INCOMPLETE"]
+    kind: Literal[
+        "ACCOUNT_UNACTIVATED", "CONTRACT_UNSIGNED", "MATERIAL_INCOMPLETE", "INTENT_UNCONFIRMED"
+    ]
     state: Literal["OPEN", "NEEDS_REVIEW", "RESOLVED"]
     recipient_role: Literal["PROJECT_MANAGER", "DEPARTMENT_MANAGER", "HR"]
     recipient_user_id: int | None = None
@@ -273,7 +275,14 @@ class TrainingSubsidyMoney(Schema):
 
 
 class TrainingSubsidyView(Schema):
-    state: Literal["missing_days", "not_generated", "failed", "generated", "downstream_locked"]
+    state: Literal[
+        "missing_days",
+        "not_generated",
+        "failed",
+        "generated",
+        "downstream_locked",
+        "review_required",
+    ]
     basis: Literal["day_one", "day_two", "corrected", "confirmed_exit", "project_elimination"]
     updated_at: datetime | None = None
     can_retry: bool = False

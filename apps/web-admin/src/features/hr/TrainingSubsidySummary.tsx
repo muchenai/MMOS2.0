@@ -12,6 +12,7 @@ const states: Record<Subsidy["state"], string> = {
   failed: "培训应发生成失败",
   generated: "应发已生成",
   downstream_locked: "原应发已被下游使用，更正待核对",
+  review_required: "培训结果已更正，原应发待核对",
 };
 const bases: Record<Subsidy["basis"], string> = {
   day_one: "首日淘汰的实际天数",

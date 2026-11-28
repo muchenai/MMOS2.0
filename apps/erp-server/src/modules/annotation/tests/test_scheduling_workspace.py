@@ -434,6 +434,54 @@ def test_intern_roster_row_carries_no_release_plan_status(intern):
     assert roster_rows(intern, classification="INTERN") == [row]
 
 
+def test_borrowed_roster_row_returns_loan_and_stays_while_overdue(loan_roster, monkeypatch):
+    from . import test_personnel_loans as loans
+
+    f = loan_roster
+    active = loans.start(loans.decide(f, loans.request(f, release(f, starts_on=TODAY))))
+    loan_id = active["arrangement_id"]
+
+    # 会话按当前（被替换的）时间签发，跨日后重新登录，避免会话过期误判为 401。
+    def borrowed():
+        query = {"view": "roster", "project_id": f.target.pk, "search": f.worker.employee_no}
+        response = authenticated_client(f.receiver).get(ROOT + "rows", query)
+        assert response.status_code == 200
+        return response.json()["items"]
+
+    def requested():
+        query = {"view": "requests", "project_id": f.target.pk, "arrangement_id": loan_id}
+        response = authenticated_client(f.receiver).get(ROOT + "rows", query)
+        assert response.status_code == 200
+        (row,) = response.json()["items"]
+        return row
+
+    (row,) = borrowed()
+    # 借入行带上借调本身，借入 PM 可在名单上直接归还。
+    assert (row["relation"], row["arrangement_id"], row["version"]) == (
+        "BORROWED",
+        loan_id,
+        active["version"],
+    )
+    assert (row["starts_on"], row["ends_on"], row["overdue"]) == (
+        TODAY.isoformat(),
+        TOMORROW.isoformat(),
+        False,
+    )
+    assert row["actions"] == ["return"]
+    overdue_day = TOMORROW + timedelta(days=1)
+    set_date(monkeypatch, overdue_day)
+    # 到期不自动结束：此人仍在借入项目名单中，标记已到期待归还。
+    (row,) = borrowed()
+    assert (row["overdue"], row["actions"]) == (True, ["return"])
+    assert requested()["overdue"] is True and "return" in requested()["actions"]
+    assert loans.return_loan(f, active)["result"]["status"] == "RETURNED"
+    (row,) = borrowed()
+    assert (row["ends_on"], row["overdue"], row["actions"]) == (overdue_day.isoformat(), False, [])
+    assert requested()["overdue"] is False
+    set_date(monkeypatch, overdue_day + timedelta(days=1))
+    assert borrowed() == []
+
+
 def test_backfill_only_offers_verified_projects_and_stops_after_request(historical):
     f, row, _ = historical
     configure(f)

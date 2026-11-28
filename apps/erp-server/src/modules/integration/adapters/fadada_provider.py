@@ -157,6 +157,9 @@ class FadadaOnboardingProvider:
             getattr(settings, "FADADA_RESULT_CONTRACT_NUMBER_PATH", "")
         )
         self.supports_contract_number = bool(self._contract_number_path)
+        self._signing_company_path = _text(
+            getattr(settings, "FADADA_RESULT_SIGNING_COMPANY_PATH", "")
+        )
 
     def prepare(self, onboarding_id: int) -> DirectContractPreparation | None:
         row = (
@@ -250,6 +253,9 @@ class FadadaOnboardingProvider:
             completed_at=finished_at,
             contract_number=contract_number,
             task_completed=True if completed else False if terminal_failure else None,
+            signing_company=_text(_path_value(data, self._signing_company_path)) or None
+            if self._signing_company_path
+            else None,
         )
 
     def read_signed_pdf(self, task_id: str) -> bytes | None:

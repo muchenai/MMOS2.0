@@ -62,6 +62,13 @@ from .candidate_sample_schemas import (
     SubmittedMaterial,
 )
 from .candidate_schemas import CandidateDetail, CandidatePage, CandidatePageQuery
+from .historical_assignment_schemas import (
+    HistoricalAssignmentInput,
+    HistoricalAssignmentOption,
+    HistoricalAssignmentOptionQuery,
+    HistoricalAssignmentPage,
+    HistoricalAssignmentReceipt,
+)
 from .historical_contract_schemas import (
     HistoricalContractChangePage,
     HistoricalContractCreated,
@@ -109,6 +116,9 @@ from .schemas import (
     PersonnelChangesPage,
     PersonOut,
     PersonUpdateInput,
+    RenewalActionResult,
+    RenewalConfirmerInput,
+    RenewalSigningActionInput,
 )
 from .types import AssignmentCommand
 from .work_location_schemas import (
@@ -410,6 +420,32 @@ def get_assignment_history(request, person_id: int):
 
 
 @router.get(
+    "people/{person_id}/historical-assignments",
+    response={200: HistoricalAssignmentPage, **ERRORS},
+)
+def historical_assignments(request, person_id: int):
+    return services.historical_assignments(request.auth, person_id)
+
+
+@router.post(
+    "people/{person_id}/historical-assignments",
+    response={200: HistoricalAssignmentReceipt, **ERRORS},
+)
+def save_historical_assignment(request, person_id: int, payload: HistoricalAssignmentInput):
+    return services.save_historical_assignment(request.auth, person_id, payload.model_dump())
+
+
+@router.get(
+    "people/{person_id}/historical-assignment-options",
+    response={200: list[HistoricalAssignmentOption], **ERRORS},
+)
+def historical_assignment_options(
+    request, person_id: int, query: Query[HistoricalAssignmentOptionQuery]
+):
+    return services.historical_assignment_options(request.auth, person_id, **query.model_dump())
+
+
+@router.get(
     "candidate-samples/confirmations",
     response={200: CandidateSampleConfirmations, **ERRORS},
     operation_id="candidateSampleConfirmations",
@@ -687,6 +723,25 @@ def contract_renewal(request, renewal_id: Annotated[int, Field(ge=1)]):
 
 
 @router.post(
+    "contract-renewals/{renewal_id}/signing", response={200: RenewalActionResult, **ERRORS}
+)
+def manage_renewal_signing(request, renewal_id: int, payload: RenewalSigningActionInput):
+    return services.manage_renewal_signing(request.auth, renewal_id, **payload.model_dump())
+
+
+@router.post(
+    "contract-renewals/{renewal_id}/confirmer", response={200: RenewalActionResult, **ERRORS}
+)
+def assign_renewal_confirmer(request, renewal_id: int, payload: RenewalConfirmerInput):
+    return services.assign_renewal_confirmer(request.auth, renewal_id, **payload.model_dump())
+
+
+@router.get("contract-renewals/{renewal_id}/pdf", response={200: None, **ERRORS})
+def renewal_pdf(request, renewal_id: int, download: bool = False):
+    return services.renewal_pdf(request.auth, renewal_id, download=download)
+
+
+@router.post(
     "contract-renewals/{renewal_id}/transfer-to-hr",
     response={200: ContractRenewalDetail, **ERRORS},
     operation_id="transferContractRenewalToHr",
@@ -761,6 +816,9 @@ def complete_contract_renewal_from_contract(
         renewal_id,
         contract_id=payload.contract_id,
         reason=payload.reason,
+        salary_amount=payload.salary_amount,
+        salary_unit=payload.salary_unit,
+        signing_company=payload.signing_company,
     )
 
 

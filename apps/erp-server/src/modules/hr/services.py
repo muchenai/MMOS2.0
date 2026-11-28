@@ -49,6 +49,11 @@ from .use_cases.execution_recruitment import (
     retry_execution_recruitment,
 )
 from .use_cases.group_audience import group_department_staff, group_people, group_person_options
+from .use_cases.historical_assignments import (
+    historical_assignment_options,
+    historical_assignments,
+    save_historical_assignment,
+)
 from .use_cases.historical_person import apply_historical_person, preview_historical_person
 from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.operating_positions import operating_position_projection
@@ -290,6 +295,9 @@ __all__ = [
     "scheduling_employment_category",
     "apply_assignment_approval",
     "assignment_history",
+    "historical_assignments",
+    "historical_assignment_options",
+    "save_historical_assignment",
     "assignment_options",
     "contract_renewals_page",
     "contract_renewal_detail",
@@ -1087,3 +1095,69 @@ def verify_onboarding_feishu_activation(onboarding_id):
     )
 
     return execute(onboarding_id)
+
+
+def process_renewal_signing(renewal_id, **options):
+    from .use_cases.renewal_signing import process_renewal_signing as execute
+
+    return execute(renewal_id, **options)
+
+
+def maintain_renewal_execution():
+    from .use_cases.renewal_notifications import maintain_renewal_notifications
+    from .use_cases.renewal_signing import maintain_renewal_signing
+
+    maintain_renewal_signing()
+    maintain_renewal_notifications()
+
+
+def manage_renewal_signing(actor, renewal_id, **request):
+    from .use_cases.renewal_signing import manage_renewal_signing as execute
+
+    return execute(actor, renewal_id, **request)
+
+
+def deliver_renewal_notification(pk):
+    from .use_cases.renewal_notifications import deliver_renewal_notification as execute
+
+    return execute(pk)
+
+
+def record_renewal_card_decision(actor, token, decision):
+    from .use_cases.renewal_notifications import record_renewal_card_decision as execute
+
+    return execute(actor, token, decision)
+
+
+def renewal_pdf(actor, renewal_id, **query):
+    from .use_cases.renewal_detail import renewal_pdf as execute
+
+    return execute(actor, renewal_id, **query)
+
+
+def assign_renewal_confirmer(actor, renewal_id, **request):
+    from .use_cases.renewal_confirmer import assign_renewal_confirmer as execute
+
+    return execute(actor, renewal_id, **request)
+
+
+def renewal_confirmer_id(record, person):
+    from .use_cases.renewal_notifications import current_manager_id
+
+    return current_manager_id(record, person)
+
+
+def request_renewal_contract_followup(contract_id):
+    from .models import RenewalSigningAttempt
+    from .use_cases.renewal_signing import schedule_renewal_signing
+
+    attempt = RenewalSigningAttempt.objects.filter(contract_id=contract_id).first()
+    if attempt:
+        schedule_renewal_signing(attempt.renewal_id, attempt_id=attempt.pk, followup_only=True)
+    return attempt is not None
+
+
+def renewal_contract_pdf(actor, contract_id, **query):
+    from .use_cases.renewal_detail import renewal_contract_pdf as execute
+
+    return execute(actor, contract_id, **query)

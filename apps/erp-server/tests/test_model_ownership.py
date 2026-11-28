@@ -60,7 +60,13 @@ V1_ADDITIONS = {
     },
     "ProbationConversion": {"person", "change", "conversion_date"},
     "Resignation": {"person", "change", "last_working_date"},
-    "Person": {"company", "assignment_version"},
+    "Person": {
+        "company",
+        "assignment_version",
+        "probation_start_date",
+        "first_work_date",
+        "special_plans",
+    },
     "EmploymentAssignment": {
         "company",
         "company_name_snapshot",
@@ -505,6 +511,12 @@ def test_renewal_discovery_key_matches_additive_migration_contract():
             {"next_contract_launch_at"},
         ),
         ("hr", "PendingOnboarding", "0045_formal_registration_due", {"registration_due_at"}),
+        (
+            "hr",
+            "Person",
+            "0064_personnel_dates_and_plans",
+            {"probation_start_date", "first_work_date", "special_plans"},
+        ),
         (
             "hr",
             "EmploymentContract",

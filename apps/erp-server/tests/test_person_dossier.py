@@ -10,8 +10,8 @@ from modules.hr.models import (
     OnboardingMaterialReceipt,
     PendingOnboarding,
 )
+from test_organization_scope import roster as roster
 
-pytest_plugins = ("test_organization_scope",)
 pytestmark = pytest.mark.django_db
 
 

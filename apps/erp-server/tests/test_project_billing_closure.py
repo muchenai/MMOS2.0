@@ -9,6 +9,7 @@ from ninja.errors import HttpError
 from tests.legacy_cash_helpers import seed_receipt
 from tests.legacy_invoice_helpers import seed_invoice
 from tests.test_acceptance_v2 import BASE, action, post, setup_v2
+from tests.test_finance_1030_cash import default_cash_account
 
 from modules.annotation.models import (
     AcceptanceBatch,
@@ -115,6 +116,7 @@ def test_final_acceptance_closes_before_invoices_and_receipts():
             business_date=timezone.localdate(),
             payer="合成客户",
             summary="项目结束后实际回款",
+            bank_account_id=default_cash_account().pk,
             income="30.00",
             idempotency_key="post-close-payment",
             allocations=[

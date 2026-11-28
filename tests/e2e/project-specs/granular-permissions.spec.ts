@@ -75,7 +75,7 @@ test("administrator previews role scopes, recipient writes own progress, then UI
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
-    await page.goto("/permissions");
+    await page.goto("/permissions?tab=roles");
     await expect(page.getByText("当前环境：GRANULAR · 已使用细粒度业务权限", { exact: true })).toBeVisible();
     const state = await (await admin.request.get(`${auth}state`)).json();
     const codes = ["view_available_requirements", "claim_requirement", "view_application", "edit_application", "submit_application", "view_project", "update_project_progress"];

@@ -60,6 +60,7 @@ export function buildNavigation({
     ...((capabilities.operations?.["annotation.manage_billing_applications"] === true || (can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")))) ? [{ key: "/acceptances", label: "验收管理" }] : []),
   ];
   if (canReadPersonnelSchedule) management.push({ key: "/project-people", label: "在项人员" });
+  if (capabilities.can_view_projects) management.push({ key: "/project-personnel", label: "项目人员列表" });
   if (management.length) projectItems.push({
       key: "project-management",
       label: "项目管理",

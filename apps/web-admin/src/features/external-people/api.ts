@@ -7,6 +7,7 @@ type VerifyInput = paths["/api/v1/annotation-projects/external-people/{subject_i
 type LinkInput = paths["/api/v1/annotation-projects/external-people/{subject_id}/link"]["post"]["requestBody"]["content"]["application/json"];
 type SplitInput = paths["/api/v1/annotation-projects/external-people/{subject_id}/split"]["post"]["requestBody"]["content"]["application/json"];
 export const externalPeopleApi = {
+  resolveProjectConflict: (subject_id: number, body: { version: number; project_id: number; reason: string }) => result(erpApi.POST('/api/v1/annotation-projects/external-people/{subject_id}/project-conflict', { params: { path: { subject_id } }, body })),
   reconcileCapabilities: (project_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/external-people/reconcile-capabilities", { params: { path: { project_id } }, signal })),
   reconcile: (project_id: number, body: { apply: boolean; preview_token?: string }) => result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/external-people/reconcile", { params: { path: { project_id } }, body })),
   list: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/external-people", { params: { query }, signal })),

@@ -25,7 +25,9 @@ const ScrollableListDemoPage = import.meta.env.DEV
 
 const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
-const PersonnelSchedulingPage = lazy(() => import('../features/personnel-scheduling/PersonnelSchedulingPage'));
+const ProjectPeoplePage = lazy(() => import('../features/personnel-scheduling/ProjectPeoplePage'));
+const PersonnelPoolPage = lazy(() => import('../features/personnel-scheduling/PersonnelPoolPage'));
+const ProjectPersonnelSummary = lazy(() => import('../features/projects/ProjectPersonnelSummary'));
 
 const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
@@ -81,9 +83,18 @@ export function AppRoutes({
   approvalDirectory,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (path === '/project-personnel') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return capabilities.can_view_projects
+      ? <ProjectPersonnelSummary key={user.id} navigate={navigate} /> : <PageState state="forbidden" />;
+  }
   if (path === '/project-people' || path === '/project-intern-pool') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canReadScheduling(capabilities) ? <PersonnelSchedulingPage key={user.id} pool={path === '/project-intern-pool'} navigate={navigate} canReadPerson={hasBusinessAccess(capabilities,'hr.view_people')} /> : <PageState state="forbidden"/>;
+    if (!canReadScheduling(capabilities)) return <PageState state="forbidden"/>;
+    const canReadPerson = hasBusinessAccess(capabilities, 'hr.view_people');
+    return path === '/project-intern-pool'
+      ? <PersonnelPoolPage key={user.id} navigate={navigate} canReadPerson={canReadPerson} />
+      : <ProjectPeoplePage key={user.id} navigate={navigate} canReadPerson={canReadPerson} />;
   }
   const legacyPayment = legacyProjectPaymentPath(path);
   if (legacyPayment || path === projectPaymentPath || path.startsWith(projectPaymentPath + '/') || path === '/finance/approvals') {

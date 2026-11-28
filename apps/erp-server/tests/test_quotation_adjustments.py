@@ -6,6 +6,7 @@ from django.contrib.auth.models import Permission
 from django.utils import timezone
 from tests.legacy_cash_helpers import seed_allocation, seed_receipt, seed_reversed_allocation
 from tests.legacy_invoice_helpers import seed_invoice
+from tests.test_finance_1030_cash import default_cash_account
 from tests.test_quotation_amendments import BASE, approved, grant, plan, post, preview, submit
 from tests.test_settlements import reverse_payload
 
@@ -212,6 +213,7 @@ def test_lower_target_preserves_facts_and_reconcile_requires_actual_refund():
         method="REFUND",
         amount="20.00",
         receipt_id=receipt["id"],
+        bank_account_id=default_cash_account().pk,
         reference="REFUND-REAL",
         evidence_url="https://example.com/refund",
         reason="银行实际退回20",
@@ -430,6 +432,7 @@ def test_repeated_amendment_during_invoice_reversal_retains_refundable_bank_bala
             method="REFUND",
             amount="40.00",
             receipt_id=receipt["id"],
+            bank_account_id=default_cash_account().pk,
             reference="REFUND-MID",
             evidence_url="https://example.com/refund",
             reason="真实退回40",
@@ -451,6 +454,7 @@ def test_oversized_duplicate_or_unreleased_refund_rejected_and_source_kind_canno
         method="REFUND",
         amount="20.00",
         receipt_id=receipt["id"],
+        bank_account_id=default_cash_account().pk,
         reference="REFUND-X",
         evidence_url="https://example.com/refund",
         reason="真实退款",
@@ -513,6 +517,7 @@ def refund_payload(row, receipt_id, amount, key):
         method="REFUND",
         amount=amount,
         receipt_id=receipt_id,
+        bank_account_id=default_cash_account().pk,
         reference=key,
         evidence_url="https://example.com/actual-refund",
         reason="银行退款凭证已核验",

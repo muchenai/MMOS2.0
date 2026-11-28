@@ -27,6 +27,7 @@ function accountLabel(row: LocalOnboardingRow) {
 }
 const processingOptions = ["办理中", "待签合同", "已完成", "退出待审批", "已终止"];
 const anomalyLabels = {
+  INTENT_UNCONFIRMED: "入职意愿待确认",
   ACCOUNT_UNACTIVATED: "企业账号未激活",
   CONTRACT_UNSIGNED: "合同未签",
   MATERIAL_INCOMPLETE: "入职资料不全",

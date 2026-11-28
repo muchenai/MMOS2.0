@@ -9,6 +9,7 @@ import { useResource } from "../projects/useResource";
 import { hrApi, type LocalTrainingAction } from "./api";
 
 const assessmentLabels = {
+  day_two: "次日通过",
   day_one_eliminated: "首日淘汰",
   day_two_eliminated: "次日淘汰",
   day_two_reserve: "培训储备",
@@ -75,7 +76,8 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
   const [input, setInput] = useState("");
   const [reason, setReason] = useState("");
   const reserve = assessment?.action === "day_two_reserve";
-  const validInput = reserve ? Boolean(input.trim()) : /^(?:[01](?:\.\d)?|2(?:\.0)?)$/.test(input.trim());
+  const correctingPass = assessment?.action === "day_two";
+  const validInput = correctingPass || (reserve ? Boolean(input.trim()) : /^(?:[01](?:\.\d)?|2(?:\.0)?)$/.test(input.trim()));
 
   function startAssessment(action: Assessment, correction = false) {
     setError("");
@@ -151,6 +153,8 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
         onClick={() => startAssessment(row.day_two_outcome ? "day_two_eliminated" : "day_one_eliminated", true)}>
         {row.day_two_outcome === "eliminated" || row.day_one_outcome === "eliminated" ? "更正补贴天数" : "更正为淘汰"}
       </Button>}
+      {row.can_correct && row.can_create_onboarding && row.day_one_passed && row.day_two_outcome && row.day_two_outcome !== "passed" && <Button disabled={disabled}
+        onClick={() => startAssessment("day_two", true)}>更正为次日通过</Button>}
       {row.training_schedule?.issue && <Alert type="warning" title={scheduleIssues[row.training_schedule.issue]} />}
       <Descriptions size="small" column={row.formal ? 2 : 1} items={[
         ...(!row.formal ? [{ key: "number", label: "招聘编号", children: row.recruitment_number || "未填写" }] : []),
@@ -169,7 +173,9 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
       okText={assessment.correction ? "保存更正" : "保存评定"}
       okButtonProps={{ disabled: !validInput || (assessment.correction && !reason.trim()) }}
       onCancel={() => { if (!busy) { setAssessment(undefined); setError(""); } }}
-      onOk={() => void submit(reserve
+      onOk={() => void submit(correctingPass
+        ? { action: "day_two", correction_reason: reason.trim() }
+        : reserve
         ? { action: assessment.action, reserve_requirement: input.trim() }
         : {
           action: assessment.action,
@@ -177,7 +183,7 @@ function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, sav
           ...(assessment.correction ? { correction_reason: reason.trim() } : {}),
         })}>
       {error && <Alert type="error" title={error} />}
-      {reserve
+      {correctingPass ? <Alert type="info" showIcon title="按更正后的结果核对入职关联。已有入职及补贴记录需继续核对。" /> : reserve
         ? <Input value={input} onChange={event => setInput(event.target.value)}
             aria-label="分流要求" placeholder="填写分流要求" maxLength={200} />
         : <Input value={input} onChange={event => setInput(event.target.value)} inputMode="decimal"

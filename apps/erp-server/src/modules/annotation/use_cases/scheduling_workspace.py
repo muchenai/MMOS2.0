@@ -42,7 +42,9 @@ from .personnel_scheduling_state import (
     REST_EVIDENCE_SOURCE,
     WORK_PROJECT_STATUSES,
     covering_day,
+    covering_secondments,
     day_start,
+    is_overdue_loan,
     schedule_today,
     scheduling_classification,
 )
@@ -126,6 +128,7 @@ def _plan_row(plan):
         starts_on=plan.starts_on,
         ends_on=plan.ends_on,
         historical="historical_evidence" in plan.source,
+        overdue=is_overdue_loan(plan),
     )
 
 
@@ -294,7 +297,7 @@ def _public(actor, view, project_id, projects):
 def _roster(projects, project_ids):
     today = schedule_today()
     members = defaultdict(set)
-    loans = defaultdict(set)
+    loans = defaultdict(dict)
     for pid, person_id in ProjectMember.objects.filter(
         project_id__in=project_ids,
         member_type="INTERNAL",
@@ -304,16 +307,21 @@ def _roster(projects, project_ids):
         joined_at__lt=day_start(today + today.resolution),
     ).values_list("project_id", "person_id"):
         members[pid].add(person_id)
-    arrangements = PersonnelArrangement.objects.filter(project_id__in=project_ids).filter(
-        Q(kind="WORK", status__in=["ACTIVE", "ENDED"])
-        | Q(kind="SECONDMENT", status__in=EXECUTED_SECONDMENT_STATUSES, ends_on__isnull=False)
+    works = PersonnelArrangement.objects.filter(
+        project_id__in=project_ids, kind="WORK", status__in=["ACTIVE", "ENDED"]
     )
-    for pid, person_id, kind in covering_day(arrangements, today).values_list(
-        "project_id", "person_id", "kind"
-    ):
+    for pid, person_id in covering_day(works, today).values_list("project_id", "person_id"):
         members[pid].add(person_id)
-        if kind == "SECONDMENT":
-            loans[pid].add(person_id)
+    secondments = PersonnelArrangement.objects.filter(
+        project_id__in=project_ids,
+        kind="SECONDMENT",
+        status__in=EXECUTED_SECONDMENT_STATUSES,
+        ends_on__isnull=False,
+    )
+    # 超过计划截止日但尚未归还的借调仍在借入项目名单中，直到借入方归还。
+    for loan in covering_secondments(secondments, today).order_by("pk"):
+        members[loan.project_id].add(loan.person_id)
+        loans[loan.project_id][loan.person_id] = loan
     ids = set().union(*members.values())
     # 人员类型取人员主库员工类型的当前值；只有一条已核实且覆盖今天的管理期间
     # 才能确定管理 PM，其他状态保留原因，供名单说明为什么不能办理。
@@ -364,6 +372,7 @@ def _roster(projects, project_ids):
                 status = ""
             else:
                 status = "UNPUBLISHED"
+            loan = loans[pid].get(person.pk)
             row = _base(
                 person,
                 models[pid],
@@ -371,11 +380,22 @@ def _roster(projects, project_ids):
                 "PERSON",
                 status,
                 f"p:{pid}:{person.pk}",
-                relation="BORROWED" if person.pk in loans[pid] else "OWN",
+                relation="BORROWED" if loan else "OWN",
                 classification=classification,
                 classification_reason=reason,
             )
-            if period and period.manager_id == project["pm_id"] and person.pk not in loans[pid]:
+            if loan:
+                # 借入行带上借调本身，借入项目的 PM 或 PA 可直接归还。
+                row.update(
+                    arrangement_id=loan.pk,
+                    version=loan.version,
+                    starts_on=loan.starts_on,
+                    ends_on=loan.ends_on,
+                    overdue=is_overdue_loan(loan, today),
+                )
+                if loan.status == "ACTIVE" and "return" in project["actions"]:
+                    row["actions"] = ["return"]
+            elif period and period.manager_id == project["pm_id"]:
                 rights = project["actions"]
                 employed = person.status == "ACTIVE" and person.employment_status == "EMPLOYED"
                 if release and release.project_id == pid:

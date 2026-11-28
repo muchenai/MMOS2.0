@@ -1,9 +1,12 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
 from threading import Event
 
 import pytest
+from django.core.management import call_command
 from django.db import IntegrityError, connections, transaction
 from django.utils import timezone
 from tests.granular_helpers import grant_operation
@@ -152,24 +155,77 @@ def test_early_return_frees_only_following_dates(loan_roster, monkeypatch, withd
     assert pool(f) == ([] if withdraw else [published["result"]])
 
 
-def test_expiry_is_next_day_and_duplicate_worker_run_is_stale(loan_roster, monkeypatch):
+def test_overdue_loan_stays_held_and_reminds_borrowing_side_once(loan_roster, monkeypatch):
     f = loan_roster
+    target_pa = ProjectRoleAssignment.objects.create(
+        project=f.target, person=f.pa_role.person, role="PA"
+    )
     confirmed = decide(f, request(f, release(f, starts_on=TODAY)))
     active = start(confirmed)
-    loan_id = active["arrangement_id"]
+    loan_id, version = active["arrangement_id"], active["version"]
     assert start(confirmed)["status"] == "STALE"
     set_date(monkeypatch, TOMORROW)
-    assert services.expire_personnel_loan(loan_id, version=active["version"])["status"] == "NOT_DUE"
-    set_date(monkeypatch, TOMORROW + timedelta(days=1))
-    assert services.expire_personnel_loan(loan_id, version=active["version"])["status"] == "ENDED"
-    assert services.expire_personnel_loan(loan_id, version=active["version"])["status"] == "STALE"
-    assert len(staffing(f, TOMORROW)) == 1
-    assert staffing(f, TOMORROW + timedelta(days=1)) == []
-    assert PersonnelScheduleEvent.objects.filter(action="loan_ended").count() == 1
-    assert BusinessOperation.objects.filter(action="personnel_schedule.loan_ended").count() == 1
+    assert services.expire_personnel_loan(loan_id, version=version)["status"] == "NOT_DUE"
+    assert ("overdue_loan", loan_id, version) not in services.discover_personnel_jobs()
+    overdue_day = TOMORROW + timedelta(days=1)
+    set_date(monkeypatch, overdue_day)
+    # 当前借调到期不自动结束，须借入方主动归还。
+    assert services.expire_personnel_loan(loan_id, version=version) == {
+        "status": "BLOCKED",
+        "version": version,
+        "error_code": "RETURN_REQUIRED",
+    }
+    jobs = services.discover_personnel_jobs()
+    assert ("end_loan", loan_id, version) not in jobs
+    key = ("overdue_loan", loan_id, version)
+    assert key in jobs
+    assert services.run_personnel_job(*key)["status"] == "COMPLETE"
+    services.run_personnel_job(*key)
+    assert key not in services.discover_personnel_jobs()
+    assert PersonnelArrangement.objects.get(pk=loan_id).status == "ACTIVE"
+    assert [row["person_id"] for row in staffing(f, overdue_day)] == [f.worker.pk]
+    assert pool(f) == []
+    event = PersonnelScheduleEvent.objects.get(action="loan_overdue")
+    assert set(event.notices.values_list("person_id", flat=True)) == {
+        f.receiver_person.pk,
+        target_pa.person_id,
+    }
+    # 通知用页面称谓“短期使用”，不再出现“借调”。
+    for title in event.notices.values_list("title", flat=True):
+        assert "短期使用已到期待归还" in title and "借调" not in title
+    assert not PersonnelScheduleEvent.objects.filter(action="loan_ended").exists()
+    assert not BusinessOperation.objects.filter(action="personnel_schedule.loan_ended").exists()
 
 
-def test_pending_is_unoccupied_and_conflicts_respect_inclusive_end(loan_roster):
+@pytest.mark.parametrize("as_pa", [False, True])
+def test_borrowing_side_returns_overdue_loan_and_original_pm_cannot(
+    loan_roster, monkeypatch, as_pa
+):
+    f = loan_roster
+    published = release(f, starts_on=TODAY)
+    active = start(decide(f, request(f, published)))
+    overdue_day = TOMORROW + timedelta(days=2)
+    set_date(monkeypatch, overdue_day)
+    # 原 PM 不能代为归还，借入项目的 PM 或其 PA 才能归还。
+    grant_operation(f.original_person, "annotation.return_personnel_schedule", scope="self")
+    row = edit_row(f, {"result": active, "version": active["version"]})
+    refused = services.return_personnel_loans(f.original, request_key="original-pm", rows=[row])
+    assert refused[0]["error_code"] == "FORBIDDEN"
+    if as_pa:
+        grant_operation(f.pa_role.person, "annotation.return_personnel_schedule", scope="self")
+        ProjectRoleAssignment.objects.create(project=f.target, person=f.pa_role.person, role="PA")
+    actor = f.pa if as_pa else f.receiver
+    returned = services.return_personnel_loans(actor, request_key="overdue-return", rows=[row])[0]
+    assert returned["result"]["status"] == "RETURNED"
+    assert returned["result"]["ends_on"] == overdue_day.isoformat()
+    assert returned["result"]["planned_ends_on"] == TOMORROW.isoformat()
+    assert len(staffing(f, overdue_day)) == 1
+    assert staffing(f, overdue_day + timedelta(days=1)) == []
+    set_date(monkeypatch, overdue_day + timedelta(days=1))
+    assert pool(f) == [published["result"]]
+
+
+def test_unreturned_loan_blocks_every_new_booking(loan_roster, monkeypatch):
     f = loan_roster
     published = release(f, starts_on=TODAY)
     initial = request(f, published)
@@ -178,10 +234,76 @@ def test_pending_is_unoccupied_and_conflicts_respect_inclusive_end(loan_roster):
     conflict = decide(f, duplicate, key="overlap-decision")
     assert conflict["error_code"] == "SECONDMENT_OVERLAP"
     assert conflict["version"] == duplicate["version"]
+    # 确认后、归还前，计划截止日之后的短期或长期使用都不能再申请。
     following = TOMORROW + timedelta(days=1)
     later = request(f, published, key="later", starts_on=following, ends_on=following)
-    assert decide(f, later, key="later-decision")["result"]["status"] == "CONFIRMED"
-    assert start(confirmed)["status"] == "ACTIVE"
+    assert later["error_code"] == "LOAN_NOT_RETURNED"
+    transfer = services.request_personnel_transfers(
+        f.receiver,
+        request_key="transfer-while-held",
+        rows=[request_row(f, published, starts_on=following)],
+    )[0]
+    assert transfer["error_code"] == "LOAN_NOT_RETURNED"
+    active = start(confirmed)
+    assert active["status"] == "ACTIVE"
+    set_date(monkeypatch, following)
+    overdue = request(f, published, key="later-overdue", starts_on=following, ends_on=following)
+    assert overdue["error_code"] == "LOAN_NOT_RETURNED"
+    assert return_loan(f, active)["result"]["status"] == "RETURNED"
+    after = following + timedelta(days=1)
+    again = request(f, published, key="after-return", starts_on=after, ends_on=after)
+    assert decide(f, again, key="after-return-decision")["result"]["status"] == "CONFIRMED"
+
+
+def legacy_following_booking(f, monkeypatch, later_day):
+    """Build a booking confirmed before the upgrade while an earlier loan is still unreturned."""
+    published = release(f, starts_on=TODAY)
+    first = request(f, published, ends_on=TODAY)
+    following = request(f, published, key="following", starts_on=later_day, ends_on=later_day)
+    active = start(decide(f, first))
+    with monkeypatch.context() as patch:
+        patch.setattr(personnel_loans, "secondment_conflicts", lambda *args, **kwargs: None)
+        booked = decide(f, following, key="following-decision")
+    assert booked["result"]["status"] == "CONFIRMED"
+    return active, booked
+
+
+@pytest.mark.parametrize("returned_in_time", [True, False])
+def test_legacy_following_booking_waits_for_return(loan_roster, monkeypatch, returned_in_time):
+    f = loan_roster
+    later_day = TODAY + timedelta(days=2)
+    active, booked = legacy_following_booking(f, monkeypatch, later_day)
+    if returned_in_time:
+        set_date(monkeypatch, TOMORROW)
+        assert return_loan(f, active)["result"]["ends_on"] == TOMORROW.isoformat()
+        set_date(monkeypatch, later_day)
+        assert start(booked)["status"] == "ACTIVE"
+        return
+    set_date(monkeypatch, later_day)
+    blocked = start(booked)
+    assert (blocked["status"], blocked["error_code"]) == ("BLOCKED", "AWAITING_RETURN")
+    # 归还会占到后续计划的日期，须先取消后续安排。
+    assert return_loan(f, active)["error_code"] == "FOLLOWING_PLAN_EXISTS"
+    cancelled = services.cancel_personnel_loans(
+        f.receiver, request_key="cancel-following", rows=[edit_row(f, booked)]
+    )[0]
+    assert cancelled["result"]["status"] == "CANCELLED"
+    returned = return_loan(f, active, key="return-after-cancel")
+    assert returned["result"]["ends_on"] == later_day.isoformat()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_preflight_lists_bookings_made_before_return(loan_roster, monkeypatch):
+    f = loan_roster
+    active, booked = legacy_following_booking(f, monkeypatch, TODAY + timedelta(days=2))
+    report = StringIO()
+    call_command("preview_personnel_scheduling", stdout=report)
+    rows = [json.loads(line) for line in report.getvalue().splitlines()]
+    flagged = [row for row in rows if row.get("classification") == "BOOKED_BEFORE_RETURN"]
+    assert [(row["id"], row["kind"], row["blocking_loan_ids"]) for row in flagged] == [
+        (booked["result"]["arrangement_id"], "SECONDMENT", [active["arrangement_id"]])
+    ]
+    assert rows[-1]["record_count"] == len(rows) - 1
 
 
 def test_requester_can_cancel_a_due_plan_after_lifecycle_blocks_start(loan_roster):
@@ -678,6 +800,9 @@ def test_same_day_confirmed_work_can_be_backfilled_after_leaving(historical, mon
     assert staffing(f, day + timedelta(days=1)) == []
     set_date(monkeypatch, day + timedelta(days=1))
     active = result["result"]
+    # 历史补办的借调仍按截止日自动结束，超过截止日不能再归还。
+    late = return_loan(f, active, key="historical-late-return")
+    assert late["error_code"] == "OUTSIDE_LOAN_WINDOW"
     assert (
         services.expire_personnel_loan(active["arrangement_id"], version=active["version"])[
             "status"

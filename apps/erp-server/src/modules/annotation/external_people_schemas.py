@@ -19,6 +19,8 @@ class ExternalPersonOut(Schema):
     display_name: str
     identity_status: str
     version: int
+    relation_review_state: str = "NORMAL"
+    can_resolve_project_conflict: bool = False
     projects: list[ExternalPersonProject]
     first_work_date: date | None = None
     last_work_date: date | None = None
@@ -69,6 +71,10 @@ class ExternalPersonVerify(Schema):
 class ExternalPersonLink(ExternalPersonVerify):
     target_subject_id: int = Field(ge=1)
     target_version: PositiveVersion
+
+
+class ExternalProjectConflictInput(ExternalPersonVerify):
+    project_id: int = Field(ge=1)
 
 
 class ExternalPersonSplit(ExternalPersonVerify):

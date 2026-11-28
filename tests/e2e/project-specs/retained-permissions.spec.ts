@@ -62,7 +62,7 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
       expect((await post(admin, `${auth}save`, { ...draft, preview_token: preview.preview_token })).status()).toBe(200);
     }
     const page = await admin.newPage();
-    await page.goto("/permissions");
+    await page.goto("/permissions?tab=roles");
     const state = await (await admin.request.get(`${auth}state`)).json();
     const catalogCodes = state.catalog.map((row: { code: string }) => row.code);
     expect(catalogCodes).toEqual(expect.arrayContaining(codes));
@@ -93,7 +93,7 @@ test("retained IAM and audit rights use real UI preview, scoped access, explicit
     expect(self.total).toBeGreaterThan(0);
     expect(self.items.every((row: { actor_id: number }) => row.actor_id === identities.retained_recipient.user_id)).toBe(true);
     const employee = await ordinary.newPage();
-    await employee.goto("/permissions");
+    await employee.goto("/permissions?tab=roles");
     await expect(employee.getByRole("heading", { name: "权限管理", exact: true })).toBeVisible();
     await expect(employee.getByRole("button", { name: "新建角色", exact: true })).toHaveCount(0);
     await employee.goto("/person-links");

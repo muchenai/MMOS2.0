@@ -1228,6 +1228,30 @@ def get_direct_contract_provider():
     return import_string(factory)() if factory else None
 
 
+def personnel_contract_source(person_id):
+    from .use_cases.personnel_source import personnel_contract_source as execute
+
+    return execute(person_id)
+
+
+def get_renewal_contract_provider():
+    from .adapters.fadada_renewal import FadadaRenewalProvider
+
+    return FadadaRenewalProvider()
+
+
+def send_renewal_notification(**payload):
+    from .use_cases.renewal_notifications import send_renewal_notification as execute
+
+    return execute(**payload)
+
+
+def receive_renewal_card(body, headers):
+    from .use_cases.renewal_notifications import receive_renewal_card as execute
+
+    return execute(body, headers)
+
+
 def validate_direct_contract_pdf(data: bytes) -> bool:
     from django.core.files.base import ContentFile
     from ninja.errors import HttpError

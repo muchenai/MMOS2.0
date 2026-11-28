@@ -3,14 +3,15 @@
 from datetime import date
 
 from django.db.models import Q
+from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 
-from modules.hr.models import Candidate, Person
+from modules.hr.models import Candidate, OnboardingAnomaly, PendingOnboarding, Person
 
 from ..models import ProjectMember, ProjectOutputParticipation
 from ..project_roles import role_owners
 from ..project_status import TERMINAL_PROJECT_STATUSES
-from .access import project_for_actor, require_project_operation
+from .access import project_for_actor, require_project_operation, visible_projects
 
 ROLE_LABELS = {
     "ANNOTATOR": "标注员",
@@ -160,6 +161,10 @@ def project_personnel(actor, project_id):
             source,
         )
         row["member_type"] = person.person_type
+        row["person_id"] = person.pk
+        row["special_plans"] = (
+            person.special_plans if isinstance(person.special_plans, list) else []
+        )
         return row
 
     def external(subject, role, source):
@@ -196,7 +201,8 @@ def project_personnel(actor, project_id):
                 and member.person.status == "ACTIVE"
                 and member.person.employment_status != Person.EmploymentStatus.LEFT
             )
-            internal(member.person, member.project_role, "项目成员")["current_member"] |= current
+            row = internal(member.person, member.project_role, "项目成员")
+            row["current_member"] |= current
         elif member.external_subject_id:
             row = external(member.external_subject, member.project_role, "项目成员")
             row["current_member"] |= (
@@ -207,6 +213,10 @@ def project_personnel(actor, project_id):
                 and member.external_subject.is_active
                 and member.external_subject.identity_status != "MERGED"
             )
+        else:
+            continue
+        if member.work_type and member.work_type not in row["work_types"]:
+            row["work_types"].append(member.work_type)
     participation = (
         ProjectOutputParticipation.objects.filter(project=project)
         .select_related("person__position", "external_subject")
@@ -236,6 +246,25 @@ def project_personnel(actor, project_id):
     from modules.hr.services import project_training_personnel
 
     training = project_training_personnel(actor, project.pk)
+    cases = {}
+    for case in (
+        PendingOnboarding.objects.annotate(
+            training_candidate=KeyTextTransform("local_training_candidate_id", "details")
+        )
+        .filter(training_candidate__in=[str(pk) for pk in candidates.values_list("pk", flat=True)])
+        .select_related("person__position")
+    ):
+        cases.setdefault(case.training_candidate, []).append(case)
+    anomalies = {}
+    for case_id, kind in (
+        OnboardingAnomaly.objects.filter(
+            onboarding__in=[case.pk for group in cases.values() for case in group],
+            state__in=["OPEN", "NEEDS_REVIEW"],
+        )
+        .values_list("onboarding_id", "kind")
+        .distinct()
+    ):
+        anomalies.setdefault(case_id, []).append(kind)
     for candidate in candidates:
         current_training = training.get(candidate.pk)
         if candidate.details.get("training_flow") == "project_v1" and current_training is None:
@@ -247,5 +276,113 @@ def project_personnel(actor, project_id):
             candidate_row["candidate_id"] = candidate.pk
             candidate_row["can_assess_training"] = current_training["can_assess"]
             candidate_row["current_member"] &= current_training["current_member"]
-        rows.setdefault(candidate_row["key"], candidate_row)
+        matching_cases = cases.get(str(candidate.pk), [])
+        case = matching_cases[0] if len(matching_cases) == 1 else None
+        if len(matching_cases) > 1:
+            candidate_row["relation_review_state"] = "PENDING_REVIEW"
+            candidate_row["can_assess_training"] = False
+        local = candidate.details.get("local_training") or {}
+        candidate_row["candidate_id"] = candidate.pk
+        day_one = (local.get("day_1") or {}).get("outcome")
+        day_two = (local.get("day_2") or {}).get("outcome")
+        if current_training:
+            candidate_row["training_stage"] = current_training["state"]
+        elif day_two in {"passed", "eliminated", "reserve"}:
+            candidate_row["training_stage"] = day_two
+        elif day_one == "eliminated":
+            candidate_row["training_stage"] = "eliminated"
+        else:
+            candidate_row["training_stage"] = "day_2" if day_one == "passed" else "day_1"
+        labels = candidate.details.get("training_plan")
+        labels = [labels] if isinstance(labels, str) else labels
+        candidate_row["special_plans"] = (
+            [
+                label
+                for label in (labels or [])
+                if isinstance(label, str) and label.strip() and label != "无"
+            ]
+            if isinstance(labels, (list, type(None)))
+            else []
+        )
+        candidate_row["onboarding_anomalies"] = anomalies.get(case.pk, []) if case else []
+        if case and case.status != "ACTIVE":
+            candidate_row["current_member"] = False
+        if case and case.person_id:
+            target = internal(case.person, "", "候选人培训")
+            target["training_stage"] = candidate_row["training_stage"]
+            target["onboarding_anomalies"] = candidate_row["onboarding_anomalies"]
+            target["candidate_id"] = candidate.pk
+            target["can_assess_training"] = candidate_row.get("can_assess_training", False)
+            target["current_member"] |= (
+                candidate_row["current_member"]
+                and case.person.status == "ACTIVE"
+                and case.person.employment_status != "LEFT"
+            )
+        else:
+            rows.setdefault(candidate_row["key"], candidate_row)
+    from .external_people import _current_external_members
+
+    for row in rows.values():
+        subject_id = row.get("external_subject_id")
+        if (
+            subject_id
+            and _current_external_members()
+            .filter(external_subject_id=subject_id)
+            .exclude(project=project)
+            .exists()
+        ):
+            row["relation_review_state"] = "PENDING_REVIEW"
     return list(rows.values())
+
+
+def project_personnel_summary(
+    actor,
+    *,
+    project_id=None,
+    search="",
+    member_type="",
+    training_stage="",
+    anomaly="",
+    special_plan="",
+    work_type="",
+    offset=0,
+    limit=20,
+):
+    from ninja.errors import HttpError
+
+    if offset < 0 or not 1 <= limit <= 100:
+        raise HttpError(422, "分页参数无效")
+    projects = visible_projects(actor, include_members=True)
+    if project_id is not None:
+        project_for_actor(actor, project_id, include_members=True)
+        projects = projects.filter(pk=project_id)
+    result = []
+    for project in projects.order_by("pk"):
+        for row in project_personnel(actor, project.pk):
+            if not row["current_member"]:
+                continue
+            if search.strip().casefold() not in f"{row['employee_no']} {row['name']}".casefold():
+                continue
+            if member_type and row["member_type"] != member_type:
+                continue
+            if training_stage and row.get("training_stage") != training_stage:
+                continue
+            if anomaly and anomaly not in row.get("onboarding_anomalies", []):
+                continue
+            if special_plan and special_plan not in row.get("special_plans", []):
+                continue
+            if work_type and work_type not in row["work_types"]:
+                continue
+            result.append(
+                {
+                    **row,
+                    "project_id": project.pk,
+                    "project_code": project.project_code,
+                    "project_name": project.project_name,
+                }
+            )
+    return {
+        "count": len(result),
+        "people_count": len({row["key"] for row in result}),
+        "items": result[offset : offset + limit],
+    }

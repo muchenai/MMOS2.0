@@ -3,12 +3,46 @@ import { expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { RolePermissionPicker } from './RolePermissionPicker';
 import type { State } from './api';
+import { catalogPermission, menuPagesFixture } from '../../test/permissionCatalogFixtures';
+import { MenuPagesContext } from './permissionLocator';
 
 const permissions: State['catalog'] = [
-  { code: 'annotation.view_project', name: '查看项目', module: 'annotation', object: 'project', action: 'view', scope_description: "按业务归属限定范围", supported_scopes: ['self','all'], deprecated: false, integration_status: 'integrated' },
-  { code: 'hr.manage_people', name: '维护人员', module: 'hr', object: 'person', action: 'manage', scope_description: "按业务归属限定范围", supported_scopes: ['all'], deprecated: false, integration_status: 'integrated' },
-  { code: 'old', name: '历史权限', module: 'iam', object: 'old', action: 'view', scope_description: "按业务归属限定范围", supported_scopes: ['all'], deprecated: true, integration_status: 'historical' },
+  catalogPermission({ code: 'annotation.view_project', name: '查看项目', object: 'project', action: 'view', scope_description: "按业务归属限定范围", supported_scopes: ['self','all'], page_key: 'projects' }),
+  catalogPermission({ code: 'hr.manage_people', name: '维护人员', object: 'person', action: 'manage', scope_description: "按业务归属限定范围", page_key: 'people' }),
+  catalogPermission({ code: 'old', name: '历史权限', object: 'old', action: 'view', scope_description: "按业务归属限定范围", deprecated: true, integration_status: 'historical' }),
 ];
+const located: State['catalog'] = [
+  catalogPermission({ code: 'annotation.view_bank_accounts', name: '查看银行账户', object: 'bank_accounts', action: 'view', page_key: 'banking', kind: 'entry', kind_label: '页面入口' }),
+  catalogPermission({ code: 'annotation.reconcile_bank_accounts', name: '核对银行余额', object: 'bank_accounts', action: 'reconcile', page_key: 'banking' }),
+  catalogPermission({ code: 'annotation.view_application', name: '查看申请', object: 'application', action: 'view', page_key: 'applications' }),
+  ...permissions.slice(0, 2),
+];
+const openPicker = (rows: State['catalog']) => {
+  render(<AppProviders><MenuPagesContext.Provider value={menuPagesFixture}><RolePermissionPicker permissions={rows} selectedCodes={[]} onChange={vi.fn()} /></MenuPagesContext.Provider></AppProviders>);
+  fireEvent.click(screen.getByRole('button',{name:'添加权限'}));
+  return screen.getByRole('dialog',{name:'添加角色权限'});
+};
+it('filters by menu section and page and shows where each permission lives', () => {
+  const dialog = openPicker(located);
+  const nav = within(within(dialog).getByRole('navigation',{name:'菜单位置'}));
+  // antd spaces out two-character button labels ("全 部"), so compare without whitespace.
+  expect(nav.getAllByRole('button').map(button => button.textContent?.replace(/\s/g, ''))).toEqual(['全部','项目中心','人事管理','财务']);
+  fireEvent.click(nav.getByRole('button',{name:'项目中心'}));
+  expect(nav.getByRole('button',{name:'项目管理 › 立项申请'})).toBeInTheDocument();
+  fireEvent.click(nav.getByRole('button',{name:'项目管理 › 立项申请'}));
+  expect(within(dialog).getByRole('checkbox',{name:'查看申请'})).toBeInTheDocument();
+  expect(within(dialog).queryByRole('checkbox',{name:'查看项目'})).not.toBeInTheDocument();
+  fireEvent.click(nav.getByRole('button',{name:'财务'}));
+  expect(within(dialog).getByRole('checkbox',{name:'查看银行账户'})).toBeInTheDocument();
+  expect(within(dialog).getAllByText('财务 › 银行管理').length).toBeGreaterThan(0);
+});
+it('requires every search keyword and matches the menu path', () => {
+  const dialog = openPicker(located);
+  fireEvent.change(within(dialog).getByRole('searchbox'),{target:{value:'银行管理 余额'}});
+  expect(within(dialog).getByRole('checkbox',{name:'核对银行余额'})).toBeInTheDocument();
+  expect(within(dialog).queryByRole('checkbox',{name:'查看银行账户'})).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole('checkbox',{name:'查看申请'})).not.toBeInTheDocument();
+});
 it('keeps selections across search and commits only on explicit confirmation', () => {
   const change=vi.fn();
   render(<AppProviders><RolePermissionPicker permissions={permissions} selectedCodes={[]} onChange={change} /></AppProviders>);

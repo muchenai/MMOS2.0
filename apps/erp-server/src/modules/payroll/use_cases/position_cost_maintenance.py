@@ -58,7 +58,7 @@ def _pagination(offset, limit):
         raise HttpError(422, "分页范围无效")
 
 
-@cost_response("row", page=True)
+@cost_response("row", page=True, read_only=True)
 def position_cost_options(actor, *, search="", position_id=None, offset=0, limit=50):
     _pagination(offset, limit)
     _, _, positions = authorized_positions(actor, position_id=position_id)
@@ -80,7 +80,7 @@ def position_cost_options(actor, *, search="", position_id=None, offset=0, limit
     )
 
 
-@cost_response("row", page=True)
+@cost_response("row", page=True, read_only=True)
 def current_position_cost_summary(actor, *, offset=0, limit=50):
     _pagination(offset, limit)
     positions = summary_positions(actor).order_by(*cost_order(actor))
@@ -133,7 +133,7 @@ def _summary_daily_costs(positions, month):
     }
 
 
-@cost_response("change", page=True)
+@cost_response("change", page=True, read_only=True)
 def list_position_cost_changes(actor, *, position_id=None, offset=0, limit=50):
     _pagination(offset, limit)
     _, company_id, positions = authorized_positions(actor, position_id=position_id)
@@ -172,7 +172,7 @@ def _row(item):
     )
 
 
-@cost_response("row", page=True)
+@cost_response("row", page=True, read_only=True)
 def list_position_costs(
     actor,
     *,
