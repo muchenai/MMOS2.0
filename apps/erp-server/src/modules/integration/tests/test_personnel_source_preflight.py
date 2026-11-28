@@ -1,0 +1,194 @@
+import json
+
+import httpx
+import pytest
+
+from modules.integration.use_cases import personnel_source_preflight
+from modules.integration.use_cases.personnel_source_preflight import (
+    check_personnel_source,
+    read_personnel_record,
+)
+
+SOURCE = {
+    "tenant_key": "tenant",
+    "base_id": "base",
+    "table_id": "table",
+    "view_id": "view",
+    "anchor_fields": {
+        "employee_no": "employee",
+        "recruitment_number": "recruitment",
+        "personnel_stage": "stage",
+        "employment_status": "employment",
+        "attendance_status": "attendance",
+        "feishu_user": "feishu",
+        "personal_feishu_account": "personal",
+        "id_card": "idcard",
+    },
+}
+
+FIELDS = [
+    {"field_id": "employee", "field_name": "员工编号", "type": 1005},
+    {"field_id": "recruitment", "field_name": "招聘入职编号", "type": 1},
+    {"field_id": "stage", "field_name": "人员阶段", "type": 3},
+    {"field_id": "employment", "field_name": "在职状态", "type": 3},
+    {"field_id": "attendance", "field_name": "人员出勤状态同步", "type": 3},
+    {"field_id": "feishu", "field_name": "企业账号", "type": 11},
+    {"field_id": "personal", "field_name": "个人账号", "type": 19},
+    {"field_id": "idcard", "field_name": "身份证号", "type": 1},
+]
+
+
+def test_personnel_source_preflight_validates_live_schema_and_bounded_sample(settings):
+    settings.FEISHU_HR_APP_ID = "sample-hr"
+    settings.FEISHU_HR_APP_SECRET = "sample-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    settings.FEISHU_PERSONNEL_SOURCE = SOURCE
+
+    def read(request):
+        if request.url.path.endswith("/tenant_access_token/internal"):
+            assert json.loads(request.content)["app_id"] == "sample-hr"
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields"):
+            assert request.url.params["view_id"] == "view"
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": FIELDS, "has_more": False}}
+            )
+        assert request.url.path.endswith("/records/search")
+        assert json.loads(request.content) == {
+            "view_id": "view",
+            "field_names": [field["field_name"] for field in FIELDS],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "items": [
+                        {"record_id": "rec1", "fields": {"员工编号": "MCE0001"}},
+                        {"record_id": "rec2", "fields": {"员工编号": "MCE0002"}},
+                    ],
+                    "has_more": True,
+                    "page_token": "next",
+                },
+            },
+        )
+
+    result = check_personnel_source(transport=httpx.MockTransport(read))
+
+    assert result == {
+        "state": "validated",
+        "field_count": 8,
+        "anchor_fields": 8,
+        "sample_records": 2,
+    }
+
+
+def test_personnel_source_preflight_rejects_changed_anchor_type(settings):
+    settings.FEISHU_HR_APP_ID = "sample-hr"
+    settings.FEISHU_HR_APP_SECRET = "sample-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    settings.FEISHU_PERSONNEL_SOURCE = SOURCE
+
+    def read(request):
+        if request.url.path.endswith("/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        changed = [*FIELDS]
+        changed[0] = {**changed[0], "type": 1}
+        return httpx.Response(200, json={"code": 0, "data": {"items": changed, "has_more": False}})
+
+    with pytest.raises(ValueError, match="personnel_fields_not_verified"):
+        check_personnel_source(transport=httpx.MockTransport(read))
+
+
+def test_personnel_source_preflight_validates_complete_mapping(settings, monkeypatch):
+    monkeypatch.setattr(personnel_source_preflight, "EXPECTED_MAPPED_FIELD_COUNT", len(FIELDS))
+    settings.FEISHU_HR_APP_ID = "sample-hr"
+    settings.FEISHU_HR_APP_SECRET = "sample-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    settings.FEISHU_PERSONNEL_SOURCE = {
+        **SOURCE,
+        "fields": {field["field_name"]: field["field_id"] for field in FIELDS},
+    }
+
+    def read(request):
+        if request.url.path.endswith("/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": FIELDS, "has_more": False}}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {"items": [{"record_id": "rec1", "fields": {}}], "has_more": False},
+            },
+        )
+
+    result = check_personnel_source(transport=httpx.MockTransport(read))
+    assert result["mapped_fields"] == len(FIELDS)
+
+
+def test_personnel_source_preflight_reports_missing_configuration(settings):
+    settings.FEISHU_PERSONNEL_SOURCE = {}
+
+    assert check_personnel_source() == {"state": "unconfigured"}
+
+
+def test_read_personnel_record_uses_employee_number_filter(settings, monkeypatch):
+    monkeypatch.setattr(personnel_source_preflight, "EXPECTED_MAPPED_FIELD_COUNT", len(FIELDS))
+    settings.FEISHU_HR_APP_ID = "sample-hr"
+    settings.FEISHU_HR_APP_SECRET = "sample-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    settings.FEISHU_PERSONNEL_SOURCE = {
+        **SOURCE,
+        "fields": {field["field_name"]: field["field_id"] for field in FIELDS},
+    }
+
+    def read(request):
+        if request.url.path.endswith("/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": FIELDS, "has_more": False}}
+            )
+        body = json.loads(request.content)
+        assert body["automatic_fields"] is True
+        assert body["filter"] == {
+            "conjunction": "and",
+            "conditions": [{"field_name": "员工编号", "operator": "is", "value": ["0001"]}],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "items": [{"record_id": "rec1", "fields": {"员工编号": "MCE0001"}}],
+                    "has_more": False,
+                },
+            },
+        )
+
+    result = read_personnel_record("MCE0001", transport=httpx.MockTransport(read))
+
+    assert result == {
+        "source_record_id": "rec1",
+        "fields": {"员工编号": "MCE0001"},
+        "mapped_fields": len(FIELDS),
+    }

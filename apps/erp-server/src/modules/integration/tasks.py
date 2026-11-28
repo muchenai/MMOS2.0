@@ -240,6 +240,21 @@ def recover_candidate_syncs_task():
     return services.recover_candidate_syncs()
 
 
+@shared_task(ignore_result=True)
+def read_attendance_approval_task(pk):
+    return services.read_attendance_approval(pk)
+
+
+@shared_task(ignore_result=True)
+def read_attendance_approval_history_task(pk):
+    return services.read_attendance_approval_history(pk)
+
+
+@shared_task(ignore_result=True)
+def recover_attendance_approval_reads_task():
+    return services.recover_attendance_approval_reads()
+
+
 @shared_task(max_retries=0)
 def queue_due_outing_tests_task():
     return services.queue_due_outing_tests()
@@ -310,3 +325,18 @@ def archive_part_time_attachment_task(record_id, attachment_id, *, generation, v
         generation=generation,
         verify_source=verify_source,
     )
+
+
+@shared_task(max_retries=0, acks_late=True, reject_on_worker_lost=True)
+def read_monthly_personal_attendance_task(pk):
+    return services.read_monthly_personal_attendance(pk)
+
+
+@shared_task(max_retries=0)
+def schedule_monthly_personal_attendance_task():
+    return services.schedule_monthly_personal_attendance()
+
+
+@shared_task(max_retries=0)
+def recover_monthly_personal_attendance_task():
+    return services.recover_monthly_personal_attendance()

@@ -346,7 +346,9 @@ def test_empty_database_migrates_entire_graph_without_default_grants():
             env={**os.environ, "POSTGRES_DB": database},
             capture_output=True,
             text=True,
-            timeout=180,
+            # Hang guard only: the full graph takes ~130 s alone and up to ~15 min
+            # beside 7 other pytest-xdist workers on a 16-core machine.
+            timeout=1800,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         import psycopg

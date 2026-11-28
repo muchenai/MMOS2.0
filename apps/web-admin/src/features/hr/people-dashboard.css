@@ -22,6 +22,7 @@
 .people-dashboard-asof { margin-inline-start: auto; color: var(--mmos-muted); font-size: 12px; }
 
 .people-dashboard-notice .ant-alert-description ul { margin: 4px 0 0; padding-inline-start: 18px; }
+.people-dashboard-notice-objects { color: var(--mmos-muted); font-size: 12px; }
 
 /* Headline cards: the active headcount carries the emphasis. */
 .people-dashboard-cards {

@@ -14,7 +14,7 @@ import { canSearchFinanceApprovals } from "./access";
 import type { FieldAccessMap } from "../../shared/finance/fieldAccess";
 
 type Section = typeof financeApprovalSections[number];
-const connectionLabels: Record<string, string> = { NOT_CONFIGURED: "审批来源未配置，请联系管理员", READ_FAILED: "审批同步失败，请核对来源配置" };
+const connectionLabels: Record<string, string> = { NOT_CONFIGURED: "飞书审批读取未配置，请联系管理员", READ_FAILED: "飞书审批同步失败，请联系管理员核对读取配置" };
 
 export function FinanceApprovalList({ section, access, navigate }: { section?: Section; access?: FieldAccessMap; navigate: (path: string) => void }) {
   const projects = hasProjectFields(section?.type);

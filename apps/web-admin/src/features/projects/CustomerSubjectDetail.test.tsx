@@ -21,6 +21,7 @@ it("edits only unified customer fields and exposes company maintenance separatel
   fireEvent.change(screen.getByLabelText("客户名称"), { target: { value: "新名称" } });
   fireEvent.click(screen.getByRole("button", { name: "保存客户信息" }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customers/{customer_id}", expect.objectContaining({ body: { customer_name: "新名称", version: 1 } })));
-  fireEvent.click(screen.getByRole("tab", { name: "公司主体" }));
+  // Saving reloads the customer; wait for the tabs to return instead of racing the refresh.
+  fireEvent.click(await screen.findByRole("tab", { name: "公司主体" }));
   expect(await screen.findByRole("columnheader", { name: "公司全称" })).toBeVisible();
 });

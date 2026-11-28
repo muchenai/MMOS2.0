@@ -46,16 +46,68 @@ it("invoices a fixed application without any financial batch or amount selector"
   expect(post.mock.calls[1][1].body).not.toHaveProperty("allocations");
   expect(post.mock.calls[1][1].body).not.toHaveProperty("amount");
 });
-it("requires a return reason and retains application version when the server reports stale state", async () => {
+it("requires a rejection reason and retains application version when the server reports stale state", async () => {
   post.mockRejectedValue(new Error("申请版本已变更，请刷新"));
   render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "反馈开票问题" }));
-  fireEvent.click(screen.getByRole("button", { name: "提交反馈" }));
+  const reject = await screen.findByRole("button", { name: "驳回申请" });
+  expect(reject).toHaveClass("ant-btn-dangerous");
+  fireEvent.click(reject);
+  fireEvent.click(screen.getByRole("button", { name: "确认驳回" }));
   expect(post).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("开票问题说明"), { target: { value: "购买方需核实" } });
-  fireEvent.click(screen.getByRole("button", { name: "提交反馈" }));
+  fireEvent.change(screen.getByLabelText("驳回原因"), { target: { value: "购买方需核实" } });
+  fireEvent.click(screen.getByRole("button", { name: "确认驳回" }));
   await screen.findByText("申请版本已变更，请刷新");
+  expect(post.mock.calls[0][0]).toBe("/api/v1/annotation-projects/finance/billing-applications/{application_id}/return");
   expect(post.mock.calls[0][1].body).toMatchObject({ version: 4, reason: "购买方需核实" });
+});
+it("puts status and actions in the header, drops refresh and keeps the register action primary", async () => {
+  render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
+  const header = within((await screen.findByRole("heading", { name: "开票申请 #9" })).closest("header")!);
+  expect(header.getByText("待财务开票")).toBeInTheDocument();
+  expect(header.getByRole("button", { name: "返回列表" })).toBeInTheDocument();
+  const actions = header.getAllByRole("button").filter(button => button.closest(".erp-detail-header-actions"));
+  expect(actions.map(button => button.textContent)).toEqual(["驳回申请", "登记发票"]);
+  expect(actions[1]).toHaveClass("ant-btn-primary");
+  expect(screen.queryByRole("button", { name: "刷新申请" })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "开票信息" })).queryByRole("button")).not.toBeInTheDocument();
+});
+it("summarises the application with a formatted amount, copyable tax id and only readable facts", async () => {
+  get.mockResolvedValue(ok({ ...application, total_amount: "5300.00", reason: "合并开票", customer_full_name: "购买方甲", taxpayer_id: "TAX-COPY", invoice_project_name: "数据服务", tax_classification_code: "CODE-1", payment_terms_days: null, closed_reason: "" }));
+  render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
+  const info = within(await screen.findByRole("region", { name: "开票信息" }));
+  expect(info.getByText("同一客户")).toBeInTheDocument();
+  expect(info.getByText("合并开票")).toBeInTheDocument();
+  expect(info.getByLabelText("开票总金额")).toHaveTextContent("开票总金额¥5,300.00");
+  expect(info.getByText("TAX-COPY").closest(".ant-typography")?.querySelector(".ant-typography-copy")).not.toBeNull();
+  expect(info.getByText("开票主体甲 · 甲公司有限公司")).toBeInTheDocument();
+  expect(info.queryByText("账期天数")).not.toBeInTheDocument();
+  expect(info.queryByText("处理说明")).not.toBeInTheDocument();
+  expect(screen.queryByText("无权查看")).not.toBeInTheDocument();
+});
+it("highlights a rejection reason only when one exists", async () => {
+  get.mockResolvedValue(ok({ ...application, status: "RETURNED", closed_reason: "购买方税号有误", can_return: false, can_create_invoice: false }));
+  render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
+  const info = within(await screen.findByRole("region", { name: "开票信息" }));
+  expect(info.getByText("驳回原因")).toBeInTheDocument();
+  expect(info.getByText("购买方税号有误")).toBeInTheDocument();
+  expect(screen.getByText("已驳回")).toBeInTheDocument();
+});
+it("lists members in a counted card and the history as a newest-first timeline", async () => {
+  get.mockResolvedValue(ok({ ...application, application_history: [
+    { id: 1, action: "SUBMITTED", reason: "合并开票", created_at: "2026-11-10T08:00:00Z", field_access: fullFinanceAccess("invoice") },
+    { id: 3, action: "RETURNED", reason: "税号有误", created_at: "2026-11-12T08:00:00Z", field_access: fullFinanceAccess("invoice") },
+    { id: 2, action: "COMPANY_CONFIRMED", reason: "", created_at: "2026-11-11T08:00:00Z", field_access: fullFinanceAccess("invoice") },
+  ] }));
+  render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
+  const members = within(await screen.findByRole("region", { name: "开票明细" }));
+  expect(members.getByText("共 3 项")).toBeInTheDocument();
+  expect(members.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["项目", "来源主体", "验收编号", "金额（CNY）", "验收资料"]);
+  expect(members.getAllByText("0.10")[0].closest("td")).toHaveClass("billing-detail-money");
+  expect(members.queryByRole("button")).not.toBeInTheDocument();
+  const history = within(screen.getByRole("region", { name: "申请记录" }));
+  expect(history.queryByRole("table")).not.toBeInTheDocument();
+  expect(history.getAllByRole("listitem").map(item => item.querySelector("strong")?.textContent)).toEqual(["驳回申请", "确认主体", "提交申请"]);
+  expect(history.getByText("税号有误")).toBeInTheDocument();
 });
 it("blocks mixed customer selection before creating an application", async () => {
   get.mockResolvedValue(ok({ count: 3, items: members.map((row, index) => ({ ...row, customer_id: index === 2 ? 99 : 7 })) }));
@@ -78,8 +130,17 @@ it("requires explicit confirmation before invoice registration", async () => {
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/companies") ? { count: 1, items: [{ company_id: 55, status: "ACTIVE", short_name: "主体乙", full_name: "乙公司", taxpayer_id: "TAX55", invoice_project_name: "服务乙", tax_classification_code: "CODE55", payment_terms_days: 0 }] } : { ...application, company_confirmed: false, company_confirmed_at: null, company_confirmed_by_id: null, can_confirm_company: true, can_create_invoice: false })));
   render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("待确认")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "登记发票" })).toBeDisabled();
-  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "公司主体" }));
+  const guide = screen.getByRole("region", { name: "确认开票主体" });
+  const info = screen.getByRole("region", { name: "开票信息" });
+  expect(guide.compareDocumentPosition(info) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(info).queryByText("公司主体")).not.toBeInTheDocument();
+  expect(within(info).getByText("确认开票主体后显示购买方抬头信息。")).toBeInTheDocument();
+  const register = screen.getByRole("button", { name: "登记发票" });
+  expect(register).toBeDisabled();
+  expect(register.closest(".erp-detail-header-actions")).not.toBeNull();
+  fireEvent.mouseEnter(register.parentElement!);
+  expect(await screen.findByText("请先确认开票主体")).toBeInTheDocument();
+  fireEvent.mouseDown(await within(guide).findByRole("combobox", { name: "公司主体" }));
   fireEvent.click(await screen.findByText("主体乙 · 乙公司"));
   expect(screen.getByText("TAX55")).toBeInTheDocument();
   expect(screen.getByText("服务乙")).toBeInTheDocument();
@@ -106,7 +167,7 @@ it("keeps application amounts and invoice controls hidden without field metadata
   expect(screen.queryByText("0.30")).not.toBeInTheDocument();
   expect(screen.queryByText("0.10")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "反馈开票问题" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "驳回申请" })).not.toBeInTheDocument();
 });
 it("completes zero amount applications with a reason instead of creating an invoice", async () => {
   get.mockResolvedValue(ok({ ...application, total_amount: "0.00", company_confirmed: false, company_id: null, can_create_invoice: false, can_complete_zero: true }));
@@ -142,7 +203,7 @@ it("retains a read-only application when the finance viewer cannot register invo
   await screen.findByText("开票申请 #9");
   expect(screen.getByText("0.30")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "反馈开票问题" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "驳回申请" })).not.toBeInTheDocument();
 });
 it("identifies historical accepted batches that never had an acceptance number", async () => {
   get.mockResolvedValue(ok({ count: 1, items: [{ ...members[0], acceptance_no: "" }] }));
@@ -155,7 +216,7 @@ it.each([true, false])("warns before processing a changed application and retain
   render(<AppProviders><BillingApplicationDetail id={9} finance={finance} canManage navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("申请内容已变更，需要重新安排开票")).toBeInTheDocument();
   expect(screen.getByText("验收金额已变化，请由 PMO 重新安排开票。")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: finance ? "反馈开票问题" : "取消申请" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: finance ? "驳回申请" : "取消申请" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -170,9 +231,16 @@ it.each([0, 45])("shows confirmed buyer facts and terms (%s) and permits replaci
   expect(screen.getByText(String(terms))).toBeInTheDocument();
   expect(screen.getByText("确认时间")).toBeInTheDocument();
   expect(screen.getByText("财务小陈")).toBeInTheDocument();
+  expect(screen.queryByText("同一购买方")).not.toBeInTheDocument();
+  // A confirmed company hides the guide; replacing it reopens the guide from the facts grid.
+  expect(screen.queryByRole("combobox", { name: "公司主体" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "更换主体" }));
+  expect(screen.getByRole("region", { name: "更换开票主体" })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "公司主体" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "确认主体" })).toBeDisabled();
-  expect(screen.queryByText("同一购买方")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "更换主体" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "取消更换" }));
+  expect(screen.queryByRole("combobox", { name: "公司主体" })).not.toBeInTheDocument();
 });
 
 it("permits authorized invoice registration when confirmation audit time is hidden", async () => {
@@ -187,6 +255,7 @@ it.each([false, true])("shows company preview only for changed financial facts (
   const facts = { full_name: "购买方甲", taxpayer_id: "TAX31", invoice_project_name: "服务甲", tax_classification_code: "CODE31", payment_terms_days: 0 };
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith("/companies") ? { count: 1, items: [{ ...facts, company_id: 31, status: "ACTIVE", short_name: "主体甲", taxpayer_id: changed ? "NEW-TAX31" : facts.taxpayer_id }] } : { ...application, can_confirm_company: true, customer_full_name: facts.full_name, taxpayer_id: facts.taxpayer_id, invoice_project_name: facts.invoice_project_name, tax_classification_code: facts.tax_classification_code, payment_terms_days: 0 })));
   render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "更换主体" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "确认主体" })).toBeEnabled());
   expect(screen.getAllByText("购买方甲")).toHaveLength(changed ? 2 : 1);
   if (changed) {
@@ -195,4 +264,15 @@ it.each([false, true])("shows company preview only for changed financial facts (
   } else {
     expect(screen.queryByText("待确认")).not.toBeInTheDocument();
   }
+});
+
+it("keeps a pending company visible to PMO viewers who cannot confirm it", async () => {
+  get.mockResolvedValue(ok({ ...application, company_confirmed: false, company_confirmed_at: null, company_confirmed_by_id: null, can_confirm_company: false, can_create_invoice: false }));
+  render(<AppProviders><BillingApplicationDetail id={9} canManage navigate={vi.fn()} /></AppProviders>);
+  const info = within(await screen.findByRole("region", { name: "开票信息" }));
+  expect(info.getByText("公司主体")).toBeInTheDocument();
+  expect(info.getByText("待确认")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "确认开票主体" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "取消申请" })).not.toHaveClass("ant-btn-dangerous");
 });

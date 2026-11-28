@@ -33,3 +33,4 @@ export { CommercialListPage, CommercialWorkbench, CommercialDetail } from "./pag
 
 export { DetailPageHeader } from "./pages/DetailPageHeader";
 export type { DetailPageHeaderProps } from "./pages/DetailPageHeader";
+export { copyNameText } from "./data/copyNameText";

@@ -15,6 +15,7 @@ from modules.annotation.models import (
     PersonnelArrangement,
     PersonnelManagementPeriod,
     PersonnelScheduleEvent,
+    PersonnelScheduleEvidence,
     Project,
     ProjectMember,
 )
@@ -22,6 +23,7 @@ from modules.annotation.models.personnel_scheduling import EFFECTIVE_SECONDMENT_
 from modules.annotation.project_status import ProjectStatus
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
+from modules.hr.services import scheduling_employment_category
 
 from .personnel_scheduling import (
     SchedulingConflict,
@@ -36,6 +38,8 @@ BUSINESS_ZONE = ZoneInfo("Asia/Shanghai")
 TRANSFER_EVIDENCE_SOURCE = "personnel_transfer"
 OUTPUT_EVIDENCE_SOURCE = "project_output"
 REST_EVIDENCE_SOURCE = "personnel_rest"
+# 办理当时读取的人员主库员工类型；只由本模块生成，不接受调用方传入。
+EMPLOYMENT_TYPE_EVIDENCE_SOURCE = "hr_employment_type"
 WORK_PROJECT_STATUSES = {
     ProjectStatus.ESTABLISHED,
     ProjectStatus.WAITING_START,
@@ -97,14 +101,42 @@ def require_scheduling_employment(person):
         raise SchedulingConflict("PERSON_INELIGIBLE")
 
 
+def scheduling_classification(person):
+    """当前和以后的办理按人员主库员工类型的当前值确定人员类型。"""
+    return scheduling_employment_category(person.employment_type)
+
+
 def require_scheduling_person(person, classification, *, day=None):
     require_scheduling_employment(person)
+    # 管理期间仍决定管理 PM；人员类型不再读期间里记录的值。
     period = management_on(person.pk, day or schedule_today())
-    if period.classification == "UNKNOWN":
+    current = scheduling_classification(person)
+    if current == "UNKNOWN":
         raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
-    if period.classification != classification:
+    if current != classification:
         raise SchedulingConflict("CLASSIFICATION_INELIGIBLE")
     return period
+
+
+def employment_type_evidence(person):
+    """Record the person-master employment type an action relied on.
+
+    The same raw value reuses one row, so replays and repeated actions stay idempotent.
+    """
+    value = person.employment_type
+    classification = scheduling_classification(person)
+    if classification == "UNKNOWN":
+        raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
+    snapshot = {"employment_source_value": value, "classification": classification}
+    evidence, _ = PersonnelScheduleEvidence.objects.get_or_create(
+        source_system=EMPLOYMENT_TYPE_EVIDENCE_SOURCE,
+        source_key=str(person.pk),
+        source_version=value,
+        defaults={"snapshot": snapshot, "verified": True},
+    )
+    if not evidence.verified or evidence.snapshot != snapshot:
+        raise SchedulingConflict("CLASSIFICATION_EVIDENCE_CONFLICT")
+    return evidence
 
 
 def effective_secondments(person_id):

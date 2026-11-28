@@ -101,7 +101,7 @@ it("clears mounted startup work rows after selecting their todo category and rev
   get.mockImplementation(async (url: string) => ok(url.endsWith("/project-work-items") ? { count: 1, items: [startup] } : { count: 0, items: [] }));
   render(<AppProviders><TodoPage path="/todos" navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("tab", { name: "项目事项" }));
-  fireEvent.click(screen.getByRole("tab", { name: "启动资料待办" }));
+  fireEvent.click(screen.getByRole("tab", { name: "项目资料待办" }));
   expect(await screen.findByText(startup.project_name)).toBeInTheDocument();
   get.mockResolvedValue(forbidden());
   changed();
@@ -113,8 +113,6 @@ it("clears mounted startup work rows after selecting their todo category and rev
 it.each([
   ["/organization", "organization.view_departments", "organization.edit_department", "编辑部门"],
   ["/organization", "organization.view_departments", "organization.set_department_status", "启停部门"],
-  ["/people", "hr.view_people", "hr.edit_person", "编辑人员"],
-  ["/people", "hr.view_people", "hr.set_person_status", "启停人员"],
 ] as const)("closes an already-open %s editor on exact %s/%s revocation", async (path, view, action, button) => {
   get.mockImplementation(async (url: string) => ok(url.endsWith("/people") ? { count: 1, items: [person] } : url.endsWith("/departments") ? [department] : []));
   const mounted = render(page(path, { [view]: true, [action]: true }));
@@ -123,6 +121,28 @@ it.each([
   mounted.rerender(page(path, { [view]: true, [action]: false }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: button })).not.toBeInTheDocument());
   mounted.rerender(page(path, { [view]: true, [action]: true }));
+  expect(screen.queryByRole("dialog", { name: button })).not.toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
+});
+
+// Granular people writes moved off the master list; only LEGACY keeps the list editors.
+it("offers no list-level people editors in granular mode even with write operations", async () => {
+  get.mockImplementation(async (url: string) => ok(url.endsWith("/people") ? { count: 1, items: [person] } : []));
+  render(page("/people", { "hr.view_people": true, "hr.edit_person": true, "hr.set_person_status": true }));
+  expect(await screen.findByText(person.name)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "编辑人员" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "启停人员" })).not.toBeInTheDocument();
+});
+
+it.each(["编辑人员", "启停人员"])("closes an already-open legacy /people %s editor when people management is revoked", async (button) => {
+  get.mockImplementation(async (url: string) => ok(url.endsWith("/people") ? { count: 1, items: [person] } : []));
+  const legacy = (manage_people: boolean) => <AppProviders><BusinessPages path="/people" capabilities={{ ...legacyCapabilities, manage_people }} navigate={vi.fn()} userId={1} /></AppProviders>;
+  const mounted = render(legacy(true));
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+  expect(screen.getByRole("dialog", { name: button })).toBeInTheDocument();
+  mounted.rerender(legacy(false));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: button })).not.toBeInTheDocument());
+  mounted.rerender(legacy(true));
   expect(screen.queryByRole("dialog", { name: button })).not.toBeInTheDocument();
   expect(patch).not.toHaveBeenCalled();
 });

@@ -7,7 +7,7 @@ import { candidateIssue, formatSourceTime } from "./candidateSourceLabels";
 
 export type CandidateSyncPermissions = { view: boolean; sync: boolean; supplement: boolean };
 type SupplementValues = { name?: string; arrival?: [Dayjs, Dayjs] };
-const kindLabels = { regular: "常规新增", refresh: "已知记录刷新", supplement: "人事补采" };
+const kindLabels = { regular: "常规新增", refresh: "已知记录刷新", supplement: "人事补采", arrival: "到岗区间同步" };
 const stateLabels = { PENDING: "待执行", RUNNING: "处理中", PARTIAL: "部分完成", FAILED: "失败", SUCCEEDED: "完成" };
 const outcomeLabels: Record<string, string> = {
   created: "新增", updated: "已更新", unchanged: "保留最新记录", external: "外部分流待处理", review: "待核对",
@@ -102,7 +102,10 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
         title={error || mutation.error?.message || job.error?.message || history.error?.message} />}
       {accepted && (!state || inProgress(state)) && <Alert type="info" title="任务已受理，正在等待处理结果" />}
       {permissions.sync && <Space wrap>
-        <Button disabled={mutation.pending} onClick={() => submit({ kind: "regular" })}>读取当天候选</Button>
+        <Form<{ arrival: [Dayjs, Dayjs] }> layout="inline" onFinish={({ arrival }) => submit({ kind: "arrival", arrival_from: arrival[0].format("YYYY-MM-DD"), arrival_through: arrival[1].format("YYYY-MM-DD") })}>
+          <Form.Item name="arrival" label="人员到岗日期" rules={[{ required: true, message: "请选择完整日期区间" }]}><DatePicker.RangePicker /></Form.Item>
+          <Button type="primary" htmlType="submit" loading={mutation.pending}>手动同步</Button>
+        </Form>
         <Button disabled={mutation.pending} onClick={() => submit({ kind: "refresh" })}>刷新已知记录</Button>
       </Space>}
       {permissions.supplement && <Form<SupplementValues> layout="inline" onFinish={supplement}>

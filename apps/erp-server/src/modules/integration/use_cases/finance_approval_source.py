@@ -146,7 +146,7 @@ def _attachments(rows, controls, ids, rules):
                         else "UNAVAILABLE",
                         "reason": "下载时重新读取飞书并核对权限"
                         if safe_reference.startswith("urlsha256-")
-                        else "尚未核验飞书附件读取权限，保留来源引用",
+                        else "尚未核验飞书附件读取权限，仅保留附件引用",
                     }
                 )
     except RecursionError:

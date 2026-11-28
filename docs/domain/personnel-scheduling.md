@@ -6,6 +6,16 @@
 
 ## 1. 核验结论
 
+### 2026-11-27 用户确认
+
+以下确认覆盖 2026-11-18 条目及第 2 节中人员类型来源的对应规则。
+
+- 用户确认在项人员的人员类型采用人员主库员工类型 `hr.Person.employment_type`，经 `modules.hr.services.scheduling_employment_category` 统一映射为全职、实习生或待核实。兼职协议、空值、未填写和已弃用值不推断为全职或实习生。
+- 当前和以后的办理按员工类型的当前值校验，包括释放、换项申请与生效、借调、调休及工作台动作。待核实时不能办理，类型不符时拒绝。管理期间仍用于确定管理 PM，没有可用管理期间的人员依旧不能办理。
+- 新建管理期间（换项生效、初始名单确认）时记下当时的员工类型，并保存来源为 `hr_employment_type` 的证据，内容为人员主键、员工类型原值及映射结果。新的调休记录引用同类证据。
+- 历史补办和产出核对沿用当时期间记录的类型。旧期间为待核实的继续待核实，不用当前员工类型回填。调休恢复与更正延续已有实习调休记录。
+- 本次不开放员工类型维护入口；初始名单确认入口另起任务。
+
 ### 2026-11-18 用户确认
 
 以下确认覆盖本文早期核验中对应的待定业务规则。来源实际值及历史完整性仍需技术核对。
@@ -40,8 +50,8 @@
 | --- | --- | --- |
 | 人员唯一身份 | `hr/models/people.py`，Person.person_id、employee_no | 已确认稳定主键和可空唯一工号。引用 person_id，缺身份或冲突保留待核实，不按姓名合并 |
 | 内外部人员 | 同文件 Person.person_type，默认 INTERNAL | 与全职或实习分类分别处理，内部人员默认值不证明用工类型 |
-| 全职 | 同文件第 47、125 行，Person 和 EmploymentAssignment 的 employment_type | 自由字符串默认 FULL_TIME，无 choices。已有记录仍需来源依据，不能把默认生成值视为已核实全职 |
-| 实习生业务分类 | 同上；用户 2026-11-18 确认统一分类 | 在校、往届统一接入实习生调配。源原值需映射并保留依据；签兼职协议不能单独决定是否实习生 |
+| 全职 | 同文件第 47、125 行，Person 和 EmploymentAssignment 的 employment_type | 自由字符串默认 FULL_TIME，无 choices。2026-11-27 起当前办理以 Person.employment_type 为准，`FULL_TIME`、`FULLTIME`、`全职`、`全职员工` 映射为全职，忽略首尾空白及英文大小写。默认值未必经人事核实，维护入口另行规划 |
+| 实习生业务分类 | 同上；用户 2026-11-18 确认统一分类 | 在校、往届统一接入实习生调配。`INTERN`、`INTERNSHIP`、`STUDENT_INTERN`、`FORMER_INTERN`、`实习`、`实习生`、`在校实习生`、`往届实习生` 映射为实习生。其余值含 `PART_TIME`、`兼职劳务` 及空值均为待核实；签兼职协议不能单独决定是否实习生 |
 | 在职生命周期 | `hr/models/people.py:12` EmploymentStatus | 明确 PENDING_ONBOARDING、EMPLOYED、LEAVING、LEFT，允许历史 NULL。NULL 保留未知 |
 | 启停 | 同文件 status 默认 ACTIVE | 与在职生命周期独立。`tests/test_directory_person_command.py:65` 覆盖 ACTIVE 不能证明入职 |
 | 人事任职历史 | 同文件 EmploymentAssignment，第 98 行起 | 有 manager、manager_name_snapshot、employment_type、effective_from/to。缺失历史快照保持未知；需进一步核验区间端点及实际数据连续性 |

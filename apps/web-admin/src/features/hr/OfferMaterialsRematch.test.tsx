@@ -29,6 +29,15 @@ function deferred() {
   const promise = new Promise<Schema["MaterialMatchResult"]>(yes => { resolve = yes; });
   return { promise, resolve };
 }
+
+it("shows the submitted identity, employee number and account association in the roster", async () => {
+  load.mockResolvedValue({ count: 1, items: [{ ...row(2), name: "合成新人", phone: "13800000000", employee_no: "MCE00003106", enterprise_account_linked: true }] });
+  open();
+  const identityRow = (await screen.findByText("合成新人")).closest("tr")!;
+  expect(within(identityRow).getByText("13800000000")).toBeVisible();
+  expect(within(identityRow).getByText("MCE00003106")).toBeVisible();
+  expect(within(identityRow).getByText("已关联")).toBeVisible();
+});
 beforeEach(() => {
   load.mockReset().mockResolvedValue({ count: 2, items: rows });
   issueManualLink.mockReset();
@@ -88,7 +97,7 @@ it("keeps the receipt visible after the record leaves a searched, paged pending 
   open(); await screen.findByText("测试资料-1");
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "关联状态" }));
   fireEvent.click((await screen.findAllByText("待关联")).find(el => el.classList.contains("ant-select-item-option-content"))!);
-  const search = screen.getByPlaceholderText("招聘编号或 Offer 来源");
+  const search = screen.getByPlaceholderText("姓名、资料编号、招聘编号、员工编号或 Offer 来源");
   fireEvent.change(search, { target: { value: "R" } });
   fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
   fireEvent.click(await screen.findByTitle("2"));

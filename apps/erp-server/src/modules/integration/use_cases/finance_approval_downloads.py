@@ -46,9 +46,9 @@ def finance_approval_attachment(actor, record_id, attachment_index, *, module=Fa
         raise HttpError(404, "附件不存在")
     saved = row.attachments[attachment_index]
     if not isinstance(saved, dict) or saved.get("status") != "CONTROLLED":
-        raise HttpError(409, "来源附件尚无受控下载能力")
+        raise HttpError(409, "该飞书附件暂不支持在系统内下载")
     if not valid_record_source(row, row.config):
-        raise HttpError(409, "来源配置已停用或变化，暂不可下载")
+        raise HttpError(409, "飞书审批读取配置已停用或变更，暂不可下载")
     if row.approval_type == "PROJECT_PAYMENT" and row.approved_generation:
         from ..services import part_time_source_snapshot, read_part_time_attachment
 
@@ -96,7 +96,7 @@ def finance_approval_attachment(actor, record_id, attachment_index, *, module=Fa
                     if attachment_reference(value) == saved.get("source_reference"):
                         matches.append(value)
         if len(matches) != 1:
-            raise HttpError(409, "来源附件已变化，请重新读取审批后再下载")
+            raise HttpError(409, "飞书审批单中的附件已变化，请重新读取审批后再下载")
         data = download_attachment_bytes(matches[0])
     except FinanceApprovalSourceError as error:
         messages = {

@@ -41,6 +41,7 @@ export type ContractRenewalTransferInput = paths['/api/v1/hr/contract-renewals/{
 export type ContractRenewalManualResultInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/manual-result']['post']['requestBody']['content']['application/json'];
 export type ContractRenewalManualCompleteInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/manual-complete']['post']['requestBody']['content']['application/json'];
 export type ContractRenewalEmployeeDecisionInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/employee-decision']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalDiscoveryResult = paths['/api/v1/hr/contract-renewals/discover']['post']['responses']['200']['content']['application/json'];
 export type ContractRenewalPmDecisionInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/pm-decision']['post']['requestBody']['content']['application/json'];
 export type ContractRenewalRestartInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/restart']['post']['requestBody']['content']['application/json'];
 
@@ -72,11 +73,13 @@ function historicalFileBody(draft: object, file?: File) {
 }
 
 export const hrApi = {
+  personAttendanceApprovals: (person_id: number, kind: "LEAVE" | "OVERTIME", date_from: string, date_to: string, page: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}/attendance-approvals', { params: { path: { person_id }, query: { kind, date_from, date_to, offset: (page - 1) * 20, limit: 20 } }, signal })),
+  personDailyRecords: (person_id: number, date_from: string, date_to: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}/attendance-days', { params: { path: { person_id }, query: { date_from, date_to } }, signal })),
   candidatePage: (query: CandidateQuery, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/candidates', { params: { query }, signal }),
   ),
-  candidateDetail: (candidate_id: number, signal: AbortSignal) => result(
-    erpApi.GET('/api/v1/hr/candidates/{candidate_id}', { params: { path: { candidate_id } }, signal }),
+  candidateDetail: (candidate_id: number, signal: AbortSignal, refresh_source = false) => result(
+    erpApi.GET('/api/v1/hr/candidates/{candidate_id}', { params: { path: { candidate_id }, query: { refresh_source } }, signal }),
   ),
   candidateSyncJobs: (page: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/integrations/candidate-sync-jobs', { params: { query: { page, page_size: 10 } }, signal }),
@@ -129,6 +132,7 @@ export const hrApi = {
       params: { path: { renewal_id } }, body,
     }),
   ),
+  discoverContractRenewals: () => result(erpApi.POST('/api/v1/hr/contract-renewals/discover')),
   recordContractRenewalPmDecision: (renewal_id: number, body: ContractRenewalPmDecisionInput) => result(
     erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/pm-decision', {
       params: { path: { renewal_id } }, body,
@@ -176,6 +180,17 @@ export const hrApi = {
   verifyOnboardingContractRetry: (onboarding_id: number, reference: string, reason: string) => result(
     erpApi.POST('/api/v1/hr/onboarding-contract-samples/{onboarding_id}/verify-retry', {
       params: { path: { onboarding_id } }, body: { reference, reason },
+    }),
+  ),
+  relaunchOnboardingContract: (onboarding_id: number, reason: string) => result(
+    erpApi.POST('/api/v1/hr/onboarding-contract-samples/{onboarding_id}/relaunch', {
+      params: { path: { onboarding_id } }, body: { reason },
+    }),
+  ),
+  releaseChange: (change_id: number, reason: string, effective_from?: string) => result(
+    erpApi.POST('/api/v1/hr/personnel-changes/{change_id}/release', {
+      params: { path: { change_id } },
+      body: effective_from ? { reason, effective_from } : { reason },
     }),
   ),
   exportOnboardingContracts: (onboarding_ids: number[]) => result(
@@ -330,6 +345,9 @@ export const hrApi = {
   personAttendance: (person_id: number, month: string, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/people/{person_id}/attendance', { params: { path: { person_id }, query: { month } }, signal }),
   ),
+  refreshPersonAttendance: (person_id: number, month: string) => result(
+    erpApi.POST('/api/v1/hr/people/{person_id}/attendance/sync', { params: { path: { person_id }, query: { month } } }),
+  ),
   supplementCandidateCopy: (body: CandidateCopyInput) => result(erpApi.POST('/api/v1/hr/candidate-samples/copy-supplement', { body })),
   candidateSampleConfirmations: (signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/candidate-samples/confirmations', { signal })),
   confirmCandidateSamples: (source_ids: string[], recruitment_number?: string) => result(erpApi.POST('/api/v1/hr/candidate-samples/confirmations', { body: { source_ids, ...(recruitment_number ? { recruitment_number } : {}) } })),
@@ -345,6 +363,9 @@ export const hrApi = {
   approval: (instance_code: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/integrations/feishu/approvals/{instance_code}', { params: { path: { instance_code } }, signal })),
   syncOutingApprovals: () => result(erpApi.POST('/api/v1/integrations/feishu/outing-approvals/sync', {})),
   person: (person_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}', { params: { path: { person_id } }, signal })),
+  refreshPersonFeishuSource: (person_id: number) => result(
+    erpApi.POST('/api/v1/hr/people/{person_id}/feishu-source/refresh', { params: { path: { person_id } } }),
+  ),
   changes: (query: ChangeQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/personnel-changes', { params: { query }, signal })),
   change: (change_id: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/personnel-changes/{change_id}', { params: { path: { change_id } }, signal })),
 };

@@ -2,9 +2,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS, get_approval_mapping
+from modules.integration.feishu.approval_field_mapping import (
+    DISPLAY_MAPPINGS,
+    MAPPINGS,
+    READ_ONLY_MAPPINGS,
+    get_approval_mapping,
+)
 from modules.integration.feishu.approval_subject import ApprovalSubjectError
 from modules.integration.use_cases.approval_evidence import effective_time
+from modules.integration.use_cases.hr_approval_definitions import DEFINITIONS
 
 
 @pytest.mark.parametrize(
@@ -30,12 +36,41 @@ def test_approval_mapping_contains_required_field(approval_type, field):
         ("BUSINESS_TRIP", ("reason", "date_interval", "destination_city")),
         ("SALARY_ADJUSTMENT", ("employee", "after_base", "effective_date")),
         ("REMOTE_WORK", ("outing_type", "start_at", "end_at", "reason")),
+        ("PERSONAL_INFO_CHANGE", ("change_types", "phone", "bank_account")),
+        ("LEAVE", ("leave_type", "start_at", "end_at", "duration", "reason")),
+        ("OVERTIME", ("overtime_type", "start_at", "end_at", "duration", "reason")),
     ],
 )
 def test_read_only_display_mapping_contains_verified_fields(approval_type, fields):
     mapping = DISPLAY_MAPPINGS[approval_type]
     assert mapping.approval_code
     assert all(mapping.fields[field] for field in fields)
+
+
+def test_personal_info_change_stays_read_only():
+    definition = next(d for d in DEFINITIONS if d.category == "PERSONAL_INFO_CHANGE")
+    assert definition.approval_code
+    assert definition.verified_at is not None
+    assert definition.query_type == "PERSONAL_INFO_CHANGE"
+    mapping = READ_ONLY_MAPPINGS["PERSONAL_INFO_CHANGE"]
+    assert mapping.approval_code == definition.approval_code
+    # 个人信息变更只做可查，不进入执行链路，否则审批通过会自动改人员主数据。
+    assert "PERSONAL_INFO_CHANGE" not in MAPPINGS
+
+
+@pytest.mark.parametrize(
+    ("category", "query_type"),
+    [("LEAVE_REQUEST", "LEAVE"), ("OVERTIME_REQUEST", "OVERTIME")],
+)
+def test_leave_and_overtime_are_catalogued_read_only(category, query_type):
+    definition = next(d for d in DEFINITIONS if d.category == category)
+    assert definition.approval_code
+    assert definition.verified_at is not None
+    assert definition.query_type == query_type
+    # 目录登记的 code 必须与展示映射一致，否则状态会退成 UNAVAILABLE。
+    assert DISPLAY_MAPPINGS[query_type].approval_code == definition.approval_code
+    # 考勤类审批只做记录展示，不得进入执行链路（不能写出勤事实或加班补偿）。
+    assert query_type not in MAPPINGS
 
 
 @pytest.mark.parametrize(

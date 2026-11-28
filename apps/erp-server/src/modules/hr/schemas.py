@@ -169,6 +169,25 @@ class PersonBenefits(StrictSchema):
     benefits: dict[str, str] | None = None
 
 
+class PersonFeishuSourceField(StrictSchema):
+    name: str
+    field_id: str | None = None
+    value: Any | None = None
+    redacted: bool = False
+
+
+class PersonFeishuSource(StrictSchema):
+    state: Literal["UNCONFIGURED", "NOT_READ", "AVAILABLE", "STALE", "FAILED"]
+    source: str
+    source_record_id: str | None = None
+    mapped_field_count: int = 0
+    mapping_digest: str | None = None
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    failure_reason: str | None = None
+    fields: list[PersonFeishuSourceField] = []
+
+
 class PersonProjectAssociation(StrictSchema):
     project_id: int
     project_code: str
@@ -195,10 +214,15 @@ class PersonAttendanceHistoryEntry(StrictSchema):
     total_hours: str | None = None
     total_days: str | None = None
     source: str
+    read_mode: Literal["MANUAL", "PREVIOUS_MONTH", "REREAD"] | None = None
+    version: int | None = None
+    state: str | None = None
+    is_original_snapshot: bool | None = None
 
 
 class PersonAttendance(StrictSchema):
-    state: Literal["AVAILABLE", "NOT_CONNECTED"]
+    can_refresh: bool | None = None
+    state: Literal["AVAILABLE", "NOT_CONNECTED", "FAILED"]
     month: str
     total_hours: str | None = None
     total_days: str | None = None
@@ -206,6 +230,9 @@ class PersonAttendance(StrictSchema):
     daily: list[PersonAttendanceDay] = []
     history: list[PersonAttendanceHistoryEntry] = []
     source: str
+    failure_reason: str | None = None
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
 
 
 class ContractRenewalRow(StrictSchema):
@@ -226,6 +253,7 @@ class ContractRenewalRow(StrictSchema):
     assignee_name: str | None = None
     assignee_kind: str | None = None
     round_no: int
+    version: int
     decision: str | None = None
     source_status: str | None = None
 
@@ -251,6 +279,7 @@ class ContractRenewalReminder(StrictSchema):
     recipient_name: str
     scheduled_for: datetime
     state: str
+    reasons: list[str] = []
 
 
 class ContractRenewalDetail(ContractRenewalRow):
@@ -277,6 +306,10 @@ class ContractRenewalDetail(ContractRenewalRow):
     replacement_status: str | None = None
     contract_completed_at: datetime | None = None
     file_state: str | None = None
+    discovery_state: str | None = None
+    discovery_issues: list[str] = []
+    initial_reminder_at: datetime | None = None
+    original_contract_url: str | None = None
 
 
 class ContractRenewalTransferInput(StrictSchema):
@@ -285,10 +318,14 @@ class ContractRenewalTransferInput(StrictSchema):
 
 class ContractRenewalEmployeeDecisionInput(StrictSchema):
     decision: Literal["renew", "not_renewed"]
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
 
 
 class ContractRenewalPmDecisionInput(StrictSchema):
     decision: Literal["approve", "not_renewed"]
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
 
 
 class ContractRenewalRestartInput(StrictSchema):
@@ -309,6 +346,20 @@ class ContractRenewalPage(StrictSchema):
     items: list[ContractRenewalRow]
     count: int
     source_state: Literal["AVAILABLE", "NO_RECORDS"]
+    can_discover: bool = False
+    review_items: list[ContractRenewalRow] = []
+    review_count: int = 0
+
+
+class ContractRenewalDiscoveryResult(StrictSchema):
+    state: Literal["COMPLETED", "PARTIAL"]
+    scanned: int
+    created: int
+    updated: int
+    existing: int
+    skipped: int
+    needs_review: int
+    failed: int
 
 
 class PeopleDashboardQuery(StrictSchema):
@@ -321,6 +372,8 @@ class PeopleDashboardQuery(StrictSchema):
 
 class PeopleDashboardDetailsQuery(PeopleDashboardQuery):
     event_type: Literal["active", "hire", "leave"] = "hire"
+    # 结构图分组键（与当前统计维度一致），用于点击图表后只看该分组人员。
+    group_key: str | None = Field(default=None, max_length=200)
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=50, ge=1, le=100)
 
@@ -345,10 +398,23 @@ class PeopleDashboardTrendPoint(StrictSchema):
     leave_people: int
 
 
+class PeopleDashboardIssueObject(StrictSchema):
+    """One record that needs checking; out-of-scope people are never named."""
+
+    person_id: int | None
+    employee_no: str | None
+    name: str | None
+    source_type: str | None
+    source_id: int | None
+    detail: str | None
+
+
 class PeopleDashboardIssue(StrictSchema):
     code: str
     count: int
     message: str
+    # 最多列出前20个待核实对象，count仍是全部数量。
+    objects: list[PeopleDashboardIssueObject]
 
 
 class PeopleDashboardPeriod(StrictSchema):
@@ -380,11 +446,14 @@ class PeopleDashboardDetail(StrictSchema):
     business_date: date
     period: str
     on_duty_days: int | None
+    # 人员主库建档日期（北京时间），不代表入职日期。
+    person_created_on: date | None
     department_id: int | None
     department_name: str | None
     position_id: int | None
     position_name: str | None
     employment_type: str | None
+    attribution: Literal["ASSIGNMENT", "PERSON_CURRENT", "MISSING"]
     source_type: str
     source_id: int | None
     source_version: int | None
@@ -403,6 +472,7 @@ class PersonDetail(PersonnelDirectoryEntry):
     dossier: PersonDossier | None = None
     benefits: PersonBenefits | None = None
     projects: list[PersonProjectAssociation] = []
+    feishu_source: PersonFeishuSource | None = None
     hire_date: date | None
     employment_type: str
     job_level: str
@@ -478,6 +548,13 @@ class PersonnelChangeDetail(PersonnelChangeEntry):
     after: PersonnelChangeSummary
     result_available: bool
     unprocessed_reason: str | None
+    late_kind: Literal["backfill", "runtime_late", "unknown"] | None = None
+    can_release: bool = False
+
+
+class PersonnelChangeReleaseInput(StrictSchema):
+    reason: NonEmpty = Field(max_length=1000)
+    effective_from: date | None = None
 
 
 class CompanyAssignmentInput(StrictSchema):

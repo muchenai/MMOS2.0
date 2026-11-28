@@ -1,0 +1,342 @@
+{
+  "created_at": "2026-11-28T19:45:25.857203+08:00",
+  "role": "full-stack-development-5",
+  "workspace": "C:/MMOS2.0",
+  "branch": "hr-candidate",
+  "code_commit": "75103505563e5e8eba8898f6b825528c1ffe2bd0",
+  "merged_origin_main": "0460318e276198fe6a082ac456e9aeb3b915c961",
+  "merge_commit": "c33aeccc59964c4681e00329a5864d32c7991110",
+  "acceptance": {
+    "instruction": "不需要全绿，主要是我负责的模块没问题就行",
+    "result": "owned_modules_passed",
+    "scope": [
+      "候选人资料和同步",
+      "2.14培训、补贴及交接",
+      "入职衔接",
+      "个人出勤及审批只读",
+      "续签识别和确认",
+      "相关权限和人事审批"
+    ]
+  },
+  "push": {
+    "remote": "origin",
+    "branch": "hr-candidate",
+    "verified_code_commit": "75103505563e5e8eba8898f6b825528c1ffe2bd0",
+    "evidence": "Initial push and subsequent ls-remote both returned the code commit."
+  },
+  "owned_backend": {
+    "tests": 826,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "files": 48,
+    "selection": [
+      "src/modules/hr/tests/test_candidate_profiles.py",
+      "src/modules/hr/tests/test_candidate_training.py",
+      "src/modules/hr/tests/test_contract_renewals.py",
+      "src/modules/hr/tests/test_onboarding_anomalies.py",
+      "src/modules/hr/tests/test_onboarding_handoffs.py",
+      "src/modules/hr/tests/test_onboarding_material_intake.py",
+      "src/modules/hr/tests/test_onboarding_reminder_recipients.py",
+      "src/modules/hr/tests/test_project_training_214.py",
+      "src/modules/hr/tests/test_renewal_confirmations.py",
+      "src/modules/hr/tests/test_renewal_discovery.py",
+      "src/modules/integration/tests/test_attendance_approval_reads_214.py",
+      "src/modules/integration/tests/test_candidate_source.py",
+      "src/modules/integration/tests/test_candidate_sync.py",
+      "src/modules/integration/tests/test_personal_attendance_schedule.py",
+      "src/modules/integration/tests/test_training_integration_214.py",
+      "tests/test_attendance_records_214.py",
+      "tests/test_model_ownership.py",
+      "tests/test_personnel_source_snapshot.py",
+      "tests/test_hr_approval_execution_domain.py",
+      "tests/test_approval_execution_engine.py",
+      "tests/test_resignation_authorization_boundaries.py",
+      "tests/test_approval_lifecycle_pipeline.py",
+      "tests/test_routing_batch_performance.py",
+      "tests/test_permission_converter_coverage.py",
+      "tests/test_permission_conversion.py::test_direct_creation_compares_only_own_applications_independent_of_department_policy",
+      "tests/test_permission_conversion.py::test_actual_django_rights_are_mapped_independently",
+      "src/modules/hr/tests/test_contract_renewal_reminders.py",
+      "tests/test_hr_display.py",
+      "tests/test_hr_approval_history_scope.py",
+      "src/modules/hr/tests/test_candidate_intake_policy.py",
+      "src/modules/hr/tests/test_candidate_intake_preview.py",
+      "src/modules/hr/tests/test_candidate_sample_supplement.py",
+      "src/modules/hr/tests/test_direct_onboarding_contract.py",
+      "src/modules/hr/tests/test_formal_candidates.py",
+      "src/modules/hr/tests/test_formal_onboarding_registration.py",
+      "src/modules/hr/tests/test_onboarding_company_account.py",
+      "src/modules/hr/tests/test_onboarding_feishu_activation.py",
+      "src/modules/hr/tests/test_onboarding_policy.py",
+      "src/modules/hr/tests/test_onboarding_review_permissions.py",
+      "src/modules/integration/tests/test_personal_attendance.py",
+      "src/modules/integration/tests/test_approval_display_sync.py",
+      "src/modules/integration/tests/test_onboarding_signing_sync.py",
+      "src/modules/integration/tests/test_onboarding_offer_sync.py",
+      "src/modules/integration/tests/test_onboarding_contact_event.py",
+      "src/modules/integration/tests/test_onboarding_candidate_preflight.py",
+      "src/modules/integration/tests/test_onboarding_account_create.py",
+      "src/modules/integration/tests/test_contract_client.py",
+      "tests/test_approval_observation.py",
+      "tests/test_person_link_access.py"
+    ],
+    "tracked_backend_files_verified_before_and_after": 2034
+  },
+  "owned_frontend": {
+    "files": 8,
+    "passed": 176,
+    "source_log": "frontend-complete-final.log",
+    "results": [
+      {
+        "file": "src/features/contracts/ContractsPage.test.tsx",
+        "passed": 37
+      },
+      {
+        "file": "src/features/hr/CandidateDetailPage.test.tsx",
+        "passed": 3
+      },
+      {
+        "file": "src/features/hr/ContractRenewalsPage.test.tsx",
+        "passed": 16
+      },
+      {
+        "file": "src/features/hr/FormalCandidatesPage.test.tsx",
+        "passed": 13
+      },
+      {
+        "file": "src/features/hr/HrPages.test.tsx",
+        "passed": 61
+      },
+      {
+        "file": "src/features/hr/OfferMaterialsRematch.test.tsx",
+        "passed": 12
+      },
+      {
+        "file": "src/features/hr/ProjectTraining214.test.tsx",
+        "passed": 7
+      },
+      {
+        "file": "src/features/todos/TodoPage.test.tsx",
+        "passed": 27
+      }
+    ]
+  },
+  "other_checks": {
+    "verify_static": "passed",
+    "test_tools_passed": 69,
+    "runner_safety_passed": 24,
+    "cli_files": 10,
+    "cli_passed": 164,
+    "django_check": "passed",
+    "migration_drift": "passed",
+    "migrate_check": "passed",
+    "contracts": "passed",
+    "compose_config": "passed",
+    "typecheck": "passed",
+    "production_build": "passed",
+    "subproject_file_retest_passed": 37
+  },
+  "frontend_full": {
+    "tests": 2893,
+    "passed": 2892,
+    "failed": 1,
+    "resolution": "The loading readiness wait was corrected and all 37 tests in that file passed afterward.",
+    "whole_suite_rerun_after_that_test_only_change": false
+  },
+  "global_backend": {
+    "head": "c33aeccc59964c4681e00329a5864d32c7991110",
+    "tool_sha256": "1f077bd7468b78085ad067ebd756953f1f9a7e15320b9dccee9e4b4b9f8472b8",
+    "tools_uncommitted": false,
+    "scope": "full",
+    "selected_tests": 10638,
+    "total_tests": 10638,
+    "jobs": 4,
+    "passed": false,
+    "phase_seconds": {
+      "collection_and_plan": 44.65,
+      "services_and_preflight": 18.27,
+      "django_and_migrations": 209.06,
+      "pytest": 7200.07,
+      "cleanup": 6.58
+    },
+    "shards": [
+      {
+        "index": 1,
+        "exit_code": 1,
+        "seconds": 6593.26
+      },
+      {
+        "index": 2,
+        "exit_code": 124,
+        "seconds": 7200.05
+      },
+      {
+        "index": 3,
+        "exit_code": 124,
+        "seconds": 7200.05
+      },
+      {
+        "index": 4,
+        "exit_code": 124,
+        "seconds": 7200.05
+      }
+    ],
+    "failed_stage": "result_coverage",
+    "error_type": "ValueError",
+    "cleanup_complete": true,
+    "seconds": 7478.63
+  },
+  "global_completed_shard_1": {
+    "tests": 2660,
+    "failures": 65,
+    "errors": 1,
+    "skipped": 0
+  },
+  "broader_recovery": {
+    "selected_tests": 2070,
+    "status": "stopped_after_user_narrowed_acceptance",
+    "final_junit_available": false
+  },
+  "remote_main_sample": {
+    "tests": 59,
+    "failures": 51,
+    "errors": 1,
+    "skipped": 0
+  },
+  "remote_main_catalog_static_check": {
+    "head": "0460318e276198fe6a082ac456e9aeb3b915c961",
+    "source": "C:\\MMOS2.0\\scratch\\local-dev\\hr-candidate-merge-20261128\\remote-main-0460318e\\apps\\erp-server\\src\\modules\\iam\\permission_catalog.py",
+    "business_catalog_count": 648,
+    "migration_test_expected_count": 155,
+    "verification": "Static catalogue import with unreachable database and cache ports"
+  },
+  "backup": {
+    "path": "C:\\MMOS2.0\\scratch\\local-dev\\hr-candidate-merge-20261128\\pre-main-integration-20261128-ff919ed1.dump",
+    "bytes": 2065367,
+    "sha256": "edd3fee2960607678e82fad93fe6c2f6fc52fe3fdc0f5ce7ea3b2b1d990acb07",
+    "catalog_lines": 3545
+  },
+  "workspace_archive": {
+    "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/pre-merge-workspace.zip",
+    "sha256": "39b960de7335d8954837cc0508842dc1a7ce686e851ea3640322bc8fad15d3fc"
+  },
+  "final_fix_file_hashes": {
+    "apps/erp-server/src/modules/approval/use_cases/todos.py": "e240d43a5197b2429d2aeb6b16b298691f07eeb624a56c3c6466e876bff636d4",
+    "apps/erp-server/src/modules/hr/use_cases/approval_changes.py": "2a2d2c2ea14d78839261237f198a9ff7ec09cc5e819083f98b5634bc67856db5",
+    "apps/erp-server/src/modules/hr/use_cases/training_reminders.py": "1db8eb1be9ee2e77a46a0c91cceee8fa1dbead42893ab1b524113e666a7282f1",
+    "apps/erp-server/src/modules/iam/use_cases/company_qualification.py": "c726c442e4769b5a2093538befe02234a6dc4aac7c0c2bdb49de88aebaa29d5f",
+    "apps/erp-server/src/modules/iam/use_cases/permission_conversion.py": "fd5290a0bbdcea717ca2a9710db1ea5ed16474a7fb0f106f6cc5beed33f9ee2a",
+    "apps/erp-server/tests/test_approval_execution_engine.py": "0bf1bd5910490f51c5fd5698a67f8ea9a8074ad66de9e4c0c83738b72d1acfd4",
+    "apps/erp-server/tests/test_hr_approval_execution_domain.py": "83b3b3e2f9c6398b6812bf72162c5f6b9c3a4fc5ee27190907c8bd26cf8d5c47",
+    "apps/erp-server/tests/test_permission_converter_coverage.py": "478494468bead36d750cf4c39ca5abdc26c0214a556c63188851fced220a2a79",
+    "apps/erp-server/tests/test_resignation_authorization_boundaries.py": "84252706c61ea5fe92eda01cc7c0d4dc82bd43d4f40a21a1226e4bc76874d7c0",
+    "apps/web-admin/src/app/App.test.tsx": "bba62905b6ee5134442c4993f1d9ecc33d90b6f5e1c116b4c41ecf1739832596",
+    "apps/web-admin/src/features/projects/PermissionMainIntegration.test.tsx": "3eec485d58eb4541745d5c3b710dd559ada0045e0f42e7080d830e67c75160e2",
+    "apps/web-admin/src/features/projects/SubprojectApplication.test.tsx": "e4e1a569871f20c639a17ee79a0e2fe13804c542c1e80f1595d68efca88e1850",
+    "tests/e2e/run-project-e2e.py": "c26f12cd9f377dbe7d36444c9d2877e7b688dc2c4f97de4dedbb01659682afff"
+  },
+  "evidence_files": {
+    "owned-modules-final.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/owned-modules-final.log",
+      "sha256": "08dbb05b825db60465c95f06cebcab984c01e384a2889a9ce117252113f6f32b"
+    },
+    "owned-modules-final.xml": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/owned-modules-final.xml",
+      "sha256": "a2702cba58b5de3263cee6eb5dbc193d315faa2526f7b76f18c2553b08f226d1"
+    },
+    "owned-modules-final.inputs.json": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/owned-modules-final.inputs.json",
+      "sha256": "0b8c66f24526d52a1efc969ac3e0678684a8fe4335aa24316d831a1015be1267"
+    },
+    "frontend-complete-final.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/frontend-complete-final.log",
+      "sha256": "8709094d9c49e36901dcbccc7cb47c5e698913044e82bd3bbda585cd190c2e34"
+    },
+    "frontend-repair-and-build.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/frontend-repair-and-build.log",
+      "sha256": "e9f1e295e3605e322ffbbab1be6f6763ecedcb4a20a1a0a11d77b802e9b60451"
+    },
+    "static-final-source.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/static-final-source.log",
+      "sha256": "49fee14d86c66e1599ec9287c7264987597d1ea21ba7aa380de324cea31d1746"
+    },
+    "final-checks.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/final-checks.log",
+      "sha256": "610536a0ac312abc637812aefb291ffc342f5783958d3d8cac0631a8365156ba"
+    },
+    "test-tools-final.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/test-tools-final.log",
+      "sha256": "2ee215a3ca546e929b3d71d1886a915e17bd9cf2eafc1ed6ee41a3b30ee8dc11"
+    },
+    "runner-safety-verified.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/runner-safety-verified.log",
+      "sha256": "4703a86a15066434d64493866a70e7a070ba70d69485a107b7d50192bd14afee"
+    },
+    "cli-full.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/cli-full.log",
+      "sha256": "df25a47790bba3201492f6ee9eef2dd6251e94e922a64ec972757a598851e6df"
+    },
+    "baseline-representative.xml": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/baseline-representative.xml",
+      "sha256": "d97c9df629b3da77eab0f520dd799cadcc1ec8841ab5938535f0eb2654fc6900"
+    },
+    "baseline-catalog-readonly.json": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/baseline-catalog-readonly.json",
+      "sha256": "b747101313ac61610dfe74a707c347c490b4ce3e4bbec4ca4d7f007c82ef67a7"
+    },
+    "backend-completion-stopped-for-scope.log": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/backend-completion-stopped-for-scope.log",
+      "sha256": "a6ae29608f62ea4d564b6148896c17cb914ee9db5c0c61f6e274c40528cf1234"
+    },
+    "diagnostic-cleanup.json": {
+      "path": "C:/MMOS2.0/scratch/local-dev/hr-candidate-merge-20261128/diagnostic-cleanup.json",
+      "sha256": "3cf6de796cf8878675a412b29c58faa04632072837f15999d238aa2c8f04a1ab"
+    }
+  },
+  "diagnostic_cleanup": {
+    "databases": [
+      {
+        "name": "test_mmos_granular_8751dc1c19fd1d79ab9d",
+        "state": "removed_owned_disposable_database"
+      },
+      {
+        "name": "test_mmos_granular_8be2bb94d7b7fd862312",
+        "state": "removed_owned_disposable_database"
+      },
+      {
+        "name": "test_mmos_granular_a2f0456e5bc701ca6ac2",
+        "state": "already_absent"
+      },
+      {
+        "name": "test_mmos_granular_acec73e07fdf1a09bc17",
+        "state": "already_absent"
+      },
+      {
+        "name": "test_mmos_granular_a45d2213ad228ecafd8e",
+        "state": "removed_owned_disposable_database"
+      },
+      {
+        "name": "test_mmos_granular_d6adcb8bb8b5d3430be7",
+        "state": "already_absent"
+      }
+    ],
+    "cache": "removed_owned_diagnostic_container"
+  },
+  "preview": {
+    "frontend": "http://127.0.0.1:4185/",
+    "backend": "http://127.0.0.1:8080/",
+    "health": "database_and_cache_ok",
+    "queue": "mmos-hr-candidate-214-preview",
+    "beat_tasks": 9,
+    "training_write_enabled": false,
+    "training_notifications_enabled": false
+  },
+  "validation_status": {
+    "independent_review": "pending",
+    "remote_ci": "not_verified",
+    "browser_acceptance": "user_owned",
+    "real_feishu_write_validation": "pending"
+  },
+  "report": "C:/Users/Administrator/Desktop/学/2026-11-28_远端合并与负责模块本地回归_75103505.md"
+}

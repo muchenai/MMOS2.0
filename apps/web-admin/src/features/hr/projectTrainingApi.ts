@@ -1,0 +1,70 @@
+import type { components } from "@mmos/api-client";
+import { erpApi } from "../../shared/api/client";
+import { result } from "../projects/api";
+
+export type CheckoutInput = components["schemas"]["TrainingCheckoutInput"];
+export type ProjectAssessmentInput = components["schemas"]["ProjectTrainingAssessment"];
+export const projectTrainingApi = {
+  detail: (candidate_id: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/hr/candidates/{candidate_id}/project-training", {
+        params: { path: { candidate_id } },
+        signal,
+      }),
+    ),
+  retryWriteback: (candidate_id: number) =>
+    result(
+      erpApi.POST("/api/v1/hr/candidates/{candidate_id}/training-writeback/retry", {
+        params: { path: { candidate_id } },
+      }),
+    ),
+  repairCalendar: (candidate_id: number) =>
+    result(
+      erpApi.POST("/api/v1/hr/candidates/{candidate_id}/training-calendar/retry", {
+        params: { path: { candidate_id } },
+      }),
+    ),
+  session: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/hr/training-checkout/session", { signal })),
+  submitCheckout: (body: CheckoutInput) =>
+    result(erpApi.POST("/api/v1/hr/training-checkout", { body })),
+  arrivals: (day: string, unsigned: boolean, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/hr/candidate-arrivals", { params: { query: { day, unsigned } }, signal }),
+    ),
+  checkouts: (page: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/hr/training-checkouts", {
+        params: { query: { page, page_size: 20 } },
+        signal,
+      }),
+    ),
+  resolve: (checkout_id: string, body: components["schemas"]["CheckoutResolveInput"]) =>
+    result(
+      erpApi.POST("/api/v1/hr/training-checkouts/{checkout_id}/resolve", {
+        params: { path: { checkout_id } },
+        body,
+      }),
+    ),
+  assess: (candidate_id: number, body: ProjectAssessmentInput) =>
+    result(
+      erpApi.POST("/api/v1/hr/candidates/{candidate_id}/project-assessment", {
+        params: { path: { candidate_id } },
+        body,
+      }),
+    ),
+  policy: (project_id: number, signal: AbortSignal) =>
+    result(
+      erpApi.GET("/api/v1/hr/project-training-policies/{project_id}", {
+        params: { path: { project_id } },
+        signal,
+      }),
+    ),
+  savePolicy: (project_id: number, body: components["schemas"]["TrainingPolicyInput"]) =>
+    result(
+      erpApi.PUT("/api/v1/hr/project-training-policies/{project_id}", {
+        params: { path: { project_id } },
+        body,
+      }),
+    ),
+};

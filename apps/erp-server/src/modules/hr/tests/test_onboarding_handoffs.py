@@ -8,7 +8,7 @@ from tests.granular_helpers import (
     grant_operation,
 )
 
-from modules.annotation.models import Customer, Project
+from modules.annotation.models import Customer, Project, ProjectRequirement
 from modules.hr.models import (
     Candidate,
     OnboardingAnomaly,
@@ -20,6 +20,93 @@ from modules.hr.models import (
 from modules.hr.services import handoff_project_onboarding_items
 from modules.hr.use_cases.onboarding_handoffs import list_onboarding_handoffs
 from modules.iam.models import User, UserPersonLink
+
+
+@pytest.mark.django_db
+def test_normal_project_reassignment_hands_off_without_hr_processing_permission(settings):
+    from modules.annotation import services as annotation
+
+    settings.HR_ONBOARDING_ENABLED = True
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="handoff-project-manager")
+    new_actor, new_pm = create_ready_actor(settings, suffix="handoff-project-new")
+    for code in ("annotation.view_project", "annotation.reassign_project"):
+        grant_operation(person, code)
+    for code in ("hr.view_onboarding_cases", "hr.manage_onboarding_cases"):
+        grant_operation(new_pm, code)
+    customer = Customer.objects.create(customer_name="改派客户")
+    requirement = ProjectRequirement.objects.create(name="改派需求", customer=customer)
+    project = Project.objects.create(
+        project_code="HANDOFF-NORMAL-REASSIGN",
+        project_name="正常改派项目",
+        customer=customer,
+        requirement=requirement,
+        pm=person,
+        status="OPERATING",
+        is_legacy=False,
+    )
+    candidate = Candidate.objects.create(source_key="normal-reassign", training_project=project)
+    annotation.reassign_project(
+        actor, project.pk, {"version": project.version, "pm_id": new_pm.pk, "reason": "负责人轮岗"}
+    )
+    row = OnboardingHandoff.objects.get(candidate=candidate)
+    assert row.recipient_user_id == new_actor.pk
+    assert row.state == "OPEN"
+    assert row.onboarding_id is None
+
+
+@pytest.mark.django_db
+def test_normal_project_closure_hands_off_without_hr_processing_permission(settings):
+    from modules.annotation import services as annotation
+    from test_granular_project_delivery import payload, setup_action
+
+    settings.HR_ONBOARDING_ENABLED = True
+    ctx = setup_action(settings, "CLOSE", "SETTLING")
+    grant_operation(ctx.person, "annotation.close_project", "self")
+    candidate = Candidate.objects.create(source_key="normal-close", training_project=ctx.project)
+    annotation.project_delivery_action(ctx.actor, ctx.project.pk, payload(ctx, "CLOSE"))
+    row = OnboardingHandoff.objects.get(candidate=candidate)
+    assert row.trigger == "PROJECT_ENDED"
+    assert row.state == "NEEDS_REVIEW"
+    assert row.onboarding_id is None
+
+
+@pytest.mark.django_db
+def test_legacy_training_handoff_recovers_and_closes_on_final_assessment(settings):
+    from modules.hr import services
+    from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
+    from modules.hr.use_cases.onboarding_handoffs import recover_training_handoffs
+
+    settings.HR_ONBOARDING_ENABLED = True
+    settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = None
+    actor = User.objects.create_superuser(username="legacy-training-handoff-hr")
+    project = Project.objects.create(
+        project_code="LEGACY-HANDOFF",
+        project_name="历史培训交接",
+        customer=Customer.objects.create(customer_name="历史培训客户"),
+        status="CLOSED",
+    )
+    schedule = {"day_one": "2026-11-20", "day_two": "2026-11-23"}
+    candidate = Candidate.objects.create(
+        source_key=COPY_SOURCE_PREFIX + "handoff",
+        training_project=project,
+        details={"local_training": {"day_1": {"outcome": "passed"}, "schedule": schedule}},
+    )
+    services.handoff_project_onboarding_items(actor, project_id=project.pk, trigger="PROJECT_ENDED")
+    handoff = OnboardingHandoff.objects.get(candidate=candidate)
+    assert handoff.state == "NEEDS_REVIEW"
+    settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = actor.pk
+    assert recover_training_handoffs() == 1
+    handoff.refresh_from_db()
+    assert handoff.state == "OPEN"
+    services.record_local_training_pass(
+        actor, candidate.pk, day=2, outcome="reserve", reserve_requirement="等待下一培训安排"
+    )
+    handoff.refresh_from_db()
+    assert handoff.state == "RESOLVED"
+    assert recover_training_handoffs() == 0
+    candidate.refresh_from_db()
+    assert candidate.details["local_training"]["schedule"] == schedule
 
 
 @pytest.mark.django_db
@@ -86,6 +173,8 @@ def test_responsible_change_without_authorized_recipient_keeps_reason(settings):
         details={"local_training_candidate_id": str(candidate.pk)}
     )
     UserPersonLink.objects.create(user=actor, person=old_pm, created_by=actor)
+    project.pm = new_pm
+    project.save(update_fields=["pm"])
 
     rows = handoff_project_onboarding_items(
         actor,
@@ -103,7 +192,8 @@ def test_responsible_change_without_authorized_recipient_keeps_reason(settings):
 
 
 @pytest.mark.django_db
-def test_project_end_retargets_open_anomaly_and_queues_new_recipient(settings):
+@pytest.mark.parametrize("existing_hr_anomaly", [False, True])
+def test_project_end_retargets_open_anomaly_and_queues_new_recipient(settings, existing_hr_anomaly):
     actor = User.objects.create_superuser(username="handoff-anomaly-actor")
     hr_owner = User.objects.create_superuser(username="handoff-anomaly-hr")
     settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = hr_owner.pk
@@ -134,6 +224,16 @@ def test_project_end_retargets_open_anomaly_and_queues_new_recipient(settings):
         recipient_key="project-manager:old",
         state=OnboardingAnomalyDispatch.State.QUEUED,
     )
+    if existing_hr_anomaly:
+        OnboardingAnomaly.objects.create(
+            onboarding=onboarding,
+            kind=anomaly.kind,
+            reminder_date=anomaly.reminder_date,
+            state="OPEN",
+            recipient_role="HR",
+            recipient_key=f"hr:{hr_owner.pk}",
+            recipient_user=hr_owner,
+        )
 
     rows = handoff_project_onboarding_items(
         actor,
@@ -141,12 +241,16 @@ def test_project_end_retargets_open_anomaly_and_queues_new_recipient(settings):
         trigger="PROJECT_ENDED",
     )
 
-    assert len(rows) == 2
+    assert len(rows) == (3 if existing_hr_anomaly else 2)
     anomaly.refresh_from_db()
-    assert anomaly.recipient_role == OnboardingAnomaly.RecipientRole.HR
-    assert anomaly.recipient_user_id == hr_owner.pk
+    if existing_hr_anomaly:
+        assert anomaly.state == "RESOLVED"
+        assert OnboardingAnomaly.objects.filter(recipient_user=hr_owner, state="OPEN").count() == 1
+    else:
+        assert anomaly.recipient_role == OnboardingAnomaly.RecipientRole.HR
+        assert anomaly.recipient_user_id == hr_owner.pk
     dispatch = OnboardingAnomalyDispatch.objects.get(
-        anomaly=anomaly, recipient_key=f"hr:{hr_owner.pk}"
+        anomaly__onboarding=onboarding, recipient_key=f"hr:{hr_owner.pk}"
     )
     assert dispatch.state == OnboardingAnomalyDispatch.State.QUEUED
     old_dispatch.refresh_from_db()

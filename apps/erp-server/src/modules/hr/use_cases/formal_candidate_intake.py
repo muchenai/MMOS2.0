@@ -13,6 +13,7 @@ from modules.annotation.project_status import TERMINAL_PROJECT_STATUSES
 from modules.audit.services import record_business_operation
 from modules.organization.models import Organization
 
+from ..candidate_fields import SOURCE_KEYS, canonical_snapshot
 from ..models import Candidate, CandidateSourceRecord, PendingOnboarding
 from .candidate_numbers import FORMAL_SOURCE_KEY, assign_candidate_number
 from .candidate_sample_supplement import lock_local_candidate_updates
@@ -21,19 +22,7 @@ TRAINING_SCOPE_UNVERIFIED = "training_scope_unverified"
 TRAINING_SCOPE_CONFIRMATION = "training_scope_confirmation"
 SOURCE_VERSION_CONFLICT = "source_version_conflict"
 
-CANDIDATE_FIELDS = (
-    "name",
-    "recruitment_number",
-    "arrival_date",
-    "role",
-    "work_location",
-    "project",
-    "recruiter",
-    "department",
-    "first_day_status",
-    "second_day_status",
-    "legacy_employee_no",
-)
+CANDIDATE_FIELDS = SOURCE_KEYS | {"legacy_employee_no"}
 CANDIDATE_DETAILS_FIELDS = (
     "name",
     "arrival_date",
@@ -42,6 +31,12 @@ CANDIDATE_DETAILS_FIELDS = (
     "project",
     "recruiter",
     "department",
+    "phone",
+    "email",
+    "personnel_type",
+    "training_plan",
+    "project_owner",
+    "group_link",
 )
 
 
@@ -55,17 +50,25 @@ def formal_candidate_refresh_limit(source):
     )
 
 
-def formal_candidate_refresh_page(source, *, after, through, limit):
-    return list(
-        CandidateSourceRecord.objects.filter(source=source, pk__gt=after, pk__lte=through)
-        .order_by("pk")
-        .values_list("pk", "record_id")[:limit]
-    )
+def formal_candidate_refresh_page(
+    source, *, after, through, limit, arrival_from=None, arrival_through=None
+):
+    rows = CandidateSourceRecord.objects.filter(source=source, pk__gt=after, pk__lte=through)
+    if arrival_from and arrival_through:
+        rows = rows.filter(
+            candidate__details__arrival_date__gte=arrival_from,
+            candidate__details__arrival_date__lte=arrival_through,
+        ).exclude(candidate__training_checkouts__match_state="matched")
+    return list(rows.order_by("pk").values_list("pk", "record_id")[:limit])
 
 
 def _scope(data, scope_map):
-    project_id = scope_map["projects"].get(data.get("project"))
-    department_id = scope_map["departments"].get(data.get("department"))
+    project = data.get("project")
+    department = data.get("department")
+    project_id = scope_map["projects"].get(project) if isinstance(project, str) else None
+    department_id = (
+        scope_map["departments"].get(department) if isinstance(department, str) else None
+    )
     if data.get("project"):
         if (
             project_id
@@ -152,7 +155,7 @@ def _classification(snapshot, is_part_time):
     if is_part_time is True:
         return "external", ["external_routing_pending"]
     if is_part_time is not False:
-        return "review", ["role_unverified"]
+        return "review", ["personnel_type_unverified"]
     if not snapshot.get("name"):
         return "review", ["identity_unverified"]
     return "internal", []
@@ -166,7 +169,7 @@ def _valid_new_observation(kind, snapshot, business_date, conditions):
             snapshot.get("arrival_date") == business_date.isoformat()
             and snapshot.get("first_day_status") == "培训中"
         )
-    if kind != "supplement":
+    if kind not in {"supplement", "arrival"}:
         return False
     if conditions.get("name") and snapshot.get("name") != conditions["name"]:
         return False
@@ -201,7 +204,7 @@ def _observation_issue(row, snapshot, source_modified_ms, mapping_version, batch
         return ""
 
     # A derived field can differ even when the provider reports the same modified time.
-    if snapshot != row.snapshot or row.read_issue == SOURCE_VERSION_CONFLICT:
+    if snapshot != canonical_snapshot(row.snapshot) or row.read_issue == SOURCE_VERSION_CONFLICT:
         row.read_issue = SOURCE_VERSION_CONFLICT
         row.save(update_fields=["read_issue"])
         return SOURCE_VERSION_CONFLICT
@@ -233,6 +236,7 @@ def apply_formal_candidate_observation(
     number_status,
     number_scope_digest="",
     actor=None,
+    training_flow=None,
 ):
     """Store the source projection and apply eligible facts under the existing HR write lock."""
     if not FORMAL_SOURCE_KEY.fullmatch(source_key := f"feishu-candidate:{source}:{record_id}"):
@@ -241,7 +245,8 @@ def apply_formal_candidate_observation(
         raise ValueError("candidate_business_date_invalid")
     if type(source_modified_ms) is not int or not 0 < source_modified_ms < 2**63:
         return {"outcome": "review", "issue": "source_version_unavailable"}
-    snapshot = {key: snapshot[key] for key in CANDIDATE_FIELDS if key in snapshot}
+    snapshot = canonical_snapshot(snapshot)
+    snapshot = {key: value for key, value in snapshot.items() if key in CANDIDATE_FIELDS}
     if not _valid_new_observation(kind, snapshot, business_date, conditions):
         return {"outcome": "review", "issue": "source_filter_mismatch"}
 
@@ -264,9 +269,11 @@ def apply_formal_candidate_observation(
     if not row:
         row = CandidateSourceRecord(source=source, record_id=record_id)
     before = (row.disposition, row.issues, row.read_issue)
-    changed = [key for key in CANDIDATE_FIELDS if row.snapshot.get(key) != snapshot.get(key)]
+    changed = [
+        key for key in sorted(CANDIDATE_FIELDS) if row.snapshot.get(key) != snapshot.get(key)
+    ]
     row.disposition, issues = _classification(snapshot, is_part_time)
-    if snapshot.get("first_day_status") == "培训中" and snapshot.get("second_day_status") == "通过":
+    if snapshot.get("first_day_status") == "培训中" and snapshot.get("training_result") == "通过":
         issues.append("source_training_conflict")
     candidate = Candidate.objects.select_for_update().filter(pk=row.candidate_id).first()
     if candidate and _identity_changed(candidate.details, snapshot):
@@ -293,6 +300,7 @@ def apply_formal_candidate_observation(
                 number_scope_digest,
                 actor,
                 created,
+                training_flow,
             )
         )
         row.candidate = candidate
@@ -344,19 +352,42 @@ def _apply_candidate(
     number_scope_digest,
     actor,
     created,
+    training_flow=None,
 ):
 
     issues = []
     details = candidate.details.copy()
+    if (kind == "arrival" or training_flow == "project_v1") and not details.get("local_training"):
+        details["training_flow"] = "project_v1"
     old_number = details.get("recruitment_number")
     old_employee = details.get("employee_no")
     new_number = snapshot.get("recruitment_number")
     if row.disposition == "internal":
+        details["source_profile"] = {
+            **canonical_snapshot(details.get("source_profile")),
+            **{key: value for key, value in snapshot.items() if value not in (None, "", [])},
+        }
         for key in CANDIDATE_DETAILS_FIELDS:
+            if (
+                key == "project"
+                and details.get("training_flow") == "project_v1"
+                and candidate.pk
+                and candidate.training_checkouts.filter(match_state="matched").exists()
+            ):
+                if snapshot.get(key) != details.get(key):
+                    issues.append("checked_out_project_changed")
+                continue
+            if key == "department" and isinstance(snapshot.get(key), (list, dict)):
+                continue
             if snapshot.get(key) or (key in ("project", "department") and key in snapshot):
                 details[key] = snapshot[key]
         if created and kind == "regular":
             details["first_day_status"] = "培训中"
+        if details.get("training_flow") == "project_v1" and (
+            not candidate.pk
+            or not candidate.training_checkouts.filter(match_state="matched").exists()
+        ):
+            details["first_day_status"] = snapshot.get("first_day_status") or "待确定"
         employee_no, issue = assign_candidate_number(
             candidate.source_key, snapshot.get("legacy_employee_no")
         )

@@ -1,9 +1,10 @@
 from datetime import date
+from io import BytesIO
 from typing import Annotated, Literal
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.views.decorators.debug import sensitive_variables
 from ninja import File, Form, Query, Router, Status
 from ninja.errors import HttpError
@@ -32,6 +33,7 @@ from .candidate_sample_schemas import (
     LocalContractLaunchInput,
     LocalContractReceiptInput,
     LocalContractRecoveryInput,
+    LocalContractRelaunchInput,
     LocalContractResult,
     LocalContractRetryInput,
     LocalContractTerminationInput,
@@ -78,6 +80,7 @@ from .schemas import (
     CompanyAssignmentPreview,
     CompanyAssignmentSubmitInput,
     ContractRenewalDetail,
+    ContractRenewalDiscoveryResult,
     ContractRenewalEmployeeDecisionInput,
     ContractRenewalManualCompleteInput,
     ContractRenewalManualResultInput,
@@ -98,9 +101,11 @@ from .schemas import (
     PersonAttendance,
     PersonBankAccountView,
     PersonDetail,
+    PersonFeishuSource,
     PersonInput,
     PersonnelChangeDetail,
     PersonnelChangeQuery,
+    PersonnelChangeReleaseInput,
     PersonnelChangesPage,
     PersonOut,
     PersonUpdateInput,
@@ -113,6 +118,12 @@ from .work_location_schemas import (
 )
 
 router = Router(tags=["hr"])
+from .project_training_api import router as project_training_router  # noqa: E402
+
+router.add_router("", project_training_router)
+from .attendance_records_api import router as attendance_records_router  # noqa: E402
+
+router.add_router("", attendance_records_router)
 
 from .recruitment_api import router as recruitment_router  # noqa: E402
 
@@ -129,8 +140,43 @@ def candidate_page(request, query: Query[CandidatePageQuery]):
     response={200: CandidateDetail, **ERRORS},
     operation_id="candidateDetail",
 )
-def candidate_detail(request, candidate_id: int):
-    return services.candidate_detail(request.auth, candidate_id)
+def candidate_detail(
+    request, candidate_id: int, response: HttpResponse, refresh_source: bool = False
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.candidate_detail(request.auth, candidate_id, refresh_source=refresh_source)
+
+
+@router.get(
+    "candidates/{candidate_id}/attachments/{field}/{key}",
+    response={200: None, **ERRORS},
+    operation_id="candidateAttachment",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                }
+            }
+        }
+    },
+)
+def candidate_attachment(
+    request,
+    candidate_id: int,
+    field: Literal["resume_attachment", "minor_certificate", "written_test"],
+    key: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+):
+    file = services.candidate_attachment(request.auth, candidate_id, field, key)
+    response = FileResponse(
+        BytesIO(file["content"]),
+        as_attachment=True,
+        filename=file["name"],
+        content_type="application/octet-stream",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @router.get(
@@ -176,6 +222,16 @@ def person_detail(request, person_id: int, response: HttpResponse):
     return services.person_detail(request.auth, person_id)
 
 
+@router.post(
+    "people/{person_id}/feishu-source/refresh",
+    response={200: PersonFeishuSource, **ERRORS},
+    operation_id="refreshPersonFeishuSource",
+)
+@sensitive_variables()
+def refresh_person_feishu_source(request, person_id: int):
+    return services.refresh_personnel_source(request.auth, person_id)
+
+
 @router.get(
     "people/{person_id}/bank-accounts",
     response={200: list[PersonBankAccountView], **ERRORS},
@@ -198,9 +254,25 @@ def person_attendance(request, person_id: int, month: str = ""):
         )
     except ValueError as exc:
         raise HttpError(422, "月份格式应为 YYYY-MM") from exc
-    from modules.annotation import services as annotation_services
+    return services.person_attendance(request.auth, person_id, selected)
 
-    return annotation_services.person_attendance(request.auth, person_id, selected)
+
+@router.post(
+    "people/{person_id}/attendance/sync",
+    response={200: PersonAttendance, **ERRORS},
+    operation_id="refreshPersonAttendance",
+)
+@sensitive_variables()
+def refresh_person_attendance(request, person_id: int, month: str = ""):
+    from datetime import datetime
+
+    try:
+        selected = (
+            datetime.strptime(month, "%Y-%m").date() if month else date.today().replace(day=1)
+        )
+    except ValueError as exc:
+        raise HttpError(422, "月份格式应为 YYYY-MM") from exc
+    return services.refresh_personal_attendance(request.auth, person_id, selected)
 
 
 @router.get("personnel-changes", response={200: PersonnelChangesPage, **ERRORS})
@@ -211,6 +283,17 @@ def personnel_changes(request, query: Query[PersonnelChangeQuery]):
 @router.get("personnel-changes/{change_id}", response={200: PersonnelChangeDetail, **ERRORS})
 def personnel_change_detail(request, change_id: int):
     return services.personnel_change_detail(request.auth, change_id)
+
+
+@router.post(
+    "personnel-changes/{change_id}/release",
+    response={200: PersonnelChangeDetail, **ERRORS},
+    operation_id="releasePastPersonnelChange",
+)
+def release_past_personnel_change(request, change_id: int, payload: PersonnelChangeReleaseInput):
+    """Confirm a past-dated change that arrived before the integration boundary."""
+    change = services.release_past_change(request.auth, change_id, **payload.model_dump())
+    return services.personnel_change_detail(request.auth, change.pk)
 
 
 @router.get("people", response={200: PeoplePage, **ERRORS}, exclude_unset=True)
@@ -585,6 +668,15 @@ def contract_renewals(
     )
 
 
+@router.post(
+    "contract-renewals/discover",
+    response={200: ContractRenewalDiscoveryResult, **ERRORS},
+    operation_id="discoverContractRenewals",
+)
+def discover_contract_renewals(request):
+    return services.discover_contract_renewals(request.auth)
+
+
 @router.get(
     "contract-renewals/{renewal_id}",
     response={200: ContractRenewalDetail, **ERRORS},
@@ -613,7 +705,7 @@ def record_contract_renewal_employee_decision(
     request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalEmployeeDecisionInput
 ):
     return services.record_contract_renewal_employee_decision(
-        request.auth, renewal_id, decision=payload.decision
+        request.auth, renewal_id, **payload.model_dump()
     )
 
 
@@ -625,7 +717,7 @@ def record_contract_renewal_pm_decision(
     request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalPmDecisionInput
 ):
     return services.record_contract_renewal_pm_decision(
-        request.auth, renewal_id, decision=payload.decision
+        request.auth, renewal_id, **payload.model_dump()
     )
 
 
@@ -768,6 +860,18 @@ def recover_onboarding_contract_task(
 )
 def verify_onboarding_contract_retry(request, onboarding_id: int, payload: LocalContractRetryInput):
     return services.approve_direct_contract_retry(
+        request.auth, onboarding_id, **payload.model_dump()
+    )
+
+
+@router.post(
+    "onboarding-contract-samples/{onboarding_id}/relaunch",
+    response={200: bool, **ERRORS},
+    operation_id="relaunchOnboardingContract",
+)
+def relaunch_onboarding_contract(request, onboarding_id: int, payload: LocalContractRelaunchInput):
+    """Re-issue a contract that Fadada ended without a signature (rejected/expired)."""
+    return services.retry_terminal_direct_contract(
         request.auth, onboarding_id, **payload.model_dump()
     )
 

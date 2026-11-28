@@ -8,6 +8,8 @@ from erp_server.business import PositiveId, StrictSchema
 
 
 class ProjectPersonnelOut(Schema):
+    candidate_id: int | None = None
+    can_assess_training: bool = False
     key: str
     employee_no: str
     name: str

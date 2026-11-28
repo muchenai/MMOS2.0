@@ -7,6 +7,7 @@ from tests.granular_helpers import create_ready_actor
 
 from modules.annotation import models, services
 from modules.annotation.models import Customer, Project
+from modules.annotation.project_status import ProjectStatus
 from modules.annotation.use_cases import output_sources
 from modules.annotation.use_cases import output_sources as domain
 from modules.integration.dto.project_tables import (
@@ -22,11 +23,14 @@ def output_fixture(db, monkeypatch, settings):
     actor.user_permissions.add(
         Permission.objects.get(codename="change_project", content_type__app_label="annotation")
     )
+    # Explicitly non-trial: the model default is TRIAL, whose output scope only
+    # admits "试标" rows. Trial-scope tests set TRIAL themselves.
     project = Project.objects.create(
         project_code="OUT-1",
         project_name="Output",
         customer=Customer.objects.create(customer_name="Output"),
         pm=person,
+        status=ProjectStatus.OPERATING,
     )
     monkeypatch.setattr(
         domain,

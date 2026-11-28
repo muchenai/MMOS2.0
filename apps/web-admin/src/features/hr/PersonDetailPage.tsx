@@ -21,7 +21,7 @@ import { PersonContractsPanel } from './PersonContractsPanel';
 import { PersonDossierPanel } from './PersonDossierPanel';
 import { PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
-import { PersonAttendancePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
+import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
 
 const personTypeLabels: Record<string, string> = {
   EMPLOYEE: '员工', INTERNAL: '内部人员', EXTERNAL: '外部人员',
@@ -108,11 +108,15 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         readOnboarding={readOnboardingCases} readHistorical={readHistoricalContracts} />,
     }] : []),
     {
-      key: 'attendance', label: '出勤记录',
-      children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} />,
+      key: 'attendance', label: '飞书出勤记录',
+      children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} navigate={navigate} />,
     },
     ...(readOnboardingCases ? [{
       key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} navigate={navigate} />,
+    }] : []),
+    ...(row?.feishu_source ? [{
+      key: 'feishu-source', label: '飞书来源',
+      children: <PersonFeishuSourcePanel personId={id} source={row.feishu_source} reload={state.reload} />,
     }] : []),
     ...(canReadLinks(capabilities) ? [{ key: 'identity', label: '身份与登录', children: <PersonIdentityPanel compact personId={id} capabilities={capabilities} onApplied={() => { state.reload(); setIdentityRevision(value => value + 1); }} /> }] : []),
   ];

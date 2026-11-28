@@ -1,19 +1,32 @@
 import type { CandidateDetail, LocalTrainingRow } from "./api";
 
-export type TrainingRecord = LocalTrainingRow & Partial<Pick<CandidateDetail, "formal" | "has_onboarding" | "can_retry_training_link">>;
+export type TrainingRecord = LocalTrainingRow & Partial<Pick<CandidateDetail, "formal" | "has_onboarding" | "can_retry_training_link" | "training_flow" | "project_training">>;
 
 export function candidateTrainingPhase(row: TrainingRecord) {
+  if (row.training_flow === "project_v1") {
+    if (!row.project_training) return row.first_day_status === "岗前培训中放弃" ? "已放弃培训" : "待签退";
+    return row.project_training.state === "training" ? row.project_training.overdue ? "逾期未评定" : "项目培训中" : "评定结果";
+  }
   if (row.has_onboarding || row.onboarding_id || row.day_two_outcome || row.day_one_outcome === "eliminated") return "评定结果";
   return row.day_one_passed ? "次日评定" : "首日评定";
 }
 
 const issues: Record<string, string> = {
   candidate_identity_conflict: "候选身份冲突",
+  candidate_scope_changed: "来源项目或部门已变化，请由人事核对归属",
+  candidate_source_record_unavailable: "暂未读到这条来源记录，已保留最近有效资料",
+  candidate_source_unavailable: "候选人来源暂时无法读取",
+  candidate_sync_source_unconfigured: "候选人来源配置待核对",
+  candidate_sync_app_unconfigured: "候选人来源应用配置待核对",
+  candidate_source_rejected: "飞书拒绝读取，请核对来源权限",
+  candidate_source_record_invalid: "来源字段结构待核对",
   identity_unverified: "候选身份待核对",
   role_unverified: "应聘岗位待核对",
+  personnel_type_unverified: "人员类型待核对",
   external_routing_pending: "兼职待外部分流",
   training_scope_unverified: "培训归属待核对",
-  source_training_conflict: "来源的首日状态与次日结论冲突",
+  source_training_conflict: "来源的第一天状态与培训结果评定冲突",
+  checked_out_project_changed: "来源项目已变化，本次培训继续使用签退时确认的项目",
   recruitment_number_missing: "招聘编号缺失",
   recruitment_number_duplicate: "招聘编号重复",
   recruitment_number_incomplete: "招聘编号待完整范围核验",

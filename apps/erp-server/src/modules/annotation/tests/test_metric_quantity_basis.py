@@ -5,6 +5,7 @@ import pytest
 from ninja.errors import HttpError
 
 from modules.annotation import models, services
+from modules.annotation.tests.test_output_effective_policy import accepted
 from modules.annotation.tests.test_project_metrics import metrics_fixture as metrics_fixture
 from modules.annotation.tests.test_project_metrics import row
 from modules.annotation.use_cases.project_metrics import summarize_metrics
@@ -94,6 +95,8 @@ def test_basis_update_is_versioned_audited_and_does_not_change_sync_source(
 
 def test_rejected_numeric_rows_are_visible_until_fixed(metrics_fixture, sync_fixture):
     f = sync_fixture
+    # Source 有效产出量 only replaces 产出量 inside an accepted period.
+    accepted(f)
     services.update_output_metric_basis(
         f.actor, f.project.pk, {"version": 1, "quantity_basis": "EFFECTIVE"}
     )

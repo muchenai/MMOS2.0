@@ -11,7 +11,7 @@ function renderBackfill(workDates: string[]) {
   const row: Row = {
     key: 'case:1', name: '甲', employee_no: 'A1', project_name: '目标', project_id: 7,
     person_id: 11, manager_id: 9, manager_name: '乙', actions: ['backfill'],
-    version: 1, kind: 'CASE', status: 'OPEN', classification: 'FULL_TIME', relation: '',
+    version: 1, kind: 'CASE', status: 'OPEN', classification: 'FULL_TIME', classification_reason: '', relation: '',
     actor_name: '', authorizer_name: '', historical: true, recorded_at: '', reason: '',
     starts_on: '2026-11-18', ends_on: '2026-11-23',
     origin_choices: [{ id: 1, name: '原项目' }],
@@ -77,7 +77,7 @@ it('拖已选组和未选人员仅预填目标项目，取消后没有提交', a
   const rows: Row[] = ['甲', '乙', '丙'].map((name, i) => ({
     key: 'release:' + i, name, employee_no: 'D' + i, project_name: '原项目', project_id: 7,
     person_id: i + 1, manager_id: 9, manager_name: '原PM', actions: ['transfer'],
-    version: 1, kind: 'RELEASE', status: 'PUBLISHED', classification: 'FULL_TIME', relation: '',
+    version: 1, kind: 'RELEASE', status: 'PUBLISHED', classification: 'FULL_TIME', classification_reason: '', relation: '',
     actor_name: '', authorizer_name: '', historical: false, recorded_at: '', reason: '',
   }));
   vi.spyOn(schedulingApi, 'workspace').mockResolvedValue({
@@ -119,7 +119,7 @@ it('已生效安排独立显示待核实及业务日', async () => {
   vi.spyOn(schedulingApi, 'rows').mockResolvedValue({ total: 1, items: [{
     key: 'a:4', version: 3, name: '甲', employee_no: 'D1', project_name: '目标项目',
     person_id: 3, project_id: 2, manager_id: 5, manager_name: 'PM乙', actions: [],
-    kind: 'TRANSFER', status: 'ACTIVE', classification: '', relation: '',
+    kind: 'TRANSFER', status: 'ACTIVE', classification: '', classification_reason: '', relation: '',
     actor_name: '', authorizer_name: '', historical: false, recorded_at: '', reason: '',
     output_check: { status: 'NEEDS_VERIFICATION', work_date: '2026-11-19', projects: [] },
   }]});

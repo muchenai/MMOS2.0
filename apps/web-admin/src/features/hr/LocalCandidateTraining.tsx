@@ -1,4 +1,5 @@
 import { TrainingSubsidySummary } from "./TrainingSubsidySummary";
+import { ProjectTrainingPanel } from "./ProjectTrainingPanel";
 import { RecruitmentNumberReview } from "./RecruitmentNumberReview";
 import { candidateTrainingPhase, type TrainingRecord } from "./candidateSourceLabels";
 import { useCallback, useState } from "react";
@@ -49,6 +50,17 @@ export function LocalCandidateTraining({ candidateId, candidateName, close }: {
 }
 
 export function CandidateTrainingPanel({ row, busy, setBusy, loading = false, saved }: {
+  row: TrainingRecord;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
+  loading?: boolean;
+  saved: () => void;
+}) {
+  if (row.training_flow === "project_v1") return <ProjectTrainingPanel row={{ ...row, project_training: row.project_training ?? null }} saved={saved} />;
+  return <LegacyCandidateTrainingPanel row={row} busy={busy} setBusy={setBusy} loading={loading} saved={saved} />;
+}
+
+function LegacyCandidateTrainingPanel({ row, busy, setBusy, loading = false, saved }: {
   row: TrainingRecord;
   busy: boolean;
   setBusy: (value: boolean) => void;
@@ -125,7 +137,7 @@ export function CandidateTrainingPanel({ row, busy, setBusy, loading = false, sa
               <Button disabled={disabled} onClick={() => startAssessment("day_two_reserve")}>培训储备</Button>
             </> : <>
               <Button disabled={disabled} onClick={() => void submit({ action: "day_one" })}>首日通过</Button>
-              <Button disabled={disabled} onClick={() => startAssessment("day_one_eliminated")}>首日淘汰</Button>
+              {!row.formal && row.can_eliminate_first_day !== false && <Button disabled={disabled} onClick={() => startAssessment("day_one_eliminated")}>首日淘汰</Button>}
             </>}
           </Space>
         </>}
@@ -135,7 +147,7 @@ export function CandidateTrainingPanel({ row, busy, setBusy, loading = false, sa
       {numberReviewOpen && canVerify && row.recruitment_number && awaitingOnboarding &&
         <RecruitmentNumberReview number={row.recruitment_number} busy={disabled}
           onCancel={() => setNumberReviewOpen(false)} onConfirm={() => void submit({ action: "verify" })} />}
-      {row.can_correct && <Button disabled={disabled}
+      {row.can_correct && (row.day_two_outcome || row.can_eliminate_first_day !== false) && <Button disabled={disabled}
         onClick={() => startAssessment(row.day_two_outcome ? "day_two_eliminated" : "day_one_eliminated", true)}>
         {row.day_two_outcome === "eliminated" || row.day_one_outcome === "eliminated" ? "更正补贴天数" : "更正为淘汰"}
       </Button>}

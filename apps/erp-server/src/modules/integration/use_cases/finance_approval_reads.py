@@ -58,14 +58,14 @@ def _audit(record, job, action):
 
 def _reason(code):
     return {
-        "part_time_source_discrepancy": "来源与固定依据不一致，已保留固定金额、项目和附件",
+        "part_time_source_discrepancy": "飞书审批单与审批通过时不一致，已保留原金额、项目和附件",
         "part_time_attachment_changed": "发佣附件已变更，请财务核对",
-        "finance_approval_amount_missing": "来源金额尚未完整读取，已保留可用依据",
-        "finance_approval_fields_unconfirmed": "来源字段映射尚未确认，保留此前成功数据",
+        "finance_approval_amount_missing": "飞书审批单金额尚未完整读取，已保留可用内容",
+        "finance_approval_fields_unconfirmed": "飞书审批单字段对应关系待确认，保留此前读取的内容",
         "finance_approval_queue_unavailable": "读取队列暂不可用，任务已保存等待恢复",
-        "finance_approval_source_changed": "来源配置已变更，请核对后重试",
+        "finance_approval_source_changed": "飞书审批读取配置已变更，请核对后重试",
         "finance_approval_read_exhausted": "自动读取次数已用尽，请核对原因后重试",
-    }.get(code, "来源审批读取未完成，保留此前成功数据及失败原因")
+    }.get(code, "飞书审批读取未完成，保留此前成功读取的内容及失败原因")
 
 
 def _safe_code(code):
@@ -283,7 +283,7 @@ def retry_finance_approval_read(actor, record_id, data):
         if not finance_record_rows(actor).filter(pk=record.pk).exists() or not valid_record_source(
             record, config
         ):
-            raise HttpError(409, "来源身份或读取配置待核实，不能自动重读")
+            raise HttpError(409, "飞书审批实例或读取配置待核实，暂不能重新读取")
         fingerprint = _digest({"actor_id": actor.pk, **payload})
         existing = record.read_jobs.filter(request_key=key).first()
         if existing:
@@ -438,14 +438,14 @@ def _match_project(record, values):
         and not values["project_code"]
         and values["application"].get("payment_details")
     ):
-        return None, "UNMATCHED", "来源包含多项目付款明细，保留各行等待核对，不自动归集成本"
+        return None, "UNMATCHED", "飞书审批单包含多个项目的付款明细，各行保留待核对，不自动归集成本"
     project = (
         Project.objects.filter(project_code=values["project_code"]).first()
         if values["project_code"]
         else None
     )
     if project is None or values["project_name"] and values["project_name"] != project.project_name:
-        return None, "UNMATCHED", "项目编号缺失或名称不对应，保留来源等待核对"
+        return None, "UNMATCHED", "项目编号缺失或与项目名称不对应，保留飞书审批单内容等待核对"
     return project, "MATCHED", ""
 
 
@@ -493,6 +493,13 @@ def process_finance_approval_read_job(job_id):
             _failed(record, job, "finance_approval_source_changed")
             return
         if error:
+            if error == "part_time_attachment_changed" and values is not None:
+                from .finance_part_time_snapshot import approved_facts_differ
+
+                # Attachment verification runs first; a changed amount or project still
+                # decides the reason, as it does when the snapshot comparison runs.
+                if approved_facts_differ(record, values, snapshot):
+                    error = "part_time_source_discrepancy"
             _failed(record, job, error, retryable=retryable)
             return
         if record.approval_type == "PROJECT_PAYMENT":

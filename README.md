@@ -146,6 +146,14 @@ pnpm test:e2e:sync
 
 日常前端开发可运行 `pnpm test:web:changed`，只验证未提交改动影响到的测试；
 提交、合并及 CI 仍运行 `pnpm test:web` 全量回归。
+后端全量约 1 万项，串行需数小时（迁移图测试每项 3–10 分钟）；CI 分两次并行执行：
+先 `uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE`，
+再 `uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE`。事务型测试结束时会清空整库，
+删掉数据迁移写入的种子数据，所以不能和普通测试混在同一个 worker 里（见 `apps/erp-server/conftest.py`）。
+每个 worker 使用独立的 `test_mmos_*_gwN` 测试库、独立的 Redis 库（8–15）和媒体目录，最多 8 个 worker。
+本地全量回归可使用同样的两条命令；不加 `--db-tests` 的串行运行保持原有顺序。
+8 个 worker 同时清库会超出 PostgreSQL 默认的锁表容量（报 `out of shared memory`），CI 的
+PostgreSQL 以 `max_locks_per_transaction=1024` 启动；本地并行运行的测试库也需要同样的设置。
 `pnpm test:web:profile` 执行全量测试并生成 `scratch/test-results/frontend.json` 耗时报告。
 测试环境固定使用 jsdom 30.1.0，Node 补丁版本同步固定为 22.22.2，详见
 [前端测试与性能说明](docs/runbooks/frontend-testing.md)。
@@ -264,6 +272,22 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 
 在 ERP 环境执行 `python manage.py check_onboarding_candidate_source`，输出北京时间当天的读取、分流和编号异常数量。预检只读取配置视图，不创建或修改候选人；视图内重复计数仅用于核对本批。
 
+### 飞书人员主库来源预检
+
+将 `FEISHU_PERSONNEL_SOURCE` 配置为 JSON 对象，包含已核对的 `tenant_key`、`base_id`、`table_id`、`view_id`、`anchor_fields` 及 108 项 `fields`。`anchor_fields` 固定人员编号、招聘编号、人员阶段、在职状态、人员出勤状态同步、企业飞书账号、个人飞书账号和身份证号的字段 ID；`fields` 使用实时字段名作为键、字段 ID 作为值。系统会用 HR 飞书应用校验租户、字段类型、锚点唯一性、108 项字段名与 ID 的对应关系，再读取视图的首批记录检查稳定 `record_id`。
+
+在 ERP 环境执行 `python manage.py check_personnel_source`。命令只输出字段数量、映射数量和首批记录数量，不写入人员、任职或登录身份。人员详情的“飞书来源”页签读取 `PersonDetail.feishu_source`，点击“刷新飞书来源”后按员工编号读取单条来源记录，保存最近一次成功快照和失败原因；失败时保留最近一次成功值。身份证、联系方式、附件、银行和薪资字段继续按现有人员、资料、银行及薪资权限脱敏。
+
+使用 Docker Compose 时需通过根目录 `.env` 提供 `FEISHU_PERSONNEL_SOURCE`，`deploy/compose/compose.yaml` 已将该变量传入 ERP、Celery worker 和 beat。直接在宿主机运行管理命令时，要先把同一环境文件注入进程。
+
+需要核对单条来源时执行 `python manage.py read_personnel_record <员工编号>`。自动编号字段会按飞书规则去掉固定前缀后查询，命令只输出源记录标识、映射字段数和本条实际返回的非空字段数，不回显个人资料。
+
+### 飞书个人出勤真实读取
+
+将 `FEISHU_PERSONAL_ATTENDANCE` 配置为 JSON 对象，例如 `{"enabled":true,"employee_type":"employee_id"}`。系统使用 HR 飞书应用调用官方考勤接口 `attendance/v1/user_tasks/query` 和 `attendance/v1/user_stats_datas/query`，每日打卡结果与月度统计分别保存为可追溯读取版本。人员定位只接受已核实的 `FeishuPersonMapping`，且员工编号快照必须与 MMOS 人员一致。
+
+人员详情“出勤记录”页的刷新按钮调用 `POST /api/v1/hr/people/{person_id}/attendance/sync?month=YYYY-MM`。读取失败会保存失败版本并保留最近一次成功数据。HR 应用需要开通考勤数据读取权限，并在考勤管理后台将测试员工纳入应用可读数据范围。若月度统计字段不是默认的“出勤时长/实际出勤时长/考勤时长/工作时长”，可在该 JSON 中增加 `duration_codes` 或 `duration_titles`。
+
 ### 飞书招聘 Offer 与入职资料表
 
 `HR_ONBOARDING_ENABLED=true` 开放候选人、入职及人员合同工作流，仍按 IAM 角色和范围授权。
@@ -298,6 +322,10 @@ lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另�
 检查在途批次。已保存候选、有效培训、资料绑定、任务回执及占号仍用于查询与续办。真实账号创建、
 正式建档、签署及出勤由对应流程另行衔接。
 本地样例补录、模拟账号和模拟签署额外受 `HR_ONBOARDING_SIMULATION_ENABLED` 限制，仅本地设置和测试设置启用。
+
+真实法大大 FASC 5.1 UAT Provider、模板 payload、局域网轮询和 PDF 归档配置见
+[法大大 UAT 联调运行手册](docs/runbooks/fadada-uat.md)。Provider 默认关闭，应用在法大大后台上线且模板参与方、控件 ID 完成核对后才配置
+`FADADA_ONBOARDING_PROVIDER_FACTORY`。
 
 使用 HR 飞书应用对指定招聘视图执行只读同步。环境变量 `FEISHU_ONBOARDING_OFFER_SOURCE` 填写 JSON 对象，字段包括 `tenant_key`、`base_id`、`table_id`、`view_id`、`recruitment_number_field_id` 和 `issuer_employee_no_field_id`。使用已确认的招聘视图，视图仅纳入可发放资料链接的 Offer。两个字段均使用文本类型，保留编号前导零。发放人按允许租户内预开通的飞书员工编号识别。HR 应用须能读取该视图及核验所属租户。
 

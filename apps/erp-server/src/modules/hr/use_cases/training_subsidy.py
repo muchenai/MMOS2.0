@@ -16,9 +16,13 @@ def subsidy_fact(details):
     latest = second or training.get("day_1", {})
     if latest.get("outcome") == "eliminated":
         basis = (
-            "corrected"
-            if latest.get("subsidy_correction_reason")
-            else ("day_two" if second else "day_one")
+            "project_elimination"
+            if latest.get("flow") == "project_v1"
+            else (
+                "corrected"
+                if latest.get("subsidy_correction_reason")
+                else ("day_two" if second else "day_one")
+            )
         )
         return basis, latest
     return None
@@ -44,7 +48,11 @@ def publish_subsidy(actor, candidate_id, fact):
     days = (
         2
         if basis == "confirmed_exit"
-        else payroll.parse_training_subsidy_days(evidence.get("subsidy_days"))
+        else payroll.parse_training_subsidy_days(
+            evidence.get("subsidy_days"),
+            maximum=evidence.get("locked_days", 2),
+            decimal_places=8 if basis == "project_elimination" else 1,
+        )
     )
     if days is None:
         raise HttpError(409, "请先按实际培训天数核对补贴依据")
@@ -55,6 +63,7 @@ def publish_subsidy(actor, candidate_id, fact):
             days=days,
             actor_id=actor.pk,
             reason=evidence.get("subsidy_correction_reason", ""),
+            maximum=evidence.get("locked_days", 2),
         )
     except DatabaseError:
         evidence["subsidy_generation"] = "failed"
@@ -107,7 +116,11 @@ def subsidy_projections(actor, candidates):
     for candidate_id, (basis, evidence) in facts.items():
         record = records.get(candidate_id)
         days = (
-            payroll.parse_training_subsidy_days(evidence.get("subsidy_days"))
+            payroll.parse_training_subsidy_days(
+                evidence.get("subsidy_days"),
+                maximum=evidence.get("locked_days", 2),
+                decimal_places=8 if basis == "project_elimination" else 1,
+            )
             if basis != "confirmed_exit"
             else 2
         )
@@ -133,7 +146,9 @@ def subsidy_projections(actor, candidates):
                 else may_retry and (basis != "corrected" or may_correct)
             ),
             "money": {
-                "days": format(record["days"], ".1f"),
+                "days": format(record["days"].normalize(), "f")
+                if basis == "project_elimination"
+                else format(record["days"], ".1f"),
                 "unit_rate": 80,
                 "amount": record["amount"],
                 "history": record["revisions"],

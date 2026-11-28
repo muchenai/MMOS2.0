@@ -60,10 +60,10 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
       {row.approval_type === "EXPENSE_CLAIM" && row.field_access?.approved_amount?.read === "full" && row.field_access?.paid_amount?.read === "full" && <ExpenseLoanOffsets key={`${row.id}:${row.version}`} expenseId={row.id} onChanged={state.reload} deny={state.deny} />}
       <Space wrap><Button onClick={() => { setQueued(false); state.reload(); }}>刷新</Button>{row.can_retry && canReadFinanceApprovals(capabilities) && <RetryRead key={`${row.id}:${row.version}`} record={row} onQueued={() => { setQueued(true); state.reload(); }} deny={state.deny} />}</Space>
       <section aria-label="原申请内容"><Typography.Title level={4}>原申请内容</Typography.Title><ApprovalSourceContent row={row} /></section>
-      <section aria-label="来源附件"><Typography.Title level={4}>来源附件</Typography.Title>
-        <Table rowKey="key" dataSource={row.attachments.filter(attachment => canOpenOriginal(attachment.field_access, "attachments")).map((attachment, index) => ({ ...attachment, index, key: `${attachment.source_field_id}:${index}` }))} pagination={false} scroll={{ x: 600 }} locale={{ emptyText: "暂无来源附件引用" }} expandable={{ expandedRowRender: attachment => <Descriptions size="small" column={1} items={[
-          { key: "reference", label: "来源引用", children: <span style={{ overflowWrap: "anywhere" }}>{attachment.source_reference || "未提供"}</span> },
-          { key: "field", label: "来源字段", children: attachment.source_field_id || "未提供" },
+      <section aria-label="附件"><Typography.Title level={4}>附件</Typography.Title>
+        <Table rowKey="key" dataSource={row.attachments.filter(attachment => canOpenOriginal(attachment.field_access, "attachments")).map((attachment, index) => ({ ...attachment, index, key: `${attachment.source_field_id}:${index}` }))} pagination={false} scroll={{ x: 600 }} locale={{ emptyText: "暂无附件" }} expandable={{ expandedRowRender: attachment => <Descriptions size="small" column={1} items={[
+          { key: "field", label: "飞书控件编码", children: attachment.source_field_id || "未提供" },
+          { key: "reference", label: "飞书附件引用", children: <span style={{ overflowWrap: "anywhere" }}>{attachment.source_reference || "未提供"}</span> },
         ]} /> }} columns={[
           { title: "附件名称", dataIndex: "name", render: value => value || "未提供" },
           { title: "访问状态", dataIndex: "status", render: value => value === "CONTROLLED" ? "受控下载" : "暂不可访问" }, { title: "原因", dataIndex: "reason", render: value => value || "—" },
@@ -72,7 +72,7 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
           </Space> : "—" },
         ]} />
       </section>
-      <Collapse items={[{ key: "sync", label: "同步记录与来源信息", children: <section aria-label="读取任务记录">
+      <Collapse items={[{ key: "sync", label: "读取记录与技术信息", children: <section aria-label="读取任务记录">
         <ApprovalReadHistory row={row} />
       </section> }]} />
     </Space>}

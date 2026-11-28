@@ -7,7 +7,11 @@ from hashlib import sha256
 from django.conf import settings
 
 from ..feishu.apps import business_app
-from ..feishu.candidate_reader import CANDIDATE_TYPES
+from ..feishu.candidate_reader import (
+    CANDIDATE_TYPES,
+    CORE_CANDIDATE_TYPES,
+    LEGACY_CANDIDATE_TYPES,
+)
 from .onboarding_candidate_preflight import _valid_id
 
 
@@ -49,10 +53,16 @@ def current_candidate_sync_config():
         raise ValueError("candidate_sync_app_unconfigured")
 
     fields = data["fields"]
+    accepted_fields = set(CANDIDATE_TYPES) | set(LEGACY_CANDIDATE_TYPES) | {"legacy_employee_no"}
+    has_training_result = isinstance(fields, dict) and (
+        "training_result" in fields or "second_day_status" in fields
+    )
     if (
         not isinstance(fields, dict)
-        or not set(CANDIDATE_TYPES).issubset(fields)
-        or set(fields) - set(CANDIDATE_TYPES) - {"legacy_employee_no"}
+        or not CORE_CANDIDATE_TYPES.issubset(fields)
+        or not has_training_result
+        or {"training_result", "second_day_status"}.issubset(fields)
+        or set(fields) - accepted_fields
         or not all(_valid_id(value) for value in fields.values())
         or len(set(fields.values())) != len(fields)
     ):

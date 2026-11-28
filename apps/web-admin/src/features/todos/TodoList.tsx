@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Button, Empty, Segmented, Table, Tabs } from "antd";
+import { Button, Empty, Segmented, Table, Tabs, Tag } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { EntityListPage, clickableRow } from "@mmos/ui";
 import { todoApi, type TodoTab } from "./api";
@@ -23,6 +23,7 @@ const types: Record<string, string> = {
   PROJECT_OUTPUT_BACKFILL: "产出补采审核",
   PM_MONTH_ATTENDANCE: "月度出勤审批",
   HR_CONTRACT_RENEWAL: "续签确认",
+  HR_PROJECT_TRAINING: "项目培训评定",
 };
 const descriptions: Record<TodoTab, string> = {
   PENDING: "需要你审核或处理的事项", HANDLED: "查看处理结果与审核记录", INITIATED: "跟踪你提交的申请进度",
@@ -42,7 +43,7 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tab === "PENDING" ? "当前没有需要你处理的事项" : tab === "HANDLED" ? "暂无已处理记录" : "暂无发起记录"} /> }}
       pagination={{ ...pagination, total: state.data.count }}
       columns={[
-        { title: "事项", key: "subject", render: (_, row) => <div className="todo-subject"><span className="todo-subject-title" title={row.title}>{row.title}</span><div className="todo-secondary"><span>{types[row.type] ?? "业务审核"}</span>{row.customer_name && <span>{row.customer_name}</span>}{row.round > 1 && <span>第 {row.round} 次提交</span>}</div></div> },
+        { title: "事项", key: "subject", render: (_, row) => <div className="todo-subject"><span className="todo-subject-title" title={row.title}>{row.title}</span><div className="todo-secondary"><span>{types[row.type] ?? "业务审核"}</span>{row.overdue && <Tag color="orange">逾期未评定</Tag>}{row.remaining_count != null && <span>剩余 {row.remaining_count} 人</span>}{row.customer_name && <span>{row.customer_name}</span>}{row.round > 1 && <span>第 {row.round} 次提交</span>}</div></div> },
         { title: "发起人", key: "initiator", width: 160, render: (_, row) => <div className="todo-person"><span>{personName(row.initiator_name)}</span><span className="todo-muted">{row.initiator_department_name || "—"}</span></div> },
         ...(tab !== "PENDING" ? [{ title: tab === "HANDLED" ? "处理结果" : "当前状态", key: "status", width: 110, render: (_: unknown, row: { status: string }) => <EnumTag domain="todo" value={row.status} /> }] : []),
         { title: tab === "HANDLED" ? "处理时间" : "提交时间", key: "time", width: 160, render: (_, row) => <time className="todo-date">{formatDateTime(tab === "HANDLED" ? row.handled_at : row.created_at)}</time> },

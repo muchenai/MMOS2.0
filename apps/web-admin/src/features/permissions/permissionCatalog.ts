@@ -3,7 +3,7 @@ import type { State } from "./api";
 export type CatalogPermission = State["catalog"][number];
 export const permissionCategories = [
   { key: "projects", name: "项目管理" },
-  { key: "acceptances", name: "分期验收" },
+  { key: "acceptances", name: "阶段验收" },
   { key: "customers", name: "客户管理" },
   { key: "operations", name: "经营与日记账" },
   { key: "contracts", name: "合同管理" },
@@ -34,7 +34,7 @@ const descriptions: Record<string, { category: Category; description: string }> 
   "annotation.direct_create_project": { category: "projects", description: "直接立项；还须满足指定部门有效主任职、申请归属与状态等业务条件。" },
   "annotation.manage_customers": { category: "customers", description: "查询和维护客户资料，供需求与项目选择客户使用。" },
   "integration.view_finance_approval": { category: "financeApprovals", description: "独立查看四类财务审批的来源事实、附件引用和读取结果；不授予重新读取、审批或付款。" },
-  "integration.read_finance_approval": { category: "financeApprovals", description: "重新读取已授权财务审批来源；仍需独立查看权限，不修改飞书审批结论，不产生实际付款或项目成本。" },
+  "integration.read_finance_approval": { category: "financeApprovals", description: "重新读取已授权的飞书财务审批；仍需独立查看权限，不修改飞书审批结论，不产生实际付款或项目成本。" },
   "annotation.view_settlement": { category: "finance", description: "查看授权项目的开票及回款进度；不包含登记或更正。" },
   "annotation.manage_settlement": { category: "finance", description: "登记和更正发票；仍须满足项目可见性、业务状态和金额校验。" },
   "annotation.record_receipt": { category: "finance", description: "登记回款并分配至发票；仍须满足业务范围、金额及重复登记校验。" },
