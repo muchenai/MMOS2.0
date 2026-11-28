@@ -9,6 +9,7 @@ from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from ninja.errors import HttpError
+from tests.finance_test_helpers import grant_finance
 from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
@@ -30,6 +31,8 @@ def roster(settings):
     actor, person = create_ready_actor(settings)
     company = attach_company_fixture(person)
     activate_granular_permissions()
+    # Position costs sit behind the independent finance workspace (6020e102).
+    grant_finance(person, "position_cost")
     for action in ("view", "create", "change", "delete", "import"):
         Permission.objects.get_or_create(
             content_type=ContentType.objects.get_for_model(PositionCostVersion),

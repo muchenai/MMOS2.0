@@ -9,6 +9,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from finance_test_helpers import business_values, grant_finance
 from granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
@@ -66,7 +67,7 @@ def test_current_cost_summary_query_count_is_bounded_at_one_five_twenty_rows(cos
         with CaptureQueriesContext(connection) as queries:
             result = services.current_position_cost_summary(actor, limit=limit)
         counts.append(len(queries))
-        assert result == dict(
+        assert business_values(result) == dict(
             items=[
                 dict(
                     position_name=position.position_name,
@@ -133,6 +134,7 @@ def test_summary_company_scope_and_grant_are_fresh_on_reused_actor(costs, settin
     activate_granular_permissions()
     actor, person = create_ready_actor(settings, suffix="summary-reader")
     company = attach_company_fixture(person)
+    grant_finance(person, "position_cost")
     Position.objects.filter(pk=positions[0].pk).update(company=company)
     other_company = Organization.objects.create(
         organization_code="summary-other-company",
