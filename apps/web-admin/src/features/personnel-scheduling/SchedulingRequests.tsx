@@ -30,7 +30,15 @@ export const periodColumn: TableColumnsType<Row>[number] = {
 export const statusColumn: TableColumnsType<Row>[number] = {
   title: '状态',
   width: 120,
-  render: (_, r) => (r.status ? <Tag>{label(r.status)}</Tag> : '—'),
+  render: (_, r) =>
+    !r.status && !r.overdue ? (
+      '—'
+    ) : (
+      <>
+        {r.status && <Tag>{label(r.status)}</Tag>}
+        {r.overdue && <Tag color="warning">{label('loan_overdue')}</Tag>}
+      </>
+    ),
 };
 export const requestColumns: TableColumnsType<Row> = [
   {

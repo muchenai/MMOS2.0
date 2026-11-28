@@ -22,6 +22,9 @@ export function SchedulingTodoLinks({ navigate }: { navigate: (path: string) => 
       <Button onClick={() => navigate('/project-people?view=cases')}>
         实际用人待补办（{counts.data.backfill}）
       </Button>
+      <Button onClick={() => navigate('/project-people?view=requests')}>
+        短期使用待归还（{counts.data.returns}）
+      </Button>
     </Space>
   );
 }

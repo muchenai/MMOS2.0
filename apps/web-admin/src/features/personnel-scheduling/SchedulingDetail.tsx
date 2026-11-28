@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { Button, Descriptions, Space } from 'antd';
+import { Alert, Button, Descriptions, Space } from 'antd';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { ReconciliationEvidence } from './ReconciliationPanel';
 import { schedulingApi, type Query, type Row } from './api';
 import { label } from './labels';
+import { displayActions } from './access';
 const outputStatus = {
   NEEDS_VERIFICATION: '待核实，当前可见范围内没有有效出勤证据',
   TARGET_ATTENDANCE: '目标项目有有效出勤',
@@ -44,6 +45,12 @@ export function SchedulingDetail({
     );
   return (
     <>
+      {record.overdue && (
+        <Alert
+          type="warning"
+          title="短期使用已到期待归还：到期不会自动结束，须由借入 PM 或其项目 PA 归还，归还前此人继续被占用。"
+        />
+      )}
       <Descriptions
         column={1}
         items={[
@@ -53,7 +60,7 @@ export function SchedulingDetail({
           ['业务编号', record.case_id ?? record.arrangement_id ?? record.person_id],
           ['所属或办理 PM', record.manager_name],
           [
-            query.view === 'roster' ? '可用计划' : '状态',
+            query.view === 'roster' ? '预计释放' : '状态',
             query.view === 'history' && record.status === 'PENDING' ? '待投递' : label(record.status) || '—',
           ],
           ...(query.view === 'history' ? [['实际办理人', record.actor_name], ['授权人', record.authorizer_name], ['本人投递次数', record.delivery_attempts ?? '—']] : []),
@@ -96,7 +103,7 @@ export function SchedulingDetail({
         {canReadPerson && record.person_id && (
           <Button onClick={() => navigate(`/people/${record.person_id}`)}>人员主库详情</Button>
         )}
-        {record.actions.map((a) => (
+        {displayActions(record.actions, query.view).map((a) => (
           <Button key={a} onClick={() => act(a, [record])}>
             {label(a)}
           </Button>
