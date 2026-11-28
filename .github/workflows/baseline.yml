@@ -18,7 +18,8 @@ concurrency:
 jobs:
   verify:
     runs-on: [self-hosted, linux, x64, mmos2]
-    # Backend pytest (~5.9k tests, serial) takes ~80 min on the self-hosted runner.
+    # Backend pytest runs in two -n 8 passes (~20 + ~35 min); the whole job took ~65 min
+    # with the later steps skipped. Serially the suite needs ~5 h and never fits.
     timeout-minutes: 150
     services:
       postgres:
@@ -27,6 +28,10 @@ jobs:
           POSTGRES_DB: enterprise_erp
           POSTGRES_USER: enterprise_erp
           POSTGRES_PASSWORD: ci-only-password
+          # Each transactional-test flush TRUNCATEs every table at once (~900 tables,
+          # indexes and sequences). Eight xdist workers flushing together overflow the
+          # default shared lock table (64 x 100 connections) with "out of shared memory".
+          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024"
         ports:
           - 5432
         options: >-
@@ -106,7 +111,16 @@ jobs:
           uv run python manage.py check
           uv run python manage.py makemigrations --check --dry-run
           uv run python manage.py migrate --noinput
-          uv run pytest --junitxml=../../scratch/test-results/backend.xml --durations=25
+          # Each worker gets its own test_mmos_*_gwN database, Redis database and media directory
+          # (settings/test.py allows at most 8). loadfile keeps a module on one worker; the
+          # migration-graph tests take 3-10 min each and are why the suite needs parallel workers.
+          # Transactional tests flush data-migration rows, so they run in a second invocation
+          # (see conftest.py); both always run and either failing fails the step.
+          # -rfE prints every failure and error in the summary.
+          status=0
+          uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE --junitxml=../../scratch/test-results/backend.xml --durations=25 || status=$?
+          uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE --junitxml=../../scratch/test-results/backend-transactional.xml --durations=25 || status=$?
+          exit "$status"
 
       - name: Upload backend test timings
         id: backend_timings
@@ -117,7 +131,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-timings
-          path: scratch/test-results/backend.xml
+          path: |
+            scratch/test-results/backend.xml
+            scratch/test-results/backend-transactional.xml
           if-no-files-found: ignore
           retention-days: 7
 

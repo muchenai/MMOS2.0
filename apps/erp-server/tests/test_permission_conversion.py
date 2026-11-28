@@ -702,7 +702,9 @@ def test_conversion_migration_graph_preserves_historical_sources(start):
                     env=environment,
                     capture_output=True,
                     text=True,
-                    timeout=90,
+                    # Hang guard only: the full graph takes ~90 s alone and up to ~15 min
+                    # beside 7 other pytest-xdist workers on a 16-core machine.
+                    timeout=1800,
                     check=False,
                 )
                 assert completed.returncode == 0, completed.stdout + completed.stderr
