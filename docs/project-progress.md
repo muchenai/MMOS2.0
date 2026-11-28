@@ -1861,3 +1861,34 @@
   - HTTP 层的查询次数未单独测量。
 - 与其他会话未合并分支的关系：`perf/request-identity-once`（`c592a824`）和 `perf/request-read-scope`（`77cafd91`）本轮只读查看，未改动。它们的 `ReadRequestScopeMiddleware` 只覆盖 HTTP GET/HEAD 的 `/api/` 请求，直接调用服务时不生效；本分支在服务层建立 scope，两者互补。它们改了 `finance_authorization.py` 的 import 区域和 `position_cost_access.cost_actor`；本分支在该文件新增 `from functools import cache` 并修改 `finance_field_access` 函数体，未改 `position_cost_access.py`。后合并的一方可能要在 import 区域手工解决冲突，合并后需复跑 `test_position_cost_summary_performance.py`。
 - 下一步：待用户确认后合并入 main 并清理 worktree 与分支；推送另行确认。
+
+### 2026-11-28 离职中人员现有权限保留到访问截止（fix/leaving-access-until-cutoff，待复审）
+
+- 角色：全栈工程师。按用户指令"2. 改代码"。
+- 目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\fix-leaving-access-until-cutoff`，分支 `fix/leaving-access-until-cutoff`，基于本地 main `7173414a`，代码提交 `1a51e2252020fd54304edce0bbc64c9c11bd2918`。未合并 main、未推送；远端 CI 未针对本分支运行，不能视为通过。
+- 问题：`4da0fca2` 起，飞书离职审批核验通过后，`PersonnelChange` 处于 `WAITING`，人员暂存为离职中（LEAVING）。但 `company_qualification.employee_valid` 只认在职（EMPLOYED），离职中人员从获批那一刻起就失去了全部按任职取得的现有权限：部门角色、按部门范围的读取、PMO 审核人资格、本人报价负责、调岗操作资格；其下属的主管链也被判为 `STRUCTURE_INVALID`。这与 `docs/plans/2026-11-18-feishu-hr-approvals-design.md`（最后工作日下一自然日 00:00 衔接访问撤销）和 `docs/runbooks/organization-personnel-upgrade.md`（不能提前写入离职中而违背最后工作日仍有访问权）不一致。
+- 改法：
+  - `iam/use_cases/lifecycle_access.py`：抽出 `_verified_resignations()`（已核验的飞书离职审批），新增 `resignation_pending_person_ids(now)`：状态为 `WAITING` 且 `access_cutoff_at > now` 的离职计划。`_access_ended_changes` 语义不变。
+  - `iam/use_cases/company_qualification.py`：`employee_valid` 增加 `resigning` 参数，离职中只有在该集合内才算有效；`manager_valid`、`qualify` 相应传递；`qualify`、`company_assignment_qualification(s)` 增加 `allow_leaving`，默认 `False`。`assignment_context` 在已有的人员查询（含逐级加载的主管）上标注 `resignation_pending`，不增加查询次数。
+  - `iam/use_cases/authorization.py`：`evaluation_context` 在已有的人员查询上同时标注 `access_ended` 和 `resignation_pending`；`current_assignment` 改为 `allow_leaving=True`。
+  - 同样按"现有权限"口径改为 `allow_leaving=True` 的位置：`organization_scope.resolve_read_scope`、`department_authorization._signature`、`annotation/use_cases/quotation_decisions.py` 的报价负责资格、`assignment_authorization.require_assignment_operator`（只有操作人处于离职中时才额外查一次离职计划）和 `_operations`。
+  - 访问截止仍以 `access_ended` 为准：到 `access_cutoff_at` 立即失效，不依赖定时任务把状态改为 LEFT。没有已核验离职计划的离职中、已取消的离职计划，都不保留权限。
+  - 有意不变（新业务选择，继续拒绝离职中）：`directory_account_provisioning`（开户）、`people_queries.directory_entries`（展示）、`company_assignment_options_context`（新任职选项）、调岗预览对目标人员的 `qualify`、`pmo_initiation.pm_candidates`（文档规定 PM 候选排除离职中）。
+  - 文档：在 `docs/runbooks/organization-personnel-upgrade.md` 和 `docs/superpowers/plans/2026-10-12-organization-sync-completion.md` 原段落之后各追加一段"2026-11-28 更新"，原文不改。
+- 测试：新增 `tests/test_resignation_access_until_cutoff.py`，共 10 项：部门角色、无离职计划的离职中、已取消的离职计划、按部门范围读取、PMO 审核人、本人报价负责、调岗操作人、离职中主管的下属、公司业务权限准入（`require_company_business_permission`）、部门移动的授权影响模拟（`department_write_authorization`：把兄弟部门移到离职中人员的部门下，会扩大其 `department_tree` 读取范围，超出操作人上限）。各项断言截止前一秒保留、到截止时刻（定时任务未运行、计划仍为 `WAITING`）立即失效；新业务选择口径（默认 `allow_leaving=False`）仍拒绝；下属的主管链在截止时与离职生效后一致，判为 `STRUCTURE_INVALID`；部门移动在截止后放行，作为拒绝确由该人员权限引起的对照。
+- 验证（本地局部验证）：
+  - main 对照：最初 6 项新测试全部失败。4 项是行为不符（截止前部门角色范围变为 `none`，审核人、报价负责人、调岗操作资格提前失去）；2 项因 main 没有 `allow_leaving` 参数报 TypeError。
+  - 分支：新测试 8 项全部通过。
+  - 相关回归 39 个文件、1218 项，分四组用全新测试库运行：A 组 13 个文件 9 失败 / 317 通过；B 组 17 个文件 6 失败 / 391 通过；C1 组 4 个文件 1 失败 / 310 通过；C2 组 5 个文件 3 失败 / 181 通过。
+  - 19 项失败全部在 main `7173414a` 的临时副本上用全新测试库复跑，同样失败，失败位置和断言一致，与本次改动无关。其中 `test_project_authorization_runtime::test_capabilities_evaluates_permissions_once_and_reloads_revocations` 在分支和 main 上的查询数都是 71（预算 35），本次改动未增加查询；`test_iam_batch_authorization_performance.py` 通过。
+  - 以上回归在补充最后 2 项测试之前运行；之后只改了测试文件，该文件 10 项在分支上全部通过。
+  - 变异测试：在 main 副本上放入本分支改动后逐处回退，共 11 个变异点：`current_assignment`、`employee_valid`、`assignment_context` 与 `evaluation_context` 的 `resignation_pending`、报价资格、调岗操作人、`organization_scope`、`_signature`、`_operations`，以及 `resignation_pending_person_ids` 的 `status` 与 `access_cutoff_at` 两个条件。首轮 8 个被杀，3 个存活（`access_cutoff_at` 条件、`_signature`、`_operations`）。据此在下属主管链测试中增加截止后断言，并新增公司业务权限准入、部门移动模拟 2 项测试，之后 3 个均被杀，11 个变异点全部有测试守着。
+  - 新增 2 项在 main 上都在"截止前一秒"那一步失败，暂存离职前的对照断言通过。
+  - `scripts/static_checks.py` 退出 0；`manage.py check` 无问题；`makemigrations --check --dry-run` 无变更。
+- 未验证：
+  - 远端 CI 与全量回归；HTTP 层未单独断言，只在服务层断言；独立复审未做。
+  - 调岗预览 `assignment_authorization_impact` 在操作人或目标处于离职中时的返回结果未直接断言；它复用的 `_operations` 已由公司业务权限准入测试守着。
+  - `people_queries.directory_entries` 的展示仍按旧口径，不把离职中人员当作有效员工展示，本次未改。
+  - `docs/permissions/2026-11-13-phase1/catalog.json` 的行号引用相对 `baseline_commit` 快照，源码行号移位不影响 `verify.py`。
+- 合并提示：本分支与 `fix/legacy-acceptance-reviewer-rows` 都在本文件末尾追加记录，后合并的一方需手工保留两段。
+- 下一步：交独立复审；通过后待用户确认合并入 main 并清理 worktree 与分支；推送另行确认。
