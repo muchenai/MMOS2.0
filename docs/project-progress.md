@@ -1835,3 +1835,29 @@
   - `test_hr_approval_query_performance::test_current_config_receipt_lookup_does_not_sort_its_entire_history` 只在 CI 失败，原因未确认。
 - 第 7、8 类由 `fix/preexisting-test-failures` 窗口负责，本轮未碰。CI 被截停后剩下的 2525 项仍未在任何环境运行。
 - 下一步：待用户确认后合并入 main 并清理 worktree 与分支；推送另行确认；第 6 类待用户决定处理方式。
+
+### 2026-11-28 岗位成本只读接口单次构建财务授权（perf/finance-auth-context-once，待合并）
+
+- 角色：全栈工程师（第 6 类性能修复）。前序：按用户指令，`fix/test-fixture-isolation` 已以 `--no-ff` 合入本地 main，合并提交 `84477b03358d7673e2f234065ba13718b5cfc512`，未推送；对应 worktree 与分支已清理。
+- 目录 `D:\project\Intelligent Business Analysis Platform\.worktrees\perf-finance-auth-context`，分支 `perf/finance-auth-context-once`，基于本地 main `84477b03`，代码提交 `92bdca9628b2bec8162986b503d04f6c6c149f63`。未合并 main、未推送；远端 CI 未针对本分支运行，不能视为通过。
+- 原因（按代码静态拆分，未逐条抓取 SQL）：superuser、legacy 模式下汇总共 17 次查询：
+  - `finance_authorization` 构建 4 次（`cost_response` 调用前、调用后、`summary_positions`、`cost_order`），每次查权限开关和用户 2 条，共 8 条。该函数虽有 `@memoized_immutable_read`，但岗位成本读取不在 read scope 内，缓存不生效。
+  - legacy 手工字段权限每次检查都重新查用户，共 3 条。
+  - `cost_actor` 2 条，数据查询 4 条（分页、两条日成本、count）。
+- 改法：
+  - `payroll/use_cases/position_cost_projection.py`：`cost_response` 增加 `read_only` 参数。为真时整个调用在 `authorization_read_scope` 内执行，财务授权上下文在本次调用内只构建一次，DTO 投影沿用调用前得到的字段权限。命令（默认 `read_only=False`）仍在加锁写入后重新读取字段权限。
+  - 标为 `read_only=True` 的 5 个只读接口：`position_cost_options`、`current_position_cost_summary`、`list_position_cost_changes`、`list_position_costs`、`list_position_cost_import_archives`。`create_position_cost`、两个导入命令和 `preview_position_cost_batch` 未改。
+  - `iam/use_cases/finance_authorization.py`：`finance_field_access` 中 legacy 手工字段需要的用户改为每次调用惰性查询一次（局部 `functools.cache`）。granular 模式不走该路径，语义不变。
+  - 预期查询数 2 + 2 + 4 = 8。原有预算断言 `max(counts) <= 8` 未放宽。
+  - 新增 `tests/test_position_cost_summary_performance.py::test_each_cost_read_builds_the_finance_authorization_once`（汇总、列表、选项 3 个参数）：granular 模式下每次调用只执行一次 `business_authorization_summary`；同一 actor 连续调用两次，每次都重新构建，不跨调用复用。
+- 验证（本地局部验证）：
+  - 5 个改动文件 Ruff check/format 通过；`scripts/static_checks.py` 退出 0；`manage.py check` 无问题；`makemigrations --check --dry-run` 无变更。
+  - 网关 `backend-95b073930075`（HEAD `92bdca96`，17 个文件 257 项，jobs 4，424.77s）：255 通过，2 失败。查询预算测试通过；新增 3 项通过；`526be0bb` 基线中失败的 `test_summary_company_scope_and_grant_are_fresh_on_reused_actor` 也通过。
+  - 2 项失败在 `526be0bb` 隔离基线中已经失败，失败信息一致，与本次改动无关：`test_finance_field_permissions::test_registry_metadata_registration_and_contract_slots_are_complete`（注册资源多出 `bank`）；`test_finance_source_fields::test_resolution_fields_are_independent_from_ordinary_receipt_edits`（`FINANCE_FIELDS["receipt"]["reason"].actions` 含 `edit`，属于字段目录层面）。
+- 未验证：
+  - 远端 CI 与全量回归；
+  - 实际查询次数未从报告中读出（测试 print 输出未被保存），只能确认 ≤ 8，且 1/5/20 行之间相差不超过 1；
+  - 两项原有失败未在 `84477b03` 上复跑；
+  - HTTP 层的查询次数未单独测量。
+- 与其他会话未合并分支的关系：`perf/request-identity-once`（`c592a824`）和 `perf/request-read-scope`（`77cafd91`）本轮只读查看，未改动。它们的 `ReadRequestScopeMiddleware` 只覆盖 HTTP GET/HEAD 的 `/api/` 请求，直接调用服务时不生效；本分支在服务层建立 scope，两者互补。它们改了 `finance_authorization.py` 的 import 区域和 `position_cost_access.cost_actor`；本分支在该文件新增 `from functools import cache` 并修改 `finance_field_access` 函数体，未改 `position_cost_access.py`。后合并的一方可能要在 import 区域手工解决冲突，合并后需复跑 `test_position_cost_summary_performance.py`。
+- 下一步：待用户确认后合并入 main 并清理 worktree 与分支；推送另行确认。
