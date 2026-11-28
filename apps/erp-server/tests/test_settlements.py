@@ -8,6 +8,7 @@ from ninja.errors import HttpError
 from pydantic import ValidationError
 from tests.legacy_cash_helpers import seed_receipt
 from tests.legacy_invoice_helpers import seed_invoice
+from tests.test_finance_1030_cash import default_cash_account
 
 from finance_test_helpers import business_values, saved_customer_model
 from modules.annotation import services
@@ -153,6 +154,7 @@ def test_invoice_spans_accepted_batches_and_cash_keeps_unallocated_amount(ledger
             business_date=timezone.localdate(),
             payer="真实客户",
             summary="实际到账",
+            bank_account_id=default_cash_account().pk,
             income="180.00",
             idempotency_key="cash-receipt",
             allocations=[
@@ -359,6 +361,7 @@ def test_receipt_cannot_overpay_and_allocation_rollback_is_atomic(ledger_project
                 business_date=timezone.localdate(),
                 payer="客户",
                 summary="实际回款",
+                bank_account_id=default_cash_account().pk,
                 income="180.00",
                 idempotency_key="overpaid",
                 allocations=[
@@ -375,6 +378,7 @@ def test_receipt_cannot_overpay_and_allocation_rollback_is_atomic(ledger_project
             business_date=timezone.localdate(),
             payer="客户",
             summary="实际回款",
+            bank_account_id=default_cash_account().pk,
             income="30.00",
             idempotency_key="partial-cash",
             allocations=[dict(receivable_id=ids[0], amount="20.00")],
@@ -575,6 +579,7 @@ def test_future_financial_facts_rejected(ledger_project, kind):
                     business_date=future,
                     payer="客户",
                     summary="实际回款",
+                    bank_account_id=default_cash_account().pk,
                     income="1.00",
                     idempotency_key="future-cash",
                     allocations=[
