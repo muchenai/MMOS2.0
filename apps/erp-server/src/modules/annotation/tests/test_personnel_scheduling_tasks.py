@@ -57,7 +57,8 @@ def test_pa_notice_failure_retry_deduplicates_without_business_replay(
     event = PersonnelScheduleEvent.objects.get(action="transfer_confirmed")
     assert hasattr(event, "notices")
     notice = event.notices.get(person=f.original_person)
-    assert "代办" in notice.title and "确认" in notice.title
+    # PA 同意后通知原 PM：标题写明代办人和“长期使用已同意”。
+    assert "代办" in notice.title and "长期使用已同意" in notice.title
     calls = []
 
     def send(person_id, text, *, message_key):
