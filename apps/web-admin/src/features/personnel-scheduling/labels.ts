@@ -46,7 +46,7 @@ export const labels: Record<string, string> = {
   NO_MANAGEMENT_PERIOD: '缺少管理期间',
   MANAGEMENT_PERIOD_UNVERIFIED: '管理期间凭据未核实',
   MANAGEMENT_PERIOD_CONFLICT: '管理期间重叠',
-  CLASSIFICATION_UNCONFIRMED: '未确认全职或实习',
+  EMPLOYMENT_TYPE_UNMAPPED: '员工类型未对应',
   OWN: '所属人员',
   BORROWED: '借入人员',
   PUBLISHED: '已发布',

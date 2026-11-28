@@ -40,6 +40,7 @@ from .personnel_scheduling_state import (
     day_start,
     effective_management_periods,
     effective_secondments,
+    employment_type_evidence,
     has_work_project,
     lock_schedule_projects,
     record_arrangement_change,
@@ -510,10 +511,13 @@ def _apply_project_relationships(transfer, person, actor, evidence_id):
 
 def _apply_management_period(transfer, period, actor, evidence):
     starts_on = transfer.starts_on
+    # 新期间记下换项证据里的类型：当前生效取人员主库，历史补办沿用原期间。
+    classification = evidence.snapshot["classification"]
     if period.starts_on == starts_on:
         # The original owner had no covered days; retain the previous value in transfer audit.
         period.manager_id = transfer.manager_id
         period.ends_on = None
+        period.classification = classification
         period.version += 1
         period.confirmed_by = actor
         period.confirmed_at = timezone.now()
@@ -522,6 +526,7 @@ def _apply_management_period(transfer, period, actor, evidence):
             update_fields=[
                 "manager",
                 "ends_on",
+                "classification",
                 "version",
                 "confirmed_by",
                 "confirmed_at",
@@ -536,17 +541,24 @@ def _apply_management_period(transfer, period, actor, evidence):
         person_id=transfer.person_id,
         manager_id=transfer.manager_id,
         starts_on=starts_on,
-        classification=period.classification,
+        classification=classification,
         evidence=evidence,
         confirmed_by=actor,
         version=1,
     )
 
 
-def _transfer_evidence(transfer, period, actor):
-    classification_evidence_id = period.evidence_id
-    if period.evidence.source_system == TRANSFER_EVIDENCE_SOURCE:
-        classification_evidence_id = period.evidence.snapshot["classification_evidence_id"]
+def _transfer_evidence(transfer, period, actor, *, classification_evidence=None):
+    if classification_evidence is not None:
+        # 当前生效：记下办理当时人员主库的员工类型。
+        classification = classification_evidence.snapshot["classification"]
+        classification_evidence_id = classification_evidence.pk
+    else:
+        # 历史补办：沿用当时管理期间记录的类型。
+        classification = period.classification
+        classification_evidence_id = period.evidence_id
+        if period.evidence.source_system == TRANSFER_EVIDENCE_SOURCE:
+            classification_evidence_id = period.evidence.snapshot["classification_evidence_id"]
     return PersonnelScheduleEvidence.objects.create(
         source_system=TRANSFER_EVIDENCE_SOURCE,
         source_key=str(transfer.pk),
@@ -566,7 +578,7 @@ def _transfer_evidence(transfer, period, actor):
             "plan_changed_at": transfer.source.get("changed_at"),
             "authorized_actor_id": actor.pk,
             "activated_at": timezone.now().isoformat(),
-            "classification": period.classification,
+            "classification": classification,
             "classification_evidence_id": classification_evidence_id,
             "prior_management_evidence_id": period.evidence_id,
             "prior_management_period_id": period.pk,
@@ -608,7 +620,9 @@ def activate_personnel_transfer(arrangement_id, *, version):
         "management_confirmed_at": period.confirmed_at.isoformat(),
         "evidence_id": period.evidence_id,
     }
-    evidence = _transfer_evidence(transfer, period, actor)
+    evidence = _transfer_evidence(
+        transfer, period, actor, classification_evidence=employment_type_evidence(person)
+    )
     relationships = _apply_project_relationships(transfer, person, actor, evidence.pk)
     management_period = _apply_management_period(transfer, period, actor, evidence)
     transfer.status = "ACTIVE"
