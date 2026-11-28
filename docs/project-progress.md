@@ -1891,4 +1891,28 @@
   - `people_queries.directory_entries` 的展示仍按旧口径，不把离职中人员当作有效员工展示，本次未改。
   - `docs/permissions/2026-11-13-phase1/catalog.json` 的行号引用相对 `baseline_commit` 快照，源码行号移位不影响 `verify.py`。
 - 合并提示：本分支与 `fix/legacy-acceptance-reviewer-rows` 都在本文件末尾追加记录，后合并的一方需手工保留两段。
-- 下一步：交独立复审；通过后待用户确认合并入 main 并清理 worktree 与分支；推送另行确认。
+- 独立复审（子代理，审查 `57395ad0`）：未通过。复审方确认 IAM 主路径符合用户决定、未增加查询，报出：
+  - D1（中，复审方复现）：计划在截止前转人工核查（`REVIEW_REQUIRED`）后，"待生效"只认 `WAITING`，人员提前失去全部按任职取得的权限。而 `hold_unprocessable_approval_change` 约定"不改变人员、授权或已接受的访问截止"。
+  - D2（中，复审方复现）：HR 招聘经理资格（单人、批量）和发起招聘需求时的本人任职判断只认 `EMPLOYED`，离职中的招聘经理获批即失去审核、分配、查看能力。
+  - T1：调岗操作人"必须有待生效计划"这一条件没有测试守着（复审方变异验证）。T2："新业务选择仍拒绝离职中"只通过默认参数断言，没有经过真实调用方。
+  - 观察：O1 离职中的 PMO 截止前仍可被分配新立项申请；O2 人员目录里离职中主管的在职下属也显示 `STRUCTURE_INVALID`；O3 测试把"主管离职后下属失去部门角色"写成了固定期望。
+  - 复审方另在 main 上确认 `test_capability_evaluation_budget::test_granular_capability_budget_and_next_call_revocation`（39 次查询，预算 35）是既有失败。
+- 第二轮修复（代码提交 `eda683caae9b199221e916e95540d20dda18d4c0`）：
+  - D1：`lifecycle_access` 以 `_accepted_resignations()`（已核验、未取消）为同一集合，按 `access_cutoff_at` 一分为二，"已截止"和"待生效"条件对称。人工核查中的计划同样保留到截止。
+  - D2：IAM 新增公开服务 `existing_rights_employment(now)`，含义是在职，或处于已接受离职计划中且未到截止的离职中。HR 的 `recruitment_manager_eligible`、`recruitment_manager_eligibilities`、`_assignment` 改用它，不在 HR 内自行判断离职中。可分配 HR 人员、审核人选项等候选列表仍只认在职。
+  - O3：下属主管链测试在截止时刻改为断言"截止时的结果等于定时任务应用 LEFT 之后的结果"，不再写死 `STRUCTURE_INVALID`。
+  - 新增 5 项测试，共 15 项：人工核查中的计划；招聘经理（含 `recruitment_request_options` 的本人任职）；没有计划的离职中操作人被拒（T1）；开户准备状态仍为 `CONFLICT`（T2）；主管候选不含离职中人员（T2）。
+  - 两份文档的补充段落改为"已核验、未取消、未到截止"，并写明人工核查、调岗操作人、招聘经理和 `existing_rights_employment`。
+- 第二轮验证（本地局部验证）：
+  - 测试文件 15 项全部通过。
+  - 回归 D 组：招聘相关 8 个文件，含 `hr/tests/test_query_performance.py` 的招聘经理批量查询预算，118 项全部通过。
+  - 回归 E 组：访问截止与 HR 审批执行 7 个文件，179 项，3 项失败。这 3 项在 main `7173414a` 上用全新测试库复跑同样失败，失败位置和断言一致，属既有失败（`test_approval_execution_engine` 2 项、`test_hr_approval_execution_domain` 1 项）。
+  - 变异测试 18 个单点：上轮 10 个（原 `status` 条件改为"去掉 CANCELED 排除"）、D1 回退、D2 三处回退、T1、T2 两处。17 个被杀。"主管候选接受离职中"这一单点存活，原因是候选列表另有 `manager_valid` 对候选本人同样拒绝离职中；两处同时改为接受离职中的组合变异被主管候选测试杀掉。
+  - `scripts/static_checks.py` 退出 0；`manage.py check` 无问题；`makemigrations --check --dry-run` 无变更。
+- 待用户确认（本轮未改）：
+  - 离职中的招聘经理截止前仍可发起新招聘需求。本轮按"本人权利"口径处理，与本人报价负责一致。
+  - O1：离职中的 PMO 截止前仍可被分配新立项申请。
+  - O2：人员目录的任职状态展示仍按旧口径。
+- 相关但不在本分支范围：`test_hr_approval_execution_domain::test_explicit_fresh_retry_can_resume_only_transient_future_hold` 失败，原因是 `resume_approval_change` 调用 `current_for_change` 时没有放行离职中（`assignment_validation.check_projection` 有 `allow_leaving` 参数但未传入），被暂停的离职计划无法恢复。这是 HR 审批执行流程的既有问题。
+- 第二轮未验证：远端 CI 与全量回归；HTTP 层；首轮 39 个文件的回归没有重跑，只跑了 D、E 两组；需求原文目录 `C:/Users/Administrator/Desktop/开发文档/` 在本机已不存在，开发窗口和复审方都未读取 2.8.0–2.11.0 原文。
+- 下一步：第二轮交原复审方复验；通过后待用户确认合并入 main 并清理 worktree 与分支；推送另行确认。
