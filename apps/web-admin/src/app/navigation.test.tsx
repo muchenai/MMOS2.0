@@ -225,6 +225,7 @@ describe("buildNavigation", () => {
       ["/quotations", "报价管理"],
       ["/output-attendance", "产出出勤"],
       ["/acceptances", "验收管理"],
+      ["/project-personnel", "项目人员列表"],
     ]);
     const finance = items.find((item) => item.key === "finance-management");
     expect(finance?.label).toBe("财务");
@@ -280,7 +281,7 @@ it("places a single output-attendance entry between quotation and acceptance", (
 });
 
 it("offers the combined entry to attendance-only accounts", () => {
-  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.submit_monthly_attendance": true } }, canReadAudit: false });
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", can_view_projects: false, operations: { "annotation.submit_monthly_attendance": true } }, canReadAudit: false });
   expect(items.find(item => item.key === "project-center")?.children?.[0].children?.map(({ key, label }) => ({ key, label }))).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
   expect(items.some(item => item.key === "hr-management")).toBe(false);
 });

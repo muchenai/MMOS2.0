@@ -543,7 +543,15 @@ FADADA_OPEN_CORP_ID = os.getenv("FADADA_OPEN_CORP_ID", "")
 FADADA_OWNER_OPEN_ID = os.getenv("FADADA_OWNER_OPEN_ID", "")
 FADADA_SIGN_TEMPLATE_ID = os.getenv("FADADA_SIGN_TEMPLATE_ID", "")
 FADADA_ONBOARDING_TEMPLATE_PAYLOAD = env_object("FADADA_ONBOARDING_TEMPLATE_PAYLOAD")
+FADADA_RENEWAL_TEMPLATE_PAYLOADS = env_object("FADADA_RENEWAL_TEMPLATE_PAYLOADS")
+FADADA_RENEWAL_COMPANY_ID = os.getenv("FADADA_RENEWAL_COMPANY_ID", "")
+HR_RENEWAL_ISSUANCE_ENABLED = env_bool("HR_RENEWAL_ISSUANCE_ENABLED")
+FEISHU_RENEWAL_NOTIFICATIONS_ENABLED = env_bool("FEISHU_RENEWAL_NOTIFICATIONS_ENABLED")
+HR_RENEWAL_SALARY_UNIT = os.getenv("HR_RENEWAL_SALARY_UNIT", "")
+HR_POSITION_SOURCE_OPTIONS = env_object("HR_POSITION_SOURCE_OPTIONS")
+MMOS_PUBLIC_BASE_URL = os.getenv("MMOS_PUBLIC_BASE_URL", "")
 FADADA_RESULT_CONTRACT_NUMBER_PATH = os.getenv("FADADA_RESULT_CONTRACT_NUMBER_PATH", "")
+FADADA_RESULT_SIGNING_COMPANY_PATH = os.getenv("FADADA_RESULT_SIGNING_COMPANY_PATH", "")
 FADADA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("FADADA_REQUEST_TIMEOUT_SECONDS", "15"))
 FADADA_DOWNLOAD_MAX_BYTES = int(os.getenv("FADADA_DOWNLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
 # Optional shared secret checked on the callback endpoint. The callback only re-reads
@@ -568,6 +576,10 @@ if HR_ONBOARDING_ENABLED:
     }
 
 if HR_CONTRACT_RENEWALS_ENABLED:
+    CELERY_BEAT_SCHEDULE["maintain-renewal-execution"] = {
+        "task": "modules.hr.tasks.maintain_renewal_execution_task",
+        "schedule": 60.0,
+    }
     CELERY_BEAT_SCHEDULE["scan-contract-renewals"] = {
         "task": "modules.hr.tasks.scan_contract_renewals_task",
         "schedule": crontab(minute="*/10"),

@@ -40,6 +40,7 @@ from .personnel_schemas import (
     ProjectMemberPermissionsInput,
     ProjectMemberPermissionsOut,
     ProjectPersonnelOut,
+    ProjectPersonnelSummary,
 )
 from .project_cost_api import router as project_cost_router
 from .project_incentive_api import router as project_incentive_router
@@ -589,6 +590,33 @@ def project_people_options(
 @router.get("projects/{project_id}/personnel", response={200: list[ProjectPersonnelOut], **ERRORS})
 def project_personnel(request, project_id: int):
     return services.project_personnel(request.auth, project_id)
+
+
+@router.get("project-personnel", response={200: ProjectPersonnelSummary, **ERRORS})
+def project_personnel_summary(
+    request,
+    project_id: int | None = None,
+    search: str = "",
+    member_type: str = "",
+    training_stage: str = "",
+    anomaly: str = "",
+    special_plan: str = "",
+    work_type: str = "",
+    offset: int = 0,
+    limit: int = 20,
+):
+    return services.project_personnel_summary(
+        request.auth,
+        project_id=project_id,
+        search=search,
+        member_type=member_type,
+        training_stage=training_stage,
+        anomaly=anomaly,
+        special_plan=special_plan,
+        work_type=work_type,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.get(

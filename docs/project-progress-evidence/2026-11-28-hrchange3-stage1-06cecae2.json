@@ -1,0 +1,136 @@
+{
+  "created_at": "2026-11-28T21:25:15.041087+08:00",
+  "role": "full-stack-development-5",
+  "workspace": "C:\\MMOS-HRCHANGE3",
+  "branch": "hrchange3",
+  "base_commit": "06cecae2b82d9f03903f6fe1f285f7c807b74b45",
+  "remote_main": "06cecae2b82d9f03903f6fe1f285f7c807b74b45",
+  "source_status": "uncommitted_local_development",
+  "requirements": [
+    "2.10.0 6.1-6.3",
+    "2.8.0 5.1, 5.3, 7.4",
+    "2.8.1 7.2"
+  ],
+  "source_document_sha256": {
+    "MMOS 2.0 产品说明：定位、现状与规划.md": "337cfe483ebf2e3904d8ab3939d0159d5e23e55bb629eeac89abffd39ecbb509",
+    "MMOS 2.10.0 人员合同与飞书出勤记录及人事调整开发交付文档.md": "da73df094c38e45490f3088e4101d3a6e1f89a227cfe7a3728781ad41a6efc66",
+    "MMOS 2.11.0 人员续签管理开发交付文档.md": "902ca7b2684c1df1f416f2f61f7fb53a13bcbc76e8f88223424dd02669e366e3",
+    "MMOS 2.14.0 新人培训与候选人库开发交付文档.md": "3016b1426e76bbe8e15a9865c6ee115f523f99f037e1d3e075f02c695e8304b1",
+    "MMOS 2.8.0 人事基础管理相关模块开发交付文档.md": "754b83410c2a25f8c6f61a7e1d65d224bcf02ece5c42d1dbe005ba639903d733",
+    "MMOS 2.8.1 人事基础管理开发变更说明.md": "0192ed3ab35ff1d89a8e6c87980d47a917382da2e3dd559612dc36eaf9819054"
+  },
+  "implemented": [
+    "Independent historical-assignment intake and review in the person detail tab",
+    "Periods, four before/after snapshots, original names and material references",
+    "Idempotent receipts, overlap review, optimistic versions and scoped explicit HR permission",
+    "Nullable confirmed first-assignment predecessor and preservation of unknown historical employment type",
+    "Person probation_start_date, first_work_date and special_plans with confirmed local training dates",
+    "Legacy second-day non-pass correction to pass, onboarding deduplication and retained payable review"
+  ],
+  "confirmed_existing": [
+    "Renewal EDATE period calculation",
+    "Material roster name, phone and employee number columns"
+  ],
+  "backend_main": {
+    "tests": 325,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "backend_final_historical_and_person_interfaces": {
+    "tests": 61,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "backend_scope_note": "The suites overlap. Final historical changes were retested in the 61-case suite after the 325-case main regression.",
+  "frontend": {
+    "unique_cases": 101,
+    "passed": 101,
+    "files": 6,
+    "complete_run_passed": 100,
+    "complete_run_failed": 1,
+    "repair": "Awaited Form.useWatch propagation in the new first-assignment UI assertion. All 4 tests in that file then passed."
+  },
+  "checks": {
+    "verify_static": "passed",
+    "typescript": "passed",
+    "production_build": "passed",
+    "django_check": "passed",
+    "migration_drift": "passed",
+    "isolated_database_migrate_check": "passed",
+    "contracts": "passed"
+  },
+  "migrations": [
+    "hr.0063_historical_assignment_permission",
+    "hr.0064_personnel_dates_and_plans"
+  ],
+  "migration_application": "owned_disposable_test_database_only",
+  "shared_progress": "C:/MMOS2.0/docs/project-progress.md",
+  "remaining": [
+    "2.8.1 upgrade precheck with controlled snapshots and isolated before/after comparison",
+    "Historical new-person master-file import still requires trusted original identity/account evidence",
+    "External simultaneous-project conflict review",
+    "Position key type and bonus option maintenance",
+    "Onboarding intent reminders",
+    "Project personnel markers, summary entry and special-plan tags",
+    "Renewal issuance, notifications, signing, archive, termination and remaining signing snapshots/details"
+  ],
+  "verification_limits": {
+    "independent_review": "pending",
+    "remote_ci": "not_verified",
+    "browser": "user_owned_not_run",
+    "real_external_writes": "not_run",
+    "business_database_migrations": "not_applied",
+    "deployment": "pending"
+  },
+  "source_sha256": {
+    "apps/erp-server/src/modules/audit/services.py": "bf00a6cf9885c9f44b1031de7f96a3aa55d40d754eb2f07d8d6f3a00fa2152ef",
+    "apps/erp-server/src/modules/hr/api.py": "b9e1725df0b1fd29c63ff7d95cc310d2af05c7206931fe2c6348d511157ed93d",
+    "apps/erp-server/src/modules/hr/candidate_sample_schemas.py": "8bda41806b5a70e2f3a9390e14648db3c8e6eaec2597d558dda0f91fd350e3ae",
+    "apps/erp-server/src/modules/hr/historical_assignment_schemas.py": "3369ce71e7fda485716bc43f171cbdf359cc7090b767c0c8142842b5f0cd67cb",
+    "apps/erp-server/src/modules/hr/migrations/0063_historical_assignment_permission.py": "ec7d521bcbbd7791f14e441f02450c82ea1b74ebcb263d8c63066dc9f2197445",
+    "apps/erp-server/src/modules/hr/migrations/0064_personnel_dates_and_plans.py": "dce40b405d02e7cbf8d16e081dfad9f8bac5bacdfa5146d5d4d711784a5ed1c3",
+    "apps/erp-server/src/modules/hr/models/people.py": "07f7800473b7505020680f3923f5c608cd68805525c37a49c972cceeecba1270",
+    "apps/erp-server/src/modules/hr/schemas.py": "02aea9da70c841f4af656ac4cc7e2810e34312f64a37b4772b134ef4b41bb3f9",
+    "apps/erp-server/src/modules/hr/services.py": "2b23e3ca065670a992bb28dabef6be846e3e56f5cfa0e1fbebec0dad9ec7d197",
+    "apps/erp-server/src/modules/hr/tests/test_formal_onboarding_registration.py": "31cc8e98943b6aab413deed35503cfad104059bc0bd58b5d6fc61d2959a9fe58",
+    "apps/erp-server/src/modules/hr/tests/test_historical_assignments.py": "c219ce6666a36c12784bc5b3e8171f52a94197d9c5c2f68fdf0c1cf02dd0fc02",
+    "apps/erp-server/src/modules/hr/tests/test_personnel_summary.py": "97e838a0ad750ad082ab8a9a81a4a8a9ea959c30b109fc219720fd980940cb6d",
+    "apps/erp-server/src/modules/hr/use_cases/candidate_training.py": "9cc9a156f3fe5a8500b95824ad96abe0bfccc363f8837322f7d1a6ca1c7b41ce",
+    "apps/erp-server/src/modules/hr/use_cases/formal_candidate_intake.py": "da77a3004186eda7c55568246f6859f079769c7cf0ba3b5d124095e5a41bf6b4",
+    "apps/erp-server/src/modules/hr/use_cases/formal_onboarding_registration.py": "7917c9c0ab245bd7a574dc27659636d2101c474e2d7834fa100d90d28d04ed6f",
+    "apps/erp-server/src/modules/hr/use_cases/historical_assignments.py": "9036a2bbe781b9cc718363a92d4ab1d379d44c689e05fe95ce0c03e76b891950",
+    "apps/erp-server/src/modules/hr/use_cases/people_queries.py": "273491a1d895a9f39f92366b9511c7a57f6c4d21e2714e96a66adcc9aade7853",
+    "apps/erp-server/src/modules/hr/use_cases/personnel_queries.py": "24d47b5dfff98087d3ba9b34b94abbdc9440eb9c520809a61f8791cd98c03c2f",
+    "apps/erp-server/src/modules/hr/use_cases/personnel_summary.py": "d46508eb89f9258749074390403bcfdd81b37a4165214bf86438167670da1cb6",
+    "apps/erp-server/src/modules/hr/use_cases/training_subsidy.py": "be49589e59b79f7d909f227472cb140cba376e13b3394cb0fbe55c02a6207baf",
+    "apps/erp-server/src/modules/iam/permission_catalog.py": "2c0bf3de0fb618b4fba3432cb2ec47787eee2b19b0aa4b39d3bb526c3cb67415",
+    "apps/erp-server/src/modules/iam/use_cases/permission_conversion.py": "4e13e296abb7c9577ffd8b340778527be48f2e601e2127c6361649f5d2747484",
+    "apps/erp-server/tests/test_model_ownership.py": "0e601c8aaa53ccd25d2f4affad576199779f318c601f2c809f7e918ff3ae1bf9",
+    "apps/erp-server/tests/test_permission_converter_coverage.py": "49b29e113cc48743a5aee08f5b13438b9df423ba00374177959f72d6821c9b2a",
+    "apps/web-admin/src/features/hr/FormalCandidatesPage.test.tsx": "67c83e8a41d6b9ab829e150d8eacc064155fc996d17939ebd5bb6619b2839966",
+    "apps/web-admin/src/features/hr/HistoricalAssignments.test.tsx": "06a4d37f1ba233b8adf7ce61ef4bf03af0d6455c31f3deb0f233cec788cb3407",
+    "apps/web-admin/src/features/hr/HistoricalAssignments.tsx": "986ae6257ced8defe4c44a80d1645ecbdaaf3efa1092dba9f3cd35bd4edb4b58",
+    "apps/web-admin/src/features/hr/HrPages.test.tsx": "71142c8a7f65be143bd7c65fe622eb632d23f28c8c15fe22d355f8b6919ad63b",
+    "apps/web-admin/src/features/hr/LocalCandidateTraining.tsx": "f22bfe119654305c1231e1f9cbf0b3ab1ed3abaf04554a9ed1b3538c6e8daa1b",
+    "apps/web-admin/src/features/hr/PersonDetailPage.tsx": "960a3e9ea81546be6bf7d2c282ad2ae1b32f6b4e67709d9273d7f8c5a946cc7a",
+    "apps/web-admin/src/features/hr/TrainingSubsidySummary.tsx": "1141a6132719cf425b0bb79437474bb6210cb2851fc093a81d6ecb34fa20d23d",
+    "apps/web-admin/src/shared/presentation/enumPresentation.ts": "15b675d71664ca7aa8a7ee073433afe2e06ef07367dd5f364d7c5913eaca2ae0",
+    "contracts/openapi/schema.json": "506552b26f51ab53a8775f4bcb31466788efeb962d0812830aaa760b990e1636",
+    "packages/api-client/src/generated/schema.d.ts": "b3443d24aadf44de2a901d68263cd6e8cbb33cc5c61a4f83e692db7f3ba5441d"
+  },
+  "logs_sha256": {
+    "stage1-backend-fresh.xml": "fd3c5966b75554f9897df2389183c6f02a63804cfce692f005c6e0fe361ba4d3",
+    "stage1-backend-fresh.log": "e601ba5e2df915057d6044f2fa4d0ffc594494ec921a57288cb0d9a8cb390510",
+    "backend-final.xml": "9455499fe6b2f138c61408128738cc5a20e476c252638c056aaa54e4bec9fdcb",
+    "backend-final.log": "7c510989dbc62e6b96668bedb4a6eaff754ce2e90e210a50172b09a970907c16",
+    "frontend-final.json": "b7122b9356716ab6bdc1390157e925d268060b794a3120827095c80191523fbf",
+    "history-ui-final.json": "4f19e7cd25135b0207f2abb543c8990ce43713c55315b8da56f14308184d85f1",
+    "django-final.log": "7760575a6e2d103babcae016c4eb6fbb99a8d95f818ebb9bd8420d6d830c3670",
+    "verify-static-final.log": "4d930e4be2914e67c1324851ab46682f947004a15b8693e4f4fe7513c116675c",
+    "typecheck-current.log": "a3c7da1cbbd0e44694558f148b6434c2aa6a3365317a74f9896698dd84a593fa",
+    "contracts-current.log": "7e55d7a3e56d6a25bce80d1a7063166207c019ab3be52ed7918e5d3cda6c4a55",
+    "build-current.log": "0b7370a5f9c97f6f5e481d1a10225f7ffa983b5f970df7017a6672f180a16338"
+  }
+}

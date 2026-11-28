@@ -184,3 +184,22 @@ it("keeps the last successful list on a transient refresh failure", async () => 
   expect(await screen.findByText("名单刷新失败，显示上次结果")).toBeVisible();
   expect(screen.getByText("EXT0003")).toBeVisible();
 });
+
+it("resolves a visible project conflict with the displayed version and preserves the reason on conflict", async () => {
+  const conflicting = { ...managedDetail, relation_review_state: 'PENDING_REVIEW', can_resolve_project_conflict: true };
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/facts') ? { count: 1, items: detail.facts } : conflicting)));
+  post.mockResolvedValue({ error: { detail: '记录已更新，请刷新后核对' }, response: new Response(null, { status: 409 }) });
+  mount(<ExternalPersonDetail id={3} navigate={vi.fn()} manageEnabled />);
+  fireEvent.click(await screen.findByRole('button', { name: '核对当前项目' }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('button', { name: '确认当前项目' })).toBeDisabled();
+  fireEvent.mouseDown(dialog.getByRole('combobox', { name: '确认保留的当前项目' }));
+  fireEvent.click(await screen.findByText('P001 项目一', { selector: '.ant-select-item-option-content' }));
+  fireEvent.change(dialog.getByRole('textbox', { name: '操作原因' }), { target: { value: '已核对当前实际工作项目' } });
+  fireEvent.click(dialog.getByRole('button', { name: '确认当前项目' }));
+  await screen.findByText('记录已更新，请刷新后核对');
+  expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/external-people/{subject_id}/project-conflict', {
+    params: { path: { subject_id: 3 } }, body: { version: 4, project_id: 1, reason: '已核对当前实际工作项目' },
+  });
+  expect(dialog.getByRole('textbox', { name: '操作原因' })).toHaveValue('已核对当前实际工作项目');
+});

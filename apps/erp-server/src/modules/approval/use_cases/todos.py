@@ -472,10 +472,6 @@ def _renewal_tasks(actor, tab, authorization):
     if not ApprovalTask.objects.filter(instance__approval_type="HR_CONTRACT_RENEWAL").exists():
         return ApprovalTask.objects.none()
     if tab == "PENDING":
-        person_ids = Person.objects.filter(manager_id=person_id, status="ACTIVE").values_list(
-            "pk", flat=True
-        )
-        person_id_set = set(person_ids)
         renewal_tasks = Q(pk__in=[])
         for renewal in ContractRenewal.objects.filter(details__stage="待PM确认").only(
             "pk", "details"
@@ -492,7 +488,10 @@ def _renewal_tasks(actor, tab, authorization):
             ):
                 continue
             candidate_id = person_refs.pop()
-            if candidate_id in person_id_set:
+            from modules.hr.services import renewal_confirmer_id
+
+            candidate = Person.objects.filter(pk=candidate_id).first()
+            if candidate and renewal_confirmer_id(renewal, candidate) == person_id:
                 round_no = (
                     details.get("round_no")
                     or details.get("round")

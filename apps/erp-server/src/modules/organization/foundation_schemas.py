@@ -20,6 +20,8 @@ class DepartmentProfileInput(OrganizationInput):
 
 
 class PositionProfileInput(CompanyResourceCommandInput):
+    key_position_type: str | None = Field(default=None, max_length=128)
+    bonus_level: str | None = Field(default=None, max_length=128)
     department_id: StrictInt = Field(gt=0)
     default_manager_id: StrictInt | None = Field(default=None, gt=0)
     validity_mode: Literal["DATE_RANGE", "ALWAYS_ENABLED", "ALWAYS_DISABLED"]
@@ -46,6 +48,11 @@ class PositionProfileInput(CompanyResourceCommandInput):
 
 class StructureDeleteInput(StrictSchema):
     expected_version: StrictInt = Field(ge=0)
+
+
+class PositionConfigurationOptions(StrictSchema):
+    key_position_type: list[str]
+    bonus_level: list[str]
 
 
 class StructureDeleted(StrictSchema):

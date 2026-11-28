@@ -156,9 +156,10 @@ def _ensure_external_project_members(project, candidates):
     subject_ids = {identity_id for (identity_id, _source) in candidates}
     subjects = {
         subject.pk: subject
-        for subject in ExternalWorkSubject.objects.filter(pk__in=subject_ids).only(
-            "pk", "display_name", "identity_status", "is_active"
-        )
+        for subject in ExternalWorkSubject.objects.filter(pk__in=subject_ids)
+        .order_by("pk")
+        .select_for_update()
+        .only("pk", "display_name", "identity_status", "is_active")
     }
     created = []
     now = timezone.now()
@@ -166,14 +167,25 @@ def _ensure_external_project_members(project, candidates):
         subject = subjects.get(subject_id)
         if subject is None or not subject.is_active or subject.identity_status != "VERIFIED":
             continue
-        if ProjectMember.objects.filter(
+        active = ProjectMember.objects.filter(
             external_subject=subject,
             member_type=ProjectMember.MemberType.EXTERNAL,
             status="ACTIVE",
             exited_at__isnull=True,
+        )
+        if active.exists():
+            if active.exclude(project=project).exists():
+                ProjectOutputParticipation.objects.filter(
+                    project=project, external_subject=subject
+                ).exclude(relation_review_state="HISTORICAL").update(
+                    relation_review_state="PENDING_REVIEW"
+                )
+            continue
+        if ProjectOutputParticipation.objects.filter(
+            project=project,
+            external_subject=subject,
+            relation_review_state__in=["PENDING_REVIEW", "HISTORICAL"],
         ).exists():
-            # An external identity may be current in only one project. Keep the
-            # participation history and wait for explicit identity reconciliation.
             continue
         joined_at = timezone.make_aware(
             datetime.combine(item["first"], time.min), timezone.get_current_timezone()

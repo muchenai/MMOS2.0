@@ -27,6 +27,7 @@ const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPa
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
 const ProjectPeoplePage = lazy(() => import('../features/personnel-scheduling/ProjectPeoplePage'));
 const PersonnelPoolPage = lazy(() => import('../features/personnel-scheduling/PersonnelPoolPage'));
+const ProjectPersonnelSummary = lazy(() => import('../features/projects/ProjectPersonnelSummary'));
 
 const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
@@ -82,6 +83,11 @@ export function AppRoutes({
   approvalDirectory,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (path === '/project-personnel') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return capabilities.can_view_projects
+      ? <ProjectPersonnelSummary key={user.id} navigate={navigate} /> : <PageState state="forbidden" />;
+  }
   if (path === '/project-people' || path === '/project-intern-pool') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     if (!canReadScheduling(capabilities)) return <PageState state="forbidden"/>;

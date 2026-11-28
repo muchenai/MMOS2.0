@@ -124,3 +124,6 @@ __all__ = [
     "PersonBankAccount",
     "PersonBankAccountSource",
 ]
+from .renewal_execution import RenewalNotification, RenewalSigningAttempt
+
+__all__ += ["RenewalNotification", "RenewalSigningAttempt"]

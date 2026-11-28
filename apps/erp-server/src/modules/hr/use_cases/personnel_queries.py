@@ -223,6 +223,14 @@ def personnel_change_detail(actor, change_id):
     if conversion:
         after["conversion_date"] = conversion.conversion_date
     details = change.details if isinstance(change.details, dict) else {}
+    if change.change_type == "HISTORICAL_ASSIGNMENT":
+        before = _summary(change.assignment if details.get("before") is not None else None)
+        after = _summary(change.assignment)
+        for phase, summary in (("before", before), ("after", after)):
+            for key in ("department", "position", "work_location", "manager"):
+                reference = (details.get(phase) or {}).get(key, {})
+                summary[key + "_id"] = reference.get("id")
+                summary[key + "_name"] = reference.get("name") or None
     late_kind = details.get("late_kind")
     reason = None
     if change.status not in {"APPLIED", "UNCHANGED"}:

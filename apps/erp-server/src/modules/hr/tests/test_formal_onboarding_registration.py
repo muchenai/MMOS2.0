@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from threading import Barrier
 from unittest.mock import Mock
 from uuid import uuid4
@@ -206,7 +206,13 @@ def test_last_normal_fact_registers_once_and_uses_current_reserved_identity(
     assert row.person_id is not None
     person = Person.objects.get(employee_no=number)
     assert row.person == person and person.employment_status == "PENDING_ONBOARDING"
-    assert person.hire_date is None and not person.employment_type
+    assert (
+        person.hire_date
+        == person.probation_start_date
+        == person.first_work_date
+        == date(2026, 11, 17)
+    )
+    assert not person.employment_type
     assert person.work_location_ref_id == prep["work_location_id"]
     assert EmploymentAssignment.objects.get(person=person).manager_id == prep["manager_id"]
     assert CandidateNumberReservation.objects.get(employee_no=number).person == person
