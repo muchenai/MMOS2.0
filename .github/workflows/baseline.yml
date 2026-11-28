@@ -18,8 +18,9 @@ concurrency:
 jobs:
   verify:
     runs-on: [self-hosted, linux, x64, mmos2]
-    # Backend pytest has ~10k tests (~3h serially); temporary headroom until the suite is green under xdist.
-    timeout-minutes: 240
+    # Backend pytest runs in two -n 8 passes (~20 + ~35 min); the whole job took ~65 min
+    # with the later steps skipped. Serially the suite needs ~5 h and never fits.
+    timeout-minutes: 150
     services:
       postgres:
         image: postgres:18-alpine
@@ -27,6 +28,10 @@ jobs:
           POSTGRES_DB: enterprise_erp
           POSTGRES_USER: enterprise_erp
           POSTGRES_PASSWORD: ci-only-password
+          # Each transactional-test flush TRUNCATEs every table at once (~900 tables,
+          # indexes and sequences). Eight xdist workers flushing together overflow the
+          # default shared lock table (64 x 100 connections) with "out of shared memory".
+          POSTGRES_INITDB_ARGS: "-c max_locks_per_transaction=1024"
         ports:
           - 5432
         options: >-
