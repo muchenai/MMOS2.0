@@ -178,7 +178,7 @@ def test_changed_transfer_notifies_origin_and_invalid_change_preserves_plan(rost
 
 
 @pytest.mark.parametrize("withdraw", [True, False])
-def test_cancel_transfer_respects_source_release_and_existing_loan(
+def test_cancel_transfer_respects_source_release_and_returned_loan(
     loan_roster, monkeypatch, withdraw
 ):
     f = loan_roster
@@ -193,7 +193,14 @@ def test_cancel_transfer_respects_source_release_and_existing_loan(
             )[0]["status"]
             == "SUCCEEDED"
         )
-    confirmed = transfers.decide(f, pending)
+    # 2026-11-28 口径：借调确认后到归还前，任何 PM 都不能确认此人的长期使用。
+    blocked = transfers.decide(f, pending)
+    assert (blocked["status"], blocked["error_code"]) == ("FAILED", "LOAN_NOT_RETURNED")
+    plan = PersonnelArrangement.objects.get(pk=pending["result"]["arrangement_id"])
+    assert (plan.status, plan.version) == ("PENDING", pending["version"])
+    returned = loans.return_loan(f, loans.start(loan))
+    assert returned["result"]["status"] == "RETURNED"
+    confirmed = transfers.decide(f, pending, key="decide-after-return")
     assert confirmed["status"] == "SUCCEEDED"
     assert (
         services.cancel_personnel_transfers(
@@ -201,9 +208,10 @@ def test_cancel_transfer_respects_source_release_and_existing_loan(
         )[0]["status"]
         == "SUCCEEDED"
     )
+    # 归还当日仍计入借调；取消长期使用不改动已归还的借调。
     assert transfers.pool(f) == []
     assert (
-        PersonnelArrangement.objects.get(pk=loan["result"]["arrangement_id"]).status == "CONFIRMED"
+        PersonnelArrangement.objects.get(pk=loan["result"]["arrangement_id"]).status == "RETURNED"
     )
     transfers.set_date(monkeypatch, TOMORROW)
     assert bool(transfers.pool(f)) is (not withdraw)

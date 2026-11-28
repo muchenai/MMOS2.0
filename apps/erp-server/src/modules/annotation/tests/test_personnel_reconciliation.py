@@ -61,11 +61,20 @@ def test_invalid_source_never_ends_rest(intern, hours, status, reason):
 
 
 def test_overdue_unreturned_loan_covers_borrowing_project_attendance(loan_roster, monkeypatch):
+    from modules.annotation.models import SchedulingProjectManagerPeriod
+
     from . import test_personnel_loans as loans
     from .test_personnel_transfers import TOMORROW, release
 
     f = loan_roster
     configure(f)
+    SchedulingProjectManagerPeriod.objects.create(
+        project=f.target,
+        manager=f.receiver_person,
+        starts_on=TODAY,
+        evidence=f.evidence,
+        confirmed_by=f.receiver,
+    )
     active = loans.start(loans.decide(f, loans.request(f, release(f, starts_on=TODAY))))
     overdue_day = TOMORROW + timedelta(days=1)
     set_date(monkeypatch, overdue_day)

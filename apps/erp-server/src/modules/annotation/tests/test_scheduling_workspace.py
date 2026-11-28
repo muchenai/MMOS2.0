@@ -440,17 +440,19 @@ def test_borrowed_roster_row_returns_loan_and_stays_while_overdue(loan_roster, m
     f = loan_roster
     active = loans.start(loans.decide(f, loans.request(f, release(f, starts_on=TODAY))))
     loan_id = active["arrangement_id"]
-    client = authenticated_client(f.receiver)
 
+    # 会话按当前（被替换的）时间签发，跨日后重新登录，避免会话过期误判为 401。
     def borrowed():
         query = {"view": "roster", "project_id": f.target.pk, "search": f.worker.employee_no}
-        response = client.get(ROOT + "rows", query)
+        response = authenticated_client(f.receiver).get(ROOT + "rows", query)
         assert response.status_code == 200
         return response.json()["items"]
 
     def requested():
         query = {"view": "requests", "project_id": f.target.pk, "arrangement_id": loan_id}
-        (row,) = client.get(ROOT + "rows", query).json()["items"]
+        response = authenticated_client(f.receiver).get(ROOT + "rows", query)
+        assert response.status_code == 200
+        (row,) = response.json()["items"]
         return row
 
     (row,) = borrowed()
