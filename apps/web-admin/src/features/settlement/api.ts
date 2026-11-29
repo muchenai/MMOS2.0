@@ -7,6 +7,10 @@ export type Invoice = Schema["SettlementInvoiceOut"];
 export type Receipt = Schema["SettlementReceiptOut"];
 export type Receivable = Schema["SettlementReceivableOut"];
 export type ReceiptStatus = "POSTED" | "REVERSED";
+export type ReceiptSummary = Schema["SettlementReceiptSummary"];
+export type ReceivableSummary = Schema["SettlementReceivableSummary"];
+/** Workspace receivable filter: unpaid amounts, or only the overdue part of them. */
+export type ReceivableScope = "outstanding" | "overdue";
 export type ListQuery ={ search?: string; project_id?: number; status?: Schema["AcceptanceStatus"]; stage?: "ALL" | "REVIEW" | "CHANGES" | "ACCEPTED"; offset: number; limit: number };
 export const settlementApi = {
   projectInvoices: (project_id: number, query: { search?: string; status?: "PENDING" | "COMPLETED"; outstanding_only?: boolean; offset: number; limit: number }, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/settlement/invoices", { params: { path: { project_id }, query }, signal })),
@@ -34,6 +38,9 @@ export const settlementApi = {
   receiptDetail: (receipt_id: number, signal: AbortSignal) => financialResponse(result(erpApi.GET("/api/v1/annotation-projects/settlement/receipts/{receipt_id}", { params: { path: { receipt_id } }, signal })), "receipt"),
   invoices: (query: ListQuery & { project_search?: string }, signal: AbortSignal) => financialResponse(result(erpApi.GET("/api/v1/annotation-projects/settlement/invoices", { params: { query }, signal })), "invoice"),
   receipts: (query: Omit<ListQuery, "status"> & { project_search?: string; status?: ReceiptStatus }, signal: AbortSignal) => financialResponse(result(erpApi.GET("/api/v1/annotation-projects/settlement/receipts", { params: { query }, signal })), "receipt"),
-  receivables: (query: ListQuery & { outstanding_only?: boolean; project_search?: string }, signal: AbortSignal) => financialResponse(result(erpApi.GET("/api/v1/annotation-projects/settlement/receivables", { params: { query }, signal })), "receivable"),
+  receivables: (query: ListQuery & { outstanding_only?: boolean; overdue_only?: boolean; project_search?: string }, signal: AbortSignal) => financialResponse(result(erpApi.GET("/api/v1/annotation-projects/settlement/receivables", { params: { query }, signal })), "receivable"),
+  // Totals are supplementary: the ledger list below owns denial handling and permission refreshes.
+  receiptSummary: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/receipts/summary", { signal }), false),
+  receivableSummary: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/receivables/summary", { signal }), false),
   reverseInvoice: (invoice_id: number, body: Schema["SettlementReverse"]) => financialResponse(result(erpApi.POST("/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse", { params: { path: { invoice_id } }, body })), "invoice"),
 };

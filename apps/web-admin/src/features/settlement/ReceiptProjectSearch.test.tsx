@@ -56,7 +56,8 @@ it('keeps one icon search box for receivables that also matches 发票号 and pa
   const filters = screen.getByRole('search', { name: '应收与逾期筛选' });
   expect(within(filters).getAllByRole('searchbox')).toHaveLength(1);
   expect(screen.queryByLabelText('搜索台账')).not.toBeInTheDocument();
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  // No separate project picker: the only dropdown is the 待收/逾期 scope.
+  expect(within(filters).getAllByRole('combobox')).toEqual([within(filters).getByRole('combobox', { name: '应收范围' })]);
   expect(screen.queryByRole('button', { name: /刷\s*新/ })).not.toBeInTheDocument();
   const input = screen.getByRole('searchbox', { name: '搜索应收记录' });
   expect(input).toHaveAttribute('placeholder', '项目名称、编号或发票号');
