@@ -253,6 +253,14 @@ def require_operating_supervision(actor):
 
 def capabilities(actor, *, auth=None):
     auth = auth or authorization(actor)
+    from ..finance_capabilities import finance_capabilities
+
+    return finance_capabilities(actor, operating_flags(actor, auth=auth), scopes=auth["scopes"])
+
+
+def operating_flags(actor, *, auth=None):
+    """Operating-only flags; finance menu and field capabilities never change these keys."""
+    auth = auth or authorization(actor)
     read_parts = _permission_parts(
         auth, ("view_operating_reports", "view_operating_finance"), ("view_project",)
     )
@@ -297,6 +305,4 @@ def capabilities(actor, *, auth=None):
         "current_week_start": start,
         "current_week_end": end,
     }
-    from ..finance_capabilities import finance_capabilities
-
-    return finance_capabilities(actor, result, scopes=auth["scopes"])
+    return result
