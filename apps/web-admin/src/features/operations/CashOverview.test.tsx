@@ -63,6 +63,23 @@ it("category drilldown explains allocation amount versus the whole entry", async
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("cash-journal"), expect.objectContaining({ params: { query: expect.objectContaining({ category: "工资", direction: "expense" }) } })));
 });
 
+it("opens the journal on the analysed period from both journal entry points", async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith("cash-overview") ? { ...overview, exclusions: [{ reason: "pending_review" }] } : { items: [], total: 0 }));
+  const navigate = vi.fn();
+  render(<CashOverview cashAccess={fullFinanceAccess("cash")} overviewAccess={fullFinanceAccess("cash_overview")} canManage={false} navigate={navigate} />);
+  await screen.findByText("800.05");
+  fireEvent.click(screen.getByRole("button", { name: "查看日记账" }));
+  expect(navigate).toHaveBeenLastCalledWith("/workbench/cash");
+  fireEvent.change(screen.getByLabelText("财务开始日期"), { target: { value: "2026-11-01" } });
+  fireEvent.keyDown(screen.getByLabelText("财务开始日期"), { key: "Enter", code: "Enter" });
+  fireEvent.blur(screen.getByLabelText("财务开始日期"));
+  await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("cash-overview"), expect.objectContaining({ params: { query: expect.objectContaining({ date_from: "2026-11-01" }) } })));
+  fireEvent.click(screen.getByRole("button", { name: "查看日记账" }));
+  expect(navigate).toHaveBeenLastCalledWith("/workbench/cash?from=2026-11-01");
+  fireEvent.click(await screen.findByRole("button", { name: "查看原始日记账" }));
+  expect(navigate).toHaveBeenLastCalledWith("/workbench/cash?from=2026-11-01");
+});
+
 it("does not offer editing when finance permission is read only", () => {
   render(<CashJournalEditor open canManage={false} entry={entry} onClose={vi.fn()} onSaved={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "保存日记账" })).not.toBeInTheDocument();

@@ -70,7 +70,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   if (/^\/finance\/customers\/\d+$/.test(currentPath) && labels.has("/finance/customers")) {
     return [root, { label: labels.get("/finance/customers")!, href: "/finance/customers" }, { label: "客户详情" }];
   }
-  if (/^\/invoices\/requests\/[1-9]\d*$/.test(currentPath) && labels.has("/invoices")) return [root, { label: "财务" }, { label: labels.get("/invoices")!, href: "/invoices?invoice_tab=requests" }, { label: "开票申请详情" }];
+  if (/^\/invoices\/requests\/[1-9]\d*$/.test(currentPath) && labels.has("/invoices")) return [root, { label: "财务" }, { label: labels.get("/invoices")!, href: "/invoices?invoice_tab=matters" }, { label: "开票申请详情" }];
   const billingApplication = /^\/(finance\/)?billing-applications\/[1-9]\d*$/.exec(currentPath);
   if (billingApplication) {
     const parent = billingApplication[1] ? "/invoices" : "/billing-applications";

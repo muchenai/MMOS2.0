@@ -87,7 +87,7 @@ export function BankBatchReview({ batch, onChanged }: { batch: BankBatch; onChan
   ]} />
     {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
     {preview && batch.capabilities.can_confirm && <Button type="primary" disabled={!valid || batch.opening_confirmed === false} loading={mutation.pending} onClick={() => void submit(decisions)}>确认入账</Button>}
-    {entryId != null && <CashDetail entryId={entryId} canManage={false} onClose={() => setEntryId(undefined)} onChanged={() => undefined} />}
+    {entryId != null && <CashDetail entryId={entryId} canManage={false} readOnly currentBatchId={batch.id} onClose={() => setEntryId(undefined)} onChanged={() => undefined} />}
   </>;
 }
 /** One account's import batches, shown under 账户详情 → 导入记录. */

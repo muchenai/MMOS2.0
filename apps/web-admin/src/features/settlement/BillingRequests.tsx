@@ -93,7 +93,7 @@ export function BillingRequests({ projectId, onDenied, onChanged, navigate, deta
     if (projectId) { visit(`/projects/${projectId}/finance?finance_tab=requests`); return; }
     const source = new URLSearchParams(window.location.search).get("return_to")?.split(/[?#]/, 1)[0];
     const allowed = ["/invoices", "/todos", ...(source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? [source] : [])];
-    const destination = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=single", allowed);
+    const destination = financeReturnTo("/invoices?invoice_tab=matters", allowed);
     if (detailRequestId != null || new URL(destination, window.location.origin).pathname !== window.location.pathname) { visit(destination); return; }
     // The legacy query uses the same pathname; clear local selection as well as the URL.
     window.history.replaceState(window.history.state, "", destination);

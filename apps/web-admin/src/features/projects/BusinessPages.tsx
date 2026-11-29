@@ -192,7 +192,7 @@ function BusinessRoute({
     if (acceptanceGroup[1] === "finance-groups") {
       if (!finance) return <PageState state="forbidden" />;
       const source = new URLSearchParams(window.location.search).get("return_to")?.split("?")[0];
-      const back = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=groups", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", "/todos", source] : ["/invoices", "/todos"]);
+      const back = financeReturnTo("/invoices?invoice_tab=matters", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", "/todos", source] : ["/invoices", "/todos"]);
       return <ObjectDetailPage title="合并开票申请" back={{ label: back.startsWith("/todos") ? "返回待开票" : back.startsWith("/projects/") ? "返回项目财务" : "返回开票申请", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
     }
     return <ObjectDetailPage title="合并验收详情" back={{ label: "返回列表", onClick: () => navigate("/acceptances") }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} /></ObjectDetailPage>;

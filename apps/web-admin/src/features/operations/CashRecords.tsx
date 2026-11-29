@@ -16,13 +16,17 @@ import { cashPurposeLabel } from "./cashPurposes";
 import { CashAllocationTable } from "./CashAllocationTable";
 import { useCashResource } from "./useCashResource";
 import { cashCents } from "./cashMoney";
+// BankImports imports CashDetail as well; both sides use the other only while rendering, so the cycle is safe.
+import { BankImportDetail } from "../banking/BankImports";
 
 const balanceLabels: Record<string, string> = { OPENING_UNCONFIRMED: "期初未确认", PENDING_REVIEW: "待核对", BEFORE_OPENING: "开账前记录", READY: "—" };
 const inclusionLabels: Record<string, string> = { POSTED: "已记账", PENDING_REVIEW: "待核对", EXCLUDED: "不计入", REVERSED: "已冲销" };
 const balanceFallback = (entry: CashEntry) => balanceLabels[entry.balance_status ?? ""] ?? "待核对";
 const statusLabels: Record<string, string> = { linked: "已关联", partial: "部分关联", unlinked: "未关联", pending_check: "关联待核对", not_applicable: "—" };
-export function CashRecords({ query, canManage, onChanged, approvalContext, sticky, pager }: {
+export function CashRecords({ query, canManage, readOnly = false, onChanged, approvalContext, sticky, pager }: {
   query: CashEntriesQuery; canManage: boolean; onChanged?: () => void; approvalContext?: { id: number; label: string }; sticky?: boolean;
+  /** Browsing context (bank account pages): entry actions are handled in the journal, not here. */
+  readOnly?: boolean;
   /** Footer slot of a viewport-locked frame; the frame then owns the scrolling and the pager. */
   pager?: RefObject<HTMLDivElement | null>;
 }) {
@@ -65,7 +69,7 @@ export function CashRecords({ query, canManage, onChanged, approvalContext, stic
       { title: "登记时间", dataIndex: "created_at", render: formatDateTime, width: 170 },
       { title: "操作", width: 100, render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
       ]} locale={{ emptyText: "没有符合条件的记录" }} />;
-  const detailDialog = detail !== undefined && <CashDetail approvalContext={approvalContext} entryId={detail} canManage={canManage} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />;
+  const detailDialog = detail !== undefined && <CashDetail approvalContext={approvalContext} entryId={detail} canManage={canManage} readOnly={readOnly} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />;
   if (pager) return <>
     <ScrollListNotices>{failure}</ScrollListNotices>
     {records}
@@ -85,9 +89,16 @@ export function CashRecords({ query, canManage, onChanged, approvalContext, stic
   </div>;
 }
 
-export function CashDetail({ approvalContext, entryId, canManage, onClose, onChanged, open = true, afterClose }: { approvalContext?: { id: number; label: string }; open?: boolean; afterClose?: () => void; entryId: number; canManage: boolean; onClose: () => void; onChanged: () => void }) {
+export function CashDetail({ approvalContext, entryId, canManage, readOnly = false, currentBatchId, onClose, onChanged, open = true, afterClose }: {
+  approvalContext?: { id: number; label: string }; open?: boolean; afterClose?: () => void; entryId: number; canManage: boolean; onClose: () => void; onChanged: () => void;
+  /** Hides refund/repay/correction/review/transfer actions and points to the journal instead. */
+  readOnly?: boolean;
+  /** Import batch already on screen; its own entries do not link back to it. */
+  currentBatchId?: number;
+}) {
   const state = useCashResource(useCallback((signal) => cashApi.detail(entryId, signal), [entryId]), String(entryId));
   const [append, setAppend] = useState(false);
+  const [sourceBatch, setSourceBatch] = useState<number>();
   const [correction, setCorrection] = useState<{ allocation: CashEntry["allocations"][number]; unlink: boolean }>();
   const entry = state.data;
   const changed = () => { state.reload(); onChanged(); };
@@ -113,8 +124,9 @@ export function CashDetail({ approvalContext, entryId, canManage, onClose, onCha
         {canReadField(entry.field_access, "transfer_status") && entry.transfer_status && <Tag>{entry.transfer_status === "IN_TRANSIT" ? "待配对" : ["PAIRED", "ACTIVE"].includes(entry.transfer_status) ? "内部转账" : "转账待核对"}</Tag>}
       </Space>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><Space wrap style={{ marginBottom: 16 }}>{canManage && !entry.transfer_status && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && entry.status === "ACTIVE" && !entry.is_opening && (cashCents(entry.unallocated_amount) ?? 0n) > 0n && <Button type="primary" onClick={() => setAppend(true)}>关联业务</Button>}</Space>
-      <CashTransferAction entry={entry} onChanged={changed} onDenied={state.deny} />
-      <CashEntryActions entry={entry} onChanged={changed} onDenied={state.deny} /></div>
+      {!readOnly && <CashTransferAction entry={entry} onChanged={changed} onDenied={state.deny} />}
+      {!readOnly && <CashEntryActions entry={entry} onChanged={changed} onDenied={state.deny} />}</div>
+      {readOnly && (entry.can_refund || entry.can_repay || entry.can_correct || entry.can_review_history || entry.can_manage_transfer) && <Alert type="info" showIcon style={{ marginBottom: 16 }} title="此处仅供查看；如需退款、更正、核对或关联转账，请到“日记账”处理。" />}
       {entry.source_kind === "LEGACY" && !entry.inclusion_state && <Tag>待核对</Tag>}
       <Descriptions column={{ xs: 1, sm: 2 }} bordered size="small" items={financeItems(entry.field_access, { account: "account_label", accountBalance: "account_balance", purpose: "purpose", payer: "payer", summary: "summary" }, [
         { key: "payer", label: "收付款方", children: entry.payer || "未填写" },
@@ -134,7 +146,9 @@ export function CashDetail({ approvalContext, entryId, canManage, onClose, onCha
         ...(entry.transaction_reference && canReadField(entry.field_access, "transaction_reference") ? [{ key: "reference", label: "交易凭证号", children: entry.transaction_reference }] : []),
         ...(entry.remarks && canReadField(entry.field_access, "remarks") ? [{ key: "remarks", label: "备注", span: "filled" as const, children: entry.remarks }] : []),
       ]} />
-      {canReadField(entry.field_access, "source_kind") && entry.bank_import_batch_id != null && <a href={`/finance/banking?batch=${entry.bank_import_batch_id}`}>查看来源</a>}
+      {/* Opened in place: a link would leave this dialog, and /finance/banking reads `batch` only on first mount. */}
+      {canReadField(entry.field_access, "source_kind") && entry.bank_import_batch_id != null && entry.bank_import_batch_id !== currentBatchId && <Button type="link" style={{ paddingInline: 0 }} onClick={() => setSourceBatch(entry.bank_import_batch_id ?? undefined)}>查看来源</Button>}
+      {sourceBatch != null && <BankImportDetail id={sourceBatch} onClose={() => setSourceBatch(undefined)} onChanged={changed} />}
       {correction && <CashJournalEditor key={`${entry.id}:${entry.version}:${correction.allocation.id}`} open entry={entry} allocation={correction.allocation} unlink={correction.unlink} canManage={canManage} onClose={() => setCorrection(undefined)} onSaved={changed} onDenied={state.deny} />}
       {append && <CashJournalEditor key={`${entry.id}:${entry.version}`} approvalContext={approvalContext} open entry={entry} canManage={canManage} onClose={() => setAppend(false)} onSaved={changed} onDenied={state.deny} />}
     </>}

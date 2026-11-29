@@ -24,12 +24,45 @@ it.each([true, false])('shows bank provenance only with source field access %s',
   render(<AppProviders><CashDetail entryId={1} canManage={false} onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
   expect(await screen.findByText('未分类')).toBeInTheDocument();
   if (allowed) {
-    expect(screen.getByRole('link', { name: '查看来源' })).toHaveAttribute('href', '/finance/banking?batch=71');
+    get.mockImplementation(async (path: string) => path.includes('bank-imports') ? { error: { detail: '无权查看导入批次' }, response: new Response(null, { status: 403 }) } : ok({ ...entry, source_kind: 'BANK_IMPORT', purpose: 'UNCLASSIFIED', bank_import_batch_id: 71, bank_import_row_id: 81, field_access: fields }));
+    fireEvent.click(screen.getByRole('button', { name: '查看来源' }));
+    // The batch opens over the entry instead of navigating away from it (antd shares one test label id, so match titles).
+    expect(await screen.findByText('导入批次 #71')).toBeInTheDocument();
+    expect(screen.getByText('收支详情')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-imports/{batch_id}', expect.objectContaining({ params: { path: { batch_id: 71 } } })));
     expect(screen.queryByText('原始行 #81')).not.toBeInTheDocument();
   } else {
-    expect(screen.queryByRole('link', { name: '查看来源' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '查看来源' })).not.toBeInTheDocument();
     expect(screen.queryByText('原始行 #81')).not.toBeInTheDocument();
   }
+});
+
+it('does not link an imported entry back to the batch already on screen', async () => {
+  get.mockResolvedValue(ok({ ...entry, source_kind: 'BANK_IMPORT', bank_import_batch_id: 71 }));
+  render(<AppProviders><CashDetail entryId={1} canManage={false} readOnly currentBatchId={71} onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('合同回款')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '查看来源' })).not.toBeInTheDocument();
+});
+
+it.each([true, false])('keeps entry actions out of read-only browsing and points to the journal (read-only %s)', async readOnly => {
+  get.mockResolvedValue(ok({ ...entry, can_refund: true, can_correct: true }));
+  render(<AppProviders><CashDetail entryId={1} canManage={false} readOnly={readOnly} onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('合同回款')).toBeInTheDocument();
+  if (readOnly) {
+    expect(screen.queryByRole('button', { name: '登记退款' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '更正流水' })).not.toBeInTheDocument();
+    expect(screen.getByText(/此处仅供查看/)).toBeInTheDocument();
+  } else {
+    expect(screen.getByRole('button', { name: '登记退款' })).toBeInTheDocument();
+    expect(screen.queryByText(/此处仅供查看/)).not.toBeInTheDocument();
+  }
+});
+
+it('shows no journal hint in read-only browsing when the entry offers no actions', async () => {
+  render(<AppProviders><CashDetail entryId={1} canManage={false} readOnly onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('合同回款')).toBeInTheDocument();
+  expect(screen.queryByText(/此处仅供查看/)).not.toBeInTheDocument();
 });
 
 it.each([true, false])('filters a bank account only with full account-field permission %s', async allowed => {

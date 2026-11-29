@@ -98,7 +98,7 @@ it("allows returning to the list if a targeted request is unavailable", async ()
   expect(await screen.findByText("未找到该开票申请，或当前账号无权查看。")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "返回开票申请" }));
   expect(new URLSearchParams(window.location.search).has("billing_request_id")).toBe(false);
-  expect(new URLSearchParams(window.location.search).get("billing_mode")).toBe("single");
+  expect(new URLSearchParams(window.location.search).get("invoice_tab")).toBe("matters");
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ params: { query: { search: "", status: undefined, offset: 0, limit: 20 } } })));
 });
 
@@ -139,6 +139,14 @@ it("loads an exact standalone billing request independently of old list filters"
   fireEvent.click(screen.getByRole("button", { name: "返回开票申请" }));
   expect(navigate).toHaveBeenCalledWith(source);
   expect(post).not.toHaveBeenCalled();
+});
+
+it("returns a request opened without a source to the existing billing applications tab", async () => {
+  window.history.replaceState(null, "", "/invoices/requests/7");
+  const navigate = vi.fn();
+  render(<BillingRequestRecordPage id={7} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "返回开票申请" }));
+  expect(navigate).toHaveBeenCalledWith("/invoices?invoice_tab=matters");
 });
 
 it("returns a historical finance task to its inbox category", async () => {
