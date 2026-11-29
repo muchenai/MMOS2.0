@@ -5528,6 +5528,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/settlement/receipts/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receipt Summary */
+        get: operations["modules_annotation_settlement_api_receipt_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/settlement/receipts/{receipt_id}": {
         parameters: {
             query?: never;
@@ -5588,6 +5605,23 @@ export interface paths {
         };
         /** Receivables */
         get: operations["modules_annotation_settlement_api_receivables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/receivables/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receivable Summary */
+        get: operations["modules_annotation_settlement_api_receivable_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -33659,6 +33693,21 @@ export interface components {
             /** Items */
             items: components["schemas"]["SettlementReceiptOut"][];
         };
+        /**
+         * SettlementReceiptSummary
+         * @description Null means no visible project's amount is readable; partial means some were left out.
+         */
+        SettlementReceiptSummary: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Month Received Amount */
+            month_received_amount: string | null;
+            /** Partial */
+            partial: boolean;
+        };
         /** SettlementReceivableOut */
         SettlementReceivableOut: {
             /** Amount */
@@ -33704,6 +33753,23 @@ export interface components {
             };
             /** Items */
             items: components["schemas"]["SettlementReceivableOut"][];
+        };
+        /**
+         * SettlementReceivableSummary
+         * @description Null means no visible project's amount is readable; partial means some were left out.
+         */
+        SettlementReceivableSummary: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Outstanding Amount */
+            outstanding_amount: string | null;
+            /** Overdue Amount */
+            overdue_amount: string | null;
+            /** Partial */
+            partial: boolean;
         };
         /** SettlementRecordOut */
         SettlementRecordOut: {
@@ -60823,6 +60889,71 @@ export interface operations {
             };
         };
     };
+    modules_annotation_settlement_api_receipt_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementReceiptSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_settlement_api_receipt_detail: {
         parameters: {
             query?: never;
@@ -61039,6 +61170,7 @@ export interface operations {
                 project_search?: string;
                 project_id?: number | null;
                 outstanding_only?: boolean;
+                overdue_only?: boolean;
                 offset?: number;
                 limit?: number;
             };
@@ -61055,6 +61187,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementReceivablePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_receivable_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementReceivableSummary"];
                 };
             };
             /** @description Unauthorized */

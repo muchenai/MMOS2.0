@@ -69870,6 +69870,38 @@
         "title": "SettlementReceiptPage",
         "type": "object"
       },
+      "SettlementReceiptSummary": {
+        "description": "Null means no visible project's amount is readable; partial means some were left out.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "month_received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Received Amount"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month_received_amount",
+          "partial",
+          "as_of"
+        ],
+        "title": "SettlementReceiptSummary",
+        "type": "object"
+      },
       "SettlementReceivableOut": {
         "properties": {
           "amount": {
@@ -70061,6 +70093,50 @@
           "items"
         ],
         "title": "SettlementReceivablePage",
+        "type": "object"
+      },
+      "SettlementReceivableSummary": {
+        "description": "Null means no visible project's amount is readable; partial means some were left out.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Amount"
+          },
+          "overdue_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Amount"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "outstanding_amount",
+          "overdue_amount",
+          "partial",
+          "as_of"
+        ],
+        "title": "SettlementReceivableSummary",
         "type": "object"
       },
       "SettlementRecordOut": {
@@ -114482,6 +114558,84 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/settlement/receipts/summary": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_receipt_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceiptSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Receipt Summary",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/settlement/receipts/{receipt_id}": {
       "get": {
         "operationId": "modules_annotation_settlement_api_receipt_detail",
@@ -114822,6 +114976,16 @@
           },
           {
             "in": "query",
+            "name": "overdue_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Overdue Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -114912,6 +115076,84 @@
           }
         ],
         "summary": "Receivables",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/settlement/receivables/summary": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_receivable_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceivableSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Receivable Summary",
         "tags": [
           "annotation-projects",
           "annotation-settlement"

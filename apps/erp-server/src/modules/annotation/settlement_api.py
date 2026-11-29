@@ -19,7 +19,9 @@ from .settlement_schemas import (
     SettlementReceiptCreate,
     SettlementReceiptOut,
     SettlementReceiptPage,
+    SettlementReceiptSummary,
     SettlementReceivablePage,
+    SettlementReceivableSummary,
     SettlementReverse,
 )
 
@@ -131,6 +133,11 @@ def create_receipt(request, payload: SettlementReceiptCreate):
     return services.settlement_create_receipt(request.auth, payload.model_dump(exclude_unset=True))
 
 
+@router.get("settlement/receipts/summary", response={200: SettlementReceiptSummary, **ERRORS})
+def receipt_summary(request):
+    return services.settlement_receipt_summary(request.auth)
+
+
 @router.get("settlement/receipts/{receipt_id}", response={200: SettlementReceiptOut, **ERRORS})
 def receipt_detail(request, receipt_id: PositiveId):
     return services.settlement_receipt_detail(request.auth, receipt_id)
@@ -170,6 +177,7 @@ def receivables(
     project_search: str = "",
     project_id: PositiveId | None = None,
     outstanding_only: bool = False,
+    overdue_only: bool = False,
     offset: Offset = 0,
     limit: Limit = 50,
 ):
@@ -179,9 +187,15 @@ def receivables(
         project_search=project_search,
         project_id=project_id,
         outstanding_only=outstanding_only,
+        overdue_only=overdue_only,
         offset=offset,
         limit=limit,
     )
+
+
+@router.get("settlement/receivables/summary", response={200: SettlementReceivableSummary, **ERRORS})
+def receivable_summary(request):
+    return services.settlement_receivable_summary(request.auth)
 
 
 def _project_query(request, allowed):

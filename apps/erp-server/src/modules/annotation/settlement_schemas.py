@@ -276,6 +276,23 @@ class SettlementReceivablePage(Schema):
     items: list[SettlementReceivableOut]
 
 
+class SettlementReceiptSummary(Schema):
+    """Null means no visible project's amount is readable; partial means some were left out."""
+
+    month_received_amount: str | None
+    partial: bool
+    as_of: date
+
+
+class SettlementReceivableSummary(Schema):
+    """Null means no visible project's amount is readable; partial means some were left out."""
+
+    outstanding_amount: str | None
+    overdue_amount: str | None
+    partial: bool
+    as_of: date
+
+
 class SettlementInvoiceOption(Schema):
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     id: int

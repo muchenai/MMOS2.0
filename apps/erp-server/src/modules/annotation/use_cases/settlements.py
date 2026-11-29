@@ -538,6 +538,7 @@ def _read_settlement_receivables(
     project_search="",
     project_id=None,
     outstanding_only=False,
+    overdue_only=False,
     offset=0,
     limit=50,
 ):
@@ -569,8 +570,10 @@ def _read_settlement_receivables(
     rows = rows.annotate(
         paid_amount=Coalesce(Subquery(paid, output_field=money), Value(ZERO), output_field=money)
     )
-    if outstanding_only:
+    if outstanding_only or overdue_only:
         rows = rows.filter(amount__gt=F("paid_amount"))
+    if overdue_only:
+        rows = rows.filter(due_date__lt=timezone.localdate())
     return {
         "count": rows.count(),
         "items": [_receivable_out(row) for row in rows[offset : offset + limit]],
@@ -899,6 +902,7 @@ def settlement_receivables(
     project_search="",
     project_id=None,
     outstanding_only=False,
+    overdue_only=False,
     offset=0,
     limit=50,
 ):
@@ -910,12 +914,131 @@ def settlement_receivables(
         require_search(actor, "invoice", ("project_code",), project_id=project_id)
     if outstanding_only:
         require_search(actor, "receivable", ("outstanding_amount",), project_id=project_id)
+    if overdue_only:
+        require_search(actor, "receivable", ("overdue_amount",), project_id=project_id)
     return _read_settlement_receivables(
         actor,
         search=search,
         project_search=project_search,
         project_id=project_id,
         outstanding_only=outstanding_only,
+        overdue_only=overdue_only,
         offset=offset,
         limit=limit,
     )
+
+
+def _fields_full(projection, resource, fields, owners):
+    access = projection.access(resource, owners)
+    return all(access[field]["read"] == "full" for field in fields)
+
+
+def _owner_total(projection, resource, fields, owners, totals):
+    """Total only the owners whose figures are fully readable, as the list would show them.
+
+    ``owners`` covers every visible row before period or status filters, so whether a
+    total is partial never reveals a hidden date, status or amount.
+    """
+    ready = {owner for owner in owners if _fields_full(projection, resource, fields, (owner,))}
+    if not owners:
+        person = projection.context.person_id
+        # No visible row: zero is only honest if some project's figures would be readable.
+        # A negated person id stands for "someone else" under an all-except-self scope.
+        probes = (None,) if person is None else (None, person, -person)
+        if not any(_fields_full(projection, resource, fields, (owner,)) for owner in probes):
+            return None, False
+    elif not ready:
+        return None, False
+    total = sum((value for owner, value in totals.items() if owner in ready), ZERO)
+    return str(total), ready != owners
+
+
+def _visible_owners(rows):
+    return set(rows.order_by().values_list("project__pm_id", flat=True).distinct())
+
+
+RECEIPT_SUMMARY_FIELDS = ("amount", "received_on", "status", "source_kind")
+OUTSTANDING_FIELDS = ("amount", "received_amount", "outstanding_amount")
+OVERDUE_FIELDS = ("outstanding_amount", "due_date", "overdue_amount")
+
+
+def settlement_receipt_summary(actor):
+    """This month's posted bank receipts; internal advance transfers would count cash twice."""
+    actor = _actor(actor)
+    projection = FinanceProjection(actor, context=require_finance_workspace(actor))
+    rows = _list_rows(
+        actor,
+        SettlementReceipt,
+        "",
+        None,
+        "annotation.view_settlement_receipt",
+        authorization=ProjectReadAuthorization(actor),
+    )
+    today = timezone.localdate()
+    month_start = today.replace(day=1)
+    next_month = (month_start + timedelta(days=32)).replace(day=1)
+    totals = dict(
+        rows.filter(
+            status="POSTED",
+            source_kind="BANK_RECEIPT",
+            received_on__gte=month_start,
+            received_on__lt=next_month,
+        )
+        .order_by()
+        .values("project__pm_id")
+        .annotate(total=Sum("amount"))
+        .values_list("project__pm_id", "total")
+    )
+    amount, partial = _owner_total(
+        projection, "receipt", RECEIPT_SUMMARY_FIELDS, _visible_owners(rows), totals
+    )
+    return {"month_received_amount": amount, "partial": partial, "as_of": today}
+
+
+def settlement_receivable_summary(actor):
+    """Outstanding and overdue amounts over the same rows as the receivable list."""
+    actor = _actor(actor)
+    projection = FinanceProjection(actor, context=require_finance_workspace(actor))
+    rows = _list_rows(
+        actor,
+        SettlementReceivable,
+        "",
+        None,
+        "annotation.view_settlement_receivable",
+        authorization=ProjectReadAuthorization(actor),
+    ).filter(invoice_allocation__invoice__status="ISSUED")
+    paid = (
+        ReceiptAllocation.objects.filter(
+            receivable_id=OuterRef("pk"), status="POSTED", receipt__status="POSTED"
+        )
+        .order_by()
+        .values("receivable_id")
+        .annotate(total=Sum("amount"))
+        .values("total")
+    )
+    money = DecimalField(max_digits=18, decimal_places=2)
+    facts = rows.annotate(
+        paid_amount=Coalesce(Subquery(paid, output_field=money), Value(ZERO), output_field=money)
+    ).values_list("project__pm_id", "amount", "paid_amount", "due_date")
+    today = timezone.localdate()
+    outstanding, overdue, owners = {}, {}, set()
+    for owner, amount, paid_amount, due_date in facts:
+        owners.add(owner)
+        left = amount - paid_amount
+        if left <= 0:
+            continue
+        outstanding[owner] = outstanding.get(owner, ZERO) + left
+        if due_date and due_date < today:
+            overdue[owner] = overdue.get(owner, ZERO) + left
+    outstanding_amount, outstanding_partial = _owner_total(
+        projection, "receivable", OUTSTANDING_FIELDS, owners, outstanding
+    )
+    overdue_amount, overdue_partial = _owner_total(
+        projection, "receivable", OVERDUE_FIELDS, owners, overdue
+    )
+    return {
+        "outstanding_amount": outstanding_amount,
+        "overdue_amount": overdue_amount,
+        "partial": outstanding_partial or overdue_partial,
+        "as_of": today,
+    }
