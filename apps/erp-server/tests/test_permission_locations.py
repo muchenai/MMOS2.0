@@ -81,7 +81,7 @@ def test_known_misfiled_permissions_land_on_their_menu_pages():
         "annotation.view_bank_accounts": "banking",
         "annotation.manage_bank_transfers": "banking",
         "annotation.view_cash_journal": "cash_journal",
-        "annotation.view_cash_balance": "workbench",
+        "annotation.view_cash_balance": "finance_home",
         "annotation.view_customer_contacts": "customers",
         "annotation.view_customer_visits": "customers",
         "annotation.view_monthly_attendance": "output_attendance",
@@ -94,7 +94,8 @@ def test_known_misfiled_permissions_land_on_their_menu_pages():
         "iam.access_finance": "finance_module",
     }
     assert {code: items[code]["page_key"] for code in expected} == expected
-    assert items["annotation.view_cash_balance"]["page_area"] == "财务概览页签"
+    assert items["annotation.view_cash_balance"]["page_area"] == "收支分析"
+    assert "cash_journal" in items["annotation.view_cash_balance"]["also_on_pages"]
     assert "renewals" in items["hr.change_employmentcontract"]["also_on_pages"]
 
 
