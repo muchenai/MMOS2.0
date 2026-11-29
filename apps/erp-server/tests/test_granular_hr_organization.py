@@ -159,7 +159,11 @@ def test_inactive_creation_requires_status_permission_and_default_active_does_no
         save(ctx.actor, {**data, "status": "INACTIVE"})
     assert save(ctx.actor, data).status == "ACTIVE"
     grant(ctx, status)
-    data = {**data, "employee_no": "another"} if entity == "person" else data
+    if entity == "person":
+        data = {**data, "employee_no": "another"}
+    elif entity == "department":
+        # 同一上级下不允许同名部门，第二次创建换用新名称。
+        data = {**data, "organization_name": "another"}
     assert save(ctx.actor, {**data, "status": "INACTIVE"}).status == "INACTIVE"
 
 
@@ -332,18 +336,19 @@ def test_partial_person_api_and_readonly_employment_status(ctx, settings):
     ctx.target.status = "INACTIVE"
     ctx.target.save()
     route = f"/api/v1/hr/people/{ctx.target.pk}"
+    # 人员主库本期不开放直接编辑：granular 下 PATCH 路由关闭，部分更新只经 HR 公开服务。
     response = client.patch(route, {"name": "changed"}, content_type="application/json")
-    assert response.status_code == 200, response.content
-    assert response.json()["status"] == "INACTIVE"
-    assert (
-        client.patch(
-            route, {"employment_status": "LEFT"}, content_type="application/json"
-        ).status_code
-        == 422
-    )
-    assert client.patch(route, {"name": None}, content_type="application/json").status_code == 422
+    assert response.status_code == 403, response.content
     ctx.target.refresh_from_db()
-    assert ctx.target.employment_status is None
+    assert ctx.target.name == "before"
+    updated = hr.save_person(ctx.actor, {"name": "changed"}, person_id=ctx.target.pk)
+    assert (updated.name, updated.status) == ("changed", "INACTIVE")
+    for data in ({"employment_status": "LEFT"}, {"name": None}):
+        with pytest.raises(HttpError) as error:
+            hr.save_person(ctx.actor, data, person_id=ctx.target.pk)
+        assert error.value.status_code == 422
+    ctx.target.refresh_from_db()
+    assert (ctx.target.name, ctx.target.employment_status) == ("changed", None)
 
 
 def test_role_binding_expiry_and_explicit_denial_apply_immediately(ctx):
@@ -420,12 +425,18 @@ def test_existing_domain_constraints_still_block_authorized_updates(ctx):
         hr.save_person(ctx.actor, {"status": "INACTIVE"}, person_id=ctx.person.pk)
     with pytest.raises(HttpError):
         save_department(ctx.actor, {"parent_id": ctx.department.pk}, ctx.parent.pk)
-    # 公司职位不再阻止部门停用；实际在岗人员仍必须阻止。
-    Person.objects.create(
+    # 停用新规则：部门可带在岗人员停用且人员不变；已停用部门仍不能接收新建下级部门。
+    in_use = Person.objects.create(
         employee_no="in-use", name="在岗", company=ctx.company, organization=ctx.department
     )
-    with pytest.raises(HttpError):
-        save_department(ctx.actor, {"status": "INACTIVE"}, ctx.department.pk)
+    assert save_department(ctx.actor, {"status": "INACTIVE"}, ctx.department.pk).status == (
+        "INACTIVE"
+    )
+    in_use.refresh_from_db()
+    assert (in_use.organization_id, in_use.status) == (ctx.department.pk, "ACTIVE")
+    with pytest.raises(HttpError) as error:
+        save_department(ctx.actor, {"organization_name": "new", "parent_id": ctx.department.pk})
+    assert error.value.status_code == 409
 
 
 @pytest.mark.parametrize(
