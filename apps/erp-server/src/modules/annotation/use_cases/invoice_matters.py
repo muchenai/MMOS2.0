@@ -463,45 +463,28 @@ def invoice_matters(
     }
 
 
-def pending_matter_totals(actor, authorization):
-    """待开票 amounts keyed by each matter's member owners, plus every visible project owner.
-
-    The matters and their amounts are those ``invoice_matters(status="PENDING")`` lists,
-    read in three set queries instead of one detail read per matter. The owners cover all
-    visible projects whatever their state, so a partial total never reveals a status.
-    """
-    applications, requests, groups, covered, (cte, cte_params) = _sources(
-        actor, authorization, project_id=None, search=""
-    )
-    index = _index(applications, "APPLICATION", "submitted_at", "PENDING").union(
-        _index(requests, "REQUEST", "created_at", "PENDING"),
-        _index(groups, "GROUP", "approved_at", "PENDING"),
-        all=True,
-    )
-    sql, params = index.order_by().query.sql_with_params()
-    ids = {"APPLICATION": [], "REQUEST": [], "GROUP": []}
-    with connection.cursor() as cursor:
-        cursor.execute(cte + sql, (*cte_params, *params))
-        keys = [column[0] for column in cursor.description]
-        for values in cursor.fetchall():
-            row = dict(zip(keys, values, strict=True))
-            ids[row["_source"]].append(row["pk"])
-    latest = (
-        BillingApplicationMember.objects.filter(batch_id=OuterRef("batch_id"))
-        .order_by("-application_id")
-        .values("application_id")[:1]
-    )
-    members = {
-        "APPLICATION": BillingApplicationMember.objects.filter(
-            application_id__in=ids["APPLICATION"]
+def _member_facts(source, ids, covered):
+    """(matter id, current target, owner) per member, as ``_matter`` reads them."""
+    if source == "APPLICATION":
+        latest = (
+            BillingApplicationMember.objects.filter(batch_id=OuterRef("batch_id"))
+            .order_by("-application_id")
+            .values("application_id")[:1]
         )
-        .annotate(_latest=Subquery(latest))
-        .filter(application_id=F("_latest"))
-        .values_list("application_id", "target_amount", "batch__project__pm_id"),
-        "REQUEST": AcceptanceBillingRequest.objects.filter(pk__in=ids["REQUEST"])
-        .annotate(_target=Coalesce("current_target_amount", "amount"))
-        .values_list("pk", "_target", "batch__project__pm_id"),
-        "GROUP": AcceptanceApprovalMember.objects.filter(group_id__in=ids["GROUP"])
+        return (
+            BillingApplicationMember.objects.filter(application_id__in=ids)
+            .annotate(_latest=Subquery(latest))
+            .filter(application_id=F("_latest"))
+            .values_list("application_id", "target_amount", "batch__project__pm_id")
+        )
+    if source == "REQUEST":
+        return (
+            AcceptanceBillingRequest.objects.filter(pk__in=ids)
+            .annotate(_target=Coalesce("current_target_amount", "amount"))
+            .values_list("pk", "_target", "batch__project__pm_id")
+        )
+    return (
+        AcceptanceApprovalMember.objects.filter(group_id__in=ids)
         .exclude(batch_id__in=covered)
         .annotate(
             _target=Coalesce(
@@ -510,30 +493,48 @@ def pending_matter_totals(actor, authorization):
                 "amount",
             )
         )
-        .values_list("group_id", "_target", "batch__project__pm_id"),
-    }
-    matters = {}
-    for source, rows in members.items():
-        if not ids[source]:
-            continue
-        for pk, amount, owner in rows:
-            entry = matters.setdefault((source, pk), [ZERO, set()])
-            entry[0] += amount
-            entry[1].add(owner)
-    totals = {}
-    for amount, owners in matters.values():
-        key = frozenset(owners)
-        totals[key] = totals.get(key, ZERO) + amount
-    owners = set(
-        operation_rows(
-            actor,
-            visible_projects(actor, authorization=authorization),
-            "annotation.view_settlement_invoice",
-            "pm_id",
-            authorization=authorization,
-        )
-        .order_by()
-        .values_list("pm_id", flat=True)
-        .distinct()
+        .values_list("group_id", "_target", "batch__project__pm_id")
     )
-    return totals, owners.union(*totals)
+
+
+def pending_matter_totals(actor, authorization, *, chunk=1000):
+    """待开票 amounts keyed by each matter's member owners, plus the owners of every matter.
+
+    The matters and amounts are those ``invoice_matters(status="PENDING")`` lists, read
+    per source in set queries instead of one detail read per matter. The owners span all
+    listed matters whatever their state, so a partial total never reveals a status.
+    """
+    applications, requests, groups, covered, (cte, cte_params) = _sources(
+        actor, authorization, project_id=None, search=""
+    )
+    index = _index(applications, "APPLICATION", "submitted_at", None).union(
+        _index(requests, "REQUEST", "created_at", None),
+        _index(groups, "GROUP", "approved_at", None),
+        all=True,
+    )
+    sql, params = index.order_by().query.sql_with_params()
+    ids, pending = {"APPLICATION": [], "REQUEST": [], "GROUP": []}, set()
+    with connection.cursor() as cursor:
+        cursor.execute(cte + sql, (*cte_params, *params))
+        keys = [column[0] for column in cursor.description]
+        for values in cursor.fetchall():
+            row = dict(zip(keys, values, strict=True))
+            ids[row["_source"]].append(row["pk"])
+            if row["_category"] == "PENDING":
+                pending.add((row["_source"], row["pk"]))
+    matters = {}
+    for source, source_ids in ids.items():
+        for start in range(0, len(source_ids), chunk):
+            for pk, amount, owner in _member_facts(
+                source, source_ids[start : start + chunk], covered
+            ):
+                entry = matters.setdefault((source, pk), [ZERO, set()])
+                entry[0] += amount
+                entry[1].add(owner)
+    totals, owners = {}, set()
+    for key, (amount, members) in matters.items():
+        owners.update(members)
+        if key in pending:
+            members = frozenset(members)
+            totals[members] = totals.get(members, ZERO) + amount
+    return totals, owners

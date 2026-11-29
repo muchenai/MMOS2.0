@@ -80,9 +80,10 @@ def request(ctx, amount, *, batch=None, current_target_amount=None):
     )
 
 
-def batch(ctx, sequence):
+def batch(ctx, sequence, project=None):
+    """A fresh batch, so a request on it is not already partly invoiced."""
     return AcceptanceBatch.objects.create(
-        project=ctx.project,
+        project=project or ctx.project,
         sequence=sequence,
         title=f"第{sequence}期",
         delivery_scope="测试交付范围",
@@ -131,6 +132,16 @@ def test_pending_amount_uses_the_current_target_of_each_pending_request(settings
     assert Decimal(summary["pending_amount"]) == pending_listed(ctx.actor)
 
 
+@pytest.fixture
+def review_login(settings):
+    """The billing-application fixtures sign in through Feishu review accounts."""
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "review-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
+    settings.SESSION_COOKIE_SECURE = False
+
+
+@pytest.mark.usefixtures("review_login")
 def test_pending_amount_matches_the_pending_matter_list_across_sources():
     pmo, _, _, _, rows = accepted_pair()
     assert post(pmo, BASE, application_payload(rows[:1])).status_code == 200
@@ -145,6 +156,7 @@ def test_pending_amount_matches_the_pending_matter_list_across_sources():
     assert summary["partial"] is False
 
 
+@pytest.mark.usefixtures("review_login")
 def test_pending_group_amount_counts_only_members_not_reserved_elsewhere():
     from tests.test_rev7_group_invoices import approved_group
 
@@ -170,8 +182,8 @@ def test_totals_leave_out_projects_whose_figures_are_hidden_without_dating_them(
     hidden = invoice(ctx, "99.00", key="other", project=project, batches=[other_batch])
     # Shared with a hidden project, so the list masks it as a whole.
     invoice(ctx, "30.00", key="shared", batches=[ctx.batch, other_batch])
-    request(ctx, "40.00")
-    request(ctx, "70.00", batch=other_batch)
+    request(ctx, "40.00", batch=batch(ctx, 2))
+    request(ctx, "70.00", batch=batch(ctx, 2, project))
 
     expected = {
         "pending_amount": "40.00",
@@ -212,7 +224,7 @@ def test_hidden_issue_date_withholds_only_the_issued_total(settings):
     grant_operation(ctx.person, "iam.fin_invoice_issued_on_view", effect="deny")
     grant(ctx, LIST)
     invoice(ctx, "10.00", key="own")
-    request(ctx, "40.00")
+    request(ctx, "40.00", batch=batch(ctx, 2))
 
     summary = services.settlement_invoice_summary(ctx.actor)
 
@@ -252,11 +264,12 @@ def test_pending_total_reads_a_fixed_number_of_queries(settings):
     ctx = create_settlement_context(settings)
     field_grants(ctx, "invoice")
     grant(ctx, LIST)
-    request(ctx, "10.00")
+    request(ctx, "10.00", batch=batch(ctx, 2))
     invoice(ctx, "1.00", key="one")
+    services.settlement_invoice_summary(ctx.actor)
     with CaptureQueriesContext(connection) as single:
         services.settlement_invoice_summary(ctx.actor)
-    for sequence in range(2, 6):
+    for sequence in range(3, 7):
         request(ctx, "10.00", batch=batch(ctx, sequence))
         invoice(ctx, "1.00", key=f"more-{sequence}")
     with CaptureQueriesContext(connection) as many:
@@ -271,7 +284,7 @@ def test_summary_route_returns_totals_and_rejects_actors_without_the_list(settin
     field_grants(ctx, "invoice")
     grant(ctx, LIST)
     invoice(ctx, "10.00", key="own")
-    request(ctx, "40.00")
+    request(ctx, "40.00", batch=batch(ctx, 2))
     login(client, ctx.actor)
     url = "/api/v1/annotation-projects/settlement/invoices/summary"
 
