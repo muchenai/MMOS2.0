@@ -16,6 +16,9 @@ beforeEach(() => {
     vi.clearAllMocks();
     window.history.replaceState(null, '', '/finance/approvals/project-payment/records/7');
 });
+// May trigger a re-read, so the read diagnostics panel is shown.
+const diagnosticsReader = {...EMPTY_CAPABILITIES, finance_access: true, finance_fields: {finance_approval: fullFinanceAccess('finance_approval')},
+    operations: {'integration.view_finance_approval': true, 'integration.read_finance_approval': true}};
 it.each([false, true])('opens dedicated detail with prior source history and no redirect, finance=%s', async (finance) => {
     const fields = fullFinanceAccess('finance_approval');
     const row = {
@@ -37,7 +40,7 @@ it.each([false, true])('opens dedicated detail with prior source history and no 
         ...EMPTY_CAPABILITIES, finance_access: finance, finance_fields: {
             finance_approval: fields
         }, operations: finance ? {
-            'integration.view_finance_approval': true
+            'integration.view_finance_approval': true, 'integration.read_finance_approval': true
         } : {
             'annotation.view_part_time_settlements_all': true
         }
@@ -48,14 +51,18 @@ it.each([false, true])('opens dedicated detail with prior source history and no 
     fireEvent.click(screen.getByRole('tab', { name: '审批资料' }));
     expect(await screen.findByText('已归集')).toBeVisible();
     expect(screen.getByText('成本归集')).toBeVisible();
-    // Read history is technical: collapsed by default, complete once opened.
+    // Read history is technical: collapsed by default, complete once opened, and only for users who may re-read.
     expect(screen.queryByRole('columnheader', {name: '任务编号'})).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('读取记录与技术信息'));
-    expect(screen.getByRole('columnheader', {name: '任务编号'}).closest('.ant-table-sticky-holder')).toBeInTheDocument();
-    // The panel's open animation does not finish under jsdom, so check presence rather than visibility.
-    expect(screen.getByText('读取成功')).toBeInTheDocument();
-    expect(screen.getByText('读取失败')).toBeInTheDocument();
-    expect(screen.getByText('手动重新读取')).toBeInTheDocument();
+    if (finance) {
+        fireEvent.click(screen.getByText('读取记录与技术信息'));
+        expect(screen.getByRole('columnheader', {name: '任务编号'}).closest('.ant-table-sticky-holder')).toBeInTheDocument();
+        // The panel's open animation does not finish under jsdom, so check presence rather than visibility.
+        expect(screen.getByText('读取成功')).toBeInTheDocument();
+        expect(screen.getByText('读取失败')).toBeInTheDocument();
+        expect(screen.getByText('手动重新读取')).toBeInTheDocument();
+    } else {
+        expect(screen.queryByText('读取记录与技术信息')).not.toBeInTheDocument();
+    }
     expect(screen.queryByText('尚未接入')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {
         name: '重新读取'
@@ -127,12 +134,28 @@ it('opens a failed sync link on approval materials and returns to the filtered l
     render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={EMPTY_CAPABILITIES} navigate={navigate} /></AppProviders>);
     expect(await screen.findByRole('tab', {name: '审批资料'})).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('1. 发佣.xlsx')).toBeVisible();
-    // Source coordinates stay one click away in the attachment's expandable row.
+    // Feishu coordinates are diagnostics: not in the attachment table, and hidden from users who cannot re-read.
+    expect(within(screen.getByRole('region', {name: '附件'})).queryByRole('button', {name: '展开行'})).not.toBeInTheDocument();
+    expect(screen.queryByText('读取记录与技术信息')).not.toBeInTheDocument();
     expect(screen.queryByText('file-widget')).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('region', {name: '附件'})).getByRole('button', {name: '展开行'}));
-    expect(screen.getByText('file-widget')).toBeVisible();
     fireEvent.click(screen.getByRole('button', {name: '返回'}));
     expect(navigate).toHaveBeenCalledWith(source);
+});
+
+it('lists attachment coordinates in the collapsed diagnostics panel for a user who may re-read', async () => {
+    const fields = fullFinanceAccess('finance_approval');
+    const row = {id: 7, version: 1, conclusion: 'APPROVED', read_status: 'READ',
+        approval_type: 'PROJECT_PAYMENT', field_access: fields, application: {field_access: fields, payment_details: []},
+        attachments: [{occurrence_key: '7:attachment:1', ordinal: 1, name: '发佣.xlsx', field_access: fields, source_field_id: 'file-widget', source_reference: 'file-ref-1', status: 'UNAVAILABLE'}],
+        history: [], processing: [], jobs: [], payments: [], payment_history: []};
+    get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith('/part-time-settlement-lines') ? { items: [], total: 0 } : row, response: new Response() }));
+    render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={diagnosticsReader} navigate={vi.fn()} /></AppProviders>);
+    fireEvent.click(await screen.findByRole('tab', {name: '审批资料'}));
+    expect(await screen.findByText('1. 发佣.xlsx')).toBeVisible();
+    expect(screen.queryByText('file-widget')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('读取记录与技术信息'));
+    const references = within(screen.getByRole('region', {name: '附件引用'}));
+    for (const text of ['1. 发佣.xlsx', 'file-widget', 'file-ref-1']) expect(references.getByText(text)).toBeInTheDocument();
 });
 
 it('traces duplicate attachment occurrences and coordinates across processing, people and download rows', async () => {
@@ -313,15 +336,15 @@ const materialsRow = (overrides: Record<string, unknown> = {}) => {
         ...overrides,
     };
 };
-const openMaterials = async (row: ReturnType<typeof materialsRow>) => {
+const openMaterials = async (row: ReturnType<typeof materialsRow>, capabilities = EMPTY_CAPABILITIES) => {
     get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith('/part-time-settlement-lines') ? { items: [], total: 0 } : row, response: new Response() }));
-    render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} /></AppProviders>);
+    render(<AppProviders><PartTimeSettlementDetail recordId={7} capabilities={capabilities} navigate={vi.fn()} /></AppProviders>);
     fireEvent.click(await screen.findByRole('tab', { name: '审批资料' }));
     return within(await screen.findByRole('region', { name: '申请信息' }));
 };
 
 it('keeps every key approval fact in plain words without repeating the summary', async () => {
-    const application = await openMaterials(materialsRow());
+    const application = await openMaterials(materialsRow(), diagnosticsReader);
     for (const text of ['项目付款申请', '300.00', '审批通过', '已撤销', '申请单付款日期', '2026-11-25', '付款事由', '二期标注外包费用']) expect(application.getByText(text)).toBeInTheDocument();
     expect(application.queryByText('APPROVED')).not.toBeInTheDocument();
     for (const old of ['来源审批状态', '源审批是否撤销', '来源付款日期']) expect(screen.queryByText(old)).not.toBeInTheDocument();

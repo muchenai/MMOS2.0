@@ -505,7 +505,6 @@ function LoadedMasterDataPage({
           onChange: onPageChange,
         }}
         columns={[
-          ...(kind === "customers" ? [{ title: "客户 ID", dataIndex: "id" }] : []),
           { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code",
             ...(standardPeople ? { fixed: "left" as const, width: 145 } : {}),
             render: (value: string) => <CodeValue value={value} /> },

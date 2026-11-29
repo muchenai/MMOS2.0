@@ -126,7 +126,7 @@ it('compacts expenses while preserving amount and failure evidence', async () =>
 
 it('groups expense details without losing invoice and technical information', async () => {
   get.mockResolvedValue(ok({ ...detail, approval_type: 'EXPENSE_CLAIM' }));
-  page('/finance/approvals/expense-claim/records/7');
+  page('/finance/approvals/expense-claim/records/7', reader);
   await screen.findByText('真实申请内容');
   for (const name of ['审批概况', '项目关联', '付款情况', '发票核验']) expect(screen.getByRole('region', { name })).toBeInTheDocument();
   expect(screen.queryByText('记录编号')).not.toBeInTheDocument();
@@ -248,8 +248,11 @@ it("retains the successful source facts while clearly displaying the failed late
   expect(await screen.findByText("真实申请内容")).toBeInTheDocument();
   expect(screen.getAllByText("120.50 CNY").length).toBeGreaterThan(0);
   expect(screen.getByText("本次读取失败，保留上次成功内容。")).toBeInTheDocument();
-  fireEvent.click(screen.getByText("读取记录与技术信息"));
-  expect(screen.getByText("最后成功读取时间")).toBeInTheDocument();
+  // A view-only user sees the failure notice but not the read diagnostics or Feishu coordinates.
+  expect(screen.queryByText("读取记录与技术信息")).not.toBeInTheDocument();
+  expect(screen.queryByText("最后成功读取时间")).not.toBeInTheDocument();
+  expect(screen.queryByText("source-file-reference")).not.toBeInTheDocument();
+  expect(screen.queryByText("instance-A")).not.toBeInTheDocument();
   expect(screen.getByText("不适用")).toBeInTheDocument();
   expect(screen.queryByText("NOT_APPLICABLE")).not.toBeInTheDocument();
   expect(screen.queryByText("尚未接入")).not.toBeInTheDocument();
@@ -274,16 +277,21 @@ it("words every read and configuration diagnostic in terms of the Feishu approva
 });
 
 it("keeps unavailable attachment references without treating them as download links", async () => {
-  page("/finance/approvals/records/7");
+  page("/finance/approvals/records/7", reader);
   expect(await screen.findByText("结算资料.pdf")).toBeInTheDocument();
   const attachments = within(screen.getByRole("region", { name: "附件" }));
   expect(attachments.getByRole("heading", { name: "附件" })).toBeInTheDocument();
   expect(attachments.getByText("结算资料.pdf")).toBeInTheDocument();
   expect(screen.queryByText("来源附件")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "展开行" }));
-  expect(screen.getByText("source-file-reference")).toBeInTheDocument();
-  expect(screen.getByText("飞书控件编码")).toBeInTheDocument();
-  expect(screen.getByText("飞书附件引用")).toBeInTheDocument();
+  // Feishu coordinates moved out of the attachment table into the collapsed diagnostics panel.
+  expect(attachments.queryByRole("button", { name: "展开行" })).not.toBeInTheDocument();
+  expect(screen.queryByText("source-file-reference")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("读取记录与技术信息"));
+  const references = within(screen.getByRole("region", { name: "附件引用" }));
+  expect(references.getByText("source-file-reference")).toBeInTheDocument();
+  expect(references.getByText("attachment-widget")).toBeInTheDocument();
+  expect(references.getByRole("columnheader", { name: "飞书控件编码" })).toBeInTheDocument();
+  expect(references.getByRole("columnheader", { name: "飞书附件引用" })).toBeInTheDocument();
   expect(screen.queryByText(/来源(字段|引用)/)).not.toBeInTheDocument();
   expect(screen.getByText("附件访问权限未取得")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "结算资料.pdf" })).not.toBeInTheDocument();
@@ -382,10 +390,10 @@ it("preserves successful facts and requires refresh after a version conflict", a
 it("ignores a late response from a different approval record", async () => {
   let finishOld!: (value: unknown) => void;
   get.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
-  const view = page("/finance/approvals/records/7");
+  const view = page("/finance/approvals/records/7", reader);
   await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
   get.mockResolvedValue(ok({ ...detail, id: 8, source_instance_code: "instance-B", application: { reason: "当前审批内容" } }));
-  view.rerender(<AppProviders><Suspense fallback={null}><AppRoutes path="/finance/approvals/records/8" user={{ id: 1, employee_no: "E1", display_name: "财务", permissions: [] }} capabilities={viewer} capabilitiesFailed={false} canReadAudit={false} navigate={navigate} /></Suspense></AppProviders>);
+  view.rerender(<AppProviders><Suspense fallback={null}><AppRoutes path="/finance/approvals/records/8" user={{ id: 1, employee_no: "E1", display_name: "财务", permissions: [] }} capabilities={reader} capabilitiesFailed={false} canReadAudit={false} navigate={navigate} /></Suspense></AppProviders>);
   expect(await screen.findByText("当前审批内容")).toBeInTheDocument();
   await act(async () => finishOld(ok(detail)));
   expect(screen.queryByText("真实申请内容")).not.toBeInTheDocument();
@@ -395,7 +403,7 @@ it("ignores a late response from a different approval record", async () => {
 
 it("shows read-job outcomes while excluding unregistered raw source content", async () => {
   get.mockResolvedValue(ok({ ...detail, application: { 原申请内容: '<script>alert("source")</script>' }, jobs: [{ id: 9, record_id: 7, generation: 2, state: "FAILED", trigger: "EVENT", attempt_count: 2, error_code: "finance_approval_source_invalid", event_status: "APPROVED", created_at: "2026-10-28T01:00:00Z", last_attempt_at: "2026-10-28T03:00:00Z", next_attempt_at: null, completed_at: "2026-10-28T03:00:00Z" }] }));
-  page("/finance/approvals/records/7");
+  page("/finance/approvals/records/7", reader);
   await screen.findByText("原申请内容");
   expect(screen.queryByText('<script>alert("source")</script>')).not.toBeInTheDocument();
   expect(document.querySelector("script")).toBeNull();

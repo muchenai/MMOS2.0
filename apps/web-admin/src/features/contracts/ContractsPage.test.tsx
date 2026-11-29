@@ -279,8 +279,12 @@ it('renders all canonical detail slots, distinguishes missing from null and bloc
   get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [row], count: 1, offset: 0, limit: 20 } : { ...row, values, field_status, attachments, source_entry_url: null }, response: new Response() }));
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '合成合同' }));
-  expect(await screen.findByText('智能文档处理文件ID')).toBeInTheDocument();
-  for (const field of fields) expect(screen.getAllByText(field).length).toBeGreaterThan(0);
+  // Recognition diagnostics are folded by default and shown under plain-language labels.
+  const labels: Record<string, string> = { 'AI提取结果': '自动识别结果', '智能文档处理错误': '识别错误', '智能文档处理文件ID': '识别文件编号', '智能文档处理状态': '识别状态' };
+  fireEvent.click(await screen.findByText('识别复核信息'));
+  expect(screen.getByText('识别文件编号')).toBeInTheDocument();
+  for (const field of fields) expect(screen.getAllByText(labels[field] ?? field).length).toBeGreaterThan(0);
+  for (const raw of Object.keys(labels)) expect(screen.queryByText(raw)).not.toBeInTheDocument();
   expect(screen.getAllByText('源字段未提供')).toHaveLength(4);
   expect(screen.getByText('上次成功读取（北京时间）：2026-11-03 08:15')).toBeInTheDocument();
   expect(screen.getByText('链接不可用')).toBeInTheDocument();

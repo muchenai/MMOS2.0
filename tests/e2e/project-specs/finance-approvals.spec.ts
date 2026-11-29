@@ -49,8 +49,9 @@ test("finance reads four source types, preserves previous facts on retry failure
     await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     expect(new URL(page.url()).searchParams.get("return_to")).toBe("/finance/approvals/expense-claim");
     await expect(page.getByText("本次读取失败，保留上次成功内容。", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "展开行", exact: true }).click();
-    await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
+    // Attachment Feishu references sit in the diagnostics panel, which this re-read-capable user can open.
+    await page.getByText("读取记录与技术信息", { exact: true }).click();
+    await expect(page.getByRole("region", { name: "附件引用" }).getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "SYNTHETIC-INVOICE-REF", exact: true })).toHaveCount(0);
     const before = await (await finance.request.get(`${api}/${record.id}`)).json();
     expect(before.approved_amount).toBe("128.50");
@@ -91,8 +92,8 @@ test("finance reads four source types, preserves previous facts on retry failure
     await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     await page.reload();
     await expect(page.getByRole("heading", { name: "审批详情", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "展开行", exact: true }).click();
-    await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
+    await page.getByText("读取记录与技术信息", { exact: true }).click();
+    await expect(page.getByRole("region", { name: "附件引用" }).getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "返回审批列表", exact: true }).click();
     await expect(page).toHaveURL(/\/finance\/approvals\/expense-claim\?/);
     await expect(page.getByRole("searchbox", { name: "搜索审批记录", exact: true })).toHaveValue("SYNTHETIC");

@@ -48,7 +48,8 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
   const manifestUnavailable = canViewLines && row?.attachment_read_status === 'UNAVAILABLE';
   const originals = row?.attachments.filter(item => canOpenOriginal(item.field_access, 'attachments')) ?? [];
   const activeTab = tab === 'lines' && !canViewLines ? 'approval' : tab ?? (approved && canViewLines ? 'lines' : 'approval');
-  const retryAllowed = canRefreshSettlements(capabilities) && row?.can_retry;
+  const diagnostics = canRefreshSettlements(capabilities);
+  const retryAllowed = diagnostics && row?.can_retry;
   const allowedLists = ['/finance/part-time-settlements'];
   if (canViewFinanceApprovals(capabilities)) {
     allowedLists.push(financeApprovalBase);
@@ -64,7 +65,7 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
           occurrence={occurrence} onSelectOccurrence={next => { setOccurrence(next); setPeopleQuery(query => ({ ...query, offset: 0 })); }}
           canRetry={Boolean(approved && retryAllowed)} /> }] : []),
         { key: 'cash', label: '银行流水', children: <SettlementBankPayments row={row} capabilities={capabilities} onChanged={state.reload} /> },
-        { key: 'approval', label: '审批资料', children: <ApprovalMaterials row={row} recordId={recordId} deny={state.deny}
+        { key: 'approval', label: '审批资料', children: <ApprovalMaterials row={row} recordId={recordId} deny={state.deny} diagnostics={diagnostics}
           manifestUnavailable={Boolean(manifestUnavailable)} originals={originals} queued={queued}
           actions={<Space wrap>
             <Button onClick={() => { setQueued(false); state.reload(); }}>刷新</Button>
@@ -85,10 +86,10 @@ type Attachment = SettlementDetail['attachments'][number];
 
 /**
  * 审批资料: business facts first (application, payment lines, project and cost, attachments);
- * read history and source identifiers stay available in a collapsed panel.
+ * read history and Feishu identifiers sit in a collapsed panel shown only to users who may re-read.
  */
-function ApprovalMaterials({ row, recordId, deny, manifestUnavailable, originals, queued, actions, actionError }: {
-  row: SettlementDetail; recordId: number; deny: (error: Error) => void; manifestUnavailable: boolean; originals: Attachment[];
+function ApprovalMaterials({ row, recordId, deny, diagnostics, manifestUnavailable, originals, queued, actions, actionError }: {
+  row: SettlementDetail; recordId: number; deny: (error: Error) => void; diagnostics: boolean; manifestUnavailable: boolean; originals: Attachment[];
   queued: boolean; actions: ReactNode; actionError?: string;
 }) {
   const application = row.application;
@@ -132,18 +133,15 @@ function ApprovalMaterials({ row, recordId, deny, manifestUnavailable, originals
       <h2>附件</h2>
       {manifestUnavailable && <span>{attachmentStates.UNAVAILABLE}</span>}
       {originals.length > 0 && <Table sticky size="small" rowKey="occurrence_key" pagination={false} dataSource={originals}
-        expandable={{ expandedRowRender: item => <Descriptions size="small" column={1} items={[
-          { key: 'field', label: '飞书控件编码', children: item.source_field_id || '未提供' },
-          { key: 'reference', label: '飞书附件引用', children: <span style={{ overflowWrap: 'anywhere' }}>{item.source_reference || '未提供'}</span> },
-        ]} /> }}
         columns={[
           { title: '附件名称', render: (_, item) => attachmentLabel(item.ordinal, item.name, item.occurrence_key) },
           { title: '操作', width: 160, render: (_, item) => <AttachmentDownload recordId={recordId} attachment={item} deny={deny} /> },
         ]} />}
     </section>}
-    <Collapse items={[{ key: 'technical', label: '读取记录与技术信息', children: <section aria-label="读取记录">
-      <ApprovalReadHistory sticky row={row} />
-    </section> }]} />
+    {diagnostics && <Collapse items={[{ key: 'technical', label: '读取记录与技术信息', children: <section aria-label="读取记录">
+      <ApprovalReadHistory sticky row={row} attachments={originals.map(item => ({ key: item.occurrence_key, name: attachmentLabel(item.ordinal, item.name, item.occurrence_key),
+        fieldId: item.source_field_id, reference: item.source_reference }))} />
+    </section> }]} />}
   </div>;
 }
 
