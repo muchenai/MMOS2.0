@@ -1,11 +1,121 @@
 import pytest
+from django.db import connection
+from django.http import HttpResponse
+from django.test import RequestFactory
 
+from erp_server.middleware import ReadRequestScopeMiddleware
+from modules.iam.models import User
 from modules.iam.read_scope import (
     authorization_read_scope,
+    changes_data,
     freeze,
     memoized_read,
     memoized_shared_read,
+    read_scope,
+    read_scope_active,
 )
+
+
+def test_nested_scopes_reuse_the_outer_cache():
+    calls = []
+
+    @memoized_read
+    def read():
+        calls.append(1)
+        return len(calls)
+
+    @authorization_read_scope
+    def inner():
+        return read()
+
+    with read_scope():
+        assert read() == 1
+        assert inner() == 1
+        assert read_scope_active()
+    assert not read_scope_active()
+    assert inner() == 2
+
+
+@pytest.mark.parametrize(
+    ("sql", "writes"),
+    [
+        ('SELECT "iam_user"."id" FROM "iam_user"', False),
+        ("  select 1", False),
+        ('SAVEPOINT "s1"', False),
+        ('RELEASE SAVEPOINT "s1"', False),
+        ('SELECT 1 FROM "t" FOR UPDATE', True),
+        ('SELECT 1 FROM "t" FOR NO KEY UPDATE OF "t"', True),
+        ('SELECT 1 FROM "t" FOR SHARE', True),
+        ('INSERT INTO "t" VALUES (1)', True),
+        ('UPDATE "t" SET "a" = 1', True),
+        ('DELETE FROM "t"', True),
+        ('ROLLBACK TO SAVEPOINT "s1"', True),
+        ("WITH x AS (DELETE FROM t RETURNING 1) SELECT 1", True),
+    ],
+)
+def test_changes_data_treats_everything_but_plain_reads_as_writes(sql, writes):
+    assert changes_data(sql) is writes
+
+
+@pytest.mark.django_db
+def test_a_write_inside_the_scope_drops_cached_reads():
+    calls = []
+
+    @memoized_shared_read
+    def read():
+        calls.append(1)
+        return {"n": len(calls)}
+
+    with read_scope():
+        first = read()
+        assert read() is first
+        User.objects.filter(pk=-1).update(first_name="x")
+        assert read()["n"] == 2
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        assert read()["n"] == 2
+        list(User.objects.select_for_update().filter(pk=-1))
+        assert read()["n"] == 3
+
+
+@pytest.mark.django_db
+def test_a_value_computed_across_a_write_is_not_cached():
+    calls = []
+
+    @memoized_read
+    def read():
+        calls.append(1)
+        if len(calls) == 1:
+            User.objects.filter(pk=-1).update(first_name="x")
+        return len(calls)
+
+    with read_scope():
+        assert read() == 1
+        assert read() == 2
+        assert read() == 2
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "scoped"),
+    [
+        ("get", "/api/v1/approvals/todos/count", True),
+        ("head", "/api/v1/iam/session", True),
+        ("post", "/api/v1/approvals/todos/count", False),
+        ("patch", "/api/v1/annotation-projects/projects/1", False),
+        ("delete", "/api/v1/annotation-projects/projects/1", False),
+        ("get", "/admin/", False),
+    ],
+)
+def test_middleware_scopes_only_read_api_requests(method, path, scoped):
+    seen = []
+
+    def view(request):
+        seen.append(read_scope_active())
+        return HttpResponse()
+
+    ReadRequestScopeMiddleware(view)(getattr(RequestFactory(), method)(path))
+    assert seen == [scoped]
+    assert not read_scope_active()
 
 
 def test_freeze_makes_nested_containers_read_only_but_keeps_objects_shared():

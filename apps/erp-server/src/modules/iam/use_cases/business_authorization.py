@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from ..models import BusinessPermissionCutover, User, UserPersonLink
 from ..permission_catalog import BUSINESS_CATALOG
-from ..read_scope import memoized_read, read_scope_active
+from ..read_scope import memoized_immutable_read, memoized_read, read_scope_active
 from .authorization import active, code, current_assignment, evaluation_context, matches, scope_data
 from .lifecycle_access import access_ended_user_ids
 
@@ -43,6 +43,21 @@ def project_member_iam_subjects(person_ids, operation_codes):
             },
         }
     return subjects
+
+
+@memoized_immutable_read
+def interactive_user(actor):
+    """Current active, non-integration, not access-ended user; shared read-only in a scope."""
+    return (
+        User.objects.filter(
+            pk=getattr(actor, "pk", None),
+            is_active=True,
+            is_integration_principal=False,
+            integration_authorities__isnull=True,
+        )
+        .exclude(pk__in=access_ended_user_ids(timezone.now()))
+        .first()
+    )
 
 
 @memoized_read
@@ -211,28 +226,10 @@ def _business_summary(actor, enabled):
     result = dict(scopes=scopes, person_id=None, read_scopes={}, object_scopes={})
     if not enabled:
         return result
-    if read_scope_active():
-        from .project_authorization import runtime_context
-
-        user, person, _, _, context, now = runtime_context(actor)
-        if not user:
-            return result
-        if not user.is_superuser:
-            return (
-                _summary_for_context(person, business_explanation(person, now, context), context)
-                if person
-                else result
-            )
-    user = (
-        User.objects.filter(
-            pk=getattr(actor, "pk", None),
-            is_active=True,
-            is_integration_principal=False,
-            integration_authorities__isnull=True,
-        )
-        .exclude(pk__in=access_ended_user_ids(timezone.now()))
-        .first()
-    )
+    # runtime_context applies this same user filter (its context-level access-ended set
+    # is a subset of access_ended_user_ids), so checking it first changes no decision
+    # and spares superusers from loading the organisation-wide graph.
+    user = interactive_user(actor)
     if not user:
         return result
     if user.is_superuser:
@@ -242,6 +239,13 @@ def _business_summary(actor, enabled):
         }
         result["read_scopes"] = {code: result["object_scopes"][code] for code in READ_OPERATIONS}
         return result
+    if read_scope_active():
+        from .project_authorization import runtime_context
+
+        scoped_user, person, _, _, context, now = runtime_context(actor)
+        if not scoped_user or not person:
+            return result
+        return _summary_for_context(person, business_explanation(person, now, context), context)
     link = UserPersonLink.objects.filter(user=user).first()
     if not link:
         return result
