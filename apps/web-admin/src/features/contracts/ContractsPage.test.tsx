@@ -211,6 +211,70 @@ function mockLedger(choices: Record<string, string[]>, total?: number) {
 const ledgerQueries = () => get.mock.calls.filter(([path]) => path === LEDGER).map(([, init]) => init.params.query);
 const optionRequests = () => get.mock.calls.filter(([path]) => path === FILTER_OPTIONS).map(([, init]) => init.params);
 const ledgerCapabilities = { ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true } };
+const SUMMARY = '/api/v1/annotation-projects/contracts/summary';
+const totals = { active_count: 12, expiring_count: 3, expiring_days: 90, as_of: '2026-11-30' };
+/** Serves the counts and an empty 45-row page for every ledger request. */
+function serveLedger(summary: object | Response = totals) {
+  get.mockImplementation((path: string) => {
+    if (path !== SUMMARY) return Promise.resolve({ data: { items: [], count: 45, offset: 0, limit: 20 }, response: new Response() });
+    if (summary instanceof Response) return Promise.resolve({ error: { detail: '失败' }, response: summary });
+    return Promise.resolve({ data: summary, response: new Response() });
+  });
+}
+const summaryCalls = () => get.mock.calls.filter(([path]) => path === SUMMARY);
+
+it('counts contracts in effect and expiring within 90 days above the filters', async () => {
+  serveLedger();
+  const view = render(<AppProviders><ContractsPage capabilities={ledgerCapabilities} /></AppProviders>);
+  const active = await screen.findByLabelText('生效中数量');
+  await waitFor(() => expect(active).toHaveTextContent('12份'));
+  expect(active.closest('.commercial-stat')).toHaveTextContent('按合同起止日期');
+  const expiring = screen.getByLabelText('90 天内到期数量');
+  expect(expiring).toHaveTextContent('3份');
+  expect(expiring.closest('.commercial-stat')).toHaveClass('commercial-stat-warning');
+  expect(expiring.closest('.commercial-stat')).toHaveTextContent('自 2026-11-30 起算');
+  // The cards describe the ledger; neither of them is a filter.
+  expect(view.container.querySelector('.erp-scroll-list-summary')).toContainElement(active);
+  expect(view.container.querySelector('.erp-scroll-list-summary button')).toBeNull();
+  expect(get.mock.calls[0][0]).toBe(LEDGER);
+  expect(summaryCalls()).toEqual([[SUMMARY, { signal: expect.any(AbortSignal) }]]);
+});
+
+it('keeps the counts while searching and paging, and refreshes them on 刷新', async () => {
+  serveLedger();
+  render(<AppProviders><ContractsPage capabilities={ledgerCapabilities} /></AppProviders>);
+  await waitFor(() => expect(screen.getByLabelText('生效中数量')).toHaveTextContent('12份'));
+  fireEvent.click(screen.getByTitle('2'));
+  await waitFor(() => expect(ledgerQueries().at(-1)?.offset).toBe(20));
+  fireEvent.change(screen.getByLabelText('搜索合同'), { target: { value: 'C1' } });
+  await waitFor(() => expect(ledgerQueries().at(-1)?.search).toBe('C1'));
+  expect(summaryCalls()).toHaveLength(1);
+  // Ant Design spaces out two-character button labels.
+  fireEvent.click(screen.getByRole('button', { name: /^刷\s*新$/ }));
+  await waitFor(() => expect(summaryCalls()).toHaveLength(2));
+});
+
+it('says which counts are withheld', async () => {
+  serveLedger({ ...totals, active_count: null });
+  render(<AppProviders><ContractsPage capabilities={ledgerCapabilities} /></AppProviders>);
+  await waitFor(() => expect(screen.getByLabelText('生效中数量').textContent).toBe('无权限'));
+  expect(screen.getByLabelText('90 天内到期数量')).toHaveTextContent('3份');
+});
+
+it('shows rejected counts as not loaded without denying the ledger or refreshing permissions', async () => {
+  serveLedger(new Response(null, { status: 403 }));
+  const listener = vi.fn();
+  window.addEventListener('erp:permissions-changed', listener);
+  try {
+    render(<AppProviders><ContractsPage capabilities={ledgerCapabilities} /></AppProviders>);
+    await waitFor(() => expect(screen.getByLabelText('生效中数量').textContent).toBe('未能加载'));
+    expect(screen.getByLabelText('90 天内到期数量').textContent).toBe('未能加载');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(listener).not.toHaveBeenCalled();
+    expect(screen.getByRole('search', { name: '公司合同筛选' })).toBeInTheDocument();
+    expect(screen.getByText('共 45 条')).toBeInTheDocument();
+  } finally { window.removeEventListener('erp:permissions-changed', listener); }
+});
 
 it('omits a retained status filter when that field is revoked', async () => {
   mockLedger({ status: ['ACTIVE'] });
@@ -280,6 +344,8 @@ it('allows a configuration-only actor without loading contract values', async ()
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: '公司' }));
   expect(await screen.findByText('公司 A')).toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path === '/api/v1/annotation-projects/contracts')).toBe(false);
+  expect(summaryCalls()).toEqual([]);
+  expect(screen.queryByLabelText('生效中数量')).not.toBeInTheDocument();
 });
 
 
@@ -636,7 +702,7 @@ it('loads synchronization only on demand and closes it when permissions change',
   get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith('/companies') ? [] : { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() }));
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true, configure: true } }} /></AppProviders>);
   await waitFor(() => expect(get).toHaveBeenCalled());
-  expect(get.mock.calls.every(([path]) => path.endsWith('/contracts'))).toBe(true);
+  expect(get.mock.calls.every(([path]) => path === LEDGER || path === SUMMARY)).toBe(true);
   expect(screen.queryByRole('dialog', { name: '同步管理' })).not.toBeInTheDocument();
   const list = screen.getByRole('region', { name: '公司合同' });
   expect(list).toHaveAttribute('id', 'page-title');

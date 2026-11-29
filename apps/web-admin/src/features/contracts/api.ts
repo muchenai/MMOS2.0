@@ -36,6 +36,9 @@ export const contractsApi = {
     read(contractReader.GET('/api/v1/annotation-projects/contracts/filter-options/{kind}', {
       params: { path: { kind }, query }, signal,
     }), signal),
+  // Totals neither deny the ledger nor refresh permissions; a withheld count comes back as null.
+  summary: (signal: AbortSignal) =>
+    result(contractReader.GET('/api/v1/annotation-projects/contracts/summary', { signal }), false),
   detail: (contract_id: number, signal: AbortSignal) =>
     read(contractReader.GET('/api/v1/annotation-projects/contracts/{contract_id}', {
       params: { path: { contract_id } }, signal,
