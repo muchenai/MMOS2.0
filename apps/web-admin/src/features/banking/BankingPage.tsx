@@ -71,7 +71,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
   return <>
     <SlottedScrollList title="银行账户" showTitle={false} activeKey={tab} onTabChange={setTab} tabs={tabs}
       actions={<Space>
-        {can('manage_banks') && <Button type="primary" onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}
+        {can('manage_banks') && <Button onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}
         {can('import_bank_statements') && <Button onClick={() => setImporting(true)}>导入流水</Button>}
         <Button onClick={changed}>刷新</Button>
       </Space>}

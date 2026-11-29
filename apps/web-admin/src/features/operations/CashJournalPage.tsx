@@ -36,7 +36,8 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
         actionsLabel="日记账操作"
         actions={(canRecordIncome || canRecordExpense) && <>
           {canRecordIncome && <Button type="primary" onClick={() => setCreate("income")}>登记收入</Button>}
-          {canRecordExpense && <Button type="primary" onClick={() => setCreate("expense")}>登记支出</Button>}
+          {/* One primary action per toolbar: expense is promoted only when income cannot be recorded. */}
+          {canRecordExpense && <Button type={canRecordIncome ? "default" : "primary"} onClick={() => setCreate("expense")}>登记支出</Button>}
         </>}
       >
         {canReadField(fieldAccess, "inclusion_state") && <Select id="cash-inclusion-filter" aria-label="筛选记账状态" allowClear placeholder="记账状态" value={inclusionState} onChange={setInclusionState} className="cash-journal-inclusion" options={[{ value: "PENDING_REVIEW", label: "待核对" }, { value: "POSTED", label: "已记账" }, { value: "EXCLUDED", label: "不计入资金" }]} />}

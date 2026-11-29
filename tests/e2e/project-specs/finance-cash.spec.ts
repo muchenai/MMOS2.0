@@ -29,7 +29,7 @@ test("cash income, append and invoice cumulative entry preserve one money fact",
     await expect(journal.getByRole("heading", { name: "收支记录", exact: true })).toHaveCount(0);
     await expect(journal.getByRole("button", { name: "返回工作台", exact: true })).toHaveCount(0);
     await expect(toolbar.getByRole("button", { name: "登记收入", exact: true })).toHaveClass(/ant-btn-primary/);
-    await expect(toolbar.getByRole("button", { name: "登记支出", exact: true })).toHaveClass(/ant-btn-primary/);
+    await expect(toolbar.getByRole("button", { name: "登记支出", exact: true })).not.toHaveClass(/ant-btn-primary/);
     await page.screenshot({ path: info.outputPath("journal-list-layout.png"), fullPage: true });
     await toolbar.getByRole("button", { name: "登记收入", exact: true }).click();
     const create = page.getByRole("dialog", { name: "登记收入", exact: true });

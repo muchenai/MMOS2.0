@@ -253,12 +253,19 @@ it("places income and expense after the journal filters and hides both without c
   expect(status.compareDocumentPosition(income) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(toolbar).getAllByRole("button")).toEqual([income, expense]);
   expect(income).toHaveClass("ant-btn-primary");
-  expect(expense).toHaveClass("ant-btn-primary");
+  expect(expense).not.toHaveClass("ant-btn-primary");
   const firstColumn = await screen.findByRole("columnheader", { name: "实际收付日期" });
   expect(toolbar.compareDocumentPosition(firstColumn) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   view.rerender(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate={false} canAllocate={false} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记支出" })).not.toBeInTheDocument();
+});
+
+it("promotes expense to the single primary action when income cannot be recorded", () => {
+  render(<AppProviders><CashJournalPage fieldAccess={{ ...fullFinanceAccess("cash"), income: { read: "full", editable: false, exportable: false } }} canCreate canAllocate /></AppProviders>);
+  const toolbar = screen.getByRole("toolbar", { name: "日记账操作" });
+  expect(within(toolbar).queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
+  expect(within(toolbar).getByRole("button", { name: "登记支出" })).toHaveClass("ant-btn-primary");
 });
 
 it.each([

@@ -209,6 +209,18 @@ it('omits a retained status filter when that field is revoked', async () => {
   await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.status).toBe(''));
 });
 
+it('waits for typing to pause before filtering by contract type', async () => {
+  get.mockResolvedValue({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true } }} /></AppProviders>);
+  const input = screen.getByLabelText('合同类型');
+  for (const value of ['劳', '劳动', '劳动合同']) fireEvent.change(input, { target: { value } });
+  expect(input).toHaveValue('劳动合同');
+  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.type).toBe('劳动合同'));
+  const types = get.mock.calls.map(([, options]) => options?.params?.query?.type);
+  expect(types).not.toContain('劳');
+  expect(types).not.toContain('劳动');
+});
+
 it('shows the read-only ledger without contract write controls', async () => {
   get.mockResolvedValue({ data: { items: [{ field_access: fullFinanceAccess("contract"), id: 1, name: '合成合同', number: 'C1', contract_type: '未知类型', status: '新状态', amount: '0', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 }], count: 1, offset: 0, limit: 20 }, response: new Response() });
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);

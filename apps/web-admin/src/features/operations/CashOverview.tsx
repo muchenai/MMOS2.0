@@ -3,7 +3,7 @@ import { formatCashDisplay } from "./cashDisplay";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { canReadField, permittedCashQuery, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Drawer, Input, Select, Space, Spin, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Drawer, Select, Space, Spin, Tooltip, Typography } from "antd";
 import type { EChartsOption } from "echarts";
 import { cashApi, type CashEntriesQuery, type CashQuery } from "./cashApi";
 import { canQueryCashEntries } from "./cashQueryAccess";
@@ -69,10 +69,8 @@ function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewA
   const journalDates = new URLSearchParams({ ...(effectiveQuery.date_from ? { from: effectiveQuery.date_from } : {}), ...(effectiveQuery.date_to ? { to: effectiveQuery.date_to } : {}) }).toString();
   const journalPath = journalDates ? `/workbench/cash?${journalDates}` : "/workbench/cash";
   return <section aria-label="财务概览" className="cash-overview">
-    <CashFilters showPresets canFilterDates={canFilterDates} canFilterPayer={false} showGrain={false} value={effectiveQuery} onChange={(value) => { setQuery(value); setDrill(undefined); }} actions={<><Button onClick={state.reload}>刷新财务数据</Button><Button type={canManage ? "primary" : "default"} onClick={() => navigate(journalPath)}>{canManage ? "维护日记账" : "查看日记账"}</Button></>} />
-    <div className="cash-analysis-heading"><div><Typography.Title level={4}>收支分析</Typography.Title><Typography.Text type="secondary">{effectiveQuery.date_from || "最早登记"} 至 {effectiveQuery.date_to || "最新登记"}</Typography.Text></div>
-      {canFilterPayer && <label className="cash-analysis-payer">收付款方<Input.Search aria-label="筛选收付款方" placeholder="按完整名称筛选" allowClear onSearch={payer => { setQuery({ ...effectiveQuery, payer: payer.trim() || undefined }); setDrill(undefined); }} /></label>}
-    </div>
+    <CashFilters showPresets canFilterDates={canFilterDates} canFilterPayer={canFilterPayer} showGrain={false} value={effectiveQuery} onChange={(value) => { setQuery(value); setDrill(undefined); }} actions={<><Button onClick={state.reload}>刷新财务数据</Button><Button type={canManage ? "primary" : "default"} onClick={() => navigate(journalPath)}>{canManage ? "维护日记账" : "查看日记账"}</Button></>} />
+    <div className="cash-analysis-heading"><div><Typography.Title level={4}>收支分析</Typography.Title><Typography.Text type="secondary">{effectiveQuery.date_from || "最早登记"} 至 {effectiveQuery.date_to || "最新登记"}</Typography.Text></div></div>
     {state.error && <Alert type="error" showIcon title={state.error.message} description={data ? `保留上次成功数据，更新时间 ${new Date(data.computed_at ?? "").toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}。` : "财务数据尚未成功读取。"} action={<Button onClick={state.reload}>重试</Button>} />}
     {!data && !state.error && <Spin aria-label="正在读取财务概览" />}
     {data && <>
