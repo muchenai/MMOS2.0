@@ -4,6 +4,7 @@ import { ConfigProvider } from 'antd';
 import { ReconciliationEvidence } from './ReconciliationPanel';
 import ProjectPeoplePage from './ProjectPeoplePage';
 import { schedulingApi, type Row } from './api';
+import { label } from './labels';
 import { ApiError } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 
@@ -366,6 +367,27 @@ it('历史补办在批量栏仅为单选核实记录提供既有入口', async (
   expect(action()).toBeEnabled();
   fireEvent.click(second.getByRole('checkbox'));
   expect(action()).toBeNull();
+});
+
+it('产出核实原因显示中文文案而不是原因代码', async () => {
+  const reasons = ['UNCONFIRMED', 'PROJECT_PM_UNVERIFIED'];
+  const rows = publishedRows().map((row, index) => ({
+    ...row, key: `c:${row.person_id}`, case_id: row.person_id!, kind: 'CASE', status: 'OPEN', actions: [],
+    reason: reasons[index],
+  }));
+  window.history.replaceState(null, '', '/project-people?view=cases');
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
+  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  expect(within(await screen.findByRole('row', { name: /甲.*A0/ })).getByText('出勤未确认')).toBeVisible();
+  expect(within(screen.getByRole('row', { name: /乙.*A1/ })).getByText('项目当日 PM 未核实')).toBeVisible();
+  expect(screen.queryByText(/UNCONFIRMED|PROJECT_PM_UNVERIFIED/)).toBeNull();
+  // 后端 refresh_output_cases 会为这些原因生成核实记录，每个都必须有中文文案。
+  const caseReasons = [
+    'IDENTITY_UNVERIFIED', 'SOURCE_INACTIVE', 'SOURCE_UNVERIFIED', 'UNCONFIRMED', 'MISSING_HOURS',
+    'ZERO_HOURS', 'NEGATIVE_HOURS', 'WITHDRAWN', 'FUTURE_ATTENDANCE', 'PROJECT_PM_UNVERIFIED',
+    'MANAGEMENT_UNVERIFIED', 'CLASSIFICATION_UNVERIFIED', 'UNCOVERED', 'CROSS_PROJECT_HOURS',
+  ];
+  expect(caseReasons.filter((code) => label(code) === code)).toEqual([]);
 });
 
 it('办理前列出跨页人员，双击只发送一次并分别展示每人结果', async () => {
