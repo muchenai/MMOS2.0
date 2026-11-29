@@ -158,6 +158,20 @@ def contract_filter_options(
     return services.contract_filter_options(request.auth, kind, **query.model_dump())
 
 
+class ContractSummary(Schema):
+    active_count: int | None
+    expiring_count: int | None
+    expiring_days: int
+    as_of: date
+
+
+@router.get("contracts/summary", response={200: ContractSummary, **ERRORS})
+def contract_summary(request):
+    if request.GET:
+        raise HttpError(422, "不支持的查询参数")
+    return services.contract_summary(request.auth)
+
+
 @router.get("contracts/{contract_id}", response={200: ContractDetail, **ERRORS})
 def contract_detail(request, contract_id: PositiveId):
     return services.get_contract(request.auth, contract_id)

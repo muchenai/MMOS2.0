@@ -2063,6 +2063,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/contracts/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contract Summary */
+        get: operations["modules_annotation_contract_api_contract_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/contracts/{contract_id}": {
         parameters: {
             query?: never;
@@ -18937,6 +18954,20 @@ export interface components {
             "\u91C7\u8D2D\u53D1\u751F\u6708\u4EFD": components["schemas"]["ContractFieldStatus"] | null;
             "\u91C7\u8D2D\u53D1\u751F\u91D1\u989D": components["schemas"]["ContractFieldStatus"] | null;
             "\u9884\u7B97\u79D1\u76EE": components["schemas"]["ContractFieldStatus"] | null;
+        };
+        /** ContractSummary */
+        ContractSummary: {
+            /** Active Count */
+            active_count: number | null;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Expiring Count */
+            expiring_count: number | null;
+            /** Expiring Days */
+            expiring_days: number;
         };
         /** ContractSyncRequest */
         ContractSyncRequest: {
@@ -44870,6 +44901,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContractFilterOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_contract_api_contract_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractSummary"];
                 };
             };
             /** @description Unauthorized */

@@ -2,13 +2,13 @@
 
 import builtins
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.db.models.fields.json import KT
 from django.db.models.functions import Length, Trim
 from django.utils import timezone
@@ -258,6 +258,32 @@ def list_contracts(actor, *, search="", type="", status="", offset=0, limit=50):
         offset=offset,
         limit=limit,
     )
+
+
+EXPIRING_DAYS = 90
+
+
+def contract_summary(actor):
+    """Counts by the contract dates; 合同状态 is free source text and is not interpreted."""
+    rows = _rows(actor)
+    context = require_finance_workspace(actor)
+    access = finance_field_access(actor, "contract", context=context)
+    today = timezone.localdate()
+    # A record missing from the latest scan is no longer confirmed by its source.
+    counts = rows.filter(missing_from_scan=False, end_date__gte=today).aggregate(
+        active=Count("pk", filter=Q(start_date__lte=today)),
+        expiring=Count("pk", filter=Q(end_date__lte=today + timedelta(days=EXPIRING_DAYS))),
+    )
+
+    def readable(*keys):
+        return all(access[key]["read"] == "full" for key in keys)
+
+    return {
+        "active_count": counts["active"] if readable("start_date", "end_date") else None,
+        "expiring_count": counts["expiring"] if readable("end_date") else None,
+        "expiring_days": EXPIRING_DAYS,
+        "as_of": today,
+    }
 
 
 _FILTER_SLOTS = {"contract_type": "合同类型", "status": "合同状态"}

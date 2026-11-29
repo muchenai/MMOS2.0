@@ -1494,11 +1494,18 @@ def contract_filter_options(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def contract_summary(*args, **kwargs):
+    from .use_cases.contracts import contract_summary as execute
+
+    return execute(*args, **kwargs)
+
+
 __all__ += [
     "apply_contract_source_row",
     "list_contracts",
     "get_contract",
     "contract_filter_options",
+    "contract_summary",
 ]
 
 
