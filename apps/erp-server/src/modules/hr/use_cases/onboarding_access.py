@@ -1,7 +1,5 @@
 """Shared candidate and onboarding authorization for API and navigation."""
 
-import re
-
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
@@ -9,6 +7,7 @@ from ninja.errors import HttpError
 
 from modules.iam import services as iam
 
+from ..material_intake_form import material_attachment_path_valid
 from ..models import Person
 
 BUSINESS_ACTIONS = {
@@ -132,11 +131,7 @@ def readable_material_attachments(actor, intake):
     fields = []
     for field in ("identity_file", "education_file", "bank_file"):
         path = paths.get(field)
-        pattern = (
-            rf"hr/onboarding-materials/{intake.pk}/"
-            rf"(?:corrections/{field}/)?[0-9a-f]{{32}}\.(?:pdf|png|jpg)"
-        )
-        if isinstance(path, str) and re.fullmatch(pattern, path):
+        if material_attachment_path_valid(intake.pk, field, path):
             try:
                 exists = default_storage.exists(path)
             except OSError:

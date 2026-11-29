@@ -6,6 +6,7 @@ from .approval_execution import (
     ApprovalExecutionCommand,
     ApprovalExecutionJob,
     ApprovalExecutionPolicy,
+    approval_execution_types,
 )
 from .approval_mapping import ApprovalTargetMapping
 from .attendance_approval_reads import AttendanceApprovalHistory, AttendanceApprovalRead
@@ -41,7 +42,7 @@ from .finance_approval import (
 from .outing_pilot import FeishuOutingTestRequest
 from .person_identity_links import PersonIdentityLinkBatch, PersonIdentityLinkItem
 from .personal_attendance import FeishuPersonalAttendanceRead, PersonalAttendanceMonthlyRequest
-from .personnel_source import FeishuPersonnelSourceSnapshot
+from .personnel_source import FeishuPersonnelSourceSnapshot, PersonnelAttachmentArchive
 from .project_incentives import (
     ProjectIncentiveAttachment,
     ProjectIncentiveBackfill,
@@ -57,6 +58,7 @@ from .sync import (
 )
 
 __all__ = [
+    "approval_execution_types",
     "PersonalAttendanceMonthlyRequest",
     "AttendanceApprovalHistory",
     "AttendanceApprovalRead",
@@ -74,6 +76,7 @@ __all__ = [
     "PersonIdentityLinkBatch",
     "PersonIdentityLinkItem",
     "FeishuPersonnelSourceSnapshot",
+    "PersonnelAttachmentArchive",
     "FeishuPersonalAttendanceRead",
     "ApprovalDisplayMetadata",
     "FeishuOutingTestRequest",

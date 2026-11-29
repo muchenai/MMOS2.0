@@ -18,6 +18,11 @@ type CorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/cor
 export type MaterialContactInput = CorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
 type EducationCorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/education-corrections"];
 type MaterialEducationInput = EducationCorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
+type MaterialProfileEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/profile-corrections/{category}"];
+type MaterialProfileInput = MaterialProfileEndpoint["post"]["requestBody"]["content"]["application/json"];
+type MaterialProfileCategory = MaterialProfileEndpoint["post"]["parameters"]["path"]["category"];
+type MaterialAttachmentEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/attachment-corrections"];
+type MaterialAttachmentInput = MaterialAttachmentEndpoint["post"]["requestBody"]["content"]["multipart/form-data"];
 export type SubmittedOnboardingMaterial = paths["/api/v1/hr/onboarding-materials/{intake_id}/"]["get"]["responses"][200]["content"]["application/json"];
 type PreparationEndpoint = paths['/api/v1/hr/onboarding-cases/{onboarding_id}/preparation'];
 export type OnboardingPreparation = PreparationEndpoint['get']['responses'][200]['content']['application/json'];
@@ -231,6 +236,33 @@ export const hrApi = {
   materialEducationHistory: (intake_id: number, offset: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/education-corrections', {
       params: { path: { intake_id }, query: { offset } }, signal,
+    }),
+  ),
+  correctMaterialProfile: (intake_id: number, category: MaterialProfileCategory, body: MaterialProfileInput) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/profile-corrections/{category}', {
+      params: { path: { intake_id, category } }, body,
+    }),
+  ),
+  materialProfileHistory: (intake_id: number, category: MaterialProfileCategory, offset: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/profile-corrections/{category}', {
+      params: { path: { intake_id, category }, query: { offset } }, signal,
+    }),
+  ),
+  correctMaterialAttachment: (intake_id: number, draft: Omit<MaterialAttachmentInput, "file">, file: File) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/attachment-corrections', {
+      params: { path: { intake_id } },
+      body: { ...draft, file: file.name },
+      bodySerializer: () => {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(draft)) form.set(key, String(value));
+        form.set("file", file);
+        return form;
+      },
+    }),
+  ),
+  materialAttachmentHistory: (intake_id: number, field: string, offset: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/attachment-corrections', {
+      params: { path: { intake_id }, query: { field, offset } }, signal,
     }),
   ),
   materialSubmissions: (status: "REVIEW" | "PENDING" | "MATCHED" | "all", search: string, offset: number, signal: AbortSignal) => result(

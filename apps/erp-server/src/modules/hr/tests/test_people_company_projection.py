@@ -336,6 +336,38 @@ def test_people_stage_uses_explicit_employment_type_without_guessing(
     response = _admin_client.get("/api/v1/hr/people", {"search": person.employee_no, "limit": 1})
     assert response.status_code == 200, response.content
     assert response.json()["items"][0]["personnel_stage"] == expected
+    filtered = _admin_client.get(
+        "/api/v1/hr/people",
+        {"search": person.employee_no, "personnel_stage": expected or "UNKNOWN"},
+    )
+    assert filtered.status_code == 200, filtered.content
+    assert filtered.json()["count"] == 1
+
+
+def test_people_unsigned_filter_matches_the_latest_displayed_status(_admin_client):
+    from modules.hr.models import PendingOnboarding
+
+    signed, unsigned, unknown = [
+        Person.objects.create(employee_no=f"CONTRACT-FILTER-{i}", name=f"人员{i}") for i in range(3)
+    ]
+    PendingOnboarding.objects.create(person=signed, details={"local_contract_status": "unsigned"})
+    PendingOnboarding.objects.create(person=signed, details={"local_contract_status": "signed"})
+    PendingOnboarding.objects.create(
+        person=unsigned, details={"direct_contract_status": "", "local_contract_status": "unsigned"}
+    )
+    PendingOnboarding.objects.create(person=unknown, details={"local_contract_status": "unknown"})
+    response = _admin_client.get(
+        "/api/v1/hr/people",
+        {
+            "search": "CONTRACT-FILTER-",
+            "onboarding_contract_status": "UNSIGNED",
+            "limit": 1,
+        },
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["count"] == 1
+    assert response.json()["items"][0]["person_id"] == unsigned.pk
+    assert response.json()["items"][0]["onboarding_contract_status"] == "UNSIGNED"
 
 
 def test_people_filters_use_assignment_ids_and_keep_options_when_no_row_matches(

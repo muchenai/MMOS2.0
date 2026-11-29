@@ -69,7 +69,7 @@ it('records an explicitly confirmed first assignment without inventing prior val
   fireEvent.change(dialog.getByLabelText('历史审批或来源编号'), { target: { value: '首次任职-002' } });
   fireEvent.change(dialog.getByLabelText('补录或更正原因'), { target: { value: '已核对首次任职材料' } });
   fireEvent.click(dialog.getByRole('checkbox', { name: '已核实此次为首次任职，变动前无任职信息' }));
-  expect(await dialog.findByText('当时未任职')).toBeVisible();
+  await waitFor(() => expect(dialog.getByText('当时未任职')).toBeVisible());
   fireEvent.click(dialog.getByRole('button', { name: '保存并核对' }));
   await waitFor(() => expect(post).toHaveBeenCalled());
   const body = post.mock.calls[0][1].body;

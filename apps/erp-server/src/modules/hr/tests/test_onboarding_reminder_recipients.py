@@ -7,6 +7,7 @@ from tests.granular_helpers import (
     grant_operation,
 )
 
+from modules.approval import services as approval
 from modules.hr.models import (
     Candidate,
     OnboardingAnomaly,
@@ -68,6 +69,15 @@ def test_daily_hr_reminders_and_regular_recipients_merge_duplicate_scans(
         == expected
     )
     assert {row.recipient_user_id for row in rows} == ({hr.pk, manager.pk} if regular else {hr.pk})
+    hr_dispatch = OnboardingAnomalyDispatch.objects.get(
+        anomaly__kind="INTENT_UNCONFIRMED", recipient_user=hr
+    )
+    assert hr_dispatch.state == "SENT"
+    assert hr_dispatch.attempt_count == 1
+    task_id = int(hr_dispatch.provider_reference)
+    assert task_id in {row["id"] for row in approval.todos(hr)["items"]}
+    assert approval.todo_detail(hr, task_id)["onboarding_id"] == onboarding.pk
+    assert task_id not in {row["id"] for row in approval.todos(manager)["items"]}
     if not regular:
         assert all(row.priority for row in rows)
         assert {row.kind for row in rows} == {"CONTRACT_UNSIGNED", "MATERIAL_INCOMPLETE"}

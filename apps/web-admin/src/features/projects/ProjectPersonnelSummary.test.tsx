@@ -36,3 +36,23 @@ it('sends the entered name or number filter to the shared personnel query', asyn
   fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/annotation-projects/project-personnel', expect.objectContaining({ params: { query: expect.objectContaining({ search: 'MCE00000001' }) } })));
 });
+
+it('opens the person history with all authorized projects selected from the summary', async () => {
+  get.mockResolvedValueOnce({ data: { count: 1, people_count: 1, items: [{
+    key: 'person:1', project_id: 12, project_code: 'TEST-12', project_name: '合成项目',
+    name: '合成人员', employee_no: 'MCE00000001', position: '标注员', roles: ['标注员'],
+    onboarding_id: 9,
+  }] }, response: new Response() }).mockResolvedValueOnce({ data: {
+    count: 0, items: [], projects: [{ id: 12, name: '合成项目' }],
+  }, response: new Response() });
+  const navigate = vi.fn();
+  render(<AppProviders><ProjectPersonnelSummary navigate={navigate} /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '合成人员' }));
+  expect(await screen.findByRole('combobox', { name: '历史产出项目' })).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith(
+    '/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/output-history',
+    expect.objectContaining({ params: { path: { project_id: 12, key: 'person:1' }, query: { offset: 0, limit: 20 } } }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '查看本次办理' }));
+  expect(navigate).toHaveBeenCalledWith('/hr/onboarding/9');
+});

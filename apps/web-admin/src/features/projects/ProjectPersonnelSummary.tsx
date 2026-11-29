@@ -7,6 +7,7 @@ import { useResource } from './useResource';
 import { ResourceState } from './ResourceState';
 import { ProjectTrainingAssessmentDialog } from '../hr/ProjectTrainingPanel';
 import { PersonnelMarkers } from './PersonnelMarkers';
+import { ProjectPersonnelDetails } from './ProjectPersonnelDetails';
 import { anomalyLabels, trainingStageLabels } from './personnelPresentation';
 
 type Row = Schema['ProjectPersonnelSummaryRow'];
@@ -17,6 +18,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
   const [projectsOpen, setProjectsOpen] = useState(false);
   const projects = useResource(useCallback((signal: AbortSignal) => projectsOpen ? api.projects({ search: projectSearch, offset: 0, limit: 30 }, signal).then(page => page.items) : Promise.resolve([]), [projectSearch, projectsOpen]));
   const [candidateId, setCandidateId] = useState<number>();
+  const [selected, setSelected] = useState<Row>();
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/project-personnel', { params: { query }, signal })), [query]), { refreshOnPermissionsChanged: true });
   return <EntityListPage title="项目人员列表" filters={<FilterPanel>
     <Select aria-label="项目筛选" placeholder="全部项目" allowClear showSearch filterOption={false} style={{ width: 200 }} value={query.project_id} onOpenChange={open => { if (open) setProjectsOpen(true); }} onSearch={setProjectSearch} loading={projects.loading} options={(projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }))} onChange={project_id => setQuery(value => ({ ...value, project_id, offset: 0 }))} />
@@ -32,7 +34,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
       <Typography.Paragraph>共 {state.data.people_count} 人，{state.data.count} 条项目关系</Typography.Paragraph>
       <Table<Row> rowKey={row => `${row.project_id}:${row.key}`} dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, onChange: (page, limit) => setQuery(value => ({ ...value, offset: (page - 1) * limit, limit })) }} columns={[
         { title: '项目', render: (_, row) => <Button type="link" onClick={() => navigate(`/projects/${row.project_id}/personnel`)}>{row.project_code} {row.project_name}</Button> },
-        { title: '姓名 / 人员编号', render: (_, row) => <>{row.name}<br />{row.employee_no}</> },
+        { title: '姓名 / 人员编号', render: (_, row) => <><Button type="link" onClick={() => setSelected(row)}>{row.name}</Button><br />{row.employee_no}</> },
         { title: '类别', render: (_, row) => row.member_type === 'EXTERNAL' ? '外部' : '内部' },
         { title: '岗位', dataIndex: 'position' },
         { title: '工作类型', render: (_, row) => row.work_types?.join('、') || '—' },
@@ -42,5 +44,6 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
       ]} />
     </>}
     {candidateId !== undefined && <ProjectTrainingAssessmentDialog candidateId={candidateId} close={() => setCandidateId(undefined)} saved={() => { setCandidateId(undefined); state.reload(); }} />}
+    {selected && <ProjectPersonnelDetails projectId={selected.project_id} row={selected} fromProject={false} close={() => setSelected(undefined)} navigate={navigate} />}
   </EntityListPage>;
 }

@@ -6,10 +6,13 @@ from pydantic import Field, StrictBool
 
 from erp_server.business import PositiveId, StrictSchema
 
+from .output_schemas import OutputFactPage
+
 
 class ProjectPersonnelOut(Schema):
     person_id: int | None = None
     candidate_id: int | None = None
+    onboarding_id: int | None = None
     can_assess_training: bool = False
     key: str
     employee_no: str
@@ -40,6 +43,16 @@ class ProjectPersonnelSummary(Schema):
     count: int
     people_count: int
     items: list[ProjectPersonnelSummaryRow]
+
+
+class ProjectPersonnelHistoryProject(Schema):
+    id: int
+    name: str
+    logical_source_id: str | None = None
+
+
+class ProjectPersonnelHistory(OutputFactPage):
+    projects: list[ProjectPersonnelHistoryProject]
 
 
 class ProjectMemberAction(Schema):

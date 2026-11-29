@@ -629,6 +629,8 @@ BUSINESS_ACTIONS = {
     "onboarding.material_link_issued",
     "onboarding.material_contacts_corrected",
     "onboarding.material_education_corrected",
+    "onboarding.material_personal_corrected",
+    "onboarding.material_bank_corrected",
     "onboarding.account_requested",
     "onboarding.account_result",
     "onboarding.training_account_exit_started",
@@ -1084,6 +1086,14 @@ BUSINESS_FIELDS["feishu_personnel_source"] = {
     "failure_reason",
 }
 BUSINESS_ACTIONS.add("feishu_personnel_source.refreshed")
+BUSINESS_ACTIONS.update({"person_information.applied", "person_information.review_required"})
+BUSINESS_FIELDS["person_information_change"] = {
+    "person_id",
+    "evidence_id",
+    "fields",
+    "bank_source_id",
+    "approved_at",
+}
 BUSINESS_FIELDS["feishu_personal_attendance_read"] = {
     "person_id",
     "month",

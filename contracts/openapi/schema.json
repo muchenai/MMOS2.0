@@ -3692,7 +3692,8 @@
               "enum": [
                 "PROBATION_CONVERSION",
                 "POSITION_TRANSFER",
-                "RESIGNATION"
+                "RESIGNATION",
+                "PERSONAL_INFO_CHANGE"
               ],
               "type": "string"
             },
@@ -3714,6 +3715,18 @@
           "last_scan_error": {
             "title": "Last Scan Error",
             "type": "string"
+          },
+          "personal_info_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personal Info Started At"
           },
           "position_mapping_count": {
             "title": "Position Mapping Count",
@@ -3800,11 +3813,12 @@
               "enum": [
                 "PROBATION_CONVERSION",
                 "POSITION_TRANSFER",
-                "RESIGNATION"
+                "RESIGNATION",
+                "PERSONAL_INFO_CHANGE"
               ],
               "type": "string"
             },
-            "maxItems": 3,
+            "maxItems": 4,
             "minItems": 1,
             "title": "Enabled Types",
             "type": "array"
@@ -3850,7 +3864,8 @@
             "enum": [
               "PROBATION_CONVERSION",
               "POSITION_TRANSFER",
-              "RESIGNATION"
+              "RESIGNATION",
+              "PERSONAL_INFO_CHANGE"
             ],
             "title": "Approval Type",
             "type": "string"
@@ -4673,6 +4688,50 @@
           "actor_id"
         ],
         "title": "AssistantHealthSchema",
+        "type": "object"
+      },
+      "AttachmentCorrectionAccess": {
+        "properties": {
+          "blocked_reason": {
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/AttachmentCorrectionField"
+            },
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "blocked_reason",
+          "fields"
+        ],
+        "title": "AttachmentCorrectionAccess",
+        "type": "object"
+      },
+      "AttachmentCorrectionField": {
+        "properties": {
+          "key": {
+            "enum": [
+              "identity_file",
+              "education_file",
+              "bank_file"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "version"
+        ],
+        "title": "AttachmentCorrectionField",
         "type": "object"
       },
       "AttachmentCorrectionReceipt": {
@@ -32835,6 +32894,18 @@
             "title": "Contract Type",
             "type": "string"
           },
+          "contractual_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractual Ends On"
+          },
           "deleted": {
             "default": false,
             "title": "Deleted",
@@ -32865,6 +32936,11 @@
           "person_name": {
             "title": "Person Name",
             "type": "string"
+          },
+          "provider_managed": {
+            "default": false,
+            "title": "Provider Managed",
+            "type": "boolean"
           },
           "revision": {
             "default": 0,
@@ -32903,6 +32979,11 @@
       },
       "HistoricalContractStateInput": {
         "properties": {
+          "expected_revision": {
+            "minimum": 0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
           "reason": {
             "maxLength": 200,
             "minLength": 1,
@@ -32911,6 +32992,7 @@
           }
         },
         "required": [
+          "expected_revision",
           "reason"
         ],
         "title": "HistoricalContractStateInput",
@@ -37284,6 +37366,186 @@
           "submitted_at"
         ],
         "title": "MaterialOfferSource",
+        "type": "object"
+      },
+      "MaterialProfileCorrectionAccess": {
+        "properties": {
+          "blocked_reason": {
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialProfileCorrectionField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "has_history": {
+            "title": "Has History",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "has_history",
+          "blocked_reason",
+          "fields"
+        ],
+        "title": "MaterialProfileCorrectionAccess",
+        "type": "object"
+      },
+      "MaterialProfileCorrectionField": {
+        "properties": {
+          "input_type": {
+            "enum": [
+              "text",
+              "date"
+            ],
+            "title": "Input Type",
+            "type": "string"
+          },
+          "key": {
+            "enum": [
+              "name",
+              "identity_type",
+              "gender",
+              "political_status",
+              "ethnicity",
+              "native_place",
+              "has_previous_name",
+              "previous_name",
+              "identity_number",
+              "entered_on",
+              "leaves_on",
+              "bank",
+              "bank_account",
+              "bank_branch"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Length"
+          },
+          "needs_review": {
+            "title": "Needs Review",
+            "type": "boolean"
+          },
+          "option_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Option Labels",
+            "type": "object"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "max_length",
+          "options",
+          "option_labels",
+          "needs_review",
+          "required",
+          "input_type"
+        ],
+        "title": "MaterialProfileCorrectionField",
+        "type": "object"
+      },
+      "MaterialProfileCorrectionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 11,
+            "minProperties": 1,
+            "propertyNames": {
+              "enum": [
+                "name",
+                "identity_type",
+                "gender",
+                "political_status",
+                "ethnicity",
+                "native_place",
+                "has_previous_name",
+                "previous_name",
+                "identity_number",
+                "entered_on",
+                "leaves_on",
+                "bank",
+                "bank_account",
+                "bank_branch"
+              ]
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_version",
+          "reason",
+          "changes"
+        ],
+        "title": "MaterialProfileCorrectionInput",
         "type": "object"
       },
       "MaterialReviewPage": {
@@ -48026,6 +48288,67 @@
         "title": "PersonAttendanceHistoryEntry",
         "type": "object"
       },
+      "PersonBankAccountSourceView": {
+        "additionalProperties": false,
+        "properties": {
+          "attachments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PersonSourceAttachmentView"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "bank_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Name"
+          },
+          "branch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Name"
+          },
+          "has_attachment": {
+            "default": false,
+            "title": "Has Attachment",
+            "type": "boolean"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "title": "PersonBankAccountSourceView",
+        "type": "object"
+      },
       "PersonBankAccountView": {
         "additionalProperties": false,
         "properties": {
@@ -48109,6 +48432,14 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "source_details": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PersonBankAccountSourceView"
+            },
+            "title": "Source Details",
+            "type": "array"
           },
           "source_records": {
             "default": [],
@@ -48608,6 +48939,31 @@
       "PersonDossier": {
         "additionalProperties": false,
         "properties": {
+          "approval_attachments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PersonSourceAttachmentView"
+            },
+            "title": "Approval Attachments",
+            "type": "array"
+          },
+          "approved_info_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Info At"
+          },
+          "approved_info_review_required": {
+            "default": false,
+            "title": "Approved Info Review Required",
+            "type": "boolean"
+          },
           "attachment_fields": {
             "default": [],
             "items": {
@@ -50296,6 +50652,64 @@
           "source"
         ],
         "title": "PersonProjectAssociation",
+        "type": "object"
+      },
+      "PersonSourceAttachmentView": {
+        "additionalProperties": false,
+        "properties": {
+          "current_source_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Source Available"
+          },
+          "download_url": {
+            "title": "Download Url",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "ARCHIVED",
+                  "FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "name",
+          "download_url"
+        ],
+        "title": "PersonSourceAttachmentView",
         "type": "object"
       },
       "PersonUpdateInput": {
@@ -56719,6 +57133,64 @@
         "title": "ProjectPersonTypeIssuePage",
         "type": "object"
       },
+      "ProjectPersonnelHistory": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OutputFactOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectPersonnelHistoryProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items",
+          "projects"
+        ],
+        "title": "ProjectPersonnelHistory",
+        "type": "object"
+      },
+      "ProjectPersonnelHistoryProject": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "logical_source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logical Source Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ProjectPersonnelHistoryProject",
+        "type": "object"
+      },
       "ProjectPersonnelOut": {
         "properties": {
           "can_assess_training": {
@@ -56811,6 +57283,17 @@
             },
             "title": "Onboarding Anomalies",
             "type": "array"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
           },
           "person_id": {
             "anyOf": [
@@ -57005,6 +57488,17 @@
             },
             "title": "Onboarding Anomalies",
             "type": "array"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
           },
           "person_id": {
             "anyOf": [
@@ -70273,6 +70767,16 @@
       },
       "SubmittedMaterial": {
         "properties": {
+          "attachment_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentCorrectionAccess"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "attachments": {
             "items": {
               "enum": [
@@ -70284,6 +70788,16 @@
             },
             "title": "Attachments",
             "type": "array"
+          },
+          "bank_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaterialProfileCorrectionAccess"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "contact_correction": {
             "anyOf": [
@@ -70330,6 +70844,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/OnboardingMaterialCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "personal_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaterialProfileCorrectionAccess"
               },
               {
                 "type": "null"
@@ -71509,6 +72033,17 @@
           "initiator_name": {
             "title": "Initiator Name",
             "type": "string"
+          },
+          "onboarding_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Id"
           },
           "output_request_id": {
             "anyOf": [
@@ -106733,6 +107268,141 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/output-history": {
+      "get": {
+        "operationId": "projectPersonnelOutputHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "output_project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Output Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPersonnelHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Personnel Output History",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/quotation-adjustments": {
       "get": {
         "operationId": "modules_annotation_quotation_amendment_api_quotation_adjustments",
@@ -123022,6 +123692,23 @@
               "title": "Download",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
           }
         ],
         "responses": {
@@ -125899,6 +126586,17 @@
               "title": "Field",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -126482,6 +127180,225 @@
           }
         ],
         "summary": "Material Education Correction",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-materials/{intake_id}/profile-corrections/{category}": {
+      "get": {
+        "operationId": "listOnboardingMaterialProfileCorrections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intake_id",
+            "required": true,
+            "schema": {
+              "title": "Intake Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "category",
+            "required": true,
+            "schema": {
+              "enum": [
+                "personal",
+                "bank"
+              ],
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactCorrectionHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Material Profile History",
+        "tags": [
+          "hr"
+        ]
+      },
+      "post": {
+        "operationId": "correctOnboardingMaterialProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intake_id",
+            "required": true,
+            "schema": {
+              "title": "Intake Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "category",
+            "required": true,
+            "schema": {
+              "enum": [
+                "personal",
+                "bank"
+              ],
+              "title": "Category",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialProfileCorrectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactCorrectionReceipt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Material Profile Correction",
         "tags": [
           "hr"
         ]
@@ -127736,6 +128653,46 @@
                 }
               ],
               "title": "Probation Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "personnel_stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "UNKNOWN",
+                    "INTERNSHIP",
+                    "PROBATION",
+                    "REGULAR",
+                    "REEMPLOYED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Personnel Stage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "onboarding_contract_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "UNSIGNED",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Onboarding Contract Status"
             }
           },
           {
@@ -129378,6 +130335,114 @@
           }
         ],
         "summary": "Person Bank Accounts",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/feishu-source/attachments/{field_id}/{key}": {
+      "get": {
+        "operationId": "downloadPersonFeishuSourceAttachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "title": "Field Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Personnel Source Attachment",
         "tags": [
           "hr"
         ]

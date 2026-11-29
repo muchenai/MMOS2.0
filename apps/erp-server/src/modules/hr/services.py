@@ -113,6 +113,12 @@ from .use_cases.work_locations import (
 )
 
 
+def personnel_source_attachment(actor, person_id, field_id, key):
+    from modules.integration.services import personnel_source_attachment as execute
+
+    return execute(actor, person_id, field_id, key)
+
+
 def refresh_personnel_source(actor, person_id):
     from modules.integration import services as integration_services
 
@@ -625,16 +631,28 @@ def education_correction_history(actor, intake_id, *, offset):
     return correction_history(actor, intake_id, offset=offset, category=EDUCATION)
 
 
+def correct_material_profile(actor, intake_id, payload, *, category):
+    from .use_cases.onboarding_material_corrections import correct_material
+
+    return correct_material(actor, intake_id, payload, category=category)
+
+
+def material_profile_correction_history(actor, intake_id, *, category, offset):
+    from .use_cases.onboarding_material_corrections import correction_history
+
+    return correction_history(actor, intake_id, category=category, offset=offset)
+
+
 def correct_material_attachment(actor, intake_id, **kwargs):
     from .use_cases.onboarding_material_attachments import correct_material_attachment as execute
 
     return execute(actor, intake_id, **kwargs)
 
 
-def attachment_history(actor, intake_id, *, field):
+def attachment_history(actor, intake_id, *, field, offset=0):
     from .use_cases.onboarding_material_attachments import attachment_history as execute
 
-    return execute(actor, intake_id, field=field)
+    return execute(actor, intake_id, field=field, offset=offset)
 
 
 def submitted_material_detail(actor, intake_id):
@@ -806,6 +824,30 @@ def list_onboarding_handoffs(actor, *, project_id=None, onboarding_id=None):
     return execute(actor, project_id=project_id, onboarding_id=onboarding_id)
 
 
+def onboarding_followup_scope(actor):
+    from .use_cases.onboarding_anomalies import onboarding_followup_scope as execute
+
+    return execute(actor).values("pk")
+
+
+def onboarding_followup_detail(actor, dispatch_id):
+    from .use_cases.onboarding_anomalies import onboarding_followup_detail as execute
+
+    return execute(actor, dispatch_id)
+
+
+def can_view_onboarding_person(actor, person_id):
+    from .use_cases.local_onboarding_account import _visible_onboarding_people
+
+    return _visible_onboarding_people(actor).filter(pk=person_id).exists()
+
+
+def visible_project_onboarding_case_ids(actor, case_ids):
+    from .use_cases.local_onboarding_account import visible_project_onboarding_case_ids as execute
+
+    return execute(actor, case_ids)
+
+
 def historical_contract_people(actor, *, search):
     from .use_cases.historical_contracts import historical_contract_people as execute
 
@@ -849,10 +891,12 @@ def update_historical_contract(actor, contract_id, payload, upload):
     return execute(actor, contract_id, payload, upload)
 
 
-def set_historical_contract_deleted(actor, contract_id, *, deleted, reason):
+def set_historical_contract_deleted(actor, contract_id, *, deleted, reason, expected_revision):
     from .use_cases.historical_contracts import set_historical_contract_deleted as execute
 
-    return execute(actor, contract_id, deleted=deleted, reason=reason)
+    return execute(
+        actor, contract_id, deleted=deleted, reason=reason, expected_revision=expected_revision
+    )
 
 
 def export_historical_contracts(actor, contract_ids):
@@ -867,10 +911,10 @@ def list_historical_contract_changes(actor, contract_id, *, offset):
     return execute(actor, contract_id, offset=offset)
 
 
-def view_historical_contract_pdf(actor, contract_id, *, download=True):
+def view_historical_contract_pdf(actor, contract_id, *, download=True, version=None):
     from .use_cases.historical_contracts import view_historical_contract_pdf as execute
 
-    return execute(actor, contract_id, download=download)
+    return execute(actor, contract_id, download=download, version=version)
 
 
 def list_local_onboarding_contracts(actor, *, person_id=None):
@@ -1161,3 +1205,35 @@ def renewal_contract_pdf(actor, contract_id, **query):
     from .use_cases.renewal_detail import renewal_contract_pdf as execute
 
     return execute(actor, contract_id, **query)
+
+
+def bank_account_storage_ready():
+    from .use_cases.person_bank_accounts import bank_account_storage_ready as execute
+
+    return execute()
+
+
+def apply_personal_information_change(*args, **kwargs):
+    from .use_cases.personal_information import apply_personal_information_change as execute
+
+    return execute(*args, **kwargs)
+
+
+def personal_information_digest(*args, **kwargs):
+    from .use_cases.personal_information import personal_information_digest as execute
+
+    return execute(*args, **kwargs)
+
+
+def reconcile_personal_information_change(*args, **kwargs):
+    from .use_cases.personal_information import reconcile_personal_information_change as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "apply_personal_information_change",
+    "bank_account_storage_ready",
+    "personal_information_digest",
+    "reconcile_personal_information_change",
+]

@@ -36,7 +36,8 @@ from .onboarding_access import (
     permits_offer_material_issuance,
     readable_material_attachments,
 )
-from .onboarding_material_corrections import EDUCATION, correction_access
+from .onboarding_material_attachments import attachment_correction_access
+from .onboarding_material_corrections import BANK, EDUCATION, PERSONAL, correction_access
 from .onboarding_material_matching import (
     _save_match,
     receive_verified_onboarding_material,
@@ -378,6 +379,9 @@ def submitted_material_detail(actor, intake_id):
     return {
         "contact_correction": correction_access(actor, intake),
         "education_correction": correction_access(actor, intake, category=EDUCATION),
+        "personal_correction": correction_access(actor, intake, category=PERSONAL),
+        "bank_correction": correction_access(actor, intake, category=BANK),
+        "attachment_correction": attachment_correction_access(actor, intake),
         "recruitment_number": intake.recruitment_number,
         "match_status": intake.receipt.get_match_status_display(),
         "match_issue": intake.receipt.match_issue,

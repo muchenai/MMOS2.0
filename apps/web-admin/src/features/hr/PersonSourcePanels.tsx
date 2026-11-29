@@ -7,6 +7,7 @@ import { hrApi, type LocalOnboardingRow } from './api';
 import type { Schema } from '../projects/api';
 import { PersonAttendanceRecords } from './PersonAttendanceRecords';
 import { TrainingSubsidySummary } from './TrainingSubsidySummary';
+import { personnelSourceValue } from './personnelSourceValues';
 
 const hiringIntentLabels: Record<NonNullable<LocalOnboardingRow['hiring_intent']>, string> = {
   PENDING: '待确认',
@@ -82,8 +83,9 @@ function RecruitmentDetails({ row, reload }: { row: LocalOnboardingRow; reload: 
   </Space>;
 }
 
-export function PersonRecruitmentPanel({ personId, navigate }: {
+export function PersonRecruitmentPanel({ personId, source, navigate }: {
   personId: number;
+  source?: Schema['PersonFeishuSource'] | null;
   navigate: (path: string) => void;
 }) {
   const load = useCallback(
@@ -91,9 +93,18 @@ export function PersonRecruitmentPanel({ personId, navigate }: {
     [personId],
   );
   const state = useResource(load, { refreshOnPermissionsChanged: true });
-  if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
+  const references = [
+    ['招聘入职编号', '招聘编号'], ['招聘联络人', '招聘联络人'], ['招聘计划', '招聘计划'],
+    ['开始培训日期', '原培训开始日期'], ['培训开始年月', '培训开始年月'],
+  ].flatMap(([key, label]) => {
+    const value = personnelSourceValue(source, key);
+    return value ? [{ key, label, children: value }] : [];
+  });
 
-  return <Table<LocalOnboardingRow>
+  return <Flex vertical gap={12}>
+    {references.length > 0 && <Descriptions size="small" title="飞书人员主库招聘资料"
+      column={{ xs: 1, sm: 2 }} items={references} />}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<LocalOnboardingRow>
     size="small" rowKey="id" loading={state.loading} dataSource={state.data}
     scroll={{ x: 760 }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
     expandable={{ expandedRowRender: row => <RecruitmentDetails row={row} reload={state.reload} /> }}
@@ -108,7 +119,8 @@ export function PersonRecruitmentPanel({ personId, navigate }: {
         render: (_, row) => <Space><Button type="link" onClick={() => navigate(`/hr/onboarding/${row.id}`)}>查看入职办理</Button>{row.candidate_id && <Button type="link" onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}>查看候选记录</Button>}</Space>,
       },
     ]}
-  />;
+    />}
+  </Flex>;
 }
 
 export function PersonAttendancePanel({ personId }: {

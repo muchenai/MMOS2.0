@@ -57,8 +57,9 @@ def test_normal_project_reassignment_hands_off_without_hr_processing_permission(
 
 @pytest.mark.django_db
 def test_normal_project_closure_hands_off_without_hr_processing_permission(settings):
+    from tests.test_granular_project_delivery import payload, setup_action
+
     from modules.annotation import services as annotation
-    from test_granular_project_delivery import payload, setup_action
 
     settings.HR_ONBOARDING_ENABLED = True
     ctx = setup_action(settings, "CLOSE", "SETTLING")
@@ -194,6 +195,7 @@ def test_responsible_change_without_authorized_recipient_keeps_reason(settings):
 @pytest.mark.django_db
 @pytest.mark.parametrize("existing_hr_anomaly", [False, True])
 def test_project_end_retargets_open_anomaly_and_queues_new_recipient(settings, existing_hr_anomaly):
+    settings.HR_ONBOARDING_ENABLED = True
     actor = User.objects.create_superuser(username="handoff-anomaly-actor")
     hr_owner = User.objects.create_superuser(username="handoff-anomaly-hr")
     settings.HR_ONBOARDING_BUSINESS_OWNER_USER_ID = hr_owner.pk
@@ -204,7 +206,9 @@ def test_project_end_retargets_open_anomaly_and_queues_new_recipient(settings, e
         status="CLOSED",
     )
     candidate = Candidate.objects.create(
-        source_key="handoff-anomaly-candidate", training_project=project, details={}
+        source_key="local-feishu-copy:tblsIL8VdEDP5xVA:handoff-anomaly",
+        training_project=project,
+        details={},
     )
     onboarding = PendingOnboarding.objects.create(
         details={"local_training_candidate_id": str(candidate.pk)}
@@ -252,7 +256,8 @@ def test_project_end_retargets_open_anomaly_and_queues_new_recipient(settings, e
     dispatch = OnboardingAnomalyDispatch.objects.get(
         anomaly__onboarding=onboarding, recipient_key=f"hr:{hr_owner.pk}"
     )
-    assert dispatch.state == OnboardingAnomalyDispatch.State.QUEUED
+    assert dispatch.state == OnboardingAnomalyDispatch.State.SENT
+    assert dispatch.provider_reference
     old_dispatch.refresh_from_db()
     assert old_dispatch.state == OnboardingAnomalyDispatch.State.NOT_REQUIRED
 

@@ -113,6 +113,12 @@ function TodoDetail({ id, navigate }: { id: number; navigate: (path: string) => 
   }, []);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const task = state.data;
+  if ("onboarding_id" in task && task.onboarding_id) return <ReviewWorkspace title={task.title} description="入职跟进"
+    back={{ label: "返回待办中心", onClick: () => navigate("/todos") }}
+    actions={<Button type="primary" onClick={() => navigate(`/hr/onboarding/${task.onboarding_id}`)}>查看入职清单</Button>}
+    status={<EnumTag domain="todo" value={task.status} />} metadata={todoMetadata(task)} history={null} decision={null}>
+    <Alert type="info" showIcon title="请在入职清单核对办理结果" />
+  </ReviewWorkspace>;
   if ("training" in task) return <ProjectTrainingTodo task={task} navigate={navigate} reload={state.reload} />;
   if (task.type === "RECRUITMENT_REQUEST" && task.recruitment_request_id) return <RecruitmentPage path={`/recruitment-requests/${task.recruitment_request_id}`} navigate={navigate} />;
   if ("renewal" in task) return <ContractRenewalTodo task={task} navigate={navigate} reload={state.reload} deny={state.deny} />;

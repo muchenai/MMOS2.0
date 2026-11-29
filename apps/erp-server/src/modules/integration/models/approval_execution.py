@@ -18,6 +18,7 @@ class ApprovalExecutionPolicy(models.Model):
     enabled = models.BooleanField(default=False)
     enabled_types = models.JSONField(default=approval_execution_types)
     started_at = models.DateTimeField(null=True, blank=True)
+    personal_info_started_at = models.DateTimeField(null=True, blank=True)
     principal = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
     valid_until = models.DateTimeField(null=True, blank=True)
     scan_cursor_at = models.DateTimeField(null=True, blank=True)

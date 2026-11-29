@@ -139,6 +139,49 @@ def test_launch_timeout_never_reissues_and_blocks_restart(execution):
         )
 
 
+def test_renewal_ledger_hide_preserves_real_signing_and_archive(execution):
+    actor, person, record, provider = execution
+    for code in (
+        "hr.view_person_sensitive_profile",
+        "annotation.view_bank_accounts",
+        "payroll.view_current_position_costs",
+    ):
+        grant_operation(person, code)
+    provider.completed = True
+    services.process_renewal_signing(record.pk, provider=provider)
+    attempt = RenewalSigningAttempt.objects.get(renewal=record)
+    contract = attempt.contract
+    task_id = attempt.task_id
+    original_path = contract.details["pdf_path"]
+    assert services.list_historical_contracts(actor, search="", offset=0)["items"][0]["can_edit"]
+    services.set_historical_contract_deleted(
+        actor,
+        contract.pk,
+        deleted=True,
+        reason="隐藏正式续签台账",
+        expected_revision=0,
+    )
+    assert services.list_historical_contracts(actor, search="", offset=0)["count"] == 0
+    services.process_renewal_signing(record.pk, provider=provider)
+    contract.refresh_from_db()
+    record.refresh_from_db()
+    assert contract.status == "ACTIVE" and contract.details["pdf_path"] == original_path
+    assert contract.details["task_id"] == task_id and record.details["stage"] == "已完成"
+    response = services.renewal_pdf(actor, record.pk)
+    try:
+        services.set_historical_contract_deleted(
+            actor,
+            contract.pk,
+            deleted=False,
+            reason="恢复正式续签台账",
+            expected_revision=1,
+        )
+        assert services.list_historical_contracts(actor, search="", offset=0)["count"] == 1
+        assert b"".join(response.streaming_content).startswith(b"%PDF")
+    finally:
+        response.close()
+
+
 def test_cancel_requires_real_terminal_result_and_late_results_do_not_revive(execution):
     actor, person, record, provider = execution
     services.process_renewal_signing(record.pk, provider=provider)
@@ -344,7 +387,7 @@ def test_completed_renewal_is_readable_from_person_contract_registry(execution):
     page = services.list_historical_contracts(actor, search="", offset=0, person_id=person.pk)
     row = next(row for row in page["items"] if row["id"] == attempt.contract_id)
     assert row["has_original"] and row["can_view_original"]
-    assert row["can_edit"] is False and row["can_replace_original"] is False
+    assert row["provider_managed"] and row["can_edit"] and row["can_replace_original"]
     response = services.view_historical_contract_pdf(actor, attempt.contract_id, download=False)
     assert response.status_code == 200
     response.close()
