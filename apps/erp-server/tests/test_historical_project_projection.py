@@ -397,7 +397,7 @@ def test_attendance_batch_preview_matches_historical_source_code_with_real_permi
                     "工资天数": "1",
                     "出勤总天数": "1",
                     "项目编号": "SOURCE-ORIGINAL-001",
-                    "所在项目": "源表旧名称",
+                    "项目名称": "源表旧名称",
                 },
                 source_row=4,
             ),
