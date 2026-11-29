@@ -323,7 +323,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
                 onChange={event => selectPositions(event.target.checked ? [...new Set([...positions, ...pageIds])] : positions.filter(id => !pageIds.includes(id)))} />,
             }}
             columns={[{ title: '岗位名称', key: 'position', render: (_, row) => <div className="cost-batch-position">
-              <span>{row.position_name}</span><small>{row.position_code} · 公司 {row.company_id}</small>
+              <span>{row.position_name}</span><small>{row.position_code} · {row.company_name ?? `公司 ${row.company_id}`}</small>
             </div> }]}
             pagination={{ current: optionOffset / 20 + 1, pageSize: 20, total: options?.total ?? 0,
               size: 'small', showSizeChanger: false, hideOnSinglePage: true, disabled: busy || optionsLoading,

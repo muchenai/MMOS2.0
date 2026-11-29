@@ -51992,6 +51992,17 @@
             ],
             "title": "Actor Id"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
           "after": {
             "items": {
               "$ref": "#/components/schemas/PositionCostSnapshot"
@@ -52084,6 +52095,7 @@
           "position_id",
           "company_id",
           "actor_id",
+          "actor_name",
           "commands",
           "before",
           "after",
@@ -52805,6 +52817,17 @@
             "title": "Company Id",
             "type": "integer"
           },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
           "field_access": {
             "additionalProperties": {
               "$ref": "#/components/schemas/FinanceFieldAccess"
@@ -52856,6 +52879,7 @@
           "position_code",
           "position_name",
           "company_id",
+          "company_name",
           "status"
         ],
         "title": "PositionCostOption",

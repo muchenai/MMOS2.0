@@ -27620,6 +27620,8 @@ export interface components {
         PositionCostChangeRow: {
             /** Actor Id */
             actor_id: number | null;
+            /** Actor Name */
+            actor_name: string | null;
             /** After */
             after: components["schemas"]["PositionCostSnapshot"][];
             /** After Version */
@@ -27883,6 +27885,8 @@ export interface components {
         PositionCostOption: {
             /** Company Id */
             company_id: number;
+            /** Company Name */
+            company_name: string | null;
             /** Field Access */
             field_access: {
                 [key: string]: components["schemas"]["FinanceFieldAccess"];

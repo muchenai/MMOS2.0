@@ -465,7 +465,11 @@ def apply_position_cost_batch(actor, commands, *, preview_digest, idempotency_ke
 
 def get_position_cost_change(change_id):
     """Internal sensitive read projection; domain caller must authorize before exposure."""
-    row = PositionCostChange.objects.get(pk=change_id)
+    return position_cost_change_dto(PositionCostChange.objects.get(pk=change_id))
+
+
+def position_cost_change_dto(row):
+    """Raw change projection for a row the caller already loaded and authorized."""
     return dict(
         change_id=str(row.pk),
         position_id=row.position_id,
