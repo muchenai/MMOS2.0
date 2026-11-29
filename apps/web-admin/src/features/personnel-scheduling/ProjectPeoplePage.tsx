@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Tabs } from 'antd';
-import { PersonnelLists } from './PersonnelLists';
+import { PersonnelLists, type RequestTodo } from './PersonnelLists';
 import type { View } from './api';
 import { useLocationSearch, useSchedulingWorkspace } from './useSchedulingWorkspace';
 import { WorkspaceFrame } from './WorkspaceFrame';
@@ -8,6 +8,7 @@ import { WorkspaceFrame } from './WorkspaceFrame';
 type Props = { navigate: (path: string) => void; canReadPerson?: boolean };
 type PeopleView = Extract<View, 'roster' | 'requests' | 'rests' | 'cases' | 'history'>;
 const linkedViews: PeopleView[] = ['requests', 'rests', 'history'];
+const requestTodos: RequestTodo[] = ['confirm', 'return'];
 
 /** 在项人员：本人项目的人员列表，以及申请、调休、补办和日志等共用记录。 */
 export default function ProjectPeoplePage(props: Props) {
@@ -20,6 +21,7 @@ function ProjectPeople({ navigate, canReadPerson = false, search }: Props & { se
   const arrangementId = Number(params.get('arrangement_id')) || undefined,
     caseId = Number(params.get('case_id')) || undefined;
   const linked = params.get('view');
+  const todo = requestTodos.find((t) => t === params.get('todo'));
   const [view, setView] = useState<PeopleView>(
     caseId || linked === 'cases'
       ? 'cases'
@@ -42,7 +44,7 @@ function ProjectPeople({ navigate, canReadPerson = false, search }: Props & { se
         onChange={(v) => changeView(v as PeopleView)}
         items={[
           { key: 'roster', label: '人员列表' },
-          { key: 'requests', label: '申请与审批' },
+          { key: 'requests', label: '申请记录' },
           { key: 'rests', label: '调休记录' },
           { key: 'cases', label: ws.reviews ? '产出核实与补办 · 待处理' : '产出核实与补办' },
           { key: 'history', label: '通知与日志' },
@@ -60,6 +62,7 @@ function ProjectPeople({ navigate, canReadPerson = false, search }: Props & { se
         initialProject={Number(params.get('project_id')) || undefined}
         arrangementId={arrangementId}
         caseId={caseId}
+        initialTodo={todo}
         canReadPerson={canReadPerson}
       />
     </WorkspaceFrame>

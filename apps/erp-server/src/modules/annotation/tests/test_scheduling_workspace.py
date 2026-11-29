@@ -20,7 +20,7 @@ from .test_personnel_loans import create_hours
 from .test_personnel_loans import historical as historical
 from .test_personnel_loans import loan_roster as loan_roster
 from .test_personnel_reconciliation import configure, publish
-from .test_personnel_transfers import TODAY, TOMORROW, release, request, set_date
+from .test_personnel_transfers import TODAY, TOMORROW, decide, release, request, set_date
 from .test_personnel_transfers import roster as roster
 
 pytestmark = pytest.mark.django_db
@@ -760,3 +760,105 @@ def test_workspace_matches_project_read_authorization_for_pa(roster, scope):
     assert {row["id"] for row in result.json()["projects"]} == visible
     assert (roster.source.pk in visible) == (scope == "self")
     assert (roster.extra.pk in visible) == (scope == "all_except_self")
+
+
+def second_worker(f):
+    """与夹具员工条件相同的第二名全职员工，让同一 PM 同时持有多条申请。"""
+    from django.utils import timezone
+
+    from modules.annotation.models import ProjectMember
+    from modules.hr.models import Person
+
+    worker = Person.objects.create(
+        employee_no="WORKER-2", name="调配员工二", employment_status="EMPLOYED"
+    )
+    evidence = PersonnelScheduleEvidence.objects.create(
+        source_system="roster", source_key="worker-2", source_version="2026", verified=True
+    )
+    PersonnelManagementPeriod.objects.create(
+        person=worker,
+        manager=f.original_person,
+        starts_on=TODAY - timedelta(days=30),
+        classification="FULL_TIME",
+        evidence=evidence,
+        confirmed_by=f.original,
+    )
+    for project in (f.source, f.extra):
+        ProjectMember.objects.create(
+            project=project,
+            member_type="INTERNAL",
+            person=worker,
+            project_role="ANNOTATOR",
+            work_type="OFFICIAL",
+            status="ACTIVE",
+            joined_at=timezone.now() - timedelta(days=10),
+            name_snapshot=worker.name,
+        )
+        PersonnelArrangement.objects.create(
+            project=project,
+            person=worker,
+            actor=f.original,
+            manager=f.original_person,
+            kind="WORK",
+            status="ACTIVE",
+            starts_on=TODAY - timedelta(days=10),
+        )
+    return worker
+
+
+def request_rows(client, **query):
+    response = client.get(ROOT + "rows", {"view": "requests", **query})
+    assert response.status_code == 200
+    return response.json()["items"]
+
+
+def test_request_todo_filter_matches_todo_counts_and_lists_pending_first(roster):
+    other = second_worker(roster)
+    pending = request(roster, release(roster))
+    confirmed = request(
+        roster,
+        release(roster, key="release-2", person_id=other.pk),
+        key="request-2",
+        person_id=other.pk,
+    )
+    decide(roster, confirmed, key="decide-2", person_id=other.pk)
+    pending_id = pending["result"]["arrangement_id"]
+    confirmed_id = confirmed["result"]["arrangement_id"]
+    assert pending_id < confirmed_id
+
+    original = authenticated_client(roster.original)
+    assert original.get(ROOT + "todo-counts").json()["confirm"] == 1
+    # 原 PM 待确认的较早申请排在较新的已确认记录之前。
+    rows = request_rows(original)
+    assert [(r["arrangement_id"], r["status"]) for r in rows] == [
+        (pending_id, "PENDING"),
+        (confirmed_id, "CONFIRMED"),
+    ]
+    assert "decide_transfer" in rows[0]["actions"]
+    # 按待办筛选的条数与待办中心计数一致。
+    assert [r["arrangement_id"] for r in request_rows(original, todo="confirm")] == [pending_id]
+    assert request_rows(original, todo="return") == []
+    # 申请人等待对方确认的申请仍在全部记录中，但不是申请人本人的待办。
+    receiver = authenticated_client(roster.receiver)
+    assert {r["arrangement_id"] for r in request_rows(receiver)} == {pending_id, confirmed_id}
+    assert receiver.get(ROOT + "todo-counts").json()["confirm"] == 0
+    assert request_rows(receiver, todo="confirm") == []
+    response = original.get(ROOT + "rows", {"view": "roster", "todo": "confirm"})
+    assert response.status_code == 422
+
+
+def test_request_todo_filter_lists_overdue_loans_for_borrowing_side(loan_roster, monkeypatch):
+    from . import test_personnel_loans as loans
+
+    f = loan_roster
+    active = loans.start(loans.decide(f, loans.request(f, release(f, starts_on=TODAY))))
+    set_date(monkeypatch, TOMORROW + timedelta(days=1))
+    # 会话按替换后的时间签发，避免跨日后会话过期误判为 401。
+    receiver = authenticated_client(f.receiver)
+    assert receiver.get(ROOT + "todo-counts").json()["returns"] == 1
+    rows = request_rows(receiver, todo="return")
+    assert [(r["arrangement_id"], r["overdue"], "return" in r["actions"]) for r in rows] == [
+        (active["arrangement_id"], True, True)
+    ]
+    assert request_rows(receiver, todo="confirm") == []
+    assert request_rows(authenticated_client(f.original), todo="return") == []

@@ -16,13 +16,13 @@ export function SchedulingTodoLinks({ navigate }: { navigate: (path: string) => 
   if (!counts.data) return <ResourceState error={counts.error} reload={counts.reload} />;
   return (
     <Space wrap>
-      <Button onClick={() => navigate('/project-people?view=requests')}>
+      <Button onClick={() => navigate('/project-people?view=requests&todo=confirm')}>
         人员调配待确认（{counts.data.confirm}）
       </Button>
       <Button onClick={() => navigate('/project-people?view=cases')}>
         实际用人待补办（{counts.data.backfill}）
       </Button>
-      <Button onClick={() => navigate('/project-people?view=requests')}>
+      <Button onClick={() => navigate('/project-people?view=requests&todo=return')}>
         短期使用待归还（{counts.data.returns}）
       </Button>
     </Space>

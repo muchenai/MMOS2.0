@@ -656,6 +656,20 @@ def _audit_timeline(actor, row):
     ]
 
 
+# 申请记录与待办中心共用同一份待办投影，按待办筛选的条数与待办计数一致。
+_REQUEST_TODOS = {"PERSONNEL_CONFIRM": "confirm", "PERSONNEL_RETURN": "return"}
+
+
+def _todo_first(rows, tasks, todo):
+    """按待办类型筛选申请记录；不筛选时待我处理的记录排在最前，其余保持原顺序。"""
+    pending = {
+        t["arrangement_id"]: _REQUEST_TODOS[t["kind"]] for t in tasks if t["kind"] in _REQUEST_TODOS
+    }
+    if todo:
+        rows = [r for r in rows if pending.get(r.get("arrangement_id")) == todo]
+    return sorted(rows, key=lambda r: r.get("arrangement_id") not in pending)
+
+
 @authorization_read_scope
 def scheduling_rows(
     actor,
@@ -673,10 +687,13 @@ def scheduling_rows(
     starts_from=None,
     starts_to=None,
     availability="",
+    todo=None,
     offset=0,
     limit=20,
     select_all=False,
 ):
+    if todo and view != "requests":
+        raise HttpError(422, "待我处理筛选仅适用于申请记录")
     projects = _projects(actor)
     ids = [project_id] if project_id else list(projects)
     tasks = personnel_schedule_todos(actor) if view in {"requests", "cases", "rests"} else []
@@ -751,6 +768,8 @@ def scheduling_rows(
             arrangement_id=arrangement_id,
             project_filter=project_id,
         )
+        if view == "requests":
+            rows = _todo_first(rows, tasks, todo)
     elif view in {"fulltime", "intern"}:
         rows = _public(actor, view, project_id, projects)
     elif view == "roster":
