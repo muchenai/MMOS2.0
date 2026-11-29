@@ -1,15 +1,28 @@
 import hashlib
 import json
+from pathlib import PurePosixPath
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
+from ninja.errors import HttpError
 
+from ..feishu.contract_client import BitableViewReader, ContractClientError
 from ..models import FeishuPersonnelSourceSnapshot
-from .personnel_source_preflight import read_personnel_record
+from .personal_information import BANK_FIELD
+from .personnel_attachment_archive import (
+    APPROVAL_PREFIX,
+    account_fingerprint,
+    archive_rows,
+    attachment_view,
+    read_archived_bytes,
+    reserve_attachment,
+)
+from .personnel_source_preflight import _source, _valid_id, read_personnel_record
 
 SOURCE = "FEISHU_PERSONNEL_MASTER"
 
@@ -31,9 +44,13 @@ SENSITIVE_PROFILE_FIELDS = {
     "港澳通行证",
     "台胞证",
     "护照号",
+    "首次入境时间",
+    "预计离境时间",
     "人员（证照）类别",
+    "身份证正反面pdf文件",
     "个人飞书帐号",
     "飞书账号",
+    "工作号",
 }
 BANK_FIELDS = {
     "中国银行卡号",
@@ -51,6 +68,13 @@ BANK_FIELDS = {
     "银行卡号（工商银行）",
     "开户行信息（工商银行）",
 }
+BANK_ATTACHMENT_NUMBER_FIELDS = {
+    "中国银行卡正反面pdf文件": "中国银行卡号",
+    "浙商银行卡正反面pdf文件": "浙商银行卡号",
+    "招商银行卡正反面pdf文件": "招商银行卡号",
+    "其他银行卡正反面pdf文件": "其他银行卡号",
+}
+
 PAYROLL_FIELDS = {
     "社保购买开始日期",
     "社保购买停止日期",
@@ -69,6 +93,7 @@ ATTACHMENT_FIELDS = {
     "其他银行卡正反面pdf文件",
     "身份证正反面pdf文件",
     "学信网报告（在校生）/毕业证、学位证（毕业生）",
+    "简历汇总",
 }
 
 
@@ -109,7 +134,7 @@ def _value_visible(name, *, profile, bank, payroll, attachments):
     if name in PAYROLL_FIELDS:
         return payroll
     if name in ATTACHMENT_FIELDS:
-        return attachments
+        return attachments and (name not in SENSITIVE_PROFILE_FIELDS or profile)
     if name in SENSITIVE_PROFILE_FIELDS:
         return profile
     return True
@@ -125,28 +150,168 @@ def _configured_field_count():
     return len(fields) if isinstance(fields, dict) else 0
 
 
-def _mapping_digest():
+def _mapping_digest(*, bound=True):
     config = settings.FEISHU_PERSONNEL_SOURCE
     fields = config.get("fields") if isinstance(config, dict) else None
     if not isinstance(fields, dict):
         return ""
-    payload = json.dumps(fields, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    source = {key: config.get(key) for key in ("tenant_key", "base_id", "table_id", "view_id")}
+    payload = json.dumps(
+        {**source, "fields": fields} if bound else fields,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _personnel_attachments(value):
+    if not isinstance(value, list):
+        return {}
+    result = {}
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        token = item.get("file_token")
+        if not _valid_id(token):
+            continue
+        raw_name = item.get("name")
+        name = (
+            PurePosixPath(raw_name.replace("\\", "/")).name[:255]
+            if isinstance(raw_name, str)
+            else ""
+        )
+        name = " ".join(name.splitlines())
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        result[digest] = (name or "飞书档案附件", token)
+    return result
+
+
+def _attachment_links(person_id, field_id, value):
+    prefix = f"/api/v1/hr/people/{person_id}/feishu-source/attachments/{field_id}/"
+    return [
+        {"name": name, "download_url": prefix + key}
+        for key, (name, _) in _personnel_attachments(value).items()
+    ]
+
+
+def _master_archive_rows(person_id):
+    tenant = settings.FEISHU_PERSONNEL_SOURCE.get("tenant_key")
+    if not tenant:
+        return archive_rows(person_id).none()
+    return archive_rows(person_id).filter(approval_event__isnull=True, tenant_key=tenant)
+
+
+def _master_attachment_versions(person_id, field_id, value, archives, record):
+    versions = []
+    current_files = _personnel_attachments(value)
+    for row in archives:
+        view = attachment_view(row)
+        if (
+            row.source_record_id == record
+            and row.field_id == field_id
+            and row.fingerprint in current_files
+            and row.source_digest == _mapping_digest()
+        ):
+            view["current_source_available"] = True
+        versions.append(view)
+    known = {row.fingerprint for row in archives if row.source_record_id == record}
+    return versions + [
+        file
+        for file in _attachment_links(person_id, field_id, value)
+        if file["download_url"].rsplit("/", 1)[-1] not in known
+    ]
+
+
+def _reserve_master_attachments(row):
+    config = settings.FEISHU_PERSONNEL_SOURCE
+    if (
+        not row.last_success_at
+        or not _valid_id(row.source_record_id)
+        or not isinstance(row.snapshot, dict)
+        or not config.get("tenant_key")
+        or not row.mapping_digest
+        or row.mapping_digest != _mapping_digest()
+    ):
+        return
+    for name in ATTACHMENT_FIELDS:
+        field_id = config["fields"].get(name)
+        if not _valid_id(field_id):
+            continue
+        account = account_fingerprint(row.snapshot.get(BANK_ATTACHMENT_NUMBER_FIELDS.get(name)))
+        for digest, (filename, token) in _personnel_attachments(row.snapshot.get(name)).items():
+            reserve_attachment(
+                person_id=row.person_id,
+                employee_no=row.employee_no_snapshot,
+                tenant_key=config["tenant_key"],
+                source_digest=row.mapping_digest,
+                source_record_id=row.source_record_id,
+                field_id=field_id,
+                field_name=name,
+                fingerprint=digest,
+                file_token=token,
+                approval_event=None,
+                account_fingerprint=account,
+                name=filename,
+                observed_at=row.last_success_at,
+            )
+
+
+def _can_view_attachment(actor, person_id, name):
+    attachments = _object_permission(actor, "hr.view_person_material_attachments", person_id)
+    if name.startswith(APPROVAL_PREFIX):
+        return attachments and (
+            name != APPROVAL_PREFIX + BANK_FIELD
+            or _all_permission(actor, "annotation.view_bank_accounts")
+        )
+    return _value_visible(
+        name,
+        profile=_object_permission(actor, "hr.view_person_sensitive_profile", person_id),
+        bank=_all_permission(actor, "annotation.view_bank_accounts"),
+        payroll=False,
+        attachments=attachments,
+    )
+
+
+def personnel_approval_attachments(actor, person_id):
+    _person(actor, person_id)
+    if not _object_permission(actor, "hr.view_person_material_attachments", person_id):
+        return []
+    rows = archive_rows(person_id).filter(
+        approval_event__config__company_id=F("person__company_id"),
+        approval_event__config__tenant__status="ACTIVE",
+    )
+    bank = _all_permission(actor, "annotation.view_bank_accounts")
+    return [
+        (row.approval_event_id, row.field_name.removeprefix(APPROVAL_PREFIX), attachment_view(row))
+        for row in rows
+        if bank or row.field_name != APPROVAL_PREFIX + BANK_FIELD
+    ]
 
 
 def _projection(actor, person_id, row=None):
     row = (
         row
-        or FeishuPersonnelSourceSnapshot.objects.filter(person_id=person_id, source=SOURCE).first()
+        or FeishuPersonnelSourceSnapshot.objects.select_related("person")
+        .filter(person_id=person_id, source=SOURCE)
+        .first()
     )
     profile = _object_permission(actor, "hr.view_person_sensitive_profile", person_id)
     attachments = _object_permission(actor, "hr.view_person_material_attachments", person_id)
     bank = _all_permission(actor, "annotation.view_bank_accounts")
     payroll = _all_permission(actor, "payroll.view_current_position_costs")
     configured = _configured_field_count()
-    snapshot = row.snapshot if row and isinstance(row.snapshot, dict) else {}
+    identity_changed = bool(row and row.employee_no_snapshot != row.person.employee_no)
+    snapshot = (
+        row.snapshot if row and isinstance(row.snapshot, dict) and not identity_changed else {}
+    )
     fields = settings.FEISHU_PERSONNEL_SOURCE.get("fields", {})
     names = list(fields) if isinstance(fields, dict) else list(snapshot)
+    attachment_mapping_verified = bool(
+        row and row.last_success_at and row.mapping_digest == _mapping_digest()
+    )
+    archives = list(_master_archive_rows(person_id)) if attachments else []
+    names = list(dict.fromkeys([*names, *(file.field_name for file in archives)]))
     values = []
     for name in names:
         value = snapshot.get(name)
@@ -157,16 +322,27 @@ def _projection(actor, person_id, row=None):
             payroll=payroll,
             attachments=attachments,
         )
+        field_id = fields.get(name) if isinstance(fields, dict) else None
+        if name in ATTACHMENT_FIELDS and visible:
+            value = _master_attachment_versions(
+                person_id,
+                field_id,
+                value if attachment_mapping_verified and _valid_id(field_id) else None,
+                [file for file in archives if file.field_name == name],
+                row.source_record_id if row else "",
+            )
         values.append(
             {
                 "name": name,
-                "field_id": fields.get(name) if isinstance(fields, dict) else None,
+                "field_id": field_id,
                 "value": value if visible else None,
                 "redacted": bool(value is not None and not visible),
             }
         )
     if row is None:
         state = "NOT_READ" if configured else "UNCONFIGURED"
+    elif identity_changed:
+        state = "FAILED"
     elif row.state == FeishuPersonnelSourceSnapshot.State.AVAILABLE:
         state = "AVAILABLE"
     elif snapshot:
@@ -176,12 +352,16 @@ def _projection(actor, person_id, row=None):
     return {
         "state": state,
         "source": SOURCE,
-        "source_record_id": row.source_record_id if row else None,
+        "source_record_id": row.source_record_id if row and not identity_changed else None,
         "mapped_field_count": row.mapped_field_count if row else configured,
         "mapping_digest": row.mapping_digest if row else _mapping_digest() or None,
         "last_attempt_at": row.last_attempt_at if row else None,
-        "last_success_at": row.last_success_at if row else None,
-        "failure_reason": row.failure_reason if row and row.state == "FAILED" else None,
+        "last_success_at": row.last_success_at if row and not identity_changed else None,
+        "failure_reason": "personnel_employee_no_changed"
+        if identity_changed
+        else row.failure_reason
+        if row and row.state == "FAILED"
+        else None,
         "fields": values,
     }
 
@@ -195,12 +375,21 @@ def personnel_source_snapshot(actor, person_id):
 @sensitive_variables()
 def personnel_contract_source(person_id):
     """Private business input, bound to the current employee and verified mapping."""
+    source = _verified_personnel_source(person_id)
+    if source is None or source["state"] != FeishuPersonnelSourceSnapshot.State.AVAILABLE:
+        return None
+    return {key: value for key, value in source.items() if key != "state"}
+
+
+def _verified_personnel_source(person_id, *, require_bound_source=False):
+    valid_mappings = {_mapping_digest()}
+    if not require_bound_source:
+        valid_mappings.add(_mapping_digest(bound=False))
     row = (
         FeishuPersonnelSourceSnapshot.objects.select_related("person")
         .filter(
             person_id=person_id,
             source=SOURCE,
-            state="AVAILABLE",
             last_success_at__isnull=False,
         )
         .first()
@@ -209,12 +398,14 @@ def personnel_contract_source(person_id):
         row is None
         or not row.source_record_id
         or row.employee_no_snapshot != row.person.employee_no
+        or not isinstance(row.snapshot, dict)
         or not row.mapping_digest
-        or row.mapping_digest != _mapping_digest()
+        or row.mapping_digest not in valid_mappings
     ):
         return None
     return {
         "fields": row.snapshot,
+        "state": row.state,
         "source_record_id": row.source_record_id,
         "mapping_digest": row.mapping_digest,
         "read_at": row.last_success_at.isoformat(),
@@ -222,9 +413,133 @@ def personnel_contract_source(person_id):
 
 
 @sensitive_variables()
+def personnel_bank_source(actor, person_id):
+    if not _all_permission(actor, "annotation.view_bank_accounts"):
+        raise PermissionDenied
+    _person(actor, person_id)
+    source = _verified_personnel_source(person_id, require_bound_source=True)
+    can_attach = _object_permission(actor, "hr.view_person_material_attachments", person_id)
+    archives = (
+        list(_master_archive_rows(person_id).filter(field_name__in=BANK_ATTACHMENT_NUMBER_FIELDS))
+        if can_attach
+        else []
+    )
+    if not source and not archives:
+        return None
+    fields = source["fields"] if source else {}
+    record = source["source_record_id"] if source else ""
+    links, linked = {}, set()
+    if can_attach:
+        for field, number_field in BANK_ATTACHMENT_NUMBER_FIELDS.items():
+            account = account_fingerprint(fields.get(number_field))
+            versions = [
+                row
+                for row in archives
+                if account and row.account_fingerprint == account and row.field_name == field
+            ]
+            linked.update(row.pk for row in versions)
+            field_id = settings.FEISHU_PERSONNEL_SOURCE["fields"].get(field)
+            links[field] = _master_attachment_versions(
+                person_id,
+                field_id,
+                fields.get(field) if _valid_id(field_id) else None,
+                versions,
+                record,
+            )
+    return {
+        **(source or {"state": "FAILED", "source_record_id": "", "read_at": None}),
+        "fields": {
+            **{key: fields[key] for key in BANK_FIELDS - ATTACHMENT_FIELDS if key in fields},
+            **links,
+        },
+        "unlinked_attachments": [attachment_view(row) for row in archives if row.pk not in linked],
+    }
+
+
+@sensitive_variables()
+def personnel_source_attachment(actor, person_id, field_id, key, *, transport=None):
+    _person(actor, person_id)
+
+    def archived_row():
+        master = _master_archive_rows(person_id).filter(field_id=field_id)
+        approval = archive_rows(person_id).filter(
+            field_id=field_id,
+            version_key=key,
+            approval_event__config__company_id=F("person__company_id"),
+            approval_event__config__tenant__status="ACTIVE",
+        )
+        rows = list((master.filter(Q(version_key=key) | Q(fingerprint=key)) | approval)[:2])
+        if len(rows) > 1:
+            exact = [row for row in rows if row.version_key == key]
+            if not exact:
+                raise HttpError(409, "存在多个附件版本，请刷新后选择原件")
+            return exact[0]
+        return rows[0] if rows else None
+
+    archived = archived_row()
+    if archived is not None:
+        if not _can_view_attachment(actor, person_id, archived.field_name):
+            raise PermissionDenied
+        if archived.state == archived.State.ARCHIVED:
+            data = read_archived_bytes(archived)
+            _person(actor, person_id)
+            if archived_row() != archived or not _can_view_attachment(
+                actor, person_id, archived.field_name
+            ):
+                raise PermissionDenied
+            return {"content": data, "name": archived.name}
+        if archived.approval_event_id:
+            raise HttpError(409, "飞书审批附件尚未归档或读取失败")
+
+    def locate():
+        mapping = settings.FEISHU_PERSONNEL_SOURCE.get("fields", {})
+        name = next((name for name in ATTACHMENT_FIELDS if mapping.get(name) == field_id), None)
+        if name is None:
+            raise HttpError(404, "未找到飞书人员资料附件")
+        if not _value_visible(
+            name,
+            profile=_object_permission(actor, "hr.view_person_sensitive_profile", person_id),
+            bank=_all_permission(actor, "annotation.view_bank_accounts"),
+            payroll=False,
+            attachments=_object_permission(actor, "hr.view_person_material_attachments", person_id),
+        ):
+            raise PermissionDenied
+        source = _verified_personnel_source(person_id, require_bound_source=True)
+        files = _personnel_attachments(source["fields"].get(name)) if source else {}
+        fingerprint = archived.fingerprint if archived else key
+        if fingerprint not in files or (
+            archived
+            and (
+                source["source_record_id"] != archived.source_record_id
+                or source["mapping_digest"] != archived.source_digest
+            )
+        ):
+            if archived:
+                raise HttpError(409, "历史原件尚未归档或读取失败")
+            raise HttpError(404, "附件已变更或人员档案尚未核验")
+        return source["source_record_id"], source["mapping_digest"], files[fingerprint]
+
+    record, mapping_version, (filename, token) = locate()
+    if _mapping_digest() != mapping_version:
+        raise HttpError(409, "来源配置已变更，请刷新人员详情")
+    try:
+        reader = BitableViewReader(
+            _source(settings.FEISHU_PERSONNEL_SOURCE), app_profile="hr", transport=transport
+        )
+        data = reader.download_attachment(token, field_id, record, max_bytes=10 * 1024 * 1024)
+    except (ContractClientError, ValueError):
+        raise HttpError(503, "飞书人员资料附件暂不可用") from None
+    _person(actor, person_id)
+    if locate() != (record, mapping_version, (filename, token)):
+        raise HttpError(409, "附件已变更，请刷新人员详情")
+    return {"content": data, "name": filename}
+
+
+@sensitive_variables()
 def refresh_personnel_source(actor, person_id, *, transport=None):
     person = _person(actor, person_id)
     attempted_at = timezone.now()
+    mapping_digest = _mapping_digest()
     if not person.employee_no:
         reason = "personnel_employee_no_missing"
         result = None
@@ -236,6 +551,12 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
             result = None
             reason = str(exc)[:128] or "personnel_source_unavailable"
     with transaction.atomic():
+        from modules.organization.services import lock_structure_mutation
+
+        lock_structure_mutation()
+        current = _person(actor, person_id)
+        if current.employee_no != person.employee_no or _mapping_digest() != mapping_digest:
+            raise HttpError(409, "人员身份或资料来源已变更，请重新读取")
         row, _ = FeishuPersonnelSourceSnapshot.objects.select_for_update().get_or_create(
             person=person,
             source=SOURCE,
@@ -244,16 +565,21 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
                 "last_attempt_at": attempted_at,
             },
         )
-        row.employee_no_snapshot = person.employee_no or row.employee_no_snapshot
+        if row.last_attempt_at and row.last_attempt_at > attempted_at:
+            return _projection(actor, person_id, row)
         row.last_attempt_at = attempted_at
         if result is not None:
+            if row.employee_no_snapshot == person.employee_no:
+                _reserve_master_attachments(row)
+            row.employee_no_snapshot = person.employee_no
             row.source_record_id = result["source_record_id"]
             row.snapshot = _json_safe(result["fields"])
             row.mapped_field_count = result["mapped_fields"]
-            row.mapping_digest = _mapping_digest()
+            row.mapping_digest = mapping_digest
             row.state = FeishuPersonnelSourceSnapshot.State.AVAILABLE
             row.last_success_at = attempted_at
             row.failure_reason = ""
+            _reserve_master_attachments(row)
         else:
             row.state = FeishuPersonnelSourceSnapshot.State.FAILED
             row.failure_reason = reason
@@ -289,3 +615,31 @@ def refresh_personnel_source(actor, person_id, *, transport=None):
             },
         )
     return _projection(actor, person_id, row)
+
+
+def backfill_personnel_attachment_archives(*, after_id, limit, apply):
+    mapping = _mapping_digest()
+    if not mapping or not settings.FEISHU_PERSONNEL_SOURCE.get("tenant_key"):
+        raise ValueError("personnel_source_unconfigured")
+    ids = list(
+        FeishuPersonnelSourceSnapshot.objects.filter(
+            pk__gt=after_id,
+            source=SOURCE,
+            mapping_digest=mapping,
+            last_success_at__isnull=False,
+            employee_no_snapshot=F("person__employee_no"),
+        )
+        .order_by("pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+    if apply:
+        for pk in ids:
+            with transaction.atomic():
+                row = (
+                    FeishuPersonnelSourceSnapshot.objects.select_for_update(of=("self",))
+                    .filter(pk=pk, employee_no_snapshot=F("person__employee_no"))
+                    .first()
+                )
+                if row:
+                    _reserve_master_attachments(row)
+    return {"matched": len(ids), "after_id": ids[-1] if ids else after_id}

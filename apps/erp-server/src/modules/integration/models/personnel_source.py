@@ -49,3 +49,51 @@ class FeishuPersonnelSourceSnapshot(models.Model):
 
     def __str__(self):
         return f"FeishuPersonnelSourceSnapshot:{self.pk}"
+
+
+class PersonnelAttachmentArchive(models.Model):
+    """Immutable attachment occurrence with independent, leased archival state."""
+
+    class State(models.TextChoices):
+        PENDING = "PENDING", "待归档"
+        ARCHIVED = "ARCHIVED", "已归档"
+        FAILED = "FAILED", "归档失败"
+
+    person = models.ForeignKey("hr.Person", on_delete=models.PROTECT)
+    employee_no = models.CharField(max_length=64)
+    tenant_key = models.CharField(max_length=128)
+    source_digest = models.CharField(max_length=64)
+    source_record_id = models.CharField(max_length=128)
+    field_name = models.CharField(max_length=128)
+    field_id = models.CharField(max_length=128)
+    version_key = models.CharField(max_length=64)
+    fingerprint = models.CharField(max_length=64)
+    # Bitable file token is used only while archiving and is cleared on success.
+    file_token = models.CharField(max_length=128, blank=True)
+    approval_event = models.ForeignKey(
+        "integration.IntegrationInboxEvent", null=True, on_delete=models.PROTECT
+    )
+    account_fingerprint = models.CharField(max_length=64, blank=True)
+    name = models.CharField(max_length=255)
+    observed_at = models.DateTimeField()
+    state = models.CharField(max_length=16, choices=State.choices, default=State.PENDING)
+    storage_path = models.CharField(max_length=500, blank=True)
+    content_digest = models.CharField(max_length=64, blank=True)
+    error_code = models.CharField(max_length=64, blank=True)
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True)
+    fence = models.UUIDField(null=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "version_key"], name="personnel_attachment_version_uq"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["state", "next_attempt_at"], name="personnel_attach_queue_idx")
+        ]
+
+    def __str__(self):
+        return f"PersonnelAttachmentArchive:{self.pk}"

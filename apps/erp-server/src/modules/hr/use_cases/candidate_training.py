@@ -564,11 +564,13 @@ def _local_candidates(*, legacy_only=False, include_samples=True):
     return Candidate.objects.filter(source)
 
 
-def training_candidates_in_scope(actor, *, write=False):
+def training_candidates_in_scope(actor, *, write=False, candidate_ids=None):
     scope = _training_scope(actor)
     candidates = _local_candidates().select_related(
         "training_project", "training_department", "formal_source"
     )
+    if candidate_ids is not None:
+        candidates = candidates.filter(pk__in=candidate_ids)
     return [
         candidate
         for candidate in candidates

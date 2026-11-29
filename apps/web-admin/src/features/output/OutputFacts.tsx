@@ -63,13 +63,15 @@ export function OutputFacts({
   onPage,
   currentSource,
   onPerson,
+  projects,
 }: {
   rows: OutputFact[];
   count: number;
   page: number;
   onPage: (page: number) => void;
-  currentSource: string;
+  currentSource?: string;
   onPerson?: (person: string, source: string) => void;
+  projects?: ReadonlyMap<number, { name: string; logical_source_id?: string | null }>;
 }) {
   const [selected, setSelected] = useState<OutputFact>();
   const [visible, setVisible] = useState(initialColumns);
@@ -90,14 +92,16 @@ export function OutputFacts({
     if (key === "工作类型") return outputValue(row.work_type);
     if (key === "确认状态")
       return <Tag>{outputValue(row.confirmation_status)}</Tag>;
-    if (key === "来源")
+    if (key === "来源") {
+      const source = projects?.get(row.project_id)?.logical_source_id ?? currentSource;
       return (
         <Tag
-          color={row.logical_source_id === currentSource ? "blue" : "default"}
+          color={row.logical_source_id === source ? "blue" : "default"}
         >
-          {row.logical_source_id === currentSource ? "当前来源" : "历史来源"}
+          {row.logical_source_id === source ? "当前来源" : "历史来源"}
         </Tag>
       );
+    }
     if (key === "更新时间") return formatDateTime(row.updated_at);
     if (key === "待确认量" || key === "是否在项") return "—";
     return outputValue(row.normalized_fields[key]);
@@ -128,6 +132,7 @@ export function OutputFacts({
       width: 110,
       render: outputValue,
     },
+    ...(projects ? [{ title: "项目", width: 150, render: (_: unknown, row: OutputFact) => projects.get(row.project_id)?.name ?? "—" }] : []),
     ...optionalColumns
       .filter((key) => visible.includes(key))
       .map((key) => ({

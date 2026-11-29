@@ -24,6 +24,7 @@ const types: Record<string, string> = {
   PM_MONTH_ATTENDANCE: "月度出勤审批",
   HR_CONTRACT_RENEWAL: "续签确认",
   HR_PROJECT_TRAINING: "项目培训评定",
+  HR_ONBOARDING_FOLLOWUP: "入职跟进",
 };
 const descriptions: Record<TodoTab, string> = {
   PENDING: "需要你审核或处理的事项", HANDLED: "查看处理结果与审核记录", INITIATED: "跟踪你提交的申请进度",

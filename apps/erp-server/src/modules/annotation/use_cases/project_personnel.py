@@ -243,7 +243,7 @@ def project_personnel(actor, project_id):
     candidates = Candidate.objects.filter(training_project_id=project.pk).only(
         "pk", "details", "status"
     )
-    from modules.hr.services import project_training_personnel
+    from modules.hr.services import project_training_personnel, visible_project_onboarding_case_ids
 
     training = project_training_personnel(actor, project.pk)
     cases = {}
@@ -255,10 +255,12 @@ def project_personnel(actor, project_id):
         .select_related("person__position")
     ):
         cases.setdefault(case.training_candidate, []).append(case)
+    case_ids = [case.pk for group in cases.values() for case in group]
+    visible_cases = visible_project_onboarding_case_ids(actor, case_ids)
     anomalies = {}
     for case_id, kind in (
         OnboardingAnomaly.objects.filter(
-            onboarding__in=[case.pk for group in cases.values() for case in group],
+            onboarding__in=case_ids,
             state__in=["OPEN", "NEEDS_REVIEW"],
         )
         .values_list("onboarding_id", "kind")
@@ -305,6 +307,7 @@ def project_personnel(actor, project_id):
             else []
         )
         candidate_row["onboarding_anomalies"] = anomalies.get(case.pk, []) if case else []
+        candidate_row["onboarding_id"] = case.pk if case and case.pk in visible_cases else None
         if case and case.status != "ACTIVE":
             candidate_row["current_member"] = False
         if case and case.person_id:
@@ -312,6 +315,7 @@ def project_personnel(actor, project_id):
             target["training_stage"] = candidate_row["training_stage"]
             target["onboarding_anomalies"] = candidate_row["onboarding_anomalies"]
             target["candidate_id"] = candidate.pk
+            target["onboarding_id"] = candidate_row["onboarding_id"]
             target["can_assess_training"] = candidate_row.get("can_assess_training", False)
             target["current_member"] |= (
                 candidate_row["current_member"]
@@ -333,6 +337,76 @@ def project_personnel(actor, project_id):
         ):
             row["relation_review_state"] = "PENDING_REVIEW"
     return list(rows.values())
+
+
+def project_personnel_output_history(
+    actor, project_id, key, *, output_project_id, offset, limit, request=None
+):
+    from django.core.exceptions import PermissionDenied
+    from django.http import Http404
+    from ninja.errors import HttpError
+
+    from modules.audit.services import record_output_person_read
+
+    from ..models import ProjectOutputConfiguration, ProjectOutputFact
+    from .output_access import output_authorization, output_project_allowed
+    from .output_queries import records
+    from .output_trial_scope import trial_output_filter
+
+    query = {"offset": offset, "limit": limit}
+    try:
+        row = next((row for row in project_personnel(actor, project_id) if row["key"] == key), None)
+        if row is None:
+            raise Http404
+        if row.get("person_id"):
+            identity = {"person_id": row["person_id"]}
+        elif row.get("external_subject_id"):
+            identity = {"external_subject_id": row["external_subject_id"]}
+        else:
+            return {"projects": [], "count": 0, "items": []}
+        rows = ProjectOutputFact.objects.filter(
+            trial_output_filter(), record_kind="DETAIL", **identity
+        )
+        project_ids = rows.order_by().values("project_id").distinct()
+        available = visible_projects(actor, include_members=True).filter(
+            Q(pk=project_id) | Q(pk__in=project_ids)
+        )
+        authorization = output_authorization(actor)
+        projects = {
+            project.pk: project.project_name
+            for project in available.order_by("project_name", "pk")
+            if output_project_allowed(actor, project, authorization=authorization)
+        }
+        if not projects or (output_project_id is not None and output_project_id not in projects):
+            raise PermissionDenied
+        scope = [output_project_id] if output_project_id is not None else projects
+        result = records(rows.filter(project_id__in=scope), query)
+    except (PermissionDenied, Http404, HttpError):
+        record_output_person_read(
+            actor=actor, project_id=project_id, query=query, outcome="denied", request=request
+        )
+        raise
+    record_output_person_read(
+        actor=actor,
+        project_id=project_id,
+        query=query,
+        outcome="succeeded",
+        result_count=result["count"],
+        identity=identity,
+        request=request,
+    )
+    sources = dict(
+        ProjectOutputConfiguration.objects.filter(project_id__in=projects).values_list(
+            "project_id", "logical_source_id"
+        )
+    )
+    return {
+        **result,
+        "projects": [
+            {"id": pk, "name": name, "logical_source_id": sources.get(pk)}
+            for pk, name in projects.items()
+        ],
+    }
 
 
 def project_personnel_summary(

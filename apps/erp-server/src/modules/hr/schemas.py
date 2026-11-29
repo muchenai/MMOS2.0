@@ -145,12 +145,32 @@ class PersonDossierFields(StrictSchema):
     leaves_on: str | None = None
 
 
+class PersonSourceAttachmentView(StrictSchema):
+    name: str
+    download_url: str
+    state: Literal["PENDING", "ARCHIVED", "FAILED"] | None = None
+    observed_at: datetime | None = None
+    current_source_available: bool | None = None
+
+
 class PersonDossier(StrictSchema):
     state: Literal["AVAILABLE", "NOT_CONNECTED", "NEEDS_REVIEW"]
     submitted_at: datetime | None = None
+    approved_info_at: datetime | None = None
+    approved_info_review_required: bool = False
+    approval_attachments: list[PersonSourceAttachmentView] = []
     values: PersonDossierFields | None = None
     intake_id: int | None = None
     attachment_fields: list[Literal["identity_file", "education_file", "bank_file"]] = []
+
+
+class PersonBankAccountSourceView(StrictSchema):
+    reference: str
+    bank_name: str | None = None
+    branch_name: str | None = None
+    has_attachment: bool = False
+    attachments: list[PersonSourceAttachmentView] = []
+    read_at: datetime | None = None
 
 
 class PersonBankAccountView(StrictSchema):
@@ -164,6 +184,7 @@ class PersonBankAccountView(StrictSchema):
     state: Literal["VERIFIED", "NEEDS_REVIEW"]
     reason: str | None = None
     source_records: list[str] = []
+    source_details: list[PersonBankAccountSourceView] = []
 
 
 class PersonBenefits(StrictSchema):

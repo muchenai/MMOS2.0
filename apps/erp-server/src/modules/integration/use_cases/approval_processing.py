@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
 from modules.organization.services import lock_structure_mutation
@@ -22,6 +23,7 @@ from .approval_evidence import (
     record_revocation_evidence,
 )
 from .approval_inbox import PROVIDER
+from .personal_information import KIND, MAPPING, approved_payload
 
 
 def _event(pk):
@@ -117,6 +119,7 @@ def _failed(event, code, retryable):
         )
 
 
+@sensitive_variables()
 def process_approval_inbox_event(event_id, *, due=False):
     from modules.hr import services as hr
 
@@ -129,6 +132,10 @@ def process_approval_inbox_event(event_id, *, due=False):
     try:
         grant = authority_for(event)
         detail, subject, contact = read_approval(event)
+        personal = detail.approval_code == MAPPING.approval_code
+        if personal and detail.actionable:
+            values, bank, files = approved_payload(detail)
+            attachment_keys = {field: sorted(items) for field, items in files.items()}
         with transaction.atomic():
             lock_structure_mutation()
             current = _event(event.pk)
@@ -140,7 +147,25 @@ def process_approval_inbox_event(event_id, *, due=False):
                 latest_grant = authority_for(current)
                 if (latest_grant.pk, latest_grant.version) != (grant.pk, grant.version):
                     raise PermissionDenied
-                if detail.actionable:
+                if personal and detail.actionable:
+                    from .personnel_attachment_archive import reserve_approval_attachments
+
+                    evidence = record_evidence(
+                        current,
+                        grant,
+                        detail,
+                        subject,
+                        contact,
+                        personal_digest=hr.personal_information_digest(
+                            values, bank, attachment_keys
+                        ),
+                    )
+                    change = hr.apply_personal_information_change(
+                        evidence.pk, values, bank, attachment_keys
+                    )
+                    if change.status == "APPLIED":
+                        reserve_approval_attachments(evidence, files, bank)
+                elif detail.actionable:
                     evidence = record_evidence(current, grant, detail, subject, contact)
                     if current.transport == "API_CONFIRMED":
                         retry_command_id = current.details.get("execution_retry_command_id")
@@ -151,7 +176,11 @@ def process_approval_inbox_event(event_id, *, due=False):
                 else:
                     evidence = record_revocation_evidence(current, grant, detail)
                     if evidence is not None:
-                        change = hr.reconcile_revoked_approval(evidence.pk)
+                        change = (
+                            hr.reconcile_personal_information_change(evidence.pk)
+                            if evidence.change_type == KIND
+                            else hr.reconcile_revoked_approval(evidence.pk)
+                        )
                 current.status = "PROCESSED"
                 # 接收与到期复核是独立轮次；总尝试和失败回执仍保留。
                 current.round_attempt_count = current.enqueue_attempts = 0

@@ -162,7 +162,7 @@ def test_anomaly_write_reuses_dispatch_for_same_recipient_and_day(settings):
     assert OnboardingAnomalyDispatch.objects.filter(anomaly=first).count() == 1
     assert (
         OnboardingAnomalyDispatch.objects.get(anomaly=first).state
-        == OnboardingAnomalyDispatch.State.QUEUED
+        == OnboardingAnomalyDispatch.State.BLOCKED
     )
 
 

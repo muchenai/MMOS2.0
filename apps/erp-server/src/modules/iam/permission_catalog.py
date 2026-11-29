@@ -370,6 +370,20 @@ BUSINESS_CATALOG = {
         ("department", "department_tree", "departments", "all"),
         "integrated",
     ),
+    "hr.correct_onboarding_material_personal": PermissionDefinition(
+        "更正未建档入职本人及证件资料",
+        "onboarding_material",
+        "correct_personal",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
+    "hr.correct_onboarding_material_bank": PermissionDefinition(
+        "更正未建档入职银行资料",
+        "onboarding_material",
+        "correct_bank",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
     "hr.correct_onboarding_material_attachments": PermissionDefinition(
         "更正未建档入职资料附件",
         "onboarding_material",

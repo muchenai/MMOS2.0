@@ -704,3 +704,142 @@ def test_job_uses_two_authenticated_official_reads_with_real_orm(execution, monk
     assert job.state == "WAITING", job.error_code
     assert len(requests) == 4
     assert job.confirmed_event.details == {}
+
+
+def _personal_info(execution, changes, *, instance="instance-1", end=None, **fields):
+    from modules.integration.feishu.approval_field_mapping import MAPPINGS
+
+    mapping = MAPPINGS["PERSONAL_INFO_CHANGE"]
+    now = timezone.now()
+    authority, policy = execution["authority"], execution["policy"]
+    authority.operation = mapping.approval_type
+    authority.save(update_fields=["operation"])
+    policy.enabled_types = [mapping.approval_type]
+    policy.personal_info_started_at = policy.started_at
+    policy.save(update_fields=["enabled_types", "personal_info_started_at"])
+    execution["remote"]["detail"] = replace(
+        execution["remote"]["detail"],
+        instance_code=instance,
+        approval_code=mapping.approval_code,
+        status="APPROVED",
+        end_time=end or now - timedelta(minutes=1),
+        controls=tuple(
+            {"id": mapping.fields[key], "value": value}
+            for key, value in {"change_types": changes, **fields}.items()
+        ),
+    )
+    return policy.jobs.get_or_create(
+        config=execution["config"], instance_code=instance, approval_code=mapping.approval_code
+    )[0]
+
+
+def test_personal_information_approved_once_and_old_delivery_cannot_overwrite(
+    execution, monkeypatch
+):
+    from granular_helpers import grant_operation
+    from modules.hr import services
+    from modules.hr.models import PersonInformationChange
+
+    person, actor = execution["person"], execution["user"]
+    grant_operation(person, "hr.view_people", "all")
+    grant_operation(person, "hr.review_onboarding_materials", "all")
+    current = _personal_info(
+        execution,
+        ["联系方式"],
+        phone="13000000002",
+        address="合成地址",
+        school="未选择的字段不能写入",
+    )
+    assert run(current).state == "APPLIED", current.error_code
+    current.next_attempt_at = timezone.now() - timedelta(seconds=1)
+    current.save(update_fields=["next_attempt_at"])
+    assert run(current).state == "APPLIED", current.error_code
+
+    older = _personal_info(
+        execution,
+        ["联系电话", "毕业院校"],
+        instance="older-info",
+        end=timezone.now() - timedelta(minutes=3),
+        phone="13000000001",
+        school="合成学校",
+    )
+    assert run(older).state == "APPLIED", older.error_code
+    dossier = services.person_detail(actor, person.pk)["dossier"]
+    assert dossier["values"]["phone"] == "13000000002"
+    assert dossier["values"]["address"] == "合成地址"
+    assert dossier["values"]["school"] == "合成学校"
+    assert PersonInformationChange.objects.filter(person=person).count() == 2
+    assert execution["identity"].employee_no == person.employee_no
+
+    execution["remote"]["detail"] = replace(
+        execution["remote"]["detail"], status="CANCELED", end_time=None
+    )
+    next_poll = older.next_attempt_at
+    monkeypatch.setattr(timezone, "now", lambda: next_poll)
+    assert run(older).state == "REVIEW_REQUIRED"
+    dossier = services.person_detail(actor, person.pk)["dossier"]
+    assert dossier["approved_info_review_required"]
+    assert dossier["values"]["phone"] == "13000000002"
+
+
+def test_personal_information_rejects_before_cutover_and_ambiguous_identity(execution):
+    from modules.hr.models import PersonInformationChange
+
+    job = _personal_info(execution, ["联系地址"], address="合成地址")
+    policy = execution["policy"]
+    policy.personal_info_started_at = timezone.now() - timedelta(minutes=2)
+    policy.save(update_fields=["personal_info_started_at"])
+    assert run(job).state == "BEFORE_CUTOFF"
+    invalid = _personal_info(execution, ["联系电话"], instance="wrong-person", phone="13000000001")
+    execution["remote"]["contact"]["employee_no"] = "OTHER-MCE"
+    assert run(invalid).state == "REVIEW_REQUIRED"
+    assert invalid.error_code == "approval_identity_conflict"
+    assert not PersonInformationChange.objects.exists()
+
+
+def test_personal_information_bank_source_keeps_versions_and_distinct_accounts(execution, settings):
+    from cryptography.fernet import Fernet
+
+    from granular_helpers import grant_operation
+    from modules.audit.models import BusinessOperation
+    from modules.hr import services
+    from modules.hr.models import PersonBankAccount, PersonBankAccountSource
+    from modules.integration.models import PersonnelAttachmentArchive
+
+    settings.HR_BANK_ACCOUNT_ENCRYPTION_KEYS = {"synthetic": Fernet.generate_key().decode()}
+    settings.HR_BANK_ACCOUNT_ACTIVE_KEY = "synthetic"
+    settings.HR_BANK_ACCOUNT_LOOKUP_KEY = "synthetic-only-" * 4
+    person = execution["person"]
+    grant_operation(person, "hr.view_people", "all")
+    grant_operation(person, "annotation.view_bank_accounts", "all")
+    grant_operation(person, "hr.view_person_material_attachments", "all")
+    first_card = "1020000000000001"
+    second_card = "2020000000000001"
+    for seq, number, branch in [
+        (1, first_card, "旧开户支行"),
+        (2, first_card, "更正开户支行"),
+        (3, second_card, "第二个账户支行"),
+    ]:
+        job = _personal_info(
+            execution,
+            ["银行卡"],
+            instance=f"bank-{seq}",
+            bank_account=number,
+            bank_branch=branch,
+            bank_name="中国银行",
+            bank_card_pdf=[f"https://media.feishu.cn/download/test-doc-{seq}.pdf?secret=test"],
+        )
+        assert run(job).state == "APPLIED", job.error_code
+    assert PersonBankAccount.objects.filter(person=person).count() == 2
+    assert PersonBankAccountSource.objects.count() == 3
+    assert PersonnelAttachmentArchive.objects.filter(person=person).count() == 3
+    accounts = services.person_bank_accounts(execution["user"], person.pk)
+    assert len(accounts) == 2
+    assert accounts[0]["state"] == "NEEDS_REVIEW"
+    assert len(accounts[0]["source_details"]) == 2
+    assert all(row["has_attachment"] for row in accounts[0]["source_details"])
+    assert first_card not in repr(accounts)
+    assert "secret=test" not in repr(accounts)
+    changes = BusinessOperation.objects.filter(action="person_information.applied")
+    assert changes.count() == 3
+    assert first_card not in repr(list(changes.values("before", "after")))

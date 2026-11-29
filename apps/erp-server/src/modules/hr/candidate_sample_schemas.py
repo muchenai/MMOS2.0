@@ -494,6 +494,51 @@ class EducationCorrectionAccess(Schema):
     fields: list[EducationCorrectionField]
 
 
+MaterialProfileFieldKey = Literal[
+    "name",
+    "identity_type",
+    "gender",
+    "political_status",
+    "ethnicity",
+    "native_place",
+    "has_previous_name",
+    "previous_name",
+    "identity_number",
+    "entered_on",
+    "leaves_on",
+    "bank",
+    "bank_account",
+    "bank_branch",
+]
+MaterialProfileCategory = Literal["personal", "bank"]
+
+
+class MaterialProfileCorrectionInput(StrictSchema):
+    request_id: UUID
+    expected_version: int = Field(ge=0)
+    reason: str = Field(min_length=1, max_length=300)
+    changes: dict[MaterialProfileFieldKey, str] = Field(min_length=1, max_length=11)
+
+
+class MaterialProfileCorrectionField(Schema):
+    key: MaterialProfileFieldKey
+    label: str
+    value: str | None
+    max_length: int | None
+    options: list[str]
+    option_labels: dict[str, str]
+    needs_review: bool
+    required: bool
+    input_type: Literal["text", "date"]
+
+
+class MaterialProfileCorrectionAccess(Schema):
+    version: int
+    has_history: bool
+    blocked_reason: str
+    fields: list[MaterialProfileCorrectionField]
+
+
 class ContactCorrectionReceipt(Schema):
     version: int
     material_check: OnboardingMaterialCheck
@@ -530,9 +575,22 @@ class SubmittedMaterialField(Schema):
     value: str | bool | None
 
 
+class AttachmentCorrectionField(Schema):
+    key: Literal["identity_file", "education_file", "bank_file"]
+    version: int
+
+
+class AttachmentCorrectionAccess(Schema):
+    blocked_reason: str
+    fields: list[AttachmentCorrectionField]
+
+
 class SubmittedMaterial(Schema):
     contact_correction: ContactCorrectionAccess | None = None
     education_correction: EducationCorrectionAccess | None = None
+    personal_correction: MaterialProfileCorrectionAccess | None = None
+    bank_correction: MaterialProfileCorrectionAccess | None = None
+    attachment_correction: AttachmentCorrectionAccess | None = None
     recruitment_number: str
     match_status: str
     match_issue: str = ""
