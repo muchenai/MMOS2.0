@@ -11,6 +11,7 @@ from .settlement_schemas import (
     InvoiceReceiptRegister,
     SettlementAllocate,
     SettlementAllocationOptions,
+    SettlementBillingTrend,
     SettlementGroupInvoiceCreate,
     SettlementInvoiceCreate,
     SettlementInvoiceOptions,
@@ -21,6 +22,7 @@ from .settlement_schemas import (
     SettlementReceiptOut,
     SettlementReceiptPage,
     SettlementReceiptSummary,
+    SettlementReceivableAging,
     SettlementReceivablePage,
     SettlementReceivableSummary,
     SettlementReverse,
@@ -202,6 +204,16 @@ def receivables(
 @router.get("settlement/receivables/summary", response={200: SettlementReceivableSummary, **ERRORS})
 def receivable_summary(request):
     return services.settlement_receivable_summary(request.auth)
+
+
+@router.get("settlement/receivables/aging", response={200: SettlementReceivableAging, **ERRORS})
+def receivable_aging(request):
+    return services.settlement_receivable_aging(request.auth)
+
+
+@router.get("settlement/billing-trend", response={200: SettlementBillingTrend, **ERRORS})
+def billing_trend(request):
+    return services.settlement_billing_trend(request.auth)
 
 
 def _project_query(request, allowed):

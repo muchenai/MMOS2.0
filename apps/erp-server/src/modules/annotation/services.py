@@ -171,7 +171,7 @@ from .use_cases.operations.cash_commands import (
     cash_update_entry,
     cash_void_entry,
 )
-from .use_cases.operations.cash_queries import cash_entries, cash_entry, cash_overview
+from .use_cases.operations.cash_queries import cash_entries, cash_entry, cash_overview, cash_summary
 from .use_cases.operations.invoice_receipts import register_invoice_receipt
 from .use_cases.operations.report_queries import detail as operating_report_detail
 from .use_cases.operations.report_queries import financial_summary as operating_finance_summary
@@ -255,6 +255,7 @@ from .use_cases.requirement_lifecycle import (
 from .use_cases.settlement_options import settlement_allocation_options, settlement_invoice_options
 from .use_cases.settlements import (
     settlement_allocate_receipt,
+    settlement_billing_trend,
     settlement_create_invoice,
     settlement_create_receipt,
     settlement_invoice_detail,
@@ -263,6 +264,7 @@ from .use_cases.settlements import (
     settlement_receipt_detail,
     settlement_receipt_summary,
     settlement_receipts,
+    settlement_receivable_aging,
     settlement_receivable_summary,
     settlement_receivables,
     settlement_reverse_allocation,
@@ -357,6 +359,7 @@ __all__ = [
     "cash_entries",
     "cash_entry",
     "cash_overview",
+    "cash_summary",
     "cash_balance",
     "legacy_cash_balance",
     "cash_opening_history",
@@ -419,6 +422,8 @@ __all__ = [
     "settlement_receipt_summary",
     "settlement_receipts",
     "settlement_receivable_summary",
+    "settlement_receivable_aging",
+    "settlement_billing_trend",
     "settlement_receivables",
     "settlement_create_invoice",
     "settlement_create_receipt",

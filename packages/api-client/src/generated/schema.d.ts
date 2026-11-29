@@ -1807,6 +1807,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/cash-journal/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["modules_annotation_cash_api_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/cash-journal/targets": {
         parameters: {
             query?: never;
@@ -5407,6 +5424,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/settlement/billing-trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Billing Trend */
+        get: operations["modules_annotation_settlement_api_billing_trend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/settlement/invoice-options": {
         parameters: {
             query?: never;
@@ -5639,6 +5673,23 @@ export interface paths {
         };
         /** Receivables */
         get: operations["modules_annotation_settlement_api_receivables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/settlement/receivables/aging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receivable Aging */
+        get: operations["modules_annotation_settlement_api_receivable_aging"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17110,6 +17161,26 @@ export interface components {
             id: number;
             /** Reason */
             reason?: string | null;
+        };
+        /**
+         * CashJournalSummary
+         * @description Null means a field the figure is computed from is not fully readable.
+         *
+         *     The count is the journal list filtered to 待核对; the amounts are 未关联金额 summed
+         *     over the entries the overview counts, split by direction.
+         */
+        CashJournalSummary: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Pending Review Count */
+            pending_review_count: number | null;
+            /** Unallocated Expense Amount */
+            unallocated_expense_amount: string | null;
+            /** Unallocated Income Amount */
+            unallocated_income_amount: string | null;
         };
         /** CashOpeningConfirmInput */
         CashOpeningConfirmInput: {
@@ -33166,6 +33237,19 @@ export interface components {
             /** Permissions */
             permissions: string[];
         };
+        /**
+         * SettlementAgingBucket
+         * @description Days past due: ``current`` is not yet due (or has no due date), then 1-30 ... 90+.
+         */
+        SettlementAgingBucket: {
+            /** Amount */
+            amount: string | null;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "current" | "1_30" | "31_60" | "61_90" | "over_90";
+        };
         /** SettlementAllocate */
         SettlementAllocate: {
             /** Allocations */
@@ -33236,6 +33320,33 @@ export interface components {
              * @default UNAVAILABLE
              */
             status: string;
+        };
+        /**
+         * SettlementBillingMonth
+         * @description ``YYYY-MM``; a series is null when it is not listable or no amount is readable.
+         */
+        SettlementBillingMonth: {
+            /** Issued Amount */
+            issued_amount: string | null;
+            /** Month */
+            month: string;
+            /** Received Amount */
+            received_amount: string | null;
+        };
+        /**
+         * SettlementBillingTrend
+         * @description Issued invoices against posted bank receipts for the last twelve months.
+         */
+        SettlementBillingTrend: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Months */
+            months: components["schemas"]["SettlementBillingMonth"][];
+            /** Partial */
+            partial: boolean;
         };
         /** SettlementCandidate */
         SettlementCandidate: {
@@ -33811,6 +33922,21 @@ export interface components {
             as_of: string;
             /** Month Received Amount */
             month_received_amount: string | null;
+            /** Partial */
+            partial: boolean;
+        };
+        /**
+         * SettlementReceivableAging
+         * @description The outstanding total by days past due; null and partial work as in the summaries.
+         */
+        SettlementReceivableAging: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Buckets */
+            buckets: components["schemas"]["SettlementAgingBucket"][];
             /** Partial */
             partial: boolean;
         };
@@ -43769,6 +43895,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashEntryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_cash_api_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashJournalSummary"];
                 };
             };
             /** @description Unauthorized */
@@ -60362,6 +60553,71 @@ export interface operations {
             };
         };
     };
+    modules_annotation_settlement_api_billing_trend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementBillingTrend"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_settlement_api_invoice_options: {
         parameters: {
             query: {
@@ -61423,6 +61679,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementReceivablePage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_settlement_api_receivable_aging: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementReceivableAging"];
                 };
             };
             /** @description Unauthorized */

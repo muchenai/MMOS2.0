@@ -568,3 +568,51 @@ def cash_overview(actor, *, date_from=None, date_to=None, payer=None, grain="day
         grain=grain,
     )
     return overview_projection(actor, value)
+
+
+PENDING_REVIEW_FIELDS = ("inclusion_state",)
+# Which entries count depends on status, inclusion and opening; the amount on the rest.
+UNALLOCATED_FIELDS = (
+    "income",
+    "expense",
+    "allocation_amount",
+    "unallocated_amount",
+    "status",
+    "inclusion_state",
+    "is_opening",
+)
+
+
+def cash_summary(actor):
+    """待核对 entries and effective cash still not linked to business, as the journal shows them."""
+    from modules.iam.services import finance_field_access
+
+    from ...models.cash_journal import CashJournalEntry
+
+    actor = _authorize(actor)
+    access = finance_field_access(actor, "cash")
+
+    def readable(fields):
+        return all(access.get(field, {}).get("read") == "full" for field in fields)
+
+    pending = None
+    if readable(PENDING_REVIEW_FIELDS):
+        pending = CashJournalEntry.objects.filter(inclusion_state="PENDING_REVIEW").count()
+    income = expense = None
+    if readable(UNALLOCATED_FIELDS):
+        entries = {entry.pk: entry for entry in _overview_rows()}
+        selected, _exclusions = _select([entry_snapshot(entry) for entry in entries.values()])
+        totals = {"income": ZERO, "expense": ZERO}
+        for record, _business_date, incoming, outgoing, _categories, _status in selected:
+            amount = incoming or outgoing
+            allocated, _allocation_status = allocation_totals(record, amount)
+            # The same figure as the row's unallocated_amount.
+            left = amount - allocated - returned_unallocated_cash(entries[record["id"]])
+            totals["income" if incoming else "expense"] += max(left, ZERO)
+        income, expense = money(totals["income"]), money(totals["expense"])
+    return {
+        "pending_review_count": pending,
+        "unallocated_income_amount": income,
+        "unallocated_expense_amount": expense,
+        "as_of": timezone.localdate(),
+    }
