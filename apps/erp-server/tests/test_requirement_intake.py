@@ -183,6 +183,7 @@ def test_requirement_code_can_be_supplied_or_generated_and_is_unique():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "需求编号客户",
+            "project_prefix": "RICODE",
         },
         content_type="application/json",
     ).json()
@@ -252,6 +253,7 @@ def test_requirement_source_text_is_preserved_without_leaking_to_lists_or_audit(
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "原文客户",
+            "project_prefix": "RISOURCE",
         },
         content_type="application/json",
     ).json()
@@ -289,6 +291,7 @@ def test_requirement_source_text_cannot_be_replaced_when_editing_fields():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "编辑客户",
+            "project_prefix": "RIEDIT",
         },
         content_type="application/json",
     ).json()
@@ -355,6 +358,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "客户",
+            "project_prefix": "RISUBMIT",
         },
         content_type="application/json",
     ).json()
@@ -436,6 +440,7 @@ def test_submit_without_pricing_is_available_and_unlinked_user_still_cannot_read
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "客户2",
+            "project_prefix": "RINOPRICE",
         },
         content_type="application/json",
     ).json()
@@ -492,6 +497,7 @@ def test_superuser_can_claim_after_linking_an_active_internal_person():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "管理员客户",
+            "project_prefix": "RIADMIN",
             "status": "ACTIVE",
         },
         content_type="application/json",
@@ -555,6 +561,7 @@ def test_linked_pmo_can_claim_without_separate_view_project_permission():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "PMO客户",
+            "project_prefix": "RIPMO",
             "status": "ACTIVE",
         },
         content_type="application/json",
@@ -566,6 +573,7 @@ def test_linked_pmo_can_claim_without_separate_view_project_permission():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "PMO客户",
+            "project_prefix": "RIPMO",
             "status": "ACTIVE",
         },
         content_type="application/json",
@@ -604,6 +612,7 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "客户3",
+            "project_prefix": "RICLAIM",
         },
         content_type="application/json",
     ).json()
@@ -728,6 +737,7 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "列表客户",
+            "project_prefix": "RILIST",
         },
         content_type="application/json",
     ).json()
@@ -807,6 +817,7 @@ def test_linked_pmo_can_list_claimable_requirements_without_separate_view_permis
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "可申请客户",
+            "project_prefix": "RICLAIMABLE",
         },
         content_type="application/json",
     ).json()
@@ -854,6 +865,7 @@ def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "幂等客户",
+            "project_prefix": "RIIDEMPOTENT",
         },
         content_type="application/json",
     ).json()
@@ -910,6 +922,7 @@ def test_pmo_can_force_withdraw_submitted_application_and_release_requirement():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "强撤回客户",
+            "project_prefix": "RIFORCE",
         },
         content_type="application/json",
     ).json()
@@ -978,6 +991,7 @@ def test_unlinked_pm_cannot_claim_even_with_project_permission():
             "customer_full_name": "合成客户有限公司",
             "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "未关联客户",
+            "project_prefix": "RIUNLINKED",
         },
         content_type="application/json",
     ).json()
