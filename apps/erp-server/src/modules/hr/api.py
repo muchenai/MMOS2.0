@@ -52,6 +52,8 @@ from .candidate_sample_schemas import (
     MaterialIntakeLink,
     MaterialMatchResult,
     MaterialOfferSource,
+    MaterialProfileCategory,
+    MaterialProfileCorrectionInput,
     MaterialReviewPage,
     OnboardingAnomalyView,
     OnboardingHandoffView,
@@ -242,6 +244,38 @@ def refresh_person_feishu_source(request, person_id: int):
 
 
 @router.get(
+    "people/{person_id}/feishu-source/attachments/{field_id}/{key}",
+    response={200: None, **ERRORS},
+    operation_id="downloadPersonFeishuSourceAttachment",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                }
+            }
+        }
+    },
+)
+def personnel_source_attachment(
+    request,
+    person_id: int,
+    field_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")],
+    key: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+):
+    file = services.personnel_source_attachment(request.auth, person_id, field_id, key)
+    response = FileResponse(
+        BytesIO(file["content"]),
+        as_attachment=True,
+        filename=file["name"],
+        content_type="application/octet-stream",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@router.get(
     "people/{person_id}/bank-accounts",
     response={200: list[PersonBankAccountView], **ERRORS},
     operation_id="listPersonBankAccounts",
@@ -313,6 +347,9 @@ def people(
     limit: Annotated[int, Field(ge=1, le=100)] = 50,
     employment_status: Literal["PENDING_ONBOARDING", "EMPLOYED", "LEAVING", "LEFT"] | None = None,
     probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] | None = None,
+    personnel_stage: Literal["UNKNOWN", "INTERNSHIP", "PROBATION", "REGULAR", "REEMPLOYED"]
+    | None = None,
+    onboarding_contract_status: Literal["UNSIGNED"] | None = None,
     department_id: Annotated[int, Field(gt=0)] | None = None,
     position_id: Annotated[int, Field(gt=0)] | None = None,
     work_location_id: Annotated[int, Field(gt=0)] | None = None,
@@ -328,6 +365,8 @@ def people(
         limit=limit,
         employment_status=employment_status,
         probation_status=probation_status,
+        personnel_stage=personnel_stage,
+        onboarding_contract_status=onboarding_contract_status,
         department_id=department_id,
         position_id=position_id,
         work_location_id=work_location_id,
@@ -659,7 +698,7 @@ def historical_contracts(
 )
 def delete_historical_contract(request, contract_id: int, payload: HistoricalContractStateInput):
     return services.set_historical_contract_deleted(
-        request.auth, contract_id, deleted=True, reason=payload.reason
+        request.auth, contract_id, deleted=True, **payload.model_dump()
     )
 
 
@@ -670,7 +709,7 @@ def delete_historical_contract(request, contract_id: int, payload: HistoricalCon
 )
 def restore_historical_contract(request, contract_id: int, payload: HistoricalContractStateInput):
     return services.set_historical_contract_deleted(
-        request.auth, contract_id, deleted=False, reason=payload.reason
+        request.auth, contract_id, deleted=False, **payload.model_dump()
     )
 
 
@@ -895,8 +934,15 @@ def historical_contract_changes(
     },
     operation_id="viewHistoricalEmploymentContractPdf",
 )
-def view_historical_contract_pdf(request, contract_id: int, download: bool = True):
-    return services.view_historical_contract_pdf(request.auth, contract_id, download=download)
+def view_historical_contract_pdf(
+    request,
+    contract_id: int,
+    download: bool = True,
+    version: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None,
+):
+    return services.view_historical_contract_pdf(
+        request.auth, contract_id, download=download, version=version
+    )
 
 
 @router.post(
@@ -1189,14 +1235,56 @@ def material_education_correction(
 
 
 @router.get(
+    "onboarding-materials/{intake_id}/profile-corrections/{category}",
+    response={200: ContactCorrectionHistory, **ERRORS},
+    operation_id="listOnboardingMaterialProfileCorrections",
+)
+@sensitive_variables()
+def material_profile_history(
+    request,
+    intake_id: int,
+    category: MaterialProfileCategory,
+    response: HttpResponse,
+    offset: Annotated[int, Field(ge=0)] = 0,
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.material_profile_correction_history(
+        request.auth, intake_id, category=category, offset=offset
+    )
+
+
+@router.post(
+    "onboarding-materials/{intake_id}/profile-corrections/{category}",
+    response={200: ContactCorrectionReceipt, **ERRORS},
+    operation_id="correctOnboardingMaterialProfile",
+)
+@sensitive_variables()
+def material_profile_correction(
+    request,
+    intake_id: int,
+    category: MaterialProfileCategory,
+    payload: MaterialProfileCorrectionInput,
+    response: HttpResponse,
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.correct_material_profile(request.auth, intake_id, payload, category=category)
+
+
+@router.get(
     "onboarding-materials/{intake_id}/attachment-corrections",
     response={200: ContactCorrectionHistory, **ERRORS},
     operation_id="listOnboardingMaterialAttachmentCorrections",
 )
 @sensitive_variables()
-def material_attachment_history(request, intake_id: int, field: str, response: HttpResponse):
+def material_attachment_history(
+    request,
+    intake_id: int,
+    field: str,
+    response: HttpResponse,
+    offset: Annotated[int, Field(ge=0)] = 0,
+):
     response["Cache-Control"] = "private, no-store"
-    return services.attachment_history(request.auth, intake_id, field=field)
+    return services.attachment_history(request.auth, intake_id, field=field, offset=offset)
 
 
 @router.post(

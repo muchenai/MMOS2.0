@@ -11,10 +11,10 @@ beforeEach(() => {
 });
 it('keeps one page focus target and pins the active receipt tab and filters', async () => {
   const { container } = render(<ReceiptLedger canRecord={false} canViewReceipts canViewReceivables />);
-  const page = screen.getByRole('region', { name: '收款台账' });
+  const page = screen.getByRole('region', { name: '回款' });
   expect(page).toHaveAttribute('tabindex', '-1');
-  expect(screen.queryByRole('heading', { name: '收款台账' })).not.toBeInTheDocument();
-  for (const [tab, heading] of [['收款记录', '流水号'], ['应收与逾期', '到期日']]) {
+  expect(screen.queryByRole('heading', { name: '回款' })).not.toBeInTheDocument();
+  for (const [tab, heading] of [['回款记录', '流水号'], ['应收与逾期', '到期日']]) {
     fireEvent.click(screen.getByRole('tab', {name: tab}));
     const column = await screen.findByRole('columnheader', {name: heading});
     expect(page.querySelector('.erp-scroll-list-table')).toContainElement(column);
@@ -44,7 +44,7 @@ it('opens only the permitted receipt view for a bookmarked hidden tab', async ()
   render(<ReceiptLedger canRecord={false} canViewReceipts={false} canViewReceivables />);
   await screen.findByRole('columnheader', { name: '到期日' });
   expect(screen.getByRole('tab', { name: '应收与逾期' })).toHaveAttribute('aria-selected', 'true');
-  expect(screen.queryByRole('tab', { name: '收款记录' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '回款记录' })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => path.endsWith('/receipts'))).toBe(false);
 });
 
@@ -125,10 +125,10 @@ const hide = (key: string) => ({ ...fullFinanceAccess('receipt'), [key]: { read:
 it('keeps one icon search box that also matches 流水号 and submits only on search', async () => {
   render(<ReceiptList canRecord={false} capabilities={receiptCapabilities()} />);
   await screen.findByTitle('2');
-  const filters = screen.getByRole('search', { name: '收款记录筛选' });
+  const filters = screen.getByRole('search', { name: '回款记录筛选' });
   expect(within(filters).getAllByRole('searchbox')).toHaveLength(1);
   expect(screen.queryByLabelText('搜索台账')).not.toBeInTheDocument();
-  const input = screen.getByRole('searchbox', { name: '搜索收款记录' });
+  const input = screen.getByRole('searchbox', { name: '搜索回款记录' });
   expect(input).toHaveAttribute('placeholder', '项目名称、编号或流水号');
   const button = within(filters).getByRole('button', { name: 'search' });
   expect(button).not.toHaveTextContent(/搜\s*索/);
@@ -147,7 +147,7 @@ it('keeps one icon search box that also matches 流水号 and submits only on se
 
 it('falls back to project-only search when 流水号 is not fully readable', async () => {
   render(<ReceiptList canRecord={false} capabilities={receiptCapabilities(hide('reference'))} />);
-  const input = await screen.findByRole('searchbox', { name: '搜索收款记录' });
+  const input = await screen.findByRole('searchbox', { name: '搜索回款记录' });
   expect(input).toHaveAttribute('placeholder', '项目名称或编号');
   fireEvent.change(input, { target: { value: 'FIN' } });
   fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', charCode: 13, keyCode: 13 });
@@ -159,8 +159,8 @@ it('filters receipts by status, resets paging and keeps the choice in the URL', 
   window.history.replaceState(null, '', '/receipts?receipt_page=2');
   render(<ReceiptList canRecord={false} capabilities={receiptCapabilities()} />);
   await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ offset: 20 }));
-  const status = screen.getByRole('combobox', { name: '收款状态' });
-  expect(screen.getByRole('search', { name: '收款记录筛选' })).toContainElement(status);
+  const status = screen.getByRole('combobox', { name: '回款状态' });
+  expect(screen.getByRole('search', { name: '回款记录筛选' })).toContainElement(status);
   fireEvent.mouseDown(status);
   expect(screen.getByTitle('已登记')).toBeInTheDocument();
   fireEvent.click(screen.getByTitle('已冲销'));
@@ -173,11 +173,11 @@ it('restores a bookmarked status but never sends it without full status access',
   window.history.replaceState(null, '', '/receipts?receipt_status=POSTED');
   const view = render(<ReceiptList canRecord={false} capabilities={receiptCapabilities()} />);
   await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ status: 'POSTED' }));
-  expect(screen.getByRole('combobox', { name: '收款状态' }).closest('.ant-select')).toHaveTextContent('已登记');
+  expect(screen.getByRole('combobox', { name: '回款状态' }).closest('.ant-select')).toHaveTextContent('已登记');
   view.unmount();
   get.mockClear();
   render(<ReceiptList canRecord={false} capabilities={receiptCapabilities(hide('status'))} />);
   await waitFor(() => expect(get).toHaveBeenCalled());
   expect(get.mock.lastCall?.[1].params.query.status).toBeUndefined();
-  expect(screen.queryByRole('combobox', { name: '收款状态' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: '回款状态' })).not.toBeInTheDocument();
 });

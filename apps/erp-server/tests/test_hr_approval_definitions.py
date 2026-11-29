@@ -13,92 +13,47 @@ from test_hr_display import BASE, allow, event, roster  # noqa: F401 -- roster f
 from test_sync_queries import sync_roster  # noqa: F401 -- transitive fixture
 
 CATALOG = "/api/v1/integrations/feishu/hr-approval-definitions"
-# (category, name, approval_code, records_query_type, records_status)
-# 2026-11-27 只读核实补齐个人信息变更 code，并按用户要求并入请假、加班（查询类型与目录分类不同名）。
 EXPECTED = [
-    ("OUTING_REQUEST", "外出申请", OUTING_CODE, None, "SUPPORTED"),
+    ("OUTING_REQUEST", "外出申请", OUTING_CODE, "SUPPORTED"),
     (
         "PERSONAL_INFO_CHANGE",
         "主库个人信息变更申请/提交",
         "8E839A6D-2FCF-4DA5-9AB3-642E595C590D",
-        "PERSONAL_INFO_CHANGE",
         "SUPPORTED",
     ),
-    (
-        "BUSINESS_TRIP",
-        "出差申请",
-        "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119",
-        "BUSINESS_TRIP",
-        "SUPPORTED",
-    ),
-    (
-        "SALARY_ADJUSTMENT",
-        "薪资变动审批",
-        "0E7CBCF2-DDE3-4E99-BF95-0349160D0920",
-        "SALARY_ADJUSTMENT",
-        "SUPPORTED",
-    ),
-    (
-        "POSITION_TRANSFER",
-        "岗位变动申请",
-        "BAAD6E8C-6B51-4F1A-A32D-A91499D2AC4F",
-        "POSITION_TRANSFER",
-        "SUPPORTED",
-    ),
-    (
-        "PROBATION_CONVERSION",
-        "转正申请",
-        "0A06E29E-2F0D-4BB0-9C5C-95308D9AAF32",
-        "PROBATION_CONVERSION",
-        "SUPPORTED",
-    ),
-    (
-        "REMOTE_WORK",
-        "居家办公申请",
-        "DB1DF768-960A-4931-8AD7-9B33C330B5CC",
-        "REMOTE_WORK",
-        "SUPPORTED",
-    ),
-    (
-        "RESIGNATION",
-        "离职申请",
-        "852C591F-D3AB-44A3-B5ED-411136B5E9C7",
-        "RESIGNATION",
-        "SUPPORTED",
-    ),
-    ("LEAVE_REQUEST", "请假申请", "59E7C88A-6870-46BF-8878-2E69FAFFA051", "LEAVE", "SUPPORTED"),
-    (
-        "OVERTIME_REQUEST",
-        "加班申请",
-        "214C10E9-AB5F-468B-A051-380822E7B99D",
-        "OVERTIME",
-        "SUPPORTED",
-    ),
+    ("BUSINESS_TRIP", "出差申请", "983AE0B1-8BD9-47D8-85CA-C9CE7C8CA119", "SUPPORTED"),
+    ("SALARY_ADJUSTMENT", "薪资变动审批", "0E7CBCF2-DDE3-4E99-BF95-0349160D0920", "SUPPORTED"),
+    ("POSITION_TRANSFER", "岗位变动申请", "BAAD6E8C-6B51-4F1A-A32D-A91499D2AC4F", "SUPPORTED"),
+    ("PROBATION_CONVERSION", "转正申请", "0A06E29E-2F0D-4BB0-9C5C-95308D9AAF32", "SUPPORTED"),
+    ("REMOTE_WORK", "居家办公申请", "DB1DF768-960A-4931-8AD7-9B33C330B5CC", "SUPPORTED"),
+    ("RESIGNATION", "离职申请", "852C591F-D3AB-44A3-B5ED-411136B5E9C7", "SUPPORTED"),
+    ("LEAVE_REQUEST", "请假申请", "59E7C88A-6870-46BF-8878-2E69FAFFA051", "SUPPORTED"),
+    ("OVERTIME_REQUEST", "加班申请", "214C10E9-AB5F-468B-A051-380822E7B99D", "SUPPORTED"),
 ]
-EXECUTION_TYPES = {"POSITION_TRANSFER", "PROBATION_CONVERSION", "RESIGNATION"}
+EXECUTION_TYPES = {
+    "POSITION_TRANSFER",
+    "PROBATION_CONVERSION",
+    "RESIGNATION",
+    "PERSONAL_INFO_CHANGE",
+}
 QUERY_TYPES = EXECUTION_TYPES | {
     "BUSINESS_TRIP",
     "SALARY_ADJUSTMENT",
     "REMOTE_WORK",
-    "PERSONAL_INFO_CHANGE",
     "LEAVE",
     "OVERTIME",
 }
-# 2026-11-27 的只读核实只登记了 definitionCode 与控件，没有留存表单 schema 哈希。
-WITHOUT_SCHEMA_HASH = {"PERSONAL_INFO_CHANGE", "LEAVE_REQUEST", "OVERTIME_REQUEST"}
 
 
-def test_verified_catalog_metadata_does_not_expand_execution_mappings():
+def test_only_supported_types_are_registered_for_execution():
     assert [(row.category, row.name, row.approval_code) for row in DEFINITIONS] == [
-        (category, name, code) for category, name, code, _, _ in EXPECTED
+        (category, name, code) for category, name, code, _ in EXPECTED
     ]
-    assert [row.query_type for row in DEFINITIONS] == [query for _, _, _, query, _ in EXPECTED]
     verified = [row for row in DEFINITIONS if row.approval_code]
     assert all(row.verified_at for row in verified)
-    assert {row.category for row in verified if row.schema_sha256 is None} == WITHOUT_SCHEMA_HASH
-    assert all(
-        len(row.schema_sha256) == 64 for row in verified if row.category not in WITHOUT_SCHEMA_HASH
-    )
+    without_fingerprint = {"PERSONAL_INFO_CHANGE", "LEAVE_REQUEST", "OVERTIME_REQUEST"}
+    assert {row.category for row in verified if not row.schema_sha256} == without_fingerprint
+    assert all(len(row.schema_sha256) == 64 for row in verified if row.schema_sha256)
     assert {row.query_type for row in DEFINITIONS if row.query_type} == QUERY_TYPES
     assert set(MAPPINGS) == EXECUTION_TYPES
     assert set(DISPLAY_MAPPINGS) == QUERY_TYPES
@@ -123,7 +78,7 @@ def directory_config(catalog_roster, settings):
 
 
 @pytest.mark.django_db
-def test_catalog_reads_all_local_definitions_without_external_side_effects(
+def test_catalog_reads_local_definitions_without_external_side_effects(
     catalog_roster, directory_config, monkeypatch
 ):
     r = catalog_roster
@@ -139,8 +94,8 @@ def test_catalog_reads_all_local_definitions_without_external_side_effects(
     response = r.client.get(CATALOG)
     assert response.status_code == 200
     items = response.json()["items"]
-    assert len(items) == len(EXPECTED) == 10
-    for row, (category, name, code, query, status) in zip(items, EXPECTED, strict=True):
+    assert len(items) == len(EXPECTED)
+    for row, (category, name, code, status) in zip(items, EXPECTED, strict=True):
         assert (row["category"], row["name"], row["route"], row["records_status"]) == (
             category,
             name,
@@ -150,7 +105,8 @@ def test_catalog_reads_all_local_definitions_without_external_side_effects(
         assert row["definition_status"] == ("VERIFIED" if code else "PENDING")
         assert bool(row["verified_at"]) == bool(code)
         assert row["can_read_records"] is (status == "SUPPORTED")
-        assert row["records_query_type"] == (query if status == "SUPPORTED" else None)
+        query = {"LEAVE_REQUEST": "LEAVE", "OVERTIME_REQUEST": "OVERTIME"}.get(category, category)
+        assert row["records_query_type"] == (query if query in QUERY_TYPES else None)
         assert not row["can_create"] and not row["can_handle"]
         assert row["reason_code"] and row["reason_text"]
         assert not {"approval_code", "app_id", "tenant_key", "schema_sha256", "fields"} & row.keys()
@@ -191,7 +147,7 @@ def test_verified_definitions_are_unavailable_with_mismatched_read_configuration
     response = catalog_roster.client.get(CATALOG)
     assert response.status_code == 200
     rows = response.json()["items"]
-    for row, (_, _, _, _, status) in zip(rows, EXPECTED, strict=True):
+    for row, (_, _, _, status) in zip(rows, EXPECTED, strict=True):
         assert row["records_status"] == ("UNAVAILABLE" if status == "SUPPORTED" else status)
         assert not row["can_read_records"]
         assert row["records_query_type"] is None

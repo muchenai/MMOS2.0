@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
 import { InvoiceLedger } from "./FinanceLedgers";
-import { FinanceEditor, ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./ReverseButton";
 import type { Acceptance } from "./api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
@@ -50,7 +50,7 @@ it("keeps permission-filtered financial status in the new full-page acceptance d
   const screenDetail = screen.getByRole("region", { name: "验收详情" });
   expect(await within(screenDetail).findByText("交接失败，请重试")).toBeInTheDocument();
   expect(within(screenDetail).getByText("无权查看")).toBeInTheDocument();
-  expect(within(screenDetail).getByText("部分到账")).toBeInTheDocument();
+  expect(within(screenDetail).getByText("部分回款")).toBeInTheDocument();
   expect(within(screenDetail).queryByText("客户确认日期")).not.toBeInTheDocument();
 });
 
@@ -89,7 +89,7 @@ it("reloads acceptance records after submit", async () => {
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/acceptances"))).toHaveLength(2));
 });
 it("does not expose invoice writes to read-only finance users", async () => {
-  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "历史开票" })); await screen.findByRole("columnheader", { name: "发票号码" });
+  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "发票" })); await screen.findByRole("columnheader", { name: "发票号码" });
   expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
 });
 it("requires reversal reason and sends version with evidence", async () => {
@@ -99,11 +99,4 @@ it("requires reversal reason and sends version with evidence", async () => {
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "号码录入错误" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
   fireEvent.click(screen.getByText("确认冲销")); await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-});
-
-it("does not offer the old independent advance-allocation command", () => {
-  const receipt = { source_kind: "BANK_RECEIPT", id: 6, project_id: 3, project_name: "项目", currency: "CNY" as const, amount: "100.00", status: "POSTED", version: 2, evidence_url: "https://example.com", reason: "", reversal_evidence_url: "", can_reverse: true, reference: "R-1", received_on: "2026-09-30", unallocated_amount: "100.00", can_allocate: true, allocations: [] };
-  render(<FinanceEditor kind="receipt" receipt={receipt} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
 });

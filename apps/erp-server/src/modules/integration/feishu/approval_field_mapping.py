@@ -18,6 +18,38 @@ class ApprovalFieldMapping:
 
 
 MAPPINGS = {
+    "PERSONAL_INFO_CHANGE": ApprovalFieldMapping(
+        approval_type="PERSONAL_INFO_CHANGE",
+        approval_code="8E839A6D-2FCF-4DA5-9AB3-642E595C590D",
+        fields={
+            "change_types": "widget17935993993750001",
+            # 毕业院校
+            "school": "widget17935995526650001",
+            "graduation_month": "widget17935995198510001",
+            "major": "widget17935995718470001",
+            "education": "widget17935996119060001",
+            "enrollment_proof": "widget17936081995690001",
+            # 联系方式
+            "phone": "widget17935998199080001",
+            "address": "widget17935998296850001",
+            # 紧急联系人
+            "emergency_contact": "widget17935998424730001",
+            "emergency_relation": "widget17935998573230001",
+            "emergency_phone": "widget17935998754480001",
+            # 银行卡
+            "bank_name": "widget17936001036650001",
+            "bank_branch": "widget17935998908990001",
+            "bank_account": "widget17935999117200001",
+            "bank_card_pdf": "widget17936082691010001",
+        },
+        identity_source="instance.open_id -> scoped FeishuPersonMapping -> employee_no",
+        notes=(
+            "须明确启用自动入账策略。2026-11-27 只读核实定义 ACTIVE，15 个控件已登记。"
+            "表单无「被变更人员」控件，只能本人申请；变更类型多选决定哪些字段有意义，"
+            "未选中的分组控件保留空值，不据此清空人员主数据。"
+        ),
+        subject_policy="SELF_APPLICANT",
+    ),
     "PROBATION_CONVERSION": ApprovalFieldMapping(
         approval_type="PROBATION_CONVERSION",
         approval_code="0A06E29E-2F0D-4BB0-9C5C-95308D9AAF32",
@@ -141,38 +173,6 @@ READ_ONLY_MAPPINGS = {
         },
         identity_source="instance.open_id -> scoped FeishuPersonMapping -> employee_no",
         notes="只读查询映射。表单历史名称包含出差/居家办公，批准结果不改永久工作地点或出勤事实。",
-        subject_policy="SELF_APPLICANT",
-    ),
-    "PERSONAL_INFO_CHANGE": ApprovalFieldMapping(
-        approval_type="PERSONAL_INFO_CHANGE",
-        approval_code="8E839A6D-2FCF-4DA5-9AB3-642E595C590D",
-        fields={
-            "change_types": "widget17935993993750001",
-            # 毕业院校
-            "school": "widget17935995526650001",
-            "graduation_month": "widget17935995198510001",
-            "major": "widget17935995718470001",
-            "education": "widget17935996119060001",
-            "enrollment_proof": "widget17936081995690001",
-            # 联系方式
-            "phone": "widget17935998199080001",
-            "address": "widget17935998296850001",
-            # 紧急联系人
-            "emergency_contact": "widget17935998424730001",
-            "emergency_relation": "widget17935998573230001",
-            "emergency_phone": "widget17935998754480001",
-            # 银行卡
-            "bank_name": "widget17936001036650001",
-            "bank_branch": "widget17935998908990001",
-            "bank_account": "widget17935999117200001",
-            "bank_card_pdf": "widget17936082691010001",
-        },
-        identity_source="instance.open_id -> scoped FeishuPersonMapping -> employee_no",
-        notes=(
-            "只读查询映射。2026-11-27 只读核实定义 ACTIVE，15 个控件已登记。"
-            "表单无「被变更人员」控件，只能本人申请；变更类型多选决定哪些字段有意义，"
-            "未选中的分组控件保留空值，不据此清空人员主数据。"
-        ),
         subject_policy="SELF_APPLICANT",
     ),
     "LEAVE": ApprovalFieldMapping(

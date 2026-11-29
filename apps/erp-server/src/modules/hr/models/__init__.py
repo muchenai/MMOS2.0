@@ -32,6 +32,7 @@ from .people import (
     EmploymentAssignment,
     Person,
 )
+from .personal_information import PersonInformationChange
 from .project_training import (
     CandidateTrainingWriteback,
     ProjectTrainingEnrollment,
@@ -120,6 +121,7 @@ __all__ = [
     "SocialInsuranceRecord",
     "InternInsurance",
     "Person",
+    "PersonInformationChange",
     "EmploymentAssignment",
     "PersonBankAccount",
     "PersonBankAccountSource",

@@ -24,6 +24,7 @@ const types: Record<string, string> = {
   PM_MONTH_ATTENDANCE: "月度出勤审批",
   HR_CONTRACT_RENEWAL: "续签确认",
   HR_PROJECT_TRAINING: "项目培训评定",
+  HR_ONBOARDING_FOLLOWUP: "入职跟进",
 };
 const descriptions: Record<TodoTab, string> = {
   PENDING: "需要你审核或处理的事项", HANDLED: "查看处理结果与审核记录", INITIATED: "跟踪你提交的申请进度",
@@ -67,7 +68,7 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
   return <div className="todo-center"><EntityListPage title="待办中心" actions={canSupervise && <Segmented aria-label="待办范围" value={supervising ? 'managers' : 'mine'} onChange={value => { setScope(value === 'managers' ? 'managers' : 'mine'); if (value === 'managers') setCategory('APPROVAL'); }} options={[{ value: 'mine', label: '我的待办' }, { value: 'managers', label: '项目经理督办' }]} />}>
     {supervising ? <ManagerTodos navigate={navigate} /> : <>
       <Tabs className="todo-primary-tabs" activeKey={active} onChange={value => setCategory(value as typeof category)} items={[
-        { key: 'APPROVAL', label: '审批待办' }, ...(canViewInvoiceTasks ? [{ key: 'INVOICE', label: '开票待办' }] : []), ...(canOperate ? [{ key: 'OPERATING', label: '经营核对' }] : []),
+        { key: 'APPROVAL', label: '审批待办' }, ...(canViewInvoiceTasks ? [{ key: 'INVOICE', label: '待开票' }] : []), ...(canOperate ? [{ key: 'OPERATING', label: '经营核对' }] : []),
         { key: 'PROJECT_WORK', label: '项目事项' }, ...(canManageSigning ? [{ key: 'SIGNING', label: '签单待办' }] : []),
       ]} />
       {active === 'APPROVAL' && <><Tabs className="todo-secondary-tabs" activeKey={tab} onChange={value => setTab(value as TodoTab)} items={[{ key: 'PENDING', label: '待我处理' }, { key: 'HANDLED', label: '我已处理' }, { key: 'INITIATED', label: '我发起的' }]} /><ApprovalList key={tab} tab={tab} navigate={navigate} /></>}

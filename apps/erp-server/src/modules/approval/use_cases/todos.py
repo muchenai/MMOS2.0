@@ -422,6 +422,13 @@ def _todo_query(
         if task_types is None or "HR_PROJECT_TRAINING" in task_types
         else []
     )
+    onboarding = ApprovalTask.objects.none()
+    if tab == "PENDING" and (task_types is None or "HR_ONBOARDING_FOLLOWUP" in task_types):
+        onboarding = ApprovalTask.objects.filter(
+            instance__approval_type="HR_ONBOARDING_FOLLOWUP",
+            instance__object_id__in=hr_services.onboarding_followup_scope(actor),
+            status="PENDING",
+        )
     if task_id is not None:
         renewals = renewals.filter(pk=task_id)
     return ApprovalTask.objects.filter(
@@ -442,6 +449,7 @@ def _todo_query(
         | Q(pk__in=quotation_ids)
         | Q(pk__in=renewals.values("pk"))
         | Q(pk__in=training)
+        | Q(pk__in=onboarding.values("pk"))
     ).select_related("instance", "quotation_policy_version__policy")
 
 
@@ -536,6 +544,7 @@ def _todo_result(actor, task, *, can_review, authorization=None):
     snapshot = task.details.get("snapshot", {})
     is_renewal = task.instance.approval_type == "HR_CONTRACT_RENEWAL"
     is_training = task.instance.approval_type == "HR_PROJECT_TRAINING"
+    is_onboarding = task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP"
     deadline = (
         datetime.combine(
             datetime.strptime(snapshot["deadline_on"], "%Y-%m-%d").date(),
@@ -583,12 +592,15 @@ def _todo_result(actor, task, *, can_review, authorization=None):
         "title": (
             f"续签确认：{snapshot.get('person_name', '待核对人员')}"
             if is_renewal
+            else snapshot.get("title", "入职跟进")
+            if is_onboarding
             else snapshot.get("project_name", "立项申请")
         ),
         "initiator_id": task.initiator_id,
         "created_at": task.created_at,
         "handled_at": task.handled_at,
         "can_review": task.status == "PENDING"
+        and not is_onboarding
         and (task.instance.approval_type == "RECRUITMENT_REQUEST" or task.initiator_id != actor.pk)
         and can_review,
     }
@@ -819,9 +831,21 @@ def todo_detail(actor, task_id):
             "PM_MONTH_ATTENDANCE",
             "HR_CONTRACT_RENEWAL",
             "HR_PROJECT_TRAINING",
+            "HR_ONBOARDING_FOLLOWUP",
         ],
     )
     authorization = _read_authorization(actor)
+    if task.instance.approval_type == "HR_ONBOARDING_FOLLOWUP":
+        from modules.hr import services as hr_services
+
+        if task.status != "PENDING":
+            raise PermissionDenied
+        return {
+            **_todo_result(actor, task, can_review=False, authorization=authorization),
+            "onboarding_id": hr_services.onboarding_followup_detail(actor, task.instance.object_id),
+            "application": None,
+            "submitted_snapshot": task.details.get("snapshot", {}),
+        }
     if task.instance.approval_type == "HR_CONTRACT_RENEWAL":
         from modules.hr import services as hr_services
 

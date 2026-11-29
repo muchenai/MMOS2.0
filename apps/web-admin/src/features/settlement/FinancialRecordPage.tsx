@@ -10,7 +10,7 @@ import { financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { settlementApi } from "./api";
 import { InvoiceDetail } from "./InvoiceDetail";
 import { ReceiptDetail } from "./ReceiptDetail";
-import { ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./ReverseButton";
 
 type Props = { id: number; projectId?: number; capabilities?: Capabilities; navigate: (path: string) => void };
 function backTarget(fallback: string): string {
@@ -18,6 +18,8 @@ function backTarget(fallback: string): string {
   const project = raw?.split("?")[0];
   return financeReturnTo(fallback, project && /^\/projects\/[1-9]\d*\/finance$/.test(project) ? [fallback, project] : [fallback]);
 }
+/** Project ledgers return to the tab (and filters) they were opened from; only this project's finance page is accepted. */
+const projectBack = (projectId: number, tab: "invoices" | "receipts") => financeReturnTo(`/projects/${projectId}/finance?finance_tab=${tab}`);
 export function InvoiceRecordPage(props: Props) { return <InvoiceRecord key={props.id} {...props} />; }
 function InvoiceRecord({ id, projectId, capabilities, navigate }: Props) {
   const state = useResource(useCallback((signal: AbortSignal) => (projectId ? settlementApi.projectInvoiceDetail(projectId, id, signal) : settlementApi.invoiceDetail(id, signal)), [id, projectId]), { refreshOnPermissionsChanged: true });
@@ -25,7 +27,7 @@ function InvoiceRecord({ id, projectId, capabilities, navigate }: Props) {
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const row = state.data;
   const [initialTab, setInitialTab] = useState<"invoice" | "receipts">("invoice");
-  const back = projectId ? `/projects/${projectId}/finance` : backTarget("/invoices?invoice_tab=invoices");
+  const back = projectId ? projectBack(projectId, "invoices") : backTarget("/invoices?invoice_tab=invoices");
   return <ObjectDetailPage title={row ? `发票详情 · ${row.invoice_no}` : "发票详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回发票列表", onClick: () => navigate(back) }} actions={row && !projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed id={row.id} version={row.version} onChanged={state.reload} onDenied={state.deny} />}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <InvoiceDetail projectRead={!!projectId} key={`${row.id}:${row.version}`} invoice={row} initialTab={initialTab} canRecordReceipt={!projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.create_settlement_receipt", row.can_record_receipt === true)} onReceiptChanged={() => { setInitialTab("receipts"); state.reload(); }} onDenied={state.deny} />}
   </ObjectDetailPage>;
@@ -36,8 +38,8 @@ function ReceiptRecord({ id, projectId, capabilities, navigate }: Props) {
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const row = state.data;
-  const back = projectId ? `/projects/${projectId}/finance` : backTarget("/receipts?receipt_tab=receipts");
-  return <ObjectDetailPage title={row ? `收款详情 · ${row.reference}` : "收款详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回收款列表", onClick: () => navigate(back) }}>
+  const back = projectId ? projectBack(projectId, "receipts") : backTarget("/receipts?receipt_tab=receipts");
+  return <ObjectDetailPage title={row ? `回款详情 · ${row.reference}` : "回款详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回回款列表", onClick: () => navigate(back) }}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : projectId ? <ProjectFinancialRead><ReceiptDetail receipt={row} capabilities={capabilities} onChanged={state.reload} onDenied={state.deny} /></ProjectFinancialRead> : <ReceiptDetail receipt={row} capabilities={capabilities} onChanged={state.reload} onDenied={state.deny} />}
   </ObjectDetailPage>;
 }

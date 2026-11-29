@@ -90,6 +90,7 @@ def test_known_misfiled_permissions_land_on_their_menu_pages():
         "annotation.view_attendance_month_summary": "output_attendance",
         "annotation.read_personnel_schedule": "project_people",
         "annotation.view_part_time_settlements_all": "finance_approvals",
+        "annotation.manage_billing_applications": "billing_arrangement",
         "integration.view_sync": "directory_sync",
         "approval.configure_project_approval": "project_settings",
         "iam.access_finance": "finance_module",

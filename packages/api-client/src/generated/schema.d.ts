@@ -4516,6 +4516,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/personnel/{key}/output-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Personnel Output History */
+        get: operations["projectPersonnelOutputHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/quotation-adjustments": {
         parameters: {
             query?: never;
@@ -7464,6 +7481,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/onboarding-materials/{intake_id}/profile-corrections/{category}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Material Profile History */
+        get: operations["listOnboardingMaterialProfileCorrections"];
+        put?: never;
+        /** Material Profile Correction */
+        post: operations["correctOnboardingMaterialProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/onboarding-materials/{intake_id}/retry-match": {
         parameters: {
             query?: never;
@@ -7834,6 +7869,23 @@ export interface paths {
         };
         /** Person Bank Accounts */
         get: operations["listPersonBankAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/people/{person_id}/feishu-source/attachments/{field_id}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personnel Source Attachment */
+        get: operations["downloadPersonFeishuSourceAttachment"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12032,11 +12084,13 @@ export interface components {
             /** Enabled */
             enabled: boolean;
             /** Enabled Types */
-            enabled_types: ("PROBATION_CONVERSION" | "POSITION_TRANSFER" | "RESIGNATION")[];
+            enabled_types: ("PROBATION_CONVERSION" | "POSITION_TRANSFER" | "RESIGNATION" | "PERSONAL_INFO_CHANGE")[];
             /** Last Scan At */
             last_scan_at: string | null;
             /** Last Scan Error */
             last_scan_error: string;
+            /** Personal Info Started At */
+            personal_info_started_at?: string | null;
             /** Position Mapping Count */
             position_mapping_count: number;
             /** Runtime Enabled */
@@ -12058,7 +12112,7 @@ export interface components {
             /** Enabled */
             enabled: boolean;
             /** Enabled Types */
-            enabled_types: ("PROBATION_CONVERSION" | "POSITION_TRANSFER" | "RESIGNATION")[];
+            enabled_types: ("PROBATION_CONVERSION" | "POSITION_TRANSFER" | "RESIGNATION" | "PERSONAL_INFO_CHANGE")[];
             /** Idempotency Key */
             idempotency_key: string;
             /** Valid Until */
@@ -12072,7 +12126,7 @@ export interface components {
              * Approval Type
              * @enum {string}
              */
-            approval_type: "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "RESIGNATION";
+            approval_type: "PROBATION_CONVERSION" | "POSITION_TRANSFER" | "RESIGNATION" | "PERSONAL_INFO_CHANGE";
             /** Can Retry */
             can_retry: boolean;
             /** Effective At */
@@ -12311,6 +12365,23 @@ export interface components {
             service: string;
             /** Status */
             status: string;
+        };
+        /** AttachmentCorrectionAccess */
+        AttachmentCorrectionAccess: {
+            /** Blocked Reason */
+            blocked_reason: string;
+            /** Fields */
+            fields: components["schemas"]["AttachmentCorrectionField"][];
+        };
+        /** AttachmentCorrectionField */
+        AttachmentCorrectionField: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "identity_file" | "education_file" | "bank_file";
+            /** Version */
+            version: number;
         };
         /** AttachmentCorrectionReceipt */
         AttachmentCorrectionReceipt: {
@@ -21306,6 +21377,8 @@ export interface components {
             contract_number: string | null;
             /** Contract Type */
             contract_type: string;
+            /** Contractual Ends On */
+            contractual_ends_on?: string | null;
             /**
              * Deleted
              * @default false
@@ -21321,6 +21394,11 @@ export interface components {
             /** Person Name */
             person_name: string;
             /**
+             * Provider Managed
+             * @default false
+             */
+            provider_managed: boolean;
+            /**
              * Revision
              * @default 0
              */
@@ -21330,6 +21408,8 @@ export interface components {
         };
         /** HistoricalContractStateInput */
         HistoricalContractStateInput: {
+            /** Expected Revision */
+            expected_revision: number;
             /** Reason */
             reason: string;
         };
@@ -22635,6 +22715,62 @@ export interface components {
             source_key: string;
             /** Submitted At */
             submitted_at: string | null;
+        };
+        /** MaterialProfileCorrectionAccess */
+        MaterialProfileCorrectionAccess: {
+            /** Blocked Reason */
+            blocked_reason: string;
+            /** Fields */
+            fields: components["schemas"]["MaterialProfileCorrectionField"][];
+            /** Has History */
+            has_history: boolean;
+            /** Version */
+            version: number;
+        };
+        /** MaterialProfileCorrectionField */
+        MaterialProfileCorrectionField: {
+            /**
+             * Input Type
+             * @enum {string}
+             */
+            input_type: "text" | "date";
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "name" | "identity_type" | "gender" | "political_status" | "ethnicity" | "native_place" | "has_previous_name" | "previous_name" | "identity_number" | "entered_on" | "leaves_on" | "bank" | "bank_account" | "bank_branch";
+            /** Label */
+            label: string;
+            /** Max Length */
+            max_length: number | null;
+            /** Needs Review */
+            needs_review: boolean;
+            /** Option Labels */
+            option_labels: {
+                [key: string]: string;
+            };
+            /** Options */
+            options: string[];
+            /** Required */
+            required: boolean;
+            /** Value */
+            value: string | null;
+        };
+        /** MaterialProfileCorrectionInput */
+        MaterialProfileCorrectionInput: {
+            /** Changes */
+            changes: {
+                [key: string]: string;
+            };
+            /** Expected Version */
+            expected_version: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
         };
         /** MaterialReviewPage */
         MaterialReviewPage: {
@@ -26413,6 +26549,27 @@ export interface components {
             /** Version */
             version?: number | null;
         };
+        /** PersonBankAccountSourceView */
+        PersonBankAccountSourceView: {
+            /**
+             * Attachments
+             * @default []
+             */
+            attachments: components["schemas"]["PersonSourceAttachmentView"][];
+            /** Bank Name */
+            bank_name?: string | null;
+            /** Branch Name */
+            branch_name?: string | null;
+            /**
+             * Has Attachment
+             * @default false
+             */
+            has_attachment: boolean;
+            /** Read At */
+            read_at?: string | null;
+            /** Reference */
+            reference: string;
+        };
         /** PersonBankAccountView */
         PersonBankAccountView: {
             /** Account Id */
@@ -26431,6 +26588,11 @@ export interface components {
             reason?: string | null;
             /** Source */
             source: string;
+            /**
+             * Source Details
+             * @default []
+             */
+            source_details: components["schemas"]["PersonBankAccountSourceView"][];
             /**
              * Source Records
              * @default []
@@ -26557,6 +26719,18 @@ export interface components {
         };
         /** PersonDossier */
         PersonDossier: {
+            /**
+             * Approval Attachments
+             * @default []
+             */
+            approval_attachments: components["schemas"]["PersonSourceAttachmentView"][];
+            /** Approved Info At */
+            approved_info_at?: string | null;
+            /**
+             * Approved Info Review Required
+             * @default false
+             */
+            approved_info_review_required: boolean;
             /**
              * Attachment Fields
              * @default []
@@ -27048,6 +27222,19 @@ export interface components {
             roles: string[];
             /** Source */
             source: string;
+        };
+        /** PersonSourceAttachmentView */
+        PersonSourceAttachmentView: {
+            /** Current Source Available */
+            current_source_available?: boolean | null;
+            /** Download Url */
+            download_url: string;
+            /** Name */
+            name: string;
+            /** Observed At */
+            observed_at?: string | null;
+            /** State */
+            state?: ("PENDING" | "ARCHIVED" | "FAILED") | null;
         };
         /** PersonUpdateInput */
         PersonUpdateInput: {
@@ -29146,6 +29333,24 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectPersonTypeIssue"][];
         };
+        /** ProjectPersonnelHistory */
+        ProjectPersonnelHistory: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["OutputFactOut"][];
+            /** Projects */
+            projects: components["schemas"]["ProjectPersonnelHistoryProject"][];
+        };
+        /** ProjectPersonnelHistoryProject */
+        ProjectPersonnelHistoryProject: {
+            /** Id */
+            id: number;
+            /** Logical Source Id */
+            logical_source_id?: string | null;
+            /** Name */
+            name: string;
+        };
         /** ProjectPersonnelOut */
         ProjectPersonnelOut: {
             /**
@@ -29181,6 +29386,8 @@ export interface components {
             name: string;
             /** Onboarding Anomalies */
             onboarding_anomalies?: string[];
+            /** Onboarding Id */
+            onboarding_id?: number | null;
             /** Person Id */
             person_id?: number | null;
             /** Position */
@@ -29246,6 +29453,8 @@ export interface components {
             name: string;
             /** Onboarding Anomalies */
             onboarding_anomalies?: string[];
+            /** Onboarding Id */
+            onboarding_id?: number | null;
             /** Person Id */
             person_id?: number | null;
             /** Position */
@@ -33674,8 +33883,10 @@ export interface components {
         };
         /** SubmittedMaterial */
         SubmittedMaterial: {
+            attachment_correction?: components["schemas"]["AttachmentCorrectionAccess"] | null;
             /** Attachments */
             attachments: ("identity_file" | "education_file" | "bank_file")[];
+            bank_correction?: components["schemas"]["MaterialProfileCorrectionAccess"] | null;
             contact_correction?: components["schemas"]["ContactCorrectionAccess"] | null;
             education_correction?: components["schemas"]["EducationCorrectionAccess"] | null;
             /** Fields */
@@ -33693,6 +33904,7 @@ export interface components {
             /** Match Status */
             match_status: string;
             material_check?: components["schemas"]["OnboardingMaterialCheck"] | null;
+            personal_correction?: components["schemas"]["MaterialProfileCorrectionAccess"] | null;
             /** Recruitment Number */
             recruitment_number: string;
             /**
@@ -34087,6 +34299,8 @@ export interface components {
             initiator_id: number | null;
             /** Initiator Name */
             initiator_name: string;
+            /** Onboarding Id */
+            onboarding_id?: number | null;
             /** Output Request Id */
             output_request_id?: number | null;
             /** Overdue */
@@ -55821,6 +56035,78 @@ export interface operations {
             };
         };
     };
+    projectPersonnelOutputHistory: {
+        parameters: {
+            query?: {
+                output_project_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPersonnelHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_quotation_amendment_api_quotation_adjustments: {
         parameters: {
             query?: {
@@ -66928,6 +67214,7 @@ export interface operations {
         parameters: {
             query?: {
                 download?: boolean;
+                version?: string | null;
             };
             header?: never;
             path: {
@@ -68945,6 +69232,7 @@ export interface operations {
         parameters: {
             query: {
                 field: string;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -69319,6 +69607,148 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EducationCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCorrectionReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listOnboardingMaterialProfileCorrections: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                intake_id: number;
+                category: "personal" | "bank";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCorrectionHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    correctOnboardingMaterialProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: number;
+                category: "personal" | "bank";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialProfileCorrectionInput"];
             };
         };
         responses: {
@@ -70222,6 +70652,8 @@ export interface operations {
                 limit?: number;
                 employment_status?: ("PENDING_ONBOARDING" | "EMPLOYED" | "LEAVING" | "LEFT") | null;
                 probation_status?: ("UNKNOWN" | "PROBATION" | "REGULAR") | null;
+                personnel_stage?: ("UNKNOWN" | "INTERNSHIP" | "PROBATION" | "REGULAR" | "REEMPLOYED") | null;
+                onboarding_contract_status?: "UNSIGNED" | null;
                 department_id?: number | null;
                 position_id?: number | null;
                 work_location_id?: number | null;
@@ -71153,6 +71585,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonBankAccountView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadPersonFeishuSourceAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+                field_id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             /** @description Unauthorized */

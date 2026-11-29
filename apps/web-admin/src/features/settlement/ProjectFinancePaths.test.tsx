@@ -34,3 +34,16 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "返回项目财务" }));
   expect(navigate.mock.calls[0][0]).toMatch(/^\/projects\/7\/finance/);
 });
+it.each([
+  ["invoices", undefined, "/projects/7/finance?finance_tab=invoices"],
+  ["receipts", undefined, "/projects/7/finance?finance_tab=receipts"],
+  ["invoices", "/projects/7/finance?finance_tab=invoices&invoice_page=2", "/projects/7/finance?finance_tab=invoices&invoice_page=2"],
+  ["receipts", "/projects/8/finance?finance_tab=receipts", "/projects/7/finance?finance_tab=receipts"],
+])("returns a project %s ledger detail to its tab (source %s)", async (kind, source, expected) => {
+  get.mockResolvedValue({ response: new Response(), data: { id: 9, project_id: 7, version: 1, amount: "80.00", total_amount: "80.00", invoice_no: "SYNTHETIC-INV", reference: "SYNTHETIC-RECEIPT", allocations: [], history: [], can_reverse: false, can_record_receipt: false } });
+  window.history.replaceState(null, "", `/projects/7/finance/${kind}/9${source ? `?return_to=${encodeURIComponent(source)}` : ""}`);
+  const navigate = vi.fn();
+  render(<AppProviders><BusinessPages path={`/projects/7/finance/${kind}/9`} userId={1} navigate={navigate} capabilities={{ ...legacyCapabilities, finance_access: false, permissions_mode: "GRANULAR", operations: { "annotation.view_project": true } }} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "返回项目财务" }, { timeout: 5000 }));
+  expect(navigate).toHaveBeenCalledWith(expected);
+});

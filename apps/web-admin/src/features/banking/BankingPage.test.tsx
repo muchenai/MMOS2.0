@@ -28,11 +28,11 @@ it('keeps tabs, actions and filters in the fixed chrome and each tab table in th
   expect(lastTab.compareDocumentPosition(addBank) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(addBank.compareDocumentPosition(importAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(importAction.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const page = screen.getByRole('region', { name: '银行管理' });
+  const page = screen.getByRole('region', { name: '银行账户' });
   expect(page).toHaveAttribute('id', 'page-title');
   expect(page).toHaveAttribute('tabindex', '-1');
   expect(page).toHaveClass('erp-scroll-list');
-  expect(within(page).queryByRole('heading', { name: '银行管理' })).not.toBeInTheDocument();
+  expect(within(page).queryByRole('heading', { name: '银行账户' })).not.toBeInTheDocument();
   const filters = page.querySelector('.erp-scroll-list-filters')!;
   expect(filters).toContainElement(within(page).getByText(/^全部银行余额/));
   const bankHeader = await screen.findByRole('columnheader', { name: '银行名称' });
@@ -120,7 +120,7 @@ it('uses bank summaries without an account activation gate', async () => {
 });
 
 it.each([
-  ['确认期初', BALANCE_HINTS.opening, '期初金额'],
+  ['确认期初', BALANCE_HINTS.opening, '期初余额'],
   ['余额核对', BALANCE_HINTS.reconcile, '银行余额'],
 ])('explains %s on hover and again inside its dialog', async (name, hint, field) => {
   openPage();

@@ -577,6 +577,12 @@ def project_personnel(actor, project_id):
     return execute(actor, project_id)
 
 
+def project_personnel_output_history(actor, project_id, key, **query):
+    from .use_cases.project_personnel import project_personnel_output_history as execute
+
+    return execute(actor, project_id, key, **query)
+
+
 def project_personnel_summary(actor, **query):
     from .use_cases.project_personnel import project_personnel_summary as execute
 

@@ -44,6 +44,9 @@
           {% include "hr/material_intake_field.html" with field=form.phone help="填写本人当前可联系的电话号码。" %}
           {% include "hr/material_intake_field.html" with field=form.identity_type help="按适用证件类型选择。" %}
           {% include "hr/material_intake_field.html" with field=form.gender help="按本人资料选择。" %}
+          {% include "hr/material_intake_field.html" with field=form.political_status help="选填，按本人情况选择。" %}
+          {% include "hr/material_intake_field.html" with field=form.ethnicity help="选填，未列出的民族可选其他。" %}
+          {% include "hr/material_intake_field.html" with field=form.native_place help="选填，按本人资料填写籍贯。" %}
           {% include "hr/material_intake_field.html" with field=form.has_previous_name help="有曾用名时须填写曾用名。" %}
           {% include "hr/material_intake_field.html" with field=form.previous_name help="没有曾用名时无需填写。" %}
           {% include "hr/material_intake_field.html" with field=form.identity_number help="按证件原件填写。" %}
@@ -64,23 +67,24 @@
       <section class="form-card">
         <h2>教育与能力</h2>
         <div class="form-grid">
-          {% include "hr/material_intake_field.html" with field=form.education %}
-          {% include "hr/material_intake_field.html" with field=form.school %}
-          {% include "hr/material_intake_field.html" with field=form.major %}
-          {% include "hr/material_intake_field.html" with field=form.graduation %}
-          {% include "hr/material_intake_field.html" with field=form.english %}
+          {% include "hr/material_intake_field.html" with field=form.education help="按学历证明选择。" %}
+          {% include "hr/material_intake_field.html" with field=form.school help="填写学历证明上的学校名称。" %}
+          {% include "hr/material_intake_field.html" with field=form.major help="填写实际所学专业。" %}
+          {% include "hr/material_intake_field.html" with field=form.graduation help="按实际毕业年月选择，2019 年及更早选择「2019年及往届」。" %}
+          {% include "hr/material_intake_field.html" with field=form.english help="按本人实际水平选择，无对应证书或等级时选择「无」。" %}
           {% include "hr/material_intake_field.html" with field=form.education_file help="提供学历证明 PDF、PNG 或 JPG 附件。" %}
         </div>
       </section>
       <section class="form-card">
         <h2>银行资料</h2>
         <div class="form-grid">
-          {% include "hr/material_intake_field.html" with field=form.bank %}
-          {% include "hr/material_intake_field.html" with field=form.bank_account %}
-          {% include "hr/material_intake_field.html" with field=form.bank_branch %}
+          {% include "hr/material_intake_field.html" with field=form.bank help="选择本次提交银行卡所属的银行。" %}
+          {% include "hr/material_intake_field.html" with field=form.bank_account help="按所选银行卡原样填写卡号。" %}
+          {% include "hr/material_intake_field.html" with field=form.bank_branch help="填写实际开户行。选择其他银行时，填写完整的银行和支行名称。" %}
           {% include "hr/material_intake_field.html" with field=form.bank_file help="银行卡附件必须提供正反面，并合并为一个 PDF。" %}
         </div>
       </section>
+      <p class="help">员工编号由系统匹配，工作地点由人事维护。</p>
       <div class="submit-row"><button type="submit">提交本人资料</button><span>提交前请核对证件、联系方式和银行资料。</span><button type="button" class="secondary" id="return-to-hr" data-return-url="{{ return_to|default:'/hr/onboarding-materials' }}">返回</button></div>
     </form>
   {% endif %}

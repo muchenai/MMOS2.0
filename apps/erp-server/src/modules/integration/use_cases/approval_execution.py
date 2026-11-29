@@ -272,7 +272,9 @@ def _confirm(job, detail):
         if detail.start_time is None:
             current.save()
             return "approval_creation_time_required"
-        if detail.start_time < current.policy.started_at:
+        personal = _mapping(current.approval_code).approval_type == "PERSONAL_INFO_CHANGE"
+        cutoff = current.policy.personal_info_started_at if personal else current.policy.started_at
+        if cutoff is None or detail.start_time < cutoff:
             current.save()
             return "approval_before_activation"
         if detail.start_time > timezone.now():
@@ -313,7 +315,18 @@ def _confirm(job, detail):
             execution_job=current,
             execution_policy_version=current.policy.version,
             approval_created_at=detail.start_time,
-            details={"execution_retry_command_id": retry_command.pk} if retry_command else {},
+            details={
+                **({"execution_retry_command_id": retry_command.pk} if retry_command else {}),
+                **(
+                    {
+                        "personal_info_approved_at": detail.end_time.isoformat()
+                        if detail.end_time
+                        else None
+                    }
+                    if personal
+                    else {}
+                ),
+            },
         )
         current.confirmed_event = event
         current.save()

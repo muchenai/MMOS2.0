@@ -51,13 +51,13 @@ test('finance child menus, detail reload and return filters use independent cate
   }
   await expect(page.getByRole('tab')).toHaveCount(0);
   await expect(page.getByText('最近一次审批读取成功')).toHaveCount(0);
-  const search = page.getByRole('searchbox', { name: '搜索财务审批' });
+  const search = page.getByRole('searchbox', { name: '搜索审批记录' });
   await search.fill('SYNTH');
   await search.press('Enter');
   await page.getByRole('button', { name: '查看详情', exact: true }).click();
   await expect(page).toHaveURL(/corporate-payment\/records\/7\?/);
   await page.reload();
-  await expect(page.getByRole('heading', { name: '财务审批详情', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '审批详情', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: '对公付款', exact: true })).toHaveClass(/ant-menu-item-selected/);
   await page.getByRole('button', { name: '返回审批列表', exact: true }).click();
   await expect(search).toHaveValue('SYNTH');

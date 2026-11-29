@@ -432,6 +432,10 @@ CELERY_BEAT_SCHEDULE["recover-contract-syncs"] = {
     "task": "modules.integration.tasks.recover_contract_syncs_task",
     "schedule": 60.0,
 }
+CELERY_BEAT_SCHEDULE["recover-personnel-attachments"] = {
+    "task": "modules.integration.tasks.recover_personnel_attachments_task",
+    "schedule": 60.0,
+}
 CELERY_BEAT_SCHEDULE["recover-contract-attachments"] = {
     "task": "modules.integration.tasks.recover_contract_attachments_task",
     "schedule": 60.0,

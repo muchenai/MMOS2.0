@@ -122,7 +122,7 @@ it('deletes a historical contract with a reason and keeps the restore path avail
   fireEvent.change(dialog.getByLabelText('处理依据'), { target: { value: '重复补录' } });
   fireEvent.click(dialog.getByRole('button', { name: '确认删除' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/historical-contracts/{contract_id}/delete', {
-    params: { path: { contract_id: 15 } }, body: { reason: '重复补录' },
+    params: { path: { contract_id: 15 } }, body: { reason: '重复补录', expected_revision: 0 },
   }));
 });
 
@@ -209,6 +209,18 @@ it('omits a retained status filter when that field is revoked', async () => {
   await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.status).toBe(''));
 });
 
+it('waits for typing to pause before filtering by contract type', async () => {
+  get.mockResolvedValue({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
+  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true } }} /></AppProviders>);
+  const input = screen.getByLabelText('合同类型');
+  for (const value of ['劳', '劳动', '劳动合同']) fireEvent.change(input, { target: { value } });
+  expect(input).toHaveValue('劳动合同');
+  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.type).toBe('劳动合同'));
+  const types = get.mock.calls.map(([, options]) => options?.params?.query?.type);
+  expect(types).not.toContain('劳');
+  expect(types).not.toContain('劳动');
+});
+
 it('shows the read-only ledger without contract write controls', async () => {
   get.mockResolvedValue({ data: { items: [{ field_access: fullFinanceAccess("contract"), id: 1, name: '合成合同', number: 'C1', contract_type: '未知类型', status: '新状态', amount: '0', party_a: '甲', party_b: '乙', owner: null, signing_date: null, start_date: null, end_date: null, source_updated_at: null, last_success_at: null, missing_from_scan: false, company_id: 1 }], count: 1, offset: 0, limit: 20 }, response: new Response() });
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
@@ -223,7 +235,7 @@ it('allows a configuration-only actor without loading contract values', async ()
     data: path?.endsWith('/companies') ? [{ id: 1, name: '公司 A' }] : { items: [], count: 0, offset: 0, limit: 20 }, response: new Response(),
   }));
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { configure: true } }} /></AppProviders>);
-  const toolbar = within(screen.getByRole('search', { name: '公司合同管理筛选' }));
+  const toolbar = within(screen.getByRole('search', { name: '公司合同筛选' }));
   expect(toolbar.queryByRole('textbox')).not.toBeInTheDocument();
   expect(toolbar.queryByRole('button', { name: /刷\s*新/ })).not.toBeInTheDocument();
   fireEvent.click(toolbar.getByRole('button', { name: '同步管理' }));
@@ -279,8 +291,12 @@ it('renders all canonical detail slots, distinguishes missing from null and bloc
   get.mockImplementation((path?: string) => Promise.resolve({ data: path?.endsWith('/contracts') ? { items: [row], count: 1, offset: 0, limit: 20 } : { ...row, values, field_status, attachments, source_entry_url: null }, response: new Response() }));
   render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess("contract") }, contracts: { view: true } }} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: '合成合同' }));
-  expect(await screen.findByText('智能文档处理文件ID')).toBeInTheDocument();
-  for (const field of fields) expect(screen.getAllByText(field).length).toBeGreaterThan(0);
+  // Recognition diagnostics are folded by default and shown under plain-language labels.
+  const labels: Record<string, string> = { 'AI提取结果': '自动识别结果', '智能文档处理错误': '识别错误', '智能文档处理文件ID': '识别文件编号', '智能文档处理状态': '识别状态' };
+  fireEvent.click(await screen.findByText('识别复核信息'));
+  expect(screen.getByText('识别文件编号')).toBeInTheDocument();
+  for (const field of fields) expect(screen.getAllByText(labels[field] ?? field).length).toBeGreaterThan(0);
+  for (const raw of Object.keys(labels)) expect(screen.queryByText(raw)).not.toBeInTheDocument();
   expect(screen.getAllByText('源字段未提供')).toHaveLength(4);
   expect(screen.getByText('上次成功读取（北京时间）：2026-11-03 08:15')).toBeInTheDocument();
   expect(screen.getByText('链接不可用')).toBeInTheDocument();
@@ -585,10 +601,10 @@ it('loads synchronization only on demand and closes it when permissions change',
   await waitFor(() => expect(get).toHaveBeenCalled());
   expect(get.mock.calls.every(([path]) => path.endsWith('/contracts'))).toBe(true);
   expect(screen.queryByRole('dialog', { name: '同步管理' })).not.toBeInTheDocument();
-  const list = screen.getByRole('region', { name: '公司合同管理' });
+  const list = screen.getByRole('region', { name: '公司合同' });
   expect(list).toHaveAttribute('id', 'page-title');
-  expect(within(list).queryByRole('heading', { name: '公司合同管理' })).not.toBeInTheDocument();
-  const toolbar = within(within(list).getByRole('search', { name: '公司合同管理筛选' }));
+  expect(within(list).queryByRole('heading', { name: '公司合同' })).not.toBeInTheDocument();
+  const toolbar = within(within(list).getByRole('search', { name: '公司合同筛选' }));
   expect(toolbar.getByRole('textbox', { name: '搜索合同' })).toBeVisible();
   const sync = toolbar.getByRole('button', { name: '同步管理' });
   expect(toolbar.getAllByRole('button')).toEqual([toolbar.getByRole('button', { name: /刷\s*新/ }), sync]);

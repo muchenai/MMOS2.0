@@ -39,6 +39,7 @@ from .output_person_types_api import router as output_person_types_router
 from .personnel_schemas import (
     ProjectMemberPermissionsInput,
     ProjectMemberPermissionsOut,
+    ProjectPersonnelHistory,
     ProjectPersonnelOut,
     ProjectPersonnelSummary,
 )
@@ -590,6 +591,30 @@ def project_people_options(
 @router.get("projects/{project_id}/personnel", response={200: list[ProjectPersonnelOut], **ERRORS})
 def project_personnel(request, project_id: int):
     return services.project_personnel(request.auth, project_id)
+
+
+@router.get(
+    "projects/{project_id}/personnel/{key}/output-history",
+    response={200: ProjectPersonnelHistory, **ERRORS},
+    operation_id="projectPersonnelOutputHistory",
+)
+def project_personnel_output_history(
+    request,
+    project_id: int,
+    key: str,
+    output_project_id: int | None = None,
+    offset: Offset = 0,
+    limit: Limit = 20,
+):
+    return services.project_personnel_output_history(
+        request.auth,
+        project_id,
+        key,
+        output_project_id=output_project_id,
+        offset=offset,
+        limit=limit,
+        request=request,
+    )
 
 
 @router.get("project-personnel", response={200: ProjectPersonnelSummary, **ERRORS})

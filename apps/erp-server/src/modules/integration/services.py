@@ -1234,6 +1234,18 @@ def personnel_contract_source(person_id):
     return execute(person_id)
 
 
+def personnel_bank_source(actor, person_id):
+    from .use_cases.personnel_source import personnel_bank_source as execute
+
+    return execute(actor, person_id)
+
+
+def personnel_source_attachment(actor, person_id, field_id, key):
+    from .use_cases.personnel_source import personnel_source_attachment as execute
+
+    return execute(actor, person_id, field_id, key)
+
+
 def get_renewal_contract_provider():
     from .adapters.fadada_renewal import FadadaRenewalProvider
 
@@ -1564,3 +1576,37 @@ def person_attendance_approvals(actor, person_id, *, kind, date_from, date_to, o
         limit=limit,
         _attendance_person=True,
     )
+
+
+def personnel_approval_attachments(actor, person_id):
+    from .use_cases.personnel_source import personnel_approval_attachments as execute
+
+    return execute(actor, person_id)
+
+
+__all__ += ["personnel_approval_attachments"]
+
+
+def archive_personnel_attachment(archive_id):
+    from .use_cases.personnel_attachment_archive import archive_personnel_attachment as execute
+
+    return execute(archive_id)
+
+
+def recover_personnel_attachments():
+    from .use_cases.personnel_attachment_archive import recover_personnel_attachments as execute
+
+    return execute()
+
+
+def backfill_personnel_attachment_archives(*, after_id, limit, apply):
+    from .use_cases.personnel_source import backfill_personnel_attachment_archives as execute
+
+    return execute(after_id=after_id, limit=limit, apply=apply)
+
+
+__all__ += [
+    "archive_personnel_attachment",
+    "recover_personnel_attachments",
+    "backfill_personnel_attachment_archives",
+]

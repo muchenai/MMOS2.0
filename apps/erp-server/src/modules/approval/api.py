@@ -76,6 +76,7 @@ class TodoReviewRecord(Schema):
 
 class TodoDetail(TodoOut):
     recruitment_request: dict | None = None
+    onboarding_id: int | None = None
     application: ApprovalApplicationOut | None
     submitted_snapshot: dict
     review_history: list[TodoReviewRecord] = Field(default_factory=list)

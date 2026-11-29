@@ -7,10 +7,12 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.annotation.types import TERMINAL_PROJECT_STATUSES
+from modules.approval import services as approval
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam
 from modules.iam.models import User, UserPersonLink
@@ -20,6 +22,7 @@ from .local_onboarding_account import _visible_local_onboarding
 from .onboarding_access import authorize_onboarding_action, permits_onboarding_action
 
 BJ = ZoneInfo("Asia/Shanghai")
+TODO_TYPE = "HR_ONBOARDING_FOLLOWUP"
 
 
 def _regular_reminder_dates(year: int, month: int) -> set[date]:
@@ -203,6 +206,7 @@ def _write_anomaly(row, kind, recipient, state, reason, run_date, priority, hand
     return anomaly
 
 
+@transaction.atomic
 def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
     """Keep the local reminder outbox aligned without claiming external delivery."""
     if state == OnboardingAnomaly.State.RESOLVED:
@@ -217,7 +221,7 @@ def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
         dispatch_state = OnboardingAnomalyDispatch.State.QUEUED
         failure_reason = ""
         sent_at = None
-    dispatch, created = OnboardingAnomalyDispatch.objects.get_or_create(
+    dispatch, created = OnboardingAnomalyDispatch.objects.select_for_update().get_or_create(
         anomaly=anomaly,
         channel=OnboardingAnomalyDispatch.Channel.INTERNAL_TODO,
         recipient_key=recipient_key,
@@ -247,7 +251,88 @@ def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
             dispatch.save(
                 update_fields=["recipient_user", "state", "sent_at", "failure_reason", "updated_at"]
             )
+    _publish_internal_todo(dispatch)
     return dispatch
+
+
+def _publish_internal_todo(dispatch):
+    from .local_onboarding_account import visible_project_onboarding_case_ids
+
+    references = {"approval_type": TODO_TYPE, "object_id": dispatch.pk}
+    task = approval.current_business_task(**references, lock=True)
+    permitted = (
+        dispatch.state in {"QUEUED", "SENT"}
+        and dispatch.recipient_user_id
+        and (
+            visible_project_onboarding_case_ids(
+                dispatch.recipient_user, [dispatch.anomaly.onboarding_id]
+            )
+        )
+    )
+    if not permitted:
+        if task and task.status == "PENDING":
+            approval.finish_business_task(
+                **references, actor_id=None, status="CANCELLED", at=timezone.now()
+            )
+        if dispatch.state == "QUEUED":
+            dispatch.state = "BLOCKED"
+            dispatch.failure_reason = "接收人当前没有该入职清单的办理范围"
+            dispatch.save(update_fields=["state", "failure_reason", "updated_at"])
+        return
+    now = timezone.now()
+    if not task or task.status != "PENDING":
+        task = approval.open_business_task(
+            **references,
+            object_type="onboarding_anomaly_dispatch",
+            initiator_id=None,
+            round=task.round + 1 if task else 1,
+            snapshot={"title": OnboardingAnomaly.Kind(dispatch.anomaly.kind).label},
+        )
+    reference = str(task.pk)
+    if dispatch.state != "SENT" or dispatch.provider_reference != reference:
+        dispatch.state = "SENT"
+        dispatch.provider_reference = reference
+        dispatch.sent_at = now
+        dispatch.last_attempt_at = now
+        dispatch.attempt_count += 1
+        dispatch.save(
+            update_fields=[
+                "state",
+                "provider_reference",
+                "sent_at",
+                "last_attempt_at",
+                "attempt_count",
+                "updated_at",
+            ]
+        )
+
+
+def onboarding_followup_scope(actor):
+    from .onboarding_access import onboarding_enabled
+
+    if not onboarding_enabled() or not permits_onboarding_action(
+        actor, "hr.view_pendingonboarding"
+    ):
+        return OnboardingAnomalyDispatch.objects.none()
+    assigned = OnboardingAnomalyDispatch.objects.filter(
+        anomaly__recipient_user_id=actor.pk,
+        anomaly__state__in=["OPEN", "NEEDS_REVIEW"],
+        recipient_user_id=actor.pk,
+        recipient_key=F("anomaly__recipient_key"),
+        state="SENT",
+    )
+    case_ids = list(assigned.order_by().values_list("anomaly__onboarding_id", flat=True).distinct())
+    if not case_ids:
+        return assigned.none()
+    visible, _ = _visible_local_onboarding(actor, onboarding_ids=case_ids)
+    return assigned.filter(anomaly__onboarding_id__in=visible.values("pk"))
+
+
+def onboarding_followup_detail(actor, dispatch_id):
+    row = onboarding_followup_scope(actor).select_related("anomaly").filter(pk=dispatch_id).first()
+    if row is None:
+        raise PermissionDenied
+    return row.anomaly.onboarding_id
 
 
 def open_contract_failure_anomaly(

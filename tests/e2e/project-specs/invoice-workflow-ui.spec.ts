@@ -36,13 +36,13 @@ for (const width of [1280, 390]) test(`unified ledger, invoice feedback and assi
     return route.fulfill({ json: { count: 0, items: [] } });
   });
   await page.goto('/test/browser/invoice-workflow.html');
-  await expect(page.getByRole('tab')).toHaveText(['开票事项', '历史开票']);
+  await expect(page.getByRole('tab')).toHaveText(['开票申请', '发票']);
   await expect(page.getByText('新申请客户', { exact: true })).toBeVisible();
   await page.getByTitle('2', { exact: true }).click();
   await expect.poll(() => reads.some(url => url.pathname.endsWith('/invoice-matters') && url.searchParams.get('offset') === '20')).toBeTruthy();
-  await page.getByRole('searchbox', { name: '搜索开票事项' }).fill('合成');
-  await page.getByRole('searchbox', { name: '搜索开票事项' }).press('Enter');
-  await page.getByRole('combobox', { name: '开票事项状态' }).click();
+  await page.getByRole('searchbox', { name: '搜索开票申请' }).fill('合成');
+  await page.getByRole('searchbox', { name: '搜索开票申请' }).press('Enter');
+  await page.getByRole('combobox', { name: '开票申请状态' }).click();
   await page.getByText('需补充资料', { exact: true }).click();
   await expect.poll(() => reads.some(url => url.searchParams.get('search') === '合成' && url.searchParams.get('status') === 'NEEDS_INFO' && url.searchParams.get('offset') === '0')).toBeTruthy();
   await expect(page.getByText('当前条件共 0 项')).toBeVisible();
@@ -60,7 +60,7 @@ for (const width of [1280, 390]) test(`unified ledger, invoice feedback and assi
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toMatchObject({ path: '/api/v1/annotation-projects/finance/billing-applications/9/return', body: { version: 4, reason: '请 PMO 核对开票资料' } });
   await page.getByRole('button', { name: '开票管理入口' }).click();
-  await page.getByRole('tab', { name: '历史开票', exact: true }).click();
+  await page.getByRole('tab', { name: '发票', exact: true }).click();
   await expect(page.getByText('SYNTH-NORMAL')).toBeVisible(); await expect(page.getByText('SYNTH-REVERSED')).toBeVisible();
   for (const entry of ['项目验收入口', '验收详情入口']) {
     await page.getByRole('button', { name: entry, exact: true }).click();

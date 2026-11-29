@@ -190,11 +190,11 @@ test("finance has three real components, net drilldown and responsive journal ma
   await editor.getByLabel("实际收付日期", { exact: true }).press("Enter");
   await editor.getByLabel("摘要", { exact: true }).fill("浏览器合成流水");
   await editor.getByLabel("付款人", { exact: true }).fill("合成付款人");
-  await editor.getByLabel("本次实际收入（CNY）", { exact: true }).fill("100.01");
+  await editor.getByLabel("本次实际收入（元）", { exact: true }).fill("100.01");
   await editor.getByLabel("关联业务", { exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("合成发票 · 合成验收 · 合成项目1 · 待关联 300.00 CNY", { exact: true }).click();
-  await editor.getByLabel("本次关联金额（CNY）", { exact: true }).fill("60.01");
-  await expect(editor.getByRole("status")).toContainText("保存后未关联：40.00 CNY");
+  await editor.getByLabel("本次关联金额（元）", { exact: true }).fill("60.01");
+  await expect(editor.getByRole("status")).toContainText("保存后未关联：40.00 元");
   await editor.getByRole("button", { name: "保存日记账", exact: true }).click();
   await expect.poll(() => state.writes.filter(row => row.path.endsWith("cash-journal")).length).toBe(1);
   expect(state.writes[0].body).toMatchObject({ income: "100.01", expense: "0.00", allocations: [{ receivable_id: 21, amount: "60.01" }] });

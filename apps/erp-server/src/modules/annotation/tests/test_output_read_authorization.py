@@ -65,7 +65,7 @@ def output_access_fixture(request, db, settings):
             project_name=code,
             customer=customer,
             pm=person if own else None,
-            status="WAITING_TRIAL",
+            status="OPERATING",
         )
         ProjectOutputConfiguration.objects.create(
             project=row,
@@ -169,6 +169,34 @@ def test_sync_only_cannot_read_content_or_errors(output_access_fixture):
     f.job.save(update_fields=["actor"])
     with pytest.raises(PermissionDenied):
         services.output_backfill_request_detail(f.actor, f.job.pk)
+
+
+def test_personnel_history_applies_project_and_output_scopes(output_access_fixture):
+    from django.http import Http404
+
+    from modules.hr.models import Person
+
+    f = output_access_fixture
+    f.grant("annotation.view_project", "self")
+    f.grant(VIEW, "self")
+    other_pm = Person.objects.create(employee_no="OTHER-PM", name="Other PM")
+    for project, pm in [(f.own, f.person), (f.other, other_pm)]:
+        Project.objects.filter(pk=project.pk).update(
+            is_legacy=False, project_origin="HISTORICAL_IMPORT", pm=pm
+        )
+    key = f"person:{f.person.pk}"
+    args = {"output_project_id": None, "offset": 0, "limit": 20}
+    page = services.project_personnel_output_history(f.actor, f.own.pk, key, **args)
+    assert [entry["id"] for entry in page["projects"]] == [f.own.pk]
+    assert [(row["project_id"], row["normalized_fields"]["产出量"]) for row in page["items"]] == [
+        (f.own.pk, "123")
+    ]
+    with pytest.raises(PermissionDenied):
+        services.project_personnel_output_history(
+            f.actor, f.own.pk, key, **{**args, "output_project_id": f.other.pk}
+        )
+    with pytest.raises(Http404):
+        services.project_personnel_output_history(f.actor, f.own.pk, "person:0", **args)
 
 
 @pytest.mark.parametrize("with_sync", [False, True])

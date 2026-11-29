@@ -528,7 +528,7 @@ def _reconciliation_out(actor, row, book):
 def cash_reconcile_balance(actor, data):
     authorize_balance(actor)
     require_action(actor, "reconcile_cash_balance")
-    raise HttpError(409, "旧总账只读，请在银行管理按账户核对")
+    raise HttpError(409, "旧总账只读，请在银行账户按账户核对")
 
 
 @transaction.atomic

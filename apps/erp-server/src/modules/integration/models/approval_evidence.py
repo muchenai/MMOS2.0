@@ -62,6 +62,7 @@ class ApprovalEvidence(models.Model):
                         "RESIGNATION",
                         "POSITION_TRANSFER",
                         "WORK_LOCATION_CHANGE",
+                        "PERSONAL_INFO_CHANGE",
                     ]
                 ),
                 name="approval_evidence_supported_type",
