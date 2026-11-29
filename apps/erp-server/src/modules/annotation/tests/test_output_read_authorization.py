@@ -58,8 +58,14 @@ def output_access_fixture(request, db, settings):
     today = timezone.localdate()
 
     def project(code, *, own=True):
+        # Projects now default to TRIAL (dd9adb77), whose non-trial output facts are
+        # hidden from output reads; keep the pre-change non-trial status.
         row = Project.objects.create(
-            project_code=code, project_name=code, customer=customer, pm=person if own else None
+            project_code=code,
+            project_name=code,
+            customer=customer,
+            pm=person if own else None,
+            status="WAITING_TRIAL",
         )
         ProjectOutputConfiguration.objects.create(
             project=row,
