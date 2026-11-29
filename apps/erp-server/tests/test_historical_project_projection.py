@@ -385,39 +385,64 @@ def test_attendance_batch_preview_matches_historical_source_code_with_real_permi
         grant_operation(ownership.person, "annotation." + code, "self")
     month = services.monthly_attendance_capabilities(ownership.actor)["selectable_months"][0]
     locator = integration.ProjectTableLocator("SHEETS", "history-attendance", "tab")
-    source = integration.ProjectTableSnapshot(
-        integration.ATTENDANCE_COLUMNS,
-        (
-            integration.ProjectTableRow(
-                "",
-                {
-                    "员工编号": ownership.person.employee_no,
-                    "成员": ownership.person.name,
-                    "员工类型（线上/线下）": "线上",
-                    "工资天数": "1",
-                    "出勤总天数": "1",
-                    "项目编号": "SOURCE-ORIGINAL-001",
-                    "项目名称": "源表旧名称",
-                },
-                source_row=4,
+
+    def source(project_name):
+        return integration.ProjectTableSnapshot(
+            integration.ATTENDANCE_COLUMNS,
+            (
+                integration.ProjectTableRow(
+                    "",
+                    {
+                        "员工编号": ownership.person.employee_no,
+                        "成员": ownership.person.name,
+                        "员工类型（线上/线下）": "线上",
+                        "工资天数": "1",
+                        "出勤总天数": "1",
+                        "项目编号": "SOURCE-ORIGINAL-001",
+                        "项目名称": project_name,
+                    },
+                    source_row=4,
+                ),
             ),
-        ),
-        True,
-        "SOURCE",
-        (),
-        revision="1",
-        content_digest="e" * 64,
-    )
+            True,
+            "SOURCE",
+            (),
+            revision="1",
+            content_digest="e" * 64,
+        )
+
+    current = [source("源表旧名称")]
     monkeypatch.setattr(integration, "resolve_project_table_source", lambda _: locator)
-    monkeypatch.setattr(integration, "read_attendance_sheet_source", lambda _: source)
-    payload = {
-        "month": month,
-        "source_url": "https://tenant.feishu.cn/sheets/history-attendance?sheet=tab",
-        "idempotency_key": str(uuid4()),
-    }
+    monkeypatch.setattr(integration, "read_attendance_sheet_source", lambda _: current[0])
+
+    def payload():
+        return {
+            "month": month,
+            "source_url": "https://tenant.feishu.cn/sheets/history-attendance?sheet=tab",
+            "idempotency_key": str(uuid4()),
+        }
+
     with pytest.raises(PermissionDenied):
-        services.create_attendance_batch(ownership.other, payload)
-    batch = services.create_attendance_batch(ownership.actor, payload)
+        services.create_attendance_batch(ownership.other, payload())
+
+    # ATT-074 (fd8cd8da): the source code still locates the historical project, but a
+    # source name other than its current name is a row error and is skipped.
+    stale = services.create_attendance_batch(ownership.actor, payload())
+    assert services.read_attendance_batch(stale["id"]) == {
+        "id": stale["id"],
+        "read_status": "FAILED",
+        "error_code": "no_valid_rows",
+    }
+    detail = services.attendance_batch_detail(ownership.actor, stale["id"])
+    assert detail["valid_count"] == 0 and detail["error_count"] == 1
+    assert detail["projects"][0]["project_id"] == historical.pk
+    assert detail["projects"][0]["source_project_names"] == ["源表旧名称"]
+    assert detail["projects"][0]["name_mismatch"] is True
+    rows = services.attendance_batch_rows(ownership.actor, stale["id"], {})["items"]
+    assert [row["errors"] for row in rows] == [["project_mismatch:project_name"]]
+
+    current[0] = source("历史导入项目")
+    batch = services.create_attendance_batch(ownership.actor, payload())
     assert services.read_attendance_batch(batch["id"])["read_status"] == "SUCCEEDED"
 
     response = TestClient(router).post(
@@ -431,7 +456,7 @@ def test_attendance_batch_preview_matches_historical_source_code_with_real_permi
     assert preview["valid_count"] == 1 and preview["error_count"] == 0
     assert preview["projects"][0]["project_id"] == historical.pk
     assert preview["projects"][0]["project_code"] == "SOURCE-ORIGINAL-001"
-    assert preview["projects"][0]["source_project_names"] == ["源表旧名称"]
-    assert preview["projects"][0]["name_mismatch"] is True
+    assert preview["projects"][0]["source_project_names"] == ["历史导入项目"]
+    assert preview["projects"][0]["name_mismatch"] is False
     assert not MonthlyAttendanceSubmission.objects.exists()
     assert not EffectiveMonthlyAttendance.objects.exists()
