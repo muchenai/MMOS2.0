@@ -16,6 +16,7 @@ from .settlement_schemas import (
     SettlementInvoiceOptions,
     SettlementInvoiceOut,
     SettlementInvoicePage,
+    SettlementInvoiceSummary,
     SettlementReceiptCreate,
     SettlementReceiptOut,
     SettlementReceiptPage,
@@ -82,6 +83,11 @@ def create_application_invoice(request, payload: BillingApplicationInvoiceCreate
     return services.create_billing_application_invoice(
         request.auth, payload.model_dump(exclude_unset=True)
     )
+
+
+@router.get("settlement/invoices/summary", response={200: SettlementInvoiceSummary, **ERRORS})
+def invoice_summary(request):
+    return services.settlement_invoice_summary(request.auth)
 
 
 @router.get("settlement/invoices/{invoice_id}", response={200: SettlementInvoiceOut, **ERRORS})

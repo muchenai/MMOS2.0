@@ -937,7 +937,9 @@ def _owner_total(projection, resource, fields, owners, totals):
     """Total only the owners whose figures are fully readable, as the list would show them.
 
     ``owners`` covers every visible row before period or status filters, so whether a
-    total is partial never reveals a hidden date, status or amount.
+    total is partial never reveals a hidden date, status or amount. A ``frozenset`` key
+    holds a figure shared by several owners; it counts only when all of them are readable,
+    as the list intersects their access for that row.
     """
     ready = {owner for owner in owners if _fields_full(projection, resource, fields, (owner,))}
     if not owners:
@@ -949,7 +951,14 @@ def _owner_total(projection, resource, fields, owners, totals):
             return None, False
     elif not ready:
         return None, False
-    total = sum((value for owner, value in totals.items() if owner in ready), ZERO)
+    total = sum(
+        (
+            value
+            for key, value in totals.items()
+            if (key <= ready if isinstance(key, frozenset) else key in ready)
+        ),
+        ZERO,
+    )
     return str(total), ready != owners
 
 
@@ -960,6 +969,90 @@ def _visible_owners(rows):
 RECEIPT_SUMMARY_FIELDS = ("amount", "received_on", "status", "source_kind")
 OUTSTANDING_FIELDS = ("amount", "received_amount", "outstanding_amount")
 OVERDUE_FIELDS = ("outstanding_amount", "due_date", "overdue_amount")
+PENDING_INVOICE_FIELDS = ("amount", "status")
+ISSUED_INVOICE_FIELDS = ("amount", "issued_on", "status")
+REVERSED_INVOICE_FIELDS = ("amount", "status")
+
+
+def settlement_invoice_summary(actor):
+    """待开票 plus this month's issued and reversed invoices, over the rows the lists show.
+
+    An invoice reversed this month leaves 本月已开票 and appears under 本月已冲销 instead.
+    Each figure belongs to every project owner its row is projected for.
+    """
+    from ..models import BillingApplicationMember
+    from .invoice_matters import pending_matter_totals
+
+    actor = _actor(actor)
+    projection = FinanceProjection(actor, context=require_finance_workspace(actor))
+    authorization = ProjectReadAuthorization(actor)
+    rows = _list_rows(
+        actor,
+        SettlementInvoice,
+        "",
+        None,
+        "annotation.view_settlement_invoice",
+        authorization=authorization,
+    ).prefetch_related(None)
+    invoices = list(
+        rows.order_by().values_list(
+            "pk",
+            "project_id",
+            "project__pm_id",
+            "billing_application_id",
+            "status",
+            "issued_on",
+            "reversed_at",
+            "amount",
+        )
+    )
+    # Owners mirror FinanceProjection.owners: the project, every member of the billing
+    # application and every allocated batch; a row with none of them belongs to nobody.
+    owners = {pk: set() for pk, *_ in invoices}
+    for pk, owner in InvoiceAllocation.objects.filter(invoice_id__in=owners).values_list(
+        "invoice_id", "batch__project__pm_id"
+    ):
+        owners[pk].add(owner)
+    application_owners = {}
+    for application_id, owner in BillingApplicationMember.objects.filter(
+        application_id__in={row[3] for row in invoices if row[3]}
+    ).values_list("application_id", "batch__project__pm_id"):
+        application_owners.setdefault(application_id, set()).add(owner)
+    today = timezone.localdate()
+    month_start = today.replace(day=1)
+    next_month = (month_start + timedelta(days=32)).replace(day=1)
+    pending, visible = pending_matter_totals(actor, authorization)
+    issued, reversed_ = {}, {}
+    for pk, project_id, owner, application_id, status, issued_on, reversed_at, amount in invoices:
+        if project_id is not None:
+            owners[pk].add(owner)
+        owners[pk].update(application_owners.get(application_id, ()))
+        key = frozenset(owners[pk] or {None})
+        visible.update(key)
+        if status == "ISSUED" and month_start <= issued_on < next_month:
+            issued[key] = issued.get(key, ZERO) + amount
+        elif (
+            status == "REVERSED"
+            and reversed_at is not None
+            and month_start <= timezone.localdate(reversed_at) < next_month
+        ):
+            reversed_[key] = reversed_.get(key, ZERO) + amount
+    pending_amount, pending_partial = _owner_total(
+        projection, "invoice", PENDING_INVOICE_FIELDS, visible, pending
+    )
+    issued_amount, issued_partial = _owner_total(
+        projection, "invoice", ISSUED_INVOICE_FIELDS, visible, issued
+    )
+    reversed_amount, reversed_partial = _owner_total(
+        projection, "invoice", REVERSED_INVOICE_FIELDS, visible, reversed_
+    )
+    return {
+        "pending_amount": pending_amount,
+        "month_issued_amount": issued_amount,
+        "month_reversed_amount": reversed_amount,
+        "partial": pending_partial or issued_partial or reversed_partial,
+        "as_of": today,
+    }
 
 
 def settlement_receipt_summary(actor):

@@ -461,3 +461,79 @@ def invoice_matters(
         "items": items,
         "field_access": {} if project_read else projection.access("invoice", owners),
     }
+
+
+def pending_matter_totals(actor, authorization):
+    """待开票 amounts keyed by each matter's member owners, plus every visible project owner.
+
+    The matters and their amounts are those ``invoice_matters(status="PENDING")`` lists,
+    read in three set queries instead of one detail read per matter. The owners cover all
+    visible projects whatever their state, so a partial total never reveals a status.
+    """
+    applications, requests, groups, covered, (cte, cte_params) = _sources(
+        actor, authorization, project_id=None, search=""
+    )
+    index = _index(applications, "APPLICATION", "submitted_at", "PENDING").union(
+        _index(requests, "REQUEST", "created_at", "PENDING"),
+        _index(groups, "GROUP", "approved_at", "PENDING"),
+        all=True,
+    )
+    sql, params = index.order_by().query.sql_with_params()
+    ids = {"APPLICATION": [], "REQUEST": [], "GROUP": []}
+    with connection.cursor() as cursor:
+        cursor.execute(cte + sql, (*cte_params, *params))
+        keys = [column[0] for column in cursor.description]
+        for values in cursor.fetchall():
+            row = dict(zip(keys, values, strict=True))
+            ids[row["_source"]].append(row["pk"])
+    latest = (
+        BillingApplicationMember.objects.filter(batch_id=OuterRef("batch_id"))
+        .order_by("-application_id")
+        .values("application_id")[:1]
+    )
+    members = {
+        "APPLICATION": BillingApplicationMember.objects.filter(
+            application_id__in=ids["APPLICATION"]
+        )
+        .annotate(_latest=Subquery(latest))
+        .filter(application_id=F("_latest"))
+        .values_list("application_id", "target_amount", "batch__project__pm_id"),
+        "REQUEST": AcceptanceBillingRequest.objects.filter(pk__in=ids["REQUEST"])
+        .annotate(_target=Coalesce("current_target_amount", "amount"))
+        .values_list("pk", "_target", "batch__project__pm_id"),
+        "GROUP": AcceptanceApprovalMember.objects.filter(group_id__in=ids["GROUP"])
+        .exclude(batch_id__in=covered)
+        .annotate(
+            _target=Coalesce(
+                "batch__billing_request__current_target_amount",
+                "batch__billing_request__amount",
+                "amount",
+            )
+        )
+        .values_list("group_id", "_target", "batch__project__pm_id"),
+    }
+    matters = {}
+    for source, rows in members.items():
+        if not ids[source]:
+            continue
+        for pk, amount, owner in rows:
+            entry = matters.setdefault((source, pk), [ZERO, set()])
+            entry[0] += amount
+            entry[1].add(owner)
+    totals = {}
+    for amount, owners in matters.values():
+        key = frozenset(owners)
+        totals[key] = totals.get(key, ZERO) + amount
+    owners = set(
+        operation_rows(
+            actor,
+            visible_projects(actor, authorization=authorization),
+            "annotation.view_settlement_invoice",
+            "pm_id",
+            authorization=authorization,
+        )
+        .order_by()
+        .values_list("pm_id", flat=True)
+        .distinct()
+    )
+    return totals, owners.union(*totals)

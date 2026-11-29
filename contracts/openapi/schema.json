@@ -69075,6 +69075,62 @@
         "title": "SettlementInvoicePage",
         "type": "object"
       },
+      "SettlementInvoiceSummary": {
+        "description": "Null means no visible project's amount is readable; partial means some were left out.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "month_issued_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Issued Amount"
+          },
+          "month_reversed_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Reversed Amount"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "pending_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Amount"
+          }
+        },
+        "required": [
+          "pending_amount",
+          "month_issued_amount",
+          "month_reversed_amount",
+          "partial",
+          "as_of"
+        ],
+        "title": "SettlementInvoiceSummary",
+        "type": "object"
+      },
       "SettlementLinkInput": {
         "additionalProperties": false,
         "properties": {
@@ -114020,6 +114076,84 @@
           }
         ],
         "summary": "Create Group Invoice",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/settlement/invoices/summary": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_invoice_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementInvoiceSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Invoice Summary",
         "tags": [
           "annotation-projects",
           "annotation-settlement"
