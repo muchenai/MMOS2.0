@@ -3,6 +3,7 @@
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from tests.test_settlement_ledger_summary import field_grants, login
 
 from granular_helpers import grant_operation
 from granular_settlement_helpers import create_settlement_context
@@ -85,6 +86,29 @@ def test_invoice_search_fields_are_in_capabilities(settings, client, admin):
     fields = response.json()["finance_fields"]["invoice"]
     for name in ("project_name", "project_code", "customer_name", "acceptance_no"):
         assert fields[name]["read"] == "full"
+
+
+@pytest.mark.parametrize("scope", ["all", "self"])
+def test_receipt_and_receivable_filter_fields_are_in_capabilities(settings, client, scope):
+    """Workspace filters run across owners, so only an "all" grant makes them full reads."""
+    ctx = create_settlement_context(settings)
+    grant(ctx, "view_settlement_receipt", "view_settlement_receivable")
+    field_grants(ctx, "receipt", "receivable", scope=scope)
+    login(client, ctx.actor)
+
+    response = client.get("/api/v1/annotation-projects/capabilities")
+
+    assert response.status_code == 200, response.content
+    fields = response.json()["finance_fields"]
+    reads = {
+        (resource, key): fields[resource][key]["read"]
+        for resource, keys in (
+            ("receipt", ("status", "reference")),
+            ("receivable", ("outstanding_amount", "overdue_amount", "invoice_no")),
+        )
+        for key in keys
+    }
+    assert set(reads.values()) == ({"full"} if scope == "all" else {"hidden"})
 
 
 def test_invoice_search_capability_obeys_field_revocation(settings):
