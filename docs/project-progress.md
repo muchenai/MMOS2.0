@@ -2131,3 +2131,55 @@
   - `document-specs` 中 `cash-balance`、`finance-dashboard` 两个基线失败未修；
   - 本次未经独立审查窗口复审，用户直接同意合并推送；
   - 本次未部署。
+
+### 2026-11-29 远端 CI 后端基线失败修复合并入 main
+
+- 背景：远端 CI “Engineering baseline” 自 2026-10-14 起没有通过过。在 `dda81357`（run 46208600533）上，“Verify Django and migrations” 步骤失败 120 项：主后端套件 115 项，事务套件 5 项。本地门禁抽样复现结果相同，属于代码或测试问题，不是 CI 环境问题。
+- 用户 2026-11-29 同意把 `fix/ci-baseline-failures` 合并到 main 并推送，不部署。
+- 范围：10 个主题分支先合入集成分支 `fix/ci-baseline-failures`，分别是 `fix/ci-boundaries`、`fix/ci-org-hr`、`fix/ci-migrations`、`fix/ci-outputs`、`fix/ci-project-read-budget`、`fix/ci-todo-budget`、`fix/ci-finance`、`fix/ci-requirements`、`fix/ci-receipt-budget`、`fix/ci-acceptance-review-conversion`。大多数提交只是让测试跟上已有的有意改动；改变运行行为的提交如下：
+  - `fe7b1fe1`：停用客户下的需求不能重新上架。
+  - `7022b565`、`fd872505`：引用非 READY 文件时返回 404 `HttpError`。
+  - `6cc54ea6`：跨模块导入改走公开的 `types` 和 `services`。
+  - `4802ac41`：登记 2.14.0 培训权限和当前菜单页面。
+  - `8d7c359a`、`56bd64d7`、`0dae20aa`：复用请求内的 IAM 快照，不再重复计算权限。
+  - `4cdd605e`：回款关联目标只加载一次；回款响应的 SQL 预算重新定为 LEGACY 245、GRANULAR 325。
+  - `f665c455`：转换时只把验收审核复制给 PMO 审核策略角色的绑定；转换器补上资格检查，runbook 和规格同步修改。
+- 用户确认的口径（2026-11-29）：
+  - 停用客户下的需求不能重新上架；
+  - PA 查看本人月度出勤保持现状；
+  - 冻结公司的开票候选测试属于旧测试；
+  - 试用资源返回已退出成员，并带 `current_member=False`；
+  - 非 READY 文件返回 404；
+  - 财务合同菜单保持“公司合同”。
+- 同步 main：合并前 origin/main 已前进到 `48e502a8`，同步合并提交为 `40451986519ee77b5d9a7198e7d05b9d862c23d5`，解决了 6 处冲突：
+  - 转换器覆盖版本：两边都从 v26 升到了 v27，所以改为 `material-profile-explicit-grants.v28`；
+  - 菜单名称：取 main 的“公司合同”；
+  - `test_output_read_authorization`：项目状态取 `OPERATING`；
+  - `onboarding_anomalies.py`：同时保留改走公开 `annotation.types` 的导入和 main 新增的审批服务导入；
+  - `test_hr_approval_definitions`：取 main 版本，其中已包含个人信息变更的执行。
+
+  同步后，固定业务目录的测试缺少 main 新增的 `hr.correct_onboarding_material_personal` 和 `hr.correct_onboarding_material_bank`，在 `dfdbfa58bbfa5bd57e4f17ac690d7361b081fd3a` 补上。
+- 本地验证（`40451986`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck` 通过；
+  - OpenAPI schema、生成的 TS client 和 CLI manifest 与导出结果逐字节一致。本机没有 uv，`pnpm contracts:check` 无法运行，按它的比对逻辑手工完成；
+  - 后端门禁 run `backend-950773b4c465`：选取 192 个文件，共 4531 项（总数 10787），覆盖 CI 基线 120 个失败项所在的全部文件。结果 4526 项通过、3 项跳过、2 项失败。`manage.py check` 和 `makemigrations --check --dry-run` 在门禁内执行并通过。
+  - 2 项失败：
+    - `test_directory_account_confirmation.py::test_leaving_person_is_not_eligible_for_account`：基线已知项，归 `fix/leaving-access-until-cutoff` 处理，本分支未修；
+    - `test_granular_settlement_catalog.py::test_catalog_extends_43_operations_without_automatic_grants`：同步带来的固定清单缺项，已由 `dfdbfa58` 修复。门禁 run `backend-781f07e3948b` 在 `dfdbfa58` 上复跑该文件，4 项全部通过。
+- 分阶段的历史结果：
+  - `f665c455` 选取 703 项，全部通过；
+  - `4cdd605e` 的 run `backend-a7faabdc5f73` 共 509 项，全部通过；
+  - 同步前的集成提交 `7ee6bd4a`，run `backend-615d9dfb5a45` 共 3560 项：3558 项通过、1 项跳过、1 项失败（即上面那项基线已知失败）。
+- 合并：在主工作区的 main 上用 `--no-ff` 合入，合并提交为 `81c5cf8c6eec05a52c5f4b1fbf28e02aaf9313c7`，它的树与 `dfdbfa58` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 和两份 superpowers 草稿没有改动。
+- 推送范围为 `48e502a8..`（到包含本条记录的提交为止）。本地只跑了选定范围，不是全量回归；远端 CI 以推送后的实际结果为准，不能据本地结果声明通过。
+- 未完成项：
+  - 需要用户定口径：HR 审批定义的 schema 哈希、capabilities 去重、runbook 里“有效产出量”的表述、422 还是 404 以及 `save_customer` 的校验顺序、`settlements.py:630` 的账期来源、服务器 `backend.json` 的 beat 配置覆盖了代码默认值、AGENTS.md 中进度主记录路径 `C:/MMOS2.0/...` 不存在；
+  - 优化建议，未实施：
+    - LEGACY 下能力接口汇总的 `approve_acceptance`/`return_acceptance` 没有叠加 PMO 审核资格，与验收单按钮的判断不一致。按钮本身已正确把关，所以不算缺陷；
+    - 现金接口按项目校验回款，固定成本约 56 条 SQL/项目；
+    - `validate_links` 仍逐行查询；
+    - 入职合同失败时的飞书提醒应改走 `transaction.on_commit` 加 Celery；
+    - 任职快照可以批量获取；
+    - `access.py:810/815` 可以改用 `select_related`；
+  - 本次未经独立审查窗口复审，用户直接同意合并推送；
+  - 本次未部署。

@@ -434,6 +434,9 @@ def test_approved_secondment_atomically_adds_one_internal_trial_member(mocker):
     assert roster.status_code == 200
     borrowed = next(row for row in roster.json() if row["employee_no"] == person.employee_no)
     assert borrowed["roles"] == ["试标人员"]
+    assert borrowed["current_member"] is True
     member.exited_at = timezone.now()
     member.save(update_fields=["exited_at"])
-    assert person.employee_no not in {row["employee_no"] for row in pm.get(roster_url).json()}
+    # Exited members stay in the roster history but no longer count as current.
+    exited = [row for row in pm.get(roster_url).json() if row["employee_no"] == person.employee_no]
+    assert [row["current_member"] for row in exited] == [False]

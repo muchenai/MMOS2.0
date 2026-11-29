@@ -180,9 +180,8 @@ def test_requirement_code_can_be_supplied_or_generated_and_is_unique():
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "需求编号客户",
+            "project_prefix": "RICODE",
         },
         content_type="application/json",
     ).json()
@@ -249,9 +248,8 @@ def test_requirement_source_text_is_preserved_without_leaking_to_lists_or_audit(
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "原文客户",
+            "project_prefix": "RISOURCE",
         },
         content_type="application/json",
     ).json()
@@ -286,9 +284,8 @@ def test_requirement_source_text_cannot_be_replaced_when_editing_fields():
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "编辑客户",
+            "project_prefix": "RIEDIT",
         },
         content_type="application/json",
     ).json()
@@ -352,9 +349,8 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "客户",
+            "project_prefix": "RISUBMIT",
         },
         content_type="application/json",
     ).json()
@@ -382,15 +378,24 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     )
     assert response.status_code == 200
     assert response.json()["status"] == "AVAILABLE"
-    draft = pmo.post(
+    # One-step creation publishes at once; an unpublished requirement is the admin-only state.
+    created = pmo.post(
         "/api/v1/annotation-projects/requirements",
         {
-            "name": "仅管理端草稿",
+            "name": "仅管理端下架需求",
             "customer_id": customer["customer_id"],
             "business_type": "标注",
         },
         content_type="application/json",
     ).json()
+    unpublished = pmo.post(
+        f"/api/v1/annotation-projects/requirements/{created['id']}/unpublish",
+        {"version": created["version"], "reason": "暂不开放"},
+        content_type="application/json",
+    )
+    assert unpublished.status_code == 200, unpublished.content
+    hidden = unpublished.json()
+    assert hidden["status"] == "OFFLINE"
     listing = pm.get("/api/v1/annotation-projects/requirements")
     assert listing.status_code == 200
     assert listing.json()["count"] == 1
@@ -399,7 +404,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     assert detail.status_code == 200, detail.content
     assert detail.json()["name"] == "需求"
     assert detail.json()["source_text"] == ""
-    assert pm.get(f"/api/v1/annotation-projects/requirements/{draft['id']}").status_code == 404
+    assert pm.get(f"/api/v1/annotation-projects/requirements/{hidden['id']}").status_code == 404
     assert (
         pmo.get(f"/api/v1/annotation-projects/requirements/{requirement['id']}").json()[
             "source_text"
@@ -415,7 +420,7 @@ def test_submit_marks_complete_requirement_available_and_pm_can_read_it():
     assert detail.json()["source_text"] == ""
     assert pmo.get(detail_path).json()["source_text"] == "只给 PMO 的客户原文"
     assert ProjectRequirement.objects.get(pk=requirement["id"]).source_text == "只给 PMO 的客户原文"
-    assert pm.get(f"/api/v1/annotation-projects/requirements/{draft['id']}").status_code == 404
+    assert pm.get(f"/api/v1/annotation-projects/requirements/{hidden['id']}").status_code == 404
     assert unlinked_pm.get(detail_path).status_code == 403
     assert unprivileged.get(detail_path).status_code == 403
 
@@ -433,9 +438,8 @@ def test_submit_without_pricing_is_available_and_unlinked_user_still_cannot_read
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "客户2",
+            "project_prefix": "RINOPRICE",
         },
         content_type="application/json",
     ).json()
@@ -489,10 +493,8 @@ def test_superuser_can_claim_after_linking_an_active_internal_person():
     customer = admin.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "管理员客户",
-            "status": "ACTIVE",
+            "project_prefix": "RIADMIN",
         },
         content_type="application/json",
     ).json()
@@ -552,10 +554,8 @@ def test_linked_pmo_can_claim_without_separate_view_project_permission():
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "PMO客户",
-            "status": "ACTIVE",
+            "project_prefix": "RIPMO",
         },
         content_type="application/json",
     )
@@ -563,10 +563,8 @@ def test_linked_pmo_can_claim_without_separate_view_project_permission():
     customer = admin.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "PMO客户",
-            "status": "ACTIVE",
+            "project_prefix": "RIPMO",
         },
         content_type="application/json",
     ).json()
@@ -601,9 +599,8 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "客户3",
+            "project_prefix": "RICLAIM",
         },
         content_type="application/json",
     ).json()
@@ -617,11 +614,12 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
         },
         content_type="application/json",
     ).json()
-    pmo.post(
+    published = pmo.post(
         f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
         {"version": requirement["version"]},
         content_type="application/json",
     )
+    assert published.status_code == 200, published.content
     link = pmo.post(
         "/api/v1/iam/person-links",
         {"user_id": pm.session.get("_auth_user_id"), "person_id": person.pk},
@@ -630,7 +628,7 @@ def test_pm_claims_available_requirement_into_private_application_without_mutati
     assert link.status_code == 200
     claimed = pm.post(
         f"/api/v1/annotation-projects/requirements/{requirement['id']}/claim",
-        {"version": 2, "idempotency_key": "claim-1"},
+        {"version": published.json()["version"], "idempotency_key": "claim-1"},
         content_type="application/json",
     )
     assert claimed.status_code == 200, claimed.content
@@ -725,9 +723,8 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "列表客户",
+            "project_prefix": "RILIST",
         },
         content_type="application/json",
     ).json()
@@ -743,11 +740,12 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
             },
             content_type="application/json",
         ).json()
-        pmo.post(
+        published = pmo.post(
             f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
             {"version": requirement["version"]},
             content_type="application/json",
         )
+        assert published.status_code == 200, published.content
         person = person_one if index == 1 else person_two
         linked = pmo.post(
             "/api/v1/iam/person-links",
@@ -757,7 +755,7 @@ def test_application_list_is_scoped_to_pm_and_pmo_can_see_all():
         assert linked.status_code == 200
         claimed = client.post(
             f"/api/v1/annotation-projects/requirements/{requirement['id']}/claim",
-            {"version": 2, "idempotency_key": f"list-{index}"},
+            {"version": published.json()["version"], "idempotency_key": f"list-{index}"},
             content_type="application/json",
         )
         assert claimed.status_code == 200
@@ -804,9 +802,8 @@ def test_linked_pmo_can_list_claimable_requirements_without_separate_view_permis
     customer = admin.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "可申请客户",
+            "project_prefix": "RICLAIMABLE",
         },
         content_type="application/json",
     ).json()
@@ -851,9 +848,8 @@ def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "幂等客户",
+            "project_prefix": "RIIDEMPOTENT",
         },
         content_type="application/json",
     ).json()
@@ -869,12 +865,13 @@ def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement
             },
             content_type="application/json",
         ).json()
-        pmo.post(
+        published = pmo.post(
             f"/api/v1/annotation-projects/requirements/{row['id']}/submit",
             {"version": row["version"]},
             content_type="application/json",
         )
-        requirements.append(row)
+        assert published.status_code == 200, published.content
+        requirements.append(published.json())
     assert (
         pmo.post(
             "/api/v1/iam/person-links",
@@ -884,17 +881,18 @@ def test_claim_is_idempotent_for_same_pm_and_conflicts_for_different_requirement
         == 200
     )
     path = f"/api/v1/annotation-projects/requirements/{requirements[0]['id']}/claim"
+    version = requirements[0]["version"]
     first = pm.post(
-        path, {"version": 2, "idempotency_key": "same-key"}, content_type="application/json"
+        path, {"version": version, "idempotency_key": "same-key"}, content_type="application/json"
     )
     second = pm.post(
-        path, {"version": 2, "idempotency_key": "same-key"}, content_type="application/json"
+        path, {"version": version, "idempotency_key": "same-key"}, content_type="application/json"
     )
     assert first.status_code == second.status_code == 200
     assert first.json()["id"] == second.json()["id"]
     conflict = pm.post(
         f"/api/v1/annotation-projects/requirements/{requirements[1]['id']}/claim",
-        {"version": 2, "idempotency_key": "same-key"},
+        {"version": requirements[1]["version"], "idempotency_key": "same-key"},
         content_type="application/json",
     )
     assert conflict.status_code == 409
@@ -907,9 +905,8 @@ def test_pmo_can_force_withdraw_submitted_application_and_release_requirement():
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "强撤回客户",
+            "project_prefix": "RIFORCE",
         },
         content_type="application/json",
     ).json()
@@ -923,11 +920,12 @@ def test_pmo_can_force_withdraw_submitted_application_and_release_requirement():
         },
         content_type="application/json",
     ).json()
-    pmo.post(
+    published = pmo.post(
         f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
         {"version": requirement["version"]},
         content_type="application/json",
     )
+    assert published.status_code == 200, published.content
     assert (
         pmo.post(
             "/api/v1/iam/person-links",
@@ -938,7 +936,7 @@ def test_pmo_can_force_withdraw_submitted_application_and_release_requirement():
     )
     claimed = pm.post(
         f"/api/v1/annotation-projects/requirements/{requirement['id']}/claim",
-        {"version": 2, "idempotency_key": "force-1"},
+        {"version": published.json()["version"], "idempotency_key": "force-1"},
         content_type="application/json",
     ).json()
     saved = pm.patch(
@@ -975,9 +973,8 @@ def test_unlinked_pm_cannot_claim_even_with_project_permission():
     customer = pmo.post(
         "/api/v1/annotation-projects/customers",
         {
-            "customer_full_name": "合成客户有限公司",
-            "taxpayer_id": "SYNTHETIC-TAX",
             "customer_name": "未关联客户",
+            "project_prefix": "RIUNLINKED",
         },
         content_type="application/json",
     ).json()
@@ -991,14 +988,15 @@ def test_unlinked_pm_cannot_claim_even_with_project_permission():
         },
         content_type="application/json",
     ).json()
-    pmo.post(
+    published = pmo.post(
         f"/api/v1/annotation-projects/requirements/{requirement['id']}/submit",
         {"version": requirement["version"]},
         content_type="application/json",
     )
+    assert published.status_code == 200, published.content
     response = pm.post(
         f"/api/v1/annotation-projects/requirements/{requirement['id']}/claim",
-        {"version": 2, "idempotency_key": "unlinked"},
+        {"version": published.json()["version"], "idempotency_key": "unlinked"},
         content_type="application/json",
     )
     assert response.status_code == 403

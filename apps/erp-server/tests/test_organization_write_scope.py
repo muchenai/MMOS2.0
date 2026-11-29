@@ -35,10 +35,10 @@ def command(r, **changes):
     )
 
 
-def patch(r, person, data):
-    return r.client.patch(
-        f"/api/v1/hr/people/{person.pk}", data=data, content_type="application/json"
-    )
+def edit(r, person, data):
+    # 人员主库本期不开放直接编辑：granular 模式下 PATCH 路由在 API 层直接拒绝，
+    # 编辑范围由 HR 公开服务 save_person 的对象范围校验承担，这里直接驱动该服务。
+    return hr.save_person(r.actor, data, person_id=person.pk)
 
 
 @pytest.mark.parametrize("scope", ["department", "department_tree", "departments", "people"])
@@ -50,11 +50,15 @@ def test_person_edit_accepts_only_explicitly_authorized_target(roster, scope):
         grant.departments.add(r.department)
     if scope == "people":
         grant.people.add(r.peer)
-    response = patch(r, r.peer, {"name": "已授权修改"})
-    assert response.status_code == 200
+    closed = r.client.patch(
+        f"/api/v1/hr/people/{r.peer.pk}", data={"name": "直接修改"}, content_type="application/json"
+    )
+    assert closed.status_code == 403
+    assert edit(r, r.peer, {"name": "已授权修改"}).name == "已授权修改"
     r.peer.refresh_from_db()
     assert r.peer.name == "已授权修改"
-    assert patch(r, r.outsider, {"name": "越权修改"}).status_code == 403
+    with pytest.raises(PermissionDenied):
+        edit(r, r.outsider, {"name": "越权修改"})
     r.outsider.refresh_from_db()
     assert r.outsider.name == "scope-outsider"
 
@@ -63,8 +67,13 @@ def test_view_does_not_authorize_edit_and_status_scopes_are_independent(roster):
     r = roster
     grant_operation(r.person, "hr.view_people")
     grant_operation(r.person, "hr.edit_person", "department")
-    assert patch(r, r.peer, {"status": "INACTIVE"}).status_code == 403
-    assert patch(r, r.outsider, {"name": "越权"}).status_code == 403
+    with pytest.raises(PermissionDenied):
+        edit(r, r.peer, {"status": "INACTIVE"})
+    with pytest.raises(PermissionDenied):
+        edit(r, r.outsider, {"name": "越权"})
+    r.peer.refresh_from_db()
+    r.outsider.refresh_from_db()
+    assert (r.peer.status, r.outsider.name) == ("ACTIVE", "scope-outsider")
 
 
 def test_status_change_respects_person_deny_without_current_assignment(roster):
@@ -72,10 +81,11 @@ def test_status_change_respects_person_deny_without_current_assignment(roster):
     EmploymentAssignment.objects.filter(person=r.peer).delete()
     grant_operation(r.person, "hr.view_people")
     grant_operation(r.person, "hr.set_person_status", "department")
-    assert patch(r, r.peer, {"status": "INACTIVE"}).status_code == 200
+    assert edit(r, r.peer, {"status": "INACTIVE"}).status == "INACTIVE"
     deny = grant_operation(r.person, "hr.set_person_status", "people", effect="deny")
     deny.people.add(r.peer)
-    assert patch(r, r.peer, {"status": "ACTIVE"}).status_code == 403
+    with pytest.raises(PermissionDenied):
+        edit(r, r.peer, {"status": "ACTIVE"})
     r.peer.refresh_from_db()
     assert r.peer.status == "INACTIVE"
 
@@ -86,7 +96,10 @@ def test_all_edit_minus_person_deny_cannot_write(roster):
     grant_operation(r.person, "hr.edit_person")
     deny = grant_operation(r.person, "hr.edit_person", "people", effect="deny")
     deny.people.add(r.peer)
-    assert patch(r, r.peer, {"name": "被禁止"}).status_code == 403
+    with pytest.raises(PermissionDenied):
+        edit(r, r.peer, {"name": "被禁止"})
+    r.peer.refresh_from_db()
+    assert r.peer.name == "scope-peer"
     assert not iam.business_has_permission(r.actor, "hr.edit_person", owner_person_id=r.peer.pk)
 
 
@@ -219,7 +232,8 @@ def test_edit_and_status_intersection_prevents_partial_write(roster):
     grant_operation(r.person, "hr.edit_person", "department")
     grant = grant_operation(r.person, "hr.set_person_status", "people")
     grant.people.add(r.outsider)
-    assert patch(r, r.peer, {"name": "不能部分保存", "status": "INACTIVE"}).status_code == 403
+    with pytest.raises(PermissionDenied):
+        edit(r, r.peer, {"name": "不能部分保存", "status": "INACTIVE"})
     r.peer.refresh_from_db()
     assert (r.peer.name, r.peer.status) == ("scope-peer", "ACTIVE")
 
@@ -232,7 +246,10 @@ def test_person_allow_does_not_override_department_deny(roster):
     extra.people.add(r.outsider)
     deny = grant_operation(r.person, "hr.edit_person", "departments", effect="deny")
     deny.departments.add(r.other)
-    assert patch(r, r.outsider, {"name": "允许不得覆盖禁止"}).status_code == 403
+    with pytest.raises(PermissionDenied):
+        edit(r, r.outsider, {"name": "允许不得覆盖禁止"})
+    r.outsider.refresh_from_db()
+    assert r.outsider.name == "scope-outsider"
 
 
 def test_assignment_confirmation_rechecks_revoked_target_and_preserves_state(roster):

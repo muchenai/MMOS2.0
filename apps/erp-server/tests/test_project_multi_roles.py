@@ -267,8 +267,14 @@ def test_scalar_role_migration_preserves_departed_dual_role_identity_and_frozen_
     old = [("annotation", "0064_pmo_initiation_permission")]
     try:
         executor.migrate(old)
-        state = executor.loader.project_state(old).apps
-        person = Person.objects.create(
+        # Rolling annotation back also unapplies hr migrations that depend on it, so
+        # neither the runtime Person nor the target's ancestor state matches the
+        # table; build the state from what is really applied.
+        loader = MigrationExecutor(connection).loader
+        state = loader.project_state(
+            [key for key in loader.applied_migrations if key in loader.graph.nodes]
+        ).apps
+        person = state.get_model("hr", "Person").objects.create(
             employee_no="MIGRATION-LEFT", name="同名历史人", employment_status="LEFT"
         )
         person_id = person.pk

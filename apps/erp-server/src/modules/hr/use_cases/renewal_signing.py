@@ -14,7 +14,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 from modules.integration import services as integration
-from modules.integration.direct_contract_types import DirectContractResult
+from modules.integration.types import DirectContractResult
 
 from ..models import ContractRenewal, EmploymentContract, Person, RenewalSigningAttempt
 from .renewal_policy import (

@@ -37,13 +37,20 @@ def _scope_allows(scope, person_id, project):
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
-def quotation_responsibility_decision(actor, *, authorization=None):
-    """Preserve rev7's independently delegated responsibility and legacy fallback."""
+def quotation_responsibility_decision(actor, *, authorization=None, snapshot=None):
+    """Preserve rev7's independently delegated responsibility and legacy fallback.
+
+    ``snapshot`` is the caller's same-call ProjectReadAuthorization. It replaces the
+    cutover, person and scope reads (and the legacy fallback's rebuild) only; the
+    decision order and the live company-assignment check are unchanged.
+    """
     if authorization is not None and "rev7_quote_manager" in authorization:
         # The summary has already checked current identity/assignment; do not infer
         # a more specific failure (expiry, deny, etc.) from this boolean snapshot.
         allowed = authorization["rev7_quote_manager"]
-    elif business_permissions_enabled():
+    elif snapshot.granular if snapshot is not None else business_permissions_enabled():
+        if snapshot is not None:
+            authorization = {"person_id": snapshot.person_id, "scopes": snapshot.scopes}
         person_id = (
             authorization.get("person_id") if authorization is not None else active_person_id(actor)
         )
@@ -57,7 +64,7 @@ def quotation_responsibility_decision(actor, *, authorization=None):
     else:
         from .pmo_initiation import pmo_initiation_allowed
 
-        allowed = pmo_initiation_allowed(actor)
+        allowed = pmo_initiation_allowed(actor, authorization=snapshot)
     return ActionDecision(True) if allowed else _denied("permission.quotation_responsibility")
 
 

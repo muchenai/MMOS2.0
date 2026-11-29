@@ -764,21 +764,20 @@ def require_payload(
     fixed = {"version", "idempotency_key", *protocol}
     context = context or require_finance_workspace(actor)
     fields = []
-    for key, value in data.items():
-        if key in fixed:
-            continue
-        if key == "allocations":
-            for line in value or []:
-                require_payload(
-                    actor,
-                    resource,
-                    line,
-                    owners=owners,
-                    aliases=aliases,
-                    protocol=protocol,
-                    context=context,
-                )
-        else:
-            fields.append(mapping.get(key, "__unknown__"))
+
+    def collect(row):
+        for key, value in row.items():
+            if key in fixed:
+                continue
+            if key == "allocations":
+                for line in value or []:
+                    collect(line)
+            else:
+                fields.append(mapping.get(key, "__unknown__"))
+
+    collect(data)
+    # Lines share resource, owners and context: one check per owner covers every key.
     for owner in owners:
-        require_finance_fields(actor, resource, fields, owner_person_id=owner, context=context)
+        require_finance_fields(
+            actor, resource, list(dict.fromkeys(fields)), owner_person_id=owner, context=context
+        )

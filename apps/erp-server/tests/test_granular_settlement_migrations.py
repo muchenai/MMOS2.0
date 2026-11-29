@@ -7,11 +7,7 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-from test_granular_settlement_catalog import (
-    DEFINITIONS,
-    EXPECTED_BUSINESS_CODES,
-    QUOTATION_AMENDMENT_SCOPES,
-)
+from test_granular_settlement_catalog import DEFINITIONS, QUOTATION_AMENDMENT_SCOPES
 
 
 @pytest.mark.django_db(transaction=True)
@@ -285,8 +281,26 @@ def test_upgrade_from_each_existing_branch_keeps_project_permissions_and_source_
             .objects.filter(permissions=assignment_permission)
             .exists()
         )
-        assert len(BUSINESS_CATALOG) == len(EXPECTED_BUSINESS_CODES)
-        assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES
+        # The catalogue keeps growing with features; its exact contents are frozen in
+        # test_granular_settlement_catalog. The upgrade itself must leave every entry
+        # registered and grant none of the rows it registered.
+        final_permissions = final_apps.get_model("auth", "Permission").objects
+        registered = {
+            f"{app}.{codename}"
+            for app, codename in final_permissions.values_list(
+                "content_type__app_label", "codename"
+            )
+        }
+        assert set(BUSINESS_CATALOG) <= registered
+        registered_by_upgrade = final_permissions.exclude(pk__in=old_ids)
+        assert not registered_by_upgrade.filter(user__isnull=False).exists()
+        assert not registered_by_upgrade.filter(group__isnull=False).exists()
+        assert not registered_by_upgrade.filter(roleprofile__isnull=False).exists()
+        assert (
+            not final_apps.get_model("iam", "PermissionScope")
+            .objects.filter(permission__in=registered_by_upgrade)
+            .exists()
+        )
         assert {
             code for code, row in BUSINESS_CATALOG.items() if row.integration_status == "pending"
         } == SYNC_OPERATIONS - INTEGRATED_SYNC_OPERATIONS

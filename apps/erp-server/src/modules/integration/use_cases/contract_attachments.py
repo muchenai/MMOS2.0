@@ -15,7 +15,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
-from modules.iam.finance_field_catalog import CONTRACT_FIELD_KEYS
+from modules.iam.types import CONTRACT_FIELD_KEYS
 
 from ..feishu.contract_client import ContractClient, ContractClientError
 from ..models import ContractAttachment, ContractSource

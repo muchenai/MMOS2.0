@@ -2489,6 +2489,15 @@ from .use_cases.part_time_settlement_cost import (  # noqa: E402
 from .use_cases.part_time_settlement_import import (  # noqa: E402
     import_part_time_attachment as import_part_time_attachment,
 )
+
+
+def request_part_time_attachment_import(record_id, attachment_id, *, generation):
+    """Queue the annotation-owned import of an archived part-time attachment."""
+    from .tasks import import_part_time_attachment_task
+
+    import_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
+
+
 from .use_cases.part_time_settlement_import import (  # noqa: E402
     match_part_time_settlement_people as match_part_time_settlement_people,
 )

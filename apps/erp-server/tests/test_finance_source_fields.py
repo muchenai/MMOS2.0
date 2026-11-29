@@ -223,12 +223,28 @@ def test_quotation_resolution_gate_preserves_project_list(settings):
 
 
 def test_resolution_fields_are_independent_from_ordinary_receipt_edits():
+    from modules.annotation.use_cases.quotation_finance_access import COMMON, INPUTS
+
+    receipt = FINANCE_FIELDS["receipt"]
+    ordinary = ("reference", "reason")
+    ordinary_edits = {
+        receipt[key].code("edit") for key in ordinary if "edit" in receipt[key].actions
+    }
     for key in ("method", "receipt", "target_project", "evidence_url", "reference", "reason"):
-        field = FINANCE_FIELDS["receipt"].get("resolution_" + key)
+        field = receipt.get("resolution_" + key)
         assert field is not None
         assert "edit" in field.actions
-    assert "edit" not in FINANCE_FIELDS["receipt"]["reference"].actions
-    assert "edit" not in FINANCE_FIELDS["receipt"]["reason"].actions
+        # Ordinary receipt grants never unlock or gate a resolution field.
+        assert field.code("edit") not in ordinary_edits
+        assert not set(ordinary) & set(field.dependencies)
+    # Resolution payloads are authorized only through their own resolution_* fields.
+    assert not set(ordinary) & set(COMMON)
+    assert not set(ordinary) & set(INPUTS.values())
+    # The receipt reference stays an immutable source fact.
+    assert "edit" not in receipt["reference"].actions
+    # Cash corrections edit the ordinary receipt reason (78094087), never the resolution one.
+    assert "edit" in receipt["reason"].actions
+    assert not any(dep.startswith("resolution_") for dep in receipt["reason"].dependencies)
 
 
 def test_cost_history_and_import_original_obey_current_field_rights(settings, config, monkeypatch):

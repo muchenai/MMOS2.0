@@ -110,6 +110,13 @@ MENU_PAGES = (
         entry=(("annotation.read_personnel_schedule",),),
     ),
     MenuPage(
+        "project_personnel",
+        ("项目中心", "项目管理", "项目人员列表"),
+        "/project-personnel",
+        entry=(("annotation.view_project",),),
+        note="项目成员获授「项目资料」时也可见。",
+    ),
+    MenuPage(
         "intern_pool",
         ("项目中心", "待分配人员"),
         "/project-intern-pool",
@@ -391,6 +398,9 @@ OBJECT_PLACEMENTS = {
     "project_incentive_sync": Placement("project_settings", "专项激励同步"),
     "project_member_delegation": Placement("projects", f"{PROJECT_DETAIL} · 成员权限"),
     "project_signing": Placement("projects", f"{PROJECT_DETAIL} · 签单", ("todos",)),
+    "project_training_policy_revision": Placement(
+        "projects", f"{PROJECT_DETAIL} · 项目人员 · 培训周期配置"
+    ),
     "quotation": Placement("quotations"),
     "recruitment_request": Placement("recruitment"),
     "requirement": Placement("requirements"),
@@ -401,6 +411,7 @@ OBJECT_PLACEMENTS = {
     "settlement_summary": Placement("projects", f"{PROJECT_DETAIL} · 财务", ("acceptances",)),
     "sync": Placement("directory_sync"),
     "system_status": Placement("system_status"),
+    "training_checkout": Placement("candidates", "已签退人员"),
     "trial": Placement("trials"),
     "work_location": Placement("organization", "工作地点"),
 }

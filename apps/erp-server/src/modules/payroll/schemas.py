@@ -8,7 +8,7 @@ from ninja import Schema
 from pydantic import Field, StrictStr, ValidationInfo, field_validator, model_validator
 
 from erp_server.business import StrictSchema
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 
 class PositionCostQuery(Schema):

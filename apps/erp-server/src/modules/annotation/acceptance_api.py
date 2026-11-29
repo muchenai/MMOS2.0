@@ -6,7 +6,7 @@ from ninja import Router, Schema
 from pydantic import Field
 
 from erp_server.business import ERRORS, PositiveId
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 from . import services
 from .acceptance_schemas import (
