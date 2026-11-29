@@ -143,6 +143,10 @@ CHANGE_DEPENDENT = (
     "annotation.start_trial_retrospective",
     "annotation.correct_trial_result",
 ) + NEW_MANAGER_ACTIONS
+# 旧运行时的验收内部审核/退回除 manage+change+view 外，还要求当前 PMO 审核策略
+# 角色资格，因此不随 manage 来源复制，而由策略角色绑定单独复制，再经比较校验交集。
+ACCEPTANCE_REVIEW_ACTIONS = ("annotation.approve_acceptance", "annotation.return_acceptance")
+POLICY_REVIEW_SOURCE = "policy_binding"
 DJANGO_ACTIONS = {
     "hr.view_onboardingmaterialintake": ("hr.review_onboarding_materials",),
     "hr.issue_onboarding_material_links": ("hr.issue_onboarding_material_links",),
@@ -203,7 +207,7 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "historical-assignment-explicit-grants.v26"
+CONVERTER_COVERAGE_VERSION = "historical-assignment-explicit-grants.v27"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     frozenset(code for code, *_ in REFINED_DEFINITIONS)
@@ -451,7 +455,11 @@ def mapped_operations(key, scope, effect):
         return [(c, scope) for c in CHANGE_ACTIONS + (CHANGE_DEPENDENT if effect == "deny" else ())]
     if key == MANAGE:
         return (
-            [(c, "all") for c in (*VIEW_ACTIONS, *CHANGE_ACTIONS, *MANAGE_ACTIONS)]
+            [
+                (c, "all")
+                for c in (*VIEW_ACTIONS, *CHANGE_ACTIONS, *MANAGE_ACTIONS)
+                if c not in ACCEPTANCE_REVIEW_ACTIONS
+            ]
             + [(c, "self") for c in OWN_ACTIONS]
             + [("annotation.view_available_requirements", "all")]
         )
@@ -560,24 +568,39 @@ def build_report(now):
                 is_active=source.is_active,
                 valid_from=source.valid_from,
                 valid_until=source.valid_until,
-                binding_target=(
-                    dict(
-                        role_id=source.binding.role_id,
-                        target_type=source.binding.target_type,
-                        department_id=source.binding.department_id,
-                        position_id=source.binding.position_id,
-                        person_id=source.binding.person_id,
-                        include_descendants=source.binding.include_descendants,
-                        is_active=source.binding.is_active,
-                        valid_from=source.binding.valid_from,
-                        valid_until=source.binding.valid_until,
-                    )
-                    if source.binding_id
-                    else None
-                ),
+                binding_target=_binding_target(source.binding) if source.binding_id else None,
                 operations=[
                     dict(permission_code=c, scope=s)
                     for c, s in mapped_operations(key, source.scope, source.effect)
+                ],
+            )
+        )
+    # 验收审核/退回只复制给当前 PMO 审核策略角色的绑定，保留原目标、启停与期限。
+    # 旧运行时同时要求 manage 与全量项目查看；缺少这些来源的持有人会在比较中
+    # 出现差异并阻止切换，不能借策略角色扩大审核范围。
+    policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
+    for binding in (
+        AuthorizationBinding.objects.filter(
+            role_id=policy.role_id, is_legacy_source=False
+        ).order_by("pk")
+        if policy
+        else ()
+    ):
+        candidates.append(
+            dict(
+                source_type=POLICY_REVIEW_SOURCE,
+                source_id=binding.pk,
+                permission_code=None,
+                binding_id=binding.pk,
+                person_id=None,
+                effect="allow",
+                scope="all",
+                is_active=True,
+                valid_from=None,
+                valid_until=None,
+                binding_target=_binding_target(binding),
+                operations=[
+                    dict(permission_code=c, scope="all") for c in ACCEPTANCE_REVIEW_ACTIONS
                 ],
             )
         )
@@ -696,6 +719,7 @@ def build_report(now):
             "owner_and_view_intersections_required",
             "synthetic_file_purpose_and_owner_read_write_equivalence",
             "review_requires_current_policy_role_and_application_action_view_intersection",
+            "acceptance_review_requires_legacy_policy_role_and_management",
             "direct_requires_policy_department",
             "public_v1_ordinary_projects_require_pm_and_requirement_and_typed_children_require_parent",
             "nullable_legacy_projects_excluded_from_public_project_queries",
@@ -710,6 +734,20 @@ def build_report(now):
     if coverage["missing_operations"]:
         report["blocked_reasons"].append(dict(reason="converter_coverage_incomplete", **coverage))
     return report
+
+
+def _binding_target(binding):
+    return dict(
+        role_id=binding.role_id,
+        target_type=binding.target_type,
+        department_id=binding.department_id,
+        position_id=binding.position_id,
+        person_id=binding.person_id,
+        include_descendants=binding.include_descendants,
+        is_active=binding.is_active,
+        valid_from=binding.valid_from,
+        valid_until=binding.valid_until,
+    )
 
 
 def _owners(scope):
@@ -795,6 +833,10 @@ def _domain_projection(scopes, *, review_qualified, direct_qualified=False, lega
         result[operation] = _scope(
             _owners(scopes.get(operation, "none")) & _owners(scopes.get(VIEW, "none"))
         )
+    if not review_qualified:
+        # 旧运行时验收审核/退回另需 PMO 审核策略资格（含 manage 与全量项目查看）。
+        for operation in ACCEPTANCE_REVIEW_ACTIONS:
+            result[operation] = "none"
     for operation in OWN_ACTIONS:
         result[operation] = "self" if "self" in _owners(scopes.get(operation, "none")) else "none"
     for operation in ("annotation.approve_application", "annotation.return_application"):
@@ -945,7 +987,8 @@ def _compare_at(candidates, now):
         for key in CHANGE_DEPENDENT:
             scopes[key] = change if legacy_scopes[MANAGE] != "none" else "none"
         # Actual legacy adapter combinations. Management here requires manage,
-        # edit and view, not the initiation application's policy qualification.
+        # edit and view; only acceptance review/return additionally requires the
+        # current PMO policy qualification, applied in the legacy domain projection.
         for source, operations in FINANCIAL_MAPPINGS.items():
             permitted = _owners(legacy_scopes[source]) & _owners(view)
             if source != "annotation.view_settlement":
@@ -1102,8 +1145,14 @@ def materialize(candidates):
             if item["source_type"] == "scope"
             else None
         )
-        if source and source.binding_id:
-            original = source.binding
+        original = (
+            source.binding
+            if source and source.binding_id
+            else AuthorizationBinding.objects.get(pk=item["source_id"])
+            if item["source_type"] == POLICY_REVIEW_SOURCE
+            else None
+        )
+        if original:
             binding = AuthorizationBinding.objects.create(
                 role=original.role,
                 target_type=original.target_type,
@@ -1114,10 +1163,16 @@ def materialize(candidates):
                 is_active=original.is_active,
                 valid_from=original.valid_from,
                 valid_until=original.valid_until,
-                reason=f"Permission conversion of binding {original.pk}, scope {source.pk}",
+                reason=(
+                    f"Permission conversion of binding {original.pk}, scope {source.pk}"
+                    if source
+                    else f"Permission conversion of PMO policy binding {original.pk} "
+                    "for acceptance review"
+                ),
             )
         for operation in item["operations"]:
-            permission = permissions[operation["permission_code"]]
+            permission_label = operation["permission_code"]
+            permission = permissions[permission_label]
             if binding:
                 binding.role.permissions.add(permission)
             PermissionScope.objects.create(
@@ -1129,7 +1184,7 @@ def materialize(candidates):
                 is_active=item["is_active"],
                 valid_from=source.valid_from if source else None,
                 valid_until=source.valid_until if source else None,
-                reason=f"Converted {origin} {item['permission_code']}",
+                reason=f"Converted {origin} {item['permission_code'] or permission_label}",
             )
 
 

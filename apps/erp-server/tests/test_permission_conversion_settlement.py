@@ -10,12 +10,18 @@ from django.utils import timezone
 from ninja.errors import HttpError
 from tests.test_permission_conversion import apply, perm, preview, role_source
 
-from granular_helpers import create_ready_actor, grant_operation
+from granular_helpers import attach_company_fixture, create_ready_actor, grant_operation
 from granular_settlement_helpers import create_settlement_context
 from modules.annotation import services as annotation
 from modules.hr.models import EmploymentAssignment
 from modules.iam import services
-from modules.iam.models import BusinessPermissionCutover, PermissionScope, User
+from modules.iam.models import (
+    BusinessPermissionCutover,
+    PermissionScope,
+    ProjectAuthorizationPolicy,
+    RoleProfile,
+    User,
+)
 from modules.iam.use_cases.permission_conversion import mapped_operations
 
 pytestmark = pytest.mark.django_db
@@ -41,6 +47,12 @@ MANAGER = {
     "annotation.establish_project",
     "annotation.start_project_settlement",
     "annotation.close_project",
+}
+REVIEW = {"annotation.approve_acceptance", "annotation.return_acceptance"}
+OLD_MANAGER = {
+    "annotation.manage_all_projects": "all",
+    "annotation.view_quotation": "all",
+    "annotation.change_quotation": "all",
 }
 
 
@@ -138,33 +150,94 @@ def test_pm_public_acceptance_edit_survives_without_manager_or_finance(admin, ct
     )
 
 
-def test_actual_manager_without_initiation_policy_retains_acceptance_review(admin, ctx):
-    role_source(
-        ctx.person,
-        {
-            "annotation.manage_all_projects": "all",
-            "annotation.view_quotation": "all",
-            "annotation.change_quotation": "all",
-        },
-    )
+def _submit(ctx):
     ctx.batch.status = "SUBMITTED"
     ctx.batch.save(update_fields=["status"])
-    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is True
+
+
+def _review_phases(report, actor):
+    comparison = next(row for row in report["comparisons"] if row["user_id"] == actor.pk)
+    return {
+        phase: {code: comparison[phase][code] for code in REVIEW} for phase in ("before", "after")
+    }
+
+
+def _approve(ctx, reason):
+    return annotation.acceptance_review(
+        ctx.actor, ctx.batch.pk, {"version": 1, "approve": True, "reason": reason}
+    )
+
+
+def test_manager_without_pmo_policy_role_does_not_gain_acceptance_review(admin, ctx):
+    # 自 44107a86 起旧运行时验收审核/退回另需 PMO 审核策略资格；转换不得放宽。
+    role_source(ctx.person, OLD_MANAGER)
+    _submit(ctx)
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is False
     assert not services.project_reviewer_eligible(ctx.actor)
     report = preview(admin)
     assert report["blocked_reasons"] == []
+    assert _review_phases(report, ctx.actor) == {
+        phase: dict.fromkeys(REVIEW, "none") for phase in ("before", "after")
+    }
     apply(admin, report)
-    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is True
-    assert not services.project_reviewer_eligible(ctx.actor)
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is False
+    assert not any(services.business_has_permission(ctx.actor, code) for code in REVIEW)
+    assert all(services.business_has_permission(ctx.actor, code) for code in MANAGER - REVIEW)
     assert all(
         not services.business_has_permission(ctx.actor, code) for code in READS | INVOICE | RECEIPT
     )
-    assert (
-        annotation.acceptance_review(
-            ctx.actor, ctx.batch.pk, {"version": 1, "approve": True, "reason": "合法旧管理人"}
-        )["status"]
-        == "INTERNAL_APPROVED"
+    with pytest.raises(PermissionDenied):
+        _approve(ctx, "非 PMO 管理人")
+
+
+@pytest.mark.parametrize("layout", ["same_role", "separate_role"])
+def test_pmo_policy_reviewer_keeps_acceptance_review(admin, ctx, layout):
+    # 审核人绑定只匹配有公司的当前任职。
+    attach_company_fixture(ctx.person)
+    role = RoleProfile.objects.create(group=Group.objects.create(name=f"pmo-review-{layout}"))
+    services.initialize_pmo_policy(
+        department_id=ctx.person.organization_id, role_id=role.pk, actor=admin
     )
+    if layout == "separate_role":
+        # 策略角色只提供审核资格，管理组合来自另一角色。
+        role.permissions.clear()
+        PermissionScope.objects.filter(binding__role=role).delete()
+        role_source(ctx.person, OLD_MANAGER)
+    _submit(ctx)
+    assert services.project_reviewer_eligible(ctx.actor)
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is True
+    report = preview(admin)
+    assert report["blocked_reasons"] == []
+    assert _review_phases(report, ctx.actor) == {
+        phase: dict.fromkeys(REVIEW, "all") for phase in ("before", "after")
+    }
+    apply(admin, report)
+    assert services.project_reviewer_eligible(ctx.actor)
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is True
+    assert _approve(ctx, "PMO 审核人")["status"] == "INTERNAL_APPROVED"
+
+
+def test_policy_role_holder_without_management_blocks_conversion(admin, ctx):
+    # 复制给策略角色绑定的审核授权无法表达旧运行时的管理前提，持有人缺管理时必须阻止切换。
+    role, _ = role_source(
+        ctx.person, {"annotation.view_project": "self", "annotation.view_quotation": "self"}
+    )
+    ProjectAuthorizationPolicy.objects.create(pk=1, role=role, department=ctx.person.organization)
+    _submit(ctx)
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is False
+    report = preview(admin)
+    assert any(
+        row.get("reason") == "effective_runtime_difference"
+        and row.get("user_id") == ctx.actor.pk
+        and row.get("permission_code") == "annotation.approve_acceptance"
+        and row.get("before") == "none"
+        for row in report["blocked_reasons"]
+    )
+    with pytest.raises(HttpError) as refused:
+        apply(admin, report)
+    assert refused.value.status_code == 409
+    assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
+    assert annotation.acceptance_detail(ctx.actor, ctx.batch.pk)["can_approve"] is False
 
 
 @pytest.mark.parametrize(
@@ -204,7 +277,9 @@ def test_expiring_denials_keep_independent_finance_and_manager_intersections(
     capabilities = annotation.capabilities(ctx.actor)
     assert all(capabilities["operations"][code] is False for code in denied_codes)
     monkeypatch.setattr(timezone, "now", lambda: until + timedelta(seconds=1))
-    assert all(services.business_has_permission(ctx.actor, code) for code in denied_codes)
+    # 拒绝到期后恢复原组合；无 PMO 审核策略资格时验收审核/退回始终不可用。
+    assert all(services.business_has_permission(ctx.actor, code) for code in denied_codes - REVIEW)
+    assert not any(services.business_has_permission(ctx.actor, code) for code in REVIEW)
 
 
 def test_temporal_department_finance_sources_revoke_on_assignment_end(admin, ctx, monkeypatch):
