@@ -9,7 +9,7 @@ from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.db import connection
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -197,9 +197,11 @@ def _file_fingerprint(row):
 def _authorized_file_reference(actor, file_id, *, project_id, purpose, write, row=None):
     if row is None:
         row = get_object_or_404(FileObject, pk=file_id, status="READY")
+    elif row.status != "READY":
+        # A locked prefetch must not reveal unpublished rows that the READY lookup hides.
+        raise Http404
     if (
-        row.status != "READY"
-        or row.owner_kind != "PROJECT"
+        row.owner_kind != "PROJECT"
         or row.project_id != project_id
         or (purpose is not None and row.purpose != purpose)
     ):
