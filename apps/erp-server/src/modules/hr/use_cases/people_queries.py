@@ -250,6 +250,9 @@ def directory_entries(page):
             "manager_id": person.manager_id,
             # 列表使用现有人员资料与直属经理引用。
             "hire_date": person.hire_date,
+            "probation_start_date": person.probation_start_date,
+            "first_work_date": person.first_work_date,
+            "special_plans": person.special_plans,
             "employment_type": person.employment_type,
             "current_manager": (
                 {"id": manager.pk, "name": manager.name}

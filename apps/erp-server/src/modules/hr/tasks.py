@@ -134,3 +134,32 @@ def maintain_project_training_task():
     from .services import maintain_project_training
 
     return maintain_project_training()
+
+
+@shared_task(bind=True, ignore_result=True, max_retries=3)
+def process_renewal_signing_task(self, renewal_id, **options):
+    from .services import process_renewal_signing
+
+    try:
+        return process_renewal_signing(renewal_id, **options)
+    except Exception:
+        raise self.retry(exc=RuntimeError("renewal_processing_unavailable"), countdown=60) from None
+
+
+@shared_task(bind=True, ignore_result=True, max_retries=3)
+def deliver_renewal_notification_task(self, pk):
+    from .services import deliver_renewal_notification
+
+    try:
+        return deliver_renewal_notification(pk)
+    except Exception:
+        raise self.retry(
+            exc=RuntimeError("renewal_notice_processing_unavailable"), countdown=60
+        ) from None
+
+
+@shared_task(ignore_result=True)
+def maintain_renewal_execution_task():
+    from .services import maintain_renewal_execution
+
+    return maintain_renewal_execution()

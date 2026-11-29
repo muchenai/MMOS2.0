@@ -77,7 +77,7 @@ def list_historical_contracts(
         people = people.filter(pk=person_id)
     search = search.strip()
     records = (
-        EmploymentContract.objects.filter(details__source=HISTORICAL_SOURCE)
+        EmploymentContract.objects.filter(details__source__in=[HISTORICAL_SOURCE, "fadada_renewal"])
         .filter(status__in=["ACTIVE", "DELETED"] if include_deleted else ["ACTIVE"])
         .annotate(person_ref=KeyTextTransform("person_id", "details"))
     )
@@ -119,6 +119,12 @@ def list_historical_contracts(
         if execution_state and execution["state"] != execution_state:
             continue
         has_original = _archived_contract_path(contract) is not None
+        renewal_contract = facts.get("source") == "fadada_renewal"
+        from .renewal_detail import can_read_renewal_original
+
+        may_read_original = original_access and (
+            not renewal_contract or can_read_renewal_original(actor, person.pk)
+        )
         items.append(
             {
                 "id": contract.pk,
@@ -131,11 +137,12 @@ def list_historical_contracts(
                 "signed_at": facts.get("signed_at"),
                 "execution": execution,
                 "has_original": has_original,
-                "can_view_original": has_original and original_access,
-                "can_download_original": has_original and export_access,
+                "can_view_original": has_original and may_read_original,
+                "can_download_original": has_original and export_access and may_read_original,
                 "revision": facts.get("historical_revision", 0),
-                "can_edit": can_edit and contract.status == "ACTIVE",
+                "can_edit": can_edit and contract.status == "ACTIVE" and not renewal_contract,
                 "can_replace_original": can_edit
+                and not renewal_contract
                 and contract.status == "ACTIVE"
                 and original_access,
                 "deleted": contract.status == "DELETED",
@@ -202,12 +209,20 @@ def export_historical_contracts(actor, contract_ids):
     people = _visible_onboarding_people(actor)
     records = list(
         EmploymentContract.objects.filter(
-            pk__in=ids, status="ACTIVE", details__source=HISTORICAL_SOURCE
+            pk__in=ids, status="ACTIVE", details__source__in=[HISTORICAL_SOURCE, "fadada_renewal"]
         ).order_by("pk")
     )
     person_ids = [contract.details.get("person_id") for contract in records]
     visible_people = people.filter(pk__in=person_ids).in_bulk()
     if len(records) != len(ids) or any(person_id not in visible_people for person_id in person_ids):
+        raise PermissionDenied
+    from .renewal_detail import can_read_renewal_original
+
+    if any(
+        contract.details.get("source") == "fadada_renewal"
+        and not can_read_renewal_original(actor, contract.details["person_id"])
+        for contract in records
+    ):
         raise PermissionDenied
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # noqa: SIM115
     manifest = []
@@ -253,6 +268,19 @@ def export_historical_contracts(actor, contract_ids):
         )
         if not versions:
             raise HttpError(409, "所选历史合同原件均不可用，请核对归档状态后重试")
+        if (
+            not permits_historical_contract_read(actor)
+            or not permits_contract_action(actor, "hr.view_employmentcontract_original")
+            or not permits_contract_action(actor, "hr.export_employmentcontracts")
+            or _visible_onboarding_people(actor).filter(pk__in=person_ids).count()
+            != len(set(person_ids))
+            or any(
+                contract.details.get("source") == "fadada_renewal"
+                and not can_read_renewal_original(actor, contract.details["person_id"])
+                for contract in records
+            )
+        ):
+            raise PermissionDenied
         archive.seek(0)
         response = FileResponse(
             archive,
@@ -567,6 +595,13 @@ def list_historical_contract_changes(actor, contract_id, *, offset):
 def view_historical_contract_pdf(actor, contract_id, *, download=True):
     if not permits_historical_contract_read(actor):
         raise PermissionDenied
+    renewal = EmploymentContract.objects.filter(
+        pk=contract_id, details__source="fadada_renewal"
+    ).first()
+    if renewal:
+        from ..services import renewal_contract_pdf
+
+        return renewal_contract_pdf(actor, contract_id, download=download)
     if not permits_contract_action(actor, "hr.view_employmentcontract_original") or (
         download and not permits_contract_action(actor, "hr.export_employmentcontracts")
     ):

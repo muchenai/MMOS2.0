@@ -96,7 +96,12 @@ def subsidy_projections(actor, candidates):
         if fact:
             facts[candidate_id] = fact
         else:
-            case_id = details.get("local_training", {}).get("day_2", {}).get("onboarding_id")
+            second = details.get("local_training", {}).get("day_2", {})
+            review = second.get("subsidy_review")
+            if second.get("outcome") == "passed" and review:
+                facts[candidate_id] = review["basis"], {**review, "review_required": True}
+                continue
+            case_id = second.get("onboarding_id")
             if type(case_id) is int:
                 cases[case_id] = candidate_id
     if cases:
@@ -125,7 +130,9 @@ def subsidy_projections(actor, candidates):
             else 2
         )
         error = evidence.get("subsidy_generation")
-        if days is None:
+        if evidence.get("review_required"):
+            status = "review_required"
+        elif days is None:
             status = "missing_days"
         elif error in {"failed", "downstream_locked"}:
             status = error
@@ -136,7 +143,9 @@ def subsidy_projections(actor, candidates):
         projections[candidate_id] = {
             "state": status,
             "basis": basis,
-            "updated_at": record["updated_at"] if status == "generated" else None,
+            "updated_at": record["updated_at"]
+            if record and status in {"generated", "review_required"}
+            else None,
             "can_retry": status in {"failed", "not_generated"}
             and (
                 permits_onboarding_action(actor, "hr.manage_candidate_training_scope")

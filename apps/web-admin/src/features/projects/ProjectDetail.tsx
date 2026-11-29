@@ -31,7 +31,7 @@ import { ProjectCompactStages } from "./detail/ProjectCompactStages";
 import { projectRisk } from "./detail/projectDetailGroups";
 import "./detail/project-detail.css";
 
-export type ProjectSection = "overview" | "stages" | "acceptances" | "finance" | "history" | "signing" | "startup" | "pricing" | "external-metrics";
+export type ProjectSection = "overview" | "personnel" | "stages" | "acceptances" | "finance" | "history" | "signing" | "startup" | "pricing" | "external-metrics";
 import { canUseObjectAction, hasBusinessAccess } from "./permissions";
 
 export function ProjectDetail({ id, manageAll, navigate, section = "overview", stageKey, startupKind, capabilities }: {
@@ -82,8 +82,8 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const lifecycleCodes: Record<Schema["DeliveryAction"]["action"], string> = { ESTABLISH: "annotation.establish_project", START: "annotation.start_project_execution", FINAL_REVIEW: "annotation.request_final_acceptance", REOPEN: "annotation.reopen_project_execution", SETTLE: "annotation.start_project_settlement", CLOSE: "annotation.close_project", PAUSE: "annotation.pause_project_execution", RESUME: "annotation.resume_project_execution", UPDATE_PLAN: "annotation.update_project_execution_plan", STAGE_DELIVER: "annotation.edit_project_basics", FINAL_DELIVER: "annotation.edit_project_basics", CONFIRM_OPERATING: "annotation.edit_project_basics" };
   const lifecycleActions = (project.lifecycle_actions ?? []).filter((action): action is Schema["DeliveryAction"]["action"] => (!capabilities || capabilities.permissions_mode === "LEGACY" || Boolean(lifecycleCodes[action as Schema["DeliveryAction"]["action"]] && can(lifecycleCodes[action as Schema["DeliveryAction"]["action"]]!))));
   const fromExternalPeople = section === "external-metrics";
-  const activeSection = section === "signing" || section === "startup" || section === "pricing" || fromExternalPeople ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
-  const activeCategory = category?.projectId === id ? category.title : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : fromExternalPeople ? "产量与出勤" : undefined;
+  const activeSection = section === "personnel" || section === "signing" || section === "startup" || section === "pricing" || fromExternalPeople ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
+  const activeCategory = category?.projectId === id ? category.title : section === "personnel" ? "项目人员" : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : fromExternalPeople ? "产量与出勤" : undefined;
   const categoryContent = {
     "验收与回款": memberRead
       ? <MemberFinancialSummary key={id} projectId={id} actions={memberActions} />

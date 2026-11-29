@@ -401,6 +401,9 @@ BUSINESS_CATALOG = {
         "change_primary",
         ("department", "department_tree", "departments", "people", "all"),
     ),
+    "hr.import_assignment_history": PermissionDefinition(
+        "依据材料补录历史任职", "assignment", "import_history", ("all",)
+    ),
     "organization.view_companies": PermissionDefinition("查看公司", "company", "view", ("all",)),
     "organization.create_company": PermissionDefinition(
         "初始化公司", "company", "create", ("all",)
@@ -768,6 +771,7 @@ INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
         "hr.set_person_status",
         "hr.view_assignment_history",
         "hr.change_primary_assignment",
+        "hr.import_assignment_history",
         "organization.view_departments",
         "organization.create_department",
         "organization.edit_department",

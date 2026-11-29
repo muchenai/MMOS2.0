@@ -431,3 +431,26 @@ def test_unknown_source_fields_are_not_manual_configuration(roster):
         services.save_position_profile(r.actor, position_data(r, d, bonus_level="自行编造"))
     assert exc.value.status_code == 422
     assert not Position.objects.filter(company=r.company).exists()
+
+
+def test_position_source_configuration_is_editable_audited_and_versioned(roster, settings):
+    r = roster
+    settings.HR_POSITION_SOURCE_OPTIONS = {
+        "key_position_type": ["来源类型甲"],
+        "bonus_level": ["来源级别乙"],
+    }
+    d = services.save_department_profile(r.actor, department_data(r))
+    payload = position_data(r, d, key_position_type="来源类型甲", bonus_level="来源级别乙")
+    position = services.save_position_profile(r.actor, payload)
+    assert (position.key_position_type, position.bonus_level) == ("来源类型甲", "来源级别乙")
+    version = position.version
+    assert services.save_position_profile(r.actor, payload).pk == position.pk
+    position = services.save_position_profile(
+        r.actor,
+        position_data(r, d, expected_version=version, idempotency_key=None),
+        position_id=position.pk,
+    )
+    assert position.key_position_type == "来源类型甲" and position.bonus_level == "来源级别乙"
+    settings.HR_POSITION_SOURCE_OPTIONS = {}
+    options = services.position_configuration_options(r.actor, company_id=r.company.pk)
+    assert options["key_position_type"] == ["来源类型甲"]

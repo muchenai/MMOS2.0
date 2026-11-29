@@ -32,6 +32,18 @@ class FeishuBotClient:
 
     @sensitive_variables()
     def send_text(self, user_id, text, *, message_key, receive_id_type="user_id"):
+        return self._send(user_id, text, message_key=message_key, receive_id_type=receive_id_type)
+
+    @sensitive_variables()
+    def send_card(self, user_id, card, *, message_key):
+        if not isinstance(card, dict):
+            raise FeishuError("bot_content_invalid")
+        return self._send(
+            user_id, json.dumps(card, ensure_ascii=False), message_key=message_key, card=True
+        )
+
+    @sensitive_variables()
+    def _send(self, user_id, text, *, message_key, receive_id_type="user_id", card=False):
         # open_id / union_id cannot be copied from another application's identity.
         if (
             not isinstance(user_id, str)
@@ -65,8 +77,8 @@ class FeishuBotClient:
                 params={"receive_id_type": receive_id_type},
                 json={
                     "receive_id": user_id,
-                    "msg_type": "text",
-                    "content": json.dumps({"text": text}, ensure_ascii=False),
+                    "msg_type": "interactive" if card else "text",
+                    "content": text if card else json.dumps({"text": text}, ensure_ascii=False),
                     "uuid": uuid,
                 },
             ).get("data")

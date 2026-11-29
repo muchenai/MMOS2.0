@@ -93,3 +93,28 @@ it('submits the reviewed initialization fingerprint only after confirmation', as
   await waitFor(() => expect(callbacks.onSaved).toHaveBeenCalled());
   expect(post).toHaveBeenLastCalledWith('/api/v1/organization/structure/department-initialization', { body: { company_id: 1, apply: true, fingerprint: 'b'.repeat(64) } });
 });
+
+it('saves confirmed key position and bonus choices with the existing position version', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(
+    path.endsWith('/department-options') ? [
+      { id: 1, name: '测试公司', company_id: 1, kind: 'COMPANY', version: 0 },
+      { id: 2, name: '开发部', company_id: 1, kind: 'DEPARTMENT', version: 0 },
+    ] : path.endsWith('/position-configuration-options') ? { key_position_type: ['来源关键岗'], bonus_level: ['来源奖金级别'] } : [],
+  )));
+  put.mockResolvedValue(ok({}));
+  render(<AppProviders><FoundationEditor {...callbacks} kind="position" canSetStatus={false} position={{
+    position_id: 9, position_code: 'P9', position_name: '工程师', position_type: 'REGULAR', organization_id: 2,
+    company_id: 1, company_name: '测试公司', department_id: 2, department_name: '开发部', default_manager_id: null,
+    validity_mode: 'ALWAYS_ENABLED', valid_from: null, valid_until: null, status: 'ACTIVE', version: 4,
+    key_position_type: '', bonus_level: '',
+  }} /></AppProviders>);
+  await waitFor(() => expect(screen.getByRole('combobox', { name: '关键岗位类型' })).not.toBeDisabled());
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '关键岗位类型' }));
+  fireEvent.click(await screen.findByText('来源关键岗', { selector: '.ant-select-item-option-content' }));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '奖金级别' }));
+  fireEvent.click(await screen.findByText('来源奖金级别', { selector: '.ant-select-item-option-content' }));
+  fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/organization/structure/positions/{object_id}', expect.objectContaining({
+    params: { path: { object_id: 9 } }, body: expect.objectContaining({ expected_version: 4, key_position_type: '来源关键岗', bonus_level: '来源奖金级别' }),
+  })));
+});

@@ -218,6 +218,9 @@ def _link_passed_training(candidate, result):
         from .onboarding_company_account import ensure_account_request
 
         ensure_account_request(onboarding)
+    from .onboarding_anomalies import sync_onboarding_intent_reminders
+
+    sync_onboarding_intent_reminders(onboarding, candidate)
     return {**result, "onboarding_id": onboarding.pk, "onboarding_link_issue": None}
 
 
@@ -309,8 +312,10 @@ def record_local_training_pass(
     if correction_reason is not None:
         _authorize(actor, CORRECT_TRAINING)
         correction_reason = correction_reason.strip()
-        if not correction_reason or len(correction_reason) > 200 or outcome != "eliminated":
-            raise HttpError(422, "请填写更正原因，并选择淘汰结果")
+        if not correction_reason or len(correction_reason) > 200:
+            raise HttpError(422, "请填写有效更正原因")
+        if outcome != "eliminated" and not (day == 2 and outcome == "passed"):
+            raise HttpError(422, "请选择有效的淘汰或第二天通过结果")
     if day not in (1, 2):
         raise HttpError(400, "培训日须为第一天或第二天")
     if outcome not in {"passed", "eliminated", "reserve"} or (day == 1 and outcome == "reserve"):
@@ -397,16 +402,26 @@ def record_local_training_pass(
         else:
             result["reserve_requirement"] = reserve_requirement.strip()
     if day == 2 and outcome == "passed":
+        if correction_reason and previous.get("onboarding_id"):
+            result["onboarding_id"] = previous["onboarding_id"]
+        prior_subsidy = subsidy_fact(details) if correction_reason else None
+        if prior_subsidy and payroll.read_training_subsidies([candidate.pk], include_amount=False):
+            result["subsidy_review"] = {
+                "basis": prior_subsidy[0],
+                "subsidy_days": prior_subsidy[1].get("subsidy_days"),
+            }
         result = _link_with_recovery(candidate, result)
         if result.get("onboarding_id") and not _reconcile_after_training(candidate):
             result["onboarding_link_issue"] = "onboarding_conflict"
 
-    if correction_reason is not None:
+    if correction_reason is not None and outcome == "eliminated":
         result["onboarding_id"] = previous.get("onboarding_id")
         if result["onboarding_id"] is not None:
             _terminate_corrected_onboarding(actor, candidate, result["onboarding_id"], now)
     if correction_reason is not None:
-        result["subsidy_correction_reason"] = correction_reason
+        result["correction_reason"] = correction_reason
+        if outcome == "eliminated":
+            result["subsidy_correction_reason"] = correction_reason
     candidate.details = {
         **details,
         "local_training": {**training, day_key: result, "schedule": schedule},

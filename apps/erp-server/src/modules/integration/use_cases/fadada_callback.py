@@ -107,16 +107,26 @@ def receive_callback(raw: bytes, content_type: str, headers) -> CallbackEvent:
         raise CallbackRejected("callback_without_task", 400)
 
     from modules.hr.models import EmploymentContract
-    from modules.hr.use_cases.direct_onboarding_contract import SOURCE
 
     contract = (
-        EmploymentContract.objects.filter(details__source=SOURCE, details__task_id=task_id)
+        EmploymentContract.objects.filter(
+            details__source__in=["fadada_direct", "fadada_renewal"], details__task_id=task_id
+        )
         .order_by("-pk")
         .first()
     )
     if contract is None:
         return CallbackEvent(event=event, task_id=task_id, ignored="unknown_task")
     details = contract.details if isinstance(contract.details, dict) else {}
+    if details.get("source") == "fadada_renewal":
+        from modules.hr.services import request_renewal_contract_followup
+
+        if event and event not in TASK_EVENTS:
+            return CallbackEvent(event=event, task_id=task_id, ignored="unhandled_event")
+        queued = request_renewal_contract_followup(contract.pk)
+        return CallbackEvent(
+            event=event, task_id=task_id, queued=queued, provider={"contract_id": contract.pk}
+        )
     onboarding_id = details.get("onboarding_id")
     if not isinstance(onboarding_id, int):
         return CallbackEvent(event=event, task_id=task_id, ignored="unlinked_task")

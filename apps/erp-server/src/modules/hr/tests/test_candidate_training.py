@@ -280,10 +280,16 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
         services.record_local_account_result(actor, onboarding_id, account_id="demo") == activated
     )
 
-    assert services.list_local_onboarding_accounts(actor) == [
+    accounts = services.list_local_onboarding_accounts(actor)
+    reminders = accounts[0].pop("anomalies")
+    assert len(reminders) == 1
+    assert reminders[0]["kind"] == "INTENT_UNCONFIRMED"
+    assert reminders[0]["state"] == "OPEN"
+    assert reminders[0]["recipient_role"] == "HR"
+    assert reminders[0]["dispatches"][0]["state"] == "BLOCKED"
+    assert accounts == [
         {
             "id": onboarding_id,
-            "anomalies": [],
             "candidate_id": candidate.pk,
             "recruitment_number": "DEMO-TRAINING",
             "person_name": "培训候选人",

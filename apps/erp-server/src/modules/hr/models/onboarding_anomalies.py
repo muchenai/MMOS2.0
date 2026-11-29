@@ -5,6 +5,7 @@ class OnboardingAnomaly(models.Model):
     """Persistent, idempotent follow-up item for an onboarding case."""
 
     class Kind(models.TextChoices):
+        INTENT_UNCONFIRMED = "INTENT_UNCONFIRMED", "入职意愿待确认"
         ACCOUNT_UNACTIVATED = "ACCOUNT_UNACTIVATED", "企业账号未激活"
         CONTRACT_UNSIGNED = "CONTRACT_UNSIGNED", "合同未签"
         MATERIAL_INCOMPLETE = "MATERIAL_INCOMPLETE", "入职资料不全"

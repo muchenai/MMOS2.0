@@ -6,6 +6,8 @@ import { ResourceState } from "../ResourceState";
 import { ProjectExternalPeopleTools } from "../../external-people/ProjectExternalPeopleTools";
 import { ProjectTrainingAssessmentDialog } from "../../hr/ProjectTrainingPanel";
 import { ProjectTrainingPolicy } from "../../hr/ProjectTrainingPolicy";
+import { PersonnelMarkers } from '../PersonnelMarkers';
+import { trainingStageLabels, anomalyLabels } from '../personnelPresentation';
 
 type Person = Schema["ProjectPersonnelOut"];
 const identityColumns: TableColumnsType<Person> = [
@@ -21,6 +23,7 @@ const configuredColumns: TableColumnsType<Person> = [
 ];
 const outputColumns: TableColumnsType<Person> = [
   ...identityColumns,
+  { title: '培训 / 入职 / 计划', key: 'markers', width: 240, render: (_, row) => <PersonnelMarkers row={row} /> },
   { title: "人员身份", key: "identity-status", width: 94, render: (_, row) => <div className="roster-stack">
     <span>{row.member_type === "EXTERNAL" ? "外部" : "内部"}</span>
     {row.member_type === "EXTERNAL" && (row.identity_status === "UNVERIFIED"
@@ -55,6 +58,10 @@ function PersonnelSection({ title, rows, columns, actions, width, filters, class
 export function ProjectPersonnel({ projectId, onDenied, configuredActions, navigate }: { projectId: number; onDenied: (error: Error) => void; configuredActions?: ReactNode; navigate?: (path: string) => void }) {
   const [search, setSearch] = useState("");
   const [memberType, setMemberType] = useState("ALL");
+  const [trainingStage, setTrainingStage] = useState<string>();
+  const [anomaly, setAnomaly] = useState<string>();
+  const [specialPlan, setSpecialPlan] = useState<string>();
+  const [workType, setWorkType] = useState<string>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [historyMemberType, setHistoryMemberType] = useState("ALL");
@@ -66,6 +73,10 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const configured = state.data.filter(person => person.sources?.includes("职责配置"));
   const matches = (person: Person) => (memberType === "ALL" || person.member_type === memberType)
+    && (!trainingStage || person.training_stage === trainingStage)
+    && (!anomaly || person.onboarding_anomalies?.includes(anomaly))
+    && (!specialPlan || person.special_plans?.includes(specialPlan))
+    && (!workType || person.work_types?.includes(workType))
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const current = state.data.filter(person => person.current_member && matches(person));
   const past = state.data.filter(person => !person.current_member && person.sources?.some(source => ["产出同步", "项目成员", "候选人培训"].includes(source)));
@@ -80,6 +91,10 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
     </Flex>} filters={<Flex wrap gap={12}>
       <Input aria-label="搜索项目成员" placeholder="搜索人员编号或姓名" allowClear value={search} onChange={event => setSearch(event.target.value)} style={{ maxWidth: 300 }} />
       <Select id={`project-personnel-type-${projectId}`} aria-label="人员性质" value={memberType} onChange={setMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
+      <Select aria-label="培训阶段" allowClear placeholder="全部培训阶段" style={{ width: 160 }} value={trainingStage} onChange={setTrainingStage} options={Object.entries(trainingStageLabels).map(([value, label]) => ({ value, label }))} />
+      <Select aria-label="入职异常" allowClear placeholder="全部入职异常" style={{ width: 170 }} value={anomaly} onChange={setAnomaly} options={Object.entries(anomalyLabels).map(([value, label]) => ({ value, label }))} />
+      <Select aria-label="特殊计划" allowClear placeholder="全部特殊计划" style={{ width: 160 }} value={specialPlan} onChange={setSpecialPlan} options={[...new Set(state.data.flatMap(row => row.special_plans ?? []))].map(value => ({ value, label: value }))} />
+      <Select aria-label="工作类型" allowClear placeholder="全部工作类型" style={{ width: 160 }} value={workType} onChange={setWorkType} options={[...new Set(state.data.flatMap(row => row.work_types ?? []))].map(value => ({ value, label: value }))} />
     </Flex>} />
     <PersonnelSection className="project-personnel-config" title="项目管理人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={572} />
     </Flex>

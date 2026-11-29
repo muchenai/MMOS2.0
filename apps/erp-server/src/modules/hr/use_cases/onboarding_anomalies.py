@@ -39,6 +39,15 @@ def _priority(day: date, kind: str) -> bool:
 
 
 def _fact(kind: str, row: dict) -> tuple[str, str]:
+    if kind == OnboardingAnomaly.Kind.INTENT_UNCONFIRMED:
+        resolved = row.get("hiring_intent") in {"CONFIRMED", "DECLINED"} or row.get(
+            "hiring_confirmed"
+        )
+        return (
+            (OnboardingAnomaly.State.RESOLVED, "")
+            if resolved
+            else (OnboardingAnomaly.State.OPEN, "请跟进入职意愿并由人事确认")
+        )
     if kind == OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED:
         account = row["account"]
         if account.get("status") == "activated":
@@ -263,6 +272,47 @@ def open_contract_failure_anomaly(
     )
 
 
+@transaction.atomic
+def sync_onboarding_intent_reminders(row, candidate):
+    """Training pass opens one durable follow-up per current recipient."""
+    from .local_onboarding_account import _preparation_facts
+
+    row = PendingOnboarding.objects.select_for_update().get(pk=row.pk)
+    resolved = row.status != "ACTIVE" or _preparation_facts(row)["hiring_intent"] in {
+        "CONFIRMED",
+        "DECLINED",
+    }
+    recipients = [] if resolved else _recipients(candidate)
+    reminders = OnboardingAnomaly.objects.filter(onboarding=row, kind="INTENT_UNCONFIRMED")
+    retired = reminders.exclude(state="RESOLVED").exclude(
+        recipient_key__in=[recipient[1] for recipient in recipients]
+    )
+    for reminder in retired:
+        reminder.state = "RESOLVED"
+        reminder.resolved_at = timezone.now()
+        reminder.reason = "" if resolved else "入职意愿跟进人已调整"
+        reminder.save(update_fields=["state", "resolved_at", "reason", "evaluated_at"])
+        _sync_dispatch(
+            reminder,
+            recipient_key=reminder.recipient_key,
+            recipient_user=reminder.recipient_user,
+            state="RESOLVED",
+        )
+    today = timezone.localdate(timezone=BJ)
+    for recipient in recipients:
+        existing = reminders.filter(recipient_key=recipient[1]).order_by("pk").first()
+        _write_anomaly(
+            row,
+            "INTENT_UNCONFIRMED",
+            recipient,
+            "OPEN",
+            "请跟进入职意愿并由人事确认",
+            existing.reminder_date if existing else today,
+            False,
+            "training_passed",
+        )
+
+
 def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list[OnboardingAnomaly]:
     """按指定北京时间提醒日生成或更新异常待办，重复调用保持幂等。"""
     authorize_onboarding_action(actor, "hr.view_pendingonboarding")
@@ -291,6 +341,9 @@ def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list
             else ""
         )
         for kind in OnboardingAnomaly.Kind.values:
+            if kind == OnboardingAnomaly.Kind.INTENT_UNCONFIRMED:
+                sync_onboarding_intent_reminders(onboarding, candidate)
+                continue
             if not regular_day and kind == OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED:
                 continue
             state, reason = _fact(kind, row)

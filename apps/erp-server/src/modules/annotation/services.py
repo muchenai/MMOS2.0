@@ -130,6 +130,7 @@ from .use_cases.external_people import (
     external_person_facts,
     link_external_person,
     reconcile_external_people,
+    resolve_external_project_conflict,
     split_external_person,
     verify_external_person,
 )
@@ -327,6 +328,7 @@ __all__ = [
     "reconcile_external_people",
     "split_external_person",
     "verify_external_person",
+    "resolve_external_project_conflict",
     "record_operating_report_failure",
     "operating_finance_summary",
     "operating_issue_count",
@@ -573,6 +575,12 @@ def project_personnel(actor, project_id):
     from .use_cases.project_personnel import project_personnel as execute
 
     return execute(actor, project_id)
+
+
+def project_personnel_summary(actor, **query):
+    from .use_cases.project_personnel import project_personnel_summary as execute
+
+    return execute(actor, **query)
 
 
 def authorize_personnel_handoff(actor, project_id, trigger):

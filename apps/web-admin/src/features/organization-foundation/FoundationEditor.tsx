@@ -12,6 +12,7 @@ type Position = Schema['PositionOut'];
 type Values = {
   name: string; parent_id: number; department_id: number; status: 'ACTIVE' | 'INACTIVE';
   sort_order: number; remarks: string; manager_user_id?: number; default_manager_id?: number;
+  key_position_type?: string; bonus_level?: string;
   validity_mode: 'DATE_RANGE' | 'ALWAYS_ENABLED' | 'ALWAYS_DISABLED'; valid_from?: Dayjs; valid_until?: Dayjs;
 };
 
@@ -35,6 +36,10 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
   const companyId = row?.company_id ?? root?.company_id ?? options.data?.[0]?.company_id;
   const departmentOptions = (options.data ?? []).filter(item => item.kind === 'DEPARTMENT');
   const [managerSearch, setManagerSearch] = useState('');
+  const configuration = useResource(useCallback((signal: AbortSignal) => {
+    if (kind !== 'position' || !companyId) return Promise.resolve({ key_position_type: [], bonus_level: [] });
+    return result(erpApi.GET('/api/v1/organization/structure/position-configuration-options', { params: { query: { company_id: companyId } }, signal }));
+  }, [companyId, kind]));
   const managers = useResource(useCallback((signal: AbortSignal) => {
     // 新部门可先建立，再配置账号；不额外打开员工全量查询入口。
     if (!companyId || kind === 'department' && !department) return Promise.resolve([]);
@@ -50,6 +55,7 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
     status: row?.status ?? 'ACTIVE', sort_order: department?.sort_order ?? 0, remarks: department?.remarks ?? '',
     manager_user_id: department?.manager_user_id ?? undefined, default_manager_id: position?.default_manager_id ?? undefined,
     validity_mode: position?.validity_mode as Values['validity_mode'] || undefined,
+    key_position_type: position?.key_position_type || undefined, bonus_level: position?.bonus_level || undefined,
     valid_from: position?.valid_from ? dayjs(position.valid_from) : undefined,
     valid_until: position?.valid_until ? dayjs(position.valid_until) : undefined,
   };
@@ -69,6 +75,7 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
           return result(erpApi.POST('/api/v1/organization/structure/departments', { body }));
         }
         const body: Schema['PositionProfileInput'] = { ...common, department_id: values.department_id, default_manager_id: values.default_manager_id ?? null,
+          key_position_type: values.key_position_type ?? '', bonus_level: values.bonus_level ?? '',
           validity_mode: values.validity_mode,
           // 永久模式下隐藏的旧日期不发送给服务器。
           valid_from: values.validity_mode === 'DATE_RANGE' ? values.valid_from?.format('YYYY-MM-DD') ?? null : null,
@@ -93,7 +100,10 @@ export function FoundationEditor({ kind, department, position, selectedDepartmen
           <Form.Item label="启用时间" name="valid_from" rules={[{ required: true }]}><DatePicker disabled={mutation.pending} /></Form.Item>
           <Form.Item label="截止日期" name="valid_until" dependencies={['valid_from']} rules={[{ required: true }, { validator: (_, value: Dayjs | undefined) => !value || !form.getFieldValue('valid_from') || !value.isBefore(form.getFieldValue('valid_from'), 'day') ? Promise.resolve() : Promise.reject(new Error('截止日期不能早于启用时间')) }]}><DatePicker disabled={mutation.pending} /></Form.Item>
         </>}
-        <p>关键岗位类型：{position?.key_position_type || '来源待核验'}；奖金级别：{position?.bonus_level || '来源待核验'}。配置经理不会修改员工当前经理。</p>
+        {(['key_position_type', 'bonus_level'] as const).map(field => <Form.Item key={field} label={field === 'key_position_type' ? '关键岗位类型' : '奖金级别'} name={field}>
+          <Select allowClear showSearch optionFilterProp="label" loading={configuration.loading} disabled={mutation.pending || configuration.loading || !!configuration.error} options={(configuration.data?.[field] ?? []).map(value => ({ value, label: value }))} placeholder="选择已确认来源选项" />
+        </Form.Item>)}
+        {configuration.error && <Alert type="error" title="岗位选项读取失败" action={<Button onClick={configuration.reload}>重试</Button>} />}
       </>}
       {!row && canSetStatus && <Form.Item label="状态" name="status"><Select options={[{ value: 'ACTIVE', label: '启用' }, { value: 'INACTIVE', label: '停用' }]} disabled={mutation.pending} /></Form.Item>}
       {managers.error && <Alert type="error" title="经理选项读取失败，请重试后保存" action={<Button onClick={managers.reload}>重试</Button>} />}

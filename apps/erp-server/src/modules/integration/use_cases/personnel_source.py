@@ -193,6 +193,35 @@ def personnel_source_snapshot(actor, person_id):
 
 
 @sensitive_variables()
+def personnel_contract_source(person_id):
+    """Private business input, bound to the current employee and verified mapping."""
+    row = (
+        FeishuPersonnelSourceSnapshot.objects.select_related("person")
+        .filter(
+            person_id=person_id,
+            source=SOURCE,
+            state="AVAILABLE",
+            last_success_at__isnull=False,
+        )
+        .first()
+    )
+    if (
+        row is None
+        or not row.source_record_id
+        or row.employee_no_snapshot != row.person.employee_no
+        or not row.mapping_digest
+        or row.mapping_digest != _mapping_digest()
+    ):
+        return None
+    return {
+        "fields": row.snapshot,
+        "source_record_id": row.source_record_id,
+        "mapping_digest": row.mapping_digest,
+        "read_at": row.last_success_at.isoformat(),
+    }
+
+
+@sensitive_variables()
 def refresh_personnel_source(actor, person_id, *, transport=None):
     person = _person(actor, person_id)
     attempted_at = timezone.now()
