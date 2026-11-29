@@ -8,6 +8,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from tests import test_finance_list_performance as finance_lists
 from tests.test_controlled_files import PNG
+from tests.test_finance_1030_cash import default_cash_account
 
 from finance_test_helpers import business_values, grant_finance
 from granular_helpers import grant_operation
@@ -143,10 +144,25 @@ def test_finance_selectors_refresh_authorization(ctx, read, revoke):
         read_options(read, ctx)
 
 
+class _CaptureAfterBoundary(CaptureQueriesContext):
+    """Exit is a no-op until the boundary started capture, so earlier errors surface."""
+
+    entered = False
+
+    def __enter__(self):
+        self.entered = True
+        return super().__enter__()
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if self.entered:
+            self.entered = False
+            super().__exit__(exc_type, exc_value, traceback)
+
+
 def capture_after(monkeypatch, module, name, callback=None):
     """Keep real mutation/audit effects, and measure only its response projection."""
     original = getattr(module, name)
-    queries = CaptureQueriesContext(connection)
+    queries = _CaptureAfterBoundary(connection)
 
     def boundary(*args, **kwargs):
         result = original(*args, **kwargs)
@@ -200,6 +216,23 @@ def test_receipt_write_response_budget_does_not_grow_with_allocations(ctx, mode,
         else ("view_cash_journal", "manage_cash_journal")
     ):
         grant_operation(ctx.person, "annotation." + code, "all")
+    # Bank fields are manual-only in both modes; a cash entry must name its account.
+    if mode == "GRANULAR":
+        grant_finance(ctx.person, "bank")
+    else:
+        from django.contrib.auth.models import Permission
+
+        ctx.actor.user_permissions.add(
+            *Permission.objects.filter(
+                content_type__app_label="iam",
+                codename__in=[
+                    "fin_bank_bank_id_view",
+                    "fin_bank_name_view",
+                    "fin_cash_bank_account_id_view",
+                    "fin_cash_bank_account_id_edit",
+                ],
+            )
+        )
     for number in range(1, 6):
         records(ctx, number)
     lines = [
@@ -214,6 +247,7 @@ def test_receipt_write_response_budget_does_not_grow_with_allocations(ctx, mode,
                 "business_date": timezone.localdate(),
                 "payer": "客户",
                 "summary": "实际收入",
+                "bank_account_id": default_cash_account().pk,
                 "income": "10.03",
                 "idempotency_key": "new",
                 "allocations": lines,
