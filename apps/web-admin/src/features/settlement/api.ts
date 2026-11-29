@@ -9,6 +9,7 @@ export type Receivable = Schema["SettlementReceivableOut"];
 export type ReceiptStatus = "POSTED" | "REVERSED";
 export type ReceiptSummary = Schema["SettlementReceiptSummary"];
 export type ReceivableSummary = Schema["SettlementReceivableSummary"];
+export type InvoiceSummary = Schema["SettlementInvoiceSummary"];
 /** Workspace receivable filter: unpaid amounts, or only the overdue part of them. */
 export type ReceivableScope = "outstanding" | "overdue";
 export type ListQuery ={ search?: string; project_id?: number; status?: Schema["AcceptanceStatus"]; stage?: "ALL" | "REVIEW" | "CHANGES" | "ACCEPTED"; offset: number; limit: number };
@@ -42,5 +43,6 @@ export const settlementApi = {
   // Totals are supplementary: the ledger list below owns denial handling and permission refreshes.
   receiptSummary: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/receipts/summary", { signal }), false),
   receivableSummary: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/receivables/summary", { signal }), false),
+  invoiceSummary: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/settlement/invoices/summary", { signal }), false),
   reverseInvoice: (invoice_id: number, body: Schema["SettlementReverse"]) => financialResponse(result(erpApi.POST("/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse", { params: { path: { invoice_id } }, body })), "invoice"),
 };

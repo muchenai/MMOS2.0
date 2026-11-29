@@ -73,6 +73,8 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
   const { navigate, embedded } = props;
   const selectedTab = () => new URLSearchParams(window.location.search).get("invoice_tab") === "invoices" ? "invoices" : "matters";
   const [activeKey, setActiveKey] = useState(selectedTab);
+  // Remounting the matters list makes it read the status a card just wrote to the URL, like a bookmark.
+  const [matterView, setMatterView] = useState(0);
   useEffect(() => {
     const onPopState = () => setActiveKey(selectedTab());
     window.addEventListener("popstate", onPopState);
@@ -88,12 +90,34 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
   }, [navigate, embedded]);
   if (props.embedded) return <InvoiceRecords {...props} />;
   const tabChange = (key: string) => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); };
+  const access = props.capabilities?.finance_fields?.invoice;
+  const showPending = () => {
+    updateFinanceQuery({ invoice_tab: "matters", matter_status: "PENDING", matter_page: undefined });
+    setActiveKey("matters"); setMatterView(view => view + 1);
+  };
   return <LedgerFrame title="开票" activeKey={activeKey} onTabChange={tabChange} tabs={[
     { key: "matters", label: "开票申请" },
     { key: "invoices", label: "发票" },
-  ]} render={slots => activeKey === "invoices"
-    ? <InvoiceRecords {...props} filters={slots.filters} pager={slots.pager} />
-    : <InvoiceMatters navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} onDenied={props.onDenied} filters={slots.filters} pager={slots.pager} />} />;
+  ]} render={slots => <>
+    {ledgerSlot(slots.summary, <InvoiceTotals access={access} onPending={showPending} />)}
+    {activeKey === "invoices"
+      ? <InvoiceRecords {...props} filters={slots.filters} pager={slots.pager} />
+      : <InvoiceMatters key={matterView} navigate={props.navigate} access={access} onDenied={props.onDenied} filters={slots.filters} pager={slots.pager} />}
+  </>} />;
+}
+/** 待开票 opens the matching matters; the monthly invoice figures only describe the ledger. */
+function InvoiceTotals({ access, onPending }: { access: FieldAccessMap | undefined; onPending: () => void }) {
+  const totals = useResource(useCallback((signal: AbortSignal) => settlementApi.invoiceSummary(signal), []));
+  const { pending_amount: pending, month_issued_amount: issued, month_reversed_amount: reversed, partial } = totals.data ?? {};
+  const hint = partial ? PARTIAL_TOTAL : undefined;
+  const unavailable = withheld(totals);
+  // The matters list filters status only when status and amount are fully readable.
+  const filterable = pending != null && fullRead(access, "status") && fullRead(access, "amount");
+  return <SummaryCards items={[
+    { label: "待开票金额", kind: "amount", unit: "元", value: pending, unavailable, hint, onClick: filterable ? onPending : undefined },
+    { label: "本月已开票", kind: "amount", unit: "元", status: "positive", value: issued, unavailable, hint },
+    { label: "本月已冲销", kind: "amount", unit: "元", value: reversed, unavailable, hint },
+  ]} />;
 }
 function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate, sticky, filters: filterTarget, pager }: ScopeProps & { canManage: boolean; sticky?: boolean; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> }) {
   const filter = useFilters(projectId, "invoice", true);
