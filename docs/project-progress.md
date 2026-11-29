@@ -2065,3 +2065,12 @@
   - 回滚时优先使用已归档的旧 Compose 和 `2afdc134` 旧镜像，不反向删除本次新增的表。如果新版本已经产生业务写入，恢复数据库备份前需要另行评估备份之后的数据差异。
 - 远端 CI：Engineering baseline run `46167098982`（push 触发，headSha `53019950`，创建于 2026-11-28T16:48:18Z）。2026-11-29 复查时状态仍为 queued，不能声明通过。
 - 未完成项：内置浏览器的登录后页面验收和定向 Playwright 主流程均未执行；远端 CI 尚未完成。AGENTS.md 指定的 `C:/MMOS2.0/docs/project-progress.md` 仍不存在，本条写在仓库副本中。
+
+### 2026-11-29 产出核实原因中文文案合并入 main
+
+- 用户 2026-11-29 要求补上“产出核实与补办”页签“核实原因”列缺少的中文文案，随后同意合并到 main 并推送到 origin。
+- 改动：提交 `9888a73d82d676bb9996a172b13c5ec0f7fc04f5`，分支 `fix/output-review-reason-labels`，基于 origin/main `dda81357208695cf4cf8744efdc0327d7ac113c5`。在 `apps/web-admin/src/features/personnel-scheduling/labels.ts` 中补上 11 个原因代码的中文文案：`IDENTITY_UNVERIFIED`、`SOURCE_INACTIVE`、`SOURCE_UNVERIFIED`、`UNCONFIRMED`、`MISSING_HOURS`、`ZERO_HOURS`、`NEGATIVE_HOURS`、`FUTURE_ATTENDANCE`、`PROJECT_PM_UNVERIFIED`、`MANAGEMENT_UNVERIFIED`、`CLASSIFICATION_UNVERIFIED`。这些代码来自 `personnel_reconciliation.py` 的 `_source_reason` 和 `_coverage`。批量结果中的错误码用的是同一个 `label`，也随之显示中文。`WITHDRAWN` 沿用与状态共用的“已撤回”。只改前端，不涉及后端、契约或迁移。
+- 测试：`ProjectPeoplePage.test.tsx` 新增用例，断言 cases 视图的原因列显示中文、不出现原因代码，并逐一检查 `refresh_output_cases` 会生成记录的 14 种原因都有文案。
+- 本地验证（提交 `9888a73d`）：`corepack pnpm lint`、`corepack pnpm typecheck`、`scripts/static_checks.py` 通过；`personnel-scheduling` 目录 Vitest 6 个文件 40 项通过。
+- 合并：主工作区 main 先从 `181eca62` 快进到 origin/main `dda81357`，再以 `--no-ff` 合入，合并提交 `1633d1941402d345a9a4aaea331b5a86baad2bb0`。它的树与 `9888a73d` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
+- 未完成项：真实页面未点验；远端 CI 以推送后的实际状态为准；本次未部署。
