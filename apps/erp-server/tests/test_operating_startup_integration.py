@@ -1,4 +1,4 @@
-"""The shared badge must preserve both independently introduced work queues."""
+"""The shared badge must preserve every independently introduced work queue."""
 
 from unittest.mock import Mock
 
@@ -25,16 +25,19 @@ def test_todo_count_combines_approval_startup_operating_and_signing_queues(
     startup = Mock(return_value=startup_count)
     operating = Mock(return_value=operating_count)
     signing = Mock(return_value=signing_count)
+    # The personnel schedule badge (real-user paths are tested in annotation) adds all four kinds.
+    personnel = Mock(return_value={"confirm": 1, "backfill": 1, "coordination": 1, "returns": 1})
     monkeypatch.setattr(todos, "_read_authorization", read_authorization)
     monkeypatch.setattr(todos, "_todo_query", query)
     monkeypatch.setattr(annotation_services, "pending_startup_count", startup)
     monkeypatch.setattr(annotation_services, "operating_issue_count", operating)
     monkeypatch.setattr(annotation_services, "signing_todo_count", signing)
+    monkeypatch.setattr(annotation_services, "personnel_schedule_todo_counts", personnel)
 
-    assert todo_count(actor) == {"count": expected}
+    assert todo_count(actor) == {"count": expected + 4}
 
     read_authorization.assert_called_once_with(actor)
     query.assert_called_once_with(actor, "PENDING", authorization)
-    startup.assert_called_once_with(actor)
-    operating.assert_called_once_with(actor)
-    signing.assert_called_once_with(actor)
+    # Every queue reuses the one request snapshot instead of re-evaluating IAM.
+    for queue in (startup, operating, signing, personnel):
+        queue.assert_called_once_with(actor, authorization=authorization)
