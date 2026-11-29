@@ -46,7 +46,7 @@ export function AcceptanceReviewContext({ batch, snapshot = {} }: { batch: Accep
     { key: "pm", label: "PM", children: text("pm_name") },
     { key: "title", label: "批次名称", children: text("title") },
     { key: "number", label: "验收编号", children: text("acceptance_no") },
-    { key: "amount", label: "金额（CNY）", children: text("amount") },
+    { key: "amount", label: "金额（元）", children: text("amount") },
     { key: "period", label: "验收周期", children: `${text("period_start")} 至 ${text("period_end")}` },
     { key: "quantity", label: "数据量描述", children: text("quantity_description") },
     { key: "scope", label: "交付范围", children: text("delivery_scope") },

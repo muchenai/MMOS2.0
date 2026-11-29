@@ -47,24 +47,24 @@ export function CashRecords({ query, canManage, onChanged, approvalContext, stic
   const changed = () => { state.reload(); onChanged?.(); window.dispatchEvent(new Event("cash-journal:changed")); };
   const failure = state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />;
   const records = !state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <Table<CashEntry> className="cash-records-table" sticky={sticky} onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
-      { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", render: (value: string) => <Typography.Text className="cash-summary-cell" ellipsis={{ tooltip: value }}>{value}</Typography.Text> }, { title: "收付款人", dataIndex: "payer", render: (value: string) => value || "未填写" },
+      { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", render: (value: string) => <Typography.Text className="cash-summary-cell" ellipsis={{ tooltip: value }}>{value}</Typography.Text> }, { title: "收付款方", dataIndex: "payer", render: (value: string) => value || "未填写" },
       { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => value ?? "未归属" },
-      { title: "账户余额（元）", dataIndex: "account_balance", align: "right", render: (value: string | null) => value ?? "待核对" },
+      { title: "账户余额（元）", dataIndex: "account_balance", align: "right", render: (value: string | null) => value ?? "—" },
       { title: "内部转账", dataIndex: "transfer_status", render: (value: string | null) => value === "PAIRED" || value === "ACTIVE" ? "已配对" : value === "IN_TRANSIT" ? "待配对" : "—" },
       { title: "资金用途", dataIndex: "purpose", render: cashPurposeLabel },
       { title: "收入（元）", dataIndex: "income", align: "right" }, { title: "支出（元）", dataIndex: "expense", align: "right" },
       { title: "变动前余额（元）", dataIndex: "balance_before", align: "right", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
-      { title: "变动后余额（元）", dataIndex: "balance", align: "right", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
+      { title: "余额（元）", dataIndex: "balance", align: "right", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
       { title: "记账状态", dataIndex: "inclusion_state", render: (value: string | null) => inclusionLabels[value ?? ""] ?? "待核对" },
       { title: "操作人", dataIndex: "recorded_actor_name", render: (value: string | null) => value || "未知" },
-      { title: "已关联（元）", dataIndex: "allocated_amount", align: "right", render: (value: string | undefined) => value ?? "待核对" },
-      { title: "未关联（元）", dataIndex: "unallocated_amount", align: "right", render: (value: string | undefined) => value ?? "待核对" },
+      { title: "已关联（元）", dataIndex: "allocated_amount", align: "right", render: (value: string | undefined) => value ?? "—" },
+      { title: "未关联（元）", dataIndex: "unallocated_amount", align: "right", render: (value: string | undefined) => value ?? "—" },
       ...(query.category ? [{ title: "所选分类分配金额", dataIndex: "selected_category_amount", align: "right" as const }] : []),
       { title: "关联情况", dataIndex: "allocation_status", render: (value: string) => <Tag color={value === "pending_check" ? "orange" : undefined}>{statusLabels[value] ?? value}</Tag> },
       { title: "状态", render: (_: unknown, entry: CashEntry) => entry.status === "VOIDED" ? "已作废" : entry.is_opening ? "期初" : "有效" },
       { title: "登记时间", dataIndex: "created_at", render: formatDateTime, width: 170 },
       { title: "操作", width: 100, render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
-      ]} locale={{ emptyText: "当前条件没有登记记录；不代表已核实零业务。" }} />;
+      ]} locale={{ emptyText: "没有符合条件的记录" }} />;
   const detailDialog = detail !== undefined && <CashDetail approvalContext={approvalContext} entryId={detail} canManage={canManage} open={detailOpen} onClose={() => setDetailOpen(false)} afterClose={restoreFocus} onChanged={changed} />;
   if (pager) return <>
     <ScrollListNotices>{failure}</ScrollListNotices>
@@ -121,13 +121,13 @@ export function CashDetail({ approvalContext, entryId, canManage, onClose, onCha
         { key: "purpose", label: "资金用途", children: cashPurposeLabel(entry.purpose) },
         { key: "summary", label: "摘要", span: "filled" as const, children: entry.summary },
         { key: "account", label: "银行账户", children: entry.account_label ?? "未归属" },
-        { key: "accountBalance", label: "交易后余额（元）", children: entry.account_balance ?? balanceFallback(entry) },
+        { key: "accountBalance", label: "本笔后余额（元）", children: entry.account_balance ?? balanceFallback(entry) },
       ])} />
       <Typography.Title level={5}>关联业务</Typography.Title>
       {entry.allocations.length ? <CashAllocationTable rows={entry.allocations} label="关联业务" actions={canManage && entry.bank_account_id != null && entry.status === "ACTIVE" && entry.inclusion_state === "POSTED" && !entry.is_opening && !entry.original_entry_id && !entry.transfer_status && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && (cashCents(entry.expense) ?? 0n) > 0n && ["allocation_amount", "finance_approval_id", "reason"].every(key => canEditField(entry.field_access, key)) ? allocation => allocation.finance_approval_id ? <Space><Button onClick={() => setCorrection({ allocation, unlink: false })}>修改关联</Button><Button onClick={() => setCorrection({ allocation, unlink: true })}>解除关联</Button></Space> : null : undefined} /> : <Typography.Text type="secondary">暂无关联</Typography.Text>}
       {entry.allocations.length > 0 && <Descriptions column={{ xs: 1, sm: 2 }} items={financeItems(entry.field_access, { allocated: "allocated_amount", unallocated: "unallocated_amount" }, [
-        { key: "allocated", label: "已关联（元）", children: entry.allocated_amount ?? "待核对" },
-        { key: "unallocated", label: "未关联（元）", children: entry.unallocated_amount ?? "待核对" },
+        { key: "allocated", label: "已关联（元）", children: entry.allocated_amount ?? "—" },
+        { key: "unallocated", label: "未关联（元）", children: entry.unallocated_amount ?? "—" },
       ])} />}
       <Descriptions column={{ xs: 1, sm: 2 }} style={{ marginTop: 16 }} items={[
         ...(entry.evidence_reference && canReadField(entry.field_access, "evidence_reference") ? [{ key: "evidence", label: "收付凭证", children: entry.evidence_reference }] : []),

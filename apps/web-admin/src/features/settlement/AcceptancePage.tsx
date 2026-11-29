@@ -20,8 +20,8 @@ import { AcceptanceDetailPage } from "./AcceptanceDetailPage";
 import { handoffFailureMessage } from "./handoffMessage";
 const materialLink = (value: string) => value && safeLink(value) ? <a href={value} target="_blank" rel="noreferrer">打开资料</a> : "—";
 const labels: Record<string, string> = { DRAFT: "草稿", SUBMITTED: "待审核", INTERNAL_APPROVED: "待客户确认", NEEDS_CHANGES: "已退回", WITHDRAWN: "已撤回", PROCESSING: "财务交接中", ACCEPTED: "已生效", VOIDED: "已作废" };
-const invoiceLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "未产生开票事项", PENDING: "待开票", COMPLETED: "已处理", UNINVOICED: "待开票", PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
-const receiptLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", UNPAID: "未到账", PARTIAL: "部分到账", PAID: "已到账", HIDDEN: "无权查看" };
+const invoiceLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "未产生开票申请", PENDING: "待开票", COMPLETED: "已处理", UNINVOICED: "待开票", PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
+const receiptLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", UNPAID: "未回款", PARTIAL: "部分回款", PAID: "已回款", HIDDEN: "无权查看" };
 const billingLabels: Record<string, string> = { PENDING: "待财务处理", COMPLETED: "已处理" };
 export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDenied, projectScoped = false, onSelect }: { items: Acceptance[]; capabilities?: Capabilities; navigate: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void; projectScoped?: boolean; onSelect?: (id: number) => void }) {
   const [selectedId, setSelectedId] = useState<number>();
@@ -33,7 +33,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
     { title: "名称", width: 180, ellipsis: true, dataIndex: "title" },
     { title: "类型", width: 100, render: (_, row) => row.is_final ? "最终验收" : "阶段验收" },
     { title: "周期", width: 220, render: (_, row) => row.workflow_version === 2 ? `${row.period_start || "—"} 至 ${row.period_end || "—"}` : "历史流程" },
-    { title: "申报金额（CNY）", width: 160, dataIndex: "amount" }, { title: "验收状态", width: 130, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status} /> },
+    { title: "申报金额（元）", width: 160, dataIndex: "amount" }, { title: "验收状态", width: 130, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : labels[row.status] ?? row.status} /> },
     { title: "项目状态", width: 120, dataIndex: "project_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
     { title: "开票结果", width: 130, render: (_, row) => row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程" },
     { title: "操作", width: 260, render: (_, row) => <Space wrap><Button type="link" onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <AcceptanceActions capabilities={capabilities} batch={row} onChanged={onChanged} onDenied={onDenied} />}</Space> },
@@ -49,7 +49,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
           { key: "remarks", label: "备注", children: selected.remarks || "—" },
           { key: "handoff", label: "财务交接", children: selected.billing_error_code ? handoffFailureMessage(selected.billing_error_code) : selected.billing_request_status ? billingLabels[selected.billing_request_status] ?? selected.billing_request_status : "尚未交接" },
           { key: "invoice", label: "开票状态", children: invoiceLabels[selected.invoice_status] ?? selected.invoice_status },
-          { key: "receipt", label: "到账状态", children: receiptLabels[selected.receipt_status] ?? selected.receipt_status },
+          { key: "receipt", label: "回款状态", children: receiptLabels[selected.receipt_status] ?? selected.receipt_status },
         ] : [
           { key: "evidence", label: "客户确认凭证", children: materialLink(selected.evidence_url) },
           { key: "date", label: "客户确认日期", children: selected.confirmed_on || "—" },

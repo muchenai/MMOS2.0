@@ -18,7 +18,7 @@ it.each([
   ["/billing-applications/9", "/billing-applications", "开票安排", "开票申请详情"],
   ["/finance/billing-applications/9", "/invoices", "开票", "开票申请详情"],
   ["/acceptance-groups/7", "/acceptances", "验收管理", "合并验收详情"],
-  ["/finance-groups/7", "/invoices", "开票", "合并开票事项"],
+  ["/finance-groups/7", "/invoices", "开票", "合并开票申请"],
 ])("keeps the authorized parent link for %s", (path, parent, label, detail) => {
   expect(buildBreadcrumbs(path, "MMOS", [{ key: parent, label }])).toEqual([
     { label: "MMOS", href: "/" }, { label, href: parent }, { label: detail },

@@ -114,9 +114,9 @@ function input(label: string, value: string) { fireEvent.change(screen.getByLabe
 it("creates one actual income with a controlled allocation and retains the unallocated part", async () => {
   const saved = vi.fn();
   render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} open canManage direction="income" onClose={vi.fn()} onSaved={saved} /></AppProviders>);
-  input("实际收付日期", "2026-10-25"); input("摘要", "客户回款"); input("付款人", "客户甲"); input("本次实际收入（CNY）", "10000");
-  await selectTarget(); input("本次关联金额（CNY）", "6000");
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("保存后未关联：4000.00 CNY"));
+  input("实际收付日期", "2026-10-25"); input("摘要", "客户回款"); input("付款人", "客户甲"); input("本次实际收入（元）", "10000");
+  await selectTarget(); input("本次关联金额（元）", "6000");
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("保存后未关联：4000.00 元"));
   await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled());
   fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/));
   fireEvent.click(screen.getByRole("button", { name: "保存日记账" }));
@@ -128,7 +128,7 @@ it("creates one actual income with a controlled allocation and retains the unall
 
 it("rejects over-allocation before sending a request", async () => {
   render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} open canManage entry={entry} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  await selectTarget(); input("本次关联金额（CNY）", "4000.01");
+  await selectTarget(); input("本次关联金额（元）", "4000.01");
   fireEvent.click(screen.getByRole("button", { name: "保存追加关联" }));
   expect(await screen.findByText("关联金额合计不能超过本次可用金额")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -137,10 +137,10 @@ it("rejects over-allocation before sending a request", async () => {
 it("preserves a failed append and its idempotency key while guarding duplicate clicks", async () => {
   post.mockResolvedValue({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) });
   render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} open canManage entry={entry} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  await selectTarget(); input("本次关联金额（CNY）", "3000");
+  await selectTarget(); input("本次关联金额（元）", "3000");
   fireEvent.click(screen.getByRole("button", { name: "保存追加关联" }));
   await screen.findByText(/版本冲突/);
-  expect(screen.getByLabelText("本次关联金额（CNY）")).toHaveValue("3000");
+  expect(screen.getByLabelText("本次关联金额（元）")).toHaveValue("3000");
   const body = post.mock.calls[0][1].body;
   expect(body).toEqual({ version: 3, idempotency_key: expect.any(String), allocations: [{ receivable_id: 21, amount: "3000" }] });
   post.mockReturnValue(new Promise(() => {}));
@@ -243,8 +243,8 @@ it.each([
 });
 
 it.each([
-  { action: "登记收入", amount: "本次实际收入（CNY）", counterparty: "付款人", otherAmount: "本次实际支出（CNY）" },
-  { action: "登记支出", amount: "本次实际支出（CNY）", counterparty: "收款人", otherAmount: "本次实际收入（CNY）" },
+  { action: "登记收入", amount: "本次实际收入（元）", counterparty: "付款人", otherAmount: "本次实际支出（元）" },
+  { action: "登记支出", amount: "本次实际支出（元）", counterparty: "收款人", otherAmount: "本次实际收入（元）" },
 ])("opens $action in a centered form and cancellation neither saves nor retains draft values", async ({ action, amount, counterparty, otherAmount }) => {
   render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate /></AppProviders>);
   fireEvent.click(within(screen.getByRole("toolbar", { name: "日记账操作" })).getByRole("button", { name: action }));
@@ -277,7 +277,7 @@ it("blocks a deferred valid form submission after maintenance permission is revo
   try {
     const props = { open: true, entry, onClose: vi.fn(), onSaved: vi.fn() };
     const view = render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} {...props} canManage /></AppProviders>);
-    await selectTarget(); input("本次关联金额（CNY）", "3000");
+    await selectTarget(); input("本次关联金额（元）", "3000");
     await waitFor(() => expect(validator).toHaveBeenCalled());
     defer = true;
     fireEvent.click(screen.getByRole("button", { name: "保存追加关联" }));
@@ -308,7 +308,7 @@ it("changes the existing expense allocation with the released capacity", async (
   const allocation = { id: 'c83bf4f2-3789-4855-9dd6-739ce94208dd', finance_approval_id: 31, amount: '6000.00', category: 'PROJECT_PAYMENT', field_access: fullFinanceAccess('cash') };
   render(<AppProviders><CashJournalEditor open canManage entry={withFinanceFields({ ...entry, income: '0.00', expense: '10000.00', allocations: [allocation] }, 'cash')} allocation={allocation} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
   fireEvent.change(screen.getByRole('textbox', { name: '更正原因' }), { target: { value: '分配更正' } });
-  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（CNY）' }), { target: { value: '5000.00' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（元）' }), { target: { value: '5000.00' } });
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal/{entry_id}/allocations/{allocation_id}', expect.objectContaining({ body: expect.objectContaining({ version: 3, finance_approval_id: 31, amount: '5000.00', reason: '分配更正' }) })));
 });
@@ -316,7 +316,7 @@ it("changes the existing expense allocation with the released capacity", async (
 it("preselects the approval context in the existing append editor", async () => {
   render(<AppProviders><CashJournalEditor open canManage entry={withFinanceFields({ ...entry, income: '0.00', expense: '10000.00' }, 'cash')} approvalContext={{ id: 32, label: '合成审批' }} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
   expect(screen.getByText('合成审批')).toBeInTheDocument();
-  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（CNY）' }), { target: { value: '1000.00' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（元）' }), { target: { value: '1000.00' } });
   fireEvent.click(screen.getByRole('button', { name: '保存追加关联' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal/{entry_id}/allocations', expect.objectContaining({ body: expect.objectContaining({ allocations: [{ finance_approval_id: 32, amount: '1000.00' }] }) })));
 });

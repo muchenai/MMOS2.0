@@ -34,7 +34,7 @@ it("retains ordinary acceptance handoff history without financial metadata", asy
 it.each([true, false])("distinguishes hidden financial detail status from a genuine pending value (%s)", async hidden => {
   get.mockResolvedValue(ok({ ...group, finance_status: "PENDING", field_access: { ...fullFinanceAccess("invoice"), finance_status: { read: hidden ? "hidden" : "full", editable: false, exportable: false } } }));
   render(<AcceptanceGroupDetail groupId={7} finance />);
-  await screen.findByText("开票事项");
+  await screen.findByText("开票申请");
   if (hidden) {
     expect(screen.queryByText("待处理")).not.toBeInTheDocument();
     expect(screen.getByText("无权限")).toBeVisible();
@@ -71,7 +71,7 @@ it("shows approval facts without historical retry or financial editing controls"
   expect(screen.getByText("100.25")).toBeVisible();
   expect(screen.getByText("2026-10-01 至 2026-10-07")).toBeVisible();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/acceptance-groups/{group_id}", expect.objectContaining({ params: { path: { group_id: 7 } } }));
-  expect(screen.queryByText("当前开票合计（CNY）")).not.toBeInTheDocument();
+  expect(screen.queryByText("当前开票合计（元）")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "补推财务交接" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ it("shows one finance item and navigates its row to a group-scoped detail route"
   expect(source.searchParams.get("billing_mode")).toBe("groups");
   expect(source.searchParams.get("group_page")).toBe("2");
   expect(source.searchParams.get("group_search")).toBe("同客户");
-  fireEvent.click(screen.getByRole("button", { name: "查看合并开票事项" }));
+  fireEvent.click(screen.getByRole("button", { name: "查看合并开票申请" }));
   expect(navigate).toHaveBeenCalledTimes(2);
 });
 

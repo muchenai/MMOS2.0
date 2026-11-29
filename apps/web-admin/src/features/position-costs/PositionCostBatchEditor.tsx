@@ -261,7 +261,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
   const periodLabel = months.length > 1 ? `${months[0]} ～ ${months.at(-1)}` : month ?? '未选择期间';
   const fieldIssues = {
     positions: positions.length ? undefined : '请至少选择一个岗位',
-    month: month ? undefined : '请选择适用期间',
+    month: month ? undefined : '请选择适用月份',
     amount: !amount ? '请填写日成本' : /^\d+(\.\d{1,2})?$/.test(amount) ? undefined : '请输入非负金额，最多保留两位小数',
     mode: mode ? undefined : '请选择调整方式',
     duplicate: duplicate ? undefined : '请选择已有标准的处理方式',
@@ -333,7 +333,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
         <section className="cost-batch-settings" aria-labelledby="cost-settings-heading">
           <h3 id="cost-settings-heading">调整设置</h3>
           <Form layout="vertical" component="div">
-            <Form.Item label="适用期间" required validateStatus={issue('month') ? 'error' : undefined} help={issue('month')}>
+            <Form.Item label="适用月份" required validateStatus={issue('month') ? 'error' : undefined} help={issue('month')}>
               <Radio.Group disabled={busy} value={period} onChange={event => { invalidate(); setPeriod(event.target.value); }}
                 options={[{ label: '单月', value: 'month' }, { label: '季度', value: 'quarter' }]} />
               <DatePicker id="batch-month" aria-label="月份或季度" disabled={busy}

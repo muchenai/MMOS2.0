@@ -331,7 +331,7 @@ it('keeps every key approval fact in plain words without repeating the summary',
     expect(screen.getByText('该飞书审批已被撤销')).toBeInTheDocument();
     const lines = within(screen.getByRole('region', { name: '付款明细' }));
     expect(lines.getByRole('heading', { name: '付款明细（2 行）' })).toBeInTheDocument();
-    expect(lines.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['行号', '项目名称', '项目编号', '付款事由', '金额（CNY）']);
+    expect(lines.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['行号', '项目名称', '项目编号', '付款事由', '金额（元）']);
     expect(lines.getByText('乙项目')).toBeInTheDocument();
     const project = within(screen.getByRole('region', { name: '项目与成本' }));
     for (const text of ['P7', '未匹配', '飞书审批单包含多个项目的付款明细，各行保留待核对，不自动归集成本', '成本归集', '归集失败', '成本归集暂未完成，系统会自动重试。']) expect(project.getByText(text)).toBeInTheDocument();

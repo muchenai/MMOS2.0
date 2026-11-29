@@ -99,14 +99,14 @@ for (const width of [1440, 390]) {
     await dialog.getByLabel("实际收付日期", { exact: true }).press("Enter");
     await dialog.getByLabel("摘要", { exact: true }).fill("利息到账");
     await dialog.getByLabel("付款人", { exact: true }).fill("银行");
-    await dialog.getByLabel("本次实际收入（CNY）", { exact: true }).fill("20");
+    await dialog.getByLabel("本次实际收入（元）", { exact: true }).fill("20");
     await dialog.getByLabel("收付依据", { exact: true }).fill("银行回单");
     await dialog.getByRole("button", { name: "保存日记账" }).click();
     await expect(dialog).toHaveCount(0);
     await page.getByRole("button", { name: "查看明细" }).click();
     const detail = page.getByRole("dialog", { name: "日记账 #8" });
-    await detail.getByRole("button", { name: "登记实际退款" }).click();
-    dialog = page.getByRole("dialog", { name: "登记实际退款", exact: true });
+    await detail.getByRole("button", { name: "登记退款" }).click();
+    dialog = page.getByRole("dialog", { name: "登记退款", exact: true });
     await dialog.getByLabel("实际收付日期", { exact: true }).fill("2026-11-02");
     await dialog.getByLabel("实际收付日期", { exact: true }).press("Enter");
     await dialog.getByLabel("实际金额（元）", { exact: true }).fill("5");

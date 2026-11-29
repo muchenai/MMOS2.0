@@ -51,7 +51,7 @@ export function FinanceApprovalRecordPage({ path, recordId, capabilities, naviga
     const canonical = `${recordSection}/records/${recordId}`;
     if (path !== canonical) navigate(canonical + window.location.search + window.location.hash, { replace: true });
   }, [row, path, recordId, recordSection, navigate]);
-  return <ObjectDetailPage title="财务审批详情" back={{ label: "返回审批列表", onClick: () => navigate(financeReturnTo(recordSection, [financeApprovalBase, ...(grouped ? financeApprovalSections.map(section => financeApprovalSectionPath(section.type)) : [])])) }}>
+  return <ObjectDetailPage title="审批详情" back={{ label: "返回审批列表", onClick: () => navigate(financeReturnTo(recordSection, [financeApprovalBase, ...(grouped ? financeApprovalSections.map(section => financeApprovalSectionPath(section.type)) : [])])) }}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" size="large" style={{ width: "100%" }}>
       {row.read_status === "FAILED" && <Alert showIcon type="warning" title={row.last_success_at ? "本次读取失败，保留上次成功内容。" : "本次读取失败，尚无成功读取内容。"} description={sourceDiagnostic(row.failure_reason)} />}
       {row.read_status === "PENDING" && <Alert showIcon type="info" title={row.last_success_at ? "本次读取尚未完成；已有成功内容继续保留。" : "本次读取尚未完成，尚无成功读取内容。"} />}

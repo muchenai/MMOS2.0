@@ -31,7 +31,7 @@ it.each(['business_date', 'payer', 'category', 'allocation_amount'])('intersects
   const title = key === 'business_date' ? '实际收支趋势' : key === 'payer' ? '付款人收入排行' : '支出业务构成';
   expect(screen.getByRole('button', { name: title })).toBeDisabled();
   if (key === 'business_date') { expect(screen.queryByLabelText('财务开始日期')).not.toBeInTheDocument(); expect(get.mock.calls[0][1].params.query.date_from).toBeUndefined(); }
-  if (key === 'payer') expect(screen.queryByRole('searchbox', { name: '筛选收付款人' })).not.toBeInTheDocument();
+  if (key === 'payer') expect(screen.queryByRole('searchbox', { name: '筛选收付款方' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /收支净额/ }));
   await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining('cash-journal'), expect.objectContaining({ params: { query: expect.objectContaining({ direction: 'net', effective_only: true }) } })));
 });
@@ -40,7 +40,7 @@ it('requires full overview dimension decisions for filter and drill actions', as
   get.mockImplementation(async path => ({ data: path.endsWith('cash-overview') ? { ...overview, field_access: access, trend: [], composition: [], payers: [] } : { items: [], total: 0 }, response: new Response() }));
   render(<CashOverview cashAccess={fullFinanceAccess('cash')} overviewAccess={access} canManage={false} navigate={vi.fn()} />);
   await screen.findByText('800.05');
-  expect(screen.queryByRole('searchbox', { name: '筛选收付款人' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('searchbox', { name: '筛选收付款方' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('财务开始日期')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '付款人收入排行' })).toBeDisabled();
 });

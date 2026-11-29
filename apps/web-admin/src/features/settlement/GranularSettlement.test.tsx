@@ -171,9 +171,9 @@ it("summary-only loads no ledgers and exposes no ledger tabs", async () => {
   render(<ProjectFinance projectId={7} permissions={{ ...projectFixture, can_view_settlement_summary: true }} />);
   await screen.findByText("23.45");
   expect(get).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole("tab", { name: "开票台账" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "发票" })).not.toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "应收明细" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("tab", { name: "收款台账" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "回款" })).not.toBeInTheDocument();
 });
 
 it("invoice-only loads the authorized ledger without requesting summary", async () => {
@@ -186,7 +186,7 @@ it("invoice-only loads the authorized ledger without requesting summary", async 
 
 it.each([
   ["can_view_settlement_receipt", "receipts", "流水号"],
-  ["can_view_settlement_receivable", "receivables", "应收（CNY）"],
+  ["can_view_settlement_receivable", "receivables", "应收（元）"],
 ] as const)("loads only %s without any other financial reads", async (flag, endpoint, heading) => {
   render(<ProjectFinance projectId={7} permissions={{ ...projectFixture, [flag]: true }} />);
   await screen.findByRole("columnheader", { name: heading });
@@ -198,7 +198,7 @@ it("does not preload a second authorized ledger before its tab is selected", asy
   render(<ProjectFinance projectId={7} permissions={{ ...projectFixture, can_view_settlement_invoice: true, can_view_settlement_receipt: true }} />);
   await screen.findByRole("columnheader", { name: "发票号码" });
   expect(get).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("tab", { name: "收款台账" }));
+  fireEvent.click(screen.getByRole("tab", { name: "回款" }));
   await screen.findByRole("columnheader", { name: "流水号" });
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}/settlement/invoices", "/api/v1/annotation-projects/projects/{project_id}/settlement/receipts"]);
 });
@@ -358,7 +358,7 @@ async function mountAuthorityRoute(path: string, operations: Record<string, bool
     if (endpoint.endsWith("/allocation-options")) return ok(withFinanceFields({ count: 1, items: [{ id: 5, label: "发票5 · 首批", outstanding_amount: "10.00" }] }, "receivable"));
     return ok({ count: 0, items: [] });
   });
-  // The global invoice ledger opens on invoice matters; issued invoices live on the "历史开票" tab.
+  // The global invoice ledger opens on invoice matters; issued invoices live on the "发票" tab.
   window.history.replaceState(null, "", path === "/invoices" ? "/invoices?invoice_tab=invoices" : path);
   render(<AppProviders><App /></AppProviders>);
   const header = await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : path.includes("acceptances") ? "名称" : "流水号" }, { timeout: 10000 });
@@ -379,7 +379,7 @@ it.each([
   if (operation === "annotation.reverse_settlement_allocation") {
     fireEvent.click(await ledger.findByRole("button", { name: "查看详情" }));
     await waitFor(() => expect(window.location.pathname).toBe("/receipts/3"));
-    await screen.findByRole("button", { name: "返回收款列表" }, { timeout: 10000 });
+    await screen.findByRole("button", { name: "返回回款列表" }, { timeout: 10000 });
     ledger = within(document.body);
   }
   fireEvent.click(await ledger.findByRole("button", { name: button === "冲销" ? /^冲\s*销$/ : button }));
@@ -391,14 +391,14 @@ it.each([
     fireEvent.click(dialog.getByText("添加分配"));
     fireEvent.mouseDown(dialog.getByLabelText("应收款"));
     fireEvent.click(await screen.findByText("发票5 · 首批 · 待收 CNY 10.00"));
-    fireEvent.change(dialog.getByLabelText("本次分配金额（CNY）"), { target: { value: "10.00" } });
+    fireEvent.change(dialog.getByLabelText("本次分配金额（元）"), { target: { value: "10.00" } });
   }
   const submit = dialog.getByRole("button", { name: button === "冲销" ? "确认冲销" : /^保\s*存$/ });
   app.refresh({ ...operations, [operation]: false });
   await waitFor(() => expect(app.capabilityReads()).toBe(2));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   if (operation === "annotation.reverse_settlement_allocation") {
-    await screen.findByRole("button", { name: "返回收款列表" });
+    await screen.findByRole("button", { name: "返回回款列表" });
     await screen.findByText("INV5");
   } else {
     await screen.findByRole("columnheader", { name: path === "/invoices" ? "发票号码" : "流水号" });

@@ -78,7 +78,7 @@ it('opens change history by stable position ID', async () => {
   fireEvent.click(screen.getByRole('button', { name: '查看变更记录' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs/changes', expect.objectContaining({ params: { query: expect.objectContaining({ position_id: 21 }) } })));
   expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
-  expect((await screen.findByRole('columnheader', { name: '调整月份' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
+  expect((await screen.findByRole('columnheader', { name: '适用月份' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
 });
 it('separately gates batch and CSV actions', () => {
   render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { view_position_costs: true, import_position_costs: true } }} /></AppProviders>);

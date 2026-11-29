@@ -70,7 +70,7 @@ function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewA
     <CashFilters showPresets canFilterDates={canFilterDates} canFilterPayer={false} showGrain={false} value={effectiveQuery} onChange={(value) => { setQuery(value); setDrill(undefined); }} actions={<><Button onClick={state.reload}>刷新财务数据</Button><Button type={canManage ? "primary" : "default"} onClick={() => navigate("/workbench/cash")}>{canManage ? "维护日记账" : "查看日记账"}</Button></>} />
     {balance}
     <div className="cash-analysis-heading"><div><Typography.Title level={4}>收支分析</Typography.Title><Typography.Text type="secondary">{effectiveQuery.date_from || "最早登记"} 至 {effectiveQuery.date_to || "最新登记"}</Typography.Text></div>
-      {canFilterPayer && <label className="cash-analysis-payer">收付款人<Input.Search aria-label="筛选收付款人" placeholder="按完整名称筛选" allowClear onSearch={payer => { setQuery({ ...effectiveQuery, payer: payer.trim() || undefined }); setDrill(undefined); }} /></label>}
+      {canFilterPayer && <label className="cash-analysis-payer">收付款方<Input.Search aria-label="筛选收付款方" placeholder="按完整名称筛选" allowClear onSearch={payer => { setQuery({ ...effectiveQuery, payer: payer.trim() || undefined }); setDrill(undefined); }} /></label>}
     </div>
     {state.error && <Alert type="error" showIcon title={state.error.message} description={data ? `保留上次成功数据，更新时间 ${new Date(data.computed_at ?? "").toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}。` : "财务数据尚未成功读取。"} action={<Button onClick={state.reload}>重试</Button>} />}
     {!data && !state.error && <Spin aria-label="正在读取财务概览" />}
@@ -87,7 +87,7 @@ function LoadedCashOverview({ canViewBankAccounts = false, cashAccess, overviewA
     </>}
     {!data && balanceTrend}
     <Drawer title={<span id="cash-drill-title">{drill?.title}</span>} aria-labelledby="cash-drill-title" open={Boolean(drill)} onClose={() => setDrill(undefined)} size={1100} destroyOnHidden>
-      {drill && canDrill(drill.query) && <><Typography.Paragraph type="secondary">{drill.query.date_from || "最早登记"} 至 {drill.query.date_to || "最新登记"} · {drill.query.payer ?? "全部收付款人"}</Typography.Paragraph><CashRecords query={drill.query} canManage={canAllocate} onChanged={state.reload} /></>}
+      {drill && canDrill(drill.query) && <><Typography.Paragraph type="secondary">{drill.query.date_from || "最早登记"} 至 {drill.query.date_to || "最新登记"} · {drill.query.payer ?? "全部收付款方"}</Typography.Paragraph><CashRecords query={drill.query} canManage={canAllocate} onChanged={state.reload} /></>}
     </Drawer>
     {canViewBankAccounts && <BankAccountBalancePanel dateFrom={effectiveQuery.date_from} dateTo={effectiveQuery.date_to} canDrill={cashAccess?.bank_account_id?.read === "full"} navigate={navigate} />}
   </section>;

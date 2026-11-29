@@ -17,9 +17,9 @@ export function CashRefundDialog({ entry, kind, onSaved, onClose, onDenied }: Ca
   const attempt = useRef<{ content: string; key: string } | undefined>(undefined);
   const availableKey = kind === "REFUND" ? "refundable_amount" : "repayable_amount";
   const approvalLines = (entry.allocations ?? []).filter(line => line.finance_approval_id);
-  return <Modal open centered title={kind === "REFUND" ? "登记实际退款" : "登记借款归还"} width={680} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: "70vh", overflowY: "auto" } }}>
+  return <Modal open centered title={kind === "REFUND" ? "登记退款" : "登记借款归还"} width={680} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: "70vh", overflowY: "auto" } }}>
     <Typography.Paragraph>原流水 #{entry.id} · 本次按实际资金发生日期登记。</Typography.Paragraph>
-    {canReadField(entry.field_access, availableKey) && <Typography.Paragraph>可登记金额：{entry[availableKey] ?? "待核对"} 元</Typography.Paragraph>}
+    {canReadField(entry.field_access, availableKey) && <Typography.Paragraph>可登记金额：{entry[availableKey] ?? "—"} 元</Typography.Paragraph>}
     <Form form={form} layout="vertical" disabled={mutation.pending} initialValues={{ return_allocations: approvalLines.map(line => ({ original_allocation_id: line.id, amount: "" })) }} onFinish={values => void mutation.run(async () => {
       const lines = (values.return_allocations ?? []).filter(line => line.amount !== "" && line.amount != null);
       if (approvalLines.length && lines.reduce((total, line) => total + (cashCents(String(line.amount)) ?? 0n), 0n) !== cashCents(String(values.amount))) throw new Error("退款分配合计必须等于本次实际金额");

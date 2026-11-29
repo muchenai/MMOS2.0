@@ -152,7 +152,7 @@ function PaymentSummary({ row }: { row: SettlementDetail }) {
   const items = [
     ['项目名称', read('project_name', row.project_name)],
     ['审批单号', read('serial_number', row.serial_number ?? row.application.serial_number)],
-    ['审批结论', read('conclusion', conclusionLabels[row.conclusion ?? ''])],
+    ['审批结果', read('conclusion', conclusionLabels[row.conclusion ?? ''])],
     ['审批金额', paymentMoney(row, 'approved_amount')],
     ['已付金额', paymentMoney(row, 'paid_amount')],
     ['未付金额', paymentMoney(row, 'unpaid_amount')],

@@ -34,7 +34,7 @@ export function SourceApplication({ application, sticky, column = 1, extra = [] 
     {/* Scroll on narrow screens instead of breaking amounts and codes mid-word. */}
     {!!application.payment_details?.length && <Table sticky={sticky} rowKey="displayKey" size="small" pagination={false} scroll={{ x: 600 }} dataSource={application.payment_details.map((row, index) => ({ ...row, displayKey: index }))} columns={[
       { title: "行号", dataIndex: "source_line_no", width: 72 }, { title: "项目名称", dataIndex: "project_name" }, { title: "项目编号", dataIndex: "project_code" },
-      { title: "付款事由", dataIndex: "reason" }, { title: "金额（CNY）", align: "right", render: (_, row) => canReadField(row.field_access, "payment_amount") ? row.amount : "无权限" },
+      { title: "付款事由", dataIndex: "reason" }, { title: "金额（元）", align: "right", render: (_, row) => canReadField(row.field_access, "payment_amount") ? row.amount : "无权限" },
     ]} />}
   </section>;
 }

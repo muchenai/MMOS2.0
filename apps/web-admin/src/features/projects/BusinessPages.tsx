@@ -148,7 +148,7 @@ function BusinessRoute({
     if (kind === "invoices") return <InvoiceRecordPage projectId={projectId} id={id} capabilities={capabilities} navigate={navigate} />;
     if (kind === "receipts") return <ReceiptRecordPage projectId={projectId} id={id} capabilities={capabilities} navigate={navigate} />;
     if (kind === "requests") return <ProjectFinancialRead><BillingRequestRecordPage projectId={projectId} id={id} navigate={navigate} /></ProjectFinancialRead>;
-    return <ProjectFinancialRead><ObjectDetailPage title="项目合并开票事项" back={{ label: "返回项目财务", onClick: () => navigate(`/projects/${projectId}/finance`) }}><AcceptanceGroupDetail groupId={id} projectId={projectId} finance /></ObjectDetailPage></ProjectFinancialRead>;
+    return <ProjectFinancialRead><ObjectDetailPage title="项目合并开票申请" back={{ label: "返回项目财务", onClick: () => navigate(`/projects/${projectId}/finance`) }}><AcceptanceGroupDetail groupId={id} projectId={projectId} finance /></ObjectDetailPage></ProjectFinancialRead>;
   }
   const customer = /^\/finance\/customers\/(\d+)$/.exec(path);
   if (customer && finance && can("annotation.view_customers")) return <CustomerDetail key={path} id={Number(customer[1])} capabilities={capabilities} navigate={navigate} />;
@@ -193,7 +193,7 @@ function BusinessRoute({
       if (!finance) return <PageState state="forbidden" />;
       const source = new URLSearchParams(window.location.search).get("return_to")?.split("?")[0];
       const back = financeReturnTo("/invoices?invoice_tab=requests&billing_mode=groups", source && /^\/projects\/[1-9]\d*\/finance$/.test(source) ? ["/invoices", "/todos", source] : ["/invoices", "/todos"]);
-      return <ObjectDetailPage title="合并开票事项" back={{ label: back.startsWith("/todos") ? "返回开票待办" : back.startsWith("/projects/") ? "返回项目财务" : "返回开票事项", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
+      return <ObjectDetailPage title="合并开票申请" back={{ label: back.startsWith("/todos") ? "返回待开票" : back.startsWith("/projects/") ? "返回项目财务" : "返回开票申请", onClick: () => navigate(back) }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} finance /></ObjectDetailPage>;
     }
     return <ObjectDetailPage title="合并验收详情" back={{ label: "返回列表", onClick: () => navigate("/acceptances") }}><AcceptanceGroupDetail key={path} groupId={Number(acceptanceGroup[2])} /></ObjectDetailPage>;
   }

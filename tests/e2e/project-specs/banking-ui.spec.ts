@@ -105,7 +105,7 @@ test('create a bank, account, opening and explicit cutover', async ({ page }) =>
   await page.getByRole('button', { name: '确认期初', exact: true }).click();
   await page.getByLabel('期初日期', { exact: true }).fill('2026-11-01');
   await page.getByLabel('期初日期', { exact: true }).press('Enter');
-  await page.getByLabel('期初金额', { exact: true }).fill('100');
+  await page.getByLabel('期初余额', { exact: true }).fill('100');
   await page.getByLabel('凭证依据', { exact: true }).fill('合成期初凭证');
   await page.getByLabel('处理原因', { exact: true }).fill('合成核对');
   await page.getByRole('dialog').getByRole('button', { name: /^确\s*认$/ }).click();
@@ -183,7 +183,7 @@ for (const width of [1280, 390]) test(`finds import batches only under the accou
     return route.fulfill({ json: { items: [], count: 0 } });
   });
   await page.goto('/test/browser/banking.html');
-  const banking = page.getByRole('region', { name: '银行管理' });
+  const banking = page.getByRole('region', { name: '银行账户' });
   await expect(banking.getByRole('tab')).toHaveText(['银行汇总', '银行账户']);
   await banking.getByRole('tab', { name: '银行账户', exact: true }).click();
   // The two similar balance actions explain themselves on hover, fully inside the viewport.

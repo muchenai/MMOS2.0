@@ -50,7 +50,7 @@ it("keeps permission-filtered financial status in the new full-page acceptance d
   const screenDetail = screen.getByRole("region", { name: "验收详情" });
   expect(await within(screenDetail).findByText("交接失败，请重试")).toBeInTheDocument();
   expect(within(screenDetail).getByText("无权查看")).toBeInTheDocument();
-  expect(within(screenDetail).getByText("部分到账")).toBeInTheDocument();
+  expect(within(screenDetail).getByText("部分回款")).toBeInTheDocument();
   expect(within(screenDetail).queryByText("客户确认日期")).not.toBeInTheDocument();
 });
 
@@ -89,7 +89,7 @@ it("reloads acceptance records after submit", async () => {
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/acceptances"))).toHaveLength(2));
 });
 it("does not expose invoice writes to read-only finance users", async () => {
-  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "历史开票" })); await screen.findByRole("columnheader", { name: "发票号码" });
+  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "发票" })); await screen.findByRole("columnheader", { name: "发票号码" });
   expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
 });
 it("requires reversal reason and sends version with evidence", async () => {

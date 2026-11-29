@@ -103,7 +103,7 @@ it('explains missing fields before preview and shows the actual calendar quarter
   render(<AppProviders><PositionCostBatchEditor caps={{ create_position_costs: true }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByText('预览影响').closest('button')!);
   expect(await screen.findByText('请至少选择一个岗位')).toBeInTheDocument();
-  expect(screen.getByText('请选择适用期间')).toBeInTheDocument();
+  expect(screen.getByText('请选择适用月份')).toBeInTheDocument();
   expect(screen.getByText('请填写日成本')).toBeInTheDocument();
   expect(preview).not.toHaveBeenCalled();
   await fillDateInput(screen.getByLabelText('月份或季度'), '2026-11');

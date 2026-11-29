@@ -44,8 +44,8 @@ for (const [path, label, ancestors, heading, content] of landings) {
     await nav.getByRole("menuitem", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path.replaceAll("/", "\\/")}$`));
     if (path === "/invoices") {
-      await expect(page.getByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
-      await page.getByRole("tab", { name: "历史开票" }).click();
+      await expect(page.getByRole("tab", { name: "开票申请" })).toHaveAttribute("aria-selected", "true");
+      await page.getByRole("tab", { name: "发票" }).click();
     }
     await expect(page.locator("#main-content")).toContainText(content);
     if (heading) {

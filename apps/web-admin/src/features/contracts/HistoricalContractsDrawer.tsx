@@ -77,8 +77,8 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
         dataSource={state.data?.items ?? []} columns={[
           { title: "姓名", dataIndex: "person_name" },
           { title: "员工编号", dataIndex: "employee_no", render: value => value || "—" },
-          { title: "合同编号", dataIndex: "contract_number", render: value => value || "待核对" },
-          { title: "类型", dataIndex: "contract_type", render: value => value || "待核对" },
+          { title: "合同编号", dataIndex: "contract_number", render: value => value || "—" },
+          { title: "类型", dataIndex: "contract_type", render: value => value || "—" },
           { title: "状态", render: (_, row) => row.deleted ? <Tag>已删除</Tag> : <Tag color="green">正常</Tag> },
           { title: "执行状态", render: (_, row) => <Space orientation="vertical" size={0}>
             <Tag color={row.execution.state === "in_effect" ? "green" : undefined}>{executionLabels[row.execution.state]}</Tag>

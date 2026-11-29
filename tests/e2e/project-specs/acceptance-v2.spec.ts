@@ -207,7 +207,7 @@ test("final acceptance closes the project while a submitted stage continues and 
     const todo = financePage.getByRole("row", { name: new RegExp(submitted.acceptance_no) });
     await todo.getByRole("button", { name: "前往处理", exact: true }).click();
     await expect(financePage).toHaveURL(new RegExp(`/invoices[?]billing_request_id=${zero.id}$`));
-    await expect(financePage.getByRole("region", { name: "开票事项详情", exact: true })).toBeVisible();
+    await expect(financePage.getByRole("region", { name: "开票申请详情", exact: true })).toBeVisible();
     await expect(financePage.getByText(submitted.acceptance_no, { exact: true })).toBeVisible();
     await expect(financePage.getByRole("button", { name: "标记已到账", exact: true })).toHaveCount(0);
     await financePage.screenshot({ path: resolve(captures, "billing-detail.png"), fullPage: true });

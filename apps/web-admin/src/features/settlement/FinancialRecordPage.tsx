@@ -37,7 +37,7 @@ function ReceiptRecord({ id, projectId, capabilities, navigate }: Props) {
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }
   const row = state.data;
   const back = projectId ? `/projects/${projectId}/finance` : backTarget("/receipts?receipt_tab=receipts");
-  return <ObjectDetailPage title={row ? `收款详情 · ${row.reference}` : "收款详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回收款列表", onClick: () => navigate(back) }}>
+  return <ObjectDetailPage title={row ? `回款详情 · ${row.reference}` : "回款详情"} back={{ label: back.startsWith("/projects/") ? "返回项目财务" : "返回回款列表", onClick: () => navigate(back) }}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : projectId ? <ProjectFinancialRead><ReceiptDetail receipt={row} capabilities={capabilities} onChanged={state.reload} onDenied={state.deny} /></ProjectFinancialRead> : <ReceiptDetail receipt={row} capabilities={capabilities} onChanged={state.reload} onDenied={state.deny} />}
   </ObjectDetailPage>;
 }

@@ -82,7 +82,7 @@ it("opens complete receipt facts on a direct route with an explicit parent retur
   expect(await screen.findByText("合成凭证说明")).toBeInTheDocument();
   expect(screen.getAllByText("100.00 CNY")).toHaveLength(2);
   expect(screen.getByText("暂无核销记录")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "返回收款列表" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "返回回款列表" })).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/settlement/receipts/{receipt_id}", expect.objectContaining({ params: { path: { receipt_id: 3 } }, signal: expect.any(AbortSignal) }));
   expect(post).not.toHaveBeenCalled();
 });

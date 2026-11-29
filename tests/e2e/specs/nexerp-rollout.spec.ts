@@ -54,8 +54,8 @@ for (const family of ["trials", "requirement", "people", "todo", "finance", "per
       surface = page.getByRole("complementary", { name: "审核处理", exact: true });
     } else if (family === "finance") {
       await page.goto("/invoices");
-      await page.getByRole("tab", { name: "历史开票", exact: true }).click();
-      surface = page.getByRole("region", { name: "开票台账表格区" });
+      await page.getByRole("tab", { name: "发票", exact: true }).click();
+      surface = page.getByRole("region", { name: "开票表格区" });
       await expect(page.getByText("SYNTH-INV-002", { exact: true })).toBeVisible();
       await page.getByPlaceholder("搜索台账", { exact: true }).fill("SYNTH");
       await page.getByPlaceholder("搜索台账", { exact: true }).press("Enter");

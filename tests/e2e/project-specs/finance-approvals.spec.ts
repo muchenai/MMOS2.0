@@ -90,12 +90,12 @@ test("finance reads four source types, preserves previous facts on retry failure
     await page.getByRole("row").filter({ has: page.getByRole("button", { name: "查看详情", exact: true }) }).click();
     await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     await page.reload();
-    await expect(page.getByRole("heading", { name: "财务审批详情", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "审批详情", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "展开行", exact: true }).click();
     await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "返回审批列表", exact: true }).click();
     await expect(page).toHaveURL(/\/finance\/approvals\/expense-claim\?/);
-    await expect(page.getByRole("searchbox", { name: "搜索财务审批", exact: true })).toHaveValue("SYNTHETIC");
+    await expect(page.getByRole("searchbox", { name: "搜索审批记录", exact: true })).toHaveValue("SYNTHETIC");
     await expect(page.getByRole("menuitem", { name: "费用报销", exact: true })).toHaveClass(/ant-menu-item-selected/);
 
 
