@@ -93,6 +93,7 @@ from .use_cases.finance_approval_source import (
     read_finance_approval_snapshot,
     read_finance_approval_source,
 )
+from .use_cases.finance_approval_summary import finance_approval_payment_summary
 from .use_cases.finance_part_time_snapshot import part_time_source_snapshot
 from .use_cases.holiday_calendar import (
     HolidayCalendarError,
@@ -574,6 +575,7 @@ __all__ += ["apply_confirmed_directory_person"]
 
 __all__ += [
     "finance_approval_records",
+    "finance_approval_payment_summary",
     "finance_approval_connection",
     "finance_approval_detail",
     "observe_finance_approval_event",

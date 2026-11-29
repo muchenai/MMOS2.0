@@ -1,6 +1,6 @@
 """Finance-only list/detail/retry contracts; no source-fact write DTO."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from ninja import Schema
@@ -18,6 +18,19 @@ class FinanceApprovalQuery(StrictSchema):
     read_status: Literal["PENDING", "READ", "FAILED"] | None = None
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=20, ge=1, le=100)
+
+
+class FinanceApprovalSummaryQuery(StrictSchema):
+    approval_type: ApprovalType | None = None
+
+
+class FinanceApprovalPaymentSummary(Schema):
+    """Null means a field the figure is built from is not fully readable."""
+
+    unpaid_amount: str | None
+    unpaid_count: int | None
+    paid_amount: str | None
+    as_of: date
 
 
 class FinanceApprovalRetryInput(StrictSchema):

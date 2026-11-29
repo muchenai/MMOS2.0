@@ -30978,6 +30978,57 @@
         "title": "FinanceApprovalPaymentDetail",
         "type": "object"
       },
+      "FinanceApprovalPaymentSummary": {
+        "description": "Null means a field the figure is built from is not fully readable.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "paid_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Amount"
+          },
+          "unpaid_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Amount"
+          },
+          "unpaid_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Count"
+          }
+        },
+        "required": [
+          "unpaid_amount",
+          "unpaid_count",
+          "paid_amount",
+          "as_of"
+        ],
+        "title": "FinanceApprovalPaymentSummary",
+        "type": "object"
+      },
       "FinanceApprovalQuery": {
         "additionalProperties": false,
         "properties": {
@@ -31562,6 +31613,30 @@
           "idempotency_key"
         ],
         "title": "FinanceApprovalRetryInput",
+        "type": "object"
+      },
+      "FinanceApprovalSummaryQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PROJECT_PAYMENT",
+                  "EXPENSE_CLAIM",
+                  "CORPORATE_PAYMENT",
+                  "LOAN_REQUEST"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Type"
+          }
+        },
+        "title": "FinanceApprovalSummaryQuery",
         "type": "object"
       },
       "FinanceFieldAccess": {
@@ -144470,6 +144545,107 @@
           }
         ],
         "summary": "Records",
+        "tags": [
+          "integration",
+          "finance-approval"
+        ]
+      }
+    },
+    "/api/v1/integrations/finance-approvals/summary": {
+      "get": {
+        "operationId": "modules_integration_finance_approval_api_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "approval_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PROJECT_PAYMENT",
+                    "EXPENSE_CLAIM",
+                    "CORPORATE_PAYMENT",
+                    "LOAN_REQUEST"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceApprovalPaymentSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Summary",
         "tags": [
           "integration",
           "finance-approval"

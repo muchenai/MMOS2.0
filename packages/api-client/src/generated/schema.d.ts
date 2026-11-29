@@ -10101,6 +10101,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/finance-approvals/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["modules_integration_finance_approval_api_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/finance-approvals/{record_id}": {
         parameters: {
             query?: never;
@@ -20856,6 +20873,23 @@ export interface components {
             /** Source Line No */
             source_line_no: number | null;
         };
+        /**
+         * FinanceApprovalPaymentSummary
+         * @description Null means a field the figure is built from is not fully readable.
+         */
+        FinanceApprovalPaymentSummary: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Paid Amount */
+            paid_amount: string | null;
+            /** Unpaid Amount */
+            unpaid_amount: string | null;
+            /** Unpaid Count */
+            unpaid_count: number | null;
+        };
         /** FinanceApprovalQuery */
         FinanceApprovalQuery: {
             /** Approval Type */
@@ -21003,6 +21037,11 @@ export interface components {
             idempotency_key: string;
             /** Version */
             version: number;
+        };
+        /** FinanceApprovalSummaryQuery */
+        FinanceApprovalSummaryQuery: {
+            /** Approval Type */
+            approval_type?: ("PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST") | null;
         };
         /** FinanceFieldAccess */
         FinanceFieldAccess: {
@@ -81593,6 +81632,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinanceApprovalPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_integration_finance_approval_api_summary: {
+        parameters: {
+            query?: {
+                approval_type?: ("PROJECT_PAYMENT" | "EXPENSE_CLAIM" | "CORPORATE_PAYMENT" | "LOAN_REQUEST") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceApprovalPaymentSummary"];
                 };
             };
             /** @description Unauthorized */
