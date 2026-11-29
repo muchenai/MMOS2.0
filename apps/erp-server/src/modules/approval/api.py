@@ -14,9 +14,11 @@ from modules.annotation.types import (
     QuotationAmendmentOut,
     QuotationOut,
 )
-from modules.hr.project_training_schemas import TrainingReminderDetail
-from modules.hr.schemas import ContractRenewalDetail
-from modules.hr.types import RecruitmentRequestOut
+from modules.hr.types import (
+    ContractRenewalDetail,
+    RecruitmentRequestOut,
+    TrainingReminderDetail,
+)
 
 from . import services
 from .schemas import ApprovalApplicationOut, Limit, Offset, TodoReview

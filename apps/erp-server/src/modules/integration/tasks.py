@@ -200,9 +200,7 @@ def recover_finance_approval_reads_task():
             "part_time_attachment_recovery_failed", extra={"error_type": type(exc).__name__}
         )
     try:
-        from modules.annotation.services import recover_part_time_approval_costs
-
-        recover_part_time_approval_costs()
+        services.recover_part_time_approval_costs()
     except Exception as exc:
         logging.getLogger(__name__).error(
             "part_time_cost_recovery_failed", extra={"error_type": type(exc).__name__}

@@ -6,7 +6,7 @@ from ninja import Schema
 from pydantic import BeforeValidator, Field
 
 from erp_server.business import PositiveId, StrictSchema
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 from .cash_schemas import CashAmount
 

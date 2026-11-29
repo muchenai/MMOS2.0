@@ -10,7 +10,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.approval.types import QuotationDecisionOut, RoutingAssignmentOut
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 from .customer_contacts_schemas import CustomerContactOption
 from .pricing import PricingMethod

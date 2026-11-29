@@ -8,7 +8,7 @@ from ninja.errors import HttpError
 from pydantic import Field, create_model
 
 from erp_server.business import ERRORS, PositiveId
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 from modules.integration.services import CONTRACT_FIELDS
 
 from . import services

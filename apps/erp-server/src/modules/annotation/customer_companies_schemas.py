@@ -5,7 +5,7 @@ from ninja import Schema
 from pydantic import Field, StringConstraints, field_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 
 class CustomerCompanyCreate(StrictSchema):

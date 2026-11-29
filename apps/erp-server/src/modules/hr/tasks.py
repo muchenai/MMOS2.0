@@ -55,18 +55,9 @@ def recover_onboarding_account_requests_task():
 
 @shared_task(ignore_result=True)
 def refresh_onboarding_anomalies_task():
-    from django.conf import settings
+    from .services import refresh_configured_onboarding_anomalies
 
-    from modules.iam.models import User
-
-    from .use_cases.onboarding_anomalies import refresh_onboarding_anomalies
-
-    owner_id = getattr(settings, "HR_ONBOARDING_BUSINESS_OWNER_USER_ID", None)
-    owner = User.objects.filter(pk=owner_id, is_active=True).first() if owner_id else None
-    if owner is None:
-        return {"state": "SKIPPED", "reason": "未配置有效的人事业务负责人"}
-    rows = refresh_onboarding_anomalies(owner)
-    return {"state": "COMPLETED", "created": len(rows)}
+    return refresh_configured_onboarding_anomalies()
 
 
 @shared_task(ignore_result=True)
