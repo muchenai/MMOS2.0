@@ -261,10 +261,18 @@ def test_customer_create_only_uses_capability_field_metadata_without_list_access
     with pytest.raises(HttpError) as legacy:
         services.save_customer(
             ctx.actor,
-            {"customer_name": "legacy synthetic", "taxpayer_id": "NEW-FAKE-TAX"},
+            {
+                "customer_name": "legacy synthetic",
+                "project_prefix": "LEGACY",
+                "taxpayer_id": "NEW-FAKE-TAX",
+            },
         )
     assert legacy.value.status_code == 422
-    row = services.save_customer(ctx.actor, {"customer_name": "new synthetic"})
+    assert legacy.value.message == "公司全称、税号及开票资料请在公司主体中维护"
+    # Project prefixes are entered manually on create (73b8da44).
+    row = services.save_customer(
+        ctx.actor, {"customer_name": "new synthetic", "project_prefix": "NEWSYN"}
+    )
     assert row["customer_name"] == "new synthetic"
     with pytest.raises(PermissionDenied):
         services.customers(ctx.actor)
