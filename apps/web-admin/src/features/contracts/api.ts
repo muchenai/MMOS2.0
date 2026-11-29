@@ -6,6 +6,8 @@ import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 
 const contractReader = createErpApiClient({ getCsrfToken: csrfCookie });
 
+export type ContractFilterKind = 'contract_type' | 'status';
+
 async function read<T>(
   promise: Promise<{ data?: T; error?: unknown; response: Response }>,
   signal: AbortSignal,
@@ -30,6 +32,10 @@ async function read<T>(
 export const contractsApi = {
   list: (query: Schema['ContractQuery'], signal: AbortSignal) =>
     read(contractReader.GET('/api/v1/annotation-projects/contracts', { params: { query }, signal }), signal).then(value => projectFinancialResponse("contract", value)),
+  filterOptions: (kind: ContractFilterKind, query: Schema['ContractFilterQuery'], signal: AbortSignal) =>
+    read(contractReader.GET('/api/v1/annotation-projects/contracts/filter-options/{kind}', {
+      params: { path: { kind }, query }, signal,
+    }), signal),
   detail: (contract_id: number, signal: AbortSignal) =>
     read(contractReader.GET('/api/v1/annotation-projects/contracts/{contract_id}', {
       params: { path: { contract_id } }, signal,

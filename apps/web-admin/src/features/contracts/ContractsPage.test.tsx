@@ -197,28 +197,65 @@ it('saves verified contract terms with the displayed revision', async () => {
   }));
 });
 
+const LEDGER = '/api/v1/annotation-projects/contracts';
+const FILTER_OPTIONS = '/api/v1/annotation-projects/contracts/filter-options/{kind}';
+type FilterRequest = { params: { path: { kind: string }; query: { search: string; offset: number; limit: number } } };
+
+function mockLedger(choices: Record<string, string[]>, total?: number) {
+  get.mockImplementation((path: string, init?: FilterRequest) => {
+    if (path !== FILTER_OPTIONS) return Promise.resolve({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
+    const values = (choices[init!.params.path.kind] ?? []).filter(value => value.includes(init!.params.query.search));
+    return Promise.resolve({ data: { count: total ?? values.length, items: values.map(value => ({ value, label: value })) }, response: new Response() });
+  });
+}
+const ledgerQueries = () => get.mock.calls.filter(([path]) => path === LEDGER).map(([, init]) => init.params.query);
+const optionRequests = () => get.mock.calls.filter(([path]) => path === FILTER_OPTIONS).map(([, init]) => init.params);
+const ledgerCapabilities = { ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true } };
+
 it('omits a retained status filter when that field is revoked', async () => {
-  get.mockResolvedValue({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
+  mockLedger({ status: ['ACTIVE'] });
   const fields = fullFinanceAccess('contract');
   const capabilities = { ...legacyCapabilities, finance_fields: { contract: fields }, contracts: { view: true } };
   const view = render(<AppProviders><ContractsPage capabilities={capabilities} /></AppProviders>);
-  fireEvent.change(screen.getByLabelText('合同状态'), { target: { value: 'ACTIVE' } });
-  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.status).toBe('ACTIVE'));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '合同状态' }));
+  fireEvent.click(await screen.findByText('ACTIVE', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(ledgerQueries().at(-1)?.status).toBe('ACTIVE'));
   view.rerender(<AppProviders><ContractsPage capabilities={{ ...capabilities, finance_fields: { contract: { ...fields, status: { read: 'hidden', editable: false, exportable: false } } } }} /></AppProviders>);
-  expect(screen.queryByLabelText('合同状态')).not.toBeInTheDocument();
-  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.status).toBe(''));
+  expect(screen.queryByRole('combobox', { name: '合同状态' })).not.toBeInTheDocument();
+  await waitFor(() => expect(ledgerQueries().at(-1)?.status).toBe(''));
 });
 
-it('waits for typing to pause before filtering by contract type', async () => {
-  get.mockResolvedValue({ data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() });
-  render(<AppProviders><ContractsPage capabilities={{ ...legacyCapabilities, finance_fields: { contract: fullFinanceAccess('contract') }, contracts: { view: true } }} /></AppProviders>);
-  const input = screen.getByLabelText('合同类型');
-  for (const value of ['劳', '劳动', '劳动合同']) fireEvent.change(input, { target: { value } });
-  expect(input).toHaveValue('劳动合同');
-  await waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.type).toBe('劳动合同'));
-  const types = get.mock.calls.map(([, options]) => options?.params?.query?.type);
-  expect(types).not.toContain('劳');
-  expect(types).not.toContain('劳动');
+it('reads type options only once the dropdown opens and filters by the picked value at once', async () => {
+  mockLedger({ contract_type: ['劳动合同', '租赁合同'] });
+  render(<AppProviders><ContractsPage capabilities={ledgerCapabilities} /></AppProviders>);
+  await waitFor(() => expect(ledgerQueries()).toHaveLength(1));
+  expect(optionRequests()).toEqual([]);
+  const select = screen.getByRole('combobox', { name: '合同类型' });
+  fireEvent.mouseDown(select);
+  expect(await screen.findByText('劳动合同', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+  expect(optionRequests()).toEqual([{ path: { kind: 'contract_type' }, query: { search: '', offset: 0, limit: 100 } }]);
+  // Typing searches the server after a pause; the typed text never becomes a ledger filter.
+  for (const value of ['租', '租赁']) fireEvent.change(select, { target: { value } });
+  await waitFor(() => expect(optionRequests().at(-1)?.query.search).toBe('租赁'));
+  expect(optionRequests().map(params => params.query.search)).not.toContain('租');
+  await waitFor(() => expect(screen.queryByText('劳动合同', { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument());
+  fireEvent.click(screen.getByText('租赁合同', { selector: '.ant-select-item-option-content' }));
+  expect(ledgerQueries().at(-1)?.type).toBe('租赁合同');
+  expect(ledgerQueries().map(query => query.type)).toEqual(['', '租赁合同']);
+});
+
+it('tells the user when type options are cut off or cannot be read', async () => {
+  mockLedger({ contract_type: ['劳动合同'] }, 250);
+  const view = render(<AppProviders><ContractsPage capabilities={ledgerCapabilities} /></AppProviders>);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '合同类型' }));
+  expect(await screen.findByText('仅列出前 100 项，可输入关键字缩小范围')).toBeInTheDocument();
+  view.unmount();
+  get.mockImplementation((path: string) => Promise.resolve(path === FILTER_OPTIONS
+    ? { error: { detail: '服务暂不可用' }, response: new Response(null, { status: 503 }) }
+    : { data: { items: [], count: 0, offset: 0, limit: 20 }, response: new Response() }));
+  render(<AppProviders><ContractsPage capabilities={ledgerCapabilities} /></AppProviders>);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '合同类型' }));
+  expect(await screen.findByText('选项读取失败，请稍后重试')).toBeInTheDocument();
 });
 
 it('shows the read-only ledger without contract write controls', async () => {

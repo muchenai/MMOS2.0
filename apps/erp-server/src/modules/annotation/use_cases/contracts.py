@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import F, Q
+from django.db.models.fields.json import KT
+from django.db.models.functions import Length, Trim
 from django.utils import timezone
 
 from modules.iam.services import finance_field_access, require_finance_workspace
@@ -256,6 +258,47 @@ def list_contracts(actor, *, search="", type="", status="", offset=0, limit=50):
         offset=offset,
         limit=limit,
     )
+
+
+_FILTER_SLOTS = {"contract_type": "合同类型", "status": "合同状态"}
+
+
+def contract_filter_options(actor, kind, *, search="", offset=0, limit=50):
+    """Distinct values the ledger filter accepts, within the actor's visible contracts."""
+    if (
+        kind not in _FILTER_SLOTS
+        or not isinstance(search, str)
+        or len(search) > 1024
+        or builtins.type(offset) is not int
+        or builtins.type(limit) is not int
+        or offset < 0
+        or not 1 <= limit <= 100
+    ):
+        raise ValueError("contract_query_invalid")
+    rows = _rows(actor)
+    context = require_finance_workspace(actor)
+    access = finance_field_access(actor, "contract", context=context)
+    if access[kind]["read"] != "full":
+        raise PermissionDenied
+    # Read the snapshot, not the indexed column: the list filter matches the snapshot
+    # exactly, while the column keeps only the first 512 characters.
+    values = (
+        rows.annotate(
+            option=KT(f"snapshot__{_FILTER_SLOTS[kind]}"),
+            option_length=Length("option"),
+            option_trimmed=Trim("option"),
+        )
+        .filter(option__isnull=False, option_length__lte=1024)
+        .exclude(option_trimmed="")
+    )
+    term = search.strip()
+    if term:
+        values = values.filter(option__icontains=term)
+    choices = values.order_by().values_list("option", flat=True).distinct().order_by("option")
+    return {
+        "count": choices.count(),
+        "items": [{"value": value, "label": value} for value in choices[offset : offset + limit]],
+    }
 
 
 def get_contract(actor, contract_id):

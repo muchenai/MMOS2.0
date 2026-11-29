@@ -10,6 +10,7 @@ import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { contractsApi } from './api';
 import { ContractDetail } from './ContractDetail';
+import { ContractFilterSelect } from './ContractFilterSelect';
 import { ContractSyncPanel } from './ContractSyncPanel';
 import { hrApi, onboardingContractPdfPath, type LocalOnboardingContractRow } from '../hr/api';
 import { ContractTermsDialog } from './ContractTermsDialog';
@@ -214,8 +215,9 @@ const emptyFilters: ContractFilters = { search: "", type: "", status: "" };
 
 export default function ContractsPage({ capabilities }: { capabilities: Capabilities }) {
   const [syncOpen, setSyncOpen] = useState(false);
-  // `draft` follows the inputs; `filters` drives the request. Typing applies after a 300ms pause
-  // so each keystroke does not reload the list, while clearing a field applies at once.
+  // `draft` follows the inputs; `filters` drives the request. Typing in the search box applies
+  // after a 300ms pause so each keystroke does not reload the list; picking a type or status
+  // from its dropdown, or clearing any field, applies at once.
   const [draft, setDraft] = useState<ContractFilters>(emptyFilters);
   const [filters, setFilters] = useState<ContractFilters>(emptyFilters);
   const filterTimer = useRef<number | undefined>(undefined);
@@ -228,12 +230,12 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   const effectiveStatus = canReadField(fieldAccess, "status") ? filters.status : "";
   const canSearch = ["name", "number"].some(key => canReadField(fieldAccess, key));
   const effectiveSearch = canSearch ? filters.search : "";
-  const changeFilter = (key: keyof ContractFilters, value: string) => {
+  const changeFilter = (key: keyof ContractFilters, value: string, immediate = false) => {
     const next = { ...draft, [key]: value };
     setDraft(next);
     window.clearTimeout(filterTimer.current);
     const apply = () => { setFilters(next); setOffset(0); };
-    if (value === "") apply(); else filterTimer.current = window.setTimeout(apply, 300);
+    if (immediate || value === "") apply(); else filterTimer.current = window.setTimeout(apply, 300);
   };
   const canView = capabilities.contracts?.view === true;
   const state = useResource(useCallback(async (signal: AbortSignal) => {
@@ -260,8 +262,8 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
     filters={<div role="search" aria-label="公司合同筛选" className="commercial-toolbar">
       {canView && <>
         {canSearch && <Input aria-label="搜索合同" placeholder="搜索编号或名称" allowClear value={draft.search} onChange={e => changeFilter("search", e.target.value)} />}
-        {canReadField(fieldAccess, "contract_type") && <Input aria-label="合同类型" placeholder="合同类型（完整名称）" allowClear value={draft.type} onChange={e => changeFilter("type", e.target.value)} />}
-        {canReadField(fieldAccess, "status") && <Input aria-label="合同状态" placeholder="合同状态（完整名称）" allowClear value={draft.status} onChange={e => changeFilter("status", e.target.value)} />}
+        {canReadField(fieldAccess, "contract_type") && <ContractFilterSelect key={`type-${permissionRevision}`} kind="contract_type" label="合同类型" value={draft.type} onChange={value => changeFilter("type", value, true)} />}
+        {canReadField(fieldAccess, "status") && <ContractFilterSelect key={`status-${permissionRevision}`} kind="status" label="合同状态" value={draft.status} onChange={value => changeFilter("status", value, true)} />}
         <Button onClick={state.reload}>刷新</Button>
       </>}
       {canManage && <Button className="commercial-toolbar-action" onClick={() => setSyncOpen(true)}>同步管理</Button>}

@@ -1482,7 +1482,18 @@ def get_contract(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
-__all__ += ["apply_contract_source_row", "list_contracts", "get_contract"]
+def contract_filter_options(*args, **kwargs):
+    from .use_cases.contracts import contract_filter_options as execute
+
+    return execute(*args, **kwargs)
+
+
+__all__ += [
+    "apply_contract_source_row",
+    "list_contracts",
+    "get_contract",
+    "contract_filter_options",
+]
 
 
 def preview_position_cost_impact(*, position_id, company_id, intervals):
