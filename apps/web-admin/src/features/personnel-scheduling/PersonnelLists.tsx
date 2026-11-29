@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { Card } from 'antd';
+import { Card, Segmented } from 'antd';
 import type { Project, Query, Row, View } from './api';
 import type { Operation } from './SchedulingActionModal';
 import { ProjectSidebar, type ProjectScope } from './ProjectSidebar';
 import { ScheduleFilters } from './ScheduleFilters';
 import { ScheduleTable } from './ScheduleTable';
 import { isListView, titles } from './viewConfig';
+
+export type RequestTodo = NonNullable<Query['todo']>;
+const todoOptions: { label: string; value: RequestTodo | 'all' }[] = [
+  { label: '全部记录', value: 'all' },
+  { label: '待我确认', value: 'confirm' },
+  { label: '待归还', value: 'return' },
+];
 
 type Props = {
   revision: number;
@@ -17,6 +24,8 @@ type Props = {
   initialProject?: number;
   caseId?: number;
   arrangementId?: number;
+  /** 申请记录的待办筛选，与待办中心计数口径一致。 */
+  initialTodo?: RequestTodo;
   canReadPerson: boolean;
   onDenied: (e: Error) => void;
 };
@@ -28,6 +37,9 @@ export function PersonnelLists(props: Props) {
   const [filters, setFilters] = useState<Partial<Query>>({});
   const [drag, setDrag] = useState<Row[]>([]);
   const [managers, setManagers] = useState<{ id: number; name: string }[]>([]);
+  const [todo, setTodo] = useState<RequestTodo | undefined>(props.initialTodo);
+  // 单条记录深链只查这一条，不叠加待办筛选。
+  const todoFilter = view === 'requests' && !props.arrangementId;
   const update = (patch: Partial<Query>) => {
     setFilters((f) => ({ ...f, ...patch }));
     setDrag([]);
@@ -48,6 +60,7 @@ export function PersonnelLists(props: Props) {
     arrangement_id: props.arrangementId,
     ...filters,
     status: publishedShortcut ? 'PUBLISHED' : filters.status,
+    todo: todoFilter ? todo : undefined,
   };
   const list = isListView(view);
   return (
@@ -63,7 +76,25 @@ export function PersonnelLists(props: Props) {
           open={props.open}
         />
       )}
-      <Card title={titles[view]} size="small" className="ps-list-card">
+      <Card
+        title={titles[view]}
+        size="small"
+        className="ps-list-card"
+        extra={
+          todoFilter && (
+            <Segmented<RequestTodo | 'all'>
+              size="small"
+              aria-label="申请记录范围"
+              options={todoOptions}
+              value={todo ?? 'all'}
+              onChange={(value) => {
+                setTodo(value === 'all' ? undefined : value);
+                setDrag([]);
+              }}
+            />
+          )
+        }
+      >
         <ScheduleFilters
           view={view}
           filters={filters}

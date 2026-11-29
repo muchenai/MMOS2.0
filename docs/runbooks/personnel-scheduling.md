@@ -141,6 +141,15 @@ Windows 缺少 `uv.exe`，`pnpm contracts:check` 退出 1。已用隔离容器�
 - 本地验证（分支 `feat/personnel-pool-refactor`）：后端改动文件经测试门禁定向运行 109 项通过；Ruff、`python manage.py check`、迁移漂移检查通过，无新迁移；契约重新导出并生成客户端。前端 ESLint、TypeScript、`pnpm build:web` 通过。人员调配、待办与 `src/app` 目录 Vitest 共 25 个文件 302 项，首次运行 2 项失败：一项是新增归还用例未等待弹窗完成显示，补上等待后该文件 19 项通过；另一项是 `App.test.tsx` 在 25 个文件并发时超过 15 秒，单独重跑 35 项通过。`preview` 相关 11 个文件 90 项通过。
 - 未验证：ChatGPT 内置浏览器实际验收、定向 Playwright 主流程、指定提交的完整远端 CI。本机 Django 实际连接的数据库与 AGENTS.md 所写基线不一致，见开发进度记录。
 
+## 2026-11-29 申请记录与待办入口
+
+业务口径见[领域文档 2026-11-29 用户确认](../domain/personnel-scheduling.md#2026-11-29-用户确认)。
+
+- 接口：`GET /api/v1/annotation-projects/scheduling/rows` 新增可选查询参数 `todo`，取值为 `confirm` 或 `return`，仅适用于 `view=requests`；其他视图传入时返回 422。筛选和“待我处理在前”的排序都在搜索与分页之前执行，作用于完整结果集。不传 `todo` 的调用方只会看到排序变化，返回字段不变。
+- 页面：在项人员页签改名为“申请记录”，卡片右上角新增“全部记录 / 待我确认 / 待归还”切换，“重置筛选”不清除该切换。待办中心的计数按钮带上 `todo` 参数；旧链接 `?view=requests` 继续打开全部记录。
+- 本地验证（分支 `feat/personnel-requests-todo-entry`）：后端 `test_scheduling_workspace.py` 全部 39 项通过，其中新增 2 项分别覆盖原 PM 待确认、借入方待归还与计数一致。Ruff、`python manage.py check`、迁移漂移检查通过，无新迁移；契约已重新导出并生成客户端。前端 ESLint 与 TypeScript 通过；人员调配目录及 `SchedulingTodoLinks`、`TodoPage`、`TodoWorkspace` 共 9 个文件 77 项 Vitest 通过。
+- 未验证：内置浏览器实际验收、定向 Playwright、`pnpm build:web`，以及指定提交的完整远端 CI。
+
 ## 放行记录
 
 维护负责人应将上表未通过项附在发布单，区分已批准延期、缺验收证据和真实依赖。补验时登记数据截点、运行版本、办理角色、原业务 ID、预期与观察结果。真实工时、薪资、身份等敏感记录放在相应权限域。生产放行还需取得旧数据/未完成业务清单与复核签认、真实 SSO 与飞书收件回执、源版本与核算对账、迁移及回退演练、目标提交的完整 CI。当前未执行生产迁移或部署。

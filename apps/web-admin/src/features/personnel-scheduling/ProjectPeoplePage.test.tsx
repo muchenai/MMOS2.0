@@ -40,7 +40,7 @@ it('只读空结果保留页签，隐藏办理动作和顶部提示', async () =
   render(<ProjectPeoplePage navigate={vi.fn()} />);
   expect(await screen.findByRole('tab', { name: '人员列表' })).toBeVisible();
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-    '人员列表', '申请与审批', '调休记录', '产出核实与补办', '通知与日志',
+    '人员列表', '申请记录', '调休记录', '产出核实与补办', '通知与日志',
   ]);
   expect(screen.queryByText(/当前身份只读/)).not.toBeInTheDocument();
   expect(await screen.findByText('暂无符合条件的记录')).toBeVisible();
@@ -107,7 +107,7 @@ it('申请列表按原 PM 到用人 PM 展示长期与短期使用，原 PM 缺�
   ];
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
   render(<ProjectPeoplePage navigate={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('tab', { name: '申请与审批' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
   expect(await screen.findByRole('columnheader', { name: '原 PM → 用人 PM' })).toBeVisible();
   expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent).filter(Boolean)).toEqual([
     '人员 / 申请', '原 PM → 用人 PM', '项目 / 时段', '状态', '操作',
@@ -117,6 +117,50 @@ it('申请列表按原 PM 到用人 PM 展示长期与短期使用，原 PM 缺�
   expect(screen.getByRole('cell', { name: '原经理 → 经理甲' })).toBeVisible();
   expect(screen.getByRole('cell', { name: '待核实 → 经理甲' })).toBeVisible();
   expect(screen.getByText(/短期使用到期不会自动结束，须由借入 PM 或其项目 PA 归还/)).toBeVisible();
+});
+
+it('申请记录按待办范围重查，重置其他筛选时保留所选范围', async () => {
+  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
+  const lastQuery = () => vi.mocked(schedulingApi.rows).mock.lastCall?.[0];
+  await waitFor(() => expect(lastQuery()?.view).toBe('requests'));
+  expect(lastQuery()?.todo).toBeUndefined();
+  const scope = within(screen.getByRole('radiogroup', { name: '申请记录范围' }));
+  fireEvent.click(scope.getByText('待我确认'));
+  await waitFor(() => expect(lastQuery()).toMatchObject({ view: 'requests', todo: 'confirm' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索姓名或员工编号' }), { target: { value: '甲' } });
+  await waitFor(() => expect(lastQuery()).toMatchObject({ search: '甲', todo: 'confirm' }));
+  fireEvent.click(screen.getByRole('button', { name: '重置筛选' }));
+  await waitFor(() => expect(lastQuery()?.search).toBeUndefined());
+  expect(lastQuery()?.todo).toBe('confirm');
+  fireEvent.click(scope.getByText('待归还'));
+  await waitFor(() => expect(lastQuery()?.todo).toBe('return'));
+  fireEvent.click(scope.getByText('全部记录'));
+  await waitFor(() => expect(lastQuery()?.todo).toBeUndefined());
+});
+
+it('待办深链打开申请记录并带上待办范围，其他页签不发送该筛选', async () => {
+  window.history.replaceState(null, '', '/project-people?view=requests&todo=return');
+  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  expect(await screen.findByRole('tab', { name: '申请记录' })).toHaveAttribute('aria-selected', 'true');
+  expect(schedulingApi.rows).toHaveBeenCalledWith(
+    expect.objectContaining({ view: 'requests', todo: 'return' }),
+    expect.any(AbortSignal),
+  );
+  const scope = within(screen.getByRole('radiogroup', { name: '申请记录范围' }));
+  expect(scope.getByRole('radio', { name: '待归还' })).toBeChecked();
+  fireEvent.click(screen.getByRole('tab', { name: '人员列表' }));
+  await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].view).toBe('roster'));
+  expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].todo).toBeUndefined();
+  expect(screen.queryByRole('radiogroup', { name: '申请记录范围' })).toBeNull();
+});
+
+it('无效的待办参数按全部记录查询', async () => {
+  window.history.replaceState(null, '', '/project-people?view=requests&todo=backfill');
+  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  await waitFor(() => expect(schedulingApi.rows).toHaveBeenCalled());
+  expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'requests' });
+  expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].todo).toBeUndefined();
 });
 
 it('调休记录区分计划日、实际日、零天和接收安排待核实', async () => {
@@ -339,7 +383,7 @@ it('批量修改安排需要所有选中人员共用一个符合条件的目标�
   });
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
   render(<ProjectPeoplePage navigate={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('tab', { name: '申请与审批' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
   const firstCheckbox = within(await screen.findByRole('row', { name: /甲.*A0/ })).getByRole('checkbox');
   const secondCheckbox = within(screen.getByRole('row', { name: /乙.*A1/ })).getByRole('checkbox');
   const action = () => screen.getByRole('button', { name: '批量修改安排' });
@@ -426,11 +470,13 @@ it('打开详情重查稳定业务键，权限收回时清除旧人员字段', a
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows.slice(0, 1), total: 1 });
   render(<ProjectPeoplePage navigate={vi.fn()} />);
   expect(await screen.findByText('业务编号')).toBeVisible();
-  expect(screen.getByRole('tab', { name: '申请与审批' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: '申请记录' })).toHaveAttribute('aria-selected', 'true');
   expect(schedulingApi.rows).toHaveBeenCalledWith(
     expect.objectContaining({ view: 'requests', arrangement_id: 11, row_key: 'a:1', project_id: 7 }),
     expect.any(AbortSignal),
   );
+  // 单条记录深链不叠加待办筛选。
+  expect(screen.queryByRole('radiogroup', { name: '申请记录范围' })).toBeNull();
   vi.mocked(schedulingApi.workspace).mockRejectedValue(new Error('授权已撤回'));
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   expect(await screen.findByText('授权已撤回')).toBeVisible();
