@@ -93,9 +93,11 @@ export function ScrollableListPage({
   activeKey,
   onTabChange,
   actions,
+  summary,
   filters,
   footer,
   children,
+  summaryTarget,
   filtersTarget,
   footerTarget,
 }: {
@@ -105,17 +107,21 @@ export function ScrollableListPage({
   activeKey?: string;
   onTabChange?: (key: string) => void;
   actions?: ReactNode;
+  /** Totals for the active tab; they sit above the filters because the filters only narrow the table. */
+  summary?: ReactNode;
   filters?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
+  summaryTarget?: React.RefObject<HTMLDivElement | null>;
   filtersTarget?: React.RefObject<HTMLDivElement | null>;
   footerTarget?: React.RefObject<HTMLDivElement | null>;
 }) {
   const hasHeading = Boolean(tabs) || showTitle || Boolean(actions);
+  const hasSummary = Boolean(summary) || summaryTarget !== undefined;
   const hasFilters = Boolean(filters) || filtersTarget !== undefined;
   return (
     <section id="page-title" tabIndex={-1} className="erp-scroll-list" aria-label={title}>
-      {(hasHeading || hasFilters) && (
+      {(hasHeading || hasSummary || hasFilters) && (
         <div className="erp-scroll-list-chrome">
           {tabs ? (
             <div className="erp-scroll-list-tabs-row">
@@ -133,6 +139,7 @@ export function ScrollableListPage({
               {actions && <Space className="erp-scroll-list-actions">{actions}</Space>}
             </div>
           ) : null}
+          {hasSummary && <div ref={summaryTarget} className="erp-scroll-list-summary">{summary}</div>}
           {hasFilters && <div ref={filtersTarget} className="erp-scroll-list-filters">{filters}</div>}
         </div>
       )}

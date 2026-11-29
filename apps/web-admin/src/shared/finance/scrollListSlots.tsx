@@ -13,15 +13,16 @@ function FrameSlots({ onReady }: { onReady: () => void }) {
 }
 
 /** A viewport-locked list whose child components own their filters and pager and portal them into the frame. */
-export function SlottedScrollList({ render, ...props }: Omit<ComponentProps<typeof ScrollableListPage>, "children" | "filtersTarget" | "footerTarget"> & {
+export function SlottedScrollList({ render, ...props }: Omit<ComponentProps<typeof ScrollableListPage>, "children" | "summaryTarget" | "filtersTarget" | "footerTarget"> & {
   render: (slots: ScrollListSlots) => ReactNode;
 }) {
+  const summary = useRef<HTMLDivElement>(null);
   const filters = useRef<HTMLDivElement>(null);
   const pager = useRef<HTMLDivElement>(null);
-  const [slots] = useState<ScrollListSlots>(() => ({ filters, pager }));
+  const [slots] = useState<ScrollListSlots>(() => ({ summary, filters, pager }));
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => { setReady(true); }, []);
-  return <ScrollableListPage {...props} filtersTarget={filters} footerTarget={pager}>
+  return <ScrollableListPage {...props} summaryTarget={summary} filtersTarget={filters} footerTarget={pager}>
     {ready ? render(slots) : <FrameSlots onReady={onReady} />}
   </ScrollableListPage>;
 }

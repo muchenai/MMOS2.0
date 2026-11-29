@@ -285,6 +285,22 @@ body {
   flex: 0 0 auto;
   min-width: 0;
 }
+.erp-scroll-list-summary {
+  padding: 12px 16px 0;
+}
+.erp-scroll-list-summary:empty {
+  display: none;
+}
+.erp-scroll-list-summary .commercial-stats {
+  margin-bottom: 0;
+  gap: 8px;
+}
+/* The chrome is not a .commercial-page, so the card border names its colour. */
+.erp-scroll-list-summary .commercial-stat {
+  padding: 10px 14px;
+  box-shadow: none;
+  border: 1px solid var(--mmos-atmosphere-line, var(--mmos-border));
+}
 .erp-scroll-list-filters {
   padding: 8px 16px;
 }
