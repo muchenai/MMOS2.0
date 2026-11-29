@@ -163,7 +163,16 @@ def test_capabilities_evaluates_permissions_once_and_reloads_revocations(runtime
     assert result["can_view_projects"]
     assert result["can_direct_create_project"]
     assert result["person_id"] == person.pk
-    assert len(queries) <= 35
+    # One project IAM evaluation serves every project flag: its identity context
+    # and project policy rows are each read once.
+    sql = [query["sql"] for query in queries]
+    assert sum('"iam_feishuidentity"' in statement for statement in sql) == 1
+    assert sum('"iam_projectauthorizationpolicy"' in statement for statement in sql) == 1
+    # 23 project IAM SQL (identity context, explanation, policy, Django grants), plus
+    # 34 from capability groups that each re-check live authority by design: position
+    # cost scope 1, actor grant cache 2, project existence 1, integration login gates 4,
+    # system status 1, permission diagnosis 1, finance/bank/part-time/cash balance 24.
+    assert len(queries) <= 57
 
     role.is_active = False
     role.save(update_fields=["is_active"])
