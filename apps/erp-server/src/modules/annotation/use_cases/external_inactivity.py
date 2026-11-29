@@ -7,7 +7,8 @@ from django.db.models import Max
 from django.utils import timezone
 
 from modules.audit.services import record_business_operation
-from modules.hr.external_presence_policy import InactivityAction, evaluate_external_inactivity
+from modules.hr.services import evaluate_external_inactivity
+from modules.hr.types import InactivityAction
 
 from ..models import ExternalWorkSubject, ProjectMember, ProjectOutputFact, ProjectOutputSyncJob
 from ..project_status import TERMINAL_PROJECT_STATUSES

@@ -267,6 +267,7 @@ def test_registry_metadata_registration_and_contract_slots_are_complete():
     assert set(FINANCE_FIELDS) == {
         "customer",
         "cash",
+        "bank",
         "cash_overview",
         "cash_balance",
         "invoice",

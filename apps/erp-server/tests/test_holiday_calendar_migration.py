@@ -16,7 +16,13 @@ def test_legacy_days_become_manual_and_policy_defaults_off():
     ]
     try:
         executor.migrate(old_target)
-        old_apps = executor.loader.project_state(old_target).apps
+        # Rolling organization back also unapplies its dependants in other apps (hr,
+        # annotation, payroll, ...). Replaying old_target would project their later
+        # migrations back into the state, so build it from what is really applied.
+        loader = MigrationExecutor(connection).loader
+        old_apps = loader.project_state(
+            [key for key in loader.applied_migrations if key in loader.graph.nodes]
+        ).apps
         actor = old_apps.get_model("iam", "User").objects.create(username="holiday-upgrade")
         company = old_apps.get_model("organization", "Organization").objects.create(
             organization_code="holiday-upgrade",

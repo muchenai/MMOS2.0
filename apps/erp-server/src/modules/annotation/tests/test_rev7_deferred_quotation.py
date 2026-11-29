@@ -15,8 +15,17 @@ rev7 = foundation.rev7
 pytestmark = pytest.mark.django_db
 
 
+def quote_manager(f):
+    from tests.granular_helpers import grant_operation
+
+    # Rev7 quoting is a separately delegated responsibility, not implied by
+    # initiating the child project or holding quotation write scope.
+    grant_operation(f.person, "annotation.perform_project_quotation")
+
+
 def test_deferred_child_quote_keeps_original_no_price_approval(rev7):
     f = rev7
+    quote_manager(f)
     draft = f.save(project_name="待报价子项目", quotation=None)
     approved = services.direct_initiate_subproject_application(
         f.creator, draft["id"], foundation.command(draft)
@@ -69,6 +78,7 @@ def test_quote_manager_with_scoped_quote_deny_cannot_create(rev7):
     from tests.granular_helpers import grant_operation
 
     f = rev7
+    quote_manager(f)
     draft = f.save(project_name="拒绝报价子项目", quotation=None)
     approved = services.direct_initiate_subproject_application(
         f.creator, draft["id"], foundation.command(draft)

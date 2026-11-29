@@ -12,7 +12,6 @@ from ninja.files import UploadedFile
 from pydantic import Field
 
 from erp_server.business import ERRORS
-from modules.iam.services import business_permissions_enabled
 
 from . import services
 from .candidate_sample_schemas import (
@@ -408,14 +407,14 @@ def apply_historical_person(request, payload: HistoricalPersonSubmit):
 @router.post("people", response={200: PersonOut, **ERRORS})
 def create_person(request, payload: PersonInput):
     # 新版主库通过受控入职和历史补录流程建档。
-    if business_permissions_enabled():
+    if services.business_permissions_enabled():
         raise PermissionDenied
     return services.save_person(request.auth, payload.model_dump())
 
 
 @router.patch("people/{person_id}", response={200: PersonOut, **ERRORS})
 def update_person(request, person_id: int, payload: PersonUpdateInput):
-    if business_permissions_enabled():
+    if services.business_permissions_enabled():
         raise PermissionDenied
     return services.save_person(
         request.auth, payload.model_dump(exclude_unset=True), person_id=person_id

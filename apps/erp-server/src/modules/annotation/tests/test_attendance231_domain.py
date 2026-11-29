@@ -490,9 +490,13 @@ def test_same_employee_can_attend_two_authorized_departments(domain_fixture):
     from zoneinfo import ZoneInfo
 
     from modules.annotation.use_cases.attendance_month_validation import prepare_rows
+    from modules.hr.models import EmploymentAssignment
     from modules.organization.models import Organization
 
     f = domain_fixture
+    # The roster only admits assignments effective by the received day; pin the
+    # helper's "today" assignment inside the month instead of relying on the run date.
+    EmploymentAssignment.objects.filter(person=f.pa).update(effective_from=date(2026, 11, 1))
     departments = [f.pm.organization, f.other.organization]
     for index, department in enumerate(departments):
         Organization.objects.filter(pk=department.pk).update(organization_name=f"Delivery {index}")

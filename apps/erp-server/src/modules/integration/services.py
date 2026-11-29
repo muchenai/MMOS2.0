@@ -1452,6 +1452,36 @@ def part_time_settlement_is_finance(actor):
     return execute(actor)
 
 
+def recover_part_time_approval_costs():
+    """Let annotation rebuild part-time costs after approval reads were recovered."""
+    from modules.annotation import services as annotation_services
+
+    return annotation_services.recover_part_time_approval_costs()
+
+
+def send_hr_user_notice(user_id, text, *, message_key):
+    """Send an HR-bot text to the user's HR-app Feishu identity.
+
+    Returns False when the user has no identity for the HR app; credential and
+    delivery errors propagate so the caller can keep its own best-effort policy.
+    """
+    from modules.iam.models import FeishuIdentity
+
+    from .feishu.apps import business_app
+    from .feishu.bot_client import FeishuBotClient
+
+    app = business_app("hr").require_credentials()
+    feishu_user_id = (
+        FeishuIdentity.objects.filter(app_id=app.app_id, user_id=user_id)
+        .values_list("feishu_user_id", flat=True)
+        .first()
+    )
+    if not feishu_user_id:
+        return False
+    FeishuBotClient("hr").send_text(feishu_user_id, text, message_key=message_key)
+    return True
+
+
 def send_personnel_schedule_notice(person_id, text, *, message_key):
     """Use only a unique, current employee mapping belonging to the project bot."""
     from django.conf import settings

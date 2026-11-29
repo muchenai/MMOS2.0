@@ -37,7 +37,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "material-profile-explicit-grants.v27"
+    assert coverage["version"] == "material-profile-explicit-grants.v28"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {

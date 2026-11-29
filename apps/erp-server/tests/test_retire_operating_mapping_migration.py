@@ -15,7 +15,13 @@ def test_mapping_retirement_refuses_existing_data_then_drops_empty_table():
     old_model = None
     try:
         executor.migrate(old_target)
-        apps = executor.loader.project_state(old_target).apps
+        # Rolling annotation back also unapplies its dependants in other apps (hr,
+        # integration, iam, ...). Replaying old_target would project their later
+        # migrations back into the state, so build it from what is really applied.
+        loader = MigrationExecutor(connection).loader
+        apps = loader.project_state(
+            [key for key in loader.applied_migrations if key in loader.graph.nodes]
+        ).apps
         actor = apps.get_model("iam", "User").objects.create(username="mapping-retire")
         customer = apps.get_model("annotation", "Customer").objects.create(
             customer_code="RETIRE", customer_name="Retirement test"

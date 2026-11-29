@@ -1,33 +1,50 @@
+"""Parser-level contract for the b80c9d attendance template: exact third-row header only."""
+
 import pytest
 
 from modules.integration.attendance_headers import parse_attendance_values
-from modules.integration.dto.project_tables import ATTENDANCE_COLUMNS, ProjectTableSourceError
+from modules.integration.dto.project_tables import (
+    ATTENDANCE_COLUMNS,
+    ATTENDANCE_SOURCE_COLUMNS,
+    ATTENDANCE_SOURCE_FIELDS,
+    ProjectTableSourceError,
+)
+
+
+def template(header=None, *rows):
+    header = list(ATTENDANCE_SOURCE_COLUMNS) if header is None else header
+    return [["考勤模板填写说明"], [], header, *rows]
 
 
 def test_template_headers_preserve_values_and_ignore_extra_columns():
-    headers = [" *" + name + "\n" for name in ATTENDANCE_COLUMNS]
-    headers[headers.index(" *项目编号\n")] = "＊项目ID"
-    headers[headers.index(" *项目名称\n")] = "所在项目"
-    original = list(range(len(headers))) + ["外部"]
-    names, rows = parse_attendance_values([headers + ["用工性质"], original])
+    original = list(range(len(ATTENDANCE_SOURCE_COLUMNS)))
+    # Physically formatted trailing columns are allowed only while their header cell is blank.
+    names, rows = parse_attendance_values(
+        template([*ATTENDANCE_SOURCE_COLUMNS, "", None], [*original, "外部"])
+    )
     assert names == ATTENDANCE_COLUMNS
-    assert list(rows[0].values.values()) == original[:-1]
+    assert len(rows) == 1
+    assert rows[0].source_row == 4
+    assert rows[0].values == dict(zip(ATTENDANCE_SOURCE_FIELDS, original, strict=True))
+    assert "工资天数" not in rows[0].values
 
 
-@pytest.mark.parametrize(
-    "kind,code",
-    [
-        ("duplicate", "invalid_attendance_headers"),
-        ("missing", "missing_attendance_columns"),
-        ("ambiguous", "ambiguous_attendance_headers"),
-    ],
-)
-def test_canonical_header_failures(kind, code):
-    headers = list(ATTENDANCE_COLUMNS)
-    if kind == "duplicate":
-        headers.append("＊项目ID")
-    if kind == "missing":
-        headers.remove("项目编号")
-    rows = [headers, headers.copy()] if kind == "ambiguous" else [headers]
-    with pytest.raises(ProjectTableSourceError, match=f"^{code}$"):
-        parse_attendance_values(rows)
+def test_duplicate_trailing_header_is_invalid():
+    with pytest.raises(ProjectTableSourceError, match="^invalid_attendance_headers$"):
+        parse_attendance_values(template([*ATTENDANCE_SOURCE_COLUMNS, "项目编号*"]))
+
+
+@pytest.mark.parametrize("replacement", ["", "＊项目ID", "项目编号"])
+def test_missing_or_aliased_template_column_is_missing(replacement):
+    header = list(ATTENDANCE_SOURCE_COLUMNS)
+    header[header.index("项目编号*")] = replacement
+    with pytest.raises(ProjectTableSourceError, match="^missing_attendance_columns$") as error:
+        parse_attendance_values(template(header))
+    assert error.value.missing_columns == ("项目编号",)
+
+
+def test_header_like_rows_before_the_third_row_do_not_compete():
+    header = list(ATTENDANCE_SOURCE_COLUMNS)
+    names, rows = parse_attendance_values([header, header.copy(), header.copy(), ["SYN001"]])
+    assert names == ATTENDANCE_COLUMNS
+    assert [(row.source_row, row.values["员工编号"]) for row in rows] == [(4, "SYN001")]

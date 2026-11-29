@@ -299,10 +299,17 @@ def test_quoting_trial_correction_requires_prepayment_reversal():
 
 @pytest.mark.parametrize("mode", ["LEGACY", "GRANULAR"])
 def test_both_modes_keep_amount_version_sequence_submission_and_append_only_history(settings, mode):
+    from django.contrib.auth.models import Group
+
     from granular_helpers import grant_operation
     from granular_settlement_helpers import create_settlement_context
     from modules.annotation import services
-    from modules.iam.models import BusinessPermissionCutover
+    from modules.iam.models import (
+        AuthorizationBinding,
+        BusinessPermissionCutover,
+        ProjectAuthorizationPolicy,
+        RoleProfile,
+    )
 
     ctx = create_settlement_context(settings)
     from tests.finance_test_helpers import attach_company
@@ -326,24 +333,31 @@ def test_both_modes_keep_amount_version_sequence_submission_and_append_only_hist
     )
     for code in codes:
         grant_operation(ctx.person, "annotation." + code)
-    # The legacy actual manager is qualified without an initiation-policy role.
+        grant_operation(ctx.other_person, "annotation." + code)
+    # Reviews belong to an independent reviewer; legacy reviewers also hold the
+    # project review policy role.
+    grant_operation(ctx.other_person, "annotation.view_project", "all")
+    if mode == "LEGACY":
+        role = RoleProfile.objects.create(group=Group.objects.create(name="acceptance-reviewer"))
+        ProjectAuthorizationPolicy.objects.create(
+            pk=1, department=ctx.other_person.organization, role=role
+        )
+        AuthorizationBinding.objects.create(
+            role=role, person=ctx.other_person, target_type="person", reason="test"
+        )
+    # Submission needs no review-policy role; only the reviewer above holds it.
     submitted = services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": 1})
     assert submitted["submission_number"] == 1
     with pytest.raises(HttpError) as error:
         services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": 1})
     assert error.value.status_code == 409
-    rejected = services.acceptance_review(
-        ctx.actor,
-        ctx.batch.pk,
-        {
-            "version": 2,
-            "approve": False,
-            "reason": "更正范围",
-        },
-    )
+    review = {"version": 2, "approve": False, "reason": "更正范围"}
+    with pytest.raises(PermissionDenied):
+        services.acceptance_review(ctx.actor, ctx.batch.pk, review)
+    rejected = services.acceptance_review(ctx.other, ctx.batch.pk, review)
     resubmitted = services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": 3})
     assert (resubmitted["sequence"], resubmitted["submission_number"]) == (1, 2)
-    approved = services.acceptance_review(ctx.actor, ctx.batch.pk, {"version": 4, "approve": True})
+    approved = services.acceptance_review(ctx.other, ctx.batch.pk, {"version": 4, "approve": True})
     with pytest.raises(HttpError) as error:
         services.acceptance_confirm(ctx.actor, ctx.batch.pk, {"version": 5, "accepted": True})
     assert error.value.status_code == 422

@@ -4,7 +4,14 @@ from dataclasses import dataclass
 
 from django.db.models import Q
 
+from .authentication import ErpSessionAuth as ErpSessionAuth
 from .authentication import cli_bearer as cli_bearer
+
+# Shared finance disclosure contracts; re-exported objects keep OpenAPI identity.
+from .finance_field_catalog import CONTRACT_FIELD_KEYS as CONTRACT_FIELD_KEYS
+from .finance_field_catalog import FINANCE_FIELDS as FINANCE_FIELDS
+from .finance_schemas import FinanceFieldAccess as FinanceFieldAccess
+from .finance_schemas import FinanceFieldAccessMap as FinanceFieldAccessMap
 
 
 @dataclass(frozen=True)

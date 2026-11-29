@@ -634,7 +634,7 @@ def todo_count(actor):
             _todo_query(actor, "PENDING", authorization).count()
             + operating_issue_count(actor, authorization=authorization)
             + pending_startup_count(actor, authorization=authorization)
-            + sum(personnel_schedule_todo_counts(actor).values())
+            + sum(personnel_schedule_todo_counts(actor, authorization=authorization).values())
             + signing_todo_count(actor, authorization=authorization)
         )
     }
