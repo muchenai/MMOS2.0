@@ -3,6 +3,7 @@
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
+from ninja.errors import HttpError
 
 from granular_helpers import grant_operation
 from granular_settlement_helpers import create_settlement_context
@@ -174,6 +175,54 @@ def billing_fact(ctx):
     return row
 
 
+def application_fact(ctx):
+    """Only a submitted PMO billing application opens the finance invoice to-do."""
+    from modules.annotation.models import (
+        BillingApplication,
+        BillingApplicationMember,
+        ProjectWorkItem,
+    )
+    from modules.annotation.use_cases.billing_applications import application_work_evidence
+
+    request = billing_fact(ctx)
+    application = BillingApplication.objects.create(
+        customer=ctx.project.customer,
+        total_amount=request.amount,
+        submitted_by=ctx.actor,
+        reason="安排本期开票",
+        idempotency_key="field-application",
+        request_hash="test",
+    )
+    BillingApplicationMember.objects.create(
+        application=application,
+        batch=ctx.batch,
+        billing_request=request,
+        target_amount=request.amount,
+        snapshot={
+            "project_id": ctx.project.pk,
+            "project_code": request.project_code,
+            "project_name": request.project_name,
+            "acceptance_no": request.acceptance_no,
+            "customer_name": request.customer_name,
+            "customer_full_name": request.customer_full_name,
+            "taxpayer_id": request.taxpayer_id,
+            "amount": str(request.amount),
+            "current_target_amount": str(request.amount),
+        },
+    )
+    work = ProjectWorkItem.objects.create(
+        project=ctx.project,
+        kind="BILLING_APPLICATION_FINANCE",
+        source_key=f"billing-application:{application.pk}:finance",
+        audience="FINANCE",
+        title=f"开票申请 · {application.pk}",
+        evidence=application_work_evidence(application),
+    )
+    application.finance_work_item = work
+    application.save(update_fields=["finance_work_item"])
+    return application
+
+
 def test_finance_work_items_are_removed_before_count_and_project_billing_survives(settings):
     ctx = create_settlement_context(settings)
     grant(ctx, "view_settlement_invoice")
@@ -189,12 +238,13 @@ def test_finance_work_items_are_removed_before_count_and_project_billing_survive
 def test_finance_work_items_project_nested_values_and_hide_tax_originals(settings):
     ctx = create_settlement_context(settings)
     grant(ctx, "view_settlement_invoice")
-    billing_fact(ctx)
+    application = application_fact(ctx)
     finance_grants(ctx, "invoice")
     grant_operation(ctx.person, "iam.fin_invoice_amount_view", effect="deny")
     result = services.project_work_items(ctx.actor, category="INVOICE_PENDING")
     assert result["count"] == 1
     row = result["items"][0]
+    assert row["id"] == application.finance_work_item_id
     assert row["total_amount"] is None
     assert row["members"][0]["current_target_amount"] is None
     assert row["members"][0]["field_access"]["amount"]["read"] == "hidden"
@@ -206,15 +256,15 @@ def test_customer_create_only_uses_capability_field_metadata_without_list_access
     finance_grants(ctx, "customer")
     capabilities = services.capabilities(ctx.actor)
     assert capabilities["finance_access"] is True
-    assert capabilities["finance_fields"]["customer"]["taxpayer_id"]["editable"] is True
-    row = services.save_customer(
-        ctx.actor,
-        {
-            "customer_name": "new synthetic",
-            "customer_full_name": "new synthetic full",
-            "taxpayer_id": "NEW-FAKE-TAX",
-        },
-    )
+    assert capabilities["finance_fields"]["customer"]["customer_name"]["editable"] is True
+    # Full name and tax data now belong to company subjects, never customer create.
+    with pytest.raises(HttpError) as legacy:
+        services.save_customer(
+            ctx.actor,
+            {"customer_name": "legacy synthetic", "taxpayer_id": "NEW-FAKE-TAX"},
+        )
+    assert legacy.value.status_code == 422
+    row = services.save_customer(ctx.actor, {"customer_name": "new synthetic"})
     assert row["customer_name"] == "new synthetic"
     with pytest.raises(PermissionDenied):
         services.customers(ctx.actor)
@@ -240,6 +290,7 @@ def test_invoice_options_metadata_uses_selected_project_owner_even_when_empty(se
 
 def test_cash_history_actor_has_registered_permission(settings):
     from django.contrib.auth.models import Permission
+    from tests.test_finance_1030_cash import default_cash_account
 
     assert "history_actor" in FINANCE_FIELDS["cash"]
     assert Permission.objects.filter(
@@ -258,8 +309,11 @@ def test_cash_history_actor_has_registered_permission(settings):
         "create_settlement_receipt",
         "allocate_settlement_receipt",
     )
-    finance_grants(ctx, "cash")
-    row = services.cash_create_entry(ctx.actor, cash_data(due))
+    # Allocated income also writes receipt facts and must name a bank account.
+    finance_grants(ctx, "cash", "bank", "receivable", "receipt", "invoice")
+    row = services.cash_create_entry(
+        ctx.actor, cash_data(due, bank_account_id=default_cash_account().pk)
+    )
     assert row["history"][0]["actor_id"] == ctx.actor.pk
     grant_operation(ctx.person, "iam.fin_cash_history_actor_view", effect="deny")
     assert services.cash_entry(ctx.actor, row["id"])["history"][0]["actor_id"] is None
