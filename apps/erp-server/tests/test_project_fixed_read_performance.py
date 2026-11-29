@@ -22,6 +22,25 @@ from modules.iam.models import User
 
 pytestmark = pytest.mark.django_db
 
+# iam evaluation_context reads Feishu identities exactly once per IAM evaluation;
+# a second occurrence means the read rebuilt authorization.
+IAM_EVALUATION_MARKER = '"iam_feishuidentity"'
+READ_BUDGET = 30
+# Reads whose one IAM evaluation plus required data exceeds the shared budget.
+# GRANULAR IAM evaluation is 18 SQL (cutover, user, person link, evaluation
+# context, explanation, project policy, active person).
+READ_BUDGETS = {
+    # 18 IAM + 6 live company-assignment qualification for rev7 quotation
+    # responsibility (identity.quotation_assignment) + 1 quotation policy
+    # projection + 11 project/source/quote/history/event rows.
+    ("quote", "GRANULAR"): 36,
+    ("context", "GRANULAR"): 36,
+    # 18 IAM + 14 data: role people, member permissions, customer profile and
+    # contacts, quotation (2) and signing summaries, progress (4), execution plan,
+    # requirement and customer names.
+    ("project_response", "GRANULAR"): 32,
+}
+
 
 @pytest.fixture
 def fixed_read(settings, request):
@@ -86,8 +105,9 @@ def fixed_read(settings, request):
         "project_response",
     ],
 )
-def test_fixed_reads_have_one_authorization_budget(fixed_read, path):
+def test_fixed_reads_have_one_authorization_budget(fixed_read, path, request):
     actor, project, quote, _ = fixed_read
+    mode = request.node.callspec.params["fixed_read"]
     calls = {
         "quote": lambda: services.quotation_detail(actor, quote.pk),
         "context": lambda: services.quotation_context(actor, project.pk),
@@ -102,7 +122,8 @@ def test_fixed_reads_have_one_authorization_budget(fixed_read, path):
     with CaptureQueriesContext(connection) as queries:
         result = calls[path]()
     print(f"Fixed read {path}: {len(queries)} SQL")
-    assert len(queries) <= 30
+    assert sum(IAM_EVALUATION_MARKER in query["sql"] for query in queries) == 1
+    assert len(queries) <= READ_BUDGETS.get((path, mode), READ_BUDGET)
     if path == "quote":
         assert result == quotation_result(actor, quote, project)
         assert result["source"] == {"fixture": "frozen"}
@@ -214,19 +235,76 @@ def test_delivery_response_uses_fresh_read_authorization(settings):
 @pytest.mark.parametrize("fixed_read", ["LEGACY", "GRANULAR"], indirect=True)
 def test_default_project_write_projection_matches_uncached_permission_decisions(fixed_read):
     from modules.annotation.use_cases.access import manages_projects
+    from modules.annotation.use_cases.member_permissions import member_permissions_by_project
     from modules.iam.services import (
         active_person_id,
         business_permissions_enabled,
+        project_authorization_summary,
+        project_direct_eligibility,
         project_has_permission,
+        project_permission_scope,
+        project_reviewer_eligible,
     )
 
     actor, project, _, _ = fixed_read
 
+    class FreshScopes:
+        def get(self, code, default="none"):
+            return project_permission_scope(actor, code)
+
+        def __getitem__(self, code):
+            return project_permission_scope(actor, code)
+
     class UncachedAuthorization:
-        granular = business_permissions_enabled()
-        manager = manages_projects(actor)
-        person_id = active_person_id(actor)
+        """Reference double for ProjectReadAuthorization's read interface.
+
+        Every attribute re-runs a real public decision on access; nothing is kept.
+        Denials and routing have no single-purpose service, so each access takes a
+        fresh IAM summary.
+        """
+
         has_permission = staticmethod(project_has_permission)
+
+        @property
+        def granular(self):
+            return business_permissions_enabled()
+
+        @property
+        def manager(self):
+            return manages_projects(actor)
+
+        @property
+        def person_id(self):
+            return active_person_id(actor)
+
+        @property
+        def scopes(self):
+            return FreshScopes()
+
+        @property
+        def reviewer_eligible(self):
+            return project_reviewer_eligible(actor)
+
+        @property
+        def direct_eligibility(self):
+            return project_direct_eligibility(actor)
+
+        @property
+        def denied_scopes(self):
+            return project_authorization_summary(actor, granular=self.granular)["denied_scopes"]
+
+        @property
+        def routing_subject(self):
+            return project_authorization_summary(actor, granular=self.granular)["routing_subject"]
+
+        def member_permissions(self, user):
+            return member_permissions_by_project(user) if self.granular else {}
+
+        def explicitly_denied(self, code, *, owner_person_id):
+            person_id = self.person_id
+            own = person_id is not None and person_id == owner_person_id
+            denied = self.denied_scopes.get(code, ())
+            return "all" in denied or ("self" if own else "all_except_self") in denied
 
     # This reference performs each real public IAM decision independently.
     expected = project_result(actor, project, authorization=UncachedAuthorization())
