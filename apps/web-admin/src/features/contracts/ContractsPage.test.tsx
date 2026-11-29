@@ -122,7 +122,7 @@ it('deletes a historical contract with a reason and keeps the restore path avail
   fireEvent.change(dialog.getByLabelText('处理依据'), { target: { value: '重复补录' } });
   fireEvent.click(dialog.getByRole('button', { name: '确认删除' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/historical-contracts/{contract_id}/delete', {
-    params: { path: { contract_id: 15 } }, body: { reason: '重复补录' },
+    params: { path: { contract_id: 15 } }, body: { reason: '重复补录', expected_revision: 0 },
   }));
 });
 

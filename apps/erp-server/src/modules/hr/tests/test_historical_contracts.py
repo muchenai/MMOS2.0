@@ -80,6 +80,7 @@ def test_historical_contract_multipart_replays_and_lists_original(
     other = Person.objects.create(name="Other", employee_no="MCE101")
     assert client.get(base, {"person_id": person.pk}).json()["count"] == 1
     assert client.get(base, {"person_id": other.pk}).json()["count"] == 0
+    assert client.get(base, {"person_id": other.pk, "search": "ORIGINAL-1"}).json()["count"] == 0
     item = listing["items"][0]
     assert item["execution"]["state"] == "expired"
     assert item["can_view_original"]
@@ -149,6 +150,11 @@ def test_historical_contract_multipart_replays_and_lists_original(
     assert "pdf_path" not in history_response.content.decode()
     original = client.get(f"{base}/{contract_id}/pdf")
     assert b"".join(original.streaming_content) == replacement.getvalue()
+    version = old_path.rsplit("/", 1)[-1].removesuffix(".pdf")
+    previous = client.get(f"{base}/{contract_id}/pdf", {"download": "false", "version": version})
+    assert previous.status_code == 200
+    assert b"".join(previous.streaming_content) == buffer.getvalue()
+    assert client.get(f"{base}/{contract_id}/pdf", {"version": "a" * 64}).status_code == 404
 
     termination_update = {**unchanged, "expected_revision": 2, "reason": "Termination amendment"}
     update_url = f"{base}/{contract_id}/update"

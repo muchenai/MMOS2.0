@@ -1,14 +1,22 @@
-import { Alert, Button, Descriptions, Space, Tag, Typography } from 'antd';
+import { PersonnelAttachmentLink } from './PersonnelAttachmentLink';
+import { Button, Descriptions, Space, Tag, Typography } from 'antd';
 import type { ReactNode } from 'react';
-import type { Capabilities, Schema } from '../projects/api';
-import { hasBusinessAccess } from '../projects/permissions';
+import type { Schema } from '../projects/api';
+import { personnelSourceValue } from './personnelSourceValues';
 
 const bankFields = [
   ['bank_name', '银行名称'], ['account_number', '银行卡号'], ['branch_name', '开户行信息'], ['attachment', '银行卡附件'],
 ] as const;
-const benefitFields = [
-  ['salary', '当前薪资'], ['subsidy', '能力补贴'], ['standby', '待岗补贴资格'], ['social_start', '社保购买开始日期'],
-  ['social_end', '社保停止日期'], ['social_unit', '社保单位'], ['housing', '是否购买公积金'], ['insurance', '雇主责任险'], ['star_cost', '晨星计划结算岗位成本'],
+const benefitSections = [
+  { title: '薪资档案', fields: [
+    ['salary', '当前薪资', '薪资'], ['subsidy', '能力补贴', '能力补贴'], ['standby', '待岗补贴资格', '是否享受待岗补贴'],
+  ] },
+  { title: '社保与公积金', fields: [
+    ['social_start', '社保购买开始日期', '社保购买开始日期'], ['social_end', '社保购买停止日期', '社保购买停止日期'],
+    ['social_unit', '社保单位', '社保单位'], ['housing', '是否购买公积金', '是否购买公积金'],
+  ] },
+  { title: '实习生责任险', fields: [['insurance', '雇主责任险', '雇主责任险']] },
+  { title: '岗位成本参考', fields: [['star_cost', '晨星计划结算岗位成本', '晨星计划结算岗位成本']] },
 ] as const;
 
 type BankAccountView = {
@@ -22,6 +30,7 @@ type BankAccountView = {
   state?: string | null;
   reason?: string | null;
   source_records?: string[];
+  source_details?: Schema['PersonBankAccountView']['source_details'];
 };
 
 function valueWithState(value: ReactNode, hasValue: boolean, emptyLabel: string) {
@@ -39,28 +48,51 @@ function bankDescriptions(account: BankAccountView) {
       ? valueWithState(<Button type="link" href={account.attachment_url} target="_blank" rel="noopener noreferrer">查看银行卡附件</Button>, true, '待接入')
       : valueWithState(account[key] ?? '待接入', Boolean(account[key]), '待接入'),
   }));
-  return <Descriptions bordered column={{ xs: 1, sm: 2 }} items={[...items,
-    { key: 'state', label: '账户状态', children: account.state === 'VERIFIED' ? '已核实' : '待核对' },
-    { key: 'source-records', label: '来源记录', children: account.source_records?.length ? account.source_records.join('、') : '暂无来源记录' },
-  ]} />;
+  return <>
+    <Descriptions bordered column={{ xs: 1, sm: 2, lg: 4 }} items={items} />
+    <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+      { key: 'state', label: '账户状态', children: account.state === 'VERIFIED' ? '已核实' : '待核对' },
+      { key: 'source-records', label: '来源记录', children: account.source_records?.length ? account.source_records.join('、') : '暂无来源记录' },
+    ]} />
+    {!!account.source_details?.length && <details>
+      <summary>账户来源明细</summary>
+      {account.source_details.map(source => <Descriptions key={source.reference} size="small"
+        title={source.reference} column={{ xs: 1, sm: 3 }} items={[
+          { key: 'bank', label: '银行名称', children: source.bank_name ?? '待核对' },
+          { key: 'branch', label: '开户行', children: source.branch_name ?? '暂无' },
+          { key: 'attachment', label: '附件', children: source.attachments?.length
+            ? <Space wrap>{source.attachments.map(file => <PersonnelAttachmentLink key={file.download_url} file={file} />)}</Space>
+            : source.has_attachment ? '来源有附件' : '暂无可见附件' },
+        ]} />)}
+    </details>}
+  </>;
 }
 
-export function PersonBenefitsPanel({ capabilities, data }: { capabilities: Capabilities; data?: Schema['PersonBenefits'] | null }) {
-  const canBank = hasBusinessAccess(capabilities, 'annotation.view_bank_accounts');
-  const canBenefits = hasBusinessAccess(capabilities, 'payroll.view_current_position_costs');
-  if (!canBank && !canBenefits) return <Alert type="warning" showIcon title="当前账号没有银行或薪资保障查看权限" />;
-  const accounts = (data?.bank_accounts ?? []) as BankAccountView[];
-  return <div className="person-benefits">
-    {canBank && <section className="person-benefits__section" aria-label="银行资料"><Typography.Title level={5}>银行资料</Typography.Title>{accounts.length > 0 ? accounts.map((account, index) => <div className="person-benefits__bank-account" key={account.account_id ?? `legacy-${index}`}><Typography.Text type="secondary">资料来源：{account.source ?? '待接入'}</Typography.Text>{bankDescriptions(account)}{account.reason && <Typography.Text type="warning">{account.reason}</Typography.Text>}</div>) : <><Typography.Text type="secondary">资料来源：{data?.bank?.source ?? '待接入'}</Typography.Text><Descriptions bordered column={{ xs: 1, sm: 2 }} items={bankFields.map(([key, label]) => {
-      const value = data?.bank?.[key];
-      const attachment = key === 'attachment' && data?.bank?.attachment_url
-        ? <Button type="link" href={data.bank.attachment_url} target="_blank" rel="noopener noreferrer">查看银行卡附件</Button>
-        : value ?? '待接入';
-      return { key, label, children: valueWithState(attachment, Boolean(value || data?.bank?.attachment_url), '待接入') };
-    })} /></>}</section>}
-    {canBenefits && <section className="person-benefits__section" aria-label="薪资与保障"><Typography.Title level={5}>薪资与保障</Typography.Title><Typography.Text type="secondary">资料来源：{data?.benefits?.source ?? '待接入或待核对'}</Typography.Text><Descriptions bordered column={{ xs: 1, sm: 2 }} items={benefitFields.map(([key, label]) => {
-      const value = data?.benefits?.[key];
-      return { key, label, children: valueWithState(value ?? '待接入或待核对', Boolean(value), '待接入或待核对') };
-    })} /></section>}
-  </div>;
+export function PersonBankPanel({ data }: { data?: Schema['PersonBenefits'] | null }) {
+  const accounts: BankAccountView[] = data?.bank_accounts?.length ? data.bank_accounts : [data?.bank ?? {}];
+  return <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+    {accounts.map((account, index) => <section className="person-benefits__bank-account" key={account.account_id ?? index}>
+      <Typography.Text type="secondary">资料来源：{account.source ?? '待接入'}</Typography.Text>
+      {bankDescriptions(account)}
+      {account.reason && <Typography.Text type="warning">{account.reason}</Typography.Text>}
+    </section>)}
+  </Space>;
+}
+
+export function PersonBenefitsPanel({ data, source }: {
+  data?: Schema['PersonBenefits'] | null;
+  source?: Schema['PersonFeishuSource'] | null;
+}) {
+  const hasSource = source?.state === 'AVAILABLE' || source?.state === 'STALE';
+  const empty = hasSource ? '暂无资料' : '待接入或待核对';
+  return <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+    <Typography.Text type="secondary">资料来源：{hasSource ? '飞书人员主库' : data?.benefits?.source ?? empty}</Typography.Text>
+    {source?.state === 'STALE' && <Tag color="orange">沿用最近成功的飞书资料</Tag>}
+    {benefitSections.map(({ title, fields }) => <Descriptions key={title} title={title} bordered column={{ xs: 1, sm: 2, lg: 3 }}
+      items={fields.map(([key, label, sourceLabel]) => {
+        const localValue = data?.benefits?.[key];
+        const value = (localValue === '待接入或待核对' ? undefined : localValue) ?? personnelSourceValue(source, sourceLabel);
+        return { key, label, children: valueWithState(value ?? empty, Boolean(value), empty) };
+      })} />)}
+  </Space>;
 }

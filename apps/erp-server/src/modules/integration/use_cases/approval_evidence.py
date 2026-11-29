@@ -34,6 +34,8 @@ def authority_for(event):
         or event.status == "OBSERVED"
         or event.transport == "SDK_WEBSOCKET"
         or config is None
+        or event.approval_code == MAPPINGS["PERSONAL_INFO_CHANGE"].approval_code
+        and not api_confirmed
         or not api_confirmed
         and not config.approval_enabled
         or not api_confirmed
@@ -81,6 +83,16 @@ def read_approval(event):
         from .approval_execution_policy import execution_event_authorized
 
         execution_event_authorized(event)
+        if detail.approval_code == MAPPINGS["PERSONAL_INFO_CHANGE"].approval_code:
+            approved_at = detail.end_time.isoformat() if detail.end_time else None
+            remote_status = "REVERTED" if detail.reverted else detail.status
+            if (
+                remote_status != event.approval_status
+                or approved_at != event.details.get("personal_info_approved_at")
+                or detail.actionable
+                and (detail.end_time is None or detail.end_time > timezone.now())
+            ):
+                raise ApprovalReadError("personal_info_approval_not_current", retryable=True)
         if (
             detail.start_time is None
             or detail.start_time != event.approval_created_at
@@ -202,7 +214,7 @@ def _location_target(event, detail):
     return target
 
 
-def record_evidence(event, grant, detail, subject, contact):
+def record_evidence(event, grant, detail, subject, contact, *, personal_digest=None):
     """调用方已持结构锁及事件锁；证据只经当前读取生成，不接客户端人员主键。"""
     current = authority_for(event)
     if current.pk != grant.pk or current.version != grant.version:
@@ -232,7 +244,16 @@ def record_evidence(event, grant, detail, subject, contact):
         and contact.get("union_id") != mapping.union_id
     ):
         raise ApprovalSubjectError("approval_identity_conflict")
-    kind, effective_at = effective_time(detail)
+    if personal_digest is not None:
+        if (
+            detail.approval_code != MAPPINGS["PERSONAL_INFO_CHANGE"].approval_code
+            or detail.end_time is None
+            or subject.source != "SELF_APPLICANT"
+        ):
+            raise ApprovalSubjectError("personal_info_evidence_invalid")
+        kind, effective_at = "PERSONAL_INFO_CHANGE", detail.end_time
+    else:
+        kind, effective_at = effective_time(detail)
     targets = {}
     if kind == "POSITION_TRANSFER":
         from .approval_transfer import transfer_targets
@@ -282,7 +303,7 @@ def record_evidence(event, grant, detail, subject, contact):
         change_type=kind,
         subject_source=subject.source,
         effective_at=effective_at,
-        detail_digest=digest,
+        detail_digest=personal_digest or digest,
         **targets,
     )
 

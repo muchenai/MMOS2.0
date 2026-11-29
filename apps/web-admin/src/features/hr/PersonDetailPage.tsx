@@ -19,9 +19,10 @@ import './person-detail.css';
 import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 import { PersonContractsPanel } from './PersonContractsPanel';
 import { PersonDossierPanel } from './PersonDossierPanel';
-import { PersonBenefitsPanel } from './PersonBenefitsPanel';
+import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
+import { personnelSourceValue } from './personnelSourceValues';
 import { HistoricalAssignments } from './HistoricalAssignments';
 
 const personTypeLabels: Record<string, string> = {
@@ -69,7 +70,9 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const [identityRevision, setIdentityRevision] = useState(0);
   const row = state.data;
-  const dossier: Schema['PersonDossier'] = row?.dossier ?? { state: 'NOT_CONNECTED', attachment_fields: [] };
+  const dossier: Schema['PersonDossier'] = row?.dossier ?? { state: 'NOT_CONNECTED', attachment_fields: [], approval_attachments: [], approved_info_review_required: false };
+  const source = row?.feishu_source;
+  const companyAccountValues = [...new Set(['工作号', '飞书账号'].map(name => personnelSourceValue(source, name)).filter(Boolean))];
   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
   const readHistoricalContracts = hasBusinessAccess(capabilities, 'hr.view_employmentcontract');
@@ -80,10 +83,13 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const [selectedTab, setSelectedTab] = useState('basic');
   const tabs = [
     { key: 'basic', label: '基本资料', children: <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} layout="vertical" items={row ? [
-      ...(dossier?.values ? [
-        { key: 'gender', label: '性别', children: dossier.values.gender ?? '暂无资料' },
-        { key: 'phone', label: '联系电话', children: dossier.values.phone ?? '暂无资料' },
-      ] : []),
+      { key: 'gender', label: '性别', children: dossier.values?.gender ?? personnelSourceValue(source, '性别') ?? '暂无资料' },
+      { key: 'phone', label: '联系电话', children: dossier.values?.phone ?? personnelSourceValue(source, '联系电话') ?? '暂无资料' },
+      { key: 'email', label: '邮箱', children: personnelSourceValue(source, '邮箱') ?? '暂无资料' },
+      { key: 'company-account', label: '企业飞书账号', children: companyAccountValues.length > 1
+        ? <>{companyAccountValues.join(' / ')} <Tag color="orange">来源待核对</Tag></>
+        : companyAccountValues[0] ?? '暂无资料' },
+      { key: 'personal-account', label: '个人飞书账号', children: personnelSourceValue(source, '个人飞书帐号') ?? '暂无资料' },
       { key: 'hire', label: '入职日期', children: row.hire_date ?? '—' },
       { key: 'probation-start', label: '试用期开始日期', children: row.probation_start_date ?? '待核对' },
       { key: 'first-work', label: '首次参加工作日期', children: row.first_work_date ?? '待核对' },
@@ -99,10 +105,11 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> },
       { key: 'created', label: '建档时间', children: <Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text> },
     ] : []} /> },
-    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier}
+    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier} source={source}
       canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} /> }] : []),
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
-    ...((hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') || hasBusinessAccess(capabilities, 'payroll.view_current_position_costs')) ? [{ key: 'benefits', label: '银行与薪资保障', children: <PersonBenefitsPanel capabilities={capabilities} data={row?.benefits} /> }] : []),
+    ...(hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') ? [{ key: 'bank', label: '银行资料', children: <PersonBankPanel data={row?.benefits} /> }] : []),
+    ...(hasBusinessAccess(capabilities, 'payroll.view_current_position_costs') ? [{ key: 'benefits', label: '薪资与保障', children: <PersonBenefitsPanel data={row?.benefits} source={source} /> }] : []),
     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
     ...(history ? [{ key: 'assignments', label: '任职记录', children: <>
       <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} />
@@ -119,7 +126,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
       children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} navigate={navigate} />,
     },
     ...(readOnboardingCases ? [{
-      key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} navigate={navigate} />,
+      key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} source={source} navigate={navigate} />,
     }] : []),
     ...(row?.feishu_source ? [{
       key: 'feishu-source', label: '飞书来源',

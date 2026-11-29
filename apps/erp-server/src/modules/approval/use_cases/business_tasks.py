@@ -20,6 +20,7 @@ def _type(approval_type, object_type=None):
         "PM_MONTH_ATTENDANCE": "attendance_month_change",
         "HR_CONTRACT_RENEWAL": "contract_renewal",
         "HR_PROJECT_TRAINING": "project_training_reminder",
+        "HR_ONBOARDING_FOLLOWUP": "onboarding_anomaly_dispatch",
     }
     if approval_type not in allowed or (object_type and object_type != allowed[approval_type]):
         raise ValueError("Unsupported fixed approval type")
@@ -37,8 +38,11 @@ def open_business_task(*, approval_type, object_type, object_id, initiator_id, r
         object_id=object_id,
         defaults={"status": "PENDING", "current_round": round, "decided_at": None},
     )
-    if initiator_id is None and approval_type != "HR_PROJECT_TRAINING":
-        raise ValueError("Only training reminders may be system initiated")
+    if initiator_id is None and approval_type not in {
+        "HR_PROJECT_TRAINING",
+        "HR_ONBOARDING_FOLLOWUP",
+    }:
+        raise ValueError("Only business reminders may be system initiated")
     user = User.objects.get(pk=initiator_id) if initiator_id is not None else None
     person = Person.objects.filter(pk=active_person_id(user)).first() if user else None
     today = timezone.localdate()

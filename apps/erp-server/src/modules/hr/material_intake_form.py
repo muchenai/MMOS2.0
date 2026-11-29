@@ -1,5 +1,6 @@
 """Applicant-supplied onboarding material only."""
 
+import re
 from collections import Counter
 from pathlib import PurePosixPath
 
@@ -28,6 +29,71 @@ class MaterialIntakeForm(forms.Form):
         label="人员类别", choices=choices("中国大陆居民", "港澳居民", "台胞居民", "外籍人士")
     )
     gender = forms.ChoiceField(label="性别", choices=choices("男", "女"))
+    political_status = forms.ChoiceField(
+        label="政治面貌",
+        required=False,
+        choices=[("", "请选择"), *choices("群众", "共青团员", "预备党员", "正式党员")],
+    )
+    ethnicity = forms.ChoiceField(
+        label="民族",
+        required=False,
+        choices=[
+            ("", "请选择"),
+            *choices(
+                "其他（外籍人士及其他未包含民族）",
+                "汉族",
+                "蒙古族",
+                "回族",
+                "藏族",
+                "维吾尔族",
+                "苗族",
+                "彝族",
+                "壮族",
+                "布依族",
+                "朝鲜族",
+                "满族",
+                "侗族",
+                "瑶族",
+                "白族",
+                "土家族",
+                "哈尼族",
+                "哈萨克族",
+                "傣族",
+                "黎族",
+                "傈僳族",
+                "佤族",
+                "畲族",
+                "高山族",
+                "拉祜族",
+                "水族",
+                "东乡族",
+                "纳西族",
+                "景颇族",
+                "柯尔克孜族",
+                "土族",
+                "达斡尔族",
+                "仫佬族",
+                "羌族",
+                "布朗族",
+                "撒拉族",
+                "毛南族",
+                "仡佬族",
+                "锡伯族",
+                "阿昌族",
+                "普米族",
+                "塔吉克族",
+                "怒族",
+                "乌孜别克族",
+                "俄罗斯族",
+                "鄂温克族",
+                "德昂族",
+                "保安族",
+                "裕固族",
+                "京族",
+            ),
+        ],
+    )
+    native_place = forms.CharField(label="籍贯", required=False, max_length=180)
     has_previous_name = forms.TypedChoiceField(
         label="是否有曾用名",
         choices=[("0", "没有"), ("1", "有")],
@@ -117,6 +183,39 @@ class MaterialIntakeForm(forms.Form):
 
 CONTACT_FIELDS = ("phone", "address", "emergency_name", "emergency_relationship", "emergency_phone")
 EDUCATION_FIELDS = ("education", "school", "major", "graduation", "english")
+PERSONAL_FIELDS = (
+    "name",
+    "identity_type",
+    "gender",
+    "political_status",
+    "ethnicity",
+    "native_place",
+    "has_previous_name",
+    "previous_name",
+    "identity_number",
+    "entered_on",
+    "leaves_on",
+)
+BANK_FIELDS = ("bank", "bank_account", "bank_branch")
+OVERRIDE_FIELDS = {
+    "contact": CONTACT_FIELDS,
+    "education": EDUCATION_FIELDS,
+    "personal": PERSONAL_FIELDS,
+    "bank": BANK_FIELDS,
+}
+
+
+def material_attachment_path_valid(intake_id, field, path):
+    extensions = MATERIAL_UPLOAD_FIELDS.get(field)
+    if not extensions or not isinstance(path, str):
+        return False
+    suffixes = "|".join(re.escape(suffix) for suffix in sorted(extensions))
+    return bool(
+        re.fullmatch(
+            rf"hr/onboarding-materials/{intake_id}/(?:corrections/{field}/)?[0-9a-f]{{32}}(?:{suffixes})",
+            path,
+        )
+    )
 
 
 def contact_text(value):
@@ -131,12 +230,10 @@ def contact_text(value):
 @sensitive_variables()
 def effective_material_fields(intake):
     fields = dict(intake.materials) if isinstance(intake.materials, dict) else {}
-    overrides = intake.contact_overrides
-    if isinstance(overrides, dict):
-        fields.update({key: overrides[key] for key in CONTACT_FIELDS if key in overrides})
-    overrides = intake.education_overrides
-    if isinstance(overrides, dict):
-        fields.update({key: overrides[key] for key in EDUCATION_FIELDS if key in overrides})
+    for category, allowed in OVERRIDE_FIELDS.items():
+        overrides = getattr(intake, f"{category}_overrides", None)
+        if isinstance(overrides, dict):
+            fields.update({key: overrides[key] for key in allowed if key in overrides})
     for key in CONTACT_FIELDS:
         if key in fields:
             fields[key] = contact_text(fields[key])
@@ -153,18 +250,20 @@ def saved_material_check(intake):
     form = MaterialIntakeForm(data=fields)
     for field in MATERIAL_UPLOAD_FIELDS:
         form.fields[field].required = False
-    missing = set(form.errors)
+    missing = set(form.errors) - {"political_status", "ethnicity", "native_place"}
     attachments = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
     used_paths = Counter(path for path in attachments.values() if isinstance(path, str))
-    prefix = ("hr", "onboarding-materials", str(intake.pk))
     for field, extensions in MATERIAL_UPLOAD_FIELDS.items():
         path = attachments.get(field)
+        # Historical submissions used other filenames at the intake root.
+        legacy = isinstance(path, str) and (
+            PurePosixPath(path).parts[:-1] == ("hr", "onboarding-materials", str(intake.pk))
+            and PurePosixPath(path).suffix.lower() in extensions
+            and "\\" not in path
+        )
         if (
-            not isinstance(path, str)
-            or not path
+            not (legacy or material_attachment_path_valid(intake.pk, field, path))
             or used_paths[path] != 1
-            or PurePosixPath(path).parts[:-1] != prefix
-            or PurePosixPath(path).suffix.lower() not in extensions
         ):
             missing.add(field)
     return {

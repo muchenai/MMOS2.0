@@ -5,7 +5,6 @@ import pytest
 from modules.integration.feishu.approval_field_mapping import (
     DISPLAY_MAPPINGS,
     MAPPINGS,
-    READ_ONLY_MAPPINGS,
     get_approval_mapping,
 )
 from modules.integration.feishu.approval_subject import ApprovalSubjectError
@@ -47,15 +46,15 @@ def test_read_only_display_mapping_contains_verified_fields(approval_type, field
     assert all(mapping.fields[field] for field in fields)
 
 
-def test_personal_info_change_stays_read_only():
+def test_personal_info_change_uses_explicit_self_applicant_execution_mapping():
     definition = next(d for d in DEFINITIONS if d.category == "PERSONAL_INFO_CHANGE")
     assert definition.approval_code
     assert definition.verified_at is not None
     assert definition.query_type == "PERSONAL_INFO_CHANGE"
-    mapping = READ_ONLY_MAPPINGS["PERSONAL_INFO_CHANGE"]
+    mapping = MAPPINGS["PERSONAL_INFO_CHANGE"]
     assert mapping.approval_code == definition.approval_code
-    # 个人信息变更只做可查，不进入执行链路，否则审批通过会自动改人员主数据。
-    assert "PERSONAL_INFO_CHANGE" not in MAPPINGS
+    assert mapping.subject_policy == "SELF_APPLICANT"
+    assert not mapping.subject_widget_id
 
 
 @pytest.mark.parametrize(

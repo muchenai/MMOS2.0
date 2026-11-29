@@ -7,6 +7,7 @@ import { ProjectExternalPeopleTools } from "../../external-people/ProjectExterna
 import { ProjectTrainingAssessmentDialog } from "../../hr/ProjectTrainingPanel";
 import { ProjectTrainingPolicy } from "../../hr/ProjectTrainingPolicy";
 import { PersonnelMarkers } from '../PersonnelMarkers';
+import { ProjectPersonnelDetails } from '../ProjectPersonnelDetails';
 import { trainingStageLabels, anomalyLabels } from '../personnelPresentation';
 
 type Person = Schema["ProjectPersonnelOut"];
@@ -66,6 +67,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   const [historySearch, setHistorySearch] = useState("");
   const [historyMemberType, setHistoryMemberType] = useState("ALL");
   const [trainingCandidateId, setTrainingCandidateId] = useState<number>();
+  const [selected, setSelected] = useState<Person>();
   const state = useResource(useCallback((signal: AbortSignal) => api.projectPersonnel(projectId, signal), [projectId]), { refreshOnPermissionsChanged: true });
   useEffect(() => {
     if (state.error instanceof ApiError && [401, 403, 404].includes(state.error.status)) onDenied(state.error);
@@ -82,9 +84,13 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
   const past = state.data.filter(person => !person.current_member && person.sources?.some(source => ["产出同步", "项目成员", "候选人培训"].includes(source)));
   const historyRows = past.filter(person => (historyMemberType === "ALL" || person.member_type === historyMemberType)
     && `${person.employee_no} ${person.name}`.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()));
+  const withDetail = (columns: TableColumnsType<Person>): TableColumnsType<Person> => columns.map(column =>
+    column.key === "identity" ? { ...column, render: (_, row) => <div className="roster-identity">
+      <Button type="link" onClick={() => setSelected(row)}>{row.name}</Button><small>{row.employee_no || "—"}</small>
+    </div> } : column);
   return <>
     <Flex vertical className="project-personnel-layout" gap={16}>
-    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={[...outputColumns, { title: "操作", key: "training", render: (_, row) => row.can_assess_training && row.candidate_id && <Button type="link" onClick={() => setTrainingCandidateId(row.candidate_id!)}>培训评定</Button> }]} width={1040} actions={<Flex wrap gap={8}>
+    <PersonnelSection className="project-personnel-current" title="在项人员" rows={current} columns={[...withDetail(outputColumns), { title: "操作", key: "training", render: (_, row) => row.can_assess_training && row.candidate_id && <Button type="link" onClick={() => setTrainingCandidateId(row.candidate_id!)}>培训评定</Button> }]} width={1040} actions={<Flex wrap gap={8}>
       <ProjectTrainingPolicy projectId={projectId} />
       <Button onClick={() => setHistoryOpen(true)}>查看历史参与人员（{past.length}）</Button>
       {navigate && <ProjectExternalPeopleTools projectId={projectId} onDenied={onDenied} onApplied={state.reload} />}
@@ -96,7 +102,7 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
       <Select aria-label="特殊计划" allowClear placeholder="全部特殊计划" style={{ width: 160 }} value={specialPlan} onChange={setSpecialPlan} options={[...new Set(state.data.flatMap(row => row.special_plans ?? []))].map(value => ({ value, label: value }))} />
       <Select aria-label="工作类型" allowClear placeholder="全部工作类型" style={{ width: 160 }} value={workType} onChange={setWorkType} options={[...new Set(state.data.flatMap(row => row.work_types ?? []))].map(value => ({ value, label: value }))} />
     </Flex>} />
-    <PersonnelSection className="project-personnel-config" title="项目管理人员" rows={configured} columns={configuredColumns} actions={configuredActions} width={572} />
+    <PersonnelSection className="project-personnel-config" title="项目管理人员" rows={configured} columns={withDetail(configuredColumns)} actions={configuredActions} width={572} />
     </Flex>
     <Modal title={`历史参与人员（${past.length}）`} open={historyOpen} width={1100} footer={null} destroyOnHidden onCancel={() => setHistoryOpen(false)}>
       <Flex vertical gap={12}>
@@ -104,11 +110,12 @@ export function ProjectPersonnel({ projectId, onDenied, configuredActions, navig
           <Input aria-label="搜索历史参与人员" placeholder="搜索人员编号或姓名" allowClear value={historySearch} onChange={event => setHistorySearch(event.target.value)} style={{ maxWidth: 300 }} />
           <Select aria-label="历史人员性质" value={historyMemberType} onChange={setHistoryMemberType} style={{ width: 140 }} options={[{ value: "ALL", label: "全部人员" }, { value: "INTERNAL", label: "内部人员" }, { value: "EXTERNAL", label: "外部人员" }]} />
         </Flex>
-        <Table<Person> className="project-roster-table" rowKey="key" size="small" dataSource={historyRows} columns={outputColumns}
+        <Table<Person> className="project-roster-table" rowKey="key" size="small" dataSource={historyRows} columns={withDetail(outputColumns)}
           scroll={{ x: 960 }} locale={{ emptyText: "暂无历史参与人员" }}
           pagination={{ defaultPageSize: 10, pageSizeOptions: [10, 20, 50], showSizeChanger: true, hideOnSinglePage: historyRows.length <= 10, showTotal: total => `共 ${total} 人` }} />
       </Flex>
     </Modal>
     {trainingCandidateId !== undefined && <ProjectTrainingAssessmentDialog candidateId={trainingCandidateId} close={() => setTrainingCandidateId(undefined)} saved={() => { setTrainingCandidateId(undefined); state.reload(); }} />}
+    {selected && <ProjectPersonnelDetails projectId={projectId} row={selected} fromProject close={() => setSelected(undefined)} navigate={navigate} />}
   </>;
 }

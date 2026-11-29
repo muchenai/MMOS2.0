@@ -340,3 +340,13 @@ def schedule_monthly_personal_attendance_task():
 @shared_task(max_retries=0)
 def recover_monthly_personal_attendance_task():
     return services.recover_monthly_personal_attendance()
+
+
+@shared_task(max_retries=0)
+def archive_personnel_attachment_task(archive_id):
+    return services.archive_personnel_attachment(archive_id)
+
+
+@shared_task(max_retries=0)
+def recover_personnel_attachments_task():
+    return services.recover_personnel_attachments()

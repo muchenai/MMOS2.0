@@ -356,7 +356,26 @@ def test_contract_renewal_can_complete_from_archived_person_contract(settings, m
     actor, person = _actor(settings, suffix="renewal-complete")
     grant_operation(person, "hr.change_employmentcontract")
     grant_operation(person, "hr.view_employmentcontract_original")
-    record = _renewal(person, stage="人事办理中")
+    original = EmploymentContract.objects.create(
+        details={
+            "source": "hr_historical_material",
+            "person_id": person.pk,
+            "contract_number": "OLD-RENEWAL",
+            "contract_type": "劳动合同",
+            "signed_at": "2026-01-01T10:00:00+08:00",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2026-12-15"},
+        }
+    )
+    record = _renewal(
+        person,
+        stage="人事办理中",
+        original_contract={
+            "id": original.pk,
+            "number": "OLD-RENEWAL",
+            "starts_on": "2026-01-01",
+            "ends_on": "2026-12-15",
+        },
+    )
     contract = EmploymentContract.objects.create(
         details={
             "source": "hr_historical_material",

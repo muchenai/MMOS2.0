@@ -382,9 +382,11 @@ class OnboardingMaterialIntake(models.Model):
         "hr.OnboardingMaterialReceipt", null=True, blank=True, on_delete=models.PROTECT
     )
     materials = models.JSONField(default=dict, blank=True)
-    # Applicant evidence stays in materials. Only the five permitted contact overrides live here.
+    # Applicant evidence stays in materials. Each correction scope owns its overrides.
     contact_overrides = models.JSONField(default=dict, blank=True)
     education_overrides = models.JSONField(default=dict, blank=True)
+    personal_overrides = models.JSONField(default=dict, blank=True)
+    bank_overrides = models.JSONField(default=dict, blank=True)
     # Shared revision for all authorized corrections to this submission.
     contact_version = models.PositiveIntegerField(default=0)
     attachment_paths = models.JSONField(default=dict, blank=True)
@@ -397,6 +399,8 @@ class OnboardingMaterialIntake(models.Model):
             ("correct_onboarding_material_contacts", "更正未建档入职联系资料"),
             ("correct_onboarding_material_education", "更正未建档入职学历与能力资料"),
             ("correct_onboarding_material_attachments", "更正未建档入职资料附件"),
+            ("correct_onboarding_material_personal", "更正未建档入职本人及证件资料"),
+            ("correct_onboarding_material_bank", "更正未建档入职银行资料"),
         ]
         constraints = [
             models.CheckConstraint(

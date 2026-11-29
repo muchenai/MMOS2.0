@@ -58,7 +58,7 @@ beforeEach(() => { vi.clearAllMocks(); get.mockReset(); get.mockImplementation((
 it('displays verified personnel file values and distinguishes empty and unconnected sources', async () => {
   const dossier: Schema['PersonDossier'] = {
     state: 'AVAILABLE', submitted_at: '2026-11-19T01:00:00Z',
-    attachment_fields: [],
+    approval_attachments: [], approved_info_review_required: false, attachment_fields: [],
     values: { gender: '女', phone: '000-2001', address: null, emergency_name: '测试联系人',
       emergency_relationship: '朋友', emergency_phone: '000-1002', education: '本科',
       school: '核对后测试大学', major: null, graduation: null, english: null },
@@ -158,18 +158,30 @@ it('shows source states for benefits and an empty recruitment association withou
           },
           benefits: { source: '待接入或待核对', salary: '待接入或待核对' },
         },
+        feishu_source: { state: 'AVAILABLE', fields: [
+          { name: '薪资', value: [{ text: '6000' }], redacted: false },
+          { name: '雇主责任险', value: '不应展示', redacted: true },
+          { name: '邮箱', value: 'hr-example@example.test', redacted: false },
+          { name: '招聘计划', value: ['历史计划甲', '历史计划乙'], redacted: false },
+        ] },
       },
   )));
   page('/people/7', caps);
-  fireEvent.click(await screen.findByRole('tab', { name: '银行与薪资保障' }));
+  expect(await screen.findByText('hr-example@example.test')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('tab', { name: '银行资料' }));
   expect(await screen.findByText('资料来源：入职资料')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '查看银行卡附件' })).toHaveAttribute('href', '/api/v1/hr/onboarding-materials/12/attachments/bank_file/');
   expect(screen.getByText('账户状态')).toBeInTheDocument();
   expect(screen.getByText('已核实')).toBeInTheDocument();
   expect(screen.getAllByText('已提供').length).toBeGreaterThan(0);
   expect(screen.getByText('intake:12')).toBeInTheDocument();
-  expect(screen.getByText('资料来源：待接入或待核对')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '薪资与保障' }));
+  expect(screen.getByText('资料来源：飞书人员主库')).toBeInTheDocument();
+  expect(screen.getByText('社保与公积金')).toBeInTheDocument();
+  expect(screen.getByText('6000')).toBeInTheDocument();
+  expect(screen.queryByText('不应展示')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '招聘来源' }));
+  expect(await screen.findByText('历史计划甲、历史计划乙')).toBeInTheDocument();
   expect(await screen.findByText('暂无已关联的招聘来源')).toBeInTheDocument();
 });
 

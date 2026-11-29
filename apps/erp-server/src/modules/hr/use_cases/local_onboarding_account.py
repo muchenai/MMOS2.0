@@ -272,25 +272,49 @@ def _visible_onboarding_people(actor):
     return visible_people
 
 
-def _visible_local_onboarding(actor, *, write=False):
+def _visible_local_onboarding(actor, *, write=False, onboarding_ids=None):
     """返回当前账号可查看的本地入职记录及对应候选资料。"""
     _authorize(actor, "hr.view_pendingonboarding")
     visible_people = _visible_onboarding_people(actor)
-    candidates = {
-        str(candidate.pk): candidate.details
-        for candidate in training_candidates_in_scope(actor, write=write)
-    }
     # 文本比较可兼容历史清单中的数字或字符串候选人标识。
     rows = (
         PendingOnboarding.objects.annotate(
             training_candidate=KeyTextTransform("local_training_candidate_id", "details")
         )
-        .filter(training_candidate__in=candidates.keys())
         .filter(Q(person__isnull=True) | Q(person__in=visible_people))
         .select_related("person")
         .order_by("-pk")
     )
-    return rows, candidates
+    candidate_ids = None
+    if onboarding_ids is not None:
+        rows = rows.filter(pk__in=onboarding_ids)
+        candidate_ids = {
+            int(value)
+            for value in rows.order_by().values_list("training_candidate", flat=True)
+            if value
+            and value.isascii()
+            and value.isdigit()
+            and len(value) <= 19
+            and int(value) <= 2**63 - 1
+        }
+    candidates = {
+        str(candidate.pk): candidate.details
+        for candidate in training_candidates_in_scope(
+            actor, write=write, candidate_ids=candidate_ids
+        )
+    }
+    return rows.filter(training_candidate__in=candidates.keys()), candidates
+
+
+def visible_project_onboarding_case_ids(actor, case_ids):
+    if not case_ids or not permits_onboarding_action(actor, "hr.view_pendingonboarding"):
+        return set()
+    from .onboarding_access import onboarding_enabled
+
+    if not onboarding_enabled():
+        return set()
+    rows, _ = _visible_local_onboarding(actor, onboarding_ids=case_ids)
+    return set(rows.values_list("pk", flat=True))
 
 
 def _linked_material_check(row, submissions, *, can_review):
@@ -386,7 +410,12 @@ def list_local_onboarding_accounts(actor, *, person_id=None, onboarding_id=None)
     ).select_related("receipt")
     if not can_view_material:
         intakes = intakes.defer(
-            "materials", "contact_overrides", "education_overrides", "attachment_paths"
+            "materials",
+            "contact_overrides",
+            "education_overrides",
+            "personal_overrides",
+            "bank_overrides",
+            "attachment_paths",
         )
     for intake in intakes:
         submitted[intake.receipt.onboarding_id].append(intake)
@@ -616,6 +645,8 @@ def list_local_onboarding_contracts(actor, *, person_id=None):
         direct = _direct_contract_view(row, direct_contracts)
         if direct:
             facts = direct_contracts[direct["id"]].details
+            if facts.get("ledger_deleted") is True:
+                continue
             launch_state = facts.get("state")
             results.append(
                 {
@@ -1041,7 +1072,11 @@ def record_local_onboarding_contract_termination(actor, onboarding_id, payload):
 def _save_contract_terms(actor, contract, previous, terms, reason, action):
     if terms != previous:
         terms["revision"] = previous.get("revision", 0) + 1
-        contract.details = {**contract.details, "terms": terms}
+        contract.details = {
+            **contract.details,
+            "terms": terms,
+            "historical_revision": contract.details.get("historical_revision", 0) + 1,
+        }
         contract.save(update_fields=["details", "updated_at"])
         record_business_operation(
             actor=actor,
@@ -1083,8 +1118,8 @@ def view_local_onboarding_contract_pdf(actor, onboarding_id):
     return response
 
 
-def _archived_contract_path(contract):
-    path = contract.details.get("pdf_path")
+def _archived_contract_path(contract, *, path=None):
+    path = contract.details.get("pdf_path") if path is None else path
     pattern = rf"hr/direct-contracts/{contract.pk}/[0-9a-f]{{64}}\.pdf"
     if contract.details.get("source") == "fadada_renewal":
         from ..models import RenewalSigningAttempt
@@ -1109,6 +1144,8 @@ def export_local_onboarding_contracts(actor, onboarding_ids):
     if len(selected) != len(ids):
         raise PermissionDenied
     contracts = _direct_contracts(selected)
+    if any(contract.details.get("ledger_deleted") is True for contract in contracts.values()):
+        raise PermissionDenied
     # FileResponse owns the archive after the successful handoff.
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # noqa: SIM115
     manifest = []
