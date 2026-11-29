@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { Alert, Button, Descriptions, Form, Input, Modal, Pagination, Select, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
-import { DateInput, EntityListPage, ObjectDetailPage } from "@mmos/ui";
+import { Alert, Button, Descriptions, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography } from "antd";
+import { DateInput, EntityListPage, ObjectDetailPage, useStickyStack } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
@@ -30,6 +30,25 @@ function applicationCompanyLabel(application: BillingApplication) {
   const amount = application.total_amount;
   if (application.status === "COMPLETED_ZERO" || (amount != null && String(amount).trim() !== "" && Number(amount) === 0)) return "无需绑定";
   return application.company_confirmed || application.invoice_id ? companyLabel(application.company_snapshot) : "待确认";
+}
+
+/** PMO entry for turning approved acceptances into billing applications. */
+export const billingArrangementPath = "/billing-applications";
+const arrangementTabs = ["candidates", "applications"] as const;
+type ArrangementTab = typeof arrangementTabs[number];
+const arrangementTabLayer = [":scope > .ant-tabs > .ant-tabs-nav"];
+
+export function BillingArrangementPage({ navigate }: { navigate: (path: string) => void }) {
+  const [active, setActive] = useState<ArrangementTab>(() => {
+    const value = new URLSearchParams(window.location.search).get("billing_tab");
+    return arrangementTabs.find(tab => tab === value) ?? "candidates";
+  });
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, arrangementTabLayer);
+  return <div ref={root}><Tabs activeKey={active} onChange={key => { const tab = arrangementTabs.find(item => item === key) ?? "candidates"; setActive(tab); updateFinanceQuery({ billing_tab: tab }); }} destroyOnHidden items={[
+    { key: "candidates", label: "待安排开票", children: <BillingCandidates allowed navigate={navigate} /> },
+    { key: "applications", label: "已提交申请", children: <BillingApplications navigate={navigate} /> },
+  ]} /></div>;
 }
 
 export function BillingCandidates({ allowed, navigate }: { allowed: boolean; navigate: (path: string) => void }) {
@@ -94,7 +113,7 @@ export function BillingApplicationDetail({ id, projectId, finance = false, canMa
   const attempt = useRef({ content: "", key: "" });
   const mutation = useMutation(error => { setClosing(false); state.deny(error); });
   const projectBack = projectId !== undefined ? `/projects/${projectId}/finance?finance_tab=requests` : undefined;
-  const back = financeReturnTo(projectBack ?? (finance ? "/invoices?invoice_tab=matters" : "/acceptances?billing_tab=applications"), projectBack ? [projectBack] : ["/todos", "/invoices", "/acceptances"]);
+  const back = financeReturnTo(projectBack ?? (finance ? "/invoices?invoice_tab=matters" : `${billingArrangementPath}?billing_tab=applications`), projectBack ? [projectBack] : ["/todos", "/invoices", "/acceptances", billingArrangementPath]);
   const backAction = { label: projectId !== undefined ? "返回项目财务" : "返回列表", onClick: () => navigate(back) };
   if (!state.data) return state.error
     ? <ObjectDetailPage title={`开票申请 #${id}`} back={backAction}><ResourceState error={state.error} reload={state.reload} /></ObjectDetailPage>

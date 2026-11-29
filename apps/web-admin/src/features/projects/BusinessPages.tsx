@@ -44,6 +44,7 @@ const ApplicationList = lazy(() => import("./ApplicationList").then((module) => 
 const TrialDetail = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialDetail })));
 const TrialsList = lazy(() => import("./TrialsPage").then((module) => ({ default: module.TrialsList })));
 const BillingApplicationDetail = lazy(() => import("../settlement/BillingApplications").then(module => ({ default: module.BillingApplicationDetail })));
+const BillingArrangementPage = lazy(() => import("../settlement/BillingApplications").then(module => ({ default: module.BillingArrangementPage })));
 const AcceptanceGroupDetail = lazy(() => import("../settlement/AcceptanceGroupDetail").then(module => ({ default: module.AcceptanceGroupDetail })));
 const AcceptancePage = lazy(() => import("../settlement/AcceptancePage").then((module) => ({ default: module.AcceptancePage })));
 const InvoiceLedger = lazy(() => import("../settlement/FinanceLedgers").then((module) => ({ default: module.InvoiceLedger })));
@@ -176,6 +177,8 @@ function BusinessRoute({
     return <TrialsList navigate={navigate} canViewQuotation={capabilities.permissions_mode === "LEGACY" ? capabilities.can_view_projects : can("annotation.view_quotation")} />;
   if (path === "/acceptances" && capabilities.operations?.["annotation.manage_billing_applications"] === true)
     return <AcceptancePage capabilities={capabilities} navigate={navigate} canView={can("annotation.view_acceptance")} canCreate={can("annotation.create_acceptance")} />;
+  if (path === "/billing-applications") return capabilities.operations?.["annotation.manage_billing_applications"] === true
+    ? <BillingArrangementPage key={`billing-arrangement:${userId}`} navigate={navigate} /> : <PageState state="forbidden" />;
   const billingApplication = /^\/(finance\/)?billing-applications\/([1-9]\d*)$/.exec(path);
   if (billingApplication) {
     const isFinance = Boolean(billingApplication[1]);

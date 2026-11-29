@@ -160,7 +160,7 @@ beforeEach(() => {
 
 it.each(["LEGACY", "GRANULAR"] as const)("uses only the independent finance approval grant for navigation in %s", permissions_mode => {
   const menu = buildNavigation({ capabilities: { ...viewer, permissions_mode }, canReadAudit: false });
-  expect(menu.find(item => item.key === "finance-management")?.children).toContainEqual(expect.objectContaining({ key: "/finance/approvals", label: "财务审批" }));
+  expect(menu.find(item => item.key === "finance-management")?.children).toContainEqual(expect.objectContaining({ key: "/finance/approvals", label: "审批与付款" }));
   expect(JSON.stringify(buildNavigation({ capabilities: { ...EMPTY_CAPABILITIES, permissions_mode, can_view_projects: true, can_view_settlement: true, can_manage_settlement: true }, canReadAudit: false }))).not.toContain("/finance/approvals");
 });
 
@@ -193,8 +193,8 @@ it("offers four independent child menus and preserves category breadcrumbs and s
   for (const child of children ?? []) {
     expect(activeNavigationKey(child.key)).toBe(child.key);
     expect(activeNavigationKey(`${child.key}/records/7`)).toBe(child.key);
-    expect(buildBreadcrumbs(child.key, "MMOS", menu).map(item => item.label)).toEqual(["MMOS", "财务", "财务审批", child.label]);
-    expect(buildBreadcrumbs(`${child.key}/records/7`, "MMOS", menu).map(item => item.label)).toEqual(["MMOS", "财务", "财务审批", child.label, "审批详情"]);
+    expect(buildBreadcrumbs(child.key, "MMOS", menu).map(item => item.label)).toEqual(["MMOS", "财务", "审批与付款", child.label]);
+    expect(buildBreadcrumbs(`${child.key}/records/7`, "MMOS", menu).map(item => item.label)).toEqual(["MMOS", "财务", "审批与付款", child.label, "审批详情"]);
   }
 });
 

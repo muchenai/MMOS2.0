@@ -368,7 +368,7 @@ describe("App", () => {
     fireEvent.popState(window);
     expect(await screen.findByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
-    expect(within(desktop).getByRole("menuitem", { name: "开票台账" })).toHaveClass("ant-menu-item-selected");
+    expect(within(desktop).getByRole("menuitem", { name: "开票" })).toHaveClass("ant-menu-item-selected");
 
     window.history.replaceState(null, "", "/quotations");
     fireEvent.popState(window);
@@ -484,6 +484,8 @@ it("opens a customer detail deep link and returns through its top-level breadcru
 });
 
 it("navigates from an actual finance todo click to its billing request", async () => {
+  // This verifies the todo-to-record navigation, not cold Vite chunk transformation time.
+  await import("../features/todos/TodoPage");
   window.history.replaceState(null, "", "/todos");
   const row = {
     ...invoiceWorkFixture, id: 9, project_id: 12, project_code: "P12", project_name: "项目", kind: "ACCEPTANCE_BILLING_FINANCE",
