@@ -2115,3 +2115,19 @@
   - 合并到 main 和推送需要用户明确同意，远端 CI 未运行，不能据本地结果声明通过；
   - 本次未部署。
   - 后续 P1：`/finance` 财务首页、岗位成本名称字段、合同类型/状态选项接口；之后做 P2。
+
+### 2026-11-29 财务模块交互与排版 P0 合并入 main
+
+- 用户 2026-11-29 同意“合并推送”。
+- 同步：合并前 origin/main 已前进到 `87d91810`（PR #25 `hrchange3`，人事流程与档案归档）。先把 main 合入分支，同步合并提交 `a3efdafd22e9f7a444c7923cde0d5f9c84838f21`。两边都改过的 4 个文件（`HistoricalContractsDrawer.tsx`、`MasterDataPage.tsx`、`TodoList.tsx`、`ContractsPage.test.tsx`）自动合并，没有冲突，两侧改动都保留。
+- 本地验证（指定提交 `a3efdafd`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`manage.py check` 通过；`makemigrations --check --dry-run` 无变更。
+  - 定向 Vitest 95 个文件 1131 项通过（与上一条记录同一范围）。
+  - 后端门禁 run `backend-98c6029cc0ba` 选取 7 个文件 80 项，77 项通过；`test_permission_locations.py` 3 项失败，断言内容与基线 `e016a75b` 相同（2 个培训权限无登记页面、委托数 13≠12、`/project-personnel` 未登记），合入上游后没有新增失败。
+- 合并：主工作区 main 以 `--no-ff` 合入，合并提交 `efd6eb4c1ac741b4ecbfd797886bfe8e4e5b18ca`，树与 `a3efdafd` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
+- 推送范围为 `87d91810..`（至包含本条记录的提交）。远端 CI 以推送后的实际状态为准，不能据本地结果声明通过。
+- 未完成项：
+  - 真实页面未点验；`pnpm build:web` 和需要真实后端的 `project-specs` Playwright 未执行；
+  - `document-specs` 中 `cash-balance`、`finance-dashboard` 两个基线失败未修；
+  - 本次未经独立审查窗口复审，用户直接同意合并推送；
+  - 本次未部署。
