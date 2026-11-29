@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ProjectFinance } from "./ProjectFinance";
-import { FinanceEditor } from "./FinanceEditor";
 import { legacyCapabilities, projectFixture } from "../../test/fixtures";
 import { ProjectDetail } from "../projects/ProjectDetail";
 import type { Capabilities, Project } from "../projects/api";
@@ -82,13 +81,6 @@ it("loads summary only initially and fixes every ledger query to the current pro
   }
   expect(get.mock.calls.some(([path]) => path.endsWith("/projects"))).toBe(false);
 });
-it("does not create independent project receipts outside the unified cash commands", () => {
-  render(<FinanceEditor kind="receipt" projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "登记收款" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(get).not.toHaveBeenCalled();
-  expect(post).not.toHaveBeenCalled();
-});
 it("clears summary and propagates a denied ledger request", async () => {
   const denied = vi.fn();
   render(<ProjectFinance projectId={7} permissions={permissions} onDenied={denied} />);
@@ -97,13 +89,6 @@ it("clears summary and propagates a denied ledger request", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "发票" }));
   await waitFor(() => expect(denied).toHaveBeenCalled());
   expect(screen.queryByText("345.67")).not.toBeInTheDocument();
-});
-
-it("retires free invoice allocation even when an old caller supplies a project", () => {
-  render(<FinanceEditor kind="invoice" projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
-  expect(get).not.toHaveBeenCalled();
-  expect(post).not.toHaveBeenCalled();
 });
 
 it("keeps the selected ledger while loading another project", async () => {

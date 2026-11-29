@@ -7,11 +7,10 @@ import { projectFixture } from "../../test/fixtures";
 import { finishModalClose } from "../../test/finishModalClose";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceTable } from "./AcceptancePage";
-import { FinanceEditor, ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./ReverseButton";
 import { ProjectFinance } from "./ProjectFinance";
 import { InvoiceLedger, ReceiptList } from "./FinanceLedgers";
 import { InvoiceRecordPage, ReceiptRecordPage } from "./FinancialRecordPage";
-import { SourceSelect } from "./SourceSelect";
 import { ProjectDetail } from "../projects/ProjectDetail";
 import { ProjectLifecycle } from "../projects/ProjectLifecycle";
 import { ApiError, result as apiResult } from "../projects/api";
@@ -149,23 +148,6 @@ it("closes acceptance confirmation after its exact action is revoked", async () 
   expect(post).not.toHaveBeenCalled();
 });
 
-it("keeps standalone legacy receipt creation closed", () => {
-  render(<FinanceEditor kind="receipt" projectId={7} canAllocate={false} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "登记收款" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
-});
-
-it("does not restore legacy receipt allocation through a permission change", () => {
-  const props = { kind: "receipt" as const, projectId: 7, onChanged: vi.fn(), onDenied: vi.fn() };
-  const view = render(<FinanceEditor {...props} canAllocate />);
-  view.rerender(<FinanceEditor {...props} canAllocate={false} />);
-  view.rerender(<FinanceEditor {...props} canAllocate />);
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "登记收款" })).not.toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
-});
-
 it("summary-only loads no ledgers and exposes no ledger tabs", async () => {
   get.mockResolvedValue(ok({ can_view_finance: true, invoice_status: "UNINVOICED", receipt_status: "UNPAID", batches: [], invoiced_amount: "23.45" }));
   render(<ProjectFinance projectId={7} permissions={{ ...projectFixture, can_view_settlement_summary: true }} />);
@@ -226,20 +208,6 @@ it("preserves legacy receipt allocation facts without offering independent rever
   expect(screen.queryByRole("button", { name: /^冲\s*销$/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
-});
-
-it("uses minimal invoice options rather than loading acceptance bodies", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ id: 8, sequence: 2, title: "第二批", available_amount: "12.00" }] }));
-  render(<SourceSelect projectId={7} receipt={false} />);
-  await waitFor(() => expect(get).toHaveBeenCalled());
-  expect(get.mock.calls[0][0]).toBe("/api/v1/annotation-projects/settlement/invoice-options");
-});
-
-it("uses minimal allocation options without reading the receivable ledger", async () => {
-  get.mockResolvedValue(ok({ count: 1, items: [{ id: 5, label: "发票5 · 首批", outstanding_amount: "12.00" }] }));
-  render(<SourceSelect projectId={7} receipt />);
-  await waitFor(() => expect(get).toHaveBeenCalled());
-  expect(get.mock.calls[0][0]).toBe("/api/v1/annotation-projects/settlement/allocation-options");
 });
 
 it("does not expose manual start on a project with no edit or finance permission", async () => {

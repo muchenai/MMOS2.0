@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
 import { InvoiceLedger } from "./FinanceLedgers";
-import { FinanceEditor, ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./ReverseButton";
 import type { Acceptance } from "./api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
@@ -99,11 +99,4 @@ it("requires reversal reason and sends version with evidence", async () => {
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "号码录入错误" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
   fireEvent.click(screen.getByText("确认冲销")); await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-});
-
-it("does not offer the old independent advance-allocation command", () => {
-  const receipt = { source_kind: "BANK_RECEIPT", id: 6, project_id: 3, project_name: "项目", currency: "CNY" as const, amount: "100.00", status: "POSTED", version: 2, evidence_url: "https://example.com", reason: "", reversal_evidence_url: "", can_reverse: true, reference: "R-1", received_on: "2026-09-30", unallocated_amount: "100.00", can_allocate: true, allocations: [] };
-  render(<FinanceEditor kind="receipt" receipt={receipt} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
 });

@@ -10,7 +10,7 @@ import { financeReturnTo } from "../../shared/navigation/financeNavigation";
 import { settlementApi } from "./api";
 import { InvoiceDetail } from "./InvoiceDetail";
 import { ReceiptDetail } from "./ReceiptDetail";
-import { ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./ReverseButton";
 
 type Props = { id: number; projectId?: number; capabilities?: Capabilities; navigate: (path: string) => void };
 function backTarget(fallback: string): string {

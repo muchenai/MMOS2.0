@@ -12,7 +12,7 @@ import { clickableRow, FilterPanel } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Invoice, type Receipt, type ReceiptStatus, type Receivable } from "./api";
-import { ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./ReverseButton";
 import { ApiError, type Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
 import { ProjectSelect } from "./ProjectSelect";
