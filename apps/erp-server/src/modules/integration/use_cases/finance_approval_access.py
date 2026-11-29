@@ -1,7 +1,6 @@
 """Finance capabilities are independent of HR, projects and cash-ledger access."""
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 
 from ..feishu.apps import business_app
@@ -13,19 +12,14 @@ READ = "integration.read_finance_approval"
 
 def actor_for_finance(actor, *, write=False):
     from modules.iam.services import (
+        active_user,
         business_permission_scope,
         business_permissions_enabled,
         require_finance_workspace,
     )
 
     require_finance_workspace(actor)
-    actor = (
-        get_user_model()
-        .objects.filter(
-            pk=getattr(actor, "pk", None), is_active=True, is_integration_principal=False
-        )
-        .first()
-    )
+    actor = active_user(actor, exclude_authorities=False)
     if actor is None:
         raise PermissionDenied
     codes = (VIEW, READ) if write else (VIEW,)

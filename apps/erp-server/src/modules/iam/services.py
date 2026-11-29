@@ -24,6 +24,7 @@ from .permission_catalog import business_permission_dependencies  # noqa: F401
 from .read_scope import authorization_read_scope as authorization_read_scope
 from .read_scope import memoized_read as memoized_authorization_read  # noqa: F401
 from .read_scope import read_scope as read_scope
+from .use_cases.active_users import active_user as active_user
 from .use_cases.assignment_authorization import (  # noqa: F401
     advance_authorization_revision,
     assignment_authorization_impact,
