@@ -8,7 +8,7 @@ from ninja import Schema
 from pydantic import BeforeValidator, Field, model_validator
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 from .operating_amount_schemas import OperatingAmountPermissions
 

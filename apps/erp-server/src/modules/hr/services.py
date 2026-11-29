@@ -1,5 +1,6 @@
 """HR 公开用例入口；事务由内部用例持有。"""
 
+from .external_presence_policy import evaluate_external_inactivity as evaluate_external_inactivity
 from .lifecycle_policy import resignation_effective_at
 from .use_cases.approval_changes import (
     apply_approval_change,
@@ -766,6 +767,29 @@ def refresh_onboarding_anomalies(actor, *, run_date=None):
     from .use_cases.onboarding_anomalies import refresh_onboarding_anomalies as execute
 
     return [_view(item) for item in execute(actor, run_date=run_date)]
+
+
+def refresh_configured_onboarding_anomalies():
+    """Scheduled refresh acting as the configured, still-active HR business owner."""
+    from django.conf import settings
+
+    from modules.iam.models import User
+
+    from .use_cases.onboarding_anomalies import refresh_onboarding_anomalies as execute
+
+    owner_id = getattr(settings, "HR_ONBOARDING_BUSINESS_OWNER_USER_ID", None)
+    owner = User.objects.filter(pk=owner_id, is_active=True).first() if owner_id else None
+    if owner is None:
+        return {"state": "SKIPPED", "reason": "未配置有效的人事业务负责人"}
+    rows = execute(owner)
+    return {"state": "COMPLETED", "created": len(rows)}
+
+
+def business_permissions_enabled():
+    """Whether granular business permissions replaced the legacy HR write routes."""
+    from modules.iam.services import business_permissions_enabled as enabled
+
+    return enabled()
 
 
 def list_onboarding_anomalies(actor, onboarding_id):

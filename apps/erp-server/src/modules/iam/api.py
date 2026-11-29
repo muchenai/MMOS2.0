@@ -155,12 +155,12 @@ def feishu_login(request, return_to: str = "/"):
 
 @router.get("feishu/callback", auth=None)
 def feishu_callback(request, state: str = "", code: str = "", error: str = ""):
-    from modules.hr import services as hr_services
-
-    if hr_services.is_training_checkout_callback(request, state):
+    if services.is_training_checkout_callback(request, state):
         try:
             return HttpResponseRedirect(
-                hr_services.complete_checkout_oauth(request, state=state, code=code, error=error)
+                services.complete_training_checkout_oauth(
+                    request, state=state, code=code, error=error
+                )
             )
         except HttpError:
             return HttpResponseRedirect("/training-checkout?error=authorization_failed")

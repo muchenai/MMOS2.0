@@ -535,3 +535,16 @@ from .use_cases.part_time_settlement_access import (  # noqa: E402
 from .use_cases.part_time_settlement_access import (  # noqa: E402
     part_time_settlement_all_allowed as part_time_settlement_all_allowed,
 )
+
+
+def is_training_checkout_callback(request, state):
+    """The shared Feishu redirect URI also carries HR training checkout OAuth states."""
+    from modules.hr import services as hr_services
+
+    return hr_services.is_training_checkout_callback(request, state)
+
+
+def complete_training_checkout_oauth(request, *, state, code, error=""):
+    from modules.hr import services as hr_services
+
+    return hr_services.complete_checkout_oauth(request, state=state, code=code, error=error)

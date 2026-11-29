@@ -5,7 +5,7 @@ from ninja import Router, Schema
 from pydantic import Field
 
 from erp_server.business import ERRORS
-from modules.integration.dto.approval_display import ApprovalDisplayPage
+from modules.integration.types import ApprovalDisplayPage
 
 from . import services
 from .schemas import PersonAttendanceDay
