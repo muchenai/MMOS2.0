@@ -30,7 +30,7 @@ export function PositionCostImpactPreview({ preview, names = {} }: { preview: Sc
       {group.impact && <p>影响项目 {group.impact.affected_project_count}，已保存周报 {group.impact.saved_report_count}，未提交周 {group.impact.unsubmitted_week_count}，来源阻塞 {group.impact.blocked_source_count}</p>}
       <p>影响区间：{group.intervals.length ? group.intervals.map(interval => `${canReadField(interval.field_access, 'interval_start') ? interval.start ?? '—' : '无权限'} 至 ${canReadField(interval.field_access, 'interval_end') ? interval.end ?? '以后' : '无权限'}（不含结束日）`).join('；') : '无数值影响'}</p>
       <Table rowKey="month" size="small" pagination={false} scroll={{ x: 480 }} dataSource={rows} columns={[
-        { title: '适用月', dataIndex: 'month' },
+        { title: '适用月份', dataIndex: 'month' },
         { title: '调整前', render: (_, row) => value(row.before, row.month) },
         { title: '调整后', render: (_, row) => value(row.after, row.month) },
         { title: '说明', render: (_, row) => row.explicitAfter?.restores_month ? `恢复 ${row.explicitAfter.restores_month} 前的标准` : operationLabel(row.explicitAfter?.change_kind ?? 'DELETE') },

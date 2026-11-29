@@ -44,6 +44,13 @@ it("updates only owned filters while preserving tab and unrelated query state", 
   expect(params.get("receipt_page")).toBe("3");
   expect(params.get("approval_page")).toBe("2");
 });
-it.each([["/billing-applications/9", "/acceptances"], ["/finance/billing-applications/9", "/invoices"], ["/invoices/1", "/invoices"], ["/invoices/requests/1", "/invoices"], ["/finance-groups/2", "/invoices"], ["/receipts/3", "/receipts"]])("keeps %s in its parent navigation section", (path, expected) => {
+it("returns a PMO billing detail to the arrangement tab it was opened from", () => {
+  window.history.replaceState(null, "", "/billing-applications?billing_tab=candidates");
+  const detail = withFinanceReturnTo("/billing-applications/9");
+  expect(new URL(detail, window.location.origin).searchParams.get("return_to")).toBe("/billing-applications?billing_tab=candidates");
+  window.history.replaceState(null, "", detail);
+  expect(financeReturnTo("/billing-applications?billing_tab=applications", ["/billing-applications"])).toBe("/billing-applications?billing_tab=candidates");
+});
+it.each([["/billing-applications/9", "/billing-applications"],["/finance/billing-applications/9", "/invoices"], ["/invoices/1", "/invoices"], ["/invoices/requests/1", "/invoices"], ["/finance-groups/2", "/invoices"], ["/receipts/3", "/receipts"]])("keeps %s in its parent navigation section", (path, expected) => {
   expect(activeNavigationKey(path)).toBe(expected);
 });

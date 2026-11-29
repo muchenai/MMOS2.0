@@ -29,9 +29,9 @@ export function AcceptanceGroupDetail({ groupId, projectId, finance = false }: {
     <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }} items={financeItems(group.field_access, { customer: "customer_name", amount: "amount", approved: "approved_at", handoff: "handoff_status", target: "amount", finance: "finance_status" }, [
       { key: "id", label: "合并组", children: group.id }, { key: "customer", label: "客户", children: group.customer_name },
       { key: "company", label: "公司主体", children: companyLabel(group.company_snapshot) },
-      { key: "amount", label: "原审批合计（CNY）", children: group.total_amount }, { key: "approved", label: "审批时间", children: formatDateTime(group.approved_at) },
+      { key: "amount", label: "原审批合计（元）", children: group.total_amount }, { key: "approved", label: "审批时间", children: formatDateTime(group.approved_at) },
       { key: "handoff", label: "财务交接", children: handoffLabels[group.handoff_status ?? ""] },
-      ...(finance ? [{ key: "target", label: "当前开票合计（CNY）", children: group.current_target_amount }, { key: "finance", label: "开票事项", children: group.finance_status === "COMPLETED" ? "已处理" : group.finance_status === "ADJUSTMENT_PENDING" ? "差额待处理" : "待处理" }] : []),
+      ...(finance ? [{ key: "target", label: "当前开票合计（元）", children: group.current_target_amount }, { key: "finance", label: "开票申请", children: group.finance_status === "COMPLETED" ? "已处理" : group.finance_status === "ADJUSTMENT_PENDING" ? "差额待处理" : "待处理" }] : []),
     ], projectRead)} />
     <Alert showIcon type="info" title="历史验收（只读）" />
     {group.company_current_status === "INACTIVE" && <Alert showIcon type="warning" title="公司主体已停用，不能新开票；已有单据继续按原流程处理。" />}
@@ -40,7 +40,7 @@ export function AcceptanceGroupDetail({ groupId, projectId, finance = false }: {
     <Table<Member> aria-label="验收合并分项" rowKey="batch_id" dataSource={group.members} pagination={false} scroll={{ x: 1200 }} columns={[
       { title: "项目", render: (_, row) => `${row.project_code} · ${row.project_name}` }, { title: "验收编号", dataIndex: "acceptance_no" },
       { title: "类型", render: (_, row) => row.is_final == null ? "无权限" : row.is_final ? "最终" : "阶段" }, { title: "周期", render: (_, row) => `${row.period_start} 至 ${row.period_end}` },
-      { title: "原审批金额（CNY）", dataIndex: "amount" }, ...(finance ? [{ title: "当前开票目标（CNY）", dataIndex: "current_target_amount" }] : []),
+      { title: "原审批金额（元）", dataIndex: "amount" }, ...(finance ? [{ title: "当前开票目标（元）", dataIndex: "current_target_amount" }] : []),
       { title: "数据量", dataIndex: "quantity_description" },
       { title: "依据", render: (_, row) => <Space wrap>{row.evidence_file_id && <FilePreviewLink fileId={row.evidence_file_id} label="查看截图" />}{row.acceptance_file_id && <FilePreviewLink fileId={row.acceptance_file_id} label="验收文件" />}{row.acceptance_url && safeLink(row.acceptance_url) && <a href={row.acceptance_url} target="_blank" rel="noreferrer">验收资料</a>}</Space> },
     ]} />

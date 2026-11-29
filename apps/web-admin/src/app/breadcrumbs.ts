@@ -58,22 +58,26 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     return [root, { label: "需求列表", href: "/requirements" }, { label: requirementTab.label }];
   }
   if (/^\/finance\/approvals(?:\/|$)/.test(currentPath) && labels.has("/finance/approvals")) {
-    const candidate = financeApprovalNavigationSection(currentPath);
+    // Accounts with project payment and an unclassified record list see the list as its own "审批记录" child;
+    // there the bare path is that list, not the project-payment landing used by the grouped menu.
+    const recordList = labels.get("/finance/approvals") === "审批记录";
+    const candidate = recordList && currentPath === "/finance/approvals" ? undefined : financeApprovalNavigationSection(currentPath);
     const section = candidate && labels.has(financeApprovalSectionPath(candidate.type)) ? candidate : undefined;
     const detail = currentPath.includes("/records/");
-    return [root, { label: "财务" }, { label: "财务审批", href: "/finance/approvals" }, ...(section ? [{ label: section.label, ...(detail ? { href: financeApprovalSectionPath(section.type) } : {}) }] : []), ...(detail ? [{ label: "审批详情" }] : [])];
+    const child = section ? { label: section.label, href: financeApprovalSectionPath(section.type) } : recordList ? { label: "审批记录", href: "/finance/approvals" } : undefined;
+    return [root, { label: "财务" }, { label: "审批与付款", href: "/finance/approvals" }, ...(child ? [{ label: child.label, ...(detail ? { href: child.href } : {}) }] : []), ...(detail ? [{ label: "审批详情" }] : [])];
   }
   if (/^\/finance\/customers\/\d+$/.test(currentPath) && labels.has("/finance/customers")) {
     return [root, { label: labels.get("/finance/customers")!, href: "/finance/customers" }, { label: "客户详情" }];
   }
-  if (/^\/invoices\/requests\/[1-9]\d*$/.test(currentPath) && labels.has("/invoices")) return [root, { label: "财务" }, { label: labels.get("/invoices")!, href: "/invoices?invoice_tab=requests" }, { label: "开票事项详情" }];
+  if (/^\/invoices\/requests\/[1-9]\d*$/.test(currentPath) && labels.has("/invoices")) return [root, { label: "财务" }, { label: labels.get("/invoices")!, href: "/invoices?invoice_tab=matters" }, { label: "开票申请详情" }];
   const billingApplication = /^\/(finance\/)?billing-applications\/[1-9]\d*$/.exec(currentPath);
   if (billingApplication) {
-    const parent = billingApplication[1] ? "/invoices" : "/acceptances";
+    const parent = billingApplication[1] ? "/invoices" : "/billing-applications";
     if (labels.has(parent)) return [root, { label: labels.get(parent)!, href: parent }, { label: "开票申请详情" }];
   }
   const financialRecord = /^\/(invoices|receipts)\/[1-9]\d*$/.exec(currentPath);
-  if (financialRecord && labels.has(`/${financialRecord[1]}`)) return [root, { label: "财务" }, { label: labels.get(`/${financialRecord[1]}`)!, href: `/${financialRecord[1]}` }, { label: financialRecord[1] === "invoices" ? "发票详情" : "收款详情" }];
+  if (financialRecord && labels.has(`/${financialRecord[1]}`)) return [root, { label: "财务" }, { label: labels.get(`/${financialRecord[1]}`)!, href: `/${financialRecord[1]}` }, { label: financialRecord[1] === "invoices" ? "发票详情" : "回款详情" }];
   if (currentLabel) return [root, { label: currentLabel }];
   if (/^\/hr\/candidates\/[1-9]\d*$/.test(currentPath) && labels.has("/hr/candidates")) {
     return [root, { label: "候选人库", href: "/hr/candidates" }, { label: "候选人详情" }];
@@ -83,7 +87,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
     const parent = group[1] === "finance-groups" ? "/invoices" : "/acceptances";
     if (labels.has(parent)) return [
       root, { label: labels.get(parent)!, href: parent },
-      { label: group[1] === "finance-groups" ? "合并开票事项" : "合并验收详情" },
+      { label: group[1] === "finance-groups" ? "合并开票申请" : "合并验收详情" },
     ];
   }
   if (currentPath === "/projects/historical-import" && labels.has("/projects")) return [root, { label: labels.get("/projects")!, href: "/projects" }, { label: "历史项目导入" }];

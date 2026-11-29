@@ -1,11 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal } from "antd";
 import { useMutation } from "../projects/useResource";
-import { settlementApi, type Receipt } from "./api";
-type EditorProps = { projectId?: number; kind: "invoice" | "receipt"; receipt?: Receipt; allowed?: boolean; canAllocate?: boolean; onChanged: () => void; onDenied: (error: Error) => void };
-/** New invoices are created only from a submitted PMO billing application. */
-export function FinanceEditor(_props: EditorProps) { void _props; return null; }
+import { settlementApi } from "./api";
 
+// New invoices come only from a submitted PMO billing application; receipts only from the cash journal.
 type ReverseProps = { kind: "invoice" | "receipt" | "allocation"; id: number; version: number; allowed?: boolean; onChanged: () => void; onDenied: (error: Error) => void };
 export function ReverseButton(props: ReverseProps) { return props.kind === "invoice" ? <InvoiceReverseButton {...props} /> : null; }
 function InvoiceReverseButton({ id, version, allowed = true, onChanged, onDenied }: ReverseProps) {

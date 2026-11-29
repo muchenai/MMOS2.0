@@ -97,6 +97,13 @@ MENU_PAGES = (
         ),
     ),
     MenuPage(
+        "billing_arrangement",
+        ("项目中心", "项目管理", "开票安排"),
+        "/billing-applications",
+        entry=(("annotation.manage_billing_applications",),),
+        note="PMO 从已通过的验收安排开票申请，并查看已提交的申请。",
+    ),
+    MenuPage(
         "project_people",
         ("项目中心", "项目管理", "在项人员"),
         "/project-people",
@@ -202,26 +209,26 @@ MENU_PAGES = (
         entry=(("integration.view_sync",), ("integration.configure_hr_approvals",)),
     ),
     MenuPage(
-        "banking",
-        ("财务", "银行管理"),
-        "/finance/banking",
-        entry=((FIN, "annotation.view_bank_accounts"),),
-    ),
-    MenuPage(
         "cash_journal",
-        ("财务", "日记账"),
+        ("财务", "资金", "日记账"),
         "/workbench/cash",
         entry=((FIN, "annotation.view_cash_journal"),),
     ),
     MenuPage(
+        "banking",
+        ("财务", "资金", "银行账户"),
+        "/finance/banking",
+        entry=((FIN, "annotation.view_bank_accounts"),),
+    ),
+    MenuPage(
         "invoices",
-        ("财务", "开票台账"),
+        ("财务", "开票与回款", "开票"),
         "/invoices",
         entry=((FIN, "annotation.view_project", "annotation.view_settlement_invoice"),),
     ),
     MenuPage(
         "receipts",
-        ("财务", "收款台账"),
+        ("财务", "开票与回款", "回款"),
         "/receipts",
         entry=(
             (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
@@ -229,8 +236,19 @@ MENU_PAGES = (
         ),
     ),
     MenuPage(
+        "finance_approvals",
+        ("财务", "审批与付款"),
+        "/finance/approvals",
+        labels=("审批记录",),
+        entry=(
+            (FIN, "integration.view_finance_approval"),
+            ("annotation.view_part_time_settlements_all",),
+        ),
+        note="可完整查看审批类型字段时按审批类型显示子菜单，否则显示「项目付款」和「审批记录」。",
+    ),
+    MenuPage(
         "contracts",
-        ("财务", "合同管理"),
+        ("财务", "公司合同"),
         "/contracts",
         entry=(
             (FIN, "annotation.view_contracts"),
@@ -240,16 +258,6 @@ MENU_PAGES = (
             (FIN, "integration.retry_contract_sync"),
             (FIN, "integration.view_contract_sync"),
         ),
-    ),
-    MenuPage(
-        "finance_approvals",
-        ("财务", "财务审批"),
-        "/finance/approvals",
-        entry=(
-            (FIN, "integration.view_finance_approval"),
-            ("annotation.view_part_time_settlements_all",),
-        ),
-        note="可完整查看审批类型字段时按审批类型分组显示子菜单。",
     ),
     MenuPage(
         "position_costs",
@@ -386,6 +394,9 @@ OBJECT_PLACEMENTS = {
 CODE_PLACEMENTS = {
     "annotation.view_cash_journal": Placement("cash_journal"),
     "annotation.manage_cash_journal": Placement("cash_journal"),
+    "annotation.manage_billing_applications": Placement(
+        "billing_arrangement", also=("acceptances",)
+    ),
     "annotation.manage_operating_sources": Placement(
         "projects", f"{PROJECT_DETAIL} · 规则与经营", ("company_calendar",)
     ),

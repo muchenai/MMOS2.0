@@ -20,7 +20,7 @@ beforeEach(() => {
 it("defaults to one complete server-paginated matters list and exposes only the two finance tabs", async () => {
   const navigate = vi.fn();
   render(<AppProviders><InvoiceLedger canManage capabilities={caps} navigate={navigate} /></AppProviders>);
-  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["开票事项", "历史开票"]);
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["开票申请", "发票"]);
   expect(await screen.findByText("新申请客户")).toBeVisible();
   for (const [index, path] of ["/finance/billing-applications/9", "/invoices/requests/8", "/finance-groups/7"].entries()) {
     fireEvent.click(screen.getAllByRole("button", { name: "查看详情" })[index]);
@@ -33,16 +33,16 @@ it("sends normalized status and search to the server and resets pagination", asy
   window.history.replaceState(null, "", "/invoices?matter_page=2");
   render(<AppProviders><InvoiceLedger canManage capabilities={caps} /></AppProviders>);
   await screen.findByText("新申请客户");
-  fireEvent.change(screen.getByRole("searchbox", { name: "搜索开票事项" }), { target: { value: "核对" } });
-  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索开票事项" }), { key: "Enter", code: "Enter" });
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "开票事项状态" }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索开票申请" }), { target: { value: "核对" } });
+  fireEvent.keyDown(screen.getByRole("searchbox", { name: "搜索开票申请" }), { key: "Enter", code: "Enter" });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "开票申请状态" }));
   fireEvent.click(await screen.findByText("需补充资料", { selector: ".ant-select-item-option-content" }));
   await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/finance/invoice-matters", expect.objectContaining({ params: { query: expect.objectContaining({ search: "核对", status: "NEEDS_INFO", offset: 0 }) } })));
 });
 it.each(["applications", "requests", "groups"])("keeps legacy %s links on the unified matters tab", async invoiceTab => {
   window.history.replaceState(null, "", `/invoices?invoice_tab=${invoiceTab}`);
   render(<AppProviders><InvoiceLedger canManage capabilities={caps} /></AppProviders>);
-  expect(screen.getByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "开票申请" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByText("旧事项客户")).toBeVisible();
 });
 it("suppresses hidden bookmarked financial filters and values without permission metadata", async () => {
@@ -50,8 +50,8 @@ it("suppresses hidden bookmarked financial filters and values without permission
   get.mockResolvedValue({ data: { count: 1, items: [{ ...rows[0], field_access: {} }], field_access: {} }, response: new Response() });
   render(<AppProviders><InvoiceLedger canManage capabilities={{ ...caps, finance_fields: { invoice: {} } }} /></AppProviders>);
   await screen.findByRole("columnheader", { name: "事项" });
-  expect(screen.queryByRole("searchbox", { name: "搜索开票事项" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("combobox", { name: "开票事项状态" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("searchbox", { name: "搜索开票申请" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "开票申请状态" })).not.toBeInTheDocument();
   expect(screen.queryByText("新申请客户")).not.toBeInTheDocument();
   expect(screen.queryByText("50.00")).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/finance/invoice-matters", expect.objectContaining({ params: { query: expect.objectContaining({ search: undefined, status: undefined }) } }));
@@ -61,14 +61,14 @@ it.each(["hidden", "masked"] as const)("does not offer or send amount-derived st
   const restricted = { ...access, amount: { ...access.amount, read } };
   render(<AppProviders><InvoiceLedger canManage capabilities={{ ...caps, finance_fields: { invoice: restricted } }} /></AppProviders>);
   await screen.findByRole("columnheader", { name: "事项" });
-  expect(screen.queryByRole("combobox", { name: "开票事项状态" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "开票申请状态" })).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/finance/invoice-matters", expect.objectContaining({ params: { query: expect.objectContaining({ status: undefined }) } }));
 });
 
 
 it.each(["合成客户", "项目甲", "YS-20261117"])("submits search %s and preserves it across pagination", async keyword => {
   render(<AppProviders><InvoiceLedger canManage={false} capabilities={caps} /></AppProviders>);
-  const input = await screen.findByRole("searchbox", { name: "搜索开票事项" });
+  const input = await screen.findByRole("searchbox", { name: "搜索开票申请" });
   fireEvent.change(input, { target: { value: ` ${keyword} ` } });
   fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
   await waitFor(() => expect(get.mock.lastCall?.[1].params.query).toMatchObject({ search: keyword, offset: 0 }));
@@ -79,8 +79,8 @@ it.each(["合成客户", "项目甲", "YS-20261117"])("submits search %s and pre
 it.each(["customer_name", "project_name", "project_code", "acceptance_no"])("revoking %s hides the combined search and suppresses bookmarked filters", async field => {
   window.history.replaceState(null, "", "/invoices?matter_search=private");
   const view = render(<AppProviders><InvoiceLedger canManage={false} capabilities={caps} /></AppProviders>);
-  await screen.findByRole("searchbox", { name: "搜索开票事项" });
+  await screen.findByRole("searchbox", { name: "搜索开票申请" });
   view.rerender(<AppProviders><InvoiceLedger canManage={false} capabilities={{ ...caps, finance_fields: { invoice: { ...access, [field]: { ...access[field as keyof typeof access], read: 'hidden' } } } }} /></AppProviders>);
-  await waitFor(() => expect(screen.queryByRole("searchbox", { name: "搜索开票事项" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("searchbox", { name: "搜索开票申请" })).not.toBeInTheDocument());
   await waitFor(() => expect(get.mock.lastCall?.[1].params.query.search).toBeUndefined());
 });

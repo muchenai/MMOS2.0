@@ -26,7 +26,7 @@ export function CashCorrectionDialog({ entry, onSaved, onClose, onDenied }: Cash
     return value ? [{ target: { value, label: line.business?.label || "原业务关联" }, amount: line.amount ?? "" }] : [];
   });
   return <Modal open centered title="更正流水" width={760} footer={null} onCancel={() => { if (!mutation.pending) onClose(); }} mask={{ closable: false }} styles={{ body: { maxHeight: "70vh", overflowY: "auto" } }}>
-    <Alert type="warning" showIcon title="仅用于纠正录入错误" description="真实退款请使用“登记实际退款”。更正会保留原记录，并同步核对关联业务。" style={{ marginBottom: 16 }} />
+    <Alert type="warning" showIcon title="仅用于纠正录入错误" description="真实退款请使用“登记退款”。更正会保留原记录，并同步核对关联业务。" style={{ marginBottom: 16 }} />
     <Typography.Paragraph>原流水 #{entry.id}</Typography.Paragraph>
     <Form form={form} layout="vertical" disabled={mutation.pending} initialValues={{ mode: "VOID", bank_account_id: entry.bank_account_id ?? undefined, business_date: entry.business_date, payer: entry.payer, summary: entry.summary, amount: direction === "income" ? entry.income : entry.expense, purpose: entry.purpose ?? "BUSINESS", allocations: initialAllocations }} onFinish={values => void mutation.run(async () => {
       const replacement = !sourceReturn && values.mode === "REPLACE" ? { bank_account_id: values.bank_account_id, business_date: values.business_date, payer: values.payer.trim(), summary: values.summary.trim(), [direction]: values.amount, purpose: values.purpose, evidence_reference: values.evidence_reference.trim(), allocations: values.purpose === "BUSINESS" ? cashAllocationInputs(values.allocations ?? []) : [] } : null;
@@ -41,7 +41,7 @@ export function CashCorrectionDialog({ entry, onSaved, onClose, onDenied }: Cash
         <Form.Item name="purpose" label="资金用途" rules={[{ required: true }]}><Select options={cashPurposes.filter(item => item.direction === "both" || item.direction === direction).map(item => ({ value: item.value, label: item.label }))} onChange={() => form.setFieldValue("allocations", [])} /></Form.Item>
         <Form.Item name="business_date" label="更正后的实际收付日期" rules={[{ required: true }]}><DateInput /></Form.Item>
         <Form.Item name="amount" label="更正后的实际金额（元）" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
-        <Form.Item name="payer" label="收付款人" rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
+        <Form.Item name="payer" label="收付款方" rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
         <Form.Item name="summary" label="摘要" rules={[{ required: true, whitespace: true }]}><Input maxLength={1000} /></Form.Item>
         {purpose === "BUSINESS" && <CashBusinessAllocations direction={direction} disabled={mutation.pending} onDenied={onDenied} />}
       </>}

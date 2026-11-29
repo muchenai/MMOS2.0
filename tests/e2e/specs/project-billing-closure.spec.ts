@@ -63,7 +63,7 @@ test("zero-amount billing closes the project while receipt entry remains availab
   await expect(page.getByRole("menuitem", { name: "状态记录", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /验收/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "收款台账", exact: true }).click();
+  await page.getByRole("tab", { name: "回款", exact: true }).click();
   await expect(page.getByRole("button", { name: "登记收款", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("project-ended-receipt-entry.png"), fullPage: true });
   await page.getByRole("button", { name: "登记收款", exact: true }).click();

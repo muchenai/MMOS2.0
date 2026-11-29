@@ -39,6 +39,9 @@ it("keeps company billing fields out of the unified customer list", async () => 
   render(<AppProviders><MasterDataPage kind="customers" capabilities={{ ...legacyCapabilities, manage_customers: true }} /></AppProviders>);
   await screen.findByText("客户甲");
   for (const label of ["客户全名", "纳税人识别号", "账期", "历史税号"]) expect(screen.queryByText(label)).not.toBeInTheDocument();
+  // Customers are identified by code and name; the internal database id is not a user-facing column.
+  expect(screen.queryByRole("columnheader", { name: "客户 ID" })).not.toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "客户名称" })).toBeInTheDocument();
 });
 
 it("opens personnel creation in a dialog", async () => {
