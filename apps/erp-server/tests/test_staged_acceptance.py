@@ -345,7 +345,7 @@ def test_both_modes_keep_amount_version_sequence_submission_and_append_only_hist
         AuthorizationBinding.objects.create(
             role=role, person=ctx.other_person, target_type="person", reason="test"
         )
-    # The legacy actual manager is qualified without an initiation-policy role.
+    # Submission needs no review-policy role; only the reviewer above holds it.
     submitted = services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": 1})
     assert submitted["submission_number"] == 1
     with pytest.raises(HttpError) as error:
