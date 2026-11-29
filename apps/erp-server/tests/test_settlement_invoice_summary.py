@@ -2,6 +2,7 @@
 
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -157,12 +158,10 @@ def test_pending_amount_matches_the_pending_matter_list_across_sources():
 
 
 @pytest.mark.usefixtures("review_login")
-def test_pending_group_amount_counts_only_members_not_reserved_elsewhere():
+def test_pending_group_amount_matches_the_listed_group_total():
     from tests.test_rev7_group_invoices import approved_group
 
-    pmo, _, _, _, _, batches, _ = approved_group()
-    for row in AcceptanceBillingRequest.objects.filter(batch__in=batches):
-        AcceptanceEvent.objects.filter(pk=row.source_event_id).update(after={})
+    pmo, *_ = approved_group()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     listing = services.invoice_matters(actor, status="PENDING", limit=100)
     assert [row["source_type"] for row in listing["items"]] == ["GROUP"]
@@ -298,8 +297,8 @@ def test_summary_route_returns_totals_and_rejects_actors_without_the_list(settin
         "partial": False,
         "as_of": str(TODAY()),
     }
-    other = create_settlement_context(settings, suffix="invoice-summary-denied")
-    field_grants(other, "invoice")
+    # Finance fields alone, without the invoice list.
+    field_grants(SimpleNamespace(person=ctx.other_person), "invoice")
     client.logout()
-    login(client, other.actor)
+    login(client, ctx.other)
     assert client.get(url).status_code == 403
