@@ -4,6 +4,7 @@ const ReceivableTable = financeTable("receivable");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { financeAllowed, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { ProjectRead } from "../../shared/finance/projectFinancialContext";
+import { withheld } from "../../shared/finance/totals";
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from "react";
 import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlot";
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
@@ -172,8 +173,6 @@ const receivableScopes: { value: ReceivableScope; label: string; field: string }
 ];
 const PARTIAL_TOTAL = "仅含可查看金额的项目";
 const none = () => Promise.resolve(undefined);
-/** A withheld total says so; a failed or pending one shows the neutral placeholder. */
-const withheld = (state: { data?: unknown; error?: Error }) => state.error ? "未能加载" : state.data ? "无权限" : undefined;
 function ReceiptTotals({ receipts, receivables, access, onReceivables }: { receipts: boolean; receivables: boolean; access: FieldAccessMap | undefined; onReceivables: (scope: ReceivableScope) => void }) {
   const received = useResource(useCallback((signal: AbortSignal) => receipts ? settlementApi.receiptSummary(signal) : none(), [receipts]));
   const due = useResource(useCallback((signal: AbortSignal) => receivables ? settlementApi.receivableSummary(signal) : none(), [receivables]));
