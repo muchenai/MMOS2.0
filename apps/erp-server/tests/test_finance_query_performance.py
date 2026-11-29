@@ -254,22 +254,72 @@ def test_customer_sync_badges_keep_failure_precedence_and_first_error():
 @pytest.mark.parametrize("source", ["batch", "request"])
 @pytest.mark.parametrize("field", ["company_id", "customer_id"])
 @pytest.mark.parametrize("bad_value", [None, "invalid", -1])
-def test_candidate_count_and_page_exclude_invalid_frozen_company(source, field, bad_value):
-    from tests.test_billing_applications import accepted_pair
+def test_invalid_frozen_company_stays_candidate_until_finance_confirms(source, field, bad_value):
+    """Source company snapshots are history; finance confirmation gates invoicing."""
+    from ninja.errors import HttpError
+    from tests.test_billing_applications import accepted_pair, application_payload
 
-    from modules.annotation.models import AcceptanceBatch, AcceptanceBillingRequest
-    from modules.annotation.services import billing_application_candidates
+    from modules.annotation.models import (
+        AcceptanceBatch,
+        AcceptanceBillingRequest,
+        BillingApplication,
+    )
+    from modules.annotation.services import (
+        billing_application_candidates,
+        billing_application_confirm_company,
+        billing_application_create,
+        billing_application_detail,
+    )
+    from modules.annotation.use_cases.billing_applications import (
+        application_members,
+        validate_application_targets,
+    )
 
-    pmo, _, _, _, rows = accepted_pair()
+    pmo, _, project, _, rows = accepted_pair()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     batch = AcceptanceBatch.objects.get(pk=rows[0]["acceptance_id"])
     record = batch if source == "batch" else AcceptanceBillingRequest.objects.get(batch=batch)
     type(record).objects.filter(pk=record.pk).update(
         company_snapshot={**record.company_snapshot, field: bad_value}
     )
-    result = billing_application_candidates(actor, limit=1)
-    assert result["count"] == 1
-    assert result["items"][0]["acceptance_id"] == rows[1]["acceptance_id"]
+    source_ids = {row["acceptance_id"] for row in rows}
+
+    page = measure(
+        f"billing candidates invalid frozen {source}.{field}={bad_value!r} limit=1",
+        lambda: billing_application_candidates(actor, limit=1),
+    )
+    assert page["count"] == 2
+    assert [item["acceptance_id"] for item in page["items"]] == [min(source_ids)]
+    full = billing_application_candidates(actor, limit=50)
+    assert full["count"] == 2
+    assert {item["acceptance_id"] for item in full["items"]} == source_ids
+
+    created = billing_application_create(actor, application_payload(rows))
+    application = BillingApplication.objects.get(pk=created["id"])
+    assert application.company_id is None
+    assert application.company_confirmed_at is None
+    detail = billing_application_detail(actor, application.pk, finance=True)
+    assert detail["needs_reconfirmation"] is False
+    assert detail["can_confirm_company"] is True
+    assert detail["can_create_invoice"] is False
+    with pytest.raises(HttpError) as unconfirmed:
+        validate_application_targets(application, application_members(application))
+    assert unconfirmed.value.status_code == 409
+
+    confirmed = billing_application_confirm_company(
+        actor,
+        application.pk,
+        {
+            "company_id": project.company_id,
+            "version": application.version,
+            "idempotency_key": "confirm-valid-company",
+        },
+    )
+    assert confirmed["can_create_invoice"] is True
+    application.refresh_from_db()
+    assert application.company_id == project.company_id
+    validate_application_targets(application, application_members(application))
+    assert type(record).objects.get(pk=record.pk).company_snapshot[field] == bad_value
 
 
 def attribute_company(record, company, actor):

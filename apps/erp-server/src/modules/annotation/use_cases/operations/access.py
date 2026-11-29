@@ -209,7 +209,7 @@ def require_source_project(actor, project_id, write=False, *, operation=None):
 
 
 def cash_operation_capabilities(scopes, *, granular=True):
-    """Initial linked cash creation requires both independent write capabilities."""
+    """Create and allocate are independent; linked creation also requires allocate."""
     view = scopes.get("annotation.view_cash_journal") == "all"
     legacy = not granular and scopes.get("annotation.manage_cash_journal") == "all"
     create = view and (legacy or granular and scopes.get("annotation.create_cash_entry") == "all")
