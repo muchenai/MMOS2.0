@@ -188,8 +188,9 @@ def test_stage_acceptance_and_finance_filters_do_not_change_overall_status_or_le
         confirmed_on=str(timezone.localdate()),
     )
     assert accepted.status_code == 200, accepted.content
-    project.customer.payment_terms_days = 0
-    project.customer.save(update_fields=["payment_terms_days"])
+    # Receivable due dates follow the billing company's terms, not the customer row.
+    project.company.payment_terms_days = 0
+    project.company.save(update_fields=["payment_terms_days"])
     bill = invoice(pmo, project, row)
     summary = project_settlement_summary(actor, project.pk)
     assert summary["project_status"] == "OPERATING"
