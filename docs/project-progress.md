@@ -2074,3 +2074,15 @@
 - 本地验证（提交 `9888a73d`）：`corepack pnpm lint`、`corepack pnpm typecheck`、`scripts/static_checks.py` 通过；`personnel-scheduling` 目录 Vitest 6 个文件 40 项通过。
 - 合并：主工作区 main 先从 `181eca62` 快进到 origin/main `dda81357`，再以 `--no-ff` 合入，合并提交 `1633d1941402d345a9a4aaea331b5a86baad2bb0`。它的树与 `9888a73d` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
 - 未完成项：真实页面未点验；远端 CI 以推送后的实际状态为准；本次未部署。
+
+### 2026-11-29 申请记录与待办入口合并入 main
+
+- 用户 2026-11-29 询问在项人员“申请与审批”中的审批是否放到待办更好，确认按推荐做法开分支实现，随后同意合并到 main，并要求合并完推送到 origin。
+- 改动：提交 `3f39c06bba26e34058b1d4f717543677183109b1`，分支 `feat/personnel-requests-todo-entry`，基于 `181eca62`。业务口径见 `docs/domain/personnel-scheduling.md` 的“2026-11-29 用户确认”，接口与页面说明见 `docs/runbooks/personnel-scheduling.md` 的“2026-11-29 申请记录与待办入口”。
+  - 后端：`scheduling/rows` 新增可选参数 `todo`（`confirm` / `return`），仅限 `view=requests`，其他视图返回 422。筛选复用 `personnel_schedule_todos` 待办投影，与 `todo-counts` 口径一致；全部记录中待我处理的排在最前。权限、数据范围、状态校验不变，无迁移。
+  - 前端：页签“申请与审批”改名为“申请记录”，新增“全部记录 / 待我确认 / 待归还”切换；待办中心“人员调配待确认”“短期使用待归还”分别带 `todo=confirm`、`todo=return` 跳转。
+  - 契约与生成客户端已重新导出并提交。
+- 同步：main 在开发期间前进到 `f1fb58c93d17819d5ac110bf6f88abc96ec08362`（与 origin/main 一致），在分支上合并为 `889c3c1a05db1b880e4dc9179ca9b3059fb789a9`，无冲突；重新导出契约和客户端与合并结果一致。
+- 本地验证（指定提交 `889c3c1a`）：`scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`manage.py check` 通过，`makemigrations --check --dry-run` 无变更；`test_scheduling_workspace.py` 与 `test_personnel_transfers.py` 直接 pytest 共 96 项通过（其中新增 2 项）；`personnel-scheduling` 目录及 `SchedulingTodoLinks`、`TodoPage`、`TodoWorkspace` Vitest 9 个文件 78 项通过（其中新增 5 项）。
+- 合并：主工作区 main 以 `--no-ff` 合入，合并提交 `185c8840140dc4a5a99683da091013477981f21b`，树与 `889c3c1a` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
+- 未完成项：内置浏览器实际验收、定向 Playwright、`pnpm build:web`、后端测试门禁 `test-backend.py` 均未执行；推送范围为 `f1fb58c9..`（至包含本条记录的提交），远端 CI 以推送后的实际状态为准，不能据本地结果声明通过；本次未部署。
