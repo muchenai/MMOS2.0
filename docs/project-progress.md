@@ -2086,3 +2086,32 @@
 - 本地验证（指定提交 `889c3c1a`）：`scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`manage.py check` 通过，`makemigrations --check --dry-run` 无变更；`test_scheduling_workspace.py` 与 `test_personnel_transfers.py` 直接 pytest 共 96 项通过（其中新增 2 项）；`personnel-scheduling` 目录及 `SchedulingTodoLinks`、`TodoPage`、`TodoWorkspace` Vitest 9 个文件 78 项通过（其中新增 5 项）。
 - 合并：主工作区 main 以 `--no-ff` 合入，合并提交 `185c8840140dc4a5a99683da091013477981f21b`，树与 `889c3c1a` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
 - 未完成项：内置浏览器实际验收、定向 Playwright、`pnpm build:web`、后端测试门禁 `test-backend.py` 均未执行；推送范围为 `f1fb58c9..`（至包含本条记录的提交），远端 CI 以推送后的实际状态为准，不能据本地结果声明通过；本次未部署。
+
+### 2026-11-29 财务模块交互与排版 P0（分支待合并）
+
+- 用户 2026-11-29 要求审查财务模块的交互、冗余、入口与排版，确认“客户入口留在顶级菜单，财务首页新建一个，PMO是需要有带开票入，按照建议执行”（“带开票入”按 PMO 待开票入口理解）。依据为 `C:/Users/Administrator/Desktop/学/2026-11-29-财务模块交互与排版审查-e016a75b.md`；财务首页 `/finance` 放到 P1。
+- 分支 `feat/finance-ux-p0`，worktree `.worktrees/feat-finance-ux-p0`，基于 `e016a75b`，共 6 个提交：
+  - `cfadcfc4be1c0ab6308e08bacbad6e50524039aa` 菜单重组为“资金 / 开票与回款 / 审批与付款”，新增 PMO“开票安排”入口 `/billing-applications`（后端菜单位置目录同步登记）。
+  - `15c10531b498d2a7dbf2e7e126fe5a82945a88d2` 统一财务术语（含后端 3 条只读提示由“银行管理”改为“银行账户”）。
+  - `0221d3e610a8f7bd2269a80826da705428093191` 技术信息折叠、隐藏原始 ID。折叠只是前端展示，不是权限边界。
+  - `27478138441a5c2c7d00ce7b6030c6bf2a0be820` 详情页保留返回上下文；日记账入口带当前分析期；修正若干小缺陷。
+  - `a4dbae12bf3d3699afaaef8f9c00ea0be6b75d49` 删除无挂载点的余额面板、期初历史、核对弹窗，旧开票申请列表与合并组切换，以及空组件 FinanceEditor 和无调用方的前端写入包装。后端接口与 OpenAPI 契约不变，未重新生成 api-client。
+  - `6eb9f42e8be9bfa3fc0c748d76ba4caac0a188d1` 每个工具栏只保留一个主按钮；财务概览的收付款方搜索并入筛选行；合同的搜索、类型、状态筛选在停止输入 300ms 后生效，清空时立即生效。
+- 合同类型和状态仍为文本框，因为它们来自飞书同步的自由文本，后端按完整值精确匹配，也没有选项接口。改成下拉需要后端新增选项接口，放到 P1。
+- 本地验证（指定提交 `6eb9f42e`）：
+  - `corepack pnpm lint`、`corepack pnpm typecheck`、`scripts/static_checks.py`、`manage.py check` 通过；`makemigrations --check --dry-run` 无变更。
+  - 定向 Vitest 覆盖本分支改动所在目录（settlement、todos、shared/navigation、app、banking、contracts、finance-approvals、operations、part-time-settlements、position-costs，以及 QuotationAmendment、MasterDataPage），共 95 个文件 1131 项通过。
+  - 后端门禁 `test-backend.py` 选取 7 个相关文件 80 项，77 项通过，`test_permission_locations.py` 3 项失败。在基线 `e016a75b` 上复现同样 3 项失败，属于既有问题：
+    - 人事培训相关的 2 个权限没有登记页面；
+    - 委托类权限数量为 13，测试期望 12；
+    - `/project-personnel` 路由没有登记（基线上被更早失败的合同名称断言遮住，本分支修正合同名称后才暴露）。
+  - 本次未修改人事权限目录。
+- Playwright（document-specs，模拟接口）：
+  - `cash-balance.spec.ts`（在 `a4dbae12` 上运行）剩余场景在两种宽度下均失败，属于基线问题：测试未模拟 `bank-account-options` 接口，弹窗标题已改为“收支详情”。
+  - `finance-dashboard.spec.ts` 在“当前公司余额”处失败，这段文字在基线上已不存在。
+  - 两个用例都未修复。`project-specs/finance-cash.spec.ts` 的主按钮断言已同步更新，但需要真实后端，未运行。
+- 未完成项：
+  - 真实页面未点验，`pnpm build:web` 未执行；
+  - 合并到 main 和推送需要用户明确同意，远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。
+  - 后续 P1：`/finance` 财务首页、岗位成本名称字段、合同类型/状态选项接口；之后做 P2。
