@@ -73,9 +73,10 @@ def _case_state(case, *, counts_only):
     return state
 
 
-def _schedule_todos(actor, *, counts_only):
+def _schedule_todos(actor, *, counts_only, authorization=None):
     actor = active_schedule_actor(actor)
-    person_id = active_person_id(actor)
+    # A caller's request snapshot already resolved this user's person link the same way.
+    person_id = authorization["person_id"] if authorization is not None else active_person_id(actor)
     if not person_id:
         return
     yield from _arrangement_todos(actor, person_id, counts_only=counts_only)
@@ -84,18 +85,23 @@ def _schedule_todos(actor, *, counts_only):
 
 def _return_todos(actor, person_id, *, counts_only):
     """短期使用到期不自动结束；借入项目的 PM 或其 PA 收到归还待办，直到归还。"""
-    if not business_has_permission(
+    loans = list(
+        PersonnelArrangement.objects.filter(
+            ~Q(source__has_key="historical_evidence"),
+            kind="SECONDMENT",
+            status="ACTIVE",
+            ends_on__lt=schedule_today(),
+            project__in=Project.objects.filter(operator_filter(person_id), pm_id__isnull=False),
+        )
+        .select_related("project")
+        .order_by("pk")
+    )
+    # The return grant is a full uncached IAM evaluation; only overdue loans need it.
+    if not loans or not business_has_permission(
         actor, "annotation.return_personnel_schedule", owner_person_id=person_id
     ):
         return
-    loans = PersonnelArrangement.objects.filter(
-        ~Q(source__has_key="historical_evidence"),
-        kind="SECONDMENT",
-        status="ACTIVE",
-        ends_on__lt=schedule_today(),
-        project__in=Project.objects.filter(operator_filter(person_id), pm_id__isnull=False),
-    ).select_related("project")
-    for loan in loans.order_by("pk"):
+    for loan in loans:
         if counts_only:
             yield "PERSONNEL_RETURN"
             continue
@@ -262,7 +268,7 @@ def personnel_schedule_todos(actor):
     return list(_schedule_todos(actor, counts_only=False))
 
 
-def personnel_schedule_todo_counts(actor):
+def personnel_schedule_todo_counts(actor, *, authorization=None):
     counts = {"confirm": 0, "backfill": 0, "coordination": 0, "returns": 0}
     keys = {
         "PERSONNEL_CONFIRM": "confirm",
@@ -270,7 +276,7 @@ def personnel_schedule_todo_counts(actor):
         "PERSONNEL_COORDINATE": "coordination",
         "PERSONNEL_RETURN": "returns",
     }
-    for kind in _schedule_todos(actor, counts_only=True):
+    for kind in _schedule_todos(actor, counts_only=True, authorization=authorization):
         counts[keys[kind]] += 1
     return counts
 
