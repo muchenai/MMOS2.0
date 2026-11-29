@@ -276,7 +276,13 @@ def test_forward_upgrade_preserves_mapping_and_grants():
     ]
     try:
         executor.migrate(old_target)
-        old = MigrationExecutor(connection).loader.project_state(old_target).apps
+        # Rolling integration back also unapplies its dependants in other apps (hr,
+        # annotation, iam, ...). Replaying old_target would project their later
+        # migrations back into the state, so build it from what is really applied.
+        loader = MigrationExecutor(connection).loader
+        old = loader.project_state(
+            [key for key in loader.applied_migrations if key in loader.graph.nodes]
+        ).apps
         person = old.get_model("hr", "Person").objects.create(
             name="Synthetic legacy", employee_no="SYNTH-OLD"
         )
