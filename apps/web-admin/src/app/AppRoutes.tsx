@@ -26,7 +26,6 @@ const ScrollableListDemoPage = import.meta.env.DEV
 
 const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
-const FinanceHomePage = lazy(() => import('../features/finance-home/FinanceHomePage').then(module => ({ default: module.FinanceHomePage })));
 const ProjectPeoplePage = lazy(() => import('../features/personnel-scheduling/ProjectPeoplePage'));
 const PersonnelPoolPage = lazy(() => import('../features/personnel-scheduling/PersonnelPoolPage'));
 const ProjectPersonnelSummary = lazy(() => import('../features/projects/ProjectPersonnelSummary'));
@@ -76,6 +75,12 @@ function ProjectPaymentRedirect({ to, navigate }: { to: string; navigate: AppRou
   return <PageState state="loading" />;
 }
 
+// The finance home became the workbench's 财务首页 tab; the workbench decides whether this account may open it.
+function FinanceHomeRedirect({ navigate }: { navigate: AppRoutesProps['navigate'] }) {
+  useEffect(() => { navigate('/?tab=finance', { replace: true }); }, [navigate]);
+  return <PageState state="loading" />;
+}
+
 export function AppRoutes({
   path,
   user,
@@ -108,10 +113,7 @@ export function AppRoutes({
     }
     if (legacyPayment) return <PageState state="forbidden" />;
   }
-  if (path === '/finance') {
-    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canViewFinanceHome(capabilities) ? <FinanceHomePage key={`finance:${user.id}`} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
-  }
+  if (path === '/finance') return <FinanceHomeRedirect navigate={navigate} />;
   if (path === '/finance/banking') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return financeAllowed(capabilities) && capabilities.operations?.['annotation.view_bank_accounts'] === true ? <BankingPage key={`banking:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;
@@ -128,7 +130,7 @@ export function AppRoutes({
     canViewInvoiceTasks={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, "annotation.view_settlement_invoice"))}
     canProcessInvoices={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}
   />;
-  if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate}
+  if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate} capabilities={capabilities}
     canViewPeopleDashboard={capabilities ? hasBusinessAccess(capabilities, 'hr.view_people_dashboard') : capabilitiesFailed ? false : null}
     canViewFinanceHome={capabilities ? canViewFinanceHome(capabilities) : capabilitiesFailed ? false : null} />;
   if (path === '/company-calendar') {

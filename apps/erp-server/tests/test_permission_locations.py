@@ -97,6 +97,9 @@ def test_known_misfiled_permissions_land_on_their_menu_pages():
     }
     assert {code: items[code]["page_key"] for code in expected} == expected
     assert items["annotation.view_cash_balance"]["page_area"] == "收支分析"
+    # The finance home is the workbench's first tab, not a finance menu item.
+    assert PAGES["finance_home"].path == ("工作台", "财务首页")
+    assert not PAGES["finance_home"].in_navigation
     assert "cash_journal" in items["annotation.view_cash_balance"]["also_on_pages"]
     assert "renewals" in items["hr.change_employmentcontract"]["also_on_pages"]
 
