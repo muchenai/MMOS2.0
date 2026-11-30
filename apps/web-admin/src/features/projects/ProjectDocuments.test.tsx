@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
@@ -39,12 +39,16 @@ function show(props: Partial<Parameters<typeof ProjectDocuments>[0]> = {}) {
 it("opens only the source modal for OUTPUT focus and saves through output configuration", async () => {
   put.mockResolvedValue({ data: { ...config, version: 4 }, response: new Response() });
   const changed = show({ focusKind: "OUTPUT" });
-  await waitFor(() => expect(screen.getByRole("dialog", { name: "产出来源配置" })).toBeVisible());
+  const dialog = within(await screen.findByRole("dialog", { name: "产出来源配置" }));
   expect(screen.queryByLabelText("项目管理文档链接")).not.toBeInTheDocument();
-  expect(await screen.findByText("保存时校验")).toBeVisible();
-  expect(screen.getByRole("button", { name: "停用来源" })).toBeVisible();
-  fireEvent.change(screen.getByLabelText("飞书产出表格链接"), { target: { value: "https://tenant.feishu.cn/sheets/new?sheet=s2" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存产出配置" }));
+  fireEvent.click(await dialog.findByRole("tab", { name: "已保存配置" }));
+  const savedPane = within(await dialog.findByRole("tabpanel", { name: "已保存配置" }));
+  expect(savedPane.getByText("保存时校验")).toBeVisible();
+  fireEvent.click(dialog.getByRole("tab", { name: "来源设置" }));
+  const sourcePane = within(await dialog.findByRole("tabpanel", { name: "来源设置" }));
+  expect(dialog.getByRole("button", { name: "停用来源" })).toBeVisible();
+  fireEvent.change(sourcePane.getByLabelText("飞书产出表格链接"), { target: { value: "https://tenant.feishu.cn/sheets/new?sheet=s2" } });
+  fireEvent.click(dialog.getByRole("button", { name: "保存产出配置" }));
   await waitFor(() => expect(put).toHaveBeenCalledOnce());
   expect(put.mock.calls[0][1].body).toMatchObject({ version: 3, table_url: "https://tenant.feishu.cn/sheets/new?sheet=s2" });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
