@@ -185,6 +185,7 @@ class OperatingCalculationRow(Schema):
     external_rate_date: date | None = None
     external_person_type: str | None = None
     cost_effective_month: str | None = None
+    cost_label: str | None = None
     value: str | None
     cost: str | None
     issues: list[OperatingIssue]

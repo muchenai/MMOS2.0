@@ -24,9 +24,19 @@ from .access import authorization, require_project
 from .amount_access import standing_amount_permissions
 from .amount_projection import project_cost_projection
 from .approved_settlement import approved_settlement_projection
-from .cost_detail import COMPONENTS
+from .cost_detail import COMPONENTS, archived_cost_detail
 from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
+from .december_costs import (
+    ARCHIVE_MISSING,
+    CUTOVER,
+    DECEMBER,
+    JANUARY,
+    LABEL_MISSING,
+    LAST_SUCCESS,
+    RATE_MISSING,
+    project_pricing_evidence,
+)
 from .periods import DateRange
 from .recalculation import issue_message
 from .sources import calculate_report
@@ -37,6 +47,9 @@ def _issue(code, contexts=()):
         "incomplete:latest_output_sync": "统计周内的产出同步未全部成功",
         "no_records": "暂无可计算数据，请先配置并同步产出表",
         "calculation:pending": "最新输入待重算，未显示旧汇总和新明细",
+        LAST_SUCCESS: "本次重算失败，显示上次成功结果",
+        ARCHIVE_MISSING: "上次成功明细未留存",
+        RATE_MISSING: "取价待核对",
         "calculation:failed": "本次经营计算失败，请查看经营周报",
         "incomplete:internal_cost": "内部出勤成本不完整，请核对工时和岗位成本标准",
         "incomplete:external_cost": "外部理论成本不完整，请核对人员类别和费率",
@@ -250,9 +263,70 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
     entries, rows, pieces = [], [], {key: [] for key in COMPONENTS}
     missing = 0
     contexts = {}
+    pricing_days = []
     for report in reports:
         report = _enrich(report, source_reads=report_reads.source_reads)
-        entry = _entry(report, period)
+        previous = (
+            report.pk
+            and report.calculation_status == "FAILED"
+            and report.calculation_version
+            and report.result
+            and _today() >= CUTOVER
+            and period.end >= DECEMBER
+            and period.start < JANUARY
+            and report.week_start < JANUARY
+            and report.week_start + timedelta(days=6) >= DECEMBER
+        )
+        if previous:
+            # Read the previously published snapshot without mixing in new operands.
+            report = copy(report)
+            report.calculation_status = "SUCCEEDED"
+            report.desired_version = report.calculation_version
+        entry = _entry(report, period, last_success=True) if previous else _entry(report, period)
+        if previous:
+            entry["issues"].append(LAST_SUCCESS)
+            if "cost_detail" not in report.result:
+                restored, complete_archive = archived_cost_detail(report)
+                report.result = {**report.result, "cost_detail": restored}
+                if not complete_archive:
+                    entry["issues"].append(ARCHIVE_MISSING)
+        entry["issues"] = [
+            code for code in entry["issues"] if code not in {LABEL_MISSING, RATE_MISSING}
+        ]
+        if entry["calculation_state"] == "success":
+            selected_days = [
+                row
+                for row in report.result.get("daily", [])
+                if period.start.isoformat() <= row["day"] <= period.end.isoformat()
+            ]
+            pricing_days.extend(
+                row["monthly_pricing"] for row in selected_days if "monthly_pricing" in row
+            )
+            if (
+                not any("monthly_pricing" in row for row in selected_days)
+                and entry["cost_complete"]
+                and (entry["cost"] or report.result.get("source_snapshot", {}).get("facts"))
+            ):
+                internal, complete, _ = _component(report, period, "internal_cost", True)
+                known_internal = complete and (
+                    internal
+                    or any(
+                        line["source_kind"] == "internal"
+                        and line["amount"] is not None
+                        and period.start.isoformat()
+                        <= str(line["work_date"])
+                        <= period.end.isoformat()
+                        for line in report.result.get("cost_detail", {}).get("rows", [])
+                    )
+                )
+                pricing_days.append(
+                    {
+                        "known_cost": str(entry["cost"]),
+                        "known_internal_cost": str(internal) if known_internal else None,
+                        "pending_people": [],
+                        "rate_missing": False,
+                    }
+                )
         for code, context in _issue_contexts(report, entry).items():
             contexts.setdefault(code, []).append(context)
         entries.append(entry)
@@ -265,9 +339,9 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             rows.extend(
                 row
                 for row in report.result.get("cost_detail", {}).get("rows", [])
-                if period.start <= row["work_date"] <= period.end
+                if period.start.isoformat() <= str(row["work_date"]) <= period.end.isoformat()
             )
-    rows.sort(key=lambda row: (row["work_date"], row["id"]), reverse=True)
+    rows.sort(key=lambda row: (str(row["work_date"]), row["id"]), reverse=True)
     components = {}
     confirmed = bool(reports) and all(report.pk for report in reports)
     for key, values in pieces.items():
@@ -281,6 +355,23 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             + [issue for item in components.values() for issue in item["issues"]]
         )
     )
+    totals = (
+        aggregate_entries(entries)
+        if period
+        else {
+            key: _metric(None, False, ["no_records"], False)
+            for key in ("value", "cost", "profit", "margin")
+        }
+    )
+    pending_count, rate_missing, known_cost, known_internal = project_pricing_evidence(pricing_days)
+    issues = [code for code in issues if code not in {LABEL_MISSING, RATE_MISSING}]
+    if pending_count:
+        issues.append(LABEL_MISSING)
+    if rate_missing:
+        issues.append(RATE_MISSING)
+    if pending_count or rate_missing:
+        totals["cost"].update(value=known_cost, complete=False)
+        components["internal_cost"].update(value=known_internal, complete=False)
     # Keep the final amount check after calculation. The earlier payroll guard
     # avoids collecting unauthorized personnel rows; this fresh decision also
     # removes them if that qualification was revoked while calculation ran.
@@ -293,12 +384,8 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "date_from": period.start if period else None,
         "date_to": period.end if period else None,
         "output_readiness": _output_readiness(actor, project),
-        "totals": aggregate_entries(entries)
-        if period
-        else {
-            key: _metric(None, False, ["no_records"], False)
-            for key in ("value", "cost", "profit", "margin")
-        },
+        "totals": totals,
+        "pending_cost_label_count": pending_count,
         "components": components,
         "can_view_details": allowed and visibility.details.allowed,
         "rows": rows[offset : offset + limit],
@@ -306,7 +393,12 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         "offset": offset,
         "limit": limit,
         "missing_week_count": missing,
-        "issues": [_issue(code, contexts.get(code, ())) for code in issues],
+        "issues": [
+            {"code": code, "message": f"{pending_count} 人待补标签，成本未算全"}
+            if code == LABEL_MISSING
+            else _issue(code, contexts.get(code, ()))
+            for code in issues
+        ],
         "computed_at": timezone.now(),
         "approved_settlement": approved_settlement_projection(
             actor, project, date_from=date_from, date_to=date_to

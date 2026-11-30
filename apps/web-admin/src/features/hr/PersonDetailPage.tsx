@@ -13,6 +13,7 @@ import { ApprovalListPage } from './ApprovalListPage';
 import { PersonnelChangesPage } from './PersonnelChangesPage';
 import { PersonAssignmentSummary } from './PersonAssignmentSummary';
 import { PersonBasicPanel } from './PersonBasicPanel';
+import { MonthlyCostLabel } from './MonthlyCostLabel';
 import { OnboardingLocationPanel } from './OnboardingLocationPanel';
 import { canReadApprovals, canReadChanges } from './permissions';
 import { canReadLinks } from '../person-links/permissions';
@@ -61,7 +62,9 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const readApprovalRecords = canReadApprovals(capabilities);
   const [selectedTab, setSelectedTab] = useState('basic');
   const tabs = [
-    { key: 'basic', label: '基本资料', children: row && <PersonBasicPanel row={row} /> },
+    { key: 'basic', label: '基本资料', children: row && <PersonBasicPanel row={row} monthlyCostLabel={row.monthly_cost_label &&
+      <MonthlyCostLabel key={`${id}-${row.monthly_cost_label.version}`} personId={id} record={row.monthly_cost_label}
+        options={row.monthly_cost_label_options ?? []} editable={!!row.can_edit_monthly_cost_label} reload={state.reload} deny={state.deny} />} /> },
     ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier} source={source}
       canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} /> }] : []),
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),

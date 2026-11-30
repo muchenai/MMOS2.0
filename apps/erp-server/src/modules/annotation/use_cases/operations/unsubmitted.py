@@ -41,7 +41,10 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
     # absence stays explicit and no human submission date/month is manufactured.
     result = (
         report.result
-        if report.result.get("calculation_detail") and not include_rows
+        if getattr(report, "preview_failed", False)
+        or getattr(report, "preview_last_success", False)
+        or report.result.get("calculation_detail")
+        and not include_rows
         else calculate_report(report, include_calculation_rows=include_rows)
     )
     details = result.get("details", {})

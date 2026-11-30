@@ -8082,6 +8082,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/people/{person_id}/monthly-cost-label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Person Monthly Cost Label */
+        put: operations["savePersonMonthlyCostLabel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/people/{person_id}/onboarding-work-locations": {
         parameters: {
             query?: never;
@@ -23167,6 +23184,39 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** MonthlyCostLabel */
+        MonthlyCostLabel: {
+            /** Delivery Line */
+            delivery_line: string;
+            /** Label */
+            label: string;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Pending */
+            pending: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "FEISHU" | "MANUAL" | "NONE";
+            /** Version */
+            version: number;
+        };
+        /** MonthlyCostLabelInput */
+        MonthlyCostLabelInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Label */
+            label: string;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+        };
         /** NoticeReadOut */
         NoticeReadOut: {
             /** Ok */
@@ -23698,6 +23748,8 @@ export interface components {
             cost: string | null;
             /** Cost Effective Month */
             cost_effective_month?: string | null;
+            /** Cost Label */
+            cost_label?: string | null;
             /** Cost Pricing Method */
             cost_pricing_method?: string | null;
             /** Cost Quantity */
@@ -26894,6 +26946,11 @@ export interface components {
             /** Assignment Version */
             assignment_version: number;
             benefits?: components["schemas"]["PersonBenefits"] | null;
+            /**
+             * Can Edit Monthly Cost Label
+             * @default false
+             */
+            can_edit_monthly_cost_label: boolean;
             /** Conversion Date */
             conversion_date: string | null;
             /**
@@ -26922,6 +26979,9 @@ export interface components {
             job_level: string;
             /** Manager Id */
             manager_id: number | null;
+            monthly_cost_label?: components["schemas"]["MonthlyCostLabel"] | null;
+            /** Monthly Cost Label Options */
+            monthly_cost_label_options?: string[];
             /** Name */
             name: string;
             /** On Duty Days */
@@ -27690,6 +27750,7 @@ export interface components {
             hire_date?: string | null;
             /** Manager Id */
             manager_id: number | null;
+            monthly_cost_label?: components["schemas"]["MonthlyCostLabel"] | null;
             /** Name */
             name: string;
             /** On Duty Days */
@@ -28530,6 +28591,8 @@ export interface components {
             amount: string | null;
             /** Attendance Hours */
             attendance_hours: string | null;
+            /** Cost Label */
+            cost_label?: string | null;
             /** Cost Month */
             cost_month: string | null;
             /** Cost Pricing Method */
@@ -28623,6 +28686,8 @@ export interface components {
             /** Offset */
             offset: number;
             output_readiness: components["schemas"]["ProjectOutputReadinessOut"];
+            /** Pending Cost Label Count */
+            pending_cost_label_count?: number | null;
             /** Project Id */
             project_id: number;
             /** Row Count */
@@ -71537,6 +71602,7 @@ export interface operations {
                 work_location_id?: number | null;
                 employment_type?: string | null;
                 include_filter_options?: boolean;
+                cost_label_pending?: boolean;
                 hire_from?: string | null;
                 hire_to?: string | null;
             };
@@ -72807,6 +72873,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoricalAssignmentReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    savePersonMonthlyCostLabel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MonthlyCostLabelInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyCostLabel"];
                 };
             };
             /** @description Unauthorized */

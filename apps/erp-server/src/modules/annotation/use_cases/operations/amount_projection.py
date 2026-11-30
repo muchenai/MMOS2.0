@@ -3,6 +3,25 @@
 from copy import deepcopy
 
 from .amount_access import permits_metric
+from .december_costs import MONTHLY_COST_ISSUES
+
+
+def redact_monthly_cost_issues(data):
+    """Issue lists may belong to value/profit metrics as well as cost metrics."""
+    if isinstance(data, list):
+        for item in data:
+            redact_monthly_cost_issues(item)
+    elif isinstance(data, dict):
+        for key, value in data.items():
+            if key in {"issues", "warnings", "reasons"} and isinstance(value, list):
+                data[key] = [
+                    issue
+                    for issue in value
+                    if (issue.get("code") if isinstance(issue, dict) else issue)
+                    not in MONTHLY_COST_ISSUES
+                ]
+            elif isinstance(value, (list, dict)):
+                redact_monthly_cost_issues(value)
 
 
 def metric_projection(metric, allowed):
@@ -21,10 +40,13 @@ def metric_projection(metric, allowed):
 
 
 def totals_projection(totals, permissions):
-    return {
+    result = {
         key: metric_projection(value, permits_metric(permissions, key))
         for key, value in totals.items()
     }
+    if not permissions["cost"]:
+        redact_monthly_cost_issues(result)
+    return result
 
 
 def report_projection(
@@ -75,7 +97,13 @@ def report_projection(
         ]
         if not source_allowed:
             detail["source_url"] = ""
+        if not personnel_cost_allowed:
+            for issue in detail.get("issues", []):
+                if issue.get("code") in MONTHLY_COST_ISSUES:
+                    issue.update(source_ids=[], dates=[], job_id=None)
         for row in detail["rows"]:
+            if not personnel_cost_allowed:
+                redact_monthly_cost_issues(row)
             # The paired billable quantity and line value reveal the effective unit price.
             if not quote_allowed:
                 row["value"] = None
@@ -84,6 +112,8 @@ def report_projection(
                 "unit_price",
                 "cost",
                 "hourly_cost",
+                "cost_label",
+                "cost_effective_month",
                 "external_rate",
                 "cost_unit_price",
                 "external_trial_fee",
@@ -95,6 +125,8 @@ def report_projection(
                     key not in {"value", "unit_price"} and not personnel_cost_allowed
                 ):
                     row[key] = None
+    if not permissions["cost"]:
+        redact_monthly_cost_issues(result)
     return result
 
 
@@ -167,6 +199,9 @@ def periods_projection(data, permissions):
                 "reasons": [],
             }
         )
+    if not permissions["cost"]:
+        metrics = deepcopy(metrics)
+        redact_monthly_cost_issues(metrics)
     return {
         **data,
         "amount_permissions": permissions,
@@ -192,7 +227,7 @@ def project_cost_projection(data, permissions):
                 undated_amount=None,
                 period_complete=False,
             )
-    return {
+    result = {
         **data,
         **({"approved_settlement": settlement} if settlement is not None else {}),
         "amount_permissions": permissions,
@@ -205,3 +240,8 @@ def project_cost_projection(data, permissions):
         "row_count": data["row_count"] if permissions["cost"] else 0,
         "can_view_details": data["can_view_details"] and permissions["cost"],
     }
+    if not permissions["cost"]:
+        result = deepcopy(result)
+        result["pending_cost_label_count"] = None
+        redact_monthly_cost_issues(result)
+    return result

@@ -57,6 +57,12 @@ from .use_cases.historical_assignments import (
 )
 from .use_cases.historical_person import apply_historical_person, preview_historical_person
 from .use_cases.lifecycle import apply_lifecycle_approval
+from .use_cases.monthly_cost_labels import (
+    import_monthly_cost_label,
+    monthly_cost_label_import_batch,
+    monthly_cost_labels,
+    save_person_monthly_cost_label,
+)
 from .use_cases.operating_positions import operating_position_projection
 from .use_cases.people import import_directory_people, save_person
 from .use_cases.people_dashboard import people_dashboard, people_dashboard_details
@@ -286,6 +292,10 @@ __all__ = [
     "complete_checkout_oauth",
     "apply_directory_employment_states",
     "require_employment_sync_admin",
+    "import_monthly_cost_label",
+    "monthly_cost_label_import_batch",
+    "monthly_cost_labels",
+    "save_person_monthly_cost_label",
     "person_detail",
     "person_bank_accounts",
     "sync_person_bank_account_from_intake",
