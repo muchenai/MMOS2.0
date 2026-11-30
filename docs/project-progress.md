@@ -2256,3 +2256,26 @@
   - 需要真实后端的 `finance-cash.spec.ts` 未运行；
   - 本次未经独立审查窗口复审；
   - 远端 CI 尚未完成。
+
+### 2026-11-30 财务首页并入工作台页签（feat/workbench-finance-tab，待合并）
+
+- 用户 2026-11-30 要求把财务首页从独立页面 `/finance` 移进工作台，作为页签，顺序为财务首页 → 经营看板 → 详细周报 → 人事看板，并删除财务首页顶部的“财务首页”标题栏。确认的决策：
+  - 各账号原有的落地页不变：有经营看板的进经营看板，否则有人事看板的进人事看板，只有财务权限的进财务首页；
+  - “刷新”按钮一并删除，底部收支分析保留“刷新财务数据”；
+  - 删除左侧“财务 > 财务首页”菜单，`/finance` 跳转到 `/?tab=finance`。
+  - 这替代了上一条 P1 记录中的“工作台页签栏右侧的财务首页链接”和“只有财务权限的账号重定向到 `/finance`”。
+- 分支 `feat/workbench-finance-tab`，worktree `.worktrees/workbench-finance-tab`，基于 main `2c800a4d`。提交 `d169aad084fd70d6f8670c53efd92898373bba57`：
+  - 前端：工作台按权限显示并懒加载财务首页页签；旧链接 `?tab=cash` 视为 `finance`；硬刷新 `/?tab=finance` 时先等全局能力返回再决定页签；删除页签栏的“财务首页”链接、`/finance` 菜单项及其图标；`/finance` 改为跳转；财务首页删除 PageHeader 和刷新按钮。未激活的财务页签不渲染，默认停在经营看板时不请求财务接口。
+  - 后端（仅权限位置元数据）：`finance_home` 改为 `("工作台", "财务首页")`，路由 `/?tab=finance`，`in_navigation=False`；`cash_balance`、`cash_overview` 的位置不变。接口 schema 未变，OpenAPI 和 api-client 无需重新生成。
+  - 测试：新增 `features/finance-home/access.test.ts`，承接从 `navigation.test.tsx` 移出的财务首页可见性用例；同步更新工作台、工作台权限、财务首页、导航的 Vitest 和 `operating-workbench.spec.ts`。
+- 本地验证（`d169aad0`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`corepack pnpm build:web` 通过。
+  - 定向 Vitest 6 个文件 137 项通过。`test:changed` 21 个文件中只有 `HrPages.test.tsx` 一项在高负载下超时，单独复跑 62/62 通过，与本次改动无关。
+  - 后端：worktree 中已提交的 AGENTS.md 仍是旧版数据库基线，实际按主工作区 2026-11-28 基线连接 `127.0.0.1:5432`。`tests/test_permission_locations.py` 9 项通过，`manage.py check` 无问题，`makemigrations --check --dry-run` 无变更。
+  - Playwright（operating-ui，模拟接口，无头 Chromium 自动化测试）：本次改动相关的 2 条通过；另有 4 条失败，在 main `2c800a4d` 上以同样的断言复现，即上一条记录中的基线问题，本分支未修。
+  - 实机：在 `127.0.0.1:4186` 启动了分支预览并确认提供的是分支代码；未完成飞书登录，未人工点验，未使用 ChatGPT 内置浏览器。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。
