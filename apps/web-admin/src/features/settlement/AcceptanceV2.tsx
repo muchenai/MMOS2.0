@@ -4,6 +4,7 @@ import dayjs from "dayjs";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import type { Project } from "../projects/api";
 import { useMutation } from "../projects/useResource";
+import { taxValues } from "./validation";
 import { AcceptanceFormFields, type AcceptanceFields } from "./AcceptanceFormFields";
 import { settlementApi, type Acceptance } from "./api";
 
@@ -50,7 +51,7 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
     const start = values.period?.[0]?.format("YYYY-MM-DD") || null;
     const end = values.period?.[1]?.format("YYYY-MM-DD") || null;
     if (start && end && end < start) { form.setFields([{ name: "period", errors: ["结束日期不能早于开始日期"] }]); return; }
-    const fields = { amount: String(values.amount), period_start: start, period_end: end, quantity_description: values.quantity_description?.trim() || "", acceptance_url: values.acceptance_url?.trim() || "", remarks: values.remarks || "", is_final: values.acceptance_type === "FINAL", evidence_file_id: evidenceId, acceptance_file_id: attachmentId };
+    const fields = { ...taxValues(values), amount: String(values.amount), period_start: start, period_end: end, quantity_description: values.quantity_description?.trim() || "", acceptance_url: values.acceptance_url?.trim() || "", remarks: values.remarks || "", is_final: values.acceptance_type === "FINAL", evidence_file_id: evidenceId, acceptance_file_id: attachmentId };
     const content = JSON.stringify({ ...fields, project_id: projectId });
     if (!saved.current && creationIntent.current?.content !== content) {
       creationIntent.current = { content, key: createIdempotencyKey() };
@@ -68,7 +69,7 @@ export function AcceptanceV2Editor({ autoOpen = false, onCancel, canViewSummary 
     setEvidenceId(batch?.evidence_file_id ?? null); setAttachmentId(batch?.acceptance_file_id ?? null);
     form.resetFields();
     form.setFieldsValue(batch ? {
-      acceptance_type: batch.is_final ? "FINAL" : "STAGE", amount: String(batch.amount),
+      ...taxValues(batch), acceptance_type: batch.is_final ? "FINAL" : "STAGE", amount: String(batch.amount),
       period: [batch.period_start ? dayjs(batch.period_start) : null, batch.period_end ? dayjs(batch.period_end) : null],
       quantity_description: batch.quantity_description, acceptance_url: batch.acceptance_url, remarks: batch.remarks,
     } : { amount: "0" });

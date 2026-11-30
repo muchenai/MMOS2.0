@@ -1,0 +1,166 @@
+"""真实成本的来源只限审批结算和核定工资。内部聚合器不输出个人金额。"""
+
+from calendar import monthrange
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+from fractions import Fraction
+
+from django.db.models import Case, F, Q, When
+
+from modules.integration.models import FinanceApprovalRecord
+from modules.payroll import services as payroll
+
+from ...models import ProjectOutputFact
+from ..output_person_types import classify_output_person, external_billing_category
+from ..output_trial_scope import trial_output_filter
+from .approved_settlement import _approval_day
+from .trial_costs import _windows
+
+
+@dataclass
+class ActualCost:
+    known: Fraction = Fraction()
+    company: Fraction = Fraction()
+    activity: bool = False
+    issues: set = field(default_factory=set)
+
+
+def months(period):
+    day = period.start.replace(day=1)
+    while day <= period.end:
+        yield day
+        if day.year == 9999 and day.month == 12:
+            break
+        day = date(day.year + (day.month == 12), day.month % 12 + 1, 1)
+
+
+def salary_share(facts, person, day, hours, month_hours, day_hours):
+    if facts["status"] != "AVAILABLE" or person is None:
+        return None
+    monthly = facts["monthly"].get((person, day.replace(day=1)))
+    daily = facts["daily"].get((person, day))
+    if (daily is None) == (monthly is None):
+        return None
+    amount, denominator = (monthly, month_hours) if daily is None else (daily, day_hours)
+    return Fraction(amount) * Fraction(hours) / Fraction(denominator) if denominator else None
+
+
+def _add_approval_costs(costs, ids, windows, period, months_in_period):
+    # A later generation may adopt an immutable fact created by an earlier one.
+    # Read the fact and its completion marker together, including missing markers.
+    records = (
+        FinanceApprovalRecord.objects.filter(
+            project_id__in=ids, approval_type="PROJECT_PAYMENT", conclusion="APPROVED"
+        )
+        .annotate(
+            current=Case(
+                When(
+                    parttimeapprovalcost__project_id=F("project_id"),
+                    parttimeapprovalcostprocessing__state="SUCCEEDED",
+                    parttimeapprovalcostprocessing__generation=F("approved_generation"),
+                    then=True,
+                ),
+                default=False,
+            )
+        )
+        .filter(
+            Q(current=False)
+            | Q(parttimeapprovalcost__cost_date__isnull=True)
+            | Q(parttimeapprovalcost__cost_date__range=(period.start, period.end))
+        )
+        .values_list(
+            "project_id",
+            "current",
+            "parttimeapprovalcost__cost_date",
+            "parttimeapprovalcost__amount",
+            "parttimeapprovalcost__currency",
+            "approved_snapshot__application__source_end_time",
+        )
+    )
+    for pk, current, day, amount, currency, stamp in records:
+        if not current:
+            approval_day = _approval_day(stamp)
+            affected = (
+                months_in_period
+                if approval_day is None
+                else {
+                    d.replace(day=1)
+                    for d in (approval_day, day)
+                    if d and period.start <= d <= period.end
+                }
+            )
+            for month in affected:
+                costs[pk, month].issues.add("incomplete:approval_cost_processing")
+            continue
+        for month in [day.replace(day=1)] if day else months_in_period:
+            unit = costs[pk, month]
+            unit.activity = True
+            if day is None:
+                unit.issues.add("incomplete:approval_cost_date")
+            elif currency != "CNY":
+                unit.issues.add("incompatible:approval_cost_currency")
+            elif windows.get(pk) and windows[pk].end is not None:
+                unit.company += Fraction(amount)
+            else:
+                unit.known += Fraction(amount)
+
+
+def actual_costs(projects, period):
+    ids = {p.pk for p in projects}
+    costs = defaultdict(ActualCost)
+    windows = _windows(ids)
+    months_in_period = list(months(period))
+    _add_approval_costs(costs, ids, windows, period, months_in_period)
+    attendance = ProjectOutputFact.objects.filter(
+        trial_output_filter(),
+        record_kind="DETAIL",
+        attendance_hours__gt=0,
+        logical_source_id=F("project__projectoutputconfiguration__logical_source_id"),
+    )
+    internal = []
+    for fact in attendance.filter(
+        project_id__in=ids, work_date__range=(period.start, period.end)
+    ).select_related("person"):
+        day = fact.work_date
+        unit = costs[fact.project_id, day.replace(day=1)]
+        unit.activity = True
+        kind = classify_output_person(
+            fact, fact.person.person_type if fact.person_id else None
+        ).kind
+        if kind == "internal":
+            internal.append((fact.project_id, fact.person_id, day, fact.attendance_hours))
+        elif kind != "external":
+            unit.issues.add("unknown:source_kind")
+        elif external_billing_category(fact) != "兼职" and fact.work_type != "兼职":
+            unit.issues.add("missing:external_settlement")
+    people = {person for _, person, _, _ in internal if person is not None}
+    wages = payroll.approved_pay_facts(people, months_in_period)
+    daily_hours, monthly_hours = defaultdict(Fraction), defaultdict(Fraction)
+    if people and wages["status"] == "AVAILABLE":
+        # 分母按人员取完整自然月，不能被当前项目或可见范围截短。
+        last = period.end.replace(day=monthrange(period.end.year, period.end.month)[1])
+        for fact in attendance.filter(
+            person_id__in=people, work_date__range=(months_in_period[0], last)
+        ).select_related("person"):
+            if classify_output_person(fact, fact.person.person_type).kind == "internal":
+                daily_hours[fact.person_id, fact.work_date] += Fraction(fact.attendance_hours)
+                monthly_hours[fact.person_id, fact.work_date.replace(day=1)] += Fraction(
+                    fact.attendance_hours
+                )
+    for pk, person, day, hours in internal:
+        month = day.replace(day=1)
+        unit = costs[pk, month]
+        amount = salary_share(
+            wages, person, day, hours, monthly_hours[person, month], daily_hours[person, day]
+        )
+        window = windows.get(pk)
+        if amount is None:
+            unit.issues.add("missing:approved_pay")
+        elif window and window.end and day <= window.end and window.start is None:
+            unit.issues.add("trial:start_missing")
+        elif window and window.start and window.start <= day <= window.end:
+            unit.company += amount
+        else:
+            unit.known += amount
+    return costs

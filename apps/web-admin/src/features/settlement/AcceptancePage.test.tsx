@@ -14,7 +14,7 @@ import type { Acceptance } from "./api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
 const name = "超长验收项目".repeat(25) + "完整末尾";
-const batch: Acceptance = { acceptance_id: 5, project_id: 12, project_name: name, project_code: "P12", workflow_version: 1, version: 3, title: "待验收批次", delivery_scope: "受保护交付资料", amount: "120.00", status: "SUBMITTED", sequence: 1, submission_number: 1, material_url: "", evidence_url: "", can_return: true, can_edit: true, revisions: [],
+const batch: Acceptance = { can_correct_tax: false, acceptance_id: 5, project_id: 12, project_name: name, project_code: "P12", workflow_version: 1, version: 3, title: "待验收批次", delivery_scope: "受保护交付资料", amount: "120.00", status: "SUBMITTED", sequence: 1, submission_number: 1, material_url: "", evidence_url: "", can_return: true, can_edit: true, revisions: [],
   flow_revision: 1, project_status: "ACCEPTING", is_final: false, confirmed_on: null,
   recorded_by_id: 1, recorded_by_name: "测试人员", evidence_file_name: "", acceptance_file_name: "",
   created_at: "2026-11-06T00:00:00Z", updated_at: "2026-11-06T00:00:00Z",

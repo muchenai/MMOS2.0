@@ -1,8 +1,18 @@
+from datetime import date, timedelta
 from decimal import Decimal as D
 from fractions import Fraction
+from types import SimpleNamespace
+
+import pytest
 
 from modules.annotation.pricing import PricingMethod as P
 from modules.annotation.use_cases.operations.aggregation import calculate_week
+from modules.annotation.use_cases.operations.periods import DateRange
+from modules.annotation.use_cases.operations.trial_costs import (
+    COST_UNKNOWN,
+    TrialWindow,
+    adjust_trial_entry,
+)
 from test_operating_aggregation import row
 
 
@@ -76,6 +86,56 @@ def test_formal_week_keeps_trial_cost_but_never_prices_trial_work():
     assert result.metrics["automatic_quantity"].value == 8
     assert result.metrics["value"].value == 80
     assert result.metrics["cost"].value == 360
+
+
+@pytest.mark.parametrize(
+    "start,end,expected",
+    [(0, 6, Fraction(1)), (0, 1, Fraction(1, 3)), (2, 5, Fraction(2, 3)), (4, 6, 0)],
+)
+def test_window_only_moves_selected_dates_and_preserves_exact_cost(start, end, expected):
+    week = date(2026, 10, 16)
+    report = SimpleNamespace(
+        week_start=week,
+        trial_cost_window=TrialWindow(week + timedelta(days=1), week + timedelta(days=3)),
+        trial_daily_internal={(week + timedelta(days=i)).isoformat(): ["1", "3"] for i in range(7)},
+    )
+    raw = {
+        "cost": Fraction(10),
+        "profit": Fraction(1),
+        "cost_complete": True,
+        "profit_complete": True,
+        "issues": [],
+        "snapshot_usable": True,
+    }
+    result = adjust_trial_entry(
+        report, DateRange(week + timedelta(days=start), week + timedelta(days=end)), raw
+    )
+    assert result["company_borne_cost"] == expected
+    assert result["cost"] + result["company_borne_cost"] == raw["cost"] == 10
+    assert result["profit"] == 1 + expected
+    assert "company_borne_cost" not in raw
+
+
+def test_missing_daily_internal_amount_does_not_become_zero():
+    week = date(2026, 10, 16)
+    report = SimpleNamespace(
+        week_start=week, trial_cost_window=TrialWindow(week, week), trial_daily_internal={}
+    )
+    result = adjust_trial_entry(
+        report,
+        DateRange(week, week),
+        {
+            "cost": 3000,
+            "profit": -3000,
+            "cost_complete": True,
+            "profit_complete": True,
+            "issues": [],
+            "snapshot_usable": True,
+        },
+    )
+    assert result["cost"] is result["profit"] is result["company_borne_cost"] is None
+    assert result["company_borne_cost_complete"] is result["cost_complete"] is False
+    assert COST_UNKNOWN in result["issues"]
 
 
 def test_trial_missing_position_cost_is_not_free():

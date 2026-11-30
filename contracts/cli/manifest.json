@@ -16484,6 +16484,34 @@
             "title": "Remarks",
             "type": "string"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
+          },
           "title": {
             "anyOf": [
               {
@@ -17690,6 +17718,38 @@
             "default": null,
             "title": "Submitted By Id"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -17885,6 +17945,34 @@
             "default": null,
             "title": "Remarks",
             "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
           },
           "title": {
             "anyOf": [
@@ -19095,6 +19183,38 @@
             ],
             "default": null,
             "title": "Submitted By Id"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
           },
           "title": {
             "title": "Title",
@@ -20377,6 +20497,38 @@
             "default": null,
             "title": "Submitted By Id"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -21657,6 +21809,38 @@
             ],
             "default": null,
             "title": "Submitted By Id"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
           },
           "title": {
             "title": "Title",
@@ -26765,6 +26949,38 @@
             "default": null,
             "title": "Submitted By Id"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -28051,6 +28267,38 @@
             ],
             "default": null,
             "title": "Submitted By Id"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
           },
           "title": {
             "title": "Title",
@@ -29339,6 +29587,38 @@
             ],
             "default": null,
             "title": "Submitted By Id"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
           },
           "title": {
             "title": "Title",
@@ -48669,6 +48949,38 @@
                 "default": null,
                 "title": "Submitted By Id"
               },
+              "tax_amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Amount"
+              },
+              "tax_basis": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "INCLUSIVE",
+                      "EXCLUSIVE"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Basis"
+              },
               "title": {
                 "title": "Title",
                 "type": "string"
@@ -50120,6 +50432,38 @@
             ],
             "default": null,
             "title": "Submitted By Id"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax Basis"
           },
           "title": {
             "title": "Title",
@@ -55835,6 +56179,38 @@
                 ],
                 "default": null,
                 "title": "Submitted By Id"
+              },
+              "tax_amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Amount"
+              },
+              "tax_basis": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "INCLUSIVE",
+                      "EXCLUSIVE"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Basis"
               },
               "title": {
                 "title": "Title",

@@ -72,6 +72,7 @@ def test_targets_exclude_external_conflicts_and_stale_attempts(data):
         source_version=config.version,
         logical_source_id=config.logical_source_id,
         status="FAILED",
+        error_code="row_errors",
     )
     keys, blocked = _position_cost_targets(
         position_id=person.position_id,

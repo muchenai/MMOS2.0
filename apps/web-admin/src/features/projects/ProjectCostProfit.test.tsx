@@ -9,7 +9,8 @@ function render(view: ReactElement) {
   return renderUi(<ConfigProvider theme={{ token: { motion: false } }}>{view}</ConfigProvider>);
 }
 
-const { get, trend } = vi.hoisted(() => ({ get: vi.fn(), trend: vi.fn() }));
+const { get, trend, draw } = vi.hoisted(() => ({ get: vi.fn(), trend: vi.fn(), draw: vi.fn() }));
+vi.mock('../operations/OperatingChart', () => ({ OperatingChart: ({ title, option }: { title: string; option: unknown }) => { draw(title, option); return null; } }));
 vi.mock('../operations/dashboardApi', () => ({ dashboardApi: { trend } }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
 const metric = (value: string | null) => ({ value, complete: value !== null, issues: [], confirmed: true });
@@ -322,7 +323,10 @@ it.each(["计件", "计时", "包时", "包天", "包月"])("uses the correct ou
 
 it('scopes the trend and inline personnel value lines to the displayed project and period', async () => {
   get.mockImplementation(async (path: string) => {
-    if (path.endsWith('/cost-profit')) return ok({ ...data, date_from: '2026-11-18', date_to: '2026-11-19' });
+    if (path.endsWith('/cost-profit')) return ok({ ...data, date_from: '2026-11-18', date_to: '2026-11-19',
+      totals: { ...data.totals, value: metric('160') },
+      daily: [{ day: '2026-11-18', value: '160', cost: '32', profit: '128' }, { day: '2026-11-19', value: '0', cost: null, profit: null }],
+    });
     if (path.endsWith('/reports')) return ok({ items: [], total: 0 });
     return ok({ calculation_detail: { pricing_method: '计件', rows: [
       { source_id: 1, date: '2026-11-17', person_name: '范围外' },
@@ -331,7 +335,11 @@ it('scopes the trend and inline personnel value lines to the displayed project a
   });
   render(<ProjectCostProfit projectId={13} navigate={vi.fn()} />);
   const details = await screen.findByRole('button', { name: '人员产值明细' });
-  expect(trend).toHaveBeenCalledWith({ kind: 'custom', selected_date: '2026-11-18', custom_end: '2026-11-19', project_ids: '13', granularity: 'day' }, expect.any(AbortSignal));
+  await waitFor(() => expect(draw).toHaveBeenCalledWith('每日产值、理论成本与利润趋势', expect.objectContaining({
+    xAxis: expect.objectContaining({ data: ['2026-11-18', '2026-11-19'] }),
+    series: [expect.objectContaining({ data: ['160', '0'] }), expect.objectContaining({ data: ['32', null] }), expect.objectContaining({ data: ['128', null] })],
+  })));
+  expect(trend).not.toHaveBeenCalled();
   expect(get.mock.calls.some(([path]) => path.endsWith('/reports'))).toBe(false);
   fireEvent.click(details);
   await waitFor(() => expect(screen.getByText('240.57')).toBeVisible());

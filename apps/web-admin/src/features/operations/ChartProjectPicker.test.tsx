@@ -15,6 +15,24 @@ describe('独立图表项目选择', () => {
     fireEvent.click(dialog.getByRole('button', { name: /应\s*用/ }));
     expect(apply).toHaveBeenCalledWith([]);
   });
+  it('按所选期间展示和搜索历任经理，区分空名单与旧版响应', () => {
+    const candidates = [
+      { ...projects[0], managers: [{ id: 8, name: '前任经理' }, { id: 9, name: '继任经理' }] },
+      { ...projects[1], managers: [] },
+      { id: 3, name: '项目丙', code: 'C', pm_id: 3, pm_name: '经理丙' },
+    ];
+    render(<ChartProjectPicker title="趋势项目" projects={candidates} selected={[]} onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole('checkbox', { name: /项目甲.*前任经理、继任经理/ })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /项目乙.*未指定经理/ })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /项目丙.*经理丙/ })).toBeInTheDocument();
+    const search = screen.getByLabelText('搜索图表项目');
+    fireEvent.change(search, { target: { value: '前任经理' } });
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: /项目甲/ })).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: '经理乙' } });
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByText('没有匹配的项目')).toBeInTheDocument();
+  });
   it('比较图超过上限阻止应用，趋势无此上限', () => {
     const apply = vi.fn();
     render(<ChartProjectPicker title="金额项目" projects={projects} selected={[1, 2]} limit={1} onApply={apply} onClose={vi.fn()} />);

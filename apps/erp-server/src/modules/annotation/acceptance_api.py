@@ -20,6 +20,7 @@ from .acceptance_schemas import (
     AcceptanceOut,
     AcceptancePage,
     AcceptanceReview,
+    AcceptanceTaxCorrection,
     AcceptanceUpdate,
     AcceptanceVoid,
     AcceptanceZeroComplete,
@@ -82,6 +83,11 @@ def acceptance_submit(request, acceptance_id: PositiveId, payload: AcceptanceAct
 @router.post("acceptances/{acceptance_id}/review", response={200: AcceptanceOut, **ERRORS})
 def acceptance_review(request, acceptance_id: PositiveId, payload: AcceptanceReview):
     return services.acceptance_review(request.auth, acceptance_id, payload.model_dump())
+
+
+@router.post("acceptances/{acceptance_id}/tax-corrections", response={200: AcceptanceOut, **ERRORS})
+def acceptance_tax_correction(request, acceptance_id: PositiveId, payload: AcceptanceTaxCorrection):
+    return services.correct_acceptance_tax(request.auth, acceptance_id, payload.model_dump())
 
 
 @router.post("acceptances/{acceptance_id}/confirm", response={200: AcceptanceOut, **ERRORS})

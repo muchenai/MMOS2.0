@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from django.db import IntegrityError, transaction
+from tests.test_operating_sources_db import add_week_detail
 
 from modules.payroll.tests.test_position_cost_commands import roster as roster
 
@@ -31,11 +32,11 @@ def test_ledger_has_unique_identity_and_unique_normalized_project_week(data):
         )
 
 
-def test_batch_union_replay_and_stale_then_current_coverage(data, monkeypatch):
+def test_batch_union_replay_and_stale_then_current_coverage_after_unread_refresh(data):
     from django.utils import timezone
 
     from modules.annotation import services
-    from modules.annotation.models import OperatingWeeklyReport
+    from modules.annotation.models import OperatingWeeklyReport, ProjectOutputSyncJob
     from modules.payroll.models import PositionCostBatchRequest, PositionCostChange
 
     actor, company, project, _ = data
@@ -60,9 +61,21 @@ def test_batch_union_replay_and_stale_then_current_coverage(data, monkeypatch):
         )
         for _ in range(2)
     ]
+    week = date(2026, 10, 23)
+    attendance = add_week_detail(data, week)
+    ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=attendance.work_date,
+        date_to=attendance.work_date,
+        logical_source_id=attendance.logical_source_id,
+        source_version=attendance.source_version,
+        status="FAILED",
+        error_code="feishu_unavailable",
+    )
     report = OperatingWeeklyReport.objects.create(
         project=project,
-        week_start=date(2026, 10, 23),
+        week_start=week,
         checked_quantity="1",
         subsidy="0",
         extra_cost="0",
@@ -76,10 +89,14 @@ def test_batch_union_replay_and_stale_then_current_coverage(data, monkeypatch):
         calculation_version=1,
         result={"old": True},
     )
-    monkeypatch.setattr(
-        "modules.annotation.use_cases.operations.position_cost_impact._position_cost_targets",
-        lambda **kwargs: ({(project.pk, report.week_start)}, 0),
-    )
+    assert services.preview_position_cost_impact(
+        position_id=person.position_id, company_id=company.pk, intervals=changes[0].intervals
+    ) == {
+        "affected_project_count": 1,
+        "saved_report_count": 1,
+        "unsubmitted_week_count": 0,
+        "blocked_source_count": 0,
+    }
     ids = [str(change.pk) for change in changes]
     first = services.invalidate_position_cost_changes(change_ids=ids)
     assert first["saved_report_count"] == 1
