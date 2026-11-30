@@ -57,6 +57,29 @@ it('keeps the shared cash records table in separate income and expense columns b
   expect(screen.queryByRole('columnheader', { name: '收支（元）' })).not.toBeInTheDocument();
 });
 
+it.each(['journal', 'shared'] as const)('shows allocation status tag colors for the %s table', async context => {
+  const statuses = [
+    ['linked', '已关联', 'green'],
+    ['partial', '部分关联', 'warning'],
+    ['unlinked', '未关联', 'red'],
+    ['pending_check', '关联待核对', 'orange'],
+  ] as const;
+  const items = statuses.map(([allocation_status], index) => ({ ...entry, id: index + 1, allocation_status }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith('/cash-journal') ? { items, total: items.length } : { items: [], count: 0 }));
+  render(<AppProviders>{context === 'journal'
+    ? <CashJournalPage fieldAccess={fullFinanceAccess('cash')} />
+    : <CashRecords query={{}} canManage={false} />}
+  </AppProviders>);
+  for (const [status, label, color] of statuses) {
+    const tag = await screen.findByText(label, { selector: '.ant-tag' });
+    if (context === 'journal' || status === 'pending_check') {
+      expect(tag).toHaveClass(`ant-tag-${color}`);
+    } else {
+      expect(tag.className).not.toMatch(/\bant-tag-(green|warning|red|orange)\b/);
+    }
+  }
+});
+
 it.each([true, false])('shows bank provenance only with source field access %s', async allowed => {
   const fields = fullFinanceAccess('cash');
   fields.source_kind = { read: allowed ? 'full' : 'hidden', editable: false, exportable: false };

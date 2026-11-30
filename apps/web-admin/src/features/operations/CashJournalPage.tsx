@@ -42,7 +42,7 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
       >
         {canReadField(fieldAccess, "inclusion_state") && <Select id="cash-inclusion-filter" aria-label="筛选记账状态" allowClear placeholder="记账状态" value={inclusionState} onChange={setInclusionState} className="cash-journal-inclusion" options={[{ value: "PENDING_REVIEW", label: "待核对" }, { value: "POSTED", label: "已记账" }, { value: "EXCLUDED", label: "不计入资金" }]} />}
       </CashFilters>}
-      render={slots => <CashRecords pager={slots.pager} query={listQuery} canManage={canAllocate} combinedAmounts />} />
+      render={slots => <CashRecords pager={slots.pager} query={listQuery} canManage={canAllocate} journalView />} />
     {create && <CashJournalEditor canAllocate={canAllocate} fieldAccess={fieldAccess} key={create} open direction={create} canManage={canCreate} onClose={() => setCreate(undefined)} onSaved={() => window.dispatchEvent(new Event("cash-journal:changed"))} onDenied={() => setCreate(undefined)} />}
   </>;
 }

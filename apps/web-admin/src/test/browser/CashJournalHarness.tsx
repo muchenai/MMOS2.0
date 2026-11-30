@@ -33,7 +33,9 @@ const sampleExpense = {
   expense: '23.45',
   balance: '976.55',
   account_balance: '976.55',
-  allocated_amount: '23.45',
+  allocated_amount: '10.00',
+  unallocated_amount: '13.45',
+  allocation_status: 'partial',
 };
 const income = {
   ...expense,
