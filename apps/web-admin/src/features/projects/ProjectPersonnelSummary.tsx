@@ -20,7 +20,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
   const [candidateId, setCandidateId] = useState<number>();
   const [selected, setSelected] = useState<Row>();
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/project-personnel', { params: { query }, signal })), [query]), { refreshOnPermissionsChanged: true });
-  return <EntityListPage title="项目人员列表" filters={<FilterPanel>
+  return <EntityListPage title="项目人员名册" showHeader={false} filters={<FilterPanel>
     <Select aria-label="项目筛选" placeholder="全部项目" allowClear showSearch filterOption={false} style={{ width: 200 }} value={query.project_id} onOpenChange={open => { if (open) setProjectsOpen(true); }} onSearch={setProjectSearch} loading={projects.loading} options={(projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }))} onChange={project_id => setQuery(value => ({ ...value, project_id, offset: 0 }))} />
     <Input.Search aria-label="搜索项目人员" placeholder="姓名或人员编号" allowClear onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
     <Select aria-label="人员类别" placeholder="全部类别" allowClear style={{ width: 130 }} options={[{ value: 'INTERNAL', label: '内部人员' }, { value: 'EXTERNAL', label: '外部人员' }]} onChange={value => setQuery(previous => ({ ...previous, member_type: value ?? '', offset: 0 }))} />

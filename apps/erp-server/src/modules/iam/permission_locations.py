@@ -125,14 +125,11 @@ MENU_PAGES = (
         "project_people",
         ("项目中心", "项目管理", "在项人员"),
         "/project-people",
-        entry=(("annotation.read_personnel_schedule",),),
-    ),
-    MenuPage(
-        "project_personnel",
-        ("项目中心", "项目管理", "项目人员列表"),
-        "/project-personnel",
-        entry=(("annotation.view_project",),),
-        note="项目成员获授「项目资料」时也可见。",
+        entry=(("annotation.read_personnel_schedule",), ("annotation.view_project",)),
+        note=(
+            "「人员调配」按人员调配查看权限显示。"
+            "「项目人员名册」按项目查看权限显示，获授「项目资料」的项目成员也可查看。"
+        ),
     ),
     MenuPage(
         "intern_pool",
@@ -421,6 +418,7 @@ OBJECT_PLACEMENTS = {
 }
 
 CODE_PLACEMENTS = {
+    "annotation.view_project": Placement("projects", also=("project_people",)),
     "annotation.view_cash_journal": Placement("cash_journal"),
     "annotation.manage_cash_journal": Placement("cash_journal"),
     "annotation.manage_billing_applications": Placement(

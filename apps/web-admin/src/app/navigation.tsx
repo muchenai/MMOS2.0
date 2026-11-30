@@ -61,8 +61,7 @@ export function buildNavigation({
     ...((arrangesBilling || (can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")))) ? [{ key: "/acceptances", label: "验收管理" }] : []),
     ...(arrangesBilling ? [{ key: "/billing-applications", label: "开票安排" }] : []),
   ];
-  if (canReadPersonnelSchedule) management.push({ key: "/project-people", label: "在项人员" });
-  if (capabilities.can_view_projects) management.push({ key: "/project-personnel", label: "项目人员列表" });
+  if (canReadPersonnelSchedule || capabilities.can_view_projects) management.push({ key: "/project-people", label: "在项人员" });
   if (management.length) projectItems.push({
       key: "project-management",
       label: "项目管理",

@@ -9,6 +9,11 @@ import { ApiError } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 
 vi.mock('./api', () => ({ schedulingApi: { workspace: vi.fn(), rows: vi.fn(), action: vi.fn() } }));
+const schedulingProps = {
+  canReadSchedule: true,
+  canViewDirectory: false,
+  navigate: (path: string) => window.history.pushState(null, '', path),
+};
 const readOnlyWorkspace = {
   projects: [],
   can_handle_assigned: false,
@@ -28,7 +33,7 @@ it('工作区尚未就绪时已发起首屏列表查询，列表只在授权后�
   vi.mocked(schedulingApi.workspace).mockReturnValueOnce(new Promise((resolve) => {
     finishWorkspace = () => resolve(readOnlyWorkspace);
   }));
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   await waitFor(() => expect(schedulingApi.rows).toHaveBeenCalledTimes(1));
   expect(screen.queryByText('暂无符合条件的记录')).toBeNull();
   finishWorkspace();
@@ -37,10 +42,10 @@ it('工作区尚未就绪时已发起首屏列表查询，列表只在授权后�
 });
 
 it('只读空结果保留页签，隐藏办理动作和顶部提示', async () => {
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
-  expect(await screen.findByRole('tab', { name: '人员列表' })).toBeVisible();
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  expect(await screen.findByRole('tab', { name: '人员调配' })).toBeVisible();
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-    '人员列表', '申请记录', '调休记录', '产出核实与补办', '通知与日志',
+    '人员调配', '申请记录', '调休记录', '产出核实与补办', '通知与日志',
   ]);
   expect(screen.queryByText(/当前身份只读/)).not.toBeInTheDocument();
   expect(await screen.findByText('暂无符合条件的记录')).toBeVisible();
@@ -49,12 +54,12 @@ it('只读空结果保留页签，隐藏办理动作和顶部提示', async () =
 });
 it('权限更改后隐藏旧详情并显示查询失败', async () => {
   window.history.replaceState(null, '', '/project-people?case_id=35&project_id=7');
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   await waitFor(() => expect(schedulingApi.rows).toHaveBeenCalled());
   vi.mocked(schedulingApi.workspace).mockRejectedValue(new Error('权限已收回'));
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   expect(await screen.findByText('权限已收回')).toBeVisible();
-  expect(screen.queryByRole('tab', { name: '人员列表' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: '人员调配' })).toBeNull();
 });
 
 function publishedRows() {
@@ -106,7 +111,7 @@ it('申请列表按原 PM 到用人 PM 展示长期与短期使用，原 PM 缺�
     { ...loan, kind: 'SECONDMENT', status: 'PENDING', actions: [] },
   ];
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
   expect(await screen.findByRole('columnheader', { name: '原 PM → 用人 PM' })).toBeVisible();
   expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent).filter(Boolean)).toEqual([
@@ -120,7 +125,7 @@ it('申请列表按原 PM 到用人 PM 展示长期与短期使用，原 PM 缺�
 });
 
 it('申请记录按待办范围重查，重置其他筛选时保留所选范围', async () => {
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
   const lastQuery = () => vi.mocked(schedulingApi.rows).mock.lastCall?.[0];
   await waitFor(() => expect(lastQuery()?.view).toBe('requests'));
@@ -141,7 +146,7 @@ it('申请记录按待办范围重查，重置其他筛选时保留所选范围'
 
 it('待办深链打开申请记录并带上待办范围，其他页签不发送该筛选', async () => {
   window.history.replaceState(null, '', '/project-people?view=requests&todo=return');
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   expect(await screen.findByRole('tab', { name: '申请记录' })).toHaveAttribute('aria-selected', 'true');
   expect(schedulingApi.rows).toHaveBeenCalledWith(
     expect.objectContaining({ view: 'requests', todo: 'return' }),
@@ -149,7 +154,7 @@ it('待办深链打开申请记录并带上待办范围，其他页签不发送�
   );
   const scope = within(screen.getByRole('radiogroup', { name: '申请记录范围' }));
   expect(scope.getByRole('radio', { name: '待归还' })).toBeChecked();
-  fireEvent.click(screen.getByRole('tab', { name: '人员列表' }));
+  fireEvent.click(screen.getByRole('tab', { name: '人员调配' }));
   await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].view).toBe('roster'));
   expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].todo).toBeUndefined();
   expect(screen.queryByRole('radiogroup', { name: '申请记录范围' })).toBeNull();
@@ -157,7 +162,7 @@ it('待办深链打开申请记录并带上待办范围，其他页签不发送�
 
 it('无效的待办参数按全部记录查询', async () => {
   window.history.replaceState(null, '', '/project-people?view=requests&todo=backfill');
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   await waitFor(() => expect(schedulingApi.rows).toHaveBeenCalled());
   expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'requests' });
   expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].todo).toBeUndefined();
@@ -182,7 +187,7 @@ it('调休记录区分计划日、实际日、零天和接收安排待核实', a
     { ...base, key: 'a:15', name: '旧记录', kind: 'LEAVE', status: 'RESTORED', actions: [], rest_summary: null },
   ];
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   fireEvent.click(await screen.findByRole('tab', { name: '调休记录' }));
   await screen.findByRole('columnheader', { name: '原开始日期' });
   const actual = within(screen.getByRole('row', { name: /实际恢复/ }));
@@ -212,7 +217,7 @@ it('调休深链打开调休记录页签，关闭详情回到该页签列表', a
     items: [{ ...base, kind: 'LEAVE', status: 'ACTIVE', actions: [], rest_summary: null }],
     total: 1,
   });
-  render(<ProjectPeoplePage navigate={navigate} />);
+  render(<ProjectPeoplePage {...schedulingProps} navigate={navigate} />);
   expect(await screen.findByText('业务编号')).toBeVisible();
   expect(screen.getByRole('tab', { name: '调休记录' })).toHaveAttribute('aria-selected', 'true');
   expect(schedulingApi.rows).toHaveBeenCalledWith(
@@ -229,7 +234,7 @@ it('项目栏显示编号及所属 PM，预计释放快捷筛选和项目筛选�
     projects: [{ id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', project_code: 'PRJ-007', actions: ['release'], eligible_target: true }],
     fulltime: 2, can_handle_assigned: false, interns: 0, confirm: 0, reviews: 0,
   });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   await screen.findByRole('button', { name: /项目七.*PRJ-007.*经理甲/ });
   const project = () => screen.getByRole('button', { name: /项目七.*PRJ-007.*经理甲/ });
   const shortcut = () => screen.getByRole('button', { name: '已设预计释放' });
@@ -269,7 +274,7 @@ it('项目栏显示编号及所属 PM，预计释放快捷筛选和项目筛选�
 
 it('全选查询范围的对象后修改搜索会清空勾选', async () => {
   publishedRows();
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   expect(await screen.findByRole('button', { name: '批量取消预计释放' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '批量设置预计释放' })).toBeDisabled();
   fireEvent.click(await screen.findByRole('button', { name: '全选搜索结果' }));
@@ -289,7 +294,7 @@ it('在项人员的修改预计释放时间入口常驻，仅在所选人员均�
     { ...unpublished, kind: 'PERSON', status: 'UNPUBLISHED', actions: ['publish'] },
   ];
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   const action = await screen.findByRole('button', { name: '批量修改预计释放时间' });
   expect(action).toBeDisabled();
   fireEvent.click(within(screen.getByRole('row', { name: /甲.*A0/ })).getByRole('checkbox'));
@@ -314,7 +319,7 @@ it('在项人员以预计释放列展示，实习生不显示计划，不能办�
     const items = query.row_key ? rows.filter((row) => row.key === query.row_key) : rows;
     return { items, total: items.length };
   });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   expect(await screen.findByRole('columnheader', { name: '预计释放' })).toBeVisible();
   expect(screen.queryByRole('columnheader', { name: '状态' })).toBeNull();
   const fulltime = within(screen.getByRole('row', { name: /员工1.*P1/ }));
@@ -349,7 +354,7 @@ it('超期借入人员留在借入项目名单，标记待归还并由借入方�
   ]);
   render(
     <ConfigProvider theme={{ token: { motion: false } }}>
-      <ProjectPeoplePage navigate={vi.fn()} />
+      <ProjectPeoplePage {...schedulingProps} />
     </ConfigProvider>,
   );
   const row = within(await screen.findByRole('row', { name: /丙.*B1/ }));
@@ -382,7 +387,7 @@ it('批量修改安排需要所有选中人员共用一个符合条件的目标�
     fulltime: 0, can_handle_assigned: true, interns: 0, confirm: 0, reviews: 0,
   });
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
   const firstCheckbox = within(await screen.findByRole('row', { name: /甲.*A0/ })).getByRole('checkbox');
   const secondCheckbox = within(screen.getByRole('row', { name: /乙.*A1/ })).getByRole('checkbox');
@@ -401,7 +406,7 @@ it('历史补办在批量栏仅为单选核实记录提供既有入口', async (
   }));
   window.history.replaceState(null, '', '/project-people?view=cases');
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   const first = within(await screen.findByRole('row', { name: /甲.*A0/ }));
   const second = within(screen.getByRole('row', { name: /乙.*A1/ }));
   const action = () => screen.queryByRole('button', { name: '批量办理历史补办' });
@@ -421,7 +426,7 @@ it('产出核实原因显示中文文案而不是原因代码', async () => {
   }));
   window.history.replaceState(null, '', '/project-people?view=cases');
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows, total: rows.length });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   expect(within(await screen.findByRole('row', { name: /甲.*A0/ })).getByText('出勤未确认')).toBeVisible();
   expect(within(screen.getByRole('row', { name: /乙.*A1/ })).getByText('项目当日 PM 未核实')).toBeVisible();
   expect(screen.queryByText(/UNCONFIRMED|PROJECT_PM_UNVERIFIED/)).toBeNull();
@@ -442,7 +447,7 @@ it('办理前列出跨页人员，双击只发送一次并分别展示每人结�
   ]);
   render(
     <ConfigProvider theme={{ token: { motion: false } }}>
-      <ProjectPeoplePage navigate={vi.fn()} />
+      <ProjectPeoplePage {...schedulingProps} />
     </ConfigProvider>,
   );
   fireEvent.click(await screen.findByRole('button', { name: '全选搜索结果' }));
@@ -468,7 +473,7 @@ it('打开详情重查稳定业务键，权限收回时清除旧人员字段', a
   const rows = publishedRows();
   window.history.replaceState(null, '', '/project-people?arrangement_id=11&project_id=7');
   vi.mocked(schedulingApi.rows).mockResolvedValue({ items: rows.slice(0, 1), total: 1 });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   expect(await screen.findByText('业务编号')).toBeVisible();
   expect(screen.getByRole('tab', { name: '申请记录' })).toHaveAttribute('aria-selected', 'true');
   expect(schedulingApi.rows).toHaveBeenCalledWith(
@@ -488,7 +493,7 @@ it('第二页筛选详情办理后重查同一页和业务编号', async () => {
   const rows = publishedRows();
   vi.mocked(schedulingApi.rows).mockImplementation(async () => ({items: rows.slice(0,1), total: 12}));
   vi.mocked(schedulingApi.action).mockResolvedValue([{person_id:1,status:'SUCCEEDED',version:4,error_code:''}]);
-  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectPeoplePage navigate={vi.fn()} /></ConfigProvider>);
+  render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectPeoplePage {...schedulingProps} /></ConfigProvider>);
   fireEvent.change(await screen.findByRole('textbox',{name:'搜索姓名或员工编号'}),{target:{value:'A0'}});
   fireEvent.click(await screen.findByText('2',{selector:'.ant-pagination-item a'}));
   fireEvent.click(await screen.findByRole('button',{name:'详情'}));
@@ -504,9 +509,9 @@ it('第二页筛选详情办理后重查同一页和业务编号', async () => {
 it('无权稳定业务编号停止加载并清除工作区数据', async () => {
   window.history.replaceState(null, '', '/project-people?arrangement_id=53&project_id=2');
   vi.mocked(schedulingApi.rows).mockRejectedValue(new ApiError(403, undefined));
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   await screen.findByText(/当前无权访问/);
-  expect(screen.queryByRole('tab', { name: '人员列表' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: '人员调配' })).toBeNull();
   expect(schedulingApi.rows).toHaveBeenCalledTimes(1);
   expect(schedulingApi.workspace).toHaveBeenCalledTimes(1);
 });
@@ -530,7 +535,7 @@ it('日志详情显示零次本人投递', async () => {
     items: [{ ...row, key: 'e:11', kind: 'loan_started', status: 'PENDING', delivery_attempts: 0, actions: [] }],
     total: 1,
   });
-  render(<ProjectPeoplePage navigate={vi.fn()} />);
+  render(<ProjectPeoplePage {...schedulingProps} />);
   fireEvent.click(await screen.findByRole('tab', { name: '通知与日志' }));
   fireEvent.click(await screen.findByRole('button', { name: '详情' }));
   const field = await screen.findByText('本人投递次数');

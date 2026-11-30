@@ -60,6 +60,16 @@ def test_menu_entry_conditions_reference_grantable_permissions():
                 assert definition.integration_status == "integrated", (page.key, code)
 
 
+def test_project_people_menu_accepts_either_directory_or_scheduling_access():
+    page = PAGES["project_people"]
+    assert set(page.entry) == {
+        ("annotation.view_project",),
+        ("annotation.read_personnel_schedule",),
+    }
+    assert "/project-personnel" not in {page.route for page in MENU_PAGES}
+    assert "project_people" in items_by_code()["annotation.view_project"]["also_on_pages"]
+
+
 def test_kinds_separate_fields_gates_delegations_and_scope_extensions():
     items = items_by_code()
     kinds = Counter(item["kind"] for item in items.values())
