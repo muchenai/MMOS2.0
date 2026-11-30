@@ -11,8 +11,10 @@ from tests.granular_helpers import create_ready_actor, grant_operation
 from modules.hr import services
 from modules.hr.models import EmploymentAssignment, Person, PersonnelChange, Resignation
 from modules.hr.schemas import PeopleDashboardDetailsQuery, PeopleDashboardQuery
+from modules.hr.use_cases import people_dashboard as dashboard
 from modules.hr.use_cases.people_dashboard import (
     DashboardFact,
+    FieldSource,
     _cycle_start,
     _facts,
     _overlapping_assignment_ids,
@@ -214,11 +216,52 @@ def test_field_sources_keep_business_mapping_explicit():
     assert dashboard_source_status() == "NEEDS_CONFIRMATION"
 
 
-def test_unverified_hire_facts_are_not_counted_as_dashboard_hires():
-    rows = [fact(person_id=1, event_type="HIRE", business_date=date(2026, 11, 10))]
+@pytest.mark.parametrize("unverified_field", ["hire_date", "training_day_one"])
+def test_hire_requires_both_verified_date_sources(monkeypatch, unverified_field):
+    sources = dashboard_field_sources()
+    for key in ("hire_date", "training_day_one", "employment_type"):
+        if key != unverified_field:
+            sources[key] = FieldSource(sources[key].source)
+    monkeypatch.setattr(dashboard, "dashboard_field_sources", lambda: sources)
+    day = date(2026, 11, 10)
+    active = fact(person_id=1, event_type="ACTIVE", business_date=day)
+    hire = fact(person_id=1, event_type="HIRE", business_date=day)
 
-    assert facts_for_dashboard(rows, source_status="NEEDS_CONFIRMATION") == []
-    assert facts_for_dashboard(rows, source_status="AVAILABLE") == rows
+    assert facts_for_dashboard([active, hire]) == [active]
+
+
+@pytest.mark.parametrize(
+    ("manager_status", "expected_status"),
+    [("PENDING_ONBOARDING", "NEEDS_CONFIRMATION"), (None, "PARTIAL")],
+)
+def test_verified_hire_survives_unrelated_source_and_person_issues(
+    roster, monkeypatch, manager_status, expected_status
+):
+    sources = dashboard_field_sources()
+    for key in ("hire_date", "training_day_one"):
+        sources[key] = FieldSource(sources[key].source)
+    if manager_status is None:
+        # 单独覆盖缺状态员工，不叠加员工类型待核实条件。
+        sources["employment_type"] = FieldSource(sources["employment_type"].source)
+    monkeypatch.setattr(dashboard, "dashboard_field_sources", lambda: sources)
+    today = _today()
+    _set_status(roster.person, "EMPLOYED", hire_date=today)
+    _employ(roster, roster.person, roster.first, start=today)
+    _set_status(roster.manager, manager_status)
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+    details = _details(roster.actor, preset="today", event_type="hire")
+
+    assert result.source_status == expected_status
+    if manager_status is None:
+        assert _issue(result, "employment_status_missing").objects[0].person_id == roster.manager.pk
+    else:
+        assert result.source_field_status["employment_type"] == "NEEDS_CONFIRMATION"
+    assert (result.cards["hire"].people_count, result.cards["hire"].event_count) == (1, 1)
+    assert [point.hire_people for point in result.trend] == [1]
+    assert [(row.person_id, row.business_date) for row in details.items] == [
+        (roster.person.pk, today)
+    ]
 
 
 def test_normalize_period_uses_beijing_business_day_boundaries():
@@ -331,9 +374,6 @@ def test_dashboard_scope_limits_people_query(roster, monkeypatch):
 
 
 def test_details_remain_incomplete_when_sources_need_confirmation(monkeypatch):
-    from modules.hr.schemas import PeopleDashboardDetailsQuery
-    from modules.hr.use_cases import people_dashboard as dashboard
-
     row = fact(person_id=1, event_type="LEAVE", business_date=date(2026, 11, 10))
     monkeypatch.setattr(
         dashboard,
@@ -434,6 +474,28 @@ def test_dashboard_reads_assignment_snapshot_and_keeps_unverified_hire_out(roste
     active = next(row for row in facts if row.event_type == "ACTIVE")
     assert active.source_version == 1
     assert active.attribution == "ASSIGNMENT"
+
+
+@pytest.mark.parametrize("receipt_versions", [[1, 2, None], [2, 1, None]])
+def test_active_detail_uses_highest_version_per_assignment(roster, receipt_versions):
+    today = _today()
+    for person, department, versions in (
+        (roster.person, roster.first, receipt_versions),
+        (roster.manager, roster.second, [None]),
+    ):
+        _set_status(person, "EMPLOYED")
+        assignment = _employ(roster, person, department, start=today)
+        for version in versions:
+            PersonnelChange.objects.create(
+                person=person, assignment=assignment, result_version=version
+            )
+
+    rows = _details(roster.actor, preset="today", event_type="active").items
+
+    assert {row.person_id: row.source_version for row in rows} == {
+        roster.person.pk: 2,
+        roster.manager.pk: None,
+    }
 
 
 def test_dashboard_requires_its_explicit_read_operation(roster, settings):
@@ -643,6 +705,56 @@ def test_structure_group_key_filters_details(roster):
             group_key=f"position:{roster.position.pk}",
         )
     assert mismatch.value.status_code == 422
+
+
+@pytest.mark.parametrize("dimension", ["department", "position"])
+def test_renamed_structure_group_uses_latest_assignment_and_matches_details(roster, dimension):
+    today = _today()
+    third = Person.objects.create(employee_no="E-3", name="成员三", company=roster.company)
+    fourth = Person.objects.create(employee_no="E-4", name="成员四", company=roster.company)
+    snapshot = f"{dimension}_name_snapshot"
+    # 最新快照无名称，最大任职 ID 又是旧称；同日有效名称才按任职 ID 排序。
+    for person, days_ago, name in (
+        (fourth, 0, None),
+        (roster.person, 2, "更名前"),
+        (roster.manager, 2, "更名后"),
+        (third, 10, "旧称"),
+    ):
+        _set_status(person, "EMPLOYED")
+        assignment = _employ(roster, person, roster.first, start=today - timedelta(days=days_ago))
+        setattr(assignment, snapshot, name)
+        assignment.save(update_fields=[snapshot])
+
+    query = dict(preset="today", dimension=dimension)
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(**query))
+
+    (group,) = result.structure
+    group_id = roster.first.pk if dimension == "department" else roster.position.pk
+    assert (group.key, group.label, group.state) == (f"{dimension}:{group_id}", "更名后", "VALID")
+    details = _details(roster.actor, event_type="active", group_key=group.key, **query)
+    assert group.people_count == details.people_count == 4
+    assert group.ratio == 1
+    assert {row.person_id: getattr(row, f"{dimension}_name") for row in details.items} == {
+        roster.person.pk: "更名前",
+        roster.manager.pk: "更名后",
+        third.pk: "旧称",
+        fourth.pk: None,
+    }
+
+
+def test_missing_department_label_and_unfilled_department_keep_distinct_groups(roster):
+    _set_status(roster.person, "EMPLOYED")
+    _set_status(roster.manager, "EMPLOYED", organization=None)
+    assignment = _employ(roster, roster.person, roster.first, start=_today())
+    assignment.department_name_snapshot = None
+    assignment.save(update_fields=["department_name_snapshot"])
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    assert {(group.key, group.label, group.state) for group in result.structure} == {
+        (f"department:{roster.first.pk}", "历史待核实", "HISTORY_UNVERIFIED"),
+        ("department:unfilled", "未填写", "UNFILLED"),
+    }
 
 
 def test_details_show_person_master_creation_date(roster):
