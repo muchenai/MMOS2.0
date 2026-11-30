@@ -20,7 +20,7 @@ function groupRows(rows: OutputFact[], key: (row: OutputFact) => string) {
 }
 
 const efficiencyReasons: Record<string, string> = {
-  INCOMPLETE_EFFICIENCY: '产量或工时数据不完整，无法计算人效',
+  INCOMPLETE_EFFICIENCY: '产量或工时数据不完整，无法计算有效人效',
   MIXED_UNITS: '计量单位不一致', ZERO_HOURS: '出勤工时为零', WORK_TYPE_MISSING: '缺少工作类型',
   NO_DATA: '暂无产出明细', MISSING_FIELD: '缺少计算字段',
 };
@@ -37,14 +37,13 @@ function buildOverview(rows: OutputFact[], output: Schema["ProjectOutputMetrics"
     }));
     const hours = Number(summary.attendanceHours.value);
     const efficiency = output.metrics.efficiency;
-    const quantity = output.quantity_basis === 'EFFECTIVE' ? summary.effectiveOutput : summary.output;
-    // The metrics and detail endpoints already exclude rejected source records.
-    let reason = efficiency?.reason ?? '';
+    const quantity = summary.effectiveOutput;
+    let reason = efficiency?.reason || '';
     let rate: number | null = null;
-    if (types.size === 1) {
-      if (!reason && efficiency?.value != null && !efficiency.partial) rate = Number(efficiency.value);
-    } else if (reason === 'MIXED_WORK_TYPES') {
-      if (!quantity.complete || !summary.attendanceHours.complete) reason = 'INCOMPLETE_EFFICIENCY';
+    const perType = types.size > 1 && reason === 'MIXED_WORK_TYPES';
+    if (!efficiency || efficiency.partial) reason = 'INCOMPLETE_EFFICIENCY';
+    else if (perType || (!reason && efficiency.value != null)) {
+      if (!quantity.complete || !summary.attendanceHours.complete || records.some(row => row.effective_quantity == null)) reason = 'INCOMPLETE_EFFICIENCY';
       else if (name === '未指定工作类型') reason = 'WORK_TYPE_MISSING';
       else if (hours <= 0) reason = 'ZERO_HOURS';
       else {
@@ -81,7 +80,7 @@ export function ProjectOutputOverview({ rows, people, output, onPending }: {
         <p>{output.metrics.total_output?.partial ? '已知数据小计' : output.metrics.total_output?.value == null ? '暂无可汇总产量' : output.basis === 'DETAIL_ONLY' ? '按人员明细汇总' : '按源表汇总口径'}</p></section>
       <section><h3>人力投入</h3><strong>{model.hours} <small>小时</small></strong>
         <p>内部 {model.internal} · 外部 {model.external} 小时 · {people} 人</p></section>
-      <section><h3>{output.quantity_basis === 'EFFECTIVE' ? '有效人效' : '人效'}</h3><strong>{selected?.rate?.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) ?? '—'} <small>{output.quantity_basis === 'EFFECTIVE' ? '有效产量' : '产量'} / 小时</small></strong>
+      <section><h3>有效人效</h3><strong>{selected?.rate?.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) ?? '—'} <small>有效产量 / 小时</small></strong>
         {reason && <p>{efficiencyReasons[reason] ?? '缺少可用的人效数据'}</p>}
         <div className="output-type-switch">{count > 1 && <Button size="small" type="text" aria-label="上一个工作类型" icon={<LeftOutlined />} onClick={() => setIndex((index + count - 1) % count)} />}
         {selected?.name ?? '暂无工作类型'}

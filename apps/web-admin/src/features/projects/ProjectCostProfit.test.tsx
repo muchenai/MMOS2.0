@@ -17,6 +17,7 @@ const data = {
   project_id: 3, scope: 'all', date_from: '2024-01-01', date_to: '2026-10-28',
   totals: { value: metric('1000'), cost: metric('600'), profit: metric('400'), margin: metric('0.4') },
   components: { internal_cost: metric('200'), external_cost: metric('300'), external_trial_cost: metric('50'), subsidy: metric('70'), extra_cost: metric('30') },
+  approved_settlement: { ...metric('0.00'), permitted: true, subtotal: '0.00', record_count: 0, pending_count: 0, undated_count: 0, undated_amount: '0.00', period_complete: true },
   can_view_details: true, rows: [{ id: 8, work_date: '2026-10-16', employee_no: 'EMP01', person_name: '测试甲', position_name: '训练师', source_kind: 'internal', attendance_hours: '8', hourly_cost: '25', cost_month: '2026-09', amount: '200', trial_cost: '0', source_version: 2, job_id: 5, issues: [] }],
   row_count: 1, offset: 0, limit: 50, missing_week_count: 0, issues: [], computed_at: '2026-10-28T01:00:00Z',
 };
@@ -24,7 +25,7 @@ const ok = (value: unknown) => ({ data: value, response: new Response() });
 beforeEach(() => { get.mockReset(); get.mockResolvedValue(ok(data)); trend.mockReset().mockResolvedValue({ points: [] }); });
 
 async function openPersonnel() {
-  fireEvent.click(await screen.findByRole('button', { name: '人员成本明细' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '人员成本明细' }));
   await waitFor(() => expect(screen.getByRole('region', { name: '人员成本明细' })).toBeVisible());
 }
 
@@ -37,7 +38,7 @@ async function openDailySource() {
 }
 
 async function openSettlement() {
-  fireEvent.click(await screen.findByRole('button', { name: '财务结算成本' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '财务结算成本' }));
   await waitFor(() => expect(screen.getByRole('region', { name: '项目付款' })).toBeVisible());
 }
 
@@ -106,8 +107,9 @@ it('keeps complete components while total cost and profit are unknown', async ()
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
   await screen.findByText('缺少本周项目补贴');
   expect(screen.getAllByText('200.00').length).toBeGreaterThan(0);
-  expect(screen.getAllByText('—').length).toBeGreaterThan(0);
-  expect(screen.queryByText('0.00')).not.toBeInTheDocument();
+  const summary = within(screen.getByRole('region', { name: '期间经营指标' }));
+  expect(summary.getAllByText('—').length).toBeGreaterThan(0);
+  expect(summary.queryByText('0.00')).not.toBeInTheDocument();
 });
 
 it.each([
@@ -227,7 +229,7 @@ it('separates pending financial settlement from operating cost and masks unautho
   const view = render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
   await openSettlement();
   const settlement = await screen.findByRole('region', { name: '项目付款' });
-  expect(screen.getByRole('heading', { name: '财务结算成本' })).toBeVisible();
+  expect(screen.getByRole('tab', { name: '财务结算成本' })).toBeVisible();
   expect(screen.getByText('理论成本（元）').parentElement).toHaveTextContent('600.00');
   expect(within(settlement).getAllByText('1,234.56')[0]).toBeVisible();
   expect(within(settlement).getByText('归集处理中')).toBeVisible();
@@ -239,6 +241,8 @@ it('separates pending financial settlement from operating cost and masks unautho
   await screen.findByText('1,000.00');
   expect(screen.queryByText('1,234.56')).not.toBeInTheDocument();
   expect(screen.queryByText('999')).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '财务结算成本' })).not.toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '人员产值明细' })).toHaveAttribute('aria-selected', 'true');
 });
 
 it('shows an empty settlement period without claiming a completed payment', async () => {
@@ -252,32 +256,23 @@ it('shows an empty settlement period without claiming a completed payment', asyn
   expect(within(settlement).getByText('暂无结算')).toBeVisible();
 });
 
-it('orders cost sections and lets users independently open both collapsed details without another request', async () => {
-  get.mockResolvedValue(ok({ ...data, approved_settlement: {
-    ...metric('1234.56'), permitted: true, subtotal: '1234.56', currency: 'CNY',
-    record_count: 2, pending_count: 0, undated_count: 0, undated_amount: '0.00', period_complete: true,
-  } }));
+it('defaults to finance and switches between the ordered detail tabs', async () => {
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
-  const settlementButton = await screen.findByRole('button', { name: '财务结算成本' });
-  const personnelButton = screen.getByRole('button', { name: '人员成本明细' });
-  const headings = screen.getAllByRole('heading', { level: 3 });
-  expect(headings.map(heading => heading.textContent).filter(Boolean)).toEqual(['每日经营趋势', '成本构成', '人员产值明细', '人员成本明细', '财务结算成本']);
-  expect(within(screen.getByRole('region', { name: '成本构成' })).getByText('内部出勤成本')).toBeVisible();
-  expect(settlementButton).toHaveAttribute('aria-expanded', 'false');
-  expect(personnelButton).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByText('1,234.56')).not.toBeInTheDocument();
-  expect(screen.queryByText('测试甲')).not.toBeInTheDocument();
-
-  fireEvent.click(settlementButton);
-  await waitFor(() => expect(screen.getAllByText('1,234.56')[0]).toBeVisible());
-  expect(personnelButton).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(personnelButton);
-  await waitFor(() => expect(screen.getByText('测试甲')).toBeVisible());
-  expect(settlementButton).toHaveAttribute('aria-expanded', 'true');
-  fireEvent.click(settlementButton);
-  expect(settlementButton).toHaveAttribute('aria-expanded', 'false');
-  expect(personnelButton).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByText('测试甲')).toBeVisible();
+  const finance = await screen.findByRole('tab', { name: '财务结算成本' });
+  const value = screen.getByRole('tab', { name: '人员产值明细' });
+  const cost = screen.getByRole('tab', { name: '人员成本明细' });
+  expect(screen.getAllByRole('tab')).toEqual([finance, value, cost]);
+  expect(finance).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('region', { name: '项目付款' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '测试甲' })).not.toBeInTheDocument();
+  fireEvent.click(value);
+  expect(await screen.findByText(/超过 13 个业务周/)).toBeVisible();
+  expect(screen.queryByRole('region', { name: '项目付款' })).not.toBeInTheDocument();
+  fireEvent.click(cost);
+  expect(await screen.findByRole('button', { name: '测试甲' })).toBeVisible();
+  fireEvent.click(finance);
+  expect(screen.getByRole('region', { name: '项目付款' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '测试甲' })).not.toBeInTheDocument();
   expect(get).toHaveBeenCalledTimes(1);
 });
 
@@ -310,7 +305,7 @@ it.each(["计件", "计时", "包时", "包天", "包月"])("uses the correct ou
     return ok({ calculation_detail: { pricing_method: method, rows: [{ source_id: 1, source_kind: "external", person_name: "测试乙", date: "2026-10-01", quantity: "51", settlement_hours: "3.5" }] } });
   });
   render(<ConfigProvider theme={{ token: { motion: false } }}><ProjectCostProfit projectId={7} navigate={vi.fn()} /></ConfigProvider>);
-  fireEvent.click(await screen.findByRole("button", { name: "人员产值明细" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "人员产值明细" }));
   expect(screen.queryByRole("button", { name: "查看产值明细" })).not.toBeInTheDocument();
   expect(await screen.findByRole('cell', { name: '外部' })).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "测试乙" }));
@@ -330,7 +325,7 @@ it('scopes the trend and inline personnel value lines to the displayed project a
     ] } });
   });
   render(<ProjectCostProfit projectId={13} navigate={vi.fn()} />);
-  const details = await screen.findByRole('button', { name: '人员产值明细' });
+  const details = await screen.findByRole('tab', { name: '人员产值明细' });
   expect(trend).toHaveBeenCalledWith({ kind: 'custom', selected_date: '2026-11-18', custom_end: '2026-11-19', project_ids: '13', granularity: 'day' }, expect.any(AbortSignal));
   expect(get.mock.calls.some(([path]) => path.endsWith('/reports'))).toBe(false);
   fireEvent.click(details);
@@ -354,7 +349,7 @@ it('includes both submitted and unsubmitted weeks and distinguishes unallocated 
     ] } });
   });
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: '人员产值明细' }));
+  fireEvent.click(await screen.findByRole('tab', { name: '人员产值明细' }));
   const subtotal = await screen.findByText('20.29（已知小计）');
   fireEvent.click(within(subtotal.closest('tr')!).getByRole('button', { name: '林清' }));
   const daily = within(await screen.findByRole('dialog'));
@@ -368,7 +363,7 @@ it('stops large period loads before paging costs or looking up weekly reports', 
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
   await openPersonnel();
   expect(await screen.findByText(/超过 2,000 条成本记录/)).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '人员产值明细' }));
+  fireEvent.click(screen.getByRole('tab', { name: '人员产值明细' }));
   expect(await screen.findByText(/超过 13 个业务周/)).toBeVisible();
   expect(get).toHaveBeenCalledTimes(1);
 });
@@ -391,7 +386,7 @@ it('reuses weekly value data for two cost dialogs and the value panel', async ()
     fireEvent.click(dialog.getByRole('button', { name: /close|关闭/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   }
-  fireEvent.click(screen.getByRole('button', { name: '人员产值明细' }));
+  fireEvent.click(screen.getByRole('tab', { name: '人员产值明细' }));
   expect((await screen.findAllByText('210.00')).length).toBe(2);
   expect(get).toHaveBeenCalledTimes(3);
 });

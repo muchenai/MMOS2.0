@@ -44,7 +44,9 @@ for (const width of [1280, 390]) test(`complete source form matches across four 
     if (entry !== 'documents') await page.getByRole('button', { name: entry === 'trial' ? '配置产出表' : '修改产出表', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '产出来源配置', exact: true });
     await expect(dialog.getByLabel('飞书产出表格链接')).toBeVisible();
+    await dialog.getByRole('tab', { name: '已保存配置' }).click();
     for (const label of ['保存时校验', '已有列', '字段映射', '缺失列']) await expect(dialog.getByText(label, { exact: true })).toBeVisible();
+    await dialog.getByRole('tab', { name: '来源设置' }).click();
     await expect(dialog.getByRole('button', { name: '停用来源', exact: true })).toBeVisible();
     labels.push(await dialog.locator('.ant-form-item-label').allTextContents());
     expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(width);
