@@ -150,7 +150,9 @@ def manager_valid(manager_id, person, context, *, resigning=frozenset()):
 
 
 def qualify(person, context, *, allow_leaving=False):
-    """``allow_leaving`` 只用于评估现有账号的权限：离职计划未到截止前保留任职资格。
+    """现有权限、目录开户和账号就绪均可使用 ``allow_leaving``。
+
+    仅已核验且未取消的离职计划可在截止前保留任职资格。新任职、新主管等选择默认排除离职中人员。
 
     访问截止仍以 ``access_ended`` 为准，定时任务未运行也不会在截止后保留权限。
     """
