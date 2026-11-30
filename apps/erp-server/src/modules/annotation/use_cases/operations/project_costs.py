@@ -167,7 +167,11 @@ def _enrich(report, *, source_reads=None):
     )
     if not current:
         return report
-    fresh = calculate_report(report, include_cost_detail=True, source_reads=source_reads)
+    # Details always show this project's output-table value, even after a
+    # weekly report supplies a checked quantity (2.15.0 §1.2, §4).
+    fresh = calculate_report(
+        report, include_cost_detail=True, source_reads=source_reads, value_basis="output"
+    )
     report = copy(report)
     if (
         not report.result.get("input_fingerprint")
@@ -240,6 +244,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             calculate_options={
                 "include_cost_detail": True,
                 "coverage_start": lifetime.start if lifetime else None,
+                "value_basis": "output",
             },
             enrich_saved=True,
         )
@@ -273,8 +278,15 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
     for key, values in pieces.items():
         complete = bool(values) and all(row[1] for row in values)
         value = sum((row[0] for row in values), Fraction(0)) if complete else None
+        known = [row[0] for row in values if row[1]]
         issues = [issue for row in values for issue in row[2]] or ([] if values else ["no_records"])
-        components[key] = _metric(value, complete, issues, confirmed)
+        components[key] = _metric(
+            value,
+            complete,
+            issues,
+            confirmed,
+            subtotal=sum(known, Fraction(0)) if known else None,
+        )
     issues = list(
         dict.fromkeys(
             [issue for row in entries for issue in row["issues"]]
@@ -289,6 +301,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         rows = []
     data = {
         "project_id": project.pk,
+        "value_basis": "output",
         "scope": "all" if date_from is None else "custom",
         "date_from": period.start if period else None,
         "date_to": period.end if period else None,

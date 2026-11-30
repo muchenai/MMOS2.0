@@ -6,6 +6,7 @@ current HR role and payroll versions are accessed only through public services.
 
 import hashlib
 import json
+from copy import copy
 from datetime import timedelta
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
@@ -48,6 +49,10 @@ from .aggregation import (
 )
 from .formulas import FormulaResult, weekly_value
 from .numeric_policy import BASELINE, EMPTY_PROJECT_PAYMENT_DIGEST, MissingSourceColumn
+
+# "report": dashboard/weekly reports use the submitted checked quantity when present.
+# "output": project details always use the output-table quantity (2.15.0 §4).
+VALUE_BASES = frozenset({"report", "output"})
 
 SOURCE_NUMERIC_COLUMNS = {
     "attendance_hours": "出勤工时",
@@ -523,8 +528,20 @@ def calculate_report(
     include_calculation_rows=False,
     coverage_start=None,
     source_reads=None,
+    value_basis="report",
 ):
-    """Internal deterministic read calculation; never updates report or source facts."""
+    """Internal deterministic read calculation; never updates report or source facts.
+
+    ``value_basis="output"`` ignores the PM-checked quantity, so project details
+    always show the output-table value (2.15.0 §1.2, §4). Costs, manual charges
+    and the first submission month still come from the report, and the input
+    fingerprint excludes the checked quantity, so cache freshness is unchanged.
+    """
+    if value_basis not in VALUE_BASES:
+        raise ValueError(f"unsupported value basis: {value_basis}")
+    if value_basis == "output" and _decimal(report.checked_quantity) is not None:
+        report = copy(report)
+        report.checked_quantity = None
     source = (
         load_report_sources(report, coverage_start=coverage_start)
         if source_reads is None

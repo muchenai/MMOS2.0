@@ -172,9 +172,11 @@ def test_all_project_period_reuses_costs_without_legacy_trial_fees(costs):
     assert internal["cost_month"] == "2026-09"
 
 
-def test_custom_day_uses_real_daily_cost_and_existing_weekly_allocation(costs):
+def test_custom_day_uses_output_business_date_value_and_weekly_charge_allocation(costs):
     result = query(costs, date_from=date(2026, 10, 16), date_to=date(2026, 10, 16))
-    assert result["totals"]["value"]["value"] == "32"
+    # Details use the output table's own business date (2.15.0 §4), not the
+    # weekly checked value spread over working days.
+    assert result["totals"]["value"]["value"] == "160"
     assert result["totals"]["cost"]["value"] == "238"
     assert result["components"]["internal_cost"]["value"] == "200"
     assert result["components"]["subsidy"]["value"] == "4"
@@ -360,8 +362,17 @@ def test_no_data_returns_unknown_not_zero_and_does_not_write(costs):
     assert not OperatingWeeklyReport.objects.filter(project=project).exists()
 
 
-def test_current_project_period_equals_dashboard_same_scope(costs):
+def test_details_keep_output_value_while_dashboard_uses_submitted_report(costs):
+    """2.15.0 §9 mixed source: the dashboard takes the report, details the output table."""
     from modules.annotation.use_cases.operations.dashboard import summary
+
+    report = costs[4]
+    report.checked_quantity = "20"
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    report.save()
+    output = calculate_report(report, value_basis="output")
+    assert output["output_value"] == "160"
+    assert output["input_fingerprint"] == report.result["input_fingerprint"]
 
     result = query(costs)
     shared = summary(
@@ -371,7 +382,20 @@ def test_current_project_period_equals_dashboard_same_scope(costs):
         custom_end=result["date_to"],
         project_ids=str(costs[2].pk),
     )
-    assert result["totals"] == shared["totals"]
+    assert result["value_basis"] == "output"
+    assert result["totals"]["value"]["value"] == "160"
+    assert result["totals"]["profit"]["value"] == "-102"
+    assert shared["totals"]["value"]["value"] == "200"
+    assert shared["totals"]["profit"]["value"] == "-62"
+    assert result["totals"]["cost"] == shared["totals"]["cost"]
+    assert query(costs)["totals"] == result["totals"]
+    report.refresh_from_db()
+    assert report.result["output_value"] == "200"
+
+
+def test_unknown_value_basis_is_rejected(costs):
+    with pytest.raises(ValueError):
+        calculate_report(costs[4], value_basis="invoice")
 
 
 def test_route_contract_validates_complete_cost_projection(costs):
