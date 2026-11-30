@@ -133,6 +133,45 @@ def contracts(request, query: Query[ContractQuery]):
     return services.list_contracts(request.auth, **query.model_dump())
 
 
+class ContractFilterChoice(Schema):
+    value: str
+    label: str
+
+
+class ContractFilterOptions(Schema):
+    count: int
+    items: list[ContractFilterChoice]
+
+
+class ContractFilterQuery(Schema):
+    search: str = Field("", max_length=1024)
+    offset: int = Field(0, ge=0)
+    limit: int = Field(50, ge=1, le=100)
+
+
+@router.get("contracts/filter-options/{kind}", response={200: ContractFilterOptions, **ERRORS})
+def contract_filter_options(
+    request, kind: Literal["contract_type", "status"], query: Query[ContractFilterQuery]
+):
+    if set(request.GET) - {"search", "offset", "limit"}:
+        raise HttpError(422, "不支持的查询参数")
+    return services.contract_filter_options(request.auth, kind, **query.model_dump())
+
+
+class ContractSummary(Schema):
+    active_count: int | None
+    expiring_count: int | None
+    expiring_days: int
+    as_of: date
+
+
+@router.get("contracts/summary", response={200: ContractSummary, **ERRORS})
+def contract_summary(request):
+    if request.GET:
+        raise HttpError(422, "不支持的查询参数")
+    return services.contract_summary(request.auth)
+
+
 @router.get("contracts/{contract_id}", response={200: ContractDetail, **ERRORS})
 def contract_detail(request, contract_id: PositiveId):
     return services.get_contract(request.auth, contract_id)

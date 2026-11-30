@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fullFinanceAccess } from "../../../apps/web-admin/src/test/financeFixtures";
 
 const base = "/api/v1/annotation-projects/";
 const projects = Array.from({ length: 12 }, (_, index) => ({ id: index + 1, name: `合成项目${index + 1}`, code: `TEST-${index + 1}`, pm_id: index < 6 ? 1 : 2, pm_name: index < 6 ? "合成甲经理" : "合成乙经理", can_submit: true }));
@@ -25,7 +26,7 @@ function comparisonResult(params: URLSearchParams, modeKey = "mode", selectedKey
   return { mode, project_ids: items.map(row => row.project_id), items };
 }
 const report = { id: 11, project_id: 1, project_name: "合成项目1", project_code: "TEST-1", pm_id: 1, pm_name: "合成甲经理", week_start: range.start, week_end: range.end, first_submitted_at: "2026-10-26T08:00:00Z", updated_at: "2026-10-26T08:00:00Z", version: 1, comment_version: 0, checked_quantity: "10", subsidy: "0", extra_cost: "0", deviation: "无偏差", measures: "持续核对", plan_quantity: null, staffing_plan: "", remarks: "", pmo_comment: "", can_edit: true, can_comment: false, confirmation_status: "CONFIRMED", calculation_status: "SUCCEEDED", computed_at: "2026-10-26T08:00:00Z", input_version: 1, calculated_version: 1, baseline_version: "MMOS1.0-WEEKLY-20261023-V1", automatic_quantity: "10", output_value: "1000.00", total_cost: "600.00", profit: "400.00", profit_margin: "0.4", quantity_unit: "件", reference_unit: "件", issues: [], audit: [], metrics: [], lookups: { unit_price: "106" }, financial_summary: { available: true, reason: "", basis: "PROJECT_CUMULATIVE", accepted_amount: "1000.00", invoiced_amount: "800.00", received_amount: "600.00", outstanding_amount: "200.00", unallocated_amount: "0.00", invoice_status: "PARTIAL", receipt_status: "PARTIAL" } };
-const cashEntry = { id: 1, version: 1, source_kind: "MANUAL", business_date: "2026-10-01", payer: "合成付款人", summary: "合成现金支出", income: "0.00", expense: "200.00", is_opening: false, remarks: "仅用于浏览器测试", status: "ACTIVE", allocations: [{ id: "00000000-0000-4000-8000-000000000001", category: "合成服务", object_key: "test/service/1", amount: "100.00" }], created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", allocation_status: "partial", selected_category_amount: null, allocated_amount: "100.00", unallocated_amount: "100.00", balance: null, balance_status: "OPENING_UNCONFIRMED", history: [] };
+const cashEntry = { field_access: fullFinanceAccess("cash"), id: 1, version: 1, source_kind: "MANUAL", business_date: "2026-10-01", payer: "合成付款人", summary: "合成现金支出", income: "0.00", expense: "200.00", is_opening: false, remarks: "仅用于浏览器测试", status: "ACTIVE", allocations: [{ id: "00000000-0000-4000-8000-000000000001", category: "合成服务", object_key: "test/service/1", amount: "100.00" }], created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", allocation_status: "partial", selected_category_amount: null, allocated_amount: "100.00", unallocated_amount: "100.00", balance: null, balance_status: "OPENING_UNCONFIRMED", history: [] };
 
 async function fixture(page: Page, finance = false, dataHints = false) {
   const writes: { path: string; body: Record<string, unknown> }[] = [];
@@ -45,7 +46,7 @@ async function fixture(page: Page, finance = false, dataHints = false) {
       if (path.includes("cash-journal/")) return respond({ ...cashEntry, ...body, version: 2 });
     }
     reads.push(url);
-    if (path === `${base}operations/capabilities`) return respond({ can_view: true, can_submit: !finance, can_comment: !finance, is_finance: finance, can_manage_sources: !finance, can_view_cash: finance, can_manage_cash: finance, can_supervise: !finance, scope: "all", current_week_start: range.start, current_week_end: range.end });
+    if (path === `${base}operations/capabilities`) return respond({ finance_access: finance, finance_fields: finance ? { cash: fullFinanceAccess("cash"), cash_overview: fullFinanceAccess("cash_overview") } : {}, can_view: true, can_submit: !finance, can_comment: !finance, is_finance: finance, can_manage_sources: !finance, can_view_cash: finance, can_manage_cash: finance, can_supervise: !finance, scope: "all", current_week_start: range.start, current_week_end: range.end });
     if (path === `${base}operations/projects`) return respond({ items: projects, total: projects.length });
     if (path === `${base}operations/issues`) return respond({ items: [], count: 0 });
     if (path === `${base}operations/trend`) return respond(trendResult(url.searchParams.get("project_ids")));
@@ -61,10 +62,12 @@ async function fixture(page: Page, finance = false, dataHints = false) {
     if (path === `${base}operations/reports`) return respond({ items: [{ ...report, can_edit: !finance }], total: 1 });
     if (path === `${base}operations/unsubmitted`) return respond({ items: [], total: 0 });
     if (path === `${base}operations/reports/11`) return respond({ ...report, can_edit: !finance });
-    if (path === `${base}cash-overview`) return respond({ income: "1000.00", expense: "200.00", net: "800.00", count: 2, coverage: "recorded", trend: [{ period: "2026-10-01", income: "1000.00", expense: "200.00", net: "800.00" }], composition: [{ category: "合成服务", amount: "100.00" }, { category: "未关联支出", amount: "100.00" }], payers: [{ payer: "合成付款人", label: "合成付款人", amount: "1000.00" }], exclusions: [], computed_at: "2026-10-26T08:00:00Z", source_note: "独立浏览器测试数据，不自动导入旧回款记录" });
+    if (path === `${base}cash-overview`) return respond({ field_access: fullFinanceAccess("cash_overview"), income: "1000.00", expense: "200.00", net: "800.00", count: 2, coverage: "recorded", trend: [{ period: "2026-10-01", income: "1000.00", expense: "200.00", net: "800.00" }], composition: [{ category: "合成服务", amount: "100.00" }, { category: "未关联支出", amount: "100.00" }], payers: [{ payer: "合成付款人", label: "合成付款人", amount: "1000.00" }], exclusions: [], computed_at: "2026-10-26T08:00:00Z", source_note: "独立浏览器测试数据，不自动导入旧回款记录" });
     if (path === `${base}cash-journal`) return respond({ items: [cashEntry], total: 1 });
+    if (path === `${base}cash-journal/summary`) return respond({ pending_review_count: 0, unallocated_income_amount: "0.00", unallocated_expense_amount: "100.00" });
     if (path === `${base}cash-journal/targets`) return respond({ items: [{ id: 21, kind: "RECEIVABLE", label: "合成发票 · 合成验收", project_name: "合成项目1", invoice_id: 10, invoice_no: "TEST-INV", currency: "CNY", available_amount: "300.00", approval_type: "" }], total: 1 });
     if (path === `${base}cash-journal/1`) return respond(cashEntry);
+    if (path === `${base}bank-account-options`) return respond({ items: [], count: 0, account_mode_active: false, field_access: fullFinanceAccess("bank") });
     forbidden.push(`${request.method()} ${path}`);
     return route.fulfill({ status: 500, json: { detail: "Unmocked request blocked in isolated UI test" } });
   });
@@ -168,10 +171,19 @@ test("comparison drilldown and browser back preserve the dashboard filter scope"
   expect(state.errors).toEqual([]);
 });
 
-test("finance has three real components, net drilldown and responsive journal maintenance", async ({ page }, info) => {
+test("the workbench links to the finance home, which keeps the cash components and net drilldown and opens the journal", async ({ page }, info) => {
   const state = await fixture(page, true);
-  await page.goto("/test/browser/operating-workbench.html");
-  await expect(page.getByRole("tab", { name: "财务概览", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/test/browser/operating-workbench.html?finance_home=1");
+  await expect(page.getByRole("tab", { name: "经营看板", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "财务概览", exact: true })).toHaveCount(0);
+  await page.locator(".operating-primary-tabs > .ant-tabs-nav").getByRole("button", { name: "财务首页", exact: true }).click();
+  const home = page.getByRole("region", { name: "财务首页", exact: true });
+  await expect(home).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/finance");
+  await expect(home.getByRole("button", { name: "本月净收支 800.00元", exact: true })).toBeVisible();
+  await expect(home.getByText("收入 1,000.00 元 / 支出 200.00 元", { exact: true })).toBeVisible();
+  await expect(home.getByLabel("未关联支出", { exact: true })).toContainText("100.00");
+  await expect.poll(() => state.reads.some(url => url.pathname.endsWith("cash-overview") && url.searchParams.get("grain") === "day" && /-01$/.test(url.searchParams.get("date_from") ?? ""))).toBe(true);
   await expect(page.getByRole("button", { name: /收支净额/ })).toContainText("800.00");
   await page.getByRole("button", { name: /收支净额/ }).click();
   await expect(page.getByRole("dialog", { name: "收支净额明细" })).toBeVisible();
@@ -183,22 +195,11 @@ test("finance has three real components, net drilldown and responsive journal ma
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`cash-${width}.png`), fullPage: true });
   }
+  // Entry registration itself is covered by finance-cash.spec.ts; here the home only has to open the journal.
   await page.getByRole("button", { name: "维护日记账", exact: true }).click();
-  await page.getByRole("button", { name: "登记收入", exact: true }).click();
-  const editor = page.getByRole("dialog");
-  await editor.getByLabel("实际收付日期", { exact: true }).fill("2026-10-26");
-  await editor.getByLabel("实际收付日期", { exact: true }).press("Enter");
-  await editor.getByLabel("摘要", { exact: true }).fill("浏览器合成流水");
-  await editor.getByLabel("付款人", { exact: true }).fill("合成付款人");
-  await editor.getByLabel("本次实际收入（元）", { exact: true }).fill("100.01");
-  await editor.getByLabel("关联业务", { exact: true }).click();
-  await page.locator(".ant-select-dropdown:visible").getByText("合成发票 · 合成验收 · 合成项目1 · 待关联 300.00 CNY", { exact: true }).click();
-  await editor.getByLabel("本次关联金额（元）", { exact: true }).fill("60.01");
-  await expect(editor.getByRole("status")).toContainText("保存后未关联：40.00 元");
-  await editor.getByRole("button", { name: "保存日记账", exact: true }).click();
-  await expect.poll(() => state.writes.filter(row => row.path.endsWith("cash-journal")).length).toBe(1);
-  expect(state.writes[0].body).toMatchObject({ income: "100.01", expense: "0.00", allocations: [{ receivable_id: 21, amount: "60.01" }] });
-  expect(state.writes[0].body.idempotency_key).toBeTruthy();
+  await expect(page.getByRole("region", { name: "现金日记账", exact: true })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/workbench/cash");
+  expect(state.writes).toEqual([]);
   expect(state.forbidden).toEqual([]); expect(state.errors).toEqual([]);
 });
 
@@ -206,6 +207,7 @@ test("operating roles retain independent chart selections and create a versioned
   const state = await fixture(page);
   await page.goto("/test/browser/operating-workbench.html");
   await expect(page.getByRole("tab", { name: "财务概览", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "财务首页", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "配置趋势项目", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "合成项目1", exact: true }).first()).toBeVisible();
   await page.screenshot({ path: info.outputPath("operating-dashboard-desktop.png"), fullPage: true });
@@ -248,17 +250,17 @@ test("operating roles retain independent chart selections and create a versioned
 
 test("workbench uses one navigation row and preserves business filters across tabs", async ({ page }, info) => {
   const state = await fixture(page, true);
-  await page.goto("/test/browser/operating-workbench.html?tab=dashboard&project=1&pm=1&kind=month&date=2026-10-28");
+  await page.goto("/test/browser/operating-workbench.html?finance_home=1&tab=dashboard&project=1&pm=1&kind=month&date=2026-10-28");
   const navigation = page.locator(".operating-primary-tabs > .ant-tabs-nav");
-  await expect(navigation.getByRole("tab")).toHaveCount(3);
+  await expect(navigation.getByRole("tab")).toHaveCount(2);
+  // The finance home link shares the tab row instead of adding a finance tab.
+  await expect(navigation.getByRole("button", { name: "财务首页", exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "经营看板", exact: true })).toHaveCount(1);
   await expect(navigation.getByRole("tab", { name: "经营看板", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("合计产值（元）", { exact: true })).toBeVisible();
   await navigation.getByRole("tab", { name: /详细周报/ }).click();
   await expect(page.getByRole("button", { name: "详情", exact: true })).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("reports");
-  await navigation.getByRole("tab", { name: "财务概览", exact: true }).click();
-  await expect(page.getByRole("button", { name: /收支净额/ })).toBeVisible();
   await navigation.getByRole("tab", { name: "经营看板", exact: true }).click();
   expect(new URL(page.url()).searchParams.get("project")).toBe("1");
   expect(new URL(page.url()).searchParams.get("pm")).toBe("1");

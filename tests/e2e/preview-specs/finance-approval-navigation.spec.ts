@@ -24,6 +24,7 @@ test('finance child menus, detail reload and return filters use independent cate
       '/api/v1/approvals/todos/count': { count: 0 },
       '/api/v1/annotation-projects/part-time-settlements': { items: [{ ...record, approval_type: 'PROJECT_PAYMENT' }], total: 1, offset: 0, limit: 20, connection },
       [api]: { field_access: fields, count: 1, items: [{ ...record, approval_type: url.searchParams.get('approval_type') }], summary: {}, connection },
+      [api + '/summary']: { unpaid_amount: '120.00', unpaid_count: 1, paid_amount: '0.00', as_of: '2026-11-30' },
       [api + '/7']: record,
     };
     return route.fulfill({ status: url.pathname in data ? 200 : 404, json: data[url.pathname] ?? { detail: '未配置的合成接口' } });
@@ -38,6 +39,8 @@ test('finance child menus, detail reload and return filters use independent cate
     await expect(list).toBeVisible();
     await expect(list.getByRole('heading', { name, exact: true })).toHaveCount(0);
     await expect(menu).toHaveClass(/ant-menu-item-selected/);
+    // Project payments open the part-time settlement records for viewers of settlements.
+    if (slug !== 'project-payment') await expect(list.getByLabel(slug === 'loan-request' ? '待放款金额' : slug === 'expense-claim' ? '待结算金额' : '待付金额', { exact: true })).toHaveText('120.00元');
     if (slug === 'corporate-payment' || slug === 'loan-request') {
       await expect(page.getByRole('columnheader', { name: '关联项目', exact: true })).toHaveCount(0);
       await expect(page.getByRole('columnheader', { name: '项目匹配', exact: true })).toHaveCount(0);

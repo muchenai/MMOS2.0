@@ -32,6 +32,7 @@ for (const width of [1280, 390]) test(`unified ledger, invoice feedback and assi
     if (path.endsWith('/billing-applications/9')) return route.fulfill({ json: application });
     if (path.endsWith('/acceptances/5')) return route.fulfill({ json: acceptance });
     if (path.endsWith('/todos/73')) return route.fulfill({ json: { id: 73, type: 'PROJECT_ACCEPTANCE', title: '合成验收审核', status: 'PENDING', can_review: true, created_at: '2026-11-12T08:00:00Z', initiator_name: '合成PM', project_id: 12, acceptance_id: 5, acceptance, submitted_snapshot: {}, can_reassign: false } });
+    if (path.endsWith('/invoices/summary')) return route.fulfill({ json: { pending_amount: '50.00', month_issued_amount: '50.00', month_reversed_amount: '30.00', partial: false, as_of: '2026-11-12' } });
     if (path.endsWith('/invoices')) return route.fulfill({ json: { count: 2, items: [{ id: 20, project_name: '合成项目', invoice_no: 'SYNTH-NORMAL', status: 'ISSUED', amount: '50.00', field_access: access }, { id: 21, project_name: '合成项目', invoice_no: 'SYNTH-REVERSED', status: 'REVERSED', amount: '30.00', field_access: access }] } });
     return route.fulfill({ json: { count: 0, items: [] } });
   });
@@ -45,7 +46,19 @@ for (const width of [1280, 390]) test(`unified ledger, invoice feedback and assi
   await page.getByRole('combobox', { name: '开票申请状态' }).click();
   await page.getByText('需补充资料', { exact: true }).click();
   await expect.poll(() => reads.some(url => url.searchParams.get('search') === '合成' && url.searchParams.get('status') === 'NEEDS_INFO' && url.searchParams.get('offset') === '0')).toBeTruthy();
-  await expect(page.getByText('当前条件共 0 项')).toBeVisible();
+  // The workspace ledger shows the matter count next to its pager.
+  const count = page.locator('.erp-scroll-list-total');
+  await expect(count).toHaveText('共 0 条');
+  // The 待开票 card replaces the narrowed status with the pending matters.
+  const totals = page.locator('.erp-scroll-list-chrome .erp-scroll-list-summary');
+  await expect(totals.getByLabel('本月已开票')).toHaveText('50.00元');
+  await expect(totals.getByLabel('本月已冲销')).toHaveText('30.00元');
+  await totals.getByRole('button', { name: '待开票金额 50.00元' }).click();
+  await expect.poll(() => reads.some(url => url.pathname.endsWith('/invoice-matters') && url.searchParams.get('status') === 'PENDING' && url.searchParams.get('offset') === '0')).toBeTruthy();
+  await expect(page.getByText('新申请客户', { exact: true })).toBeVisible();
+  await expect(count).toHaveText('共 1 条');
+  expect(new URL(page.url()).searchParams.get('matter_status')).toBe('PENDING');
+  expect(reads.filter(url => url.pathname.endsWith('/invoices/summary'))).toHaveLength(1);
   await page.goto('/test/browser/invoice-workflow.html');
   await expect(page.getByText('新申请客户', { exact: true })).toBeVisible();
   const dir = resolve(import.meta.dirname, '../../../scratch/invoice-workflow'); await mkdir(dir, { recursive: true });

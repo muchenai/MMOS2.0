@@ -81,12 +81,14 @@ it('refreshes versions after conflict while preserving staged per-month values a
 it('keeps selections and full names across pagination and search; selects only the current page', async () => {
   vi.clearAllMocks();
   const longName = '小语种AI训练与评测专员（线下实习生）';
-  options.mockImplementation(async ({ offset, search }) => ({ items: search ? [{ id: 3, position_name: '搜索岗位', position_code: 'P3', company_id: 1 }] : offset ? [{ id: 2, position_name: '第二页岗位', position_code: 'P2', company_id: 1 }] : [{ id: 1, position_name: longName, position_code: 'P1', company_id: 1 }], total: search ? 1 : 21, offset, limit: 20 }));
+  options.mockImplementation(async ({ offset, search }) => ({ items: search ? [{ id: 3, position_name: '搜索岗位', position_code: 'P3', company_id: 1, company_name: '甲公司' }] : offset ? [{ id: 2, position_name: '第二页岗位', position_code: 'P2', company_id: 1, company_name: null }] : [{ id: 1, position_name: longName, position_code: 'P1', company_id: 1, company_name: '甲公司' }], total: search ? 1 : 21, offset, limit: 20 }));
   render(<AppProviders><PositionCostBatchEditor caps={{ create_position_costs: true }} onClose={vi.fn()} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole('checkbox', { name: '全选本页' }));
+  expect(screen.getByText('P1 · 甲公司')).toBeInTheDocument();
   expect(screen.getByText('已选 1 个岗位')).toBeInTheDocument();
   fireEvent.click(screen.getByTitle('下一页'));
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择岗位 第二页岗位' }));
+  expect(screen.getByText('P2 · 公司 1')).toBeInTheDocument();
   expect(screen.getByText('已选 2 个岗位')).toBeInTheDocument();
   fireEvent.change(screen.getByPlaceholderText('搜索岗位名称或编号'), { target: { value: '搜索' } });
   fireEvent.click(await screen.findByRole('checkbox', { name: '选择岗位 搜索岗位' }));

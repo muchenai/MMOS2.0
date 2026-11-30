@@ -4,14 +4,15 @@ const ReceivableTable = financeTable("receivable");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { financeAllowed, type FieldAccessMap } from "../../shared/finance/fieldAccess";
 import { ProjectRead } from "../../shared/finance/projectFinancialContext";
+import { withheld } from "../../shared/finance/totals";
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from "react";
 import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlot";
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { Button, Input, Pagination, Select, Space, Tag } from "antd";
-import { clickableRow, FilterPanel } from "@mmos/ui";
+import { clickableRow, FilterPanel, SummaryCards, type SummaryCard } from "@mmos/ui";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
-import { settlementApi, type Invoice, type Receipt, type ReceiptStatus, type Receivable } from "./api";
+import { settlementApi, type Invoice, type Receipt, type ReceiptStatus, type Receivable, type ReceivableScope } from "./api";
 import { ReverseButton } from "./ReverseButton";
 import { ApiError, type Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
@@ -73,6 +74,8 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
   const { navigate, embedded } = props;
   const selectedTab = () => new URLSearchParams(window.location.search).get("invoice_tab") === "invoices" ? "invoices" : "matters";
   const [activeKey, setActiveKey] = useState(selectedTab);
+  // Remounting the matters list makes it read the status a card just wrote to the URL, like a bookmark.
+  const [matterView, setMatterView] = useState(0);
   useEffect(() => {
     const onPopState = () => setActiveKey(selectedTab());
     window.addEventListener("popstate", onPopState);
@@ -88,12 +91,34 @@ export function InvoiceLedger(props: ScopeProps & { canManage: boolean; embedded
   }, [navigate, embedded]);
   if (props.embedded) return <InvoiceRecords {...props} />;
   const tabChange = (key: string) => { setActiveKey(key); updateFinanceQuery({ invoice_tab: key }); };
+  const access = props.capabilities?.finance_fields?.invoice;
+  const showPending = () => {
+    updateFinanceQuery({ invoice_tab: "matters", matter_status: "PENDING", matter_page: undefined });
+    setActiveKey("matters"); setMatterView(view => view + 1);
+  };
   return <LedgerFrame title="开票" activeKey={activeKey} onTabChange={tabChange} tabs={[
     { key: "matters", label: "开票申请" },
     { key: "invoices", label: "发票" },
-  ]} render={slots => activeKey === "invoices"
-    ? <InvoiceRecords {...props} filters={slots.filters} pager={slots.pager} />
-    : <InvoiceMatters navigate={props.navigate} access={props.capabilities?.finance_fields?.invoice} onDenied={props.onDenied} filters={slots.filters} pager={slots.pager} />} />;
+  ]} render={slots => <>
+    {ledgerSlot(slots.summary, <InvoiceTotals access={access} onPending={showPending} />)}
+    {activeKey === "invoices"
+      ? <InvoiceRecords {...props} filters={slots.filters} pager={slots.pager} />
+      : <InvoiceMatters key={matterView} navigate={props.navigate} access={access} onDenied={props.onDenied} filters={slots.filters} pager={slots.pager} />}
+  </>} />;
+}
+/** 待开票 opens the matching matters; the monthly invoice figures only describe the ledger. */
+function InvoiceTotals({ access, onPending }: { access: FieldAccessMap | undefined; onPending: () => void }) {
+  const totals = useResource(useCallback((signal: AbortSignal) => settlementApi.invoiceSummary(signal), []));
+  const { pending_amount: pending, month_issued_amount: issued, month_reversed_amount: reversed, partial } = totals.data ?? {};
+  const hint = partial ? PARTIAL_TOTAL : undefined;
+  const unavailable = withheld(totals);
+  // The matters list filters status only when status and amount are fully readable.
+  const filterable = pending != null && fullRead(access, "status") && fullRead(access, "amount");
+  return <SummaryCards items={[
+    { label: "待开票金额", kind: "amount", unit: "元", value: pending, unavailable, hint, onClick: filterable ? onPending : undefined },
+    { label: "本月已开票", kind: "amount", unit: "元", status: "positive", value: issued, unavailable, hint },
+    { label: "本月已冲销", kind: "amount", unit: "元", value: reversed, unavailable, hint },
+  ]} />;
 }
 function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate, sticky, filters: filterTarget, pager }: ScopeProps & { canManage: boolean; sticky?: boolean; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> }) {
   const filter = useFilters(projectId, "invoice", true);
@@ -125,19 +150,53 @@ function InvoiceRecords({ capabilities, projectId, onChanged, onDenied, navigate
 }
 export function ReceiptLedger({ capabilities, canRecord, canAllocate = false, canViewReceipts, canViewReceivables, navigate }: { capabilities?: Capabilities; canRecord: boolean; canAllocate?: boolean; canViewReceipts: boolean; canViewReceivables: boolean; navigate?: (path: string) => void }) {
   const [active, setActive] = useState(() => new URLSearchParams(window.location.search).get("receipt_tab") === "receivables" ? "receivables" : "receipts");
+  // Remounting the receivable list makes it read the scope a card just wrote to the URL, like a bookmark.
+  const [receivableView, setReceivableView] = useState(0);
   const tabs = [...(canViewReceipts ? [{ key: "receipts", label: "回款记录" }] : []), ...(canViewReceivables ? [{ key: "receivables", label: "应收与逾期" }] : [])];
   const selected = tabs.some((tab) => tab.key === active) ? active : tabs[0]?.key;
-  return <LedgerFrame title="回款" activeKey={selected} onTabChange={key => { setActive(key); updateFinanceQuery({ receipt_tab: key }); }} tabs={tabs} render={slots => selected === "receivables"
-    ? <ReceivableList capabilities={capabilities} filters={slots.filters} pager={slots.pager} />
-    : selected === "receipts" && <ReceiptList navigate={navigate} capabilities={capabilities} canRecord={canRecord} canAllocate={canAllocate} filters={slots.filters} pager={slots.pager} />} />;
+  const showReceivables = (scope: ReceivableScope) => {
+    updateFinanceQuery({ receipt_tab: "receivables", receivable_scope: scope, receivable_page: undefined });
+    setActive("receivables"); setReceivableView(view => view + 1);
+  };
+  return <LedgerFrame title="回款" activeKey={selected} onTabChange={key => { setActive(key); updateFinanceQuery({ receipt_tab: key }); }} tabs={tabs} render={slots => <>
+    {ledgerSlot(slots.summary, <ReceiptTotals receipts={canViewReceipts} receivables={canViewReceivables} access={capabilities?.finance_fields?.receivable} onReceivables={showReceivables} />)}
+    {selected === "receivables"
+      ? <ReceivableList key={receivableView} capabilities={capabilities} filters={slots.filters} pager={slots.pager} />
+      : selected === "receipts" && <ReceiptList navigate={navigate} capabilities={capabilities} canRecord={canRecord} canAllocate={canAllocate} filters={slots.filters} pager={slots.pager} />}
+  </>} />;
+}
+/** Server-side filters require full reads; a masked field cannot be searched or filtered. */
+const fullRead = (access: FieldAccessMap | undefined, key: string) => access?.[key]?.read === "full";
+const receivableScopes: { value: ReceivableScope; label: string; field: string }[] = [
+  { value: "outstanding", label: "待收", field: "outstanding_amount" },
+  { value: "overdue", label: "已逾期", field: "overdue_amount" },
+];
+const PARTIAL_TOTAL = "仅含可查看金额的项目";
+const none = () => Promise.resolve(undefined);
+function ReceiptTotals({ receipts, receivables, access, onReceivables }: { receipts: boolean; receivables: boolean; access: FieldAccessMap | undefined; onReceivables: (scope: ReceivableScope) => void }) {
+  const received = useResource(useCallback((signal: AbortSignal) => receipts ? settlementApi.receiptSummary(signal) : none(), [receipts]));
+  const due = useResource(useCallback((signal: AbortSignal) => receivables ? settlementApi.receivableSummary(signal) : none(), [receivables]));
+  // A card only opens a filter the list can apply; otherwise it would land on a rejected request.
+  const open = (scope: ReceivableScope, value: string | null | undefined) =>
+    value != null && receivableScopes.some(option => option.value === scope && fullRead(access, option.field)) ? () => onReceivables(scope) : undefined;
+  const items: SummaryCard[] = [];
+  if (receipts) items.push({ label: "本月回款", kind: "amount", unit: "元", status: "positive", value: received.data?.month_received_amount, unavailable: withheld(received), hint: received.data?.partial ? PARTIAL_TOTAL : undefined });
+  if (receivables) {
+    const { outstanding_amount: outstanding, overdue_amount: overdue, partial } = due.data ?? {};
+    const hint = partial ? PARTIAL_TOTAL : undefined;
+    items.push(
+      { label: "应收待收", kind: "amount", unit: "元", value: outstanding, unavailable: withheld(due), hint, onClick: open("outstanding", outstanding) },
+      // Orange only flags money actually overdue; zero stays neutral.
+      { label: "逾期金额", kind: "amount", unit: "元", status: overdue && /[1-9]/.test(overdue) ? "warning" : undefined, value: overdue, unavailable: withheld(due), hint, onClick: open("overdue", overdue) },
+    );
+  }
+  return <SummaryCards items={items} />;
 }
 function ReceiptFilters({ projectId, label, children }: { projectId?: number; label: string; children: ReactNode }) {
   if (projectId !== undefined) return <Space wrap className="receipt-ledger-filters">{children}</Space>;
   return <div role="search" aria-label={label} className="commercial-toolbar">{children}</div>;
 }
 const receiptStatusOptions: { value: ReceiptStatus; label: string }[] = [{ value: "POSTED", label: "已登记" }, { value: "REVERSED", label: "已冲销" }];
-/** Server-side filters require full reads; a masked field cannot be searched or filtered. */
-const fullRead = (access: FieldAccessMap | undefined, key: string) => access?.[key]?.read === "full";
 /**
  * Workspace receipt and receivable lists keep one keyword box with an icon button. It also matches
  * the business number (流水号 / 发票号) when that field is fully readable; otherwise it searches only
@@ -202,15 +261,31 @@ export function ReceiptList({ canRecord, capabilities, projectId, onDenied, navi
       {ledgerSlot(pager, <><Pagination size={projectId === undefined ? "small" : "medium"} current={filter.page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={filter.setPage} />{projectId === undefined && <span className="erp-scroll-list-total">共 {state.data.count} 条</span>}</>)}</>}
   </ProjectRead.Provider>;
 }
+/** Only the flag for the chosen scope is sent; overdue amounts are already unpaid ones. */
+const scopeParams = (scope?: ReceivableScope) => scope === "outstanding" ? { outstanding_only: true } : scope === "overdue" ? { overdue_only: true } : {};
+function useReceivableFilters(access: FieldAccessMap | undefined) {
+  const keyword = useWorkspaceKeyword("receivable", access, { key: "invoice_no", label: "发票号" }, "搜索应收记录");
+  const options = receivableScopes.filter(option => fullRead(access, option.field));
+  const [scope, changeScope] = useState<ReceivableScope | undefined>(() => receivableScopes.find(option => option.value === new URLSearchParams(window.location.search).get("receivable_scope"))?.value);
+  const setScope = (value?: ReceivableScope) => { changeScope(value); keyword.firstPage(); updateFinanceQuery({ receivable_scope: value }); };
+  const allowed = options.some(option => option.value === scope) ? scope : undefined;
+  return {
+    ...keyword, scope: allowed,
+    controls: <>
+      {keyword.input}
+      {options.length > 0 && <Select<ReceivableScope> aria-label="应收范围" allowClear placeholder="全部应收" style={{ width: 140 }} value={allowed} onChange={setScope} options={options.map(({ value, label }) => ({ value, label }))} />}
+    </>,
+  };
+}
 export function ReceivableList({ projectId, capabilities, onDenied, sticky, filters, pager }: ScopeProps & { sticky?: boolean; filters?: RefObject<HTMLDivElement | null>; pager?: RefObject<HTMLDivElement | null> } = {}) {
-  // Project finance keeps its single 搜索台账 box; the workspace ledger uses one merged keyword box.
+  // Project finance keeps its single 搜索台账 box; the workspace ledger uses one merged keyword box and a scope filter.
   const scoped = useFilters(projectId, "receivable", true);
-  const workspace = useWorkspaceKeyword("receivable", capabilities?.finance_fields?.receivable, { key: "invoice_no", label: "发票号" }, "搜索应收记录");
-  const filter = projectId === undefined ? { page: workspace.page, setPage: workspace.setPage, controls: workspace.input } : scoped;
+  const workspace = useReceivableFilters(capabilities?.finance_fields?.receivable);
+  const filter = projectId === undefined ? { page: workspace.page, setPage: workspace.setPage, controls: workspace.controls } : scoped;
   const state = useResource(useCallback((signal: AbortSignal) => projectId
     ? settlementApi.projectReceivables(projectId, { search: scoped.search, offset: (scoped.page - 1) * 20, limit: 20 }, signal)
-    : settlementApi.receivables({ ...keywordParams(workspace.keyword.term, workspace.byBusiness), offset: (workspace.page - 1) * 20, limit: 20 }, signal),
-  [projectId, scoped.search, scoped.page, workspace.keyword, workspace.byBusiness, workspace.page]));
+    : settlementApi.receivables({ ...keywordParams(workspace.keyword.term, workspace.byBusiness), ...scopeParams(workspace.scope), offset: (workspace.page - 1) * 20, limit: 20 }, signal),
+  [projectId, scoped.search, scoped.page, workspace.keyword, workspace.byBusiness, workspace.scope, workspace.page]));
   useDenied(state.error, onDenied);
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); state.reload(); }

@@ -18627,6 +18627,57 @@
         "title": "CashExclusion",
         "type": "object"
       },
+      "CashJournalSummary": {
+        "description": "Null means a field the figure is computed from is not fully readable.\n\nThe count is the journal list filtered to 待核对; the amounts are 未关联金额 summed\nover the entries the overview counts, split by direction.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "pending_review_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Review Count"
+          },
+          "unallocated_expense_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unallocated Expense Amount"
+          },
+          "unallocated_income_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unallocated Income Amount"
+          }
+        },
+        "required": [
+          "pending_review_count",
+          "unallocated_income_amount",
+          "unallocated_expense_amount",
+          "as_of"
+        ],
+        "title": "CashJournalSummary",
+        "type": "object"
+      },
       "CashOpeningConfirmInput": {
         "additionalProperties": false,
         "properties": {
@@ -22081,6 +22132,70 @@
         "title": "ContractFieldStatus",
         "type": "object"
       },
+      "ContractFilterChoice": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "ContractFilterChoice",
+        "type": "object"
+      },
+      "ContractFilterOptions": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContractFilterChoice"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "ContractFilterOptions",
+        "type": "object"
+      },
+      "ContractFilterQuery": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "ContractFilterQuery",
+        "type": "object"
+      },
       "ContractHistoryDiagnostic": {
         "properties": {
           "attempt_serial": {
@@ -25084,6 +25199,49 @@
           "是否物资采购"
         ],
         "title": "ContractStatuses",
+        "type": "object"
+      },
+      "ContractSummary": {
+        "properties": {
+          "active_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Count"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "expiring_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiring Count"
+          },
+          "expiring_days": {
+            "title": "Expiring Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active_count",
+          "expiring_count",
+          "expiring_days",
+          "as_of"
+        ],
+        "title": "ContractSummary",
         "type": "object"
       },
       "ContractSyncRequest": {
@@ -30914,6 +31072,57 @@
         "title": "FinanceApprovalPaymentDetail",
         "type": "object"
       },
+      "FinanceApprovalPaymentSummary": {
+        "description": "Null means a field the figure is built from is not fully readable.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "paid_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Amount"
+          },
+          "unpaid_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Amount"
+          },
+          "unpaid_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Count"
+          }
+        },
+        "required": [
+          "unpaid_amount",
+          "unpaid_count",
+          "paid_amount",
+          "as_of"
+        ],
+        "title": "FinanceApprovalPaymentSummary",
+        "type": "object"
+      },
       "FinanceApprovalQuery": {
         "additionalProperties": false,
         "properties": {
@@ -31498,6 +31707,30 @@
           "idempotency_key"
         ],
         "title": "FinanceApprovalRetryInput",
+        "type": "object"
+      },
+      "FinanceApprovalSummaryQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PROJECT_PAYMENT",
+                  "EXPENSE_CLAIM",
+                  "CORPORATE_PAYMENT",
+                  "LOAN_REQUEST"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Type"
+          }
+        },
+        "title": "FinanceApprovalSummaryQuery",
         "type": "object"
       },
       "FinanceFieldAccess": {
@@ -51928,6 +52161,17 @@
             ],
             "title": "Actor Id"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
           "after": {
             "items": {
               "$ref": "#/components/schemas/PositionCostSnapshot"
@@ -52020,6 +52264,7 @@
           "position_id",
           "company_id",
           "actor_id",
+          "actor_name",
           "commands",
           "before",
           "after",
@@ -52741,6 +52986,17 @@
             "title": "Company Id",
             "type": "integer"
           },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
           "field_access": {
             "additionalProperties": {
               "$ref": "#/components/schemas/FinanceFieldAccess"
@@ -52792,6 +53048,7 @@
           "position_code",
           "position_name",
           "company_id",
+          "company_name",
           "status"
         ],
         "title": "PositionCostOption",
@@ -67469,6 +67726,39 @@
         "title": "SessionUser",
         "type": "object"
       },
+      "SettlementAgingBucket": {
+        "description": "Days past due: ``current`` is not yet due (or has no due date), then 1-30 ... 90+.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "key": {
+            "enum": [
+              "current",
+              "1_30",
+              "31_60",
+              "61_90",
+              "over_90"
+            ],
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "amount"
+        ],
+        "title": "SettlementAgingBucket",
+        "type": "object"
+      },
       "SettlementAllocate": {
         "additionalProperties": false,
         "properties": {
@@ -67629,6 +67919,72 @@
           "attachment_index"
         ],
         "title": "SettlementAttachmentOut",
+        "type": "object"
+      },
+      "SettlementBillingMonth": {
+        "description": "``YYYY-MM``; a series is null when it is not listable or no amount is readable.",
+        "properties": {
+          "issued_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued Amount"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Amount"
+          }
+        },
+        "required": [
+          "month",
+          "issued_amount",
+          "received_amount"
+        ],
+        "title": "SettlementBillingMonth",
+        "type": "object"
+      },
+      "SettlementBillingTrend": {
+        "description": "Issued invoices against posted bank receipts for the last twelve months.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementBillingMonth"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "months",
+          "partial",
+          "as_of"
+        ],
+        "title": "SettlementBillingTrend",
         "type": "object"
       },
       "SettlementCandidate": {
@@ -68987,6 +69343,62 @@
         "title": "SettlementInvoicePage",
         "type": "object"
       },
+      "SettlementInvoiceSummary": {
+        "description": "Null means no visible project's amount is readable; partial means some were left out.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "month_issued_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Issued Amount"
+          },
+          "month_reversed_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Reversed Amount"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "pending_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Amount"
+          }
+        },
+        "required": [
+          "pending_amount",
+          "month_issued_amount",
+          "month_reversed_amount",
+          "partial",
+          "as_of"
+        ],
+        "title": "SettlementInvoiceSummary",
+        "type": "object"
+      },
       "SettlementLinkInput": {
         "additionalProperties": false,
         "properties": {
@@ -69782,6 +70194,66 @@
         "title": "SettlementReceiptPage",
         "type": "object"
       },
+      "SettlementReceiptSummary": {
+        "description": "Null means no visible project's amount is readable; partial means some were left out.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "month_received_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Received Amount"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month_received_amount",
+          "partial",
+          "as_of"
+        ],
+        "title": "SettlementReceiptSummary",
+        "type": "object"
+      },
+      "SettlementReceivableAging": {
+        "description": "The outstanding total by days past due; null and partial work as in the summaries.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementAgingBucket"
+            },
+            "title": "Buckets",
+            "type": "array"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "buckets",
+          "partial",
+          "as_of"
+        ],
+        "title": "SettlementReceivableAging",
+        "type": "object"
+      },
       "SettlementReceivableOut": {
         "properties": {
           "amount": {
@@ -69973,6 +70445,50 @@
           "items"
         ],
         "title": "SettlementReceivablePage",
+        "type": "object"
+      },
+      "SettlementReceivableSummary": {
+        "description": "Null means no visible project's amount is readable; partial means some were left out.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "outstanding_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Amount"
+          },
+          "overdue_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Amount"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "outstanding_amount",
+          "overdue_amount",
+          "partial",
+          "as_of"
+        ],
+        "title": "SettlementReceivableSummary",
         "type": "object"
       },
       "SettlementRecordOut": {
@@ -87101,6 +87617,84 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/cash-journal/summary": {
+      "get": {
+        "operationId": "modules_annotation_cash_api_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashJournalSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Summary",
+        "tags": [
+          "annotation-projects",
+          "annotation-cash"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/cash-journal/targets": {
       "get": {
         "operationId": "modules_annotation_cash_api_targets",
@@ -88694,6 +89288,208 @@
           }
         ],
         "summary": "Contracts",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/contracts/filter-options/{kind}": {
+      "get": {
+        "operationId": "modules_annotation_contract_api_contract_filter_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "contract_type",
+                "status"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 1024,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractFilterOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Filter Options",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/contracts/summary": {
+      "get": {
+        "operationId": "modules_annotation_contract_api_contract_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Contract Summary",
         "tags": [
           "annotation-projects"
         ]
@@ -113214,6 +114010,84 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/settlement/billing-trend": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_billing_trend",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementBillingTrend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Billing Trend",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/settlement/invoice-options": {
       "get": {
         "operationId": "modules_annotation_settlement_api_invoice_options",
@@ -113731,6 +114605,84 @@
           }
         ],
         "summary": "Create Group Invoice",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/settlement/invoices/summary": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_invoice_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementInvoiceSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Invoice Summary",
         "tags": [
           "annotation-projects",
           "annotation-settlement"
@@ -114269,6 +115221,84 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/settlement/receipts/summary": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_receipt_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceiptSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Receipt Summary",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/settlement/receipts/{receipt_id}": {
       "get": {
         "operationId": "modules_annotation_settlement_api_receipt_detail",
@@ -114609,6 +115639,16 @@
           },
           {
             "in": "query",
+            "name": "overdue_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Overdue Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -114699,6 +115739,162 @@
           }
         ],
         "summary": "Receivables",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/settlement/receivables/aging": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_receivable_aging",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceivableAging"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Receivable Aging",
+        "tags": [
+          "annotation-projects",
+          "annotation-settlement"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/settlement/receivables/summary": {
+      "get": {
+        "operationId": "modules_annotation_settlement_api_receivable_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceivableSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Receivable Summary",
         "tags": [
           "annotation-projects",
           "annotation-settlement"
@@ -143881,6 +145077,107 @@
           }
         ],
         "summary": "Records",
+        "tags": [
+          "integration",
+          "finance-approval"
+        ]
+      }
+    },
+    "/api/v1/integrations/finance-approvals/summary": {
+      "get": {
+        "operationId": "modules_integration_finance_approval_api_summary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "approval_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PROJECT_PAYMENT",
+                    "EXPENSE_CLAIM",
+                    "CORPORATE_PAYMENT",
+                    "LOAN_REQUEST"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceApprovalPaymentSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Summary",
         "tags": [
           "integration",
           "finance-approval"

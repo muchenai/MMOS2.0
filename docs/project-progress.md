@@ -2183,3 +2183,48 @@
     - `access.py:810/815` 可以改用 `select_related`；
   - 本次未经独立审查窗口复审，用户直接同意合并推送；
   - 本次未部署。
+
+### 2026-11-30 财务模块交互与排版 P1（分支待合并）
+
+- 用户 2026-11-29 要求在 P0 合并推送后开始 P1：财务首页 `/finance`；合同类型/状态改为下拉（后端新增选项接口）；岗位成本显示名称（后端新增名称字段）；各台账顶部加金额卡片。依据仍是 `C:/Users/Administrator/Desktop/学/2026-11-29-财务模块交互与排版审查-e016a75b.md` 第 157–169 行，其中第 4 条要求把工作台的“财务概览”页签改成指向财务首页的链接。
+- 分支 `feat/finance-ux-p1`，worktree `.worktrees/feat-finance-ux-p1`，基于 `48e502a8`。`bc455bb3e44a474590ba60a141c2d4bafcb18bdd` 合入 main `86fd625d`，该次合并只涉及后端和文档，自动合并，无冲突。主要提交：
+  - `82051205`：合同类型、状态改为下拉，选项按当前账号可见范围提供（新增选项接口）。
+  - `2c0aba3b`：岗位成本显示作业员和公司名称。
+  - `3ddef845`：`packages/ui` 新增金额卡片和列表汇总插槽。
+  - `fe52fe7a`、`57ceb6a9`：回款台账、应收台账的金额卡片，以及应收范围筛选。
+  - `21316755`、`40d2b687`、`abcc5ef9`、`146d7ef6`：开票台账的金额卡片，“待开票”卡可跳转。
+  - `ba47cfbc`、`e6605702`：审批台账的付款金额卡片。
+  - `d5fd3774`、`a7a1a447`：合同台账的“生效中”“即将到期”计数。
+  - `19d939da`：财务首页的应收账龄、月度开票/回款对比和日记账待办。
+  - `9253fa5f`：能力接口补上回款、应收的字段权限，此前缺失。
+  - `68a8576d`：登记财务首页的菜单位置，现金余额的位置改到首页。
+  - `c399beca`：前端财务首页，工作台的“财务概览”页签改为“财务首页”链接。
+  - `0cb8d7c18faa57a2dbe3734d0bd568cec7bfef4a`：e2e 改为从工作台链接进入财务首页。
+- 口径：
+  - 开票台账：只有“待开票”卡可点击，另有“本月已冲销”卡。
+  - 审批台账：“已付”是累计金额，外币和未成功读取的记录不计入。项目付款页没有这组卡片；分组账号的付款卡不可点击。
+  - 合同台账：两张卡都不可点击。
+  - 财务首页：
+    - 待核对包含已作废但仍处于待核对的流水；未关联金额只统计有效流水，并扣除退款。
+    - 无到期日的应收计入“未到期”。
+    - 月度对比中，开票只计 ISSUED，回款只计 POSTED 的 BANK_RECEIPT。
+    - 余额差额取最近一次对账记录，可能已过期（`is_stale`）。
+  - 入口：只有余额权限的账号不显示首页或工作台的财务入口。只有财务权限的账号进入工作台，或打开旧链接 `?tab=cash`，都会重定向到 `/finance`。
+- 本地验证：
+  - `corepack pnpm typecheck`、`corepack pnpm lint`、`scripts/static_checks.py`、`corepack pnpm build:web` 通过（`0cb8d7c1`）。
+  - `manage.py check` 无问题，`makemigrations --check --dry-run` 无变更；OpenAPI schema、CLI manifest 与重新导出的结果一致，api-client 已重新生成并提交（合并 main 后复核）。
+  - 定向 Vitest 80 项通过。`test:web:changed` 976 项中 975 项通过，唯一失败的 `ProjectSigningEditor` 用例在高负载下不稳定，单独复跑通过。
+  - 后端门禁 run `backend-b6164cce12ab`（HEAD `0cb8d7c1`）选取 9 个文件 132 项，全部通过。这 9 个文件是 `test_permission_locations`、`test_finance_capabilities`、`test_finance_home_summary`、`test_settlement_ledger_summary`、`test_settlement_invoice_summary`、`test_finance_approval_summary`、`test_contract_summary`、`test_contract_filter_options`、`payroll/tests/test_position_cost_commands`。合并 main 后，`test_permission_locations.py` 的 3 项基线失败已由 main 的 `4802ac41` 修复。
+- Playwright（operating-ui，模拟接口，自动化测试）：
+  - 财务首页和导航两条用例通过。原 fixture 缺少 `finance_access`、`field_access`，导致金额显示为“无权限”；日记账页另外需要模拟 `bank-account-options`。这些已补上。
+  - 日记账登记流程由 `project-specs/finance-cash.spec.ts` 覆盖，该用例需要真实后端，未运行。
+  - 另有 4 条失败，在 main `86fd625d` 上以同样的断言复现，属于基线问题，本分支未修：
+    - 成本待核对按钮缺失；
+    - 查看上期周报后“详细周报”页签未被选中；
+    - 周报表单填写超时；
+    - partial ratios 用例模拟的是 `operations/summary`，而页面实际读取 `dashboard/read`。
+- 未完成项：
+  - 真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 合并到 main 和推送需要用户明确同意，远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。

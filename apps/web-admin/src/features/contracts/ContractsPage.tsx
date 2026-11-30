@@ -3,13 +3,15 @@ const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Descriptions, Drawer, Input, Modal, Pagination, Select, Space, Table as AntTable } from 'antd';
-import { EntityListPage, FilterPanel, PageState, ScrollableListPage } from '@mmos/ui';
+import { EntityListPage, FilterPanel, PageState, ScrollableListPage, SummaryCards } from '@mmos/ui';
+import { withheld } from '../../shared/finance/totals';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { contractsApi } from './api';
 import { ContractDetail } from './ContractDetail';
+import { ContractFilterSelect } from './ContractFilterSelect';
 import { ContractSyncPanel } from './ContractSyncPanel';
 import { hrApi, onboardingContractPdfPath, type LocalOnboardingContractRow } from '../hr/api';
 import { ContractTermsDialog } from './ContractTermsDialog';
@@ -212,10 +214,21 @@ function ContractRecoveryDialog({ action, onboardingId, reference, close, saved 
 type ContractFilters = { search: string; type: string; status: string };
 const emptyFilters: ContractFilters = { search: "", type: "", status: "" };
 
+/** Counts of the whole ledger by contract dates, unaffected by the filters below them. */
+function ContractTotals({ totals }: { totals: { data?: Schema['ContractSummary']; error?: Error } }) {
+  const unavailable = withheld(totals);
+  return <SummaryCards items={[
+    // 合同状态 is free source text, so neither card reads it.
+    { label: "生效中", kind: "count", unit: "份", value: totals.data?.active_count, unavailable, hint: "按合同起止日期" },
+    { label: `${totals.data?.expiring_days ?? 90} 天内到期`, kind: "count", unit: "份", status: "warning", value: totals.data?.expiring_count, unavailable, hint: totals.data ? `自 ${totals.data.as_of} 起算` : undefined },
+  ]} />;
+}
+
 export default function ContractsPage({ capabilities }: { capabilities: Capabilities }) {
   const [syncOpen, setSyncOpen] = useState(false);
-  // `draft` follows the inputs; `filters` drives the request. Typing applies after a 300ms pause
-  // so each keystroke does not reload the list, while clearing a field applies at once.
+  // `draft` follows the inputs; `filters` drives the request. Typing in the search box applies
+  // after a 300ms pause so each keystroke does not reload the list; picking a type or status
+  // from its dropdown, or clearing any field, applies at once.
   const [draft, setDraft] = useState<ContractFilters>(emptyFilters);
   const [filters, setFilters] = useState<ContractFilters>(emptyFilters);
   const filterTimer = useRef<number | undefined>(undefined);
@@ -228,12 +241,12 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   const effectiveStatus = canReadField(fieldAccess, "status") ? filters.status : "";
   const canSearch = ["name", "number"].some(key => canReadField(fieldAccess, key));
   const effectiveSearch = canSearch ? filters.search : "";
-  const changeFilter = (key: keyof ContractFilters, value: string) => {
+  const changeFilter = (key: keyof ContractFilters, value: string, immediate = false) => {
     const next = { ...draft, [key]: value };
     setDraft(next);
     window.clearTimeout(filterTimer.current);
     const apply = () => { setFilters(next); setOffset(0); };
-    if (value === "") apply(); else filterTimer.current = window.setTimeout(apply, 300);
+    if (immediate || value === "") apply(); else filterTimer.current = window.setTimeout(apply, 300);
   };
   const canView = capabilities.contracts?.view === true;
   const state = useResource(useCallback(async (signal: AbortSignal) => {
@@ -245,6 +258,9 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
       throw error;
     }
   }, [canView, effectiveSearch, effectiveType, effectiveStatus, offset]), { refreshOnPermissionsChanged: true });
+  // Declared after the list so the list request still goes out first; a failure stays on the cards.
+  const totals = useResource(useCallback(async (signal: AbortSignal) => canView ? contractsApi.summary(signal) : undefined, [canView]), { refreshOnPermissionsChanged: true });
+  const refresh = () => { state.reload(); totals.reload(); };
   useEffect(() => {
     const clear = () => { window.clearTimeout(filterTimer.current); setSyncOpen(false); setSelected(undefined); setDraft(emptyFilters); setFilters(emptyFilters); setOffset(0); setPermissionRevision(value => value + 1); };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -257,12 +273,13 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
   const canManage = caps.configure || caps.delete || caps.sync || caps.retry || caps.history;
   if (!canView && !canManage) return <PageState state="forbidden" />;
   return <div className="contracts"><ScrollableListPage title="公司合同" showTitle={false}
+    summary={canView ? <ContractTotals totals={totals} /> : undefined}
     filters={<div role="search" aria-label="公司合同筛选" className="commercial-toolbar">
       {canView && <>
         {canSearch && <Input aria-label="搜索合同" placeholder="搜索编号或名称" allowClear value={draft.search} onChange={e => changeFilter("search", e.target.value)} />}
-        {canReadField(fieldAccess, "contract_type") && <Input aria-label="合同类型" placeholder="合同类型（完整名称）" allowClear value={draft.type} onChange={e => changeFilter("type", e.target.value)} />}
-        {canReadField(fieldAccess, "status") && <Input aria-label="合同状态" placeholder="合同状态（完整名称）" allowClear value={draft.status} onChange={e => changeFilter("status", e.target.value)} />}
-        <Button onClick={state.reload}>刷新</Button>
+        {canReadField(fieldAccess, "contract_type") && <ContractFilterSelect key={`type-${permissionRevision}`} kind="contract_type" label="合同类型" value={draft.type} onChange={value => changeFilter("type", value, true)} />}
+        {canReadField(fieldAccess, "status") && <ContractFilterSelect key={`status-${permissionRevision}`} kind="status" label="合同状态" value={draft.status} onChange={value => changeFilter("status", value, true)} />}
+        <Button onClick={refresh}>刷新</Button>
       </>}
       {canManage && <Button className="commercial-toolbar-action" onClick={() => setSyncOpen(true)}>同步管理</Button>}
     </div>}

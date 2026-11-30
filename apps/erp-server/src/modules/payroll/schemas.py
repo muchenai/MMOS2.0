@@ -275,6 +275,7 @@ class PositionCostOption(Schema):
     position_code: str | None
     position_name: str | None
     company_id: int
+    company_name: str | None
     status: str | None
 
 
@@ -327,6 +328,7 @@ class PositionCostChangeRow(Schema):
     position_id: int | None
     company_id: int
     actor_id: int | None
+    actor_name: str | None
     commands: list[PositionCostRecordedCommand]
     before: list[PositionCostSnapshot]
     after: list[PositionCostSnapshot]
