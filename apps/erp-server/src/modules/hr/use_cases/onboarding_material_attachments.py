@@ -36,10 +36,11 @@ from .onboarding_material_corrections import (
 def _validate_file(field, uploaded):
     if field not in MATERIAL_UPLOAD_FIELDS:
         raise HttpError(422, "不支持的资料附件类型")
-    form = MaterialIntakeForm()
-    form._check_upload(field, uploaded)
-    if form.errors:
-        message = next(iter(form.errors.get(field, ["附件不符合资料表单要求"])))
+    form = MaterialIntakeForm(data={}, files={field: uploaded})
+    form.fields[field].required = False
+    form.is_valid()
+    if form.errors.get(field):
+        message = form.errors[field][0]
         raise HttpError(422, str(message))
     suffix = PurePosixPath(uploaded.name or "").suffix.lower()
     if suffix not in MATERIAL_UPLOAD_FIELDS[field]:

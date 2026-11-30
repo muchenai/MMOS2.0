@@ -83,6 +83,7 @@ def _identity(row, source=None):
         employee_no=mce,
         sequence=mce_sequence(mce),
         person_id=row.person_id,
+        ownership_review={},
     ).exists()
 
 

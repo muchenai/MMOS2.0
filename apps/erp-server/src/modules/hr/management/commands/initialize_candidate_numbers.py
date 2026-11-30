@@ -14,8 +14,17 @@ class Command(BaseCommand):
         parser.add_argument("inventory", type=Path)
         parser.add_argument("--reference", required=True)
         parser.add_argument("--apply", action="store_true")
+        parser.add_argument(
+            "--reserve-occupancy",
+            action="store_true",
+            help=(
+                "Use a sources object with personnel, onboarding, departed and training_exits "
+                "groups. "
+                "Each group lists snapshots with reference, complete and numbers fields."
+            ),
+        )
 
-    def handle(self, *, inventory, reference, apply, **options):
+    def handle(self, *, inventory, reference, apply, reserve_occupancy, **options):
         try:
             content = inventory.read_bytes()
             entries = json.loads(content)
@@ -24,6 +33,7 @@ class Command(BaseCommand):
                 reference=reference,
                 digest=sha256(content).hexdigest(),
                 apply=apply,
+                reserve_occupancy=reserve_occupancy,
             )
         except (OSError, ValueError) as exc:
             raise CommandError(

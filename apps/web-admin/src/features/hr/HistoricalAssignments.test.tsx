@@ -44,7 +44,17 @@ it('submits the displayed record and person versions when correcting history', a
   fireEvent.click(await screen.findByRole('button', { name: '核对更正' }));
   const dialog = within(await screen.findByRole('dialog'));
   fireEvent.change(dialog.getByLabelText('任职结束日期'), { target: { value: '2025-12-31' } });
-  fireEvent.click(dialog.getByRole('button', { name: '保存并核对' }));
+  fireEvent.click(dialog.getByRole('button', { name: '预览补录内容' }));
+  expect(await dialog.findByText('请核对本次补录内容')).toBeVisible();
+  expect(dialog.getByText('纸质证明第3页')).toBeVisible();
+  expect(dialog.getByText('2025-12-31')).toBeVisible();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole('button', { name: '返回修改' }));
+  expect(dialog.getByLabelText('任职结束日期')).toHaveValue('2025-12-31');
+  fireEvent.click(dialog.getByRole('button', { name: '预览补录内容' }));
+  await dialog.findByText('请核对本次补录内容');
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole('button', { name: '确认保存补录' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/people/{person_id}/historical-assignments', expect.objectContaining({
     params: { path: { person_id: 7 } }, body: expect.objectContaining({ source_reference: '任职原件-001', expected_record_version: 2, expected_assignment_version: 4, effective_to: '2025-12-31' }),
   })));
@@ -56,9 +66,11 @@ it('keeps the original material and input visible after a version conflict', asy
   page(true);
   fireEvent.click(await screen.findByRole('button', { name: '核对更正' }));
   const dialog = within(await screen.findByRole('dialog'));
-  fireEvent.click(dialog.getByRole('button', { name: '保存并核对' }));
+  fireEvent.click(dialog.getByRole('button', { name: '预览补录内容' }));
+  await dialog.findByText('请核对本次补录内容');
+  fireEvent.click(dialog.getByRole('button', { name: '确认保存补录' }));
   await waitFor(() => expect(dialog.getByText('任职记录已变化，请刷新后核对')).toBeVisible());
-  expect(dialog.getByLabelText('可核实材料依据')).toHaveValue('纸质证明第3页');
+  expect(dialog.getByText('纸质证明第3页')).toBeVisible();
 });
 
 it('records an explicitly confirmed first assignment without inventing prior values', async () => {
@@ -70,7 +82,10 @@ it('records an explicitly confirmed first assignment without inventing prior val
   fireEvent.change(dialog.getByLabelText('补录或更正原因'), { target: { value: '已核对首次任职材料' } });
   fireEvent.click(dialog.getByRole('checkbox', { name: '已核实此次为首次任职，变动前无任职信息' }));
   await waitFor(() => expect(dialog.getByText('当时未任职')).toBeVisible());
-  fireEvent.click(dialog.getByRole('button', { name: '保存并核对' }));
+  fireEvent.click(dialog.getByRole('button', { name: '预览补录内容' }));
+  await dialog.findByText('请核对本次补录内容');
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole('button', { name: '确认保存补录' }));
   await waitFor(() => expect(post).toHaveBeenCalled());
   const body = post.mock.calls[0][1].body;
   expect(body.before).toBeNull();

@@ -214,7 +214,10 @@ def _source_facts(row, result):
         result.blockers.append("recruitment_number")
     if candidate and mce and mce == candidate.details.get("employee_no"):
         result.reservation = CandidateNumberReservation.objects.filter(
-            source_key=candidate.source_key, employee_no=mce, sequence=mce_sequence(mce)
+            source_key=candidate.source_key,
+            employee_no=mce,
+            sequence=mce_sequence(mce),
+            ownership_review={},
         ).first()
     if (
         result.reservation is None
