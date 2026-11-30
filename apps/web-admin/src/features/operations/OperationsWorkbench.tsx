@@ -14,11 +14,16 @@ import WeeklyReportPreview from './WeeklyReportPreview';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import { CashJournalPage } from './CashJournalPage';
 import { OperationsWorkbenchLoadingState } from './OperationsWorkbenchLoadingState';
-import type { Schema } from '../projects/api';
+import type { Capabilities, Schema } from '../projects/api';
 
 const OperatingSourcesPage = lazy(() => import('./OperatingSourcesPage').then(module => ({ default: module.OperatingSourcesPage })));
 const PeopleDashboardPage = lazy(() => import('../hr/PeopleDashboardPage').then(module => ({ default: module.PeopleDashboardPage })));
-const peopleTab = { key: 'people', label: '人事看板', children: <Suspense fallback={<PageState state="loading" />}><PeopleDashboardPage /></Suspense> };
+const FinanceHomePage = lazy(() => import('../finance-home/FinanceHomePage').then(module => ({ default: module.FinanceHomePage })));
+type WorkbenchTab = { key: string; label: string; children: ReactNode };
+const peopleTab: WorkbenchTab = { key: 'people', label: '人事看板', children: <Suspense fallback={<PageState state="loading" />}><PeopleDashboardPage /></Suspense> };
+// The finance home tab comes first, yet without a requested tab each account keeps its
+// former landing page: the operations dashboard, else the people dashboard, else the finance home.
+const LANDING_TABS = ['dashboard', 'people', 'finance'];
 const primaryLayers = ['.operating-primary-tabs > .ant-tabs-nav'];
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 function locationPeriod(params: URLSearchParams) {
@@ -33,10 +38,12 @@ function locationPeriod(params: URLSearchParams) {
 
 type WorkbenchNavigate = (url: string, options?: { replace?: boolean }) => void;
 
-// Both global-capability props are null while that snapshot is still loading.
-export default function OperationsWorkbench({ path, navigate, canViewPeopleDashboard: peopleAccess = false, canViewFinanceHome: homeAccess = false }: { path: string; navigate: WorkbenchNavigate; canViewPeopleDashboard?: boolean | null; canViewFinanceHome?: boolean | null }) {
+// Both global-capability flags are null while that snapshot is still loading; the finance
+// home tab renders from the same snapshot, passed as `capabilities`.
+export default function OperationsWorkbench({ path, navigate, capabilities, canViewPeopleDashboard: peopleAccess = false, canViewFinanceHome: homeAccess = false }: { path: string; navigate: WorkbenchNavigate; capabilities?: Capabilities | null; canViewPeopleDashboard?: boolean | null; canViewFinanceHome?: boolean | null }) {
   const canViewPeopleDashboard = peopleAccess === true;
-  const canViewFinanceHome = homeAccess === true;
+  const financeCapabilities = homeAccess === true ? capabilities ?? undefined : undefined;
+  const canViewFinanceHome = Boolean(financeCapabilities);
   const root = useRef<HTMLElement>(null);
   useStickyStack(root, primaryLayers);
   // Preserve the mounted resource owners while rechecking capabilities: a scoped
@@ -60,40 +67,37 @@ export default function OperationsWorkbench({ path, navigate, canViewPeopleDashb
   if (match) return caps.can_view ? <WeeklyReportDetail id={Number(match[1])} navigate={go} /> : <PageState state="forbidden" />;
   const preview = /^\/workbench\/projects\/(\d+)\/weeks\/(\d{4}-\d{2}-\d{2})$/.exec(path);
   if (preview) return caps.can_view ? <WeeklyReportPreview projectId={Number(preview[1])} weekStart={preview[2]} navigate={go} /> : <PageState state="forbidden" />;
-  // The finance overview tab moved to /finance: old ?tab=cash links and finance-only accounts land there.
-  const legacyCashTab = new URLSearchParams(window.location.search).get('tab') === 'cash';
-  const workbenchAllowed = caps.can_view || canViewPeopleDashboard;
-  if (legacyCashTab || !workbenchAllowed) {
-    if (peopleAccess === null || homeAccess === null) return <OperationsWorkbenchLoadingState />;
-    if (canViewFinanceHome) return <FinanceHomeRedirect navigate={navigate} />;
-    if (!workbenchAllowed) return <PageState state="forbidden" />;
+  // /finance and the former finance tab (?tab=cash) open the finance home tab; wait for
+  // global capabilities before falling back from such a link or forbidding the workbench.
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+  if (homeAccess === null && (requestedTab === 'finance' || requestedTab === 'cash')) return <OperationsWorkbenchLoadingState />;
+  if (!caps.can_view && !canViewPeopleDashboard && !canViewFinanceHome) {
+    return peopleAccess === null || homeAccess === null ? <OperationsWorkbenchLoadingState /> : <PageState state="forbidden" />;
   }
-  const financeHomeLink = canViewFinanceHome ? <Button type="link" onClick={() => go('/finance')}>财务首页</Button> : undefined;
+  const financeTab: WorkbenchTab | undefined = financeCapabilities && { key: 'finance', label: '财务首页', children: <Suspense fallback={<PageState state="loading" />}><FinanceHomePage capabilities={financeCapabilities} navigate={go} /></Suspense> };
   return <section ref={root} className="operations-workbench">
-    {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} canViewPeopleDashboard={canViewPeopleDashboard} extra={financeHomeLink} /> : <OverviewWorkbench extra={financeHomeLink} />}
+    {caps.can_view ? <BusinessWorkbench caps={caps} navigate={go} canViewPeopleDashboard={canViewPeopleDashboard} financeTab={financeTab} /> : <OverviewWorkbench canViewPeopleDashboard={canViewPeopleDashboard} financeTab={financeTab} />}
   </section>;
 }
 
-function FinanceHomeRedirect({ navigate }: { navigate: WorkbenchNavigate }) {
-  useEffect(() => { navigate('/finance', { replace: true }); }, [navigate]);
-  return <OperationsWorkbenchLoadingState />;
-}
+const landingTab = (tabs: string[]) => LANDING_TABS.find(tab => tabs.includes(tab)) ?? tabs[0];
 
 function useWorkbenchTab(allowed: string[]) {
   const key = allowed.join(',');
   const locationTab = useCallback((params: URLSearchParams) => {
-    const requested = params.get('tab');
+    const requested = params.get('tab') === 'cash' ? 'finance' : params.get('tab');
     const tabs = key.split(',');
-    return requested && tabs.includes(requested) ? requested : tabs[0];
+    return requested && tabs.includes(requested) ? requested : landingTab(tabs);
   }, [key]);
   const [tab, setTab] = useState(() => locationTab(new URLSearchParams(window.location.search)));
-  const current = allowed.includes(tab) ? tab : allowed[0];
+  const current = allowed.includes(tab) ? tab : landingTab(allowed);
   return { tab: current, setTab, locationTab };
 }
 
-// Users without operating-report access only reach the workbench for the people dashboard.
-function OverviewWorkbench({ extra }: { extra?: ReactNode }) {
-  const { tab, setTab, locationTab } = useWorkbenchTab(['people']);
+// Users without operating-report access reach the workbench for the finance home and/or the people dashboard.
+function OverviewWorkbench({ canViewPeopleDashboard, financeTab }: { canViewPeopleDashboard: boolean; financeTab?: WorkbenchTab }) {
+  const tabs = [...(financeTab ? [financeTab] : []), ...(canViewPeopleDashboard ? [peopleTab] : [])];
+  const { tab, setTab, locationTab } = useWorkbenchTab(tabs.map(item => item.key));
   useEffect(() => {
     const change = () => setTab(locationTab(new URLSearchParams(window.location.search)));
     window.addEventListener('popstate', change);
@@ -104,12 +108,12 @@ function OverviewWorkbench({ extra }: { extra?: ReactNode }) {
     params.set('tab', tab);
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}${window.location.hash}`);
   }, [tab]);
-  return <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} tabBarExtraContent={extra} items={[peopleTab]} />;
+  return <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={tabs} />;
 }
 
-function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, extra }: { caps: Schema['OperatingCapabilities']; navigate: (url: string) => void; canViewPeopleDashboard: boolean; extra?: ReactNode }) {
+function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab }: { caps: Schema['OperatingCapabilities']; navigate: (url: string) => void; canViewPeopleDashboard: boolean; financeTab?: WorkbenchTab }) {
   const initial = () => new URLSearchParams(window.location.search);
-  const { tab, setTab, locationTab } = useWorkbenchTab(['dashboard', 'reports', ...(canViewPeopleDashboard ? ['people'] : [])]);
+  const { tab, setTab, locationTab } = useWorkbenchTab([...(financeTab ? ['finance'] : []), 'dashboard', 'reports', ...(canViewPeopleDashboard ? ['people'] : [])]);
   const [project, setProject] = useState<number | undefined>(() => Number(initial().get('project')) || undefined);
   const [pm, setPm] = useState<number | undefined>(() => Number(initial().get('pm')) || undefined);
   const [kind, setKind] = useState(locationPeriod(initial()).kind);
@@ -157,7 +161,8 @@ function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, extra }: { 
     {projects.error && <Alert type="error" title={projects.error.message} action={<Button onClick={projects.reload}>重试项目列表</Button>} />}
   </>;
   return <div className="operating-business">
-    <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} tabBarExtraContent={extra} items={[
+    <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={[
+      ...(financeTab ? [financeTab] : []),
       { key: 'dashboard', label: '经营看板', children: <>{filters}<OperatingDashboard query={query} projects={choices} isFinance={caps.is_finance} navigate={navigate} /></> },
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },
       ...(canViewPeopleDashboard ? [peopleTab] : []),

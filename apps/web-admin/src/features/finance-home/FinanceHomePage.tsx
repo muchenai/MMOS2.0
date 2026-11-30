@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { Button, Empty } from "antd";
+import { useCallback, useMemo, type ReactNode } from "react";
+import { Empty } from "antd";
 import type { EChartsOption } from "echarts";
-import { PageHeader, SummaryCards, formatSummaryAmount, type SummaryCard } from "@mmos/ui";
+import { SummaryCards, formatSummaryAmount, type SummaryCard } from "@mmos/ui";
 import type { Capabilities, Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
@@ -33,12 +33,10 @@ function currentMonth() {
   return { date_from: `${today.slice(0, 8)}01`, date_to: today };
 }
 
+/** The workbench's 财务首页 tab: the tab label names it, so the page carries no header of its own. */
 export function FinanceHomePage({ capabilities, navigate }: { capabilities: Capabilities; navigate: Navigate }) {
-  // Remounting the body reloads every figure, including the embedded cash analysis.
-  const [revision, setRevision] = useState(0);
   return <section className="finance-home" aria-label="财务首页">
-    <PageHeader title="财务首页" actions={<Button onClick={() => setRevision(value => value + 1)}>刷新</Button>} />
-    <FinanceHomeBody key={revision} capabilities={capabilities} navigate={navigate} />
+    <FinanceHomeBody capabilities={capabilities} navigate={navigate} />
   </section>;
 }
 

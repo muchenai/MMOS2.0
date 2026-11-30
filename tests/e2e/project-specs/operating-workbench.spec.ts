@@ -171,15 +171,20 @@ test("comparison drilldown and browser back preserve the dashboard filter scope"
   expect(state.errors).toEqual([]);
 });
 
-test("the workbench links to the finance home, which keeps the cash components and net drilldown and opens the journal", async ({ page }, info) => {
+test("the workbench finance home tab keeps the cash components and net drilldown and opens the journal", async ({ page }, info) => {
   const state = await fixture(page, true);
   await page.goto("/test/browser/operating-workbench.html?finance_home=1");
   await expect(page.getByRole("tab", { name: "经营看板", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "财务概览", exact: true })).toHaveCount(0);
-  await page.locator(".operating-primary-tabs > .ant-tabs-nav").getByRole("button", { name: "财务首页", exact: true }).click();
+  const harnessPath = new URL(page.url()).pathname;
+  await page.locator(".operating-primary-tabs > .ant-tabs-nav").getByRole("tab", { name: "财务首页", exact: true }).click();
   const home = page.getByRole("region", { name: "财务首页", exact: true });
   await expect(home).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/finance");
+  // The finance home is a workbench tab now: only the tab query changes, and the page carries no title bar or refresh button.
+  expect(new URL(page.url()).pathname).toBe(harnessPath);
+  await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("finance");
+  await expect(home.getByRole("heading", { name: "财务首页", exact: true })).toHaveCount(0);
+  await expect(home.getByRole("button", { name: /^刷\s*新$/ })).toHaveCount(0);
   await expect(home.getByRole("button", { name: "本月净收支 800.00元", exact: true })).toBeVisible();
   await expect(home.getByText("收入 1,000.00 元 / 支出 200.00 元", { exact: true })).toBeVisible();
   await expect(home.getByLabel("未关联支出", { exact: true })).toContainText("100.00");
@@ -207,7 +212,7 @@ test("operating roles retain independent chart selections and create a versioned
   const state = await fixture(page);
   await page.goto("/test/browser/operating-workbench.html");
   await expect(page.getByRole("tab", { name: "财务概览", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "财务首页", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "财务首页", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "配置趋势项目", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "合成项目1", exact: true }).first()).toBeVisible();
   await page.screenshot({ path: info.outputPath("operating-dashboard-desktop.png"), fullPage: true });
@@ -252,9 +257,9 @@ test("workbench uses one navigation row and preserves business filters across ta
   const state = await fixture(page, true);
   await page.goto("/test/browser/operating-workbench.html?finance_home=1&tab=dashboard&project=1&pm=1&kind=month&date=2026-10-28");
   const navigation = page.locator(".operating-primary-tabs > .ant-tabs-nav");
-  await expect(navigation.getByRole("tab")).toHaveCount(2);
-  // The finance home link shares the tab row instead of adding a finance tab.
-  await expect(navigation.getByRole("button", { name: "财务首页", exact: true })).toBeVisible();
+  // The finance home tab leads the row, yet an explicit dashboard link still lands on the dashboard.
+  await expect(navigation.getByRole("tab")).toHaveText([/^财务首页$/, /^经营看板$/, /详细周报/]);
+  await expect(navigation.getByRole("tab", { name: "财务首页", exact: true })).toHaveAttribute("aria-selected", "false");
   await expect(page.getByRole("tab", { name: "经营看板", exact: true })).toHaveCount(1);
   await expect(navigation.getByRole("tab", { name: "经营看板", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("合计产值（元）", { exact: true })).toBeVisible();

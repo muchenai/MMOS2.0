@@ -13,7 +13,6 @@ import { financeApprovalSections, financeApprovalSectionPath } from "../features
 import { HR_APPROVAL_ROOT, type ApprovalDefinition } from '../features/hr/approvalSections';
 import { canViewOutputPersonTypes } from '../features/output-person-types/access';
 import { canOpenIncentiveSettings } from '../features/project-incentives/access';
-import { canViewFinanceHome } from "../features/finance-home/access";
 
 export interface NavigationContext {
   capabilities: Capabilities;
@@ -74,8 +73,8 @@ export function buildNavigation({
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }
 
-  // Finance menu: home, funds, billing and collection, approvals and payments, then standalone pages.
-  if (canViewFinanceHome(capabilities)) financeItems.push({ key: "/finance", label: "财务首页" });
+  // Finance menu: funds, billing and collection, approvals and payments, then standalone pages.
+  // The finance home is the workbench's 财务首页 tab, so it has no menu item of its own.
   if (fundItems.length) financeItems.push({ key: "finance-funds", label: "资金", children: fundItems });
   if (billingItems.length) financeItems.push({ key: "finance-billing", label: "开票与回款", children: billingItems });
   const generalApprovals = canViewFinanceApprovals(capabilities);
@@ -153,7 +152,6 @@ const navigationIcons = {
   "/acceptances": CheckSquareOutlined,
   "/billing-applications": FileDoneOutlined,
   "/project-group-settings": SettingOutlined,
-  "/finance": HomeOutlined,
   "finance-funds": BankOutlined,
   "finance-billing": FileDoneOutlined,
   "/finance/customers": BankOutlined,

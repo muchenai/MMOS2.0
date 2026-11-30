@@ -34,7 +34,8 @@ let pendingCaps: ReturnType<typeof deferred> | undefined;
 let pendingSummary: ReturnType<typeof deferred> | undefined;
 const calls = (endpoint: string) => get.mock.calls.filter(([path]) => path === `/api/v1/annotation-projects/operations/${endpoint}`);
 
-beforeAll(async () => { await import('./OperationsWorkbench'); });
+// Preload the lazily imported workbench and its finance home tab so the first render is not timed against module loading.
+beforeAll(async () => { await Promise.all([import('./OperationsWorkbench'), import('../finance-home/FinanceHomePage')]); });
 beforeEach(() => {
   sessionStorage.clear();
   window.history.replaceState({}, '', '/?tab=dashboard&project=1');
@@ -52,31 +53,37 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('sends a bank-only finance account from the workbench to the finance home without cash-journal reads', async () => {
+const financeReads = () => get.mock.calls.filter(([path]) => /\/(cash-journal|cash-journal\/summary|cash-overview|bank-balances)$/.test(path)).map(([path]) => path);
+
+it('sends the former /finance address of a bank-only finance account to the workbench finance tab without cash-journal reads', async () => {
   caps = { ...baseCaps, can_view: false, can_view_bank_accounts: true };
+  window.history.replaceState({}, '', '/finance');
   const originalGet = get.getMockImplementation()!;
   get.mockImplementation(async (path: string, options: unknown) => path === '/api/v1/annotation-projects/capabilities'
     ? ok({ ...EMPTY_CAPABILITIES, finance_access: true, can_view_bank_accounts: true, operations: { 'annotation.view_bank_accounts': true } })
     : path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
   render(<AppProviders><App /></AppProviders>);
   const home = await screen.findByRole('region', { name: '财务首页' });
-  expect(window.location.pathname).toBe('/finance');
+  expect(window.location.pathname).toBe('/');
+  expect(new URLSearchParams(window.location.search).get('tab')).toBe('finance');
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['财务首页']);
   expect(await within(home).findByText('账户总余额')).toBeVisible();
   expect(get.mock.calls.some(([path]) => path.endsWith('/cash-journal') || path.endsWith('/cash-overview'))).toBe(false);
 });
 
-it('defaults a combined operations and finance account to the operations dashboard', async () => {
+it('defaults a combined operations and finance account to the operations dashboard with the finance tab unopened', async () => {
   caps = { ...baseCaps, can_view_cash: true, can_view_bank_accounts: true };
   window.history.replaceState({}, '', '/');
   const originalGet = get.getMockImplementation()!;
-  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/cash-overview')
-    ? ok({ field_access: fullFinanceAccess('cash_overview'), income: '1', expense: '0', net: '1', count: 1, trend: [], composition: [], payers: [], exclusions: [] })
-    : path.endsWith('/bank-balances')
-      ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') })
-      : originalGet(path, options));
+  get.mockImplementation(async (path: string, options: unknown) => path === '/api/v1/annotation-projects/capabilities'
+    ? ok({ ...EMPTY_CAPABILITIES, finance_access: true, can_view_bank_accounts: true, operations: { 'annotation.view_cash_journal': true, 'annotation.view_bank_accounts': true } })
+    : originalGet(path, options));
   render(<AppProviders><App /></AppProviders>);
   expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
-  expect(get.mock.calls.some(([path]) => path.endsWith('/cash-overview'))).toBe(false);
+  expect(screen.getByRole('tab', { name: '财务首页' })).toHaveAttribute('aria-selected', 'false');
+  expect(screen.getByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
+  // The unopened finance tab is not rendered, so the dashboard landing reads no finance ledger.
+  expect(financeReads()).toEqual([]);
 });
 
 it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during capability refresh; permits explicit %s', async recovery => {

@@ -43,6 +43,24 @@ FIN = FINANCE_WORKSPACE
 MENU_PAGES = (
     MenuPage("workbench", ("工作台",), "/", note="登录后默认可见；各页签按对应权限显示。"),
     MenuPage(
+        "finance_home",
+        ("工作台", "财务首页"),
+        "/?tab=finance",
+        entry=(
+            (FIN, "annotation.view_cash_journal"),
+            (FIN, "annotation.view_bank_accounts"),
+            (FIN, "annotation.view_project", "annotation.view_settlement_invoice"),
+            (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
+            (FIN, "annotation.view_project", "annotation.view_settlement_receivable"),
+            (FIN, "integration.view_finance_approval"),
+        ),
+        note=(
+            "工作台中的财务首页页签；汇总各财务台账的金额与待办，每张卡片按对应台账的权限显示，"
+            "账户余额随日记账收支分析显示。"
+        ),
+        in_navigation=False,
+    ),
+    MenuPage(
         "requirements",
         ("项目中心", "需求列表"),
         "/requirements",
@@ -214,20 +232,6 @@ MENU_PAGES = (
         ("人事管理", "飞书同步中心"),
         "/directory-sync",
         entry=(("integration.view_sync",), ("integration.configure_hr_approvals",)),
-    ),
-    MenuPage(
-        "finance_home",
-        ("财务", "财务首页"),
-        "/finance",
-        entry=(
-            (FIN, "annotation.view_cash_journal"),
-            (FIN, "annotation.view_bank_accounts"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_invoice"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_receivable"),
-            (FIN, "integration.view_finance_approval"),
-        ),
-        note="汇总各财务台账的金额与待办；每张卡片按对应台账的权限显示，账户余额随日记账收支分析显示。",
     ),
     MenuPage(
         "cash_journal",

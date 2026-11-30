@@ -15,38 +15,15 @@ const base: Capabilities = {
   person_id: 7,
 };
 
-it("orders the finance menu as home, funds, billing and collection, approvals and payments, contracts and position costs", () => {
+it("orders the finance menu as funds, billing and collection, approvals and payments, contracts and position costs", () => {
   const operations = { "annotation.view_customers": true, "annotation.view_project": true, "annotation.view_settlement_invoice": true, "annotation.view_settlement_receipt": true, "annotation.view_cash_journal": true, "annotation.view_bank_accounts": true, "integration.view_finance_approval": true };
   const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", finance_access: true, operations, contracts: { view: true }, position_costs: { view_position_costs: true } }, canReadAudit: false });
   const finance = items.find(item => item.key === "finance-management")?.children ?? [];
-  expect(finance.map(item => item.label)).toEqual(["财务首页", "资金", "开票与回款", "审批与付款", "公司合同", "岗位成本"]);
-  expect(finance[0].key).toBe("/finance");
-  expect(finance[1].children?.map(item => [item.key, item.label])).toEqual([["/workbench/cash", "日记账"], ["/finance/banking", "银行账户"]]);
-  expect(findNavigationLabel(items, "/finance")).toBe("财务首页");
+  // The finance home is the workbench's 财务首页 tab, not a finance menu item.
+  expect(finance.map(item => item.label)).toEqual(["资金", "开票与回款", "审批与付款", "公司合同", "岗位成本"]);
+  expect(JSON.stringify(items)).not.toContain('"key":"/finance"');
+  expect(finance[0].children?.map(item => [item.key, item.label])).toEqual([["/workbench/cash", "日记账"], ["/finance/banking", "银行账户"]]);
   expect(items.find(item => item.key === "/finance/customers")?.label).toBe("客户管理");
-});
-
-const homeLedgers: Record<string, boolean>[] = [
-  { "annotation.view_cash_journal": true },
-  { "annotation.view_bank_accounts": true },
-  { "annotation.view_project": true, "annotation.view_settlement_invoice": true },
-  { "annotation.view_project": true, "annotation.view_settlement_receipt": true },
-  { "annotation.view_project": true, "annotation.view_settlement_receivable": true },
-  { "integration.view_finance_approval": true },
-];
-it.each(homeLedgers)("offers the finance home to a reader of any summarised ledger %j", operations => {
-  const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", can_view_projects: false, finance_access: true, operations };
-  expect(buildNavigation({ capabilities, canReadAudit: false }).find(item => item.key === "finance-management")?.children?.[0].key).toBe("/finance");
-  expect(JSON.stringify(buildNavigation({ capabilities: { ...capabilities, finance_access: false }, canReadAudit: false }))).not.toContain('"key":"/finance"');
-});
-
-it.each<Record<string, boolean>>([
-  { "annotation.view_settlement_invoice": true, "annotation.view_settlement_receivable": true },
-  { "annotation.manage_cash_journal": true, "annotation.view_customers": true },
-  { "annotation.view_cash_balance": true },
-])("keeps the finance home hidden without a summarised ledger it can list %j", operations => {
-  const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", can_view_projects: false, finance_access: true, operations, contracts: { view: true } };
-  expect(JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }))).not.toContain('"key":"/finance"');
 });
 
 it.each([
@@ -287,8 +264,8 @@ describe("buildNavigation", () => {
     ]);
     const finance = items.find((item) => item.key === "finance-management");
     expect(finance?.label).toBe("财务");
-    expect(finance?.children?.map((item) => [item.key, item.label])).toEqual([["/finance", "财务首页"], ["finance-billing", "开票与回款"]]);
-    expect(finance?.children?.[1].children?.map((item) => [item.key, item.label])).toEqual([
+    expect(finance?.children?.map((item) => [item.key, item.label])).toEqual([["finance-billing", "开票与回款"]]);
+    expect(finance?.children?.[0].children?.map((item) => [item.key, item.label])).toEqual([
       ["/invoices", "开票"],
       ["/receipts", "回款"],
     ]);

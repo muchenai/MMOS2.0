@@ -140,16 +140,18 @@ it('keeps the all-type payment total unclickable for accounts that browse approv
   expect(screen.queryByRole('region', { name: '资金与应收' })).not.toBeInTheDocument();
 });
 
-it('explains an empty home and reloads every figure on refresh', async () => {
+it('explains an empty home and, as a workbench tab, carries no title bar or refresh button', async () => {
   const { unmount } = render(<FinanceHomePage capabilities={capabilities([])} navigate={vi.fn()} />);
   expect(screen.getByText('当前账号暂无可显示的财务汇总')).toBeVisible();
   expect(get).not.toHaveBeenCalled();
   unmount();
 
   render(<FinanceHomePage capabilities={capabilities(['annotation.view_bank_accounts'])} navigate={vi.fn()} />);
-  expect(await screen.findByRole('button', { name: '账户总余额 1,000.00元' })).toBeVisible();
+  const home = screen.getByRole('region', { name: '财务首页' });
+  expect(await within(home).findByRole('button', { name: '账户总余额 1,000.00元' })).toBeVisible();
   expect(requested(BANKS)).toBe(1);
-  fireEvent.click(screen.getByRole('button', { name: /^刷\s*新$/ }));
-  await waitFor(() => expect(requested(BANKS)).toBe(2));
-  expect(await screen.findByRole('button', { name: '账户总余额 1,000.00元' })).toBeVisible();
+  // The workbench tab label names the page; only the bank ledger's balance and to-do cards remain clickable.
+  expect(within(home).queryByRole('heading', { name: '财务首页' })).not.toBeInTheDocument();
+  expect(within(home).queryByRole('button', { name: /^刷\s*新$/ })).not.toBeInTheDocument();
+  expect(within(home).getAllByRole('button').map(button => button.textContent)).toEqual([expect.stringContaining('账户总余额'), expect.stringContaining('余额有差额的账户')]);
 });
