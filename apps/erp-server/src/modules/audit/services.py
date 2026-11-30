@@ -1163,6 +1163,18 @@ BUSINESS_FIELDS["position_cost_change"] = {
 BUSINESS_FIELDS["position_cost_change"].add("generation")
 BUSINESS_ACTIONS.update({"position_cost_batch.applied", "position_cost_batch.retried"})
 
+BUSINESS_FIELDS["people_dashboard_read"] = {
+    "endpoint",
+    "preset",
+    "date_from",
+    "date_to",
+    "dimension",
+    "event_type",
+    "offset",
+    "limit",
+}
+BUSINESS_ACTIONS.add("people_dashboard.read_failed")
+
 BUSINESS_FIELDS["finance_approval_record"] = {
     "read_status",
     "job_id",
