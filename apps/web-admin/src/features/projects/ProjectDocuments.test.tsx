@@ -43,9 +43,10 @@ it("opens only the source modal for OUTPUT focus and saves through output config
   expect(screen.queryByLabelText("项目管理文档链接")).not.toBeInTheDocument();
   fireEvent.click(await dialog.findByRole("tab", { name: "已保存配置" }));
   const savedPane = within(await dialog.findByRole("tabpanel", { name: "已保存配置" }));
-  expect(savedPane.getByText("保存时校验")).toBeVisible();
+  await waitFor(() => expect(savedPane.getByText("保存时校验")).toBeVisible());
   fireEvent.click(dialog.getByRole("tab", { name: "来源设置" }));
   const sourcePane = within(await dialog.findByRole("tabpanel", { name: "来源设置" }));
+  await waitFor(() => expect(sourcePane.getByLabelText("飞书产出表格链接")).toBeVisible());
   expect(dialog.getByRole("button", { name: "停用来源" })).toBeVisible();
   fireEvent.change(sourcePane.getByLabelText("飞书产出表格链接"), { target: { value: "https://tenant.feishu.cn/sheets/new?sheet=s2" } });
   fireEvent.click(dialog.getByRole("button", { name: "保存产出配置" }));
@@ -149,7 +150,7 @@ it("never submits an empty edited management link", async () => {
   show();
   fireEvent.change(await screen.findByLabelText("项目管理文档链接"), { target: { value: " " } });
   fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
-  expect(await screen.findByText("请填写链接")).toBeVisible();
+  await waitFor(() => expect(screen.getByText("请填写链接")).toBeVisible());
   expect(post).not.toHaveBeenCalled();
 });
 it("clears the documents and management draft when save authorization is revoked", async () => {
