@@ -31,6 +31,10 @@ def assign_candidate_number(source_key, legacy_number=None):
     """Inside the candidate transaction, allocate or report an independent number issue."""
     counter = lock_number_counter()
     owned = CandidateNumberReservation.objects.filter(source_key=source_key).first()
+    if (owned and owned.ownership_review) or CandidateNumberReservation.objects.filter(
+        ownership_review__source_keys__contains=[source_key]
+    ).exists():
+        return None, "legacy_number_conflict"
     if owned:
         if legacy_number and owned.employee_no != legacy_number:
             return owned.employee_no, "legacy_number_conflict"
@@ -63,7 +67,11 @@ def claim_person_number(employee_no, person_id, *, counter=None):
     number, created = CandidateNumberReservation.objects.get_or_create(
         sequence=sequence, defaults={"employee_no": employee_no, "person_id": person_id}
     )
-    if not created and (number.employee_no != employee_no or number.person_id != person_id):
+    if not created and (
+        number.ownership_review
+        or number.employee_no != employee_no
+        or number.person_id != person_id
+    ):
         raise ValueError("number_already_reserved")
     _raise_high_water(counter, sequence)
 
@@ -83,6 +91,7 @@ def transfer_formal_number(reservation, *, source_key, person):
             employee_no=person.employee_no,
             source_key=source_key,
             person__isnull=True,
+            ownership_review={},
         ).update(person=person)
     ):
         raise NumberOwnershipConflict("number_already_reserved")
@@ -197,15 +206,21 @@ def _reservation_conflicts(numbers):
 
 
 @transaction.atomic
-def initialize_candidate_numbers(*, entries, reference, digest, apply=False):
+def initialize_candidate_numbers(
+    *, entries, reference, digest, apply=False, reserve_occupancy=False
+):
     """Require the complete authoritative inventory before enabling allocation."""
     if (
-        not isinstance(entries, list)
+        not isinstance(entries, dict if reserve_occupancy else list)
         or not reference.strip()
         or len(reference) > 128
         or not re.fullmatch(r"[a-f0-9]{64}", digest)
     ):
         raise ValueError("invalid_number_inventory")
+    if reserve_occupancy:
+        from .historical_number_occupancy import initialize_occupancy
+
+        return initialize_occupancy(entries, reference=reference, digest=digest, apply=apply)
     counter = lock_number_counter() if apply else None
     if counter and counter.initialized_at:
         if (counter.inventory_reference, counter.inventory_digest) != (reference, digest):
