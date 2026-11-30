@@ -2279,3 +2279,16 @@
   - 本次未经独立审查窗口复审；
   - 远端 CI 未运行，不能据本地结果声明通过；
   - 本次未部署。
+
+### 2026-11-30 财务首页并入工作台页签合并入 main `2eba2a99`
+
+- 用户 2026-11-30 回复“同意”合并并推送；未要求部署。
+- 合并：合并前 `git fetch` 确认 origin/main 仍为 `2c800a4d`，分支领先 2 个提交、落后 0 个。主工作区 main 以 `--no-ff` 合入 `feat/workbench-finance-tab`，合并提交 `2eba2a9934c989c4fad9dda085903f33d2aa37ad`，树与分支 `2b1caf36` 相同，上一条记录的本地验证结论适用。用户未提交的 `AGENTS.md`（哈希 `005081f7`）与两份 superpowers 草稿未改动。
+- 推送：`git push origin main`，范围 `2c800a4d..2eba2a99`。
+- 远端 CI：Engineering baseline run `46345374801`（push 触发，headSha `2eba2a99`，创建于 2026-11-30T03:10:26Z），写本条时仍在排队，不能声明通过。上一轮 `6ddb3228` 的 run `46333810309` 结论为 failure，失败在 `Verify Django and migrations` 步骤：后端 2 项失败（`test_leaving_person_is_not_eligible_for_account`、`test_detail_separates_unconnected_legacy_from_conflicting_receipt`），10481 项通过。
+- 清理：4186 分支预览已停止；`.worktrees/workbench-finance-tab` 已移除，移除前先删除了 `apps/web-admin/dist`，残留的 1178 个 pnpm junction 和 619 个空目录已逐个非递归删除（无残留文件，junction 目标均在该目录内）；分支 `feat/workbench-finance-tab` 已删除。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 尚未完成；
+  - 本次未部署，局域网服务器仍为 `6ddb3228`。
