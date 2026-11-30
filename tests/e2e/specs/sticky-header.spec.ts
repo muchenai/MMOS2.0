@@ -73,8 +73,8 @@ for (const [path, endpoint] of [
     });
     await page.goto(path);
     await expect(page.getByText("导航层级验证 20", { exact: true })).toBeAttached();
-    await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
+    await page.evaluate(() => window.scrollTo({ top: 300, behavior: "instant" }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300);
     expect(await page.locator(".erp-topbar").evaluate(element => {
       const box = element.getBoundingClientRect();
       // Probe both fixed edges as well as the breadcrumb area, not only the center.
@@ -116,7 +116,15 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) for (const sce
     await expect.poll(async () => (await header.boundingBox())!.y).toBeCloseTo(0, 0);
     await expect.poll(async () => (await main.boundingBox())!.y).toBeLessThan(0);
     const scrolledHeader = (await header.boundingBox())!;
-    await expect.poll(async () => Math.abs((await statusTabs.boundingBox())!.y - scrolledHeader.height)).toBeLessThanOrEqual(1);
+    const filters = page.getByRole("search", { name: "需求列表筛选" });
+    const pinFilters = scenario.name !== "mobile-landscape";
+    await expect(filters).toHaveAttribute("data-sticky-layer", pinFilters ? "pinned" : "flow");
+    if (pinFilters)
+      await expect.poll(async () => Math.abs((await filters.boundingBox())!.y - scrolledHeader.height)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => {
+      const filterHeight = pinFilters ? (await filters.boundingBox())!.height : 0;
+      return Math.abs((await statusTabs.boundingBox())!.y - scrolledHeader.height - filterHeight);
+    }).toBeLessThanOrEqual(1);
     await expect.poll(async () => {
       const tabs = (await statusTabs.boundingBox())!;
       return Math.abs((await column.boundingBox())!.y - tabs.y - tabs.height);
@@ -164,7 +172,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) for (const sce
 }
 
 for (const [path, selector] of [
-  ["/requirements/new", ".requirement-source-panel"],
+  ["/requirements/new", "main aside:has(h2:text-is('原文识别'))"],
   ["/todos/5", ".review-decision--compact"],
 ] as const) {
   test(`existing sticky panel clears the shared header on ${path}`, async ({ page }) => {
@@ -189,9 +197,11 @@ for (const [path, selector] of [
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400);
     const headerBottom = (await page.locator(".erp-topbar").boundingBox())!.height;
     await expect.poll(async () => (await panel.boundingBox())!.y).toBeGreaterThanOrEqual(headerBottom + 20);
-    expect(await panel.locator("h2, h4").first().evaluate(element => {
+    const overlap = await panel.locator("h2, h4").first().evaluate(element => {
       const box = element.getBoundingClientRect();
-      return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-    })).toBe(true);
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return element.contains(hit) ? null : { coveredBy: hit?.className, top: box.top, left: box.left };
+    });
+    expect(overlap).toBeNull();
   });
 }

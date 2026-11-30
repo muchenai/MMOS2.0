@@ -26,8 +26,8 @@ test("real anonymous API denies protected access", async ({ request }) => {
   );
 });
 
-test("development proxy preserves the browser origin for CSRF-protected writes", async ({ request }) => {
-  const origin = process.env.E2E_BASE_URL ?? "http://127.0.0.1:4173";
+test("development proxy preserves the browser origin for CSRF-protected writes", async ({ request, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
   const session = await request.get("/api/v1/iam/session");
   expect(session.status()).toBe(200);
   const csrf = (await request.storageState()).cookies.find(
@@ -51,7 +51,7 @@ test("development proxy preserves the browser origin for CSRF-protected writes",
 
 // 页面交互使用明确的合成会话；不把此测试当作真实飞书授权成功。
 test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
-  await page.route("**/api/v1/approvals/todos/count", (route) =>
+  await page.route(/\/api\/v1\/(approvals\/todos\/count|annotation-projects\/notifications\/unread-count)$/, (route) =>
     route.fulfill({ json: { count: 0 } }),
   );
   await page.route("**/api/v1/iam/session", (route) =>
@@ -90,7 +90,7 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   );
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "当前位置" }).getByText("工作台", { exact: true })).toBeVisible();
-  await expect(page.locator(".erp-brand")).toContainText("MMOS");
+  await expect(page.locator(".erp-brand").getByRole("img", { name: "MMOS" })).toBeVisible();
   await expect(page.getByText("项目中心")).toBeVisible();
   await page.getByText("项目中心").click();
   await expect(
@@ -130,10 +130,7 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
   }
   await page.getByRole("menuitem", { name: "我的账号" }).click();
   await expect(page.getByText("E001")).toBeVisible();
-  await page.getByRole("menuitem", { name: "系统说明" }).click();
-  await expect(
-    page.getByText("为单人开发收敛的企业经营管理 ERP"),
-  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "系统说明" })).toHaveCount(0);
   await personalMenu.hover();
   await page.getByRole("menuitem", { name: "退出登录" }).click();
   await expect(
@@ -144,7 +141,10 @@ test("authorized layout navigates and logs out", async ({ page }, testInfo) => {
 
 test("mobile shell and unauthorized audit route", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route("**/api/v1/approvals/todos/count", (route) =>
+  await page.route("**/api/v1/annotation-projects/operations/capabilities", (route) =>
+    route.fulfill({ json: { can_view: false, can_view_cash: false } }),
+  );
+  await page.route(/\/api\/v1\/(approvals\/todos\/count|annotation-projects\/notifications\/unread-count)$/, (route) =>
     route.fulfill({ json: { count: 0 } }),
   );
   await page.route("**/api/v1/iam/session", (route) =>
