@@ -45,7 +45,7 @@ it('submits the displayed record and person versions when correcting history', a
   const dialog = within(await screen.findByRole('dialog'));
   fireEvent.change(dialog.getByLabelText('任职结束日期'), { target: { value: '2025-12-31' } });
   fireEvent.click(dialog.getByRole('button', { name: '预览补录内容' }));
-  expect(await dialog.findByText('请核对本次补录内容')).toBeVisible();
+  await waitFor(() => expect(dialog.getByText('请核对本次补录内容')).toBeVisible());
   expect(dialog.getByText('纸质证明第3页')).toBeVisible();
   expect(dialog.getByText('2025-12-31')).toBeVisible();
   expect(post).not.toHaveBeenCalled();
