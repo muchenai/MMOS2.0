@@ -3,6 +3,9 @@
 .cash-records-table .ant-table-cell { white-space: nowrap; }
 /* Only the free-text summary is capped; every other column sizes to its content. */
 .cash-records-table .cash-summary-cell { display: block; max-width: 240px; }
+.cash-journal-amount { display: inline-block; padding: 1px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.cash-journal-amount--income { color: #166534; background-color: #eaf7ed; }
+.cash-journal-amount--expense { color: #991b1b; background-color: #fff0f0; }
 .cash-records-shell {
   display: flex;
   flex: 1 1 auto;

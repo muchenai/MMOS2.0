@@ -6,7 +6,7 @@ import { AppProviders } from "../../app/AppProviders";
 import type { CashEntry } from "./cashApi";
 import { CashJournalEditor } from "./CashJournalEditor";
 import { CashJournalPage } from "./CashJournalPage";
-import { CashDetail } from "./CashRecords";
+import { CashDetail, CashRecords } from "./CashRecords";
 import { moneyRules } from "../settlement/validation";
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -16,6 +16,46 @@ const ok = (data: unknown) => ({ data: withFinanceFields(data, "cash"), response
 const target = { id: 21, kind: "RECEIVABLE", label: "发票 INV-A 验收 A", project_name: "甲项目", invoice_id: 10, invoice_no: "INV-A", currency: "CNY", available_amount: "10000.00", approval_type: "" };
 const entry: CashEntry = { can_manage_transfer: false, can_correct: false, can_refund: false, can_repay: false, can_review_history: false, id: 1, version: 3, source_kind: "MANUAL", business_date: "2026-10-25", payer: "客户甲", summary: "合同回款", income: "10000.00", expense: "0.00", is_opening: false, remarks: "", status: "ACTIVE", allocations: [], created_at: "2026-10-30T01:00:00Z", updated_at: "2026-10-30T02:00:00Z", allocation_status: "partial", history: [], allocated_amount: "6000.00", unallocated_amount: "4000.00", balance: null, balance_status: "OPENING_UNCONFIRMED" };
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/bank-account-options") ? { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 } : path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); patch.mockResolvedValue(ok(entry)); });
+
+it('shows signed cash amounts in one journal column and respects each row’s field access', async () => {
+  const incomeOnly = { ...fullFinanceAccess('cash'), expense: { read: 'hidden' as const, editable: false, exportable: false } };
+  const expenseOnly = { ...fullFinanceAccess('cash'), income: { read: 'hidden' as const, editable: false, exportable: false } };
+  const items = [
+    { ...entry, id: 1, summary: '收入样本', income: '12.3', expense: '0' },
+    { ...entry, id: 2, summary: '支出样本', income: '0', expense: '7' },
+    { ...entry, id: 3, summary: '零额样本', income: '0', expense: '0.00' },
+    { ...entry, id: 4, summary: '可见收入', income: '51', expense: '0', field_access: incomeOnly },
+    { ...entry, id: 5, summary: '可见支出', income: '0', expense: '23.4', field_access: expenseOnly },
+    { ...entry, id: 6, summary: '受限支出', income: '0', expense: '9876.54', field_access: incomeOnly },
+    { ...entry, id: 7, summary: '受限收入', income: '5432.19', expense: '0', field_access: expenseOnly },
+  ];
+  get.mockImplementation(async (path: string) => ok(path.endsWith('/cash-journal') ? { items, total: items.length } : { items: [], count: 0 }));
+  render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess('cash')} /></AppProviders>);
+  await screen.findByText('收入样本');
+  const headers = screen.getAllByRole('columnheader');
+  const amountColumn = headers.indexOf(screen.getByRole('columnheader', { name: '收支（元）' }));
+  expect(screen.queryByRole('columnheader', { name: '收入（元）' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('columnheader', { name: '支出（元）' })).not.toBeInTheDocument();
+  for (const [summary, value] of [
+    ['收入样本', '+12.30'], ['支出样本', '-7.00'], ['零额样本', '0.00'],
+    ['可见收入', '+51.00'], ['可见支出', '-23.40'],
+    ['受限支出', '无权限'], ['受限收入', '无权限'],
+  ]) {
+    const row = screen.getByRole('row', { name: new RegExp(summary) });
+    expect(within(row).getAllByRole('cell')[amountColumn].textContent).toBe(value);
+  }
+  expect(screen.queryByText(/9876\.54|5432\.19/)).not.toBeInTheDocument();
+});
+
+it('keeps the shared cash records table in separate income and expense columns by default', async () => {
+  render(<AppProviders><CashRecords query={{}} canManage={false} /></AppProviders>);
+  const row = await screen.findByRole('row', { name: /合同回款/ });
+  const headers = screen.getAllByRole('columnheader');
+  const data = within(row).getAllByRole('cell');
+  expect(data[headers.indexOf(screen.getByRole('columnheader', { name: '收入（元）' }))].textContent).toBe('10000.00');
+  expect(data[headers.indexOf(screen.getByRole('columnheader', { name: '支出（元）' }))].textContent).toBe('0.00');
+  expect(screen.queryByRole('columnheader', { name: '收支（元）' })).not.toBeInTheDocument();
+});
 
 it.each([true, false])('shows bank provenance only with source field access %s', async allowed => {
   const fields = fullFinanceAccess('cash');
