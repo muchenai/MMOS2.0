@@ -347,7 +347,7 @@ def test_staged_leaving_recruitment_manager_keeps_own_rights_until_cutoff(
     assert eligible() == (False, False)
 
 
-def test_account_readiness_still_refuses_a_staged_leaving_person(
+def test_account_readiness_keeps_a_staged_leaving_person_until_cutoff(
     resignation, monkeypatch, settings
 ):
     from dataclasses import replace
@@ -372,7 +372,9 @@ def test_account_readiness_still_refuses_a_staged_leaving_person(
     assert status() == "READY"
     change = stage_resignation(resignation)
     at(monkeypatch, change.access_cutoff_at - timedelta(seconds=1))
-    # Opening or confirming an account is a new selection, not an existing right.
+    # Accounts follow the existing-rights rule (user decision 2026-11-30): kept until the cutoff.
+    assert status() == "READY"
+    at(monkeypatch, change.access_cutoff_at)
     assert status() == "CONFLICT"
 
 
