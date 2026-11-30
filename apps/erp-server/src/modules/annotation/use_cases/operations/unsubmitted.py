@@ -44,6 +44,8 @@ def _preview(
     windows = manager_scope.week_windows(project.pk, week_start) if manager_scope else None
     if windows == []:
         raise Http404
+    historical = manager_scope is not None and project.pk in manager_scope.historical
+    include_rows = include_rows and not historical
     partial = partial_week(windows, week_start)
     scope = scope or project_week_scope(project, week_start)
     if report is None:
@@ -119,7 +121,9 @@ def _preview(
             for key, label, section, unit in DETAIL_METRICS
         ],
         "lookups": report_lookups(project, auth, details.get("lookups", {})),
-        "calculation_detail": None if reconciliation_only else result.get("calculation_detail"),
+        "calculation_detail": None
+        if reconciliation_only or historical
+        else result.get("calculation_detail"),
     }
 
     if partial:

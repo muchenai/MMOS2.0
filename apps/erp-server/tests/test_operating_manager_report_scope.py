@@ -149,8 +149,16 @@ def test_unsubmitted_scope_uses_tenure_for_rows_preview_and_total(setup, monkeyp
     monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 11, 27, 6, tzinfo=UTC))
     reassign(project, successor, pmo, monkeypatch)
     next_week = WEEK + timedelta(weeks=1)
-    for day in (WEEK, next_week):
+    previous_week = WEEK - timedelta(weeks=1)
+    for day in (previous_week, WEEK, next_week):
         add_actual_week_source(other, project, day)
+    # 完整历史周保留项目小计，逐人产量与工时仅在原有权限允许时显示。
+    current_preview = services.operating_week_preview(other, project.pk, previous_week)
+    assert current_preview["calculation_detail"]["rows"]
+    historical_preview = services.operating_week_preview(pm, project.pk, previous_week)
+    assert historical_preview["confirmation_status"] == "UNSUBMITTED"
+    assert historical_preview["calculation_detail"] is None
+    assert historical_preview["can_create"] is False
     page = services.operating_unsubmitted(
         pm, project_id=project.pk, start=WEEK, end=next_week, limit=1
     )
