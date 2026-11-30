@@ -2228,3 +2228,31 @@
   - 本次未经独立审查窗口复审；
   - 合并到 main 和推送需要用户明确同意，远端 CI 未运行，不能据本地结果声明通过；
   - 本次未部署。
+
+### 2026-11-30 财务模块交互与排版 P1 合并入 main 并局域网部署 `6ddb3228`
+
+- 用户 2026-11-30 明确要求“合并推送然后部署到服务器”。
+- 合并：合并前 `git fetch` 确认 origin/main 仍为 `86fd625d`，分支领先 20 个提交、落后 0 个。主工作区 main 以 `--no-ff` 合入 `feat/finance-ux-p1`，合并提交 `6ddb3228ee9233a9b6183e3c51e07d137ea7c06b`，树与分支 `426db827` 相同，上一条记录的本地验证结论适用。用户未提交的 `AGENTS.md`（哈希 `005081f7`）与两份 superpowers 草稿未改动。
+- 推送：`git push origin main`，范围 `86fd625d..6ddb3228`。
+- 部署：已通过 SSH 在 `mc@192.168.109.52` 发布。服务器发布前版本为 `53019950`，本次部署实际包含 `53019950..6ddb3228` 的 104 个提交，不只 P1，还包括 PR #25（人事流程与档案归档）、财务 P0 和 CI 基线修复。
+  - 镜像：后端 `mmos-server:deploy-6ddb3228-20261130`，前端 `mmos-web:deploy-6ddb3228-frontend-20261130`，以 `53019950` 的两个镜像为基础覆盖源码和前端产物。`2afdc134..6ddb3228` 之间依赖只多了开发用的 `pytest-xdist`，运行镜像不需要重装依赖；新增的环境变量在代码中都有关闭或为空的默认值，服务器 Compose 未改。前端在合并提交的干净检出上构建，`runtime-version.json` 不带 `-dirty`。
+  - 发布归档目录为 `/home/mc/mmos/builds/main-6ddb3228-20261130-0919`。
+  - 准备阶段一次通过：`manage.py check` 无问题，迁移计划 9 条，漂移检查无变更；sqlmigrate 预览为 ALTER TABLE 26 条、CREATE INDEX 15 条、CREATE TABLE 4 条，没有 DROP TABLE/COLUMN。
+  - 只读数据核对：`iam.0044` 和 `integration.0058` 会删除后重建检查约束。存量 `iam_integrationauthoritygrant.operation` 和 `feishu_approval_evidence.change_type` 的取值都在新约束允许的范围内。
+  - 切换前停止了 11 个写入服务和入口，生成 PostgreSQL custom-format 备份 `backup/enterprise_erp.dump`：大小 `235245130` 字节，SHA-256 `1e8ad0ac501b70e884c0a8ac1efef93e2bc8b8d0d5dda453aaeb805a07ce1bb2`，`pg_restore --list` 校验到 348 个表数据条目。
+  - 迁移：按完整迁移图应用 9 条，即 `hr.0063` 至 `hr.0068`、`iam.0044`、`integration.0058`、`integration.0059`。迁移后 `migrate --check` 通过。
+  - 发布验证通过：
+    - `/health/ready` 显示数据库和缓存正常；
+    - 前端 `runtime-version.json` 与后端 `/app/REVISION` 均为 `6ddb3228ee9233a9b6183e3c51e07d137ea7c06b`；
+    - 11 个服务都运行在新镜像上，attendance-test 专用服务仍停在 `64faa2ce`，未动；
+    - 未登录访问 `contracts/summary`、`contracts/filter-options/contract_type`、`cash-journal/summary` 返回 401（接口已上线），`/finance` 返回 200；
+    - 部署后 3 分钟内，6 个关键容器日志中没有 Traceback、ERROR 或 CRITICAL。
+  - Beat 定时任务列表在部署前后一致，共 18 项。服务器 `backend.json` 中的 `CELERY_BEAT_SCHEDULE` 覆盖了代码，所以 PR #25 新增的 `recover-personnel-attachments` 目前没有在服务器上启用，是否加入需要另行决定。
+  - 回滚时优先使用已归档的旧 Compose 和 `53019950` 旧镜像，不反向删除本次新增的表；如果新版本已经产生业务写入，恢复数据库备份前要另行评估差异。
+- 清理：`.worktrees/feat-finance-ux-p1` 已移除；Windows 残留的 1178 个 pnpm junction 和空目录已逐个非递归删除；分支 `feat/finance-ux-p1` 已删除。门禁报告 `backend-b6164cce12ab` 已复制到私有发布备份目录。
+- 远端 CI：Engineering baseline run `46333810309`（push 触发，headSha `6ddb3228`，创建于 2026-11-30T01:15:41Z），写本条时仍在运行，不能声明通过。上一轮 `86fd625d` 的 run 有 2 项已知失败。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 需要真实后端的 `finance-cash.spec.ts` 未运行；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 尚未完成。
