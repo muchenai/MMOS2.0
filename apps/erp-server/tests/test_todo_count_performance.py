@@ -1,8 +1,11 @@
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from modules.annotation import services
 from modules.annotation.use_cases.operations import work_items
 from modules.approval.services import todo_count
+from modules.iam.services import read_scope
 from modules.iam.use_cases import project_authorization
 from test_operating_todo_ownership import queues as owner_queues
 from test_operating_todo_ownership import setup as owner_setup
@@ -11,6 +14,15 @@ queues = owner_queues
 setup = owner_setup
 
 pytestmark = pytest.mark.django_db
+
+
+def test_badge_without_request_middleware_reuses_permissions_across_its_five_sources(queues):
+    actor = queues[3]
+    with read_scope(), CaptureQueriesContext(connection) as scoped:
+        expected = todo_count(actor)
+    with CaptureQueriesContext(connection) as standalone:
+        assert todo_count(actor) == expected == {"count": 1}
+    assert len(standalone) <= len(scoped)
 
 
 def test_badge_reuses_one_fresh_permission_context(queues, mocker):
