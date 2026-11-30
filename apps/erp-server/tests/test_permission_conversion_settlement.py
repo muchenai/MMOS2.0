@@ -164,7 +164,9 @@ def _review_phases(report, actor):
 
 def _approve(ctx, reason):
     return annotation.acceptance_review(
-        ctx.actor, ctx.batch.pk, {"version": 1, "approve": True, "reason": reason}
+        ctx.actor,
+        ctx.batch.pk,
+        {"version": 1, "approve": True, "reason": reason, "tax_basis": "EXCLUSIVE"},
     )
 
 

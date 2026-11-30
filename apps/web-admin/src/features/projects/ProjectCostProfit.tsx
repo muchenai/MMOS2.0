@@ -246,7 +246,7 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
         <section className="project-cost-trend" aria-label="每日经营趋势">
           <h3>每日经营趋势</h3>
           {syncDates && hasCalculatedData && (['value', 'cost', 'profit'] as const).some(key => metricPermitted(data.totals[key]) && amountAllowed(data, key))
-            ? <ProjectCostTrend projectId={projectId} {...syncDates} summary={data} />
+            ? <ProjectCostTrend summary={data} />
             : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可展示的趋势数据" />}
         </section>
       <div className="project-cost-totals">{Object.entries(labels).map(([key, label]) => {
@@ -260,6 +260,8 @@ function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange,
         return <div key={key} className="project-cost-total" data-metric={key}>
           <Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text>
           <strong data-tone={tone}>{value}</strong>
+          {permitted && key === 'value' && <Typography.Text type="secondary">按本项目产量表</Typography.Text>}
+          {permitted && !metric?.complete && metric?.subtotal != null && <Typography.Text>已知小计：{operatingAmount(metric.subtotal)}</Typography.Text>}
           {permitted && <Quality metric={metric} suppressed={suppressQuality} />}
         </div>;
       })}</div>

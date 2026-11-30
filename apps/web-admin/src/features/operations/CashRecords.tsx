@@ -5,7 +5,7 @@ import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { ledgerSlot } from "../../shared/finance/ledgerSlot";
 import { ScrollListNotices } from "../../shared/finance/scrollListSlots";
-import { Alert, Button, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography } from "antd";
+import { Alert, Button, Descriptions, Modal, Pagination, Space, Spin, Tag, Typography, type TableColumnsType } from "antd";
 import { clickableRow } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { cashApi, type CashEntry, type CashEntriesQuery } from "./cashApi";
@@ -15,7 +15,7 @@ import { CashEntryActions } from "./CashEntryActions";
 import { cashPurposeLabel } from "./cashPurposes";
 import { CashAllocationTable } from "./CashAllocationTable";
 import { useCashResource } from "./useCashResource";
-import { cashCents } from "./cashMoney";
+import { cashCents, cashMoney } from "./cashMoney";
 // BankImports imports CashDetail as well; both sides use the other only while rendering, so the cycle is safe.
 import { BankImportDetail } from "../banking/BankImports";
 
@@ -23,10 +23,26 @@ const balanceLabels: Record<string, string> = { OPENING_UNCONFIRMED: "期初未�
 const inclusionLabels: Record<string, string> = { POSTED: "已记账", PENDING_REVIEW: "待核对", EXCLUDED: "不计入", REVERSED: "已冲销" };
 const balanceFallback = (entry: CashEntry) => balanceLabels[entry.balance_status ?? ""] ?? "待核对";
 const statusLabels: Record<string, string> = { linked: "已关联", partial: "部分关联", unlinked: "未关联", pending_check: "关联待核对", not_applicable: "—" };
-export function CashRecords({ query, canManage, readOnly = false, onChanged, approvalContext, sticky, pager }: {
+function renderJournalAmount(_: unknown, entry: CashEntry) {
+  const canReadIncome = canReadField(entry.field_access, "income");
+  const canReadExpense = canReadField(entry.field_access, "expense");
+  const income = canReadIncome ? cashCents(entry.income) : null;
+  const expense = canReadExpense ? cashCents(entry.expense) : null;
+  if (income !== null && income > 0n) {
+    return <span className="cash-journal-amount cash-journal-amount--income">+{cashMoney(income)}</span>;
+  }
+  if (expense !== null && expense > 0n) {
+    return <span className="cash-journal-amount cash-journal-amount--expense">-{cashMoney(expense)}</span>;
+  }
+  if (!canReadIncome || !canReadExpense) return "无权限";
+  return income === 0n && expense === 0n ? "0.00" : "—";
+}
+
+export function CashRecords({ query, canManage, readOnly = false, combinedAmounts = false, onChanged, approvalContext, sticky, pager }: {
   query: CashEntriesQuery; canManage: boolean; onChanged?: () => void; approvalContext?: { id: number; label: string }; sticky?: boolean;
   /** Browsing context (bank account pages): entry actions are handled in the journal, not here. */
   readOnly?: boolean;
+  combinedAmounts?: boolean;
   /** Footer slot of a viewport-locked frame; the frame then owns the scrolling and the pager. */
   pager?: RefObject<HTMLDivElement | null>;
 }) {
@@ -50,13 +66,16 @@ export function CashRecords({ query, canManage, readOnly = false, onChanged, app
   const state = useCashResource(useCallback((signal) => cashApi.entries({ ...query, offset: (page - 1) * 20, limit: 20 }, signal), [query, page]), `${key}:${page}`);
   const changed = () => { state.reload(); onChanged?.(); window.dispatchEvent(new Event("cash-journal:changed")); };
   const failure = state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />;
+  const amountColumns: TableColumnsType<CashEntry> = combinedAmounts
+    ? [{ key: "journalAmount", title: "收支（元）", align: "right", render: renderJournalAmount }]
+    : [{ title: "收入（元）", dataIndex: "income", align: "right" }, { title: "支出（元）", dataIndex: "expense", align: "right" }];
   const records = !state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <Table<CashEntry> className="cash-records-table" sticky={sticky} onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
       { title: "实际收付日期", dataIndex: "business_date", width: 116 }, { title: "摘要", dataIndex: "summary", render: (value: string) => <Typography.Text className="cash-summary-cell" ellipsis={{ tooltip: value }}>{value}</Typography.Text> }, { title: "收付款方", dataIndex: "payer", render: (value: string) => value || "未填写" },
       { title: "银行账户", dataIndex: "account_label", render: (value: string | null) => value ?? "未归属" },
       { title: "账户余额（元）", dataIndex: "account_balance", align: "right", render: (value: string | null) => value ?? "—" },
       { title: "内部转账", dataIndex: "transfer_status", render: (value: string | null) => value === "PAIRED" || value === "ACTIVE" ? "已配对" : value === "IN_TRANSIT" ? "待配对" : "—" },
       { title: "资金用途", dataIndex: "purpose", render: cashPurposeLabel },
-      { title: "收入（元）", dataIndex: "income", align: "right" }, { title: "支出（元）", dataIndex: "expense", align: "right" },
+      ...amountColumns,
       { title: "变动前余额（元）", dataIndex: "balance_before", align: "right", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
       { title: "余额（元）", dataIndex: "balance", align: "right", render: (value: string | null, entry: CashEntry) => value ?? balanceFallback(entry) },
       { title: "记账状态", dataIndex: "inclusion_state", render: (value: string | null) => inclusionLabels[value ?? ""] ?? "待核对" },

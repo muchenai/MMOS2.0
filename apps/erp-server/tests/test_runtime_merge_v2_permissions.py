@@ -31,6 +31,7 @@ def payload(ctx):
         "period_start": "2026-10-01",
         "period_end": "2026-10-08",
         "quantity_description": "100",
+        "tax_basis": "EXCLUSIVE",
     }
 
 

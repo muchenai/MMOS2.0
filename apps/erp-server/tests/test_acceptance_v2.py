@@ -67,6 +67,7 @@ def setup_v2(*, amount="100.00", final=False):
         "period_start": "2026-10-01",
         "period_end": "2026-10-08",
         "quantity_description": "100",
+        "tax_basis": "EXCLUSIVE",
         "evidence_file_id": file.pk,
     }
     result = post(pm, BASE, {**payload, "idempotency_key": "setup-v2"})
@@ -407,6 +408,7 @@ def test_final_v2_can_complete_with_existing_phase_still_pending():
         "period_start": "2026-10-01",
         "period_end": "2026-10-08",
         "quantity_description": "100",
+        "tax_basis": "EXCLUSIVE",
         "evidence_file_id": AcceptanceBatch.objects.get(pk=phase["acceptance_id"]).evidence_file_id,
     }
     final_response = post(pm, BASE, final_payload)

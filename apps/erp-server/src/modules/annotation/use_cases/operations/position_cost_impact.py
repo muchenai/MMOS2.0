@@ -13,7 +13,12 @@ from modules.organization.models import Position
 
 from ..output_person_types import classify_output_person
 from .periods import PeriodKind, resolve_operating_periods
-from .sources import fact_has_current_attempt, job_blocks_date, job_has_current_locator
+from .sources import (
+    fact_has_current_attempt,
+    job_blocks_date,
+    job_has_current_locator,
+    job_read_source,
+)
 from .week_scope import current_source_detail_filter
 
 
@@ -99,7 +104,8 @@ def _position_cost_targets(
         .prefetch_related("row_errors")
         .order_by("requested_at", "pk")
     ):
-        jobs[job.project_id].append(job)
+        if job_read_source(job):
+            jobs[job.project_id].append(job)
     keys, blocked = set(), 0
     for fact in facts:
         latest = next(

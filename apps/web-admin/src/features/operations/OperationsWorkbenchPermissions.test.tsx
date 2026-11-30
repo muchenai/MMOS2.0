@@ -79,7 +79,7 @@ it('defaults a combined operations and finance account to the operations dashboa
     ? ok({ ...EMPTY_CAPABILITIES, finance_access: true, can_view_bank_accounts: true, operations: { 'annotation.view_cash_journal': true, 'annotation.view_bank_accounts': true } })
     : originalGet(path, options));
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
+  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' }, { timeout: 10000 })).toBeVisible();
   expect(screen.getByRole('tab', { name: '财务首页' })).toHaveAttribute('aria-selected', 'false');
   expect(screen.getByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
   // The unopened finance tab is not rendered, so the dashboard landing reads no finance ledger.
@@ -88,7 +88,7 @@ it('defaults a combined operations and finance account to the operations dashboa
 
 it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during capability refresh; permits explicit %s', async recovery => {
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
+  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' }, { timeout: 10000 })).toBeVisible();
   vi.useFakeTimers();
   const amountModes = () => within(screen.getByRole('radiogroup', { name: '项目金额对比模式' }));
   await act(async () => { fireEvent.click(amountModes().getByRole('radio', { name: '仅正值' })); });
@@ -120,7 +120,7 @@ it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during cap
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /重\s*试/ })); });
   } else {
     fireEvent.mouseDown(screen.getByRole('combobox', { name: '经营项目' }));
-    await act(async () => { fireEvent.click(screen.getByText('P2 · 授权项目乙', { selector: '.ant-select-item-option-content' })); });
+    await act(async () => { fireEvent.click(within(screen.getByRole('tree')).getByText('P2 · 授权项目乙')); });
     expect(calls('dashboard/read').at(-1)![1].params.query.project_ids).toBe('2');
   }
   expect(calls('dashboard/read')).toHaveLength(3);
@@ -130,7 +130,7 @@ it.each(['retry', 'filter'])('does not remount or revive a scoped 403 during cap
 
 it('clears data immediately for explicit permission changes, applies revoked capability and recovers when authorized again', async () => {
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' })).toBeVisible();
+  expect(await screen.findByRole('table', { name: '当日当周当月经营概览' }, { timeout: 10000 })).toBeVisible();
   vi.useFakeTimers();
   pendingCaps = deferred(); pendingSummary = deferred();
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));

@@ -22,6 +22,8 @@ class ProjectCostMetric(Schema):
     complete: bool
     issues: list[str]
     confirmed: bool
+    # Known subtotal while ``value`` stays empty for an incomplete metric (2.15.0 §1.3).
+    subtotal: str | None = None
 
 
 class ProjectCostIssue(Schema):
@@ -75,13 +77,23 @@ class ApprovedSettlementCostOut(ProjectCostMetric):
     pending_count: int
 
 
+class ProjectCostDay(Schema):
+    day: date
+    value: str | None
+    cost: str | None
+    profit: str | None
+
+
 class ProjectCostProfitOut(Schema):
+    daily: list[ProjectCostDay]
     approved_settlement: ApprovedSettlementCostOut
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )
     output_readiness: ProjectOutputReadinessOut
     project_id: int
+    # Details never switch to the weekly report's checked value (2.15.0 §1.2, §4).
+    value_basis: Literal["output"] = "output"
     scope: Literal["all", "custom"]
     date_from: date | None
     date_to: date | None

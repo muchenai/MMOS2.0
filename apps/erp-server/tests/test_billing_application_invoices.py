@@ -39,6 +39,7 @@ def billing_scenario(db, settings, tmp_path, request):
             "period_start": "2026-10-01",
             "period_end": "2026-10-08",
             "quantity_description": "100",
+            "tax_basis": "EXCLUSIVE",
             "evidence_file_id": evidence.pk,
             "idempotency_key": "third-batch",
         },

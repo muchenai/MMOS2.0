@@ -221,6 +221,8 @@ def quotation_amendment_preview(actor, project_id, data):
 
 
 def apply_amendment(actor, project, quote, row):
+    from .acceptance_tax import tax_snapshot
+
     before = quote_snapshot(quote)
     for field in FIELDS:
         setattr(quote, field, row.after[field])
@@ -232,6 +234,7 @@ def apply_amendment(actor, project, quote, row):
             pk=impact["batch_id"], project=project
         )
         previous = {
+            **tax_snapshot(batch),
             "amount": format(batch.amount, ".2f"),
             "version": batch.version,
             "status": batch.status,
@@ -240,14 +243,18 @@ def apply_amendment(actor, project, quote, row):
         batch.quotation_amended = True
         batch.version += 1
         batch.updated_by = actor
-        batch.save(
-            update_fields=["amount", "quotation_amended", "version", "updated_by", "updated_at"]
-        )
+        fields = ["amount", "quotation_amended", "version", "updated_by", "updated_at"]
+        if batch.tax_basis == "INCLUSIVE":
+            batch.tax_basis = batch.tax_amount = None
+            batch.tax_confirmed_by = batch.tax_confirmed_at = None
+            fields.extend(["tax_basis", "tax_amount", "tax_confirmed_by", "tax_confirmed_at"])
+        batch.save(update_fields=fields)
         AcceptanceEvent.objects.create(
             batch=batch,
             action="QUOTATION_AMEND",
             before=previous,
             after={
+                **tax_snapshot(batch),
                 "amount": format(batch.amount, ".2f"),
                 "version": batch.version,
                 "amendment_id": row.pk,
