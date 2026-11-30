@@ -21,6 +21,21 @@ function reply(path: string) {
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); window.history.replaceState(null, '', '/todos'); get.mockImplementation(async (path: string) => reply(path)); });
 function mount() { return render(<AppProviders><TodoList navigate={vi.fn()} /></AppProviders>); }
 
+it('keeps the scope switch on the primary tab bar in both personal and supervision views', async () => {
+  mount();
+  const managers = await screen.findByRole('radio', { name: '项目经理督办' });
+  const personalBar = screen.getByRole('tab', { name: '审批待办' }).closest('.ant-tabs-nav');
+  expect.soft(personalBar).toContainElement(managers);
+  expect.soft(screen.queryByRole('heading', { name: '待办中心' })).not.toBeInTheDocument();
+
+  fireEvent.click(managers);
+  const supervisionBar = (await screen.findByRole('tab', { name: '业务待办' })).closest('.ant-tabs-nav');
+  const mine = screen.getByRole('radio', { name: '我的待办' });
+  expect(supervisionBar).toContainElement(mine);
+  fireEvent.click(mine);
+  expect(await screen.findByRole('tab', { name: '审批待办' })).toHaveAttribute('aria-selected', 'true');
+});
+
 it('sends separate personal and supervision scopes and returns to personal on switching back', async () => {
   mount();
   fireEvent.click(await screen.findByRole('tab', { name: '经营核对' }));

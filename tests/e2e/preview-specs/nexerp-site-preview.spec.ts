@@ -115,6 +115,6 @@ test("account settings and todo header preserve original surfaces", async ({ pag
   await expect(page.getByRole("heading", { name: "我的设置", exact: true })).toBeVisible();
   await expect(page.getByText("暂无可配置的个人设置", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "待办，2 项待处理", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "待办中心", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "待办中心", exact: true })).toBeVisible();
   await expect(page.getByRole("table")).toContainText("多语种客服语音质量评估");
 });
