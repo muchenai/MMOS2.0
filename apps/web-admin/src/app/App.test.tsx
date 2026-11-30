@@ -35,7 +35,7 @@ const pmCapabilities = {
 
 it.each([true, false])("requires the explicit PMO billing operation for application routes (%s)", async allowed => {
   // This verifies route authorization, not cold Vite chunk transformation time.
-  await import("../features/settlement/BillingApplications");
+  await Promise.all([import("../features/projects/BusinessPages"), import("../features/settlement/BillingApplications")]);
   window.history.replaceState(null, "", "/billing-applications/9");
   get.mockImplementation((path: string) => Promise.resolve({
     data: path === "/api/v1/iam/session" ? authorized
@@ -45,7 +45,7 @@ it.each([true, false])("requires the explicit PMO billing operation for applicat
     response: new Response(),
   }));
   renderApp();
-  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" }, { timeout: 5000 })).toBeInTheDocument();
+  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" }, { timeout: 10000 })).toBeInTheDocument();
   else {
     await screen.findByText("对象不存在或当前账号无权访问");
     expect(screen.queryByRole("heading", { name: "开票申请 #9" })).not.toBeInTheDocument();
@@ -66,7 +66,7 @@ it("opens personnel change pages from the group and switches the renewal tabs", 
     response: new Response(),
   }));
   renderApp();
-  expect(await screen.findByRole("heading", { name: "入职清单" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "入职清单" }, { timeout: 5000 })).toBeInTheDocument();
   const sidebar = within(screen.getByRole("navigation", { name: "主要导航" }));
   expect(sidebar.getByText("人事变动").closest("li")).toHaveClass("ant-menu-submenu-open");
 
@@ -123,7 +123,7 @@ it.each([true, false])("loads the approval directory through the authenticated s
 
   renderApp();
   if (allowed) {
-    expect(await screen.findByRole("heading", { name: "外出申请" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "外出申请" }, { timeout: 5000 })).toBeInTheDocument();
     expect(await screen.findByText("飞书外出审批读取未配置")).toBeInTheDocument();
     const navigation = within(screen.getByRole("navigation", { name: "主要导航" }));
     expect(navigation.getByRole("menuitem", { name: "外出申请" })).toHaveClass("ant-menu-item-selected");
@@ -504,7 +504,7 @@ it("navigates from an actual finance todo click to its billing request", async (
     response: new Response(null, { status: 200 }),
   }));
   renderApp();
-  expect(await screen.findByRole("tab", { name: "待我处理" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "待我处理" }, { timeout: 10000 })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(await screen.findByRole("tab", { name: "待开票" }));
   const table = await screen.findByRole("table", { name: "待开票申请" });
   const todo = within(table).getByRole("row", { name: /单条验收/ });

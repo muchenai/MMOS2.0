@@ -11,7 +11,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 
 import { DetailPageHeader } from "@mmos/ui";
 import { statuses, statusColors, deliveries, actions } from "./recruitmentLabels";
-export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: { id: number; projectId?: number; onChanged?: () => void; onBack?: () => void }) {
+export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inDialog = false }: { id: number; projectId?: number; onChanged?: () => void; onBack?: () => void; inDialog?: boolean }) {
   const state = useResource(useCallback((signal: AbortSignal) => recruitmentApi.detail(id, signal, projectId), [id, projectId]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
   const mutation = useMutation(state.deny);
   const [reject, setReject] = useState(false);
@@ -28,7 +28,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
     if (!command.current || command.current.content !== content) command.current = { content, key: createIdempotencyKey() };
     void mutation.run(() => recruitmentApi.review(id, { version: request.version, decision, reason, idempotency_key: command.current!.key }), () => { setReject(false); changed(); });
   };
-  return <section className="erp-workspace recruitment-detail"><DetailPageHeader headingLevel={onBack ? 1 : 2} title={`招聘提报 #${id}`} back={onBack ? { label: "返回列表", onClick: onBack } : undefined} />
+  const summary = <>
     <Space wrap>
       <Tag color={statusColors[request.status]}>{statuses[request.status] ?? request.status}</Tag><Typography.Text type="secondary">第 {request.version} 版</Typography.Text>
       {request.capabilities.can_review && <><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVED")}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
@@ -46,7 +46,8 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
       { key: "hr", label: "对接招聘HR", children: request.hr_name || "待分配" }, { key: "submitted", label: "申请时间", children: formatDateTime(request.submitted_at) },
       { key: "headcount", label: "需求人数", children: request.headcount }, { key: "deadline", label: "截止日期", children: request.deadline },
     ]} />
-    <Tabs items={[
+  </>;
+  const items = [
       { key: "history", label: "招聘进度", children: request.events.length ? <Timeline items={request.events.map(event => ({ key: event.id, content: <><strong>{actions[event.action] ?? event.action}</strong> · 第 {event.version} 版 · {event.actor_name || "系统"} · {formatDateTime(event.created_at)}<div>{displayValue(event.details)}</div></> }))} /> : <Empty description="暂无进度" /> },
       { key: "form", label: "提报内容", children: <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
         { key: "locations", label: "工作地点", children: displaySnapshot(request.snapshot, "work_locations", request.form.work_location_ids) },
@@ -65,7 +66,12 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack }: {
         { title: "说明", dataIndex: "error_message" }, { title: "外部记录", dataIndex: "record_id" },
       ]} /></> },
     ]} /> },
-    ]} />
+  ];
+  return <section className={inDialog ? "recruitment-detail" : "erp-workspace recruitment-detail"}>
+    {!inDialog && <><DetailPageHeader headingLevel={onBack ? 1 : 2} title={`招聘提报 #${id}`} back={onBack ? { label: "返回列表", onClick: onBack } : undefined} />{summary}</>}
+    <Tabs destroyOnHidden={inDialog} items={inDialog ? items.map(item => ({
+      ...item, children: <div className="project-recruitment-dialog__panel">{summary}{item.children}</div>,
+    })) : items} />
     <Modal title="驳回招聘提报" open={reject} okText="确认驳回" cancelText="取消" confirmLoading={mutation.pending} onCancel={() => setReject(false)} onOk={() => { void form.validateFields().then(values => review("REJECTED", values.reason.trim())).catch(() => undefined); }}>
       <Form form={form} layout="vertical"><Form.Item name="reason" label="驳回原因" rules={[{ required: true, whitespace: true, message: "请填写驳回原因" }]}><Input.TextArea maxLength={1000} rows={4} /></Form.Item></Form>
     </Modal>

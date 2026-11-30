@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import uuid
+from collections import Counter
 from pathlib import Path
 
 import psycopg
@@ -709,12 +710,12 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 156
+        assert len(BUSINESS_CATALOG) == 655
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
-        assert len(coverage["implemented_operations"]) == 92
-        assert len(coverage["manual_only_operations"]) == 64
-        assert coverage["version"] == "attendance-month-manual-grants.v16"
+        assert len(coverage["implemented_operations"]) == 105
+        assert len(coverage["manual_only_operations"]) == 550
+        assert coverage["version"] == "material-profile-explicit-grants.v28"
         assert {
             "annotation.request_quotation_amendment",
             "annotation.review_quotation_amendment",
@@ -724,72 +725,19 @@ def main(mode, arguments, *, partition=None):
         } <= set(coverage["implemented_operations"])
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
-        assert set(coverage["manual_only_operations"]) == {
-            "annotation.view_project_incentive_plans",
-            "annotation.view_project_incentive_sensitive_attachments",
-            "annotation.link_project_incentive_plans",
-            "integration.manage_project_incentive_sync",
-            "integration.retry_project_incentive_sync",
-            "annotation.configure_output_person_types",
-            "annotation.view_customer_contacts",
-            "annotation.manage_customer_contacts",
-            "annotation.view_customer_visits",
-            "annotation.manage_customer_visits",
-            "annotation.manage_project_customers",
-            "payroll.view_position_costs",
-            "payroll.view_current_position_costs",
-            "payroll.create_position_costs",
-            "payroll.change_position_costs",
-            "payroll.delete_position_costs",
-            "payroll.import_position_costs",
-            "payroll.retry_position_cost_recalculation",
-            "annotation.view_contracts",
-            "integration.configure_contract_sources",
-            "integration.sync_contracts",
-            "integration.retry_contract_sync",
-            "integration.view_contract_sync",
-            "integration.view_finance_approval",
-            "integration.read_finance_approval",
-            "annotation.view_project_signing",
-            "annotation.manage_project_signing",
-            "approval.configure_project_approval",
-            "approval.reassign_project_approval",
-            "annotation.bypass_quotation_review",
-            "annotation.assign_application_pm",
-            "integration.configure_project_groups",
-            "integration.configure_hr_approvals",
-            "annotation.create_subproject",
-            "annotation.view_monthly_attendance",
-            "annotation.submit_monthly_attendance",
-            "annotation.review_monthly_attendance",
-            "annotation.manage_attendance_scope",
-            "annotation.view_attendance_month_summary",
-            "annotation.reconcile_attendance_duplicates",
-            "annotation.view_project_output_configuration",
-            "annotation.view_project_output",
-            "annotation.sync_project_output",
-            "annotation.review_project_output_backfill",
-            "annotation.bypass_project_output_backfill",
-            "organization.view_companies",
-            "organization.create_company",
-            "organization.edit_company",
-            "organization.set_company_status",
-            "integration.view_sync",
-            "integration.manage_mapping",
-            "integration.preview_sync",
-            "integration.confirm_import",
-            "integration.confirm_writeback",
-            "integration.retry_sync",
-            "integration.view_approval_events",
-            "iam.provision_directory_accounts",
-            "annotation.view_operating_reports",
-            "annotation.submit_operating_reports",
-            "annotation.comment_operating_reports",
-            "annotation.view_operating_finance",
-            "annotation.manage_operating_sources",
-            "annotation.view_cash_journal",
-            "annotation.manage_cash_journal",
-        }
+        # Pin the reviewed v28 assignment of every code; print the differences on drift.
+        expected = json.loads(
+            (Path(__file__).parent / "project-settings" / "permission-v28.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        for key in ("implemented_operations", "manual_only_operations"):
+            actual, baseline = set(coverage[key]), set(expected[key])
+            assert actual == baseline, (
+                key,
+                sorted(actual - baseline),
+                sorted(baseline - actual),
+            )
         assert set(coverage["implemented_operations"]) | set(
             coverage["manual_only_operations"]
         ) == set(BUSINESS_CATALOG)
@@ -801,13 +749,11 @@ def main(mode, arguments, *, partition=None):
             row.integration_status == ("pending" if code in pending else "integrated")
             for code, row in BUSINESS_CATALOG.items()
         )
-        assert all(
-            Permission.objects.filter(
-                content_type__app_label=code.split(".")[0], codename=code.split(".")[1]
-            ).count()
-            == 1
-            for code in BUSINESS_CATALOG
-        )
+        stored_permissions = Permission.objects.values_list("content_type__app_label", "codename")
+
+        counts = Counter(f"{app}.{code}" for app, code in stored_permissions)
+        mismatches = {code: counts[code] for code in BUSINESS_CATALOG if counts[code] != 1}
+        assert not mismatches, mismatches
         assert (
             AuthorizationBinding.objects.count()
             == PermissionScope.objects.count()

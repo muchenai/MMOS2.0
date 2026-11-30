@@ -7,9 +7,12 @@ import dayjs from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { operatingAmount } from '../operations/amountDisplay';
-import { operatingIssueLabel } from '../operations/issueLabels';
+import { usePeriodLoader } from './usePeriodLoader';
+import { readPersonCosts, readPersonValues } from './personMoneyApi';
+import { PersonCostDetails } from './PersonCostDetails';
 import { reportLink } from '../operations/reportLink';
-import { CostMethod, CostQuantity, CostQuantitySource, CostUnitPrice } from '../operations/costBasisPresentation';
+import { ProjectPersonValueDetails } from './ProjectOutputValue';
+import { ProjectCostTrend } from './ProjectCostTrend';
 import { ProjectMetricSync } from './ProjectMetricSync';
 import { result, type Schema } from './api';
 import { useResource } from './useResource';
@@ -130,12 +133,11 @@ function CostFilters({ projectId, navigate }: Props) {
   const [mode, setMode] = useState('all');
   const [range, setRange] = useState<Range>();
   const [draft, setDraft] = useState<Range>();
-  const [offset, setOffset] = useState(0);
   const [expandedPanels, setExpandedPanels] = useState<string[]>([]);
   const [reportSlot, setReportSlot] = useState<HTMLDivElement | null>(null);
   const monthRange = (month: dayjs.Dayjs) => ({ date_from: month.startOf('month').format('YYYY-MM-DD'), date_to: (month.endOf('month').isAfter(today) ? today : month.endOf('month')).format('YYYY-MM-DD') });
-  const apply = (next?: Range) => { setRange(next); setOffset(0); };
-  const query = useMemo(() => ({ ...range, offset, limit: 50 }), [range, offset]);
+  const apply = (next?: Range) => { setRange(next); };
+  const query = useMemo(() => ({ ...range, offset: 0, limit: 50 }), [range]);
   return <section className="project-cost-profit" aria-label="项目成本与利润">
     <div className="project-cost-toolbar">
       <Space wrap>
@@ -148,22 +150,24 @@ function CostFilters({ projectId, navigate }: Props) {
         <Button icon={<SettingOutlined aria-hidden />} onClick={() => navigate(`/projects/${projectId}/pricing`)}>维护经营参数</Button>
       </div>
     </div>
-    <CostResults key={`${projectId}:${JSON.stringify(query)}`} projectId={projectId} query={query} navigate={navigate} onPage={setOffset} expandedPanels={expandedPanels} onExpand={setExpandedPanels} reportSlot={reportSlot} />
+    <CostResults key={`${projectId}:${JSON.stringify(query)}`} projectId={projectId} query={query} navigate={navigate} expandedPanels={expandedPanels} onExpand={setExpandedPanels} reportSlot={reportSlot} />
   </section>;
 }
 
 type CostResultsProps = Props & {
   query: Partial<Range> & { offset: number; limit: number };
-  onPage: (offset: number) => void;
   expandedPanels: string[];
   reportSlot: HTMLDivElement | null;
   onExpand: (keys: string[]) => void;
 };
 
-function CostResults({ projectId, query, navigate, onPage, expandedPanels, onExpand, reportSlot }: CostResultsProps) {
+function CostResults({ projectId, query, navigate, expandedPanels, onExpand, reportSlot }: CostResultsProps) {
   const [syncOpen, setSyncOpen] = useState(false);
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/projects/{project_id}/cost-profit', { params: { path: { project_id: projectId }, query }, signal })), [projectId, query]), { refreshOnPermissionsChanged: true });
   const data = state.data;
+  const loadCosts = usePeriodLoader(useCallback((signal: AbortSignal) => readPersonCosts(projectId, query, data!, signal), [projectId, query, data]));
+  const loadValues = usePeriodLoader(useCallback((signal: AbortSignal) => readPersonValues(projectId, data!.date_from!, data!.date_to!, signal), [projectId, data]));
+  const loadValueRows = useCallback(async () => (await loadValues()).rows, [loadValues]);
   if (!data) return <ResourceState error={state.error} reload={state.reload} />;
   const readiness: OutputReadiness = data.output_readiness ?? {
     source_status: 'CONFIGURED',
@@ -193,6 +197,20 @@ function CostResults({ projectId, query, navigate, onPage, expandedPanels, onExp
   const reportsPath = data.date_from && data.date_to ? reportLink({}, { start: data.date_from, end: data.date_to }, projectId) : null;
   const longPeriod = Boolean(data.date_from && data.date_to && dayjs(data.date_to).diff(dayjs(data.date_from), 'day') > 366);
   const panels: NonNullable<CollapseProps['items']> = [];
+  if (syncDates && amountAllowed(data, 'value') && metricPermitted(data.totals.value)) {
+    panels.push({
+      key: 'person-value',
+      label: <h3><TeamOutlined aria-hidden />人员产值明细</h3>,
+      children: <ProjectPersonValueDetails loadOther={data.can_view_details && amountAllowed(data, 'cost') ? loadCosts : undefined} load={loadValues} />,
+    });
+  }
+  if (data.can_view_details && amountAllowed(data, 'cost')) {
+    panels.push({
+      key: 'personnel',
+      label: <h3><TeamOutlined aria-hidden />人员成本明细</h3>,
+      children: <section aria-label="人员成本明细"><PersonCostDetails loadOther={syncDates && metricPermitted(data.totals.value) && amountAllowed(data, 'value') ? loadValueRows : undefined} load={loadCosts} /></section>,
+    });
+  }
   if (data.approved_settlement?.permitted === true) {
     panels.push({
       key: 'settlement',
@@ -209,28 +227,6 @@ function CostResults({ projectId, query, navigate, onPage, expandedPanels, onExp
       ]} /></section>,
     });
   }
-  if (data.can_view_details) {
-    panels.push({
-      key: 'personnel',
-      label: <h3><TeamOutlined aria-hidden />人员成本明细</h3>,
-      children: <section aria-label="人员成本明细"><Table<Schema['ProjectCostLine']> bordered size="small" rowKey="id" dataSource={data.rows} scroll={{ x: 1250 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无当前版本的人员成本明细" /> }} pagination={{ current: Math.floor(data.offset / data.limit) + 1, pageSize: data.limit, total: data.row_count, showSizeChanger: false, onChange: page => onPage((page - 1) * data.limit) }} columns={[
-        { title: '日期', dataIndex: 'work_date', width: 110 },
-        { title: '员工编号', dataIndex: 'employee_no', width: 120, render: value => value || '未关联' },
-        { title: '姓名', dataIndex: 'person_name', width: 100, render: value => value || '未知' },
-        { title: '公司职位', dataIndex: 'position_name', width: 150, render: value => value || '—' },
-        { title: '类别', dataIndex: 'source_kind', width: 80, render: value => value === 'internal' ? '内部' : value === 'external' ? '外部' : '未明确' },
-        { title: '成本结算方式', key: 'cost_method', width: 150, render: (_, row) => <CostMethod row={row} /> },
-        { title: '来源字段', key: 'cost_source', width: 110, render: (_, row) => <CostQuantitySource row={row} /> },
-        { title: '成本计费量', key: 'cost_quantity', width: 130, align: 'right', render: (_, row) => <CostQuantity row={row} /> },
-        { title: '成本单价', key: 'cost_unit_price', width: 150, align: 'right', render: (_, row) => <CostUnitPrice row={row} /> },
-        { title: '成本生效月份', dataIndex: 'cost_month', width: 120, render: value => value || '—' },
-        { title: '附加试标费用（已含）', dataIndex: 'additional_trial_cost', hidden: !data.rows.some(row => Number(row.additional_trial_cost)), width: 150, align: 'right', render: operatingAmount },
-        { title: '成本金额（元）', dataIndex: 'amount', width: 130, align: 'right', render: operatingAmount },
-        { title: '来源', key: 'source', width: 150, render: (_, row) => <span>产出记录 #{row.id}</span> },
-        { title: '核对情况', dataIndex: 'issues', width: 180, render: (issues: string[]) => issues.length ? issues.map(operatingIssueLabel).join('；') : '无缺项' },
-      ]} /></section>,
-    });
-  }
   return <>
     {reportSlot && reportsPath && createPortal(
       <Button icon={<FileTextOutlined aria-hidden />} onClick={() => navigate(longPeriod ? `${reportsPath}&reportStatus=CONFIRMED` : reportsPath)}>
@@ -243,9 +239,16 @@ function CostResults({ projectId, query, navigate, onPage, expandedPanels, onExp
         <span><CalendarOutlined aria-hidden />{data.scope === 'all' ? '项目全部期间' : '当前查询期间'}<b>{data.date_from && data.date_to ? `${data.date_from} 至 ${data.date_to}` : '暂无可统计期间'}</b></span>
         <span><ClockCircleOutlined aria-hidden />本次查询 {formatDateTime(data.computed_at)}</span>
       </div>
+      <div className="project-cost-overview">
+        <section className="project-cost-trend" aria-label="每日经营趋势">
+          <h3>每日经营趋势</h3>
+          {syncDates && hasCalculatedData && (['value', 'cost', 'profit'] as const).some(key => metricPermitted(data.totals[key]) && amountAllowed(data, key))
+            ? <ProjectCostTrend projectId={projectId} {...syncDates} summary={data} />
+            : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可展示的趋势数据" />}
+        </section>
       <div className="project-cost-totals">{Object.entries(labels).map(([key, label]) => {
         const metric = data.totals[key];
-        const permitted = metricPermitted(metric) && (key !== 'margin' || marginAllowed(data));
+        const permitted = metricPermitted(metric) && (key !== 'value' || amountAllowed(data, 'value')) && (key !== 'margin' || marginAllowed(data));
         const isProfit = key === 'profit' || key === 'margin';
         const formatted = key === 'margin' ? percent(metric?.value) : operatingAmount(metric?.value);
         const value = permitted ? formatted : '无权限';
@@ -257,6 +260,7 @@ function CostResults({ projectId, query, navigate, onPage, expandedPanels, onExp
           {permitted && <Quality metric={metric} suppressed={suppressQuality} />}
         </div>;
       })}</div>
+      </div>
     </section>
     {longPeriod && <Typography.Text type="secondary">跨年范围查看全部已提交周报；未提交周请按月核对。</Typography.Text>}
     {visibleIssues.length > 0 && <Alert type="warning" showIcon title={`${new Set(visibleIssues.map(issue => issue.message)).size} 项经营数据需核对`} description={<><ul>{[...new Set(visibleIssues.map(issue => issue.message))].map(message => <li key={message}>{message}</li>)}</ul>{data.missing_week_count > 0 && <span>{data.missing_week_count} 周缺少产出来源，未按零计入。</span>}</>} />}

@@ -62,7 +62,7 @@ it("does not load or render signing details for a project that does not require 
   await Promise.resolve();
   expect(get).not.toHaveBeenCalled();
   expect(screen.queryByText("签单修改记录")).not.toBeInTheDocument();
-  expect(screen.queryByText("AIDP项目ID")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "签单资料" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /填写签单|修改签单/ })).not.toBeInTheDocument();
 });
 it("requires a reason when modifying a confirmed record and displays its history", async () => {
@@ -75,7 +75,12 @@ it("requires a reason when modifying a confirmed record and displays its history
   fireEvent.click(screen.getByRole("button", { name: "保存签单" }));
   await waitFor(() => expect(put).toHaveBeenCalled());
   expect(put.mock.calls[0][1].body.reason).toBe("更正客户编号");
-  expect(await screen.findByRole("region", { name: "签单修改记录" })).toHaveTextContent("PMO甲");
+  const history = await screen.findByRole("region", { name: "签单修改记录" });
+  const action = within(history).getByText("确认签单");
+  expect(action).not.toBeVisible();
+  fireEvent.click(within(history).getByText("签单修改记录"));
+  expect(action).toBeVisible();
+  expect(within(history).getByText("PMO甲")).toBeVisible();
 });
 it.each([422, 409, 500])("keeps modal inputs and attachment after a %s save failure", async status => {
   put.mockResolvedValue({ error: { detail: "保存未完成" }, response: new Response(null, { status }) });

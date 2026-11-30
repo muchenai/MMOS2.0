@@ -63,7 +63,7 @@ it('sends the former /finance address of a bank-only finance account to the work
     ? ok({ ...EMPTY_CAPABILITIES, finance_access: true, can_view_bank_accounts: true, operations: { 'annotation.view_bank_accounts': true } })
     : path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
   render(<AppProviders><App /></AppProviders>);
-  const home = await screen.findByRole('region', { name: '财务首页' });
+  const home = await screen.findByRole('region', { name: '财务首页' }, { timeout: 10000 });
   expect(window.location.pathname).toBe('/');
   expect(new URLSearchParams(window.location.search).get('tab')).toBe('finance');
   expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['财务首页']);

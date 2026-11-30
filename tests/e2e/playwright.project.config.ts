@@ -66,6 +66,7 @@ export default defineConfig({
   outputDir: `test-results/project-${resultSuffix}`,
   use: {
     baseURL: frontendUrl,
+    channel: process.env.PROJECT_E2E_BROWSER_CHANNEL === "chrome" ? "chrome" : undefined,
     trace: "off", // Session credentials must never enter trace/network artifacts.
     video: "off",
   },

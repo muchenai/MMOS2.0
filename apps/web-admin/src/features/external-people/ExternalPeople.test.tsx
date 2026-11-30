@@ -34,13 +34,13 @@ it("only links a confirmed current project and shows history without a shortcut"
     count: 2, items: [person, { ...person, id: 4, subject_code: "EXT0004", projects: options.params.query.current_only ? [] : person.projects }],
   }));
   mount(<ExternalPeoplePage navigate={navigate} />);
-  const shortcut = await screen.findByRole("button", { name: "P001 项目一 · 产量与出勤" });
+  const shortcut = await screen.findByRole("button", { name: "P001 项目一 · 产量" });
   expect(screen.getByText("暂无明确的当前项目")).toBeVisible();
   fireEvent.click(shortcut);
   expect(navigate).toHaveBeenCalledWith("/projects/1/external-metrics");
   fireEvent.click(screen.getByText("参与历史", { exact: true }));
   expect(await screen.findByText("参与历史 · 共 2 人")).toBeVisible();
-  expect(screen.queryByRole("button", { name: /产量与出勤/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /产量/ })).not.toBeInTheDocument();
 });
 
 it("shows source and fact history without management controls for a scoped reader", async () => {

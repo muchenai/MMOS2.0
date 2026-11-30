@@ -1,3 +1,35 @@
+.project-documents { display: grid; gap: 16px; min-width: 0; container-type: inline-size; }
+.project-documents-panel {
+  min-width: 0; background: var(--mmos-surface);
+  border: 1px solid var(--mmos-border); border-radius: var(--mmos-radius);
+}
+.project-documents-panel-heading {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px;
+  padding: 14px 20px; border-bottom: 1px solid var(--mmos-border);
+}
+.project-documents-panel-heading h3 { margin: 0; color: var(--mmos-text); font-size: 16px; line-height: 1.5; }
+.project-documents-resources {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0; padding: 16px 0;
+}
+.project-documents-resources > div { min-width: 0; padding-inline: 20px; }
+.project-documents-resources > div + div { border-inline-start: 1px solid var(--mmos-border); }
+.project-documents-resources dt { display: flex; align-items: center; gap: 8px; color: var(--mmos-text); font-weight: 600; }
+.project-documents-resources dt .anticon { color: var(--mmos-muted); }
+.project-documents-resources dd {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  min-height: 32px; margin: 8px 0 0; color: var(--mmos-muted); overflow-wrap: anywhere;
+}
+.project-documents-resources a { display: inline-flex; align-items: center; gap: 6px; }
+.project-documents-resources a .anticon { font-size: 12px; }
+@container (max-width: 660px) {
+  .project-documents-resources { grid-template-columns: minmax(0, 1fr); padding: 0 14px; }
+  .project-documents-resources > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 12px 0; }
+  .project-documents-resources > div + div { border-inline-start: 0; border-top: 1px solid var(--mmos-border); }
+  .project-documents-resources dt { flex: 1 0 auto; }
+  .project-documents-resources dd { margin: 0; }
+  .project-documents-panel-heading { padding-inline: 14px; }
+}
 .project-documents-modal .ant-modal-body { min-width: 0; }
 .project-documents-modal .project-documents-body { max-height: calc(100dvh - 230px); overflow-y: auto; overflow-x: hidden; padding-right: 4px; display: flex; flex-direction: column; gap: 16px; }
 .project-documents-modal .project-documents-section { min-width: 0; padding-top: 8px; border-top: 1px solid var(--mmos-border); }

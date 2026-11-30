@@ -83,16 +83,17 @@ export function ProjectDetail({ id, manageAll, navigate, section = "overview", s
   const lifecycleActions = (project.lifecycle_actions ?? []).filter((action): action is Schema["DeliveryAction"]["action"] => (!capabilities || capabilities.permissions_mode === "LEGACY" || Boolean(lifecycleCodes[action as Schema["DeliveryAction"]["action"]] && can(lifecycleCodes[action as Schema["DeliveryAction"]["action"]]!))));
   const fromExternalPeople = section === "external-metrics";
   const activeSection = section === "personnel" || section === "signing" || section === "startup" || section === "pricing" || fromExternalPeople ? "overview" : section === "stages" ? (stageKey === "acceptance" ? "acceptances" : stageKey === "settlement" ? "finance" : stageKey === "initiation" ? "history" : "overview") : section;
-  const activeCategory = category?.projectId === id ? category.title : section === "personnel" ? "项目人员" : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : fromExternalPeople ? "产量与出勤" : undefined;
+  const activeCategory = category?.projectId === id ? category.title : section === "personnel" ? "项目人员" : section === "pricing" ? "规则与经营" : section === "startup" ? "文档与附件" : section === "signing" ? "客户标识与签单" : fromExternalPeople ? "产量" : undefined;
   const categoryContent = {
     "验收与回款": memberRead
       ? <MemberFinancialSummary key={id} projectId={id} actions={memberActions} />
       : <ProjectAcceptanceFinance project={project} capabilities={capabilities} canViewAcceptance={canViewAcceptance} canCreateAcceptance={canCreateAcceptance} navigate={navigate} onChanged={refresh} onDenied={state.deny} />,
     "成本与利润": <ProjectCostProfit projectId={id} navigate={navigate} />,
     "规则与经营": <ProjectPricingSettings projectId={id} navigate={navigate} canViewQuote={can("annotation.view_quotation")} allowManage={!capabilities || capabilities.operations?.["annotation.manage_operating_sources"] === true || capabilities.operations?.["annotation.manage_operating_external_rates"] === true} />,
-    "产量与出勤": memberRead && !project.can_view_full_output
+    "产量": memberRead && !project.can_view_full_output
       ? (memberActions.includes("output_read") && <ProjectMemberProgress projectId={id} section="output" />)
-      : <ProjectMetrics projectId={id} navigate={navigate} active={activeCategory === "产量与出勤"} initialScope={fromExternalPeople ? "external" : "all"} />,
+      : <ProjectMetrics view="output" projectId={id} navigate={navigate} active={activeCategory === "产量"} initialScope={fromExternalPeople ? "external" : "all"} />,
+    "出勤": <ProjectMetrics view="attendance" projectId={id} navigate={navigate} initialScope={fromExternalPeople ? "external" : "all"} />,
     "文档与附件": project.member_only_read ? (memberActions.includes("output_config") &&
       <ProjectOutputConfig key={id} projectId={id} projectCode={project.project_code} projectName={project.project_name} onSaved={refresh} onDenied={state.deny} />)
       : <ProjectDocuments key={startupIntentKey} projectId={id} projectCode={project.project_code} projectName={project.project_name} focusKind={startupIntent.key !== startupIntentKey || !startupIntent.consumed ? startupKind : undefined} onAutoOpenConsumed={() => setStartupIntent({ key: startupIntentKey, consumed: true })} onChanged={refresh} onDenied={state.deny} />,

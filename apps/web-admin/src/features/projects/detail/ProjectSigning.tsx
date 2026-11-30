@@ -49,36 +49,45 @@ function SigningContent({ signing, canManage, navigate, onDenied, onSaved }: {
 }) {
   const [editing, setEditing] = useState(false);
   const mayManage = canManage && signing.can_manage;
-  return <div className="pd-signing">
-    <div className="pd-signing-summary">
-      <ProjectSigningStatus summary={signing} />
-      <Typography.Text type="secondary">{signing.required ? "需要签单，由 PMO 维护，可在立项后补录。" : "本项目无需签单。"}</Typography.Text>
+  return <section className="pd-signing-panel" aria-label="签单资料">
+    <header className="pd-signing-header">
+      <div className="pd-signing-heading">
+        <h3>签单资料 <ProjectSigningStatus summary={signing} /></h3>
+        {signing.state === "PENDING" && <span>由 PMO 在立项后补录</span>}
+      </div>
       {mayManage && <Button onClick={() => setEditing(true)}>{signing.state === "CONFIRMED" ? "修改签单" : "填写签单"}</Button>}
-    </div>
+    </header>
     <SigningFields signing={signing} />
-    <Typography.Paragraph type="secondary">最后维护：{signing.updated_by_name || "未记录"} · {signing.updated_at ? formatDateTime(signing.updated_at) : "未记录"}</Typography.Paragraph>
-    <section aria-label="签单修改记录">
-      <Typography.Title level={5}>签单修改记录</Typography.Title>
-      <Table<Schema["ProjectSigningHistoryOut"]> rowKey="id" size="small" dataSource={signing.history} pagination={false} scroll={{ x: 620 }} locale={{ emptyText: "暂无签单修改记录" }}
-        expandable={{ expandedRowRender: row => <div>{row.before && <><Typography.Title level={5}>修改前</Typography.Title><SigningFields signing={row.before} /></>}<Typography.Title level={5}>修改后</Typography.Title><SigningFields signing={row.after} /></div> }}
-        columns={[
-          { title: "操作时间", dataIndex: "recorded_at", render: formatDateTime, width: 160 },
-          { title: "动作", dataIndex: "action", render: (value: string) => ({ CONFIRMED: "确认签单", UPDATED: "修改签单", MIGRATED: "历史迁入" })[value] || value, width: 100 },
-          { title: "操作人", dataIndex: "actor_name", width: 100 },
-          { title: "原因", dataIndex: "reason", render: (value: string) => value || "—" },
-          { title: "来源", render: (_, row) => signing.can_view_quotation && row.source_quote_id ? <Button type="link" onClick={() => navigate(`/quotations/${signing.project_id}/history/${row.source_quote_id}`)}>查看历史报价</Button> : row.action === "MIGRATED" ? "历史迁入" : "项目签单" },
-        ]} />
+    {(signing.updated_by_name || signing.updated_at) && <p className="pd-signing-maintainer">
+      最近维护 <span>{[signing.updated_by_name, signing.updated_at && formatDateTime(signing.updated_at)].filter(Boolean).join(" · ")}</span>
+    </p>}
+    <section aria-label="签单修改记录" className="pd-signing-history">
+      {signing.history.length ? <details>
+        <summary>签单修改记录 <span>{signing.history.length} 条</span></summary>
+        <Table<Schema["ProjectSigningHistoryOut"]> rowKey="id" size="small" dataSource={signing.history} pagination={false} scroll={{ x: 620 }}
+          expandable={{ expandedRowRender: row => <div className="pd-signing-comparison">
+            {row.before && <section><h4>修改前</h4><SigningFields signing={row.before} /></section>}
+            <section><h4>修改后</h4><SigningFields signing={row.after} /></section>
+          </div> }}
+          columns={[
+            { title: "操作时间", dataIndex: "recorded_at", render: formatDateTime, width: 160 },
+            { title: "动作", dataIndex: "action", render: (value: string) => ({ CONFIRMED: "确认签单", UPDATED: "修改签单", MIGRATED: "历史迁入" })[value] || value, width: 100 },
+            { title: "操作人", dataIndex: "actor_name", width: 100 },
+            { title: "原因", dataIndex: "reason", render: (value: string) => value || "—" },
+            { title: "来源", render: (_, row) => signing.can_view_quotation && row.source_quote_id ? <Button type="link" onClick={() => navigate(`/quotations/${signing.project_id}/history/${row.source_quote_id}`)}>查看历史报价</Button> : row.action === "MIGRATED" ? "历史迁入" : "项目签单" },
+          ]} />
+      </details> : <span className="pd-signing-history-empty">暂无签单修改记录</span>}
     </section>
     {editing && mayManage && <ProjectSigningEditor signing={signing} onClose={() => setEditing(false)} onSaved={onSaved} onDenied={onDenied} />}
-  </div>;
+  </section>;
 }
 function SigningFields({ signing }: { signing: Schema["ProjectSigningSnapshot"] }) {
   const file = signing.signing_file_id;
-  return <dl className="pd-field-grid pd-signing-fields">
-    <div className="pd-field"><dt>AIDP项目ID</dt><dd>{signing.aidp_project_id ? <Typography.Text copyable>{signing.aidp_project_id}</Typography.Text> : "未填写"}</dd></div>
-    <div className="pd-field"><dt>AIDP子项目ID</dt><dd>{signing.aidp_subproject_id ? <Typography.Text copyable>{signing.aidp_subproject_id}</Typography.Text> : "未填写"}</dd></div>
-    <div className="pd-field"><dt>确认时间（北京时间）</dt><dd>{signing.signing_confirmed_at ? formatDateTime(signing.signing_confirmed_at) : "未记录"}</dd></div>
-    <div className="pd-field"><dt>签单凭证</dt><dd>{file ? <FilePreviewLink fileId={file} label={signing.signing_file_name || "查看凭证"} /> : "未记录"}</dd></div>
-    <div className="pd-field pd-field--wide"><dt>备注</dt><dd>{signing.remarks || "未填写"}</dd></div>
+  return <dl className="pd-signing-facts">
+    <div><dt>AIDP 项目 ID</dt><dd>{signing.aidp_project_id ? <Typography.Text copyable>{signing.aidp_project_id}</Typography.Text> : "—"}</dd></div>
+    <div><dt>AIDP 子项目 ID</dt><dd>{signing.aidp_subproject_id ? <Typography.Text copyable>{signing.aidp_subproject_id}</Typography.Text> : "—"}</dd></div>
+    <div><dt>确认时间（北京时间）</dt><dd>{signing.signing_confirmed_at ? formatDateTime(signing.signing_confirmed_at) : "—"}</dd></div>
+    <div><dt>签单凭证</dt><dd>{file ? <FilePreviewLink fileId={file} label={signing.signing_file_name || "查看凭证"} /> : "未记录"}</dd></div>
+    {signing.remarks && <div className="pd-signing-remarks"><dt>备注</dt><dd>{signing.remarks}</dd></div>}
   </dl>;
 }

@@ -1,6 +1,6 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Empty, Pagination, Space, Spin, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Pagination, Space, Spin, Table, Tag, Typography } from 'antd';
 import { ApiError } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useResource } from '../projects/useResource';
@@ -34,19 +34,26 @@ function PlanPage({ projectId, page, setPage, onDenied }: { projectId: number; p
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, close);
   }, []);
   useEffect(() => { if (state.error instanceof ApiError && state.error.status === 401) onDenied(state.error); }, [state.error, onDenied]);
-  if (!state.data) return <IncentiveReadState error={state.error} reload={state.reload} />;
-  return <div className="incentive-plans">
-    <Typography.Text type="secondary">共 {state.data.total} 份方案</Typography.Text>
-    {!state.data.total ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无已归档激励方案" /> : <>
-      <ul className="incentive-plan-list">{state.data.items.map(plan => <li key={plan.id}>
-        <Button type="link" onClick={() => setSelected(plan.id)}>{plan.serial_number || `方案 #${plan.id}`}</Button>
-        <IncentiveStatus plan={plan} />
-        <Typography.Text type="secondary">执行日期：{plan.execution_date || '未提供'}</Typography.Text>
-      </li>)}</ul>
-      <Pagination size="small" current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} />
-    </>}
-    {selected !== undefined && <IncentivePlanDrawer planId={selected} onClose={() => setSelected(undefined)} onDenied={error => { if (error instanceof ApiError && error.status === 401) onDenied(error); else state.deny(error); }} />}
-  </div>;
+  return <section className="project-documents-panel incentive-plan-panel" aria-label="激励方案">
+    <header className="project-documents-panel-heading">
+      <h3>激励方案</h3>
+      {state.data && <Typography.Text type="secondary">{state.data.total} 份</Typography.Text>}
+    </header>
+    <div className="incentive-plans">
+      {!state.data ? <IncentiveReadState error={state.error} reload={state.reload} /> : !state.data.total
+        ? <Typography.Text type="secondary">暂无已归档激励方案</Typography.Text>
+        : <>
+          <div className="incentive-plan-columns" aria-hidden><span>方案编号</span><span>状态</span><span>执行日期</span></div>
+          <ul className="incentive-plan-list">{state.data.items.map(plan => <li key={plan.id}>
+            <Button type="link" onClick={() => setSelected(plan.id)}>{plan.serial_number || `方案 #${plan.id}`}</Button>
+            <IncentiveStatus plan={plan} />
+            <time className="incentive-plan-date" dateTime={plan.execution_date || undefined}><span>执行日期 </span>{plan.execution_date || '未提供'}</time>
+          </li>)}</ul>
+          {(state.data.total > 20 || page > 1) && <Pagination size="small" current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} />}
+        </>}
+      {state.data && selected !== undefined && <IncentivePlanDrawer planId={selected} onClose={() => setSelected(undefined)} onDenied={error => { if (error instanceof ApiError && error.status === 401) onDenied(error); else state.deny(error); }} />}
+    </div>
+  </section>;
 }
 
 export function IncentivePlanDrawer({ planId, onClose, onDenied }: { planId: number; onClose: () => void; onDenied?: (error: Error) => void }) {
