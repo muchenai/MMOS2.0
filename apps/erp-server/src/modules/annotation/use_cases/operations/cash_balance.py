@@ -286,13 +286,13 @@ def _sources(opening_date):
 @transaction.atomic
 def preview_cash_opening(actor, data):
     _authorize(actor)
-    raise HttpError(409, "旧总账只读，请在银行管理确认账户期初")
+    raise HttpError(409, "旧总账只读，请在银行账户确认账户期初")
 
 
 @transaction.atomic
 def confirm_cash_opening(actor, data):
     _authorize(actor)
-    raise HttpError(409, "旧总账只读，请在银行管理确认账户期初")
+    raise HttpError(409, "旧总账只读，请在银行账户确认账户期初")
 
 
 def cash_opening_history(actor, *, offset=0, limit=50):

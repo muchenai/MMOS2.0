@@ -90,11 +90,16 @@ it('splits mixed quantity units while independently totaling hours', () => {
   expect(person.settlementHours.value).toBe('10.5');
 });
 
-it('keeps unknown-unit rows individually visible without inventing a shared unit', () => {
-  const [person] = aggregatePersonOutput([fact(1, { quantity_unit: null }), fact(2, { quantity_unit: '' }), fact(3)]);
-  expect(person.quantitiesByUnit).toHaveLength(3);
-  expect(person.quantitiesByUnit.filter(group => !group.unit)).toHaveLength(2);
-  expect(person.output.value).toBe(null);
+it('totals source quantities without a unit in both the person list and daily detail', () => {
+  const facts = [fact(1, { quantity_unit: null }), fact(2, { quantity_unit: '', effective_quantity: '2',
+    normalized_fields: { '产出量': '3' } })];
+  for (const row of [aggregatePersonOutput(facts)[0], aggregateOutputDays(facts)[0]]) {
+    expect(row.output.value).toBe('3.1');
+    expect(row.effectiveOutput.value).toBe('2.1');
+  }
+  const [mixed] = aggregatePersonOutput([...facts, fact(3)]);
+  expect(mixed.quantitiesByUnit).toHaveLength(2);
+  expect(mixed.output.value).toBe(null);
 });
 
 it.each([undefined, 'invalid', '1,000', Infinity, '1e18', '0.0000001'])('keeps missing or invalid numeric value %s distinct from zero', value => {

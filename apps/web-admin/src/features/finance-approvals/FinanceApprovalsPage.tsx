@@ -11,7 +11,7 @@ export default function FinanceApprovalsPage({ path, capabilities, navigate }: {
   const section = financeApprovalSection(path);
   const grouped = canGroupFinanceApprovals(capabilities);
   if (section) {
-    if (!grouped && path !== financeApprovalBase) return <Alert type="info" showIcon title="当前权限不支持按审批类型分类查看。" action={<Button onClick={() => navigate(financeApprovalBase)}>查看财务审批</Button>} />;
+    if (!grouped && path !== financeApprovalBase) return <Alert type="info" showIcon title="当前权限不支持按审批类型分类查看。" action={<Button onClick={() => navigate(financeApprovalBase)}>查看审批记录</Button>} />;
     return <FinanceApprovalList key={grouped ? section.type : 'all'} section={grouped ? section : undefined} access={capabilities.finance_fields?.finance_approval} navigate={navigate} />;
   }
   const record = /^\/finance\/approvals\/(?:project-payment\/|expense-claim\/|corporate-payment\/|loan-request\/)?records\/([1-9]\d*)$/.exec(path);

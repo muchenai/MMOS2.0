@@ -1,0 +1,27 @@
+.project-recruitment-dialog .ant-modal-body {
+  height: min(70dvh, 680px);
+}
+
+.project-recruitment-dialog .recruitment-detail,
+.project-recruitment-dialog .recruitment-detail > .ant-tabs,
+.project-recruitment-dialog .ant-tabs-body,
+.project-recruitment-dialog [role="tabpanel"] {
+  height: 100%;
+}
+
+.project-recruitment-dialog .ant-tabs-body-holder {
+  min-height: 0;
+}
+
+.project-recruitment-dialog [role="tabpanel"] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.project-recruitment-dialog__panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}

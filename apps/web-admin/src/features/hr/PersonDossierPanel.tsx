@@ -22,27 +22,29 @@ const identity = [
 const education = [
   ['education', '学历', '学历'], ['school', '学校', '学校'], ['institution_tier', '院校等级', '院校等级'],
   ['major', '专业', '专业'], ['major_type', '专业类型', '专业类型'], ['graduation', '毕业年月', '毕业年月'],
+  ['special_plan', '特殊计划', ''],
 ] as const;
 const resume = [['resume_supplement', '简历补充', '简历补充']] as const;
 const ability = [['english', '英语水平', '英语水平'], ['ability_tags', '能力标签', '能力标签']] as const;
 
-export function PersonDossierPanel({ dossier, source, canViewSensitive = true, canViewAttachments = true }: {
+export function PersonDossierPanel({ dossier, source, canViewSensitive = true, canViewAttachments = true, projectView = false }: {
   dossier: Schema['PersonDossier'];
   source?: Schema['PersonFeishuSource'] | null;
   canViewSensitive?: boolean;
   canViewAttachments?: boolean;
+  projectView?: boolean;
 }) {
   const canReadSource = source?.state === 'AVAILABLE' || source?.state === 'STALE';
   if (dossier.state === 'NOT_CONNECTED' && !canReadSource) {
     return <Alert type="info" showIcon title="人员档案来源待接入"
       description="该人员暂无核验通过的入职资料关联。请先到入职资料表核对招聘编号和资料来源。"
-      action={<Button type="link" href="/hr/onboarding-materials">去入职资料表核对来源</Button>} />;
+      action={!projectView && <Button type="link" href="/hr/onboarding-materials">去入职资料表核对来源</Button>} />;
   }
   const values = dossier.values;
   if ((dossier.state === 'NEEDS_REVIEW' || !values) && !canReadSource) {
     return <Alert type="warning" showIcon title="入职资料关联待核对"
       description="建档回执与入职资料关联未能核对，请到入职资料表查验原入职清单。"
-      action={<Button type="link" href="/hr/onboarding-materials">去入职资料表处理</Button>} />;
+      action={!projectView && <Button type="link" href="/hr/onboarding-materials">去入职资料表处理</Button>} />;
   }
   const display = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return '暂无资料';
@@ -54,14 +56,15 @@ export function PersonDossierPanel({ dossier, source, canViewSensitive = true, c
     education_file: '学历证明附件',
     bank_file: '银行卡附件',
   };
-  const attachmentFields = dossier.attachment_fields ?? [];
+  const attachmentFields = (dossier.attachment_fields ?? []).filter(field =>
+    !projectView || field === 'education_file');
   const historicalAttachments: Record<string, Schema['PersonSourceAttachmentView'][]> = {
     '教育资料': [
       ...(dossier.approval_attachments ?? []),
       ...personnelSourceAttachments(source, '学信网报告（在校生）/毕业证、学位证（毕业生）'),
     ],
-    '履历资料': personnelSourceAttachments(source, '简历汇总'),
-    '证件资料': canViewSensitive ? personnelSourceAttachments(source, '身份证正反面pdf文件') : [],
+    '履历资料': projectView ? [] : personnelSourceAttachments(source, '简历汇总'),
+    '证件资料': !projectView && canViewSensitive ? personnelSourceAttachments(source, '身份证正反面pdf文件') : [],
   };
   const fieldContent = (key: string, value: unknown) => {
     const hasValue = value !== null && value !== undefined && value !== '';

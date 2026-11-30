@@ -78,7 +78,7 @@ it('opens change history by stable position ID', async () => {
   fireEvent.click(screen.getByRole('button', { name: '查看变更记录' }));
   await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/payroll/position-costs/changes', expect.objectContaining({ params: { query: expect.objectContaining({ position_id: 21 }) } })));
   expect(screen.queryByLabelText('搜索岗位')).not.toBeInTheDocument();
-  expect((await screen.findByRole('columnheader', { name: '调整月份' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
+  expect((await screen.findByRole('columnheader', { name: '适用月份' })).closest('.erp-scroll-list-table')).toBeInTheDocument();
 });
 it('separately gates batch and CSV actions', () => {
   render(<AppProviders><PositionCostsPage capabilities={{ ...caps, position_costs: { view_position_costs: true, import_position_costs: true } }} /></AppProviders>);
@@ -307,6 +307,19 @@ it('polls pending change records while visible', async () => {
   await waitFor(() => expect(count()).toBeGreaterThan(before), { timeout: 7000 });
   view.unmount(); const after = count();
   expect(count()).toBe(after);
+});
+
+it('names the operator of each change and hides it without field access', async () => {
+  const base = { change_id: 'abc', position_id: 21, actor_id: 7, created_at: '2026-10-01T00:00:00Z', before: [], after: [], commands: [], intervals: [], recalculation_status: 'SUCCEEDED', recalculation_error_code: '', recalculation_summary: {} };
+  const hidden = { ...fullFinanceAccess('position_cost'), actor_name: { read: 'hidden', editable: false, exportable: false } } as const;
+  const changes = [{ ...base, actor_name: '测试操作人' }, { ...base, change_id: 'def', actor_name: '隐藏操作人', field_access: hidden }];
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/changes') ? { items: changes, total: 2, offset: 0, limit: 20 } : { items: [row], total: 1, offset: 0, limit: 20 })));
+  mount(); await screen.findByText('测试岗位');
+  fireEvent.click(screen.getByRole('tab', { name: '变更记录' }));
+  expect(await screen.findByText('测试操作人')).toBeInTheDocument();
+  expect(screen.queryByText('隐藏操作人')).not.toBeInTheDocument();
+  expect(screen.queryByText('用户 7')).not.toBeInTheDocument();
+  expect(screen.getByText('无权限')).toBeInTheDocument();
 });
 
 it.each([500, 0])('keeps change history visible and shows retry failure for status %s', async status => {

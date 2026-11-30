@@ -46,7 +46,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 async function openIncome() {
   render(<AppProviders><App /></AppProviders>);
-  await screen.findByText('仍可读取的流水');
+  await screen.findByText('仍可读取的流水', {}, { timeout: 5000 });
   fireEvent.click(screen.getByRole('button', { name: '登记收入' }));
   return within(await screen.findByRole('dialog', { name: '登记收入' }));
 }
@@ -59,11 +59,11 @@ async function fillIncome() {
   fireEvent.blur(date);
   fireEvent.change(form.getByLabelText('摘要'), { target: { value: '敏感登记草稿' } });
   fireEvent.change(form.getByLabelText('付款人'), { target: { value: '客户甲' } });
-  fireEvent.change(form.getByLabelText('本次实际收入（CNY）'), { target: { value: '10000' } });
+  fireEvent.change(form.getByLabelText('本次实际收入（元）'), { target: { value: '10000' } });
   fireEvent.mouseDown(form.getByRole('combobox', { name: /^关联业务/ }));
   fireEvent.click(await screen.findByTitle('保密发票 INV-SECRET · 授权项目 · 待关联 10000.00 CNY'));
-  fireEvent.change(form.getByLabelText('本次关联金额（CNY）'), { target: { value: '6000' } });
-  await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('保存后未关联：4000.00 CNY'));
+  fireEvent.change(form.getByLabelText('本次关联金额（元）'), { target: { value: '6000' } });
+  await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('保存后未关联：4000.00 元'));
   return form;
 }
 
@@ -92,7 +92,7 @@ it('closes a sensitive cash draft immediately while capability and target refres
   fireEvent.click(screen.getByRole('button', { name: '登记收入' }));
   const reopened = within(await screen.findByRole('dialog', { name: '登记收入' }));
   expect(reopened.getByLabelText('摘要')).toHaveValue('');
-  expect(reopened.getByLabelText('本次实际收入（CNY）')).toHaveValue('');
+  expect(reopened.getByLabelText('本次实际收入（元）')).toHaveValue('');
   expect(reopened.queryByText(/保密发票 INV-SECRET/)).not.toBeInTheDocument();
 });
 

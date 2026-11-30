@@ -11,7 +11,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.annotation.models import Project
-from modules.annotation.project_status import TERMINAL_PROJECT_STATUSES
+from modules.annotation.types import TERMINAL_PROJECT_STATUSES
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam_services
 from modules.organization import services as organization_services

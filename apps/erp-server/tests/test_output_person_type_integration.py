@@ -96,6 +96,7 @@ def test_base_existing_identity_preserves_person_key_but_rekeys_current_business
         "人员类型": "CUSTOM",
         "日期": "2026-10-10",
         "工作类型": "标注",
+        "出勤工时": "8",
         "产出量": "1",
     }
 
@@ -131,6 +132,7 @@ def test_multiline_source_keys_do_not_include_registry_metadata():
         "人员类型": "CUSTOM",
         "日期": "2026-10-10",
         "工作类型": "标注",
+        "出勤工时": "8",
         "产出量": "1",
     }
     rows = (ProjectTableRow("", values), ProjectTableRow("", {**values, "产出量": "2"}))

@@ -66,7 +66,7 @@ export function ExternalPeoplePage({ navigate }: { navigate: (path: string) => v
             if (!project || projects.length !== 1 || !Number.isSafeInteger(project.project_id) || project.project_id < 1)
               return "暂无明确的当前项目";
             return <Button type="link" onClick={() => navigate(`/projects/${project.project_id}/external-metrics`)}>
-              {project.project_code} {project.project_name} · 产量与出勤
+              {project.project_code} {project.project_name} · 产量
             </Button>;
           }
           return projects.map(project => `${project.project_code} ${project.project_name}`).join("、") || "—";

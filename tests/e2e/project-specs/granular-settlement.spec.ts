@@ -369,7 +369,7 @@ test("independent lifecycle and ledgers work without summary and minimum options
     await finance.keyboard.press("Escape"); await finance.getByRole("dialog").getByRole("button", { name: /^取\s*消$/ }).click();
     await expect(finance.getByRole("tab", { name: "分批进度", exact: true })).toHaveCount(0);
     await expect(finance.getByRole("tab", { name: "应收明细", exact: true })).toHaveCount(0);
-    await finance.getByRole("tab", { name: "收款台账", exact: true }).click();
+    await finance.getByRole("tab", { name: "回款", exact: true }).click();
     await expect(finance.getByRole("row", { name: new RegExp(`PAID-${suffix}`) })).toBeVisible();
     await finance.screenshot({ path: info.outputPath("ledger-without-summary.png"), fullPage: true });
   } finally { await Promise.allSettled([admin, pm, pmo, lifecycle, ledger].map(context => context.close())); }

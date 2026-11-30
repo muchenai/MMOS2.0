@@ -25,15 +25,15 @@ export function InvoiceTodos({ navigate, canProcess = false }: { navigate: (path
     const requestId = /^\/invoices\?billing_request_id=(\d+)$/.exec(row.target_url ?? "")?.[1];
     navigate(withFinanceReturnTo(requestId ? `/invoices/requests/${requestId}` : row.target_url ?? "/invoices", source.pathname + source.search));
   };
-  return <section className="invoice-todos" aria-label="开票待办">
-    <div className="invoice-todo-toolbar"><Typography.Title level={4}>开票待办{state.data && <Typography.Text type="secondary">（{state.data.count} 项）</Typography.Text>}</Typography.Title>
-      <Input.Search key={search} defaultValue={search} aria-label="搜索开票待办" placeholder="搜索客户、项目、验收编号" allowClear onSearch={value => { const term = value.trim(); setSearch(term); setPage(1); updateFinanceQuery({ invoice_todo_search: term || undefined, invoice_todo_page: undefined }); }} />
+  return <section className="invoice-todos" aria-label="待开票">
+    <div className="invoice-todo-toolbar"><Typography.Title level={4}>待开票{state.data && <Typography.Text type="secondary">（{state.data.count} 项）</Typography.Text>}</Typography.Title>
+      <Input.Search key={search} defaultValue={search} aria-label="搜索待开票" placeholder="搜索客户、项目、验收编号" allowClear onSearch={value => { const term = value.trim(); setSearch(term); setPage(1); updateFinanceQuery({ invoice_todo_search: term || undefined, invoice_todo_page: undefined }); }} />
     </div>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Row>
-      aria-label="待开票事项" rowKey="id" dataSource={state.data.items}
+      aria-label="待开票申请" rowKey="id" dataSource={state.data.items}
       onRow={row => clickableRow(() => open(row))} scroll={{ x: 800 }}
       pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: value => { setPage(value); updateFinanceQuery({ invoice_todo_page: value === 1 ? undefined : value }); } }}
-      locale={{ emptyText: "暂无待开票事项" }} columns={[
+      locale={{ emptyText: "暂无待开票申请" }} columns={[
         { title: "客户", render: (_, row) => row.members?.[0]?.customer_name || "待补充" },
         { title: "关联项目", render: (_, row) => {
           const projects = [...new Map((row.members ?? []).map(member => [member.project_code, member.project_name])).values()];
@@ -44,7 +44,7 @@ export function InvoiceTodos({ navigate, canProcess = false }: { navigate: (path
           const count = new Set(members.map(member => member.project_code)).size;
           return <Tag>{count > 1 ? "跨项目合票" : members.length > 1 ? "同项目合票" : "单条验收"}</Tag>;
         } },
-        { title: "待开票金额（CNY）", align: "right", render: (_, row) => <span className="invoice-todo-amount">{row.current_target_total_amount ?? "待补充"}</span> },
+        { title: "待开票金额（元）", align: "right", render: (_, row) => <span className="invoice-todo-amount">{row.current_target_total_amount ?? "待补充"}</span> },
         { title: "生成时间", dataIndex: "created_at", render: formatDateTime },
         { title: "操作", width: 105, render: (_, row) => <Button type="link" onClick={() => open(row)}>{canProcess ? "去处理" : "查看详情"}</Button> },
       ]}

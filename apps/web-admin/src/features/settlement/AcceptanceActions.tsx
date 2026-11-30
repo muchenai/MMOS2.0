@@ -27,7 +27,7 @@ export function AcceptanceEditor({ batch, projectId, allowed = true, projectSour
         {!batch && projectId && <Form.Item hidden name="project_id"><Input /></Form.Item>}
         <Form.Item name="title" label="批次名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
         <Form.Item name="delivery_scope" label="交付范围" rules={[{ required: true, whitespace: true }]}><Input.TextArea rows={3} /></Form.Item>
-        <Form.Item name="amount" label="验收金额（CNY）" extra="仅填写本批次金额，最终批次不要重复计入前期金额。" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
+        <Form.Item name="amount" label="验收金额（元）" extra="仅填写本批次金额，最终批次不要重复计入前期金额。" rules={moneyRules}><Input inputMode="decimal" /></Form.Item>
         <Form.Item name="material_url" label="交付材料链接" rules={[{ type: "url" }]}><Input maxLength={2000} /></Form.Item>
         <Form.Item name="is_final" valuePropName="checked"><Checkbox>最终验收批次</Checkbox></Form.Item>
       </Form>

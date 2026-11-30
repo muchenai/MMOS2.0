@@ -1,7 +1,7 @@
 """Finite contract source slots share the list and original-access decisions."""
 
-from modules.iam.finance_field_catalog import CONTRACT_FIELD_KEYS, FINANCE_FIELDS
 from modules.iam.services import mask_finance_value
+from modules.iam.types import CONTRACT_FIELD_KEYS, FINANCE_FIELDS
 
 
 def contract_value(access, key, value):

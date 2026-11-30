@@ -100,7 +100,7 @@ it("shows the requested project master columns, current phase and sticky identif
           pm_name: "张三",
           business_type: "标注",
           status: "TRIAL",
-          quotation_summary: { pricing_method: "计件", unit_price: "1.25", quote_id: 3, quote_round: 2, latest_quote_status: "SUCCEEDED", has_newer_quote: false },
+          quotation_summary: { pricing_method: "计件", unit_price: "0.0004", quote_id: 3, quote_round: 2, latest_quote_status: "SUCCEEDED", has_newer_quote: false },
           confidentiality_level: "内部",
           risk_level: "高",
           started_on: "2026-09-01",
@@ -131,20 +131,21 @@ it("shows the requested project master columns, current phase and sticky identif
   await screen.findByText("语音项目");
 
   expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "项目编号", "项目名称", "客户", "计价方式", "价格", "PM", "任务类型", "项目状态", "签单情况", "密级",
+    "项目编号", "项目名称", "计价方式", "价格", "PM", "任务类型", "项目状态", "签单情况", "密级",
     "风险等级", "起始日期", "结束日期", "项目阶段", "验收进度", "开票进度", "回款进度", "逾期未收（元）", "项目群",
   ]);
   expect(screen.getByRole("columnheader", { name: "项目编号" })).toHaveClass("ant-table-cell-fix-start");
   expect(screen.getByRole("columnheader", { name: "项目名称" })).toHaveClass("ant-table-cell-fix-start");
 
   const trialRow = screen.getByRole("row", { name: /PRJ-001/ });
+  expect(within(trialRow).getByText("客户甲")).toBeVisible();
   fireEvent.click(within(trialRow).getByText("2026-09-01"));
   expect(navigate).toHaveBeenCalledTimes(1);
   expect(navigate).toHaveBeenLastCalledWith("/projects/1");
   navigate.mockClear();
   expect(within(trialRow).getByText("高")).toBeInTheDocument();
   expect(within(trialRow).getByText("计件")).toBeInTheDocument();
-  expect(within(trialRow).getByText("1.25")).toBeInTheDocument();
+  expect(within(trialRow).getByText("0.000")).toBeInTheDocument();
   const trialLink = within(trialRow).getByRole("link", { name: "试标：进行中" });
   expect(trialLink).toHaveAttribute("href", "/trials/1");
   expect(within(trialRow).getAllByRole("link")).toHaveLength(7);
@@ -212,18 +213,19 @@ it("applies column visibility only on save and restores it for the same browser 
   const page = render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
   await screen.findByText("暂无项目");
   fireEvent.click(screen.getByRole("button", { name: "列配置" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "客户" }));
+  expect(screen.queryByRole("checkbox", { name: "客户" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "风险等级" }));
   fireEvent.click(screen.getByRole("button", { name: "取消" }));
-  expect(screen.getByRole("columnheader", { name: "客户" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "风险等级" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "列配置" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "客户" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "风险等级" }));
   fireEvent.click(screen.getByRole("button", { name: "应用配置" }));
-  expect(screen.queryByRole("columnheader", { name: "客户" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "风险等级" })).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "项目阶段" })).toBeInTheDocument();
   page.unmount();
   render(<ProjectList manageAll navigate={vi.fn()} userId={7} />);
   await screen.findByText("暂无项目");
-  expect(screen.queryByRole("columnheader", { name: "客户" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "风险等级" })).not.toBeInTheDocument();
 }, 30000);
 
 it("allows hiding the default phase column, remembers it and restores defaults", async () => {

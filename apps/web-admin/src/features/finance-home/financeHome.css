@@ -1,0 +1,43 @@
+.finance-home-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.finance-home-section,
+.finance-home-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.finance-home-heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.finance-home-note {
+  margin: -4px 0 0;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.finance-home-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+}
+
+.finance-home-chart {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.finance-home-empty {
+  margin-top: 48px;
+}

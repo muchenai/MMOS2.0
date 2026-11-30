@@ -16,8 +16,10 @@ export function ProjectDetailOverview({ project, capabilities, navigate, onDenie
         <button type="button" onClick={() => navigate(sourcePath)}><FileTextOutlined /><span><strong>{project.project_origin === "HISTORICAL_IMPORT" ? "历史导入来源" : project.project_type === "SUBPROJECT" ? "子项目立项记录" : project.requirement_name || "来源需求"}</strong></span><RightOutlined /></button>
         {safeLink(project.management_document_url) ? <a href={project.management_document_url} target="_blank" rel="noreferrer"><LinkOutlined /><span><strong>项目管理文档</strong></span><RightOutlined /></a> : <div className="pd-related-empty"><LinkOutlined /><span><strong>项目管理文档</strong><small>尚未填写</small></span></div>}
       </div>
-      {project.project_origin === "HISTORICAL_IMPORT" && <HistoricalImportEvidence metadata={project.historical_import_metadata} />}
-      <ProjectGroupResult projectId={project.project_id} onDenied={onDenied} />
+      <div className="pd-related-panels">
+        {project.project_origin === "HISTORICAL_IMPORT" && <HistoricalImportEvidence compact metadata={project.historical_import_metadata} />}
+        <ProjectGroupResult projectId={project.project_id} onDenied={onDenied} />
+      </div>
     </section>;
   const canConfigurePeople = canUseObjectAction(capabilities, "annotation.edit_project_basics", capabilities?.permissions_mode === "GRANULAR" ? project.can_edit_basics : project.can_edit);
   const canViewOperating = !capabilities ? project.can_view_finance : hasBusinessAccess(capabilities, 'annotation.view_operating_reports') || hasBusinessAccess(capabilities, 'annotation.view_operating_finance') || (capabilities.permissions_mode === 'LEGACY' && capabilities.can_view_projects);

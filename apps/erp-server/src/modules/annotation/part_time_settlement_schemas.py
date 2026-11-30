@@ -4,7 +4,7 @@ from ninja import Schema
 from pydantic import Field
 
 from erp_server.business import StrictSchema
-from modules.integration.dto.finance_approval_records import (
+from modules.integration.types import (
     FinanceApprovalAttachmentOut,
     FinanceApprovalConnectionOut,
     FinanceApprovalDetailOut,

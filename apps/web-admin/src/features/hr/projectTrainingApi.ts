@@ -59,6 +59,8 @@ export const projectTrainingApi = {
         params: { path: { project_id } },
         signal,
       }),
+      // This optional read controls the training action on the personnel tab.
+      false,
     ),
   savePolicy: (project_id: number, body: components["schemas"]["TrainingPolicyInput"]) =>
     result(

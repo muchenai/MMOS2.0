@@ -43,6 +43,24 @@ FIN = FINANCE_WORKSPACE
 MENU_PAGES = (
     MenuPage("workbench", ("工作台",), "/", note="登录后默认可见；各页签按对应权限显示。"),
     MenuPage(
+        "finance_home",
+        ("工作台", "财务首页"),
+        "/?tab=finance",
+        entry=(
+            (FIN, "annotation.view_cash_journal"),
+            (FIN, "annotation.view_bank_accounts"),
+            (FIN, "annotation.view_project", "annotation.view_settlement_invoice"),
+            (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
+            (FIN, "annotation.view_project", "annotation.view_settlement_receivable"),
+            (FIN, "integration.view_finance_approval"),
+        ),
+        note=(
+            "工作台中的财务首页页签；汇总各财务台账的金额与待办，每张卡片按对应台账的权限显示，"
+            "账户余额随日记账收支分析显示。"
+        ),
+        in_navigation=False,
+    ),
+    MenuPage(
         "requirements",
         ("项目中心", "需求列表"),
         "/requirements",
@@ -97,10 +115,24 @@ MENU_PAGES = (
         ),
     ),
     MenuPage(
+        "billing_arrangement",
+        ("项目中心", "项目管理", "开票安排"),
+        "/billing-applications",
+        entry=(("annotation.manage_billing_applications",),),
+        note="PMO 从已通过的验收安排开票申请，并查看已提交的申请。",
+    ),
+    MenuPage(
         "project_people",
         ("项目中心", "项目管理", "在项人员"),
         "/project-people",
         entry=(("annotation.read_personnel_schedule",),),
+    ),
+    MenuPage(
+        "project_personnel",
+        ("项目中心", "项目管理", "项目人员列表"),
+        "/project-personnel",
+        entry=(("annotation.view_project",),),
+        note="项目成员获授「项目资料」时也可见。",
     ),
     MenuPage(
         "intern_pool",
@@ -202,26 +234,26 @@ MENU_PAGES = (
         entry=(("integration.view_sync",), ("integration.configure_hr_approvals",)),
     ),
     MenuPage(
-        "banking",
-        ("财务", "银行管理"),
-        "/finance/banking",
-        entry=((FIN, "annotation.view_bank_accounts"),),
-    ),
-    MenuPage(
         "cash_journal",
-        ("财务", "日记账"),
+        ("财务", "资金", "日记账"),
         "/workbench/cash",
         entry=((FIN, "annotation.view_cash_journal"),),
     ),
     MenuPage(
+        "banking",
+        ("财务", "资金", "银行账户"),
+        "/finance/banking",
+        entry=((FIN, "annotation.view_bank_accounts"),),
+    ),
+    MenuPage(
         "invoices",
-        ("财务", "开票台账"),
+        ("财务", "开票与回款", "开票"),
         "/invoices",
         entry=((FIN, "annotation.view_project", "annotation.view_settlement_invoice"),),
     ),
     MenuPage(
         "receipts",
-        ("财务", "收款台账"),
+        ("财务", "开票与回款", "回款"),
         "/receipts",
         entry=(
             (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
@@ -229,8 +261,19 @@ MENU_PAGES = (
         ),
     ),
     MenuPage(
+        "finance_approvals",
+        ("财务", "审批与付款"),
+        "/finance/approvals",
+        labels=("审批记录",),
+        entry=(
+            (FIN, "integration.view_finance_approval"),
+            ("annotation.view_part_time_settlements_all",),
+        ),
+        note="可完整查看审批类型字段时按审批类型显示子菜单，否则显示「项目付款」和「审批记录」。",
+    ),
+    MenuPage(
         "contracts",
-        ("财务", "合同管理"),
+        ("财务", "公司合同"),
         "/contracts",
         entry=(
             (FIN, "annotation.view_contracts"),
@@ -240,16 +283,6 @@ MENU_PAGES = (
             (FIN, "integration.retry_contract_sync"),
             (FIN, "integration.view_contract_sync"),
         ),
-    ),
-    MenuPage(
-        "finance_approvals",
-        ("财务", "财务审批"),
-        "/finance/approvals",
-        entry=(
-            (FIN, "integration.view_finance_approval"),
-            ("annotation.view_part_time_settlements_all",),
-        ),
-        note="可完整查看审批类型字段时按审批类型分组显示子菜单。",
     ),
     MenuPage(
         "position_costs",
@@ -323,7 +356,7 @@ OBJECT_PLACEMENTS = {
     "authorization": Placement("permissions"),
     "bank_accounts": Placement("banking"),
     "candidate_sync": Placement("candidates", "正式候选同步"),
-    "cash_balance": Placement("workbench", "财务概览页签"),
+    "cash_balance": Placement("finance_home", "收支分析", ("cash_journal",)),
     "cash_journal": Placement("cash_journal"),
     "company": Placement("organization", "公司"),
     "company_calendar": Placement("company_calendar"),
@@ -369,6 +402,9 @@ OBJECT_PLACEMENTS = {
     "project_incentive_sync": Placement("project_settings", "专项激励同步"),
     "project_member_delegation": Placement("projects", f"{PROJECT_DETAIL} · 成员权限"),
     "project_signing": Placement("projects", f"{PROJECT_DETAIL} · 签单", ("todos",)),
+    "project_training_policy_revision": Placement(
+        "projects", f"{PROJECT_DETAIL} · 项目人员 · 培训周期配置"
+    ),
     "quotation": Placement("quotations"),
     "recruitment_request": Placement("recruitment"),
     "requirement": Placement("requirements"),
@@ -379,6 +415,7 @@ OBJECT_PLACEMENTS = {
     "settlement_summary": Placement("projects", f"{PROJECT_DETAIL} · 财务", ("acceptances",)),
     "sync": Placement("directory_sync"),
     "system_status": Placement("system_status"),
+    "training_checkout": Placement("candidates", "已签退人员"),
     "trial": Placement("trials"),
     "work_location": Placement("organization", "工作地点"),
 }
@@ -386,6 +423,9 @@ OBJECT_PLACEMENTS = {
 CODE_PLACEMENTS = {
     "annotation.view_cash_journal": Placement("cash_journal"),
     "annotation.manage_cash_journal": Placement("cash_journal"),
+    "annotation.manage_billing_applications": Placement(
+        "billing_arrangement", also=("acceptances",)
+    ),
     "annotation.manage_operating_sources": Placement(
         "projects", f"{PROJECT_DETAIL} · 规则与经营", ("company_calendar",)
     ),
@@ -406,8 +446,8 @@ FINANCE_RESOURCE_PLACEMENTS = {
     "customer": Placement("customers", "客户字段"),
     "cash": Placement("cash_journal", "日记账字段"),
     "bank": Placement("banking", "银行账户字段"),
-    "cash_overview": Placement("workbench", "财务概览页签"),
-    "cash_balance": Placement("workbench", "财务概览页签"),
+    "cash_overview": Placement("finance_home", "收支分析"),
+    "cash_balance": Placement("finance_home", "收支分析"),
     "invoice": Placement("invoices", "发票字段"),
     "receipt": Placement("receipts", "回款字段"),
     "receivable": Placement("receipts", "应收字段"),

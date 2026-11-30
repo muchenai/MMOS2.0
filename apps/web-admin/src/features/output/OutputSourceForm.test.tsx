@@ -101,6 +101,31 @@ it("resolves a default Base view before saving and retains values after failure"
 });
 
 beforeEach(() => vi.clearAllMocks());
+it("shows fully matched preview rows and confirms a successful source save", async () => {
+  const url = "https://tenant.feishu.cn/sheets/doc?sheet=s1";
+  const onSaved = vi.fn();
+  preview.mockResolvedValue({
+    actual_columns: ["日期", "产出量"],
+    canonical_columns: ["日期", "产出量"],
+    mapped_columns: ["日期", "产出量"],
+    field_mapping: {}, suggested_mapping: {}, missing_columns: [],
+  });
+  save.mockResolvedValue({});
+  render(<AppProviders><OutputSourceForm config={{ ...config, table_url: url }} onSaved={onSaved} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "预览字段" }));
+  expect(await screen.findByRole("rowheader", { name: "日期" })).toBeVisible();
+  expect(screen.getByRole("rowheader", { name: "产出量" })).toBeVisible();
+  const saveButton = screen.getByRole("button", { name: /保存产出配置/ });
+  await waitFor(() => expect(saveButton).toBeEnabled());
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(screen.getByText("产出配置已保存")).toBeVisible());
+  expect(save).toHaveBeenCalledWith(12, {
+    version: 3, kind: "FEISHU", mapping_confirmed: false,
+    table_url: url, file_id: null, sheet_name: "",
+  });
+  expect(onSaved).toHaveBeenCalledOnce();
+});
+
 it("explains computed preview scope and history protection", async () => {
   preview.mockResolvedValue({
     read_mode: "CALCULATED", actual_columns: ["工号", "日期", "项目名称"],

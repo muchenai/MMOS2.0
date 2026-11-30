@@ -21,6 +21,9 @@ def finance_capabilities(actor, result, *, scopes=None):
         for resource in (
             "customer",
             "invoice",
+            # Workspace receipt/receivable filters and summary links read these maps.
+            "receipt",
+            "receivable",
             "cash",
             "cash_overview",
             "cash_balance",

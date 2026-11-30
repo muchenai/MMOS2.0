@@ -2086,3 +2086,209 @@
 - 本地验证（指定提交 `889c3c1a`）：`scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`manage.py check` 通过，`makemigrations --check --dry-run` 无变更；`test_scheduling_workspace.py` 与 `test_personnel_transfers.py` 直接 pytest 共 96 项通过（其中新增 2 项）；`personnel-scheduling` 目录及 `SchedulingTodoLinks`、`TodoPage`、`TodoWorkspace` Vitest 9 个文件 78 项通过（其中新增 5 项）。
 - 合并：主工作区 main 以 `--no-ff` 合入，合并提交 `185c8840140dc4a5a99683da091013477981f21b`，树与 `889c3c1a` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
 - 未完成项：内置浏览器实际验收、定向 Playwright、`pnpm build:web`、后端测试门禁 `test-backend.py` 均未执行；推送范围为 `f1fb58c9..`（至包含本条记录的提交），远端 CI 以推送后的实际状态为准，不能据本地结果声明通过；本次未部署。
+
+### 2026-11-29 财务模块交互与排版 P0（分支待合并）
+
+- 用户 2026-11-29 要求审查财务模块的交互、冗余、入口与排版，确认“客户入口留在顶级菜单，财务首页新建一个，PMO是需要有带开票入，按照建议执行”（“带开票入”按 PMO 待开票入口理解）。依据为 `C:/Users/Administrator/Desktop/学/2026-11-29-财务模块交互与排版审查-e016a75b.md`；财务首页 `/finance` 放到 P1。
+- 分支 `feat/finance-ux-p0`，worktree `.worktrees/feat-finance-ux-p0`，基于 `e016a75b`，共 6 个提交：
+  - `cfadcfc4be1c0ab6308e08bacbad6e50524039aa` 菜单重组为“资金 / 开票与回款 / 审批与付款”，新增 PMO“开票安排”入口 `/billing-applications`（后端菜单位置目录同步登记）。
+  - `15c10531b498d2a7dbf2e7e126fe5a82945a88d2` 统一财务术语（含后端 3 条只读提示由“银行管理”改为“银行账户”）。
+  - `0221d3e610a8f7bd2269a80826da705428093191` 技术信息折叠、隐藏原始 ID。折叠只是前端展示，不是权限边界。
+  - `27478138441a5c2c7d00ce7b6030c6bf2a0be820` 详情页保留返回上下文；日记账入口带当前分析期；修正若干小缺陷。
+  - `a4dbae12bf3d3699afaaef8f9c00ea0be6b75d49` 删除无挂载点的余额面板、期初历史、核对弹窗，旧开票申请列表与合并组切换，以及空组件 FinanceEditor 和无调用方的前端写入包装。后端接口与 OpenAPI 契约不变，未重新生成 api-client。
+  - `6eb9f42e8be9bfa3fc0c748d76ba4caac0a188d1` 每个工具栏只保留一个主按钮；财务概览的收付款方搜索并入筛选行；合同的搜索、类型、状态筛选在停止输入 300ms 后生效，清空时立即生效。
+- 合同类型和状态仍为文本框，因为它们来自飞书同步的自由文本，后端按完整值精确匹配，也没有选项接口。改成下拉需要后端新增选项接口，放到 P1。
+- 本地验证（指定提交 `6eb9f42e`）：
+  - `corepack pnpm lint`、`corepack pnpm typecheck`、`scripts/static_checks.py`、`manage.py check` 通过；`makemigrations --check --dry-run` 无变更。
+  - 定向 Vitest 覆盖本分支改动所在目录（settlement、todos、shared/navigation、app、banking、contracts、finance-approvals、operations、part-time-settlements、position-costs，以及 QuotationAmendment、MasterDataPage），共 95 个文件 1131 项通过。
+  - 后端门禁 `test-backend.py` 选取 7 个相关文件 80 项，77 项通过，`test_permission_locations.py` 3 项失败。在基线 `e016a75b` 上复现同样 3 项失败，属于既有问题：
+    - 人事培训相关的 2 个权限没有登记页面；
+    - 委托类权限数量为 13，测试期望 12；
+    - `/project-personnel` 路由没有登记（基线上被更早失败的合同名称断言遮住，本分支修正合同名称后才暴露）。
+  - 本次未修改人事权限目录。
+- Playwright（document-specs，模拟接口）：
+  - `cash-balance.spec.ts`（在 `a4dbae12` 上运行）剩余场景在两种宽度下均失败，属于基线问题：测试未模拟 `bank-account-options` 接口，弹窗标题已改为“收支详情”。
+  - `finance-dashboard.spec.ts` 在“当前公司余额”处失败，这段文字在基线上已不存在。
+  - 两个用例都未修复。`project-specs/finance-cash.spec.ts` 的主按钮断言已同步更新，但需要真实后端，未运行。
+- 未完成项：
+  - 真实页面未点验，`pnpm build:web` 未执行；
+  - 合并到 main 和推送需要用户明确同意，远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。
+  - 后续 P1：`/finance` 财务首页、岗位成本名称字段、合同类型/状态选项接口；之后做 P2。
+
+### 2026-11-29 财务模块交互与排版 P0 合并入 main
+
+- 用户 2026-11-29 同意“合并推送”。
+- 同步：合并前 origin/main 已前进到 `87d91810`（PR #25 `hrchange3`，人事流程与档案归档）。先把 main 合入分支，同步合并提交 `a3efdafd22e9f7a444c7923cde0d5f9c84838f21`。两边都改过的 4 个文件（`HistoricalContractsDrawer.tsx`、`MasterDataPage.tsx`、`TodoList.tsx`、`ContractsPage.test.tsx`）自动合并，没有冲突，两侧改动都保留。
+- 本地验证（指定提交 `a3efdafd`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`manage.py check` 通过；`makemigrations --check --dry-run` 无变更。
+  - 定向 Vitest 95 个文件 1131 项通过（与上一条记录同一范围）。
+  - 后端门禁 run `backend-98c6029cc0ba` 选取 7 个文件 80 项，77 项通过；`test_permission_locations.py` 3 项失败，断言内容与基线 `e016a75b` 相同（2 个培训权限无登记页面、委托数 13≠12、`/project-personnel` 未登记），合入上游后没有新增失败。
+- 合并：主工作区 main 以 `--no-ff` 合入，合并提交 `efd6eb4c1ac741b4ecbfd797886bfe8e4e5b18ca`，树与 `a3efdafd` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 与两份 superpowers 草稿未改动。
+- 推送范围为 `87d91810..`（至包含本条记录的提交）。远端 CI 以推送后的实际状态为准，不能据本地结果声明通过。
+- 未完成项：
+  - 真实页面未点验；`pnpm build:web` 和需要真实后端的 `project-specs` Playwright 未执行；
+  - `document-specs` 中 `cash-balance`、`finance-dashboard` 两个基线失败未修；
+  - 本次未经独立审查窗口复审，用户直接同意合并推送；
+  - 本次未部署。
+
+### 2026-11-29 远端 CI 后端基线失败修复合并入 main
+
+- 背景：远端 CI “Engineering baseline” 自 2026-10-14 起没有通过过。在 `dda81357`（run 46208600533）上，“Verify Django and migrations” 步骤失败 120 项：主后端套件 115 项，事务套件 5 项。本地门禁抽样复现结果相同，属于代码或测试问题，不是 CI 环境问题。
+- 用户 2026-11-29 同意把 `fix/ci-baseline-failures` 合并到 main 并推送，不部署。
+- 范围：10 个主题分支先合入集成分支 `fix/ci-baseline-failures`，分别是 `fix/ci-boundaries`、`fix/ci-org-hr`、`fix/ci-migrations`、`fix/ci-outputs`、`fix/ci-project-read-budget`、`fix/ci-todo-budget`、`fix/ci-finance`、`fix/ci-requirements`、`fix/ci-receipt-budget`、`fix/ci-acceptance-review-conversion`。大多数提交只是让测试跟上已有的有意改动；改变运行行为的提交如下：
+  - `fe7b1fe1`：停用客户下的需求不能重新上架。
+  - `7022b565`、`fd872505`：引用非 READY 文件时返回 404 `HttpError`。
+  - `6cc54ea6`：跨模块导入改走公开的 `types` 和 `services`。
+  - `4802ac41`：登记 2.14.0 培训权限和当前菜单页面。
+  - `8d7c359a`、`56bd64d7`、`0dae20aa`：复用请求内的 IAM 快照，不再重复计算权限。
+  - `4cdd605e`：回款关联目标只加载一次；回款响应的 SQL 预算重新定为 LEGACY 245、GRANULAR 325。
+  - `f665c455`：转换时只把验收审核复制给 PMO 审核策略角色的绑定；转换器补上资格检查，runbook 和规格同步修改。
+- 用户确认的口径（2026-11-29）：
+  - 停用客户下的需求不能重新上架；
+  - PA 查看本人月度出勤保持现状；
+  - 冻结公司的开票候选测试属于旧测试；
+  - 试用资源返回已退出成员，并带 `current_member=False`；
+  - 非 READY 文件返回 404；
+  - 财务合同菜单保持“公司合同”。
+- 同步 main：合并前 origin/main 已前进到 `48e502a8`，同步合并提交为 `40451986519ee77b5d9a7198e7d05b9d862c23d5`，解决了 6 处冲突：
+  - 转换器覆盖版本：两边都从 v26 升到了 v27，所以改为 `material-profile-explicit-grants.v28`；
+  - 菜单名称：取 main 的“公司合同”；
+  - `test_output_read_authorization`：项目状态取 `OPERATING`；
+  - `onboarding_anomalies.py`：同时保留改走公开 `annotation.types` 的导入和 main 新增的审批服务导入；
+  - `test_hr_approval_definitions`：取 main 版本，其中已包含个人信息变更的执行。
+
+  同步后，固定业务目录的测试缺少 main 新增的 `hr.correct_onboarding_material_personal` 和 `hr.correct_onboarding_material_bank`，在 `dfdbfa58bbfa5bd57e4f17ac690d7361b081fd3a` 补上。
+- 本地验证（`40451986`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck` 通过；
+  - OpenAPI schema、生成的 TS client 和 CLI manifest 与导出结果逐字节一致。本机没有 uv，`pnpm contracts:check` 无法运行，按它的比对逻辑手工完成；
+  - 后端门禁 run `backend-950773b4c465`：选取 192 个文件，共 4531 项（总数 10787），覆盖 CI 基线 120 个失败项所在的全部文件。结果 4526 项通过、3 项跳过、2 项失败。`manage.py check` 和 `makemigrations --check --dry-run` 在门禁内执行并通过。
+  - 2 项失败：
+    - `test_directory_account_confirmation.py::test_leaving_person_is_not_eligible_for_account`：基线已知项，归 `fix/leaving-access-until-cutoff` 处理，本分支未修；
+    - `test_granular_settlement_catalog.py::test_catalog_extends_43_operations_without_automatic_grants`：同步带来的固定清单缺项，已由 `dfdbfa58` 修复。门禁 run `backend-781f07e3948b` 在 `dfdbfa58` 上复跑该文件，4 项全部通过。
+- 分阶段的历史结果：
+  - `f665c455` 选取 703 项，全部通过；
+  - `4cdd605e` 的 run `backend-a7faabdc5f73` 共 509 项，全部通过；
+  - 同步前的集成提交 `7ee6bd4a`，run `backend-615d9dfb5a45` 共 3560 项：3558 项通过、1 项跳过、1 项失败（即上面那项基线已知失败）。
+- 合并：在主工作区的 main 上用 `--no-ff` 合入，合并提交为 `81c5cf8c6eec05a52c5f4b1fbf28e02aaf9313c7`，它的树与 `dfdbfa58` 相同，本地验证结论适用。用户未提交的 `AGENTS.md` 和两份 superpowers 草稿没有改动。
+- 推送范围为 `48e502a8..`（到包含本条记录的提交为止）。本地只跑了选定范围，不是全量回归；远端 CI 以推送后的实际结果为准，不能据本地结果声明通过。
+- 未完成项：
+  - 需要用户定口径：HR 审批定义的 schema 哈希、capabilities 去重、runbook 里“有效产出量”的表述、422 还是 404 以及 `save_customer` 的校验顺序、`settlements.py:630` 的账期来源、服务器 `backend.json` 的 beat 配置覆盖了代码默认值、AGENTS.md 中进度主记录路径 `C:/MMOS2.0/...` 不存在；
+  - 优化建议，未实施：
+    - LEGACY 下能力接口汇总的 `approve_acceptance`/`return_acceptance` 没有叠加 PMO 审核资格，与验收单按钮的判断不一致。按钮本身已正确把关，所以不算缺陷；
+    - 现金接口按项目校验回款，固定成本约 56 条 SQL/项目；
+    - `validate_links` 仍逐行查询；
+    - 入职合同失败时的飞书提醒应改走 `transaction.on_commit` 加 Celery；
+    - 任职快照可以批量获取；
+    - `access.py:810/815` 可以改用 `select_related`；
+  - 本次未经独立审查窗口复审，用户直接同意合并推送；
+  - 本次未部署。
+
+### 2026-11-30 财务模块交互与排版 P1（分支待合并）
+
+- 用户 2026-11-29 要求在 P0 合并推送后开始 P1：财务首页 `/finance`；合同类型/状态改为下拉（后端新增选项接口）；岗位成本显示名称（后端新增名称字段）；各台账顶部加金额卡片。依据仍是 `C:/Users/Administrator/Desktop/学/2026-11-29-财务模块交互与排版审查-e016a75b.md` 第 157–169 行，其中第 4 条要求把工作台的“财务概览”页签改成指向财务首页的链接。
+- 分支 `feat/finance-ux-p1`，worktree `.worktrees/feat-finance-ux-p1`，基于 `48e502a8`。`bc455bb3e44a474590ba60a141c2d4bafcb18bdd` 合入 main `86fd625d`，该次合并只涉及后端和文档，自动合并，无冲突。主要提交：
+  - `82051205`：合同类型、状态改为下拉，选项按当前账号可见范围提供（新增选项接口）。
+  - `2c0aba3b`：岗位成本显示作业员和公司名称。
+  - `3ddef845`：`packages/ui` 新增金额卡片和列表汇总插槽。
+  - `fe52fe7a`、`57ceb6a9`：回款台账、应收台账的金额卡片，以及应收范围筛选。
+  - `21316755`、`40d2b687`、`abcc5ef9`、`146d7ef6`：开票台账的金额卡片，“待开票”卡可跳转。
+  - `ba47cfbc`、`e6605702`：审批台账的付款金额卡片。
+  - `d5fd3774`、`a7a1a447`：合同台账的“生效中”“即将到期”计数。
+  - `19d939da`：财务首页的应收账龄、月度开票/回款对比和日记账待办。
+  - `9253fa5f`：能力接口补上回款、应收的字段权限，此前缺失。
+  - `68a8576d`：登记财务首页的菜单位置，现金余额的位置改到首页。
+  - `c399beca`：前端财务首页，工作台的“财务概览”页签改为“财务首页”链接。
+  - `0cb8d7c18faa57a2dbe3734d0bd568cec7bfef4a`：e2e 改为从工作台链接进入财务首页。
+- 口径：
+  - 开票台账：只有“待开票”卡可点击，另有“本月已冲销”卡。
+  - 审批台账：“已付”是累计金额，外币和未成功读取的记录不计入。项目付款页没有这组卡片；分组账号的付款卡不可点击。
+  - 合同台账：两张卡都不可点击。
+  - 财务首页：
+    - 待核对包含已作废但仍处于待核对的流水；未关联金额只统计有效流水，并扣除退款。
+    - 无到期日的应收计入“未到期”。
+    - 月度对比中，开票只计 ISSUED，回款只计 POSTED 的 BANK_RECEIPT。
+    - 余额差额取最近一次对账记录，可能已过期（`is_stale`）。
+  - 入口：只有余额权限的账号不显示首页或工作台的财务入口。只有财务权限的账号进入工作台，或打开旧链接 `?tab=cash`，都会重定向到 `/finance`。
+- 本地验证：
+  - `corepack pnpm typecheck`、`corepack pnpm lint`、`scripts/static_checks.py`、`corepack pnpm build:web` 通过（`0cb8d7c1`）。
+  - `manage.py check` 无问题，`makemigrations --check --dry-run` 无变更；OpenAPI schema、CLI manifest 与重新导出的结果一致，api-client 已重新生成并提交（合并 main 后复核）。
+  - 定向 Vitest 80 项通过。`test:web:changed` 976 项中 975 项通过，唯一失败的 `ProjectSigningEditor` 用例在高负载下不稳定，单独复跑通过。
+  - 后端门禁 run `backend-b6164cce12ab`（HEAD `0cb8d7c1`）选取 9 个文件 132 项，全部通过。这 9 个文件是 `test_permission_locations`、`test_finance_capabilities`、`test_finance_home_summary`、`test_settlement_ledger_summary`、`test_settlement_invoice_summary`、`test_finance_approval_summary`、`test_contract_summary`、`test_contract_filter_options`、`payroll/tests/test_position_cost_commands`。合并 main 后，`test_permission_locations.py` 的 3 项基线失败已由 main 的 `4802ac41` 修复。
+- Playwright（operating-ui，模拟接口，自动化测试）：
+  - 财务首页和导航两条用例通过。原 fixture 缺少 `finance_access`、`field_access`，导致金额显示为“无权限”；日记账页另外需要模拟 `bank-account-options`。这些已补上。
+  - 日记账登记流程由 `project-specs/finance-cash.spec.ts` 覆盖，该用例需要真实后端，未运行。
+  - 另有 4 条失败，在 main `86fd625d` 上以同样的断言复现，属于基线问题，本分支未修：
+    - 成本待核对按钮缺失；
+    - 查看上期周报后“详细周报”页签未被选中；
+    - 周报表单填写超时；
+    - partial ratios 用例模拟的是 `operations/summary`，而页面实际读取 `dashboard/read`。
+- 未完成项：
+  - 真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 合并到 main 和推送需要用户明确同意，远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。
+
+### 2026-11-30 财务模块交互与排版 P1 合并入 main 并局域网部署 `6ddb3228`
+
+- 用户 2026-11-30 明确要求“合并推送然后部署到服务器”。
+- 合并：合并前 `git fetch` 确认 origin/main 仍为 `86fd625d`，分支领先 20 个提交、落后 0 个。主工作区 main 以 `--no-ff` 合入 `feat/finance-ux-p1`，合并提交 `6ddb3228ee9233a9b6183e3c51e07d137ea7c06b`，树与分支 `426db827` 相同，上一条记录的本地验证结论适用。用户未提交的 `AGENTS.md`（哈希 `005081f7`）与两份 superpowers 草稿未改动。
+- 推送：`git push origin main`，范围 `86fd625d..6ddb3228`。
+- 部署：已通过 SSH 在 `mc@192.168.109.52` 发布。服务器发布前版本为 `53019950`，本次部署实际包含 `53019950..6ddb3228` 的 104 个提交，不只 P1，还包括 PR #25（人事流程与档案归档）、财务 P0 和 CI 基线修复。
+  - 镜像：后端 `mmos-server:deploy-6ddb3228-20261130`，前端 `mmos-web:deploy-6ddb3228-frontend-20261130`，以 `53019950` 的两个镜像为基础覆盖源码和前端产物。`2afdc134..6ddb3228` 之间依赖只多了开发用的 `pytest-xdist`，运行镜像不需要重装依赖；新增的环境变量在代码中都有关闭或为空的默认值，服务器 Compose 未改。前端在合并提交的干净检出上构建，`runtime-version.json` 不带 `-dirty`。
+  - 发布归档目录为 `/home/mc/mmos/builds/main-6ddb3228-20261130-0919`。
+  - 准备阶段一次通过：`manage.py check` 无问题，迁移计划 9 条，漂移检查无变更；sqlmigrate 预览为 ALTER TABLE 26 条、CREATE INDEX 15 条、CREATE TABLE 4 条，没有 DROP TABLE/COLUMN。
+  - 只读数据核对：`iam.0044` 和 `integration.0058` 会删除后重建检查约束。存量 `iam_integrationauthoritygrant.operation` 和 `feishu_approval_evidence.change_type` 的取值都在新约束允许的范围内。
+  - 切换前停止了 11 个写入服务和入口，生成 PostgreSQL custom-format 备份 `backup/enterprise_erp.dump`：大小 `235245130` 字节，SHA-256 `1e8ad0ac501b70e884c0a8ac1efef93e2bc8b8d0d5dda453aaeb805a07ce1bb2`，`pg_restore --list` 校验到 348 个表数据条目。
+  - 迁移：按完整迁移图应用 9 条，即 `hr.0063` 至 `hr.0068`、`iam.0044`、`integration.0058`、`integration.0059`。迁移后 `migrate --check` 通过。
+  - 发布验证通过：
+    - `/health/ready` 显示数据库和缓存正常；
+    - 前端 `runtime-version.json` 与后端 `/app/REVISION` 均为 `6ddb3228ee9233a9b6183e3c51e07d137ea7c06b`；
+    - 11 个服务都运行在新镜像上，attendance-test 专用服务仍停在 `64faa2ce`，未动；
+    - 未登录访问 `contracts/summary`、`contracts/filter-options/contract_type`、`cash-journal/summary` 返回 401（接口已上线），`/finance` 返回 200；
+    - 部署后 3 分钟内，6 个关键容器日志中没有 Traceback、ERROR 或 CRITICAL。
+  - Beat 定时任务列表在部署前后一致，共 18 项。服务器 `backend.json` 中的 `CELERY_BEAT_SCHEDULE` 覆盖了代码，所以 PR #25 新增的 `recover-personnel-attachments` 目前没有在服务器上启用，是否加入需要另行决定。
+  - 回滚时优先使用已归档的旧 Compose 和 `53019950` 旧镜像，不反向删除本次新增的表；如果新版本已经产生业务写入，恢复数据库备份前要另行评估差异。
+- 清理：`.worktrees/feat-finance-ux-p1` 已移除；Windows 残留的 1178 个 pnpm junction 和空目录已逐个非递归删除；分支 `feat/finance-ux-p1` 已删除。门禁报告 `backend-b6164cce12ab` 已复制到私有发布备份目录。
+- 远端 CI：Engineering baseline run `46333810309`（push 触发，headSha `6ddb3228`，创建于 2026-11-30T01:15:41Z），写本条时仍在运行，不能声明通过。上一轮 `86fd625d` 的 run 有 2 项已知失败。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 需要真实后端的 `finance-cash.spec.ts` 未运行；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 尚未完成。
+
+### 2026-11-30 财务首页并入工作台页签（feat/workbench-finance-tab，待合并）
+
+- 用户 2026-11-30 要求把财务首页从独立页面 `/finance` 移进工作台，作为页签，顺序为财务首页 → 经营看板 → 详细周报 → 人事看板，并删除财务首页顶部的“财务首页”标题栏。确认的决策：
+  - 各账号原有的落地页不变：有经营看板的进经营看板，否则有人事看板的进人事看板，只有财务权限的进财务首页；
+  - “刷新”按钮一并删除，底部收支分析保留“刷新财务数据”；
+  - 删除左侧“财务 > 财务首页”菜单，`/finance` 跳转到 `/?tab=finance`。
+  - 这替代了上一条 P1 记录中的“工作台页签栏右侧的财务首页链接”和“只有财务权限的账号重定向到 `/finance`”。
+- 分支 `feat/workbench-finance-tab`，worktree `.worktrees/workbench-finance-tab`，基于 main `2c800a4d`。提交 `d169aad084fd70d6f8670c53efd92898373bba57`：
+  - 前端：工作台按权限显示并懒加载财务首页页签；旧链接 `?tab=cash` 视为 `finance`；硬刷新 `/?tab=finance` 时先等全局能力返回再决定页签；删除页签栏的“财务首页”链接、`/finance` 菜单项及其图标；`/finance` 改为跳转；财务首页删除 PageHeader 和刷新按钮。未激活的财务页签不渲染，默认停在经营看板时不请求财务接口。
+  - 后端（仅权限位置元数据）：`finance_home` 改为 `("工作台", "财务首页")`，路由 `/?tab=finance`，`in_navigation=False`；`cash_balance`、`cash_overview` 的位置不变。接口 schema 未变，OpenAPI 和 api-client 无需重新生成。
+  - 测试：新增 `features/finance-home/access.test.ts`，承接从 `navigation.test.tsx` 移出的财务首页可见性用例；同步更新工作台、工作台权限、财务首页、导航的 Vitest 和 `operating-workbench.spec.ts`。
+- 本地验证（`d169aad0`）：
+  - `scripts/static_checks.py`、`corepack pnpm lint`、`corepack pnpm typecheck`、`corepack pnpm build:web` 通过。
+  - 定向 Vitest 6 个文件 137 项通过。`test:changed` 21 个文件中只有 `HrPages.test.tsx` 一项在高负载下超时，单独复跑 62/62 通过，与本次改动无关。
+  - 后端：worktree 中已提交的 AGENTS.md 仍是旧版数据库基线，实际按主工作区 2026-11-28 基线连接 `127.0.0.1:5432`。`tests/test_permission_locations.py` 9 项通过，`manage.py check` 无问题，`makemigrations --check --dry-run` 无变更。
+  - Playwright（operating-ui，模拟接口，无头 Chromium 自动化测试）：本次改动相关的 2 条通过；另有 4 条失败，在 main `2c800a4d` 上以同样的断言复现，即上一条记录中的基线问题，本分支未修。
+  - 实机：在 `127.0.0.1:4186` 启动了分支预览并确认提供的是分支代码；未完成飞书登录，未人工点验，未使用 ChatGPT 内置浏览器。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 未运行，不能据本地结果声明通过；
+  - 本次未部署。
+
+### 2026-11-30 财务首页并入工作台页签合并入 main `2eba2a99`
+
+- 用户 2026-11-30 回复“同意”合并并推送；未要求部署。
+- 合并：合并前 `git fetch` 确认 origin/main 仍为 `2c800a4d`，分支领先 2 个提交、落后 0 个。主工作区 main 以 `--no-ff` 合入 `feat/workbench-finance-tab`，合并提交 `2eba2a9934c989c4fad9dda085903f33d2aa37ad`，树与分支 `2b1caf36` 相同，上一条记录的本地验证结论适用。用户未提交的 `AGENTS.md`（哈希 `005081f7`）与两份 superpowers 草稿未改动。
+- 推送：`git push origin main`，范围 `2c800a4d..2eba2a99`。
+- 远端 CI：Engineering baseline run `46345374801`（push 触发，headSha `2eba2a99`，创建于 2026-11-30T03:10:26Z），写本条时仍在排队，不能声明通过。上一轮 `6ddb3228` 的 run `46333810309` 结论为 failure，失败在 `Verify Django and migrations` 步骤：后端 2 项失败（`test_leaving_person_is_not_eligible_for_account`、`test_detail_separates_unconnected_legacy_from_conflicting_receipt`），10481 项通过。
+- 清理：4186 分支预览已停止；`.worktrees/workbench-finance-tab` 已移除，移除前先删除了 `apps/web-admin/dist`，残留的 1178 个 pnpm junction 和 619 个空目录已逐个非递归删除（无残留文件，junction 目标均在该目录内）；分支 `feat/workbench-finance-tab` 已删除。
+- 未完成项：
+  - 登录后的真实页面未点验；
+  - 本次未经独立审查窗口复审；
+  - 远端 CI 尚未完成；
+  - 本次未部署，局域网服务器仍为 `6ddb3228`。

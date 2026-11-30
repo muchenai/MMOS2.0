@@ -64,7 +64,9 @@ def test_kinds_separate_fields_gates_delegations_and_scope_extensions():
     items = items_by_code()
     kinds = Counter(item["kind"] for item in items.values())
     assert kinds["field"] == len(FINANCE_PERMISSION_FIELDS)
-    assert kinds["delegation"] == 12
+    # 2.14.0 adds the PM-delegable project training assessment (training_assess).
+    assert kinds["delegation"] == 13
+    assert items["annotation.delegate_project_member_training_assess"]["kind"] == "delegation"
     assert [c for c, i in items.items() if i["kind"] == "module_gate"] == ["iam.access_finance"]
     assert {c for c, i in items.items() if i["kind"] == "scope_extension"} == {
         "annotation.view_all_requirements",
@@ -81,19 +83,24 @@ def test_known_misfiled_permissions_land_on_their_menu_pages():
         "annotation.view_bank_accounts": "banking",
         "annotation.manage_bank_transfers": "banking",
         "annotation.view_cash_journal": "cash_journal",
-        "annotation.view_cash_balance": "workbench",
+        "annotation.view_cash_balance": "finance_home",
         "annotation.view_customer_contacts": "customers",
         "annotation.view_customer_visits": "customers",
         "annotation.view_monthly_attendance": "output_attendance",
         "annotation.view_attendance_month_summary": "output_attendance",
         "annotation.read_personnel_schedule": "project_people",
         "annotation.view_part_time_settlements_all": "finance_approvals",
+        "annotation.manage_billing_applications": "billing_arrangement",
         "integration.view_sync": "directory_sync",
         "approval.configure_project_approval": "project_settings",
         "iam.access_finance": "finance_module",
     }
     assert {code: items[code]["page_key"] for code in expected} == expected
-    assert items["annotation.view_cash_balance"]["page_area"] == "财务概览页签"
+    assert items["annotation.view_cash_balance"]["page_area"] == "收支分析"
+    # The finance home is the workbench's first tab, not a finance menu item.
+    assert PAGES["finance_home"].path == ("工作台", "财务首页")
+    assert not PAGES["finance_home"].in_navigation
+    assert "cash_journal" in items["annotation.view_cash_balance"]["also_on_pages"]
     assert "renewals" in items["hr.change_employmentcontract"]["also_on_pages"]
 
 

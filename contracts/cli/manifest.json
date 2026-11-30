@@ -51543,6 +51543,11 @@
             "title": "Outstanding Only",
             "type": "boolean"
           },
+          "overdue_only": {
+            "default": false,
+            "title": "Overdue Only",
+            "type": "boolean"
+          },
           "project_id": {
             "anyOf": [
               {

@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import {
   Alert,
+  App,
   Button,
   Checkbox,
   Descriptions,
@@ -129,10 +130,15 @@ export function OutputSourceForm({
   onDirtyChange?: (dirty: boolean) => void;
   disabled?: boolean;
 }) {
+  const { message } = App.useApp();
   const [form] = Form.useForm();
   const kind = Form.useWatch("kind", form);
   const watchedValues = Form.useWatch([], form);
   const [preview, setPreview] = useState<Schema["OutputMappingPreview"]>();
+  const previewPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (preview) previewPanel.current?.scrollIntoView?.({ block: "nearest" });
+  }, [preview]);
   const [mapping, setMapping] = useState<Record<string, string>>(
     config.field_mapping || {},
   );
@@ -294,7 +300,12 @@ export function OutputSourceForm({
       if (values.kind === "FILE" && !values.file_id)
         throw new Error("请选择 CSV 或 XLSX 文件");
       const next = await outputApi.preview(config.project_id, payload(values, resolvedUrl));
-      if (active.current && generation.current === requestGeneration) setPreview(next);
+      if (active.current && generation.current === requestGeneration) {
+        setPreview(next);
+        setShowMatched(next.canonical_columns.every(target =>
+          next.actual_columns.includes(target) || (confirmed && next.actual_columns.includes(mapping[target])),
+        ));
+      }
     } catch (cause) {
       if (generation.current === requestGeneration && !(cause && typeof cause === "object" && "errorFields" in cause))
         fail(cause);
@@ -318,7 +329,10 @@ export function OutputSourceForm({
       if (Object.keys(mapping).length && !confirmed)
         throw new Error("请确认使用以上字段映射");
       await outputApi.save(config.project_id, payload(values, resolvedUrl));
-      if (active.current) onSaved();
+      if (active.current) {
+        void message.success("产出配置已保存");
+        onSaved();
+      }
     } catch (cause) {
       if (generation.current === requestGeneration && !(cause && typeof cause === "object" && "errorFields" in cause))
         fail(cause);
@@ -519,7 +533,7 @@ export function OutputSourceForm({
         预览字段
       </Button>
       {preview && (
-        <div className="output-source-preview">
+        <div ref={previewPanel} className="output-source-preview" aria-live="polite">
           <Alert showIcon type="info"
             title={preview.read_mode === "CALCULATED" ? "公式引用表 · 读取当前子表计算结果" : "字段预览"}
             description={preview.read_mode === "CALCULATED"

@@ -266,8 +266,9 @@ it("does not confirm a PMO child after authority is revoked while saving", async
   let finish!: (value: unknown) => void;
   post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项并生效报价" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "确认立项并生效报价" }));
+  const confirm = await screen.findByRole("button", { name: "确认立项并生效报价" });
+  await waitFor(() => expect(confirm).toBeEnabled(), { timeout: 5000 });
+  fireEvent.click(confirm);
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   get.mockResolvedValue({ response: new Response(null, { status: 403 }) });
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));

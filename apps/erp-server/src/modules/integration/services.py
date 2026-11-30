@@ -93,6 +93,7 @@ from .use_cases.finance_approval_source import (
     read_finance_approval_snapshot,
     read_finance_approval_source,
 )
+from .use_cases.finance_approval_summary import finance_approval_payment_summary
 from .use_cases.finance_part_time_snapshot import part_time_source_snapshot
 from .use_cases.holiday_calendar import (
     HolidayCalendarError,
@@ -574,6 +575,7 @@ __all__ += ["apply_confirmed_directory_person"]
 
 __all__ += [
     "finance_approval_records",
+    "finance_approval_payment_summary",
     "finance_approval_connection",
     "finance_approval_detail",
     "observe_finance_approval_event",
@@ -1450,6 +1452,36 @@ def part_time_settlement_is_finance(actor):
     from .use_cases.finance_approval_access import part_time_settlement_is_finance as execute
 
     return execute(actor)
+
+
+def recover_part_time_approval_costs():
+    """Let annotation rebuild part-time costs after approval reads were recovered."""
+    from modules.annotation import services as annotation_services
+
+    return annotation_services.recover_part_time_approval_costs()
+
+
+def send_hr_user_notice(user_id, text, *, message_key):
+    """Send an HR-bot text to the user's HR-app Feishu identity.
+
+    Returns False when the user has no identity for the HR app; credential and
+    delivery errors propagate so the caller can keep its own best-effort policy.
+    """
+    from modules.iam.models import FeishuIdentity
+
+    from .feishu.apps import business_app
+    from .feishu.bot_client import FeishuBotClient
+
+    app = business_app("hr").require_credentials()
+    feishu_user_id = (
+        FeishuIdentity.objects.filter(app_id=app.app_id, user_id=user_id)
+        .values_list("feishu_user_id", flat=True)
+        .first()
+    )
+    if not feishu_user_id:
+        return False
+    FeishuBotClient("hr").send_text(feishu_user_id, text, message_key=message_key)
+    return True
 
 
 def send_personnel_schedule_notice(person_id, text, *, message_key):

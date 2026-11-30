@@ -4,10 +4,12 @@ import { defaultProjectColumnKeys, readProjectColumns, saveProjectColumns } from
 beforeEach(() => localStorage.clear());
 
 it("keeps only identifier columns required while saving selected fields for one user", () => {
-  expect(saveProjectColumns(7, ["customer_name", "project_code", "unknown", "customer_name"])).toEqual([
-    "project_code", "project_name", "customer_name",
+  localStorage.setItem("erp.project-columns.v3.7", JSON.stringify(["customer_name", "pm_name"]));
+  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "pm_name"]);
+  expect(saveProjectColumns(7, ["pm_name", "project_code", "unknown", "customer_name"])).toEqual([
+    "project_code", "project_name", "pm_name",
   ]);
-  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "customer_name"]);
+  expect(readProjectColumns(7)).toEqual(["project_code", "project_name", "pm_name"]);
   expect(readProjectColumns(8)).toEqual(defaultProjectColumnKeys);
   expect(readProjectColumns(8)).toContain("phase");
 });
