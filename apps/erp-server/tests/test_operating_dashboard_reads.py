@@ -633,7 +633,7 @@ def test_one_week_uses_distinct_position_cost_versions_across_month_boundary(
     assert report.result["daily"][2]["cost"] == "400"
 
 
-@pytest.mark.parametrize("next_day_source", ["fact", "failed_job"])
+@pytest.mark.parametrize("next_day_source", ["fact", "row_failure", "unread_job"])
 def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
     portfolio, monkeypatch, next_day_source
 ):
@@ -647,6 +647,8 @@ def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
         fact.work_date = next_day
         fact.save()
     else:
+        # A row failure read the source and blocks the day; a whole-read failure
+        # read nothing, so the week's earlier import stays in effect (2.15.0 §8).
         config = ProjectOutputConfiguration.objects.get(project=project)
         ProjectOutputSyncJob.objects.create(
             project=project,
@@ -656,6 +658,7 @@ def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
             logical_source_id=config.logical_source_id,
             source_version=config.version,
             status="FAILED",
+            error_code="row_errors" if next_day_source == "row_failure" else "feishu_unavailable",
         )
     monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 30, 15, 59, 59, tzinfo=UTC))
     crossed_midnight = False
@@ -689,9 +692,16 @@ def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
     if next_day_source == "fact":
         assert fresh.result["total_cost"] == "400"
         assert dashboard._entry(fresh, period)["cost_complete"] is True
-    else:
+    elif next_day_source == "row_failure":
         assert fresh.result["total_cost"] is None
         assert "incomplete:output_date_coverage" in fresh.result["issues"]
+    else:
+        assert fresh.result["total_cost"] == "200"
+        assert "incomplete:output_date_coverage" not in fresh.result["issues"]
+        assert "retained:output_sync_failure" in fresh.result["warnings"]
+        entry = dashboard._entry(fresh, period)
+        assert entry["cost_complete"] is True
+        assert "retained:output_sync_failure" in entry["issues"]
 
 
 @pytest.mark.parametrize("has_facts", [False, True])

@@ -29,7 +29,7 @@ from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
 from .periods import DateRange
 from .recalculation import issue_message
-from .sources import calculate_report
+from .sources import RETAINED_OUTPUT, calculate_report
 
 
 def _issue(code, contexts=()):
@@ -76,6 +76,15 @@ def _issue_contexts(report, entry):
         )
         if coverage.get("job_id"):
             result["incomplete:output_date_coverage"] += f"，关联任务 #{coverage['job_id']}"
+    if RETAINED_OUTPUT in entry["issues"]:
+        retained = next(
+            (i for i in detail.get("issues", []) if i["code"] == RETAINED_OUTPUT),
+            {},
+        )
+        dates = "、".join(str(day) for day in retained.get("dates", []))
+        result[RETAINED_OUTPUT] = f"{week}，沿用日期：{dates}" if dates else week
+        if retained.get("job_id"):
+            result[RETAINED_OUTPUT] += f"，未读到数据的任务 #{retained['job_id']}"
     if "missing:company_calendar" in entry["issues"]:
         result["missing:company_calendar"] = f"{week}，请在组织管理 → 公司工作日历补齐"
     return result

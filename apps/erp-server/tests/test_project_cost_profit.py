@@ -504,6 +504,73 @@ def test_failed_sync_without_any_imported_rows_is_not_skipped_as_empty_week(cost
         assert "incomplete:output_date_coverage" in result["components"][key]["issues"]
 
 
+@pytest.mark.parametrize(
+    "status,error_code", [("FAILED", "feishu_unavailable"), ("CANCELED", "source_changed")]
+)
+def test_unread_refresh_keeps_last_import_and_names_the_failed_range(costs, status, error_code):
+    costs[4].delete()
+    actor, _, project, config, _ = costs
+    before = query(costs)
+    failed = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=date(2026, 10, 16),
+        date_to=date(2026, 10, 22),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status=status,
+        error_code=error_code,
+    )
+    result = query(costs)
+    for key in ("value", "cost", "profit"):
+        assert result["totals"][key]["value"] == before["totals"][key]["value"] is not None
+        assert result["totals"][key]["complete"] is True
+    codes = [item["code"] for item in result["issues"]]
+    assert "incomplete:output_date_coverage" not in codes
+    assert "stale:output_fact" not in codes
+    issue = next(i for i in result["issues"] if i["code"] == "retained:output_sync_failure")
+    assert issue["message"].startswith("沿用上次成功导入的产出：")
+    assert "2026-10-16" in issue["message"] and "2026-10-22" in issue["message"]
+    assert f"#{failed.pk}" in issue["message"]
+
+
+def test_weekly_result_keeps_amounts_and_lists_the_retained_dates(costs):
+    from modules.annotation.use_cases.operations.dashboard import _entry
+    from modules.annotation.use_cases.operations.periods import DateRange
+
+    actor, _, project, config, report = costs
+    before = report.result
+    failed = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=date(2026, 10, 16),
+        date_to=date(2026, 10, 22),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="FAILED",
+        error_code="retry_exhausted",
+    )
+    result = json.loads(json.dumps(calculate_report(report), default=str))
+    for field in ("output_value", "total_cost", "profit"):
+        assert result[field] == before[field] is not None
+    assert result["issues"] == before["issues"]
+    assert "retained:output_sync_failure" in result["warnings"]
+    # A new snapshot forces a recalculation instead of reusing the old fingerprint.
+    assert result["input_fingerprint"] != before["input_fingerprint"]
+    retained = next(
+        i
+        for i in result["calculation_detail"]["issues"]
+        if i["code"] == "retained:output_sync_failure"
+    )
+    assert retained["dates"] == [str(date(2026, 10, 16) + timedelta(days=i)) for i in range(7)]
+    assert retained["job_id"] == failed.pk
+    report.result = result
+    entry = _entry(report, DateRange(date(2026, 10, 16), date(2026, 10, 22)))
+    assert entry["calculation_state"] == "success"
+    assert "retained:output_sync_failure" in entry["issues"]
+    assert all(entry[key + "_complete"] for key in ("value", "cost", "profit"))
+
+
 def test_partial_attempt_before_first_valid_fact_is_not_outside_lifetime(costs):
     costs[4].delete()
     project = costs[2]

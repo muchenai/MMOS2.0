@@ -24,7 +24,7 @@ from .amount_projection import (
 )
 from .comparisons import compare_amounts
 from .periods import DateRange, PeriodKind, resolve_operating_periods
-from .sources import amount_text, calculate_report
+from .sources import RETAINED_OUTPUT, amount_text, calculate_report
 
 KEYS = ("value", "cost", "profit")
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -196,7 +196,13 @@ def _entry(report, period):
         "confirmed": bool(report.pk),
         "issues": list(
             dict.fromkeys(
-                (list(result.get("issues", [])) if state == "success" else [])
+                (
+                    list(result.get("issues", []))
+                    # Non-blocking, but the kept amounts must name the failed refresh.
+                    + [code for code in result.get("warnings", []) if code == RETAINED_OUTPUT]
+                    if state == "success"
+                    else []
+                )
                 + list(getattr(report, "scope_issues", ()))
             )
         ),
