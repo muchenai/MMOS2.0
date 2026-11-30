@@ -177,7 +177,7 @@ it('switches explicitly to scoped link pagination, preserves HR columns and only
   expect(get.mock.calls.some(([path]) => path.endsWith('/people/{person_id}'))).toBe(false);
 });
 it('refreshes approval display after applying and keeps batch results reviewable', async () => {
-  const detail: Schema['PersonDetail'] = { ...directory, employment_type: '', job_level: '', hire_date: null, created_at: '2026-10-19T00:00:00Z', benefits: null, projects: [] };
+  const detail: Schema['PersonDetail'] = { can_edit_monthly_cost_label: false, ...directory, employment_type: '', job_level: '', hire_date: null, created_at: '2026-10-19T00:00:00Z', benefits: null, projects: [] };
   let applied = false;
   get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/items') ? { count: 1, items: [{ ...item, execution_status: applied ? 'APPLIED' : 'PENDING', display_refresh_status: applied ? 'FAILED' : 'NOT_REQUESTED' }] } : path.endsWith('/approvals') ? { count: 0, items: [], summary: {}, statistics: { pending: 0, approved: 0, waiting: 0, needs_attention: 0, observed: 0 } } : path.includes('/person-links/') ? person : detail)));
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><PersonDetailPage id={12} capabilities={{ ...caps, operations: { ...caps.operations, 'integration.view_approval_events': true } }} navigate={vi.fn()} /></AppProviders></ConfigProvider>);

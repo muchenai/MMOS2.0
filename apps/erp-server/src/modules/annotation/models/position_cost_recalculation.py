@@ -36,6 +36,8 @@ class PositionCostRecalculationTarget(models.Model):
         "annotation.OperatingWeeklyReport", null=True, blank=True, on_delete=models.PROTECT
     )
     desired_version = models.PositiveIntegerField(null=True, blank=True)
+    preview_status = models.CharField(max_length=16, blank=True)
+    preview_result = models.JSONField(null=True, blank=True)
     work_item_reconciled = models.BooleanField(default=False)
     reconciliation_attempts = models.PositiveSmallIntegerField(default=0)
 

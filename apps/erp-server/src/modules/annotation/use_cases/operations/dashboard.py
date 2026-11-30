@@ -5,7 +5,6 @@ from dataclasses import asdict
 from datetime import timedelta
 from decimal import Decimal
 from fractions import Fraction
-from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from django.db.models import Q
@@ -167,12 +166,14 @@ def _fraction(value, exact=None):
     return Fraction(Decimal(value)) if value is not None else None
 
 
-def _entry(report, period):
+def _entry(report, period, *, last_success=False):
     from .numeric_policy import BASELINE, includes_legacy_payment_costs, needs_piecework_review
 
     result = report.result
     state = (
-        "success"
+        "failed"
+        if getattr(report, "preview_failed", False)
+        else "success"
         if not report.pk
         or report.calculation_status == "SUCCEEDED"
         and report.calculation_version == report.desired_version
@@ -207,7 +208,11 @@ def _entry(report, period):
     }
     cutoff = result.get("source_snapshot", {}).get("cutoff")
     required_through = min(period.end, report.week_start + timedelta(days=6), _today()).isoformat()
-    if cutoff and cutoff < required_through:
+    if (
+        cutoff
+        and cutoff < required_through
+        and not (last_success or getattr(report, "preview_last_success", False))
+    ):
         if state == "success":
             state = "pending"
             entry["calculation_state"] = state
@@ -271,6 +276,7 @@ class _ReportReads:
         calculate_options=None,
         enrich_saved=False,
     ):
+        from .december_previews import failed_preview_results, unsubmitted_report
         from .source_reads import ReportSourceReads
         from .week_scope import project_week_scopes
 
@@ -304,21 +310,13 @@ class _ReportReads:
             candidates &= report_keys
         existing = {(report.project_id, report.week_start) for report in self.reports}
         previews = [
-            SimpleNamespace(
-                pk=None,
-                project_id=project_id,
-                project=by_id[project_id],
-                week_start=start,
-                first_submitted_at=None,
-                checked_quantity=None,
-                subsidy=None,
-                extra_cost=None,
-                version=0,
-                desired_version=0,
-            )
+            unsubmitted_report(by_id[project_id], start)
             for project_id, start in sorted(candidates - existing)
         ]
-        source_reports = previews + (
+        failed = (
+            failed_preview_results(previews, _today()) if previews and calculator is None else {}
+        )
+        source_reports = [r for r in previews if (r.project_id, r.week_start) not in failed] + (
             [
                 report
                 for report in self.reports
@@ -332,6 +330,12 @@ class _ReportReads:
             ReportSourceReads(source_reports) if source_reports and calculator is None else None
         )
         for report in previews:
+            saved = failed.get((report.project_id, report.week_start))
+            if saved is not None:
+                report.result = saved
+                report.preview_last_success = "calculation:last_success" in saved["issues"]
+                report.preview_failed = not report.preview_last_success
+                continue
             report.result = (
                 calculator(report)
                 if calculator is not None

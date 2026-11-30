@@ -194,6 +194,8 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
           : null
   );
   const visibleIssues = suppressQuality ? data.issues.filter(issue => issue.code !== 'no_records') : data.issues;
+  const partialLabelCost = !data.totals.cost?.complete && data.totals.cost?.value != null &&
+    visibleIssues.some(issue => issue.code === 'missing:monthly_cost_label' || issue.code === 'missing:monthly_cost_rate');
   const reportsPath = data.date_from && data.date_to ? reportLink({}, { start: data.date_from, end: data.date_to }, projectId) : null;
   const longPeriod = Boolean(data.date_from && data.date_to && dayjs(data.date_to).diff(dayjs(data.date_from), 'day') > 366);
   const panels: NonNullable<CollapseProps['items']> = [];
@@ -255,7 +257,7 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
         const tone = !permitted || formatted === '—' ? 'muted' : isProfit && Number(metric?.value) !== 0
           ? Number(metric?.value) < 0 ? 'negative' : 'positive' : undefined;
         return <div key={key} className="project-cost-total" data-metric={key}>
-          <Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text>
+          <Typography.Text type="secondary">{key === 'cost' && partialLabelCost ? '已算成本' : label}{key !== 'margin' ? '（元）' : ''}</Typography.Text>
           <strong data-tone={tone}>{value}</strong>
           {permitted && <Quality metric={metric} suppressed={suppressQuality} />}
         </div>;

@@ -1612,3 +1612,21 @@ __all__ += [
     "recover_personnel_attachments",
     "backfill_personnel_attachment_archives",
 ]
+
+
+def capture_december_cost_source(source, *, persist=False):
+    from .use_cases.december_cost_import import capture_december_cost_source as execute
+
+    return execute(source, persist=persist)
+
+
+def apply_december_cost_batch(batch_id):
+    from .use_cases.december_cost_import import apply_december_cost_batch as execute
+
+    return execute(batch_id)
+
+
+def december_cost_batch_issues(batch_id):
+    from .use_cases.december_cost_import import december_cost_batch_issues as execute
+
+    return execute(batch_id)

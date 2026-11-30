@@ -52,6 +52,7 @@ type Row = {
   employmentStatus?: Schema["PersonOut"]["employment_status"];
   probationStatus?: Schema["PersonDetail"]["probation_status"];
   personnelStage?: Schema["PersonDetail"]["personnel_stage"];
+  monthlyCostLabel?: Schema["PersonDetail"]["monthly_cost_label"];
   onboardingContractStatus?: Schema["PersonDetail"]["onboarding_contract_status"];
   conversionDate?: string | null;
   onDutyDays?: number | null;
@@ -198,7 +199,7 @@ function MasterForm({
     </>
   );
 }
-type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to">;
+type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending">;
 
 const employmentTypeLabel = (value: string) => value === 'FULL_TIME' ? '全职' : value;
 
@@ -247,6 +248,7 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             employmentStatus: row.employment_status,
             probationStatus: row.probation_status,
             personnelStage: row.personnel_stage,
+            monthlyCostLabel: row.monthly_cost_label,
             onboardingContractStatus: row.onboarding_contract_status,
             conversionDate: row.conversion_date,
             onDutyDays: row.on_duty_days,
@@ -448,6 +450,8 @@ function LoadedMasterDataPage({
         {identityMode && (['login_state', 'hr_state'] as const).map(field => <Select key={field} aria-label={field === 'login_state' ? '通讯录关联状态' : '审批关联状态'} value={linkFilters[field]} onChange={value => onLinkFilters({ ...linkFilters, [field]: value })} style={{ minWidth: 160 }} options={[{ value: '', label: field === 'login_state' ? '全部通讯录关联状态' : '全部审批关联状态' }, ...Object.entries(linkLabels).map(([value, label]) => ({ value, label }))]} />)}
 
         {standardPeople && <>
+          <Checkbox checked={!!peopleFilters.cost_label_pending}
+            onChange={event => onPeopleFilters({ ...peopleFilters, cost_label_pending: event.target.checked || undefined })}>仅看待补标签</Checkbox>
           {([
             ["department_id", "所属部门", state.data.filterOptions?.departments],
             ["position_id", "岗位", state.data.filterOptions?.positions],
@@ -539,6 +543,7 @@ function LoadedMasterDataPage({
                   { title: "转正日期", dataIndex: "conversionDate", render: (value: string | null | undefined) => value ?? '—' },
                 ] : []),
                 { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
+                ...(standardPeople ? [{ title: "12 月成本标签", render: (_: unknown, row: Row) => row.monthlyCostLabel?.label || (row.monthlyCostLabel?.pending ? "待补标签" : "—") }] : []),
                 { title: "工作地点", dataIndex: "workLocationName", render: (value: string | null | undefined) => value ?? "未指定" },
                 { title: "直属经理", dataIndex: "managerName", render: (value: string | null | undefined) => value ?? "—" },
                 ...(!standardPeople ? [

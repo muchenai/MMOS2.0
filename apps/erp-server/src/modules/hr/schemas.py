@@ -75,7 +75,23 @@ class CurrentAssignmentResource(MinimalOption):
     code: str
 
 
+class MonthlyCostLabel(StrictSchema):
+    month: date
+    label: str
+    delivery_line: str
+    version: int
+    pending: bool
+    source: Literal["FEISHU", "MANUAL", "NONE"]
+
+
+class MonthlyCostLabelInput(StrictSchema):
+    month: date
+    label: NonEmpty = Field(max_length=128)
+    expected_version: StrictInt = Field(ge=0)
+
+
 class PersonnelDirectoryEntry(PersonOut):
+    monthly_cost_label: MonthlyCostLabel | None = None
     probation_start_date: date | None = None
     first_work_date: date | None = None
     special_plans: list[str] = Field(default_factory=list)
@@ -560,6 +576,8 @@ class PeopleDashboardDetailsPage(StrictSchema):
 
 
 class PersonDetail(PersonnelDirectoryEntry):
+    can_edit_monthly_cost_label: bool = False
+    monthly_cost_label_options: list[str] = Field(default_factory=list)
     dossier: PersonDossier | None = None
     benefits: PersonBenefits | None = None
     projects: list[PersonProjectAssociation] = []

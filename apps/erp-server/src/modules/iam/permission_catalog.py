@@ -391,6 +391,13 @@ BUSINESS_CATALOG = {
         ("department", "department_tree", "departments", "all"),
         "integrated",
     ),
+    "hr.maintain_monthly_cost_label": PermissionDefinition(
+        "维护人员月度成本标签",
+        "person",
+        "maintain_monthly_cost_label",
+        ("self", "department", "department_tree", "departments", "people", "all"),
+        "integrated",
+    ),
     "hr.edit_person": PermissionDefinition(
         "编辑人员资料",
         "person",
@@ -697,6 +704,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         "hr.retry_recruitment_request",
     }:
         return ("hr.view_recruitment_requests",)
+    if permission_code == "hr.maintain_monthly_cost_label":
+        return ("hr.view_people",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":

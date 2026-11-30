@@ -134,3 +134,8 @@ from .finance_approval import (  # noqa: E402
 )
 
 __all__ += ["PartTimeAttachmentArchive"]
+
+
+from .cost_import import DecemberCostImportBatch  # noqa: E402
+
+__all__ += ["DecemberCostImportBatch"]

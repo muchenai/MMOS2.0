@@ -20,6 +20,7 @@ export function PersonCostDetails({ load, loadOther }: { load: () => ReturnType<
         { title: '日期', dataIndex: 'work_date', width: 94 },
         { title: '成本金额（元）', dataIndex: 'amount', width: 102, render: operatingAmount },
         { title: '公司职位', dataIndex: 'position_name', width: 92, render: value => value || '—' },
+        { title: '成本标签', dataIndex: 'cost_label', width: 94, hidden: !rows.some(row => row.cost_label || row.issues.includes('missing:monthly_cost_label') || row.issues.includes('missing:monthly_cost_rate')), render: value => value || '—' },
         { title: '类别', dataIndex: 'source_kind', width: 56, render: value => value === 'internal' ? '内部' : value === 'external' ? '外部' : '未明确' },
         { title: '成本结算方式', key: 'cost_method', width: 96, render: (_, row) => <CostMethod row={row} /> },
         { title: '出勤工时', dataIndex: 'attendance_hours', width: 76, render: (hours: Line['attendance_hours']) => {

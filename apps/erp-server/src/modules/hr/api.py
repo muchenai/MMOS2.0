@@ -101,6 +101,8 @@ from .schemas import (
     HistoricalPersonPreview,
     HistoricalPersonResult,
     HistoricalPersonSubmit,
+    MonthlyCostLabel,
+    MonthlyCostLabelInput,
     PeopleDashboardDetailsPage,
     PeopleDashboardDetailsQuery,
     PeopleDashboardOut,
@@ -224,6 +226,15 @@ def apply_onboarding_work_location(
 )
 def person_onboarding_work_locations(request, person_id: int):
     return services.person_onboarding_work_locations(request.auth, person_id)
+
+
+@router.put(
+    "people/{person_id}/monthly-cost-label",
+    response={200: MonthlyCostLabel, **ERRORS},
+    operation_id="savePersonMonthlyCostLabel",
+)
+def save_person_monthly_cost_label(request, person_id: int, payload: MonthlyCostLabelInput):
+    return services.save_person_monthly_cost_label(request.auth, person_id, **payload.model_dump())
 
 
 @router.get("people/{person_id}", response={200: PersonDetail, **ERRORS})
@@ -355,6 +366,7 @@ def people(
     work_location_id: Annotated[int, Field(gt=0)] | None = None,
     employment_type: Annotated[str, Field(min_length=1, max_length=32)] | None = None,
     include_filter_options: bool = False,
+    cost_label_pending: bool = False,
     hire_from: date | None = None,
     hire_to: date | None = None,
 ):
@@ -372,6 +384,7 @@ def people(
         work_location_id=work_location_id,
         employment_type=employment_type,
         include_filter_options=include_filter_options,
+        cost_label_pending=cost_label_pending,
         hire_from=hire_from,
         hire_to=hire_to,
     )
