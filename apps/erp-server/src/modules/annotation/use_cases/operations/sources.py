@@ -520,6 +520,7 @@ def calculate_report(
     report,
     *,
     include_cost_detail=False,
+    include_calculation_detail=True,
     include_calculation_rows=False,
     coverage_start=None,
     source_reads=None,
@@ -761,9 +762,10 @@ def calculate_report(
         from .cost_detail import project_cost_detail
 
         payload["cost_detail"] = project_cost_detail(report, source, result, metrics, charges)
-    from .calculation_detail import build_calculation_detail
+    if include_calculation_detail:
+        from .calculation_detail import build_calculation_detail
 
-    payload["calculation_detail"] = build_calculation_detail(
-        report, source, result, metrics, include_rows=include_calculation_rows
-    )
+        payload["calculation_detail"] = build_calculation_detail(
+            report, source, result, metrics, include_rows=include_calculation_rows
+        )
     return payload

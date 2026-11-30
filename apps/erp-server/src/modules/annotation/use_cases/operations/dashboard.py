@@ -746,7 +746,9 @@ def dashboard_read(
         ranges.extend([period.current_range, period.previous_range])
     selected_ids = {project.pk for project in projects + trend_projects}
     source_projects = [project for project in authorized if project.pk in selected_ids]
-    reads = _ReportReads(source_projects, ranges)
+    reads = _ReportReads(
+        source_projects, ranges, calculate_options={"include_calculation_detail": False}
+    )
     comparison_result = _authorized_comparison(
         actor, amount_projects, period, mode, reads, auth=auth
     )

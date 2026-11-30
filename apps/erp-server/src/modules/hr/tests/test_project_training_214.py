@@ -151,6 +151,9 @@ def test_training_handoff_missing_hr_recovers_and_does_not_grant_other_candidate
             submitted_at=NOW,
         ),
     )
+    roster = services.project_training_personnel(f.hr, f.project.pk)
+    assert roster[candidate.pk]["can_assess"]
+    assert not roster[other.pk]["can_assess"]
     with pytest.raises(PermissionDenied):
         services.project_training_detail(f.hr, other.pk)
     with pytest.raises(PermissionDenied):

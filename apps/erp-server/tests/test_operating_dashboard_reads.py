@@ -187,6 +187,24 @@ def test_dashboard_read_preserves_each_independent_panel(portfolio, granularity,
     assert actual == expected
 
 
+def test_only_full_week_preview_builds_calculation_detail(portfolio, monkeypatch):
+    from modules.annotation.services import operating_week_preview
+    from modules.annotation.use_cases.operations import calculation_detail
+
+    actor, projects = portfolio
+    project = projects[0]
+    preview = operating_week_preview(actor, project.pk, TODAY)
+    rows = preview["calculation_detail"]["rows"]
+    assert [(row["date"], row["cost"]) for row in rows] == [(TODAY.isoformat(), "200")]
+
+    def unexpected_detail(*args, **kwargs):
+        pytest.fail("Dashboard previews must not build weekly report calculation details")
+
+    monkeypatch.setattr(calculation_detail, "build_calculation_detail", unexpected_detail)
+    data = dashboard.dashboard_read(actor, selected_date=TODAY, project_ids=str(project.pk))
+    assert data["summary"]["totals"]["cost"]["value"] == preview["total_cost"] == "200"
+
+
 @pytest.mark.parametrize("issue_project,issue_day", [(1, WEEKS[0]), (0, TODAY), (0, WEEKS[0])])
 def test_dashboard_read_keeps_source_issue_counts_in_panel_scope(
     portfolio, monkeypatch, issue_project, issue_day

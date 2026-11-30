@@ -57,7 +57,13 @@ export default function OperationsWorkbench({ path, navigate, capabilities, canV
   const go = (url: string) => {
     const previousPath = window.location.pathname;
     navigate(url);
-    if (previousPath === window.location.pathname) window.dispatchEvent(new PopStateEvent('popstate'));
+    // Both home routes keep the same workbench mounted. Apply drilldown filters
+    // immediately, including when navigating from the landing page to /workbench.
+    const nextPath = window.location.pathname;
+    if (previousPath === nextPath ||
+        ((path === '/' || path === '/workbench') && (nextPath === '/' || nextPath === '/workbench'))) {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
   if (!state.data) return state.error ? <ResourceState error={state.error} reload={state.reload} /> : <OperationsWorkbenchLoadingState />;
   const caps = { ...state.data, can_view_cash: financeAllowed(state.data) && state.data.can_view_cash };
@@ -163,7 +169,7 @@ function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab 
   return <div className="operating-business">
     <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={[
       ...(financeTab ? [financeTab] : []),
-      { key: 'dashboard', label: '经营看板', children: <>{filters}<OperatingDashboard query={query} projects={choices} isFinance={caps.is_finance} navigate={navigate} /></> },
+      { key: 'dashboard', label: '经营看板', children: <>{filters}<OperatingDashboard active={tab === 'dashboard'} query={query} projects={choices} isFinance={caps.is_finance} navigate={navigate} /></> },
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },
       ...(canViewPeopleDashboard ? [peopleTab] : []),
     ]} />

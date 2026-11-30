@@ -234,6 +234,18 @@ def project_training_personnel(actor, project_id):
     return execute(actor, project_id)
 
 
+def project_training_personnel_states(project_ids):
+    from .use_cases.project_training import project_training_personnel_states as execute
+
+    return execute(project_ids)
+
+
+def assessable_project_training_candidates(actor, candidates):
+    from .use_cases.project_training import assessable_project_training_candidates as execute
+
+    return execute(actor, candidates)
+
+
 def attendance_approval_records(actor, person_id, **query):
     from .use_cases.attendance_records import attendance_approval_records as execute
 

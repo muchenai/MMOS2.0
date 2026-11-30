@@ -28,7 +28,7 @@ function comparisonResult(params: URLSearchParams, modeKey = "mode", selectedKey
 const report = { id: 11, project_id: 1, project_name: "合成项目1", project_code: "TEST-1", pm_id: 1, pm_name: "合成甲经理", week_start: range.start, week_end: range.end, first_submitted_at: "2026-10-26T08:00:00Z", updated_at: "2026-10-26T08:00:00Z", version: 1, comment_version: 0, checked_quantity: "10", subsidy: "0", extra_cost: "0", deviation: "无偏差", measures: "持续核对", plan_quantity: null, staffing_plan: "", remarks: "", pmo_comment: "", can_edit: true, can_comment: false, confirmation_status: "CONFIRMED", calculation_status: "SUCCEEDED", computed_at: "2026-10-26T08:00:00Z", input_version: 1, calculated_version: 1, baseline_version: "MMOS1.0-WEEKLY-20261023-V1", automatic_quantity: "10", output_value: "1000.00", total_cost: "600.00", profit: "400.00", profit_margin: "0.4", quantity_unit: "件", reference_unit: "件", issues: [], audit: [], metrics: [], lookups: { unit_price: "106" }, financial_summary: { available: true, reason: "", basis: "PROJECT_CUMULATIVE", accepted_amount: "1000.00", invoiced_amount: "800.00", received_amount: "600.00", outstanding_amount: "200.00", unallocated_amount: "0.00", invoice_status: "PARTIAL", receipt_status: "PARTIAL" } };
 const cashEntry = { field_access: fullFinanceAccess("cash"), id: 1, version: 1, source_kind: "MANUAL", business_date: "2026-10-01", payer: "合成付款人", summary: "合成现金支出", income: "0.00", expense: "200.00", is_opening: false, remarks: "仅用于浏览器测试", status: "ACTIVE", allocations: [{ id: "00000000-0000-4000-8000-000000000001", category: "合成服务", object_key: "test/service/1", amount: "100.00" }], created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", allocation_status: "partial", selected_category_amount: null, allocated_amount: "100.00", unallocated_amount: "100.00", balance: null, balance_status: "OPENING_UNCONFIRMED", history: [] };
 
-async function fixture(page: Page, finance = false, dataHints = false) {
+async function fixture(page: Page, finance = false, dataHints = false, summaryOverride?: Record<string, unknown>) {
   const writes: { path: string; body: Record<string, unknown> }[] = [];
   const reads: URL[] = [];
   const forbidden: string[] = [];
@@ -56,7 +56,7 @@ async function fixture(page: Page, finance = false, dataHints = false) {
       const summary = { period: range, totals: visibleTotals, quick: { day: totals, week: visibleTotals, month: visibleTotals }, project_count: 12, issues: [], computed_at: "2026-10-26T08:00:00Z", source_issue_project_count: dataHints ? 23 : 0, unconfirmed_project_count: dataHints ? 1 : 0, unconfirmed_week_count: dataHints ? 2 : 0, incomplete_project_count: dataHints ? 1 : 0 };
       const periods = { periods: { query_range: range, current_range: range, previous_range: { start: "2026-10-16", end: "2026-10-22" }, comparison_status: "ready", is_fallback: false, through_yesterday: true }, current: totals, previous: totals, metrics: Object.fromEntries(["value", "cost", "profit"].map(key => [key, { status: "available", label: "持平", percent: "0", color: "neutral", reasons: [] }])) };
       const trend = url.searchParams.get("include_trend") === "false" ? null : trendResult(url.searchParams.get("trend_project_ids"));
-      return respond({ summary, periods, trend, comparison: comparisonResult(url.searchParams), margin_comparison: comparisonResult(url.searchParams, "margin_mode", "margin_selected_project_ids") });
+      return respond({ summary: { ...summary, ...summaryOverride }, periods, trend, comparison: comparisonResult(url.searchParams), margin_comparison: comparisonResult(url.searchParams, "margin_mode", "margin_selected_project_ids") });
     }
     if (path === `${base}operations/explanations`) return respond({ period: range, total: 0, items: [], matching_project_count: 0, checked_at: "2026-11-04T00:00:00Z" });
     if (path === `${base}operations/reports`) return respond({ items: [{ ...report, can_edit: !finance }], total: 1 });
@@ -83,7 +83,7 @@ test("compact data hints support hover, keyboard, scoped details and narrow scre
   await expect(source).toBeVisible();
   await expect(page.locator('.operating-dashboard > .ant-alert')).toHaveCount(0);
   await expect(page.locator('.operating-kpi--cost .operating-amount')).toHaveText('—');
-  await expect(page.getByRole('button', { name: '成本待核对', exact: true })).toHaveText('待核对');
+  await expect(page.getByRole('button', { name: '理论成本待核对', exact: true })).toHaveText('待核对');
   await expect(page.getByRole('button', { name: '利润待核对', exact: true })).toHaveText('可计算小计');
   await page.screenshot({ path: info.outputPath('compact-hints-desktop.png'), fullPage: true });
   await source.hover();
@@ -242,8 +242,8 @@ test("operating roles retain independent chart selections and create a versioned
   await page.locator(".ant-select-dropdown:visible").getByText("TEST-1 · 合成项目1", { exact: true }).click();
   await page.getByRole("button", { name: "填写本周周报", exact: true }).click();
   const form = page.getByRole("dialog");
-  for (const [label, value] of [["人工核定计费量（选填）", "10.25"], ["项目补贴（元）", "0"], ["额外成本（元）", "0"], ["关键偏差", "无偏差"], ["应对措施", "持续核对"]]) await form.getByLabel(label, { exact: true }).fill(value);
-  await form.getByRole("button", { name: "保存周补充", exact: true }).click();
+  for (const [label, value] of [["核对有效量（选填）", "10.25"], ["项目补贴（元）", "0"], ["额外成本（元）", "0"], ["关键偏差", "无偏差"], ["应对措施", "持续核对"]]) await form.getByLabel(label, { exact: true }).fill(value);
+  await form.getByRole("button", { name: "提交周报", exact: true }).click();
   await expect(page.getByRole("heading", { name: "合成项目1", exact: true })).toBeVisible();
   expect(state.writes.find(row => row.path.endsWith("operations/reports"))?.body).toMatchObject({ project_id: 1, checked_quantity: "10.25", subsidy: "0", extra_cost: "0" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -276,17 +276,19 @@ test("workbench uses one navigation row and preserves business filters across ta
 
 
 test("dashboard shows known amounts and counts without turning partial ratios into complete results", async ({ page }) => {
-  const state = await fixture(page);
   const partial = { value: null, subtotal: '100.00', complete: false, confirmed: true, issues: ['missing:approved_quote'], missing_project_count: 1 };
   const metrics = { value: partial, cost: { ...partial, subtotal: '40.00' }, profit: { ...partial, subtotal: '60.00' }, margin: { ...partial, subtotal: null } };
-  await page.route('**/api/v1/annotation-projects/operations/summary?**', route => route.fulfill({ json: { period: range, totals: metrics, quick: { day: metrics, week: metrics, month: metrics }, project_count: 2, incomplete_project_count: 1, issues: ['missing:approved_quote'], computed_at: null } }));
+  const state = await fixture(page, false, false, { totals: metrics, quick: { day: metrics, week: metrics, month: metrics }, project_count: 2, incomplete_project_count: 1, issues: ['missing:approved_quote'], computed_at: null });
   await page.goto('/test/browser/operating-workbench.html');
   const valueCard = page.locator('.operating-kpi--value');
   await expect(valueCard).toContainText('100.00');
   await expect(valueCard).toContainText('可计算小计');
-  await expect(valueCard).toContainText('1 个项目待核对');
-  await expect(page.getByText('统计项目：2 个', { exact: true })).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: '1个项目数据不完整' })).toContainText('当前金额为可计算小计');
+  await valueCard.getByRole('button', { name: '产值待核对' }).click();
+  await expect(page.getByRole('dialog', { name: '产值待核对' })).toContainText('1 个项目待核对');
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('已纳入统计：2 个项目')).toBeVisible();
+  await page.getByRole('button', { name: '数据不完整 1 个项目' }).click();
+  await expect(page.getByRole('dialog', { name: '数据不完整' })).toContainText('部分指标仅展示可计算小计');
   await expect(page.getByRole('table', { name: '当日当周当月经营概览' })).toContainText('100.00');
   expect(state.errors).toEqual([]);
 });

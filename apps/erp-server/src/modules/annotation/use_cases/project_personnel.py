@@ -1,15 +1,17 @@
 """Current responsibilities and observed participation, merged by person identity."""
 
+from collections import defaultdict
 from datetime import date
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.db.models.fields.json import KeyTextTransform
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from modules.hr import services as hr
 from modules.hr.models import Candidate, OnboardingAnomaly, PendingOnboarding, Person
 
-from ..models import ProjectMember, ProjectOutputParticipation
-from ..project_roles import role_owners
+from ..models import ProjectMember, ProjectOutputParticipation, ProjectRoleAssignment
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from .access import project_for_actor, require_project_operation, visible_projects
 
@@ -110,20 +112,143 @@ def _training_candidate_row(candidate, *, project_is_current):
     }
 
 
-def project_personnel(actor, project_id):
-    project = project_for_actor(actor, project_id, include_members=True)
-    owners = [
-        (project.pm_id, "PM"),
-        (project.deputy_pm_id, "代理 PM"),
-        (project.mentor_pm_id, "带教 PM"),
-    ]
-    owners.extend(role_owners(project))
-    people = {
-        person.pk: person
-        for person in Person.objects.filter(pk__in=[pk for pk, _ in owners if pk]).select_related(
-            "position"
-        )
+PERSON_FIELDS = (
+    "employee_no",
+    "name",
+    "person_type",
+    "special_plans",
+    "status",
+    "employment_status",
+    "position__position_name",
+)
+SUBJECT_FIELDS = ("subject_code", "display_name", "identity_status", "is_active")
+IDENTITY_FIELDS = (
+    *(f"person__{field}" for field in PERSON_FIELDS),
+    *(f"external_subject__{field}" for field in SUBJECT_FIELDS),
+)
+
+
+def _by_project(records):
+    groups = defaultdict(list)
+    for record in records:
+        groups[record.project_id].append(record)
+    return groups
+
+
+def _personnel_rosters(projects, *, current_only, now, anomaly=""):
+    if not projects:
+        return
+    project_ids = [project.pk for project in projects]
+    owners = {
+        project.pk: [
+            (project.pm_id, "PM"),
+            (project.deputy_pm_id, "代理 PM"),
+            (project.mentor_pm_id, "带教 PM"),
+        ]
+        for project in projects
     }
+    for project_id, person_id, role in (
+        ProjectRoleAssignment.objects.filter(project_id__in=project_ids)
+        .order_by("role", "person_id")
+        .values_list("project_id", "person_id", "role")
+    ):
+        owners[project_id].append((person_id, role))
+    people = (
+        Person.objects.select_related("position")
+        .only(*PERSON_FIELDS)
+        .in_bulk({pk for entries in owners.values() for pk, _ in entries if pk})
+    )
+
+    members = _by_project(
+        ProjectMember.objects.filter(project_id__in=project_ids)
+        .filter(Q(joined_at__lte=now) | Q(exited_at__lte=now))
+        .filter(Q(secondment_request__isnull=True) | Q(secondment_request__status="APPROVED"))
+        .select_related("person__position", "external_subject")
+        .only(
+            "project_id",
+            "status",
+            "joined_at",
+            "exited_at",
+            "work_type",
+            "project_role",
+            *IDENTITY_FIELDS,
+        )
+        .order_by("pk")
+    )
+    candidates = defaultdict(list)
+    candidate_ids = []
+    for candidate in (
+        Candidate.objects.filter(training_project_id__in=project_ids)
+        .only("training_project_id", "details", "status")
+        .order_by("pk")
+    ):
+        candidates[candidate.training_project_id].append(candidate)
+        candidate_ids.append(str(candidate.pk))
+    cases = defaultdict(list)
+    for case in (
+        PendingOnboarding.objects.annotate(
+            training_candidate=KeyTextTransform("local_training_candidate_id", "details")
+        )
+        .filter(training_candidate__in=candidate_ids)
+        .select_related("person__position")
+        .only("status", *(f"person__{field}" for field in PERSON_FIELDS))
+    ):
+        cases[case.training_candidate].append(case)
+
+    links = ProjectOutputParticipation.objects.filter(project_id__in=project_ids)
+    if current_only:
+        # Output contributes order, work types and history, but cannot make a relation current.
+        internal_ids = {
+            case.person_id for group in cases.values() for case in group if case.person_id
+        }
+        external_ids = set()
+        for group in members.values():
+            for member in group:
+                if member.person_id:
+                    internal_ids.add(member.person_id)
+                elif member.external_subject_id:
+                    external_ids.add(member.external_subject_id)
+        links = links.filter(
+            Q(person_id__in=internal_ids) | Q(external_subject_id__in=external_ids)
+        )
+    participation = _by_project(
+        links.select_related("person__position", "external_subject")
+        .only(
+            "project_id",
+            "work_types",
+            "first_work_date",
+            "last_work_date",
+            "relation_review_state",
+            *IDENTITY_FIELDS,
+        )
+        .order_by("person_id", "pk")
+    )
+    training = hr.project_training_personnel_states(project_ids) if candidates else {}
+    if anomaly:
+        # Filter and display from a single read, even if HR resolves an anomaly mid-request.
+        anomalies = _onboarding_anomalies([case.pk for group in cases.values() for case in group])
+    for project in projects:
+        rows = _merge_roster(
+            project,
+            owners[project.pk],
+            people,
+            members[project.pk],
+            participation[project.pk],
+            candidates[project.pk],
+            training,
+            cases,
+            now,
+        )
+        if anomaly:
+            rows = [row for row in rows if anomaly in anomalies.get(row.get("_case_id"), [])]
+            for row in rows:
+                row["onboarding_anomalies"] = anomalies[row["_case_id"]]
+        yield project, rows
+
+
+def _merge_roster(
+    project, owners, people, members, participation, candidates, training, cases, now
+):
     rows = {}
 
     def add(key, employee_no, name, position, role, source):
@@ -136,19 +261,15 @@ def project_personnel(actor, project_id):
                 "member_type": "INTERNAL",
                 "external_subject_id": None,
                 "identity_status": None,
-                "roles": [],
-                "sources": [],
+                "_role_sources": [],
+                "_outputs": [],
                 "current_member": False,
                 "work_types": [],
                 "first_work_date": None,
                 "last_work_date": None,
                 "relation_review_state": "NORMAL",
             }
-        label = ROLE_LABELS.get(role, role)
-        if label and label not in rows[key]["roles"]:
-            rows[key]["roles"].append(label)
-        if source not in rows[key]["sources"]:
-            rows[key]["sources"].append(source)
+        rows[key]["_role_sources"].append((role, source))
         return rows[key]
 
     def internal(person, role, source):
@@ -156,7 +277,7 @@ def project_personnel(actor, project_id):
             f"person:{person.pk}",
             person.employee_no,
             person.name,
-            person.position.position_name if person.position else "",
+            person.position.position_name if person.position_id else "",
             role,
             source,
         )
@@ -181,17 +302,7 @@ def project_personnel(actor, project_id):
     for pk, role in owners:
         if pk in people:
             internal(people[pk], role, "职责配置")
-    now = timezone.now()
-    members = (
-        ProjectMember.objects.filter(project=project)
-        .filter(Q(joined_at__lte=now) | Q(exited_at__lte=now))
-        .select_related("person__position", "external_subject", "secondment_request")
-        .order_by("pk")
-    )
     for member in members:
-        secondment = getattr(member, "secondment_request", None)
-        if secondment is not None and secondment.status != "APPROVED":
-            continue
         if member.person_id:
             current = (
                 project.status not in TERMINAL_PROJECT_STATUSES
@@ -217,11 +328,6 @@ def project_personnel(actor, project_id):
             continue
         if member.work_type and member.work_type not in row["work_types"]:
             row["work_types"].append(member.work_type)
-    participation = (
-        ProjectOutputParticipation.objects.filter(project=project)
-        .select_related("person__position", "external_subject")
-        .order_by("person_id", "pk")
-    )
     for link in participation:
         if link.external_subject_id and link.external_subject.identity_status == "MERGED":
             continue
@@ -231,44 +337,13 @@ def project_personnel(actor, project_id):
             else external(link.external_subject, "", "产出同步")
         )
         row["work_types"] = sorted(set(row["work_types"]) | set(link.work_types))
-        row["first_work_date"] = min(
-            row["first_work_date"] or link.first_work_date, link.first_work_date
+        # Output synchronization revises all four fields in one write. Keep this
+        # version together even when its display fields are aggregated after pagination.
+        row["_outputs"].append(
+            (link.first_work_date, link.last_work_date, link.relation_review_state)
         )
-        row["last_work_date"] = max(
-            row["last_work_date"] or link.last_work_date, link.last_work_date
-        )
-        row["relation_review_state"] = _merge_review_state(
-            row["relation_review_state"], link.relation_review_state
-        )
-    candidates = Candidate.objects.filter(training_project_id=project.pk).only(
-        "pk", "details", "status"
-    )
-    from modules.hr.services import project_training_personnel, visible_project_onboarding_case_ids
-
-    training = project_training_personnel(actor, project.pk)
-    cases = {}
-    for case in (
-        PendingOnboarding.objects.annotate(
-            training_candidate=KeyTextTransform("local_training_candidate_id", "details")
-        )
-        .filter(training_candidate__in=[str(pk) for pk in candidates.values_list("pk", flat=True)])
-        .select_related("person__position")
-    ):
-        cases.setdefault(case.training_candidate, []).append(case)
-    case_ids = [case.pk for group in cases.values() for case in group]
-    visible_cases = visible_project_onboarding_case_ids(actor, case_ids)
-    anomalies = {}
-    for case_id, kind in (
-        OnboardingAnomaly.objects.filter(
-            onboarding__in=case_ids,
-            state__in=["OPEN", "NEEDS_REVIEW"],
-        )
-        .values_list("onboarding_id", "kind")
-        .distinct()
-    ):
-        anomalies.setdefault(case_id, []).append(kind)
     for candidate in candidates:
-        current_training = training.get(candidate.pk)
+        current_training = training.get((project.pk, candidate.pk))
         if candidate.details.get("training_flow") == "project_v1" and current_training is None:
             continue
         candidate_row = _training_candidate_row(
@@ -276,13 +351,15 @@ def project_personnel(actor, project_id):
         )
         if current_training:
             candidate_row["candidate_id"] = candidate.pk
-            candidate_row["can_assess_training"] = current_training["can_assess"]
+            candidate_row["_assessment"] = (
+                current_training["state"] == "training" and current_training["current_member"]
+            )
             candidate_row["current_member"] &= current_training["current_member"]
         matching_cases = cases.get(str(candidate.pk), [])
         case = matching_cases[0] if len(matching_cases) == 1 else None
         if len(matching_cases) > 1:
             candidate_row["relation_review_state"] = "PENDING_REVIEW"
-            candidate_row["can_assess_training"] = False
+            candidate_row["_assessment"] = False
         local = candidate.details.get("local_training") or {}
         candidate_row["candidate_id"] = candidate.pk
         day_one = (local.get("day_1") or {}).get("outcome")
@@ -306,17 +383,15 @@ def project_personnel(actor, project_id):
             if isinstance(labels, (list, type(None)))
             else []
         )
-        candidate_row["onboarding_anomalies"] = anomalies.get(case.pk, []) if case else []
-        candidate_row["onboarding_id"] = case.pk if case and case.pk in visible_cases else None
+        candidate_row["_case_id"] = case.pk if case else None
         if case and case.status != "ACTIVE":
             candidate_row["current_member"] = False
         if case and case.person_id:
             target = internal(case.person, "", "候选人培训")
             target["training_stage"] = candidate_row["training_stage"]
-            target["onboarding_anomalies"] = candidate_row["onboarding_anomalies"]
+            target["_case_id"] = candidate_row["_case_id"]
             target["candidate_id"] = candidate.pk
-            target["onboarding_id"] = candidate_row["onboarding_id"]
-            target["can_assess_training"] = candidate_row.get("can_assess_training", False)
+            target["_assessment"] = candidate_row.get("_assessment", False)
             target["current_member"] |= (
                 candidate_row["current_member"]
                 and case.person.status == "ACTIVE"
@@ -324,19 +399,85 @@ def project_personnel(actor, project_id):
             )
         else:
             rows.setdefault(candidate_row["key"], candidate_row)
+    return rows.values()
+
+
+def _onboarding_anomalies(case_ids):
+    anomalies = defaultdict(list)
+    for case_id, kind in (
+        OnboardingAnomaly.objects.filter(
+            onboarding_id__in=case_ids, state__in=["OPEN", "NEEDS_REVIEW"]
+        )
+        .values_list("onboarding_id", "kind")
+        .distinct()
+    ):
+        anomalies[case_id].append(kind)
+    return anomalies
+
+
+def _complete_personnel(actor, entries):
+    """Resolve display fields and actionable links only for the rows returned to the caller."""
     from .external_people import _current_external_members
 
-    for row in rows.values():
-        subject_id = row.get("external_subject_id")
-        if (
-            subject_id
-            and _current_external_members()
-            .filter(external_subject_id=subject_id)
-            .exclude(project=project)
-            .exists()
-        ):
+    conflicts = defaultdict(set)
+    for subject_id, project_id in (
+        _current_external_members()
+        .filter(
+            external_subject_id__in={
+                row["external_subject_id"] for _, row in entries if row.get("external_subject_id")
+            }
+        )
+        .values_list("external_subject_id", "project_id")
+        .distinct()
+    ):
+        conflicts[subject_id].add(project_id)
+
+    case_ids = {row["_case_id"] for _, row in entries if row.get("_case_id")}
+    visible_cases = hr.visible_project_onboarding_case_ids(actor, case_ids)
+    anomalies = _onboarding_anomalies(
+        {
+            row["_case_id"]
+            for _, row in entries
+            if row.get("_case_id") and "onboarding_anomalies" not in row
+        }
+    )
+    assessable = hr.assessable_project_training_candidates(
+        actor,
+        [(project.pk, row["candidate_id"]) for project, row in entries if row.get("_assessment")],
+    )
+    for project, row in entries:
+        if "_role_sources" in row:
+            role_sources = row.pop("_role_sources")
+            row["roles"] = list(
+                dict.fromkeys(ROLE_LABELS.get(role, role) for role, _ in role_sources if role)
+            )
+            row["sources"] = list(dict.fromkeys(source for _, source in role_sources))
+        for first, last, state in row.pop("_outputs", []):
+            row["first_work_date"] = min(row["first_work_date"] or first, first)
+            row["last_work_date"] = max(row["last_work_date"] or last, last)
+            row["relation_review_state"] = _merge_review_state(row["relation_review_state"], state)
+        if conflicts.get(row.get("external_subject_id"), set()) - {project.pk}:
             row["relation_review_state"] = "PENDING_REVIEW"
-    return list(rows.values())
+        if "_case_id" in row:
+            case_id = row.pop("_case_id")
+            row.setdefault("onboarding_anomalies", anomalies.get(case_id, []))
+            row["onboarding_id"] = case_id if case_id in visible_cases else None
+        if "_assessment" in row:
+            eligible = row.pop("_assessment")
+            row["can_assess_training"] = (
+                eligible and (project.pk, row["candidate_id"]) in assessable
+            )
+
+
+def project_personnel(actor, project_id):
+    project = project_for_actor(actor, project_id, include_members=True)
+    entries = [
+        (project, row)
+        for _, rows in _personnel_rosters([project], current_only=False, now=timezone.now())
+        for row in rows
+    ]
+    _complete_personnel(actor, entries)
+    return [row for _, row in entries]
 
 
 def project_personnel_output_history(
@@ -427,36 +568,61 @@ def project_personnel_summary(
     if offset < 0 or not 1 <= limit <= 100:
         raise HttpError(422, "分页参数无效")
     projects = visible_projects(actor, include_members=True)
+    projects = projects.only(
+        "pk", "status", "project_code", "project_name", "pm_id", "deputy_pm_id", "mentor_pm_id"
+    )
+    now = timezone.now()
     if project_id is not None:
-        project_for_actor(actor, project_id, include_members=True)
-        projects = projects.filter(pk=project_id)
-    result = []
-    for project in projects.order_by("pk"):
-        for row in project_personnel(actor, project.pk):
+        project = get_object_or_404(projects, pk=project_id)
+        projects = [project] if project.status not in TERMINAL_PROJECT_STATUSES else []
+    else:
+        # Duties and output alone cannot make a person current. Keep the detailed
+        # merge for eligible projects, including their historical work types and role order.
+        active_member = ProjectMember.objects.filter(
+            project_id=OuterRef("pk"), status="ACTIVE", joined_at__lte=now
+        ).filter(Q(exited_at__isnull=True) | Q(exited_at__gt=now))
+        active_candidate = Candidate.objects.filter(
+            training_project_id=OuterRef("pk"), status="ACTIVE"
+        )
+        projects = list(
+            projects.exclude(status__in=TERMINAL_PROJECT_STATUSES)
+            .filter(Exists(active_member) | Exists(active_candidate))
+            .order_by("pk")
+        )
+
+    search = search.strip().casefold()
+    count = 0
+    people = set()
+    page = []
+    for project, rows in _personnel_rosters(projects, current_only=True, now=now, anomaly=anomaly):
+        for row in rows:
             if not row["current_member"]:
                 continue
-            if search.strip().casefold() not in f"{row['employee_no']} {row['name']}".casefold():
+            if search not in f"{row['employee_no']} {row['name']}".casefold():
                 continue
             if member_type and row["member_type"] != member_type:
                 continue
             if training_stage and row.get("training_stage") != training_stage:
                 continue
-            if anomaly and anomaly not in row.get("onboarding_anomalies", []):
-                continue
             if special_plan and special_plan not in row.get("special_plans", []):
                 continue
             if work_type and work_type not in row["work_types"]:
                 continue
-            result.append(
-                {
-                    **row,
-                    "project_id": project.pk,
-                    "project_code": project.project_code,
-                    "project_name": project.project_name,
-                }
-            )
+            if offset <= count < offset + limit:
+                page.append((project, row))
+            count += 1
+            people.add(row["key"])
+    _complete_personnel(actor, page)
     return {
-        "count": len(result),
-        "people_count": len({row["key"] for row in result}),
-        "items": result[offset : offset + limit],
+        "count": count,
+        "people_count": len(people),
+        "items": [
+            {
+                **row,
+                "project_id": project.pk,
+                "project_code": project.project_code,
+                "project_name": project.project_name,
+            }
+            for project, row in page
+        ],
     }
