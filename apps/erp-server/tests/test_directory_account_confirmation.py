@@ -352,3 +352,14 @@ def test_concurrent_account_confirmations_create_one_account(accounts_ready):
         results = [f.result(timeout=40) for f in futures]
     assert sorted(result["replayed"] for result in results) == [False, True]
     assert LoginGrant.objects.filter(employee_no="NEW-01").count() == 1
+
+
+def test_leaving_without_accepted_resignation_gets_no_first_account(accounts_ready):
+    # 首次开通对离职中人员只认已核验离职计划的截止；没有计划就无法确定截止，不能开通。
+    r = accounts_ready
+    Person.objects.filter(pk=r.imported.pk).update(employment_status="LEAVING")
+    assert preview(r)["can_confirm"] is False
+    with pytest.raises(HttpError) as error:
+        provision(r)
+    assert error.value.status_code == 409
+    assert not LoginGrant.objects.filter(employee_no="NEW-01").exists()

@@ -71,9 +71,11 @@ def _inspect(person, mapping):
     identity = identities.filter(open_id=mapping.open_id).first()
     link = UserPersonLink.objects.filter(person=person).first()
     user = grant.user if grant else None
+    # A LEAVING person inside a verified resignation plan qualifies until its access cutoff;
+    # without such a plan the cutoff is unknown, so the person stays ineligible.
     invalid = (
         mapping.employee_no_snapshot != person.employee_no
-        or company_assignment_qualification(person.pk) != "VALID"
+        or company_assignment_qualification(person.pk, allow_leaving=True) != "VALID"
         or not person.employee_no
         or not mapping.open_id
         or identities.filter(employee_no=person.employee_no)
