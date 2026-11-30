@@ -9,6 +9,7 @@ def metric_projection(metric, allowed):
     result = {**metric, "permitted": allowed}
     if not allowed:
         result.update(value=None, complete=False, issues=[])
+        result.pop("stale_ranges", None)
         for key in ("subtotal", "exact"):
             if key in result:
                 result[key] = None
@@ -200,6 +201,16 @@ def project_cost_projection(data, permissions):
     return {
         **data,
         **({"approved_settlement": settlement} if settlement is not None else {}),
+        "daily": [
+            {
+                "day": row["day"],
+                **{
+                    key: row[key] if permissions[key] else None
+                    for key in ("value", "cost", "profit")
+                },
+            }
+            for row in data.get("daily", [])
+        ],
         "amount_permissions": permissions,
         "totals": totals_projection(data["totals"], permissions),
         "components": {

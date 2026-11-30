@@ -77,7 +77,15 @@ class ApprovedSettlementCostOut(ProjectCostMetric):
     pending_count: int
 
 
+class ProjectCostDay(Schema):
+    day: date
+    value: str | None
+    cost: str | None
+    profit: str | None
+
+
 class ProjectCostProfitOut(Schema):
+    daily: list[ProjectCostDay]
     approved_settlement: ApprovedSettlementCostOut
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions

@@ -7,6 +7,13 @@ from pydantic import Field
 from .operating_amount_schemas import OperatingAmountPermissions
 
 
+class OperatingStaleRange(Schema):
+    project_id: int
+    start: date
+    end: date
+    computed_at: datetime | None
+
+
 class OperatingMetric(Schema):
     permitted: bool = True
     value: str | None
@@ -16,6 +23,7 @@ class OperatingMetric(Schema):
     subtotal: str | None = None
     missing_project_count: int = 0
     scope_label: str | None = None
+    stale_ranges: list[OperatingStaleRange] = Field(default_factory=list)
     permission_scope: Literal["FULL", "PARTIAL"] | None = None
 
 

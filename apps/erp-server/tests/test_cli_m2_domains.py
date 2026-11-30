@@ -66,6 +66,8 @@ def test_requirement_patch_preserves_unsupplied_fields(writer):
         ("quotation.update", {"id": 1, "version": 1, "unit_price": 1.5}),
         ("quotation.update", {"id": 1, "version": 1, "unit_price": True}),
         ("acceptance.update", {"id": 1, "version": 1, "amount": 1.5}),
+        ("acceptance.update", {"id": 1, "version": 1, "tax_amount": 1.5}),
+        ("acceptance.update", {"id": 1, "version": 1, "tax_basis": "UNKNOWN"}),
         ("project.update", {"id": 1, "version": 1, "pm_id": 2}),
         ("project.update", {"id": 1, "version": 1, "status": "VOIDED"}),
     ],

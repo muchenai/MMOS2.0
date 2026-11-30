@@ -243,7 +243,7 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
         <section className="project-cost-trend" aria-label="每日经营趋势">
           <h3>每日经营趋势</h3>
           {syncDates && hasCalculatedData && (['value', 'cost', 'profit'] as const).some(key => metricPermitted(data.totals[key]) && amountAllowed(data, key))
-            ? <ProjectCostTrend projectId={projectId} {...syncDates} summary={data} />
+            ? <ProjectCostTrend summary={data} />
             : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可展示的趋势数据" />}
         </section>
       <div className="project-cost-totals">{Object.entries(labels).map(([key, label]) => {

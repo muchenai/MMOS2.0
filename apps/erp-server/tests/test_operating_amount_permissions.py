@@ -331,6 +331,9 @@ def test_project_cost_breakdown_is_unavailable_without_cost_permission():
             "profit": metric("518.07"),
             "margin": metric("0.56488"),
         },
+        daily=[
+            {"day": date(2026, 10, 23), "value": "917.13", "cost": "399.06", "profit": "518.07"}
+        ],
         components={"internal_cost": metric("399.06")},
         rows=[{"amount": "399.06"}],
         row_count=1,
@@ -338,6 +341,9 @@ def test_project_cost_breakdown_is_unavailable_without_cost_permission():
     )
     result = project_cost_projection(data, dict(value=True, cost=False, profit=False))
     assert result["totals"]["value"]["value"] == "917.13"
+    assert result["daily"] == [
+        {"day": date(2026, 10, 23), "value": "917.13", "cost": None, "profit": None}
+    ]
     assert result["rows"] == [] and result["row_count"] == 0 and not result["can_view_details"]
     assert result["components"]["internal_cost"]["permitted"] is False
 

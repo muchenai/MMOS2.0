@@ -24261,6 +24261,8 @@ export interface components {
             permitted: boolean;
             /** Scope Label */
             scope_label?: string | null;
+            /** Stale Ranges */
+            stale_ranges?: components["schemas"]["OperatingStaleRange"][];
             /** Subtotal */
             subtotal?: string | null;
             /** Value */
@@ -24606,6 +24608,23 @@ export interface components {
             source_version: number | null;
             /** Work Stages */
             work_stages: string[];
+        };
+        /** OperatingStaleRange */
+        OperatingStaleRange: {
+            /** Computed At */
+            computed_at: string | null;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Project Id */
+            project_id: number;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
         };
         /** OperatingSummaryOut */
         OperatingSummaryOut: {
@@ -28721,6 +28740,20 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ProjectCostDay */
+        ProjectCostDay: {
+            /** Cost */
+            cost: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Profit */
+            profit: string | null;
+            /** Value */
+            value: string | null;
+        };
         /** ProjectCostIssue */
         ProjectCostIssue: {
             /** Code */
@@ -28818,6 +28851,8 @@ export interface components {
              * Format: date-time
              */
             computed_at: string;
+            /** Daily */
+            daily: components["schemas"]["ProjectCostDay"][];
             /** Date From */
             date_from: string | null;
             /** Date To */

@@ -214,3 +214,38 @@ def test_rank_and_week_totals_distinguish_hidden_members_from_missing_data(tree)
     main = next(g for g in week["groups"] if g["group_id"] == tree.main.pk)
     assert main["members"][0]["source"] == "REPORT" and main["members"][0]["report_id"]
     assert OperatingWeeklyReport.objects.count() == count
+
+
+@pytest.mark.django_db
+def test_failed_refresh_retains_rank_and_week_subtotals_only_within_visible_scope(tree):
+    old = "2026-10-29T09:00:00+00:00"
+    OperatingWeeklyReport.objects.update(
+        calculation_status="FAILED", desired_version=2, result={**snapshot(), "computed_at": old}
+    )
+    query = {"kind": "week", "selected_date": WEEK.isoformat()}
+    ranks = tree.client.get(BASE + "/comparison", query).json()
+    (ranked,) = ranks["ranked_groups"]
+    assert ranked["rank"] == 1 and ranked["group_id"] == tree.single.pk
+    (partial,) = ranks["unranked"]
+    assert partial["reason"] == "permission_partial"
+    for group, project in [(ranked, tree.single), (partial, tree.child)]:
+        profit = group["metrics"]["profit"]
+        assert profit["complete"] is (group == ranked)
+        assert profit["subtotal"] == "518.07" and "calculation:failed" in profit["issues"]
+        (span,) = profit["stale_ranges"]
+        assert span["project_id"] == project.pk
+        assert (span["start"], span["end"]) == ("2026-10-23", "2026-10-29")
+        assert datetime.fromisoformat(span["computed_at"]) == datetime.fromisoformat(old)
+    (week,) = tree.client.get(
+        BASE + "/reports/weekly-groups", {"start": WEEK.isoformat(), "end": "2026-10-29"}
+    ).json()["items"]
+    metric = week["totals"]["value"]
+    assert metric["value"] is None and metric["subtotal"] == "1834.26"
+    assert {span["project_id"] for span in metric["stale_ranges"]} == {
+        tree.single.pk,
+        tree.child.pk,
+    }
+    for group in week["groups"]:
+        (member,) = group["members"]
+        assert member["totals"]["value"]["value"] == "917.13"
+        assert member["totals"]["value"]["stale_ranges"] == group["totals"]["value"]["stale_ranges"]

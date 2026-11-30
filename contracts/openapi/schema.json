@@ -41432,6 +41432,13 @@
             ],
             "title": "Scope Label"
           },
+          "stale_ranges": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingStaleRange"
+            },
+            "title": "Stale Ranges",
+            "type": "array"
+          },
           "subtotal": {
             "anyOf": [
               {
@@ -42567,6 +42574,44 @@
           "present_columns"
         ],
         "title": "OperatingSourcesOut",
+        "type": "object"
+      },
+      "OperatingStaleRange": {
+        "properties": {
+          "computed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "start",
+          "end",
+          "computed_at"
+        ],
+        "title": "OperatingStaleRange",
         "type": "object"
       },
       "OperatingSummaryOut": {
@@ -55143,6 +55188,56 @@
         "title": "ProjectCompanyUpdate",
         "type": "object"
       },
+      "ProjectCostDay": {
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "profit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "day",
+          "value",
+          "cost",
+          "profit"
+        ],
+        "title": "ProjectCostDay",
+        "type": "object"
+      },
       "ProjectCostIssue": {
         "properties": {
           "code": {
@@ -55474,6 +55569,13 @@
             "title": "Computed At",
             "type": "string"
           },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCostDay"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
           "date_from": {
             "anyOf": [
               {
@@ -55558,6 +55660,7 @@
           }
         },
         "required": [
+          "daily",
           "approved_settlement",
           "output_readiness",
           "project_id",

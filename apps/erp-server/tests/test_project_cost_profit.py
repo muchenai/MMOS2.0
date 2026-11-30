@@ -447,6 +447,11 @@ def test_details_keep_output_value_while_dashboard_uses_submitted_report(costs):
     assert result["value_basis"] == "output"
     assert result["totals"]["value"]["value"] == "160"
     assert result["totals"]["profit"]["value"] == "-102"
+    days = result["daily"]
+    assert [row["day"] for row in days] == [report.week_start + timedelta(days=i) for i in range(7)]
+    assert [row["value"] for row in days] == ["160", *(["0"] * 6)]
+    for key in ("value", "cost", "profit"):
+        assert sum(Decimal(row[key]) for row in days) == Decimal(result["totals"][key]["value"])
     assert shared["totals"]["value"]["value"] == "200"
     assert shared["totals"]["profit"]["value"] == "-62"
     assert all(shared["totals"]["cost"][k] == v for k, v in result["totals"]["cost"].items())

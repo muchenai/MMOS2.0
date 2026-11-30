@@ -142,7 +142,7 @@ def adjust_trial_entry(report, period, entry):
         parts = [days.get((lo + timedelta(days=i)).isoformat()) for i in range((hi - lo).days + 1)]
         amount = (
             sum((Fraction(int(n), int(d)) for n, d in parts), Fraction(0))
-            if entry["calculation_state"] == "success" and all(parts)
+            if entry["snapshot_usable"] and all(parts)
             else None
         )
     result.update(company_borne_cost=amount, company_borne_cost_complete=amount is not None)

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Schema } from '../projects/api';
 import { OperatingDashboard } from './OperatingDashboard';
+import WeeklyGroupTotals from './WeeklyGroupTotals';
 
 const { get, drawChart } = vi.hoisted(() => ({ get: vi.fn(), drawChart: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
@@ -9,7 +10,10 @@ vi.mock('echarts/core', () => ({
   use: vi.fn(),
   init: (node: HTMLElement) => ({
     setOption: (option: unknown) => drawChart(node.getAttribute('aria-label'), option),
-    on: vi.fn(), resize: vi.fn(), dispose: vi.fn(),
+    on: (event: string, listener: (point: { name: string; dataIndex: number }) => void) => {
+      if (event === 'click') node.onclick = () => listener({ name: '项目甲', dataIndex: 0 });
+    },
+    resize: vi.fn(), dispose: () => { node.onclick = null; },
   }),
 }));
 
@@ -74,6 +78,23 @@ async function closePicker(action: 'apply' | 'cancel') {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 }
 
+it('opens the group from ranked bars and table rows, and the member from a custom comparison', async () => {
+  const navigate = vi.fn();
+  render(<OperatingDashboard query={{ ...query, project_ids: '1', pm_id: 10 }} projects={projects} isFinance navigate={navigate} />);
+  const title = '项目金额对比';
+  const clickBoth = async (scope: 'group' | 'project') => {
+    navigate.mockClear();
+    fireEvent.click(await panel(title).findByRole('button', { name: '项目甲' }));
+    fireEvent.click(panel(title).getByRole('img', { name: title }));
+    const expected = `/workbench?tab=reports&start=${period.start}&end=${period.end}&${scope}=1&pm=10`;
+    expect(navigate.mock.calls).toEqual([[expected], [expected]]);
+  };
+  await clickBoth('group');
+  fireEvent.click(panel(title).getByRole('radio', { name: '自选' }));
+  await closePicker('apply');
+  await clickBoth('project');
+});
+
 it('uses one consolidated read for each 15 second dashboard refresh', async () => {
   vi.useFakeTimers();
   render(<OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} />);
@@ -83,6 +104,24 @@ it('uses one consolidated read for each 15 second dashboard refresh', async () =
   expect(screen.getAllByRole('button', { name: '环比：增长 20%' })).toHaveLength(3);
   await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
   expect(get.mock.calls).toHaveLength(2);
+});
+
+it('labels retained snapshots on the KPI, ranking and weekly total without disclosing forbidden ranges', async () => {
+  const span = { project_id: 5, start: '2026-10-24', end: '2026-10-25', computed_at: '2026-10-26T01:02:00Z' };
+  const marked = { ...totals, value: { ...totals.value, stale_ranges: [span] }, cost: { ...totals.cost, permitted: false, stale_ranges: [{ ...span, project_id: 999 }] } };
+  get.mockImplementation(async (path: string, options: Options) => {
+    if (path.endsWith('/weekly-groups')) return ok({ total: 1, items: [{ week_start: period.start, week_end: period.end, totals: marked, groups: [] }] });
+    const data = respond(path, options).data as Schema['OperatingDashboardOut'];
+    return ok({ ...data, summary: { ...summary, totals: marked }, comparison: { ...data.comparison, ranked_groups: [{ group_id: 5, group_name: '甲组', rank: 1, metrics: marked, members: [] }] } });
+  });
+  render(<><OperatingDashboard query={query} projects={projects} isFinance navigate={vi.fn()} /><WeeklyGroupTotals navigate={vi.fn()} /></>);
+  const label = '重算失败，沿用上次结果';
+  await waitFor(() => expect(screen.getAllByText(label)).toHaveLength(3));
+  for (const notice of screen.getAllByText(label)) {
+    fireEvent.click(notice);
+    expect(within(notice.parentElement!).getByText(/项目 #5：2026-10-24 至 2026-10-25；上次计算：2026-10-26 09:02/)).toBeVisible();
+  }
+  expect(screen.queryByText(/项目 #999/)).not.toBeInTheDocument();
 });
 
 it('keeps the last successful dashboard on transient refresh failure', async () => {

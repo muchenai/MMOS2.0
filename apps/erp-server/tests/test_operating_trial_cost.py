@@ -105,7 +105,7 @@ def test_window_only_moves_selected_dates_and_preserves_exact_cost(start, end, e
         "cost_complete": True,
         "profit_complete": True,
         "issues": [],
-        "calculation_state": "success",
+        "snapshot_usable": True,
     }
     result = adjust_trial_entry(
         report, DateRange(week + timedelta(days=start), week + timedelta(days=end)), raw
@@ -130,7 +130,7 @@ def test_missing_daily_internal_amount_does_not_become_zero():
             "cost_complete": True,
             "profit_complete": True,
             "issues": [],
-            "calculation_state": "success",
+            "snapshot_usable": True,
         },
     )
     assert result["cost"] is result["profit"] is result["company_borne_cost"] is None

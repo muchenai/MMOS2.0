@@ -29,7 +29,7 @@ from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
 from .periods import DateRange
 from .recalculation import issue_message
-from .sources import RETAINED_OUTPUT, calculate_report
+from .sources import RETAINED_OUTPUT, amount_text, calculate_report
 from .trial_costs import COST_UNKNOWN, REASON_MISSING, START_MISSING
 
 
@@ -265,6 +265,11 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         else None
     )
     reports = report_reads.reports if report_reads else []
+    daily = {}
+    if period:
+        for offset_days in range((period.end - period.start).days + 1):
+            day = period.start + timedelta(days=offset_days)
+            daily[day] = {"day": day, "value": None, "cost": None, "profit": None}
     entries, rows, pieces = [], [], {key: [] for key in (*COMPONENTS, "company_borne_cost")}
     missing = 0
     contexts = {}
@@ -275,6 +280,14 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             contexts.setdefault(code, []).append(context)
         entries.append(entry)
         ready = entry["calculation_state"] == "success"
+        if ready:
+            for offset_days in range(7):
+                day = report.week_start + timedelta(days=offset_days)
+                if day in daily:
+                    detail = _entry(report, DateRange(day, day))
+                    for key in ("value", "cost", "profit"):
+                        if detail[key + "_complete"]:
+                            daily[day][key] = amount_text(detail[key])
         if "missing:project_week_source" in entry["issues"]:
             missing += 1
         borne = entry["company_borne_cost"]
@@ -335,6 +348,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
     data = {
         "project_id": project.pk,
         "value_basis": "output",
+        "daily": list(daily.values()),
         "scope": "all" if date_from is None else "custom",
         "date_from": period.start if period else None,
         "date_to": period.end if period else None,

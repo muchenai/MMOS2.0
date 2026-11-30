@@ -303,10 +303,11 @@ def test_dashboard_read_preserves_saved_and_incomplete_results(portfolio, status
     assert result["trend"] == dashboard.trend(actor, kind="week", **args)
     assert result["comparison"] == dashboard.comparison(actor, **args, mode="custom")
     assert result["periods"] == dashboard.comparison_periods(actor, **args)
-    assert result["summary"]["totals"]["value"]["value"] == ("0" if status == "SUCCEEDED" else None)
-    if status != "SUCCEEDED":
+    expected = None if status == "PENDING" else "0"
+    assert result["summary"]["totals"]["value"]["value"] == expected
+    assert result["comparison"]["items"][0]["value"] == expected
+    if status == "PENDING":
         assert result["summary"]["incomplete_project_count"] == 1
-        assert result["comparison"]["items"][0]["value"] is None
 
 
 def test_dashboard_read_http_contract_and_fresh_login_revocation(portfolio, client):
@@ -455,7 +456,8 @@ def test_saved_reports_keep_manual_zero_and_calculation_state(portfolio, status,
     result = dashboard.summary(actor, selected_date=TODAY, project_ids=str(project.pk))
     assert result["unconfirmed_week_count"] == 0
     assert result["totals"]["value"]["confirmed"] is True
-    assert result["totals"]["value"]["value"] == ("0" if status == "SUCCEEDED" else None)
+    assert result["totals"]["value"]["value"] == (None if status == "PENDING" else "0")
+    assert bool(result["totals"]["value"].get("stale_ranges")) == (status == "FAILED")
     saved.refresh_from_db()
     assert saved.checked_quantity == "0"
     assert saved.calculation_status == status

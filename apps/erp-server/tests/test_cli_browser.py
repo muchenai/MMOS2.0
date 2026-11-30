@@ -1,6 +1,7 @@
 """Opt-in CLI/browser acceptance using only a Pytest-owned PostgreSQL database."""
 
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -28,6 +29,98 @@ pytestmark = [
         os.getenv("MMOS_CLI_BROWSER_E2E") != "1", reason="Explicit CLI browser run only"
     ),
 ]
+
+
+def test_cli_acceptance_v2_tax(settings, live_server, tmp_path):
+    from tests.test_acceptance_v2 import setup_v2
+    from tests.test_cli_auth import BASE, post
+
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "review-test"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
+    settings.MMOS_CLI_INSTANCE_ID = "cli-acceptance-test"
+    settings.SESSION_COOKIE_SECURE = False
+    _, pm, _, _, payload = setup_v2()
+    executable = ROOT / "packages/mmos-cli/dist/main.js"
+
+    def cli(*args, data=None, expect_success=True):
+        process = subprocess.run(
+            ["node", executable, *args],
+            input=json.dumps(data) if data is not None else None,
+            env={**os.environ, "MMOS_CLI_HOME": str(tmp_path / "cli-home")},
+            capture_output=True,
+            encoding="utf-8",
+            timeout=35,
+        )
+        envelope = json.loads(process.stdout)
+        assert (process.returncode == 0) == expect_success, envelope.get("error")
+        assert envelope["ok"] is expect_success
+        return envelope["data"] if expect_success else envelope["error"]
+
+    cli("profile", "add", "tax-test", "--url", live_server.url)
+    scopes = ["acceptance:write", "acceptance:submit", "acceptance:read"]
+    login = cli("auth", "login", "--no-wait", "--scopes", ",".join(scopes))
+    consent = post(
+        pm,
+        f"{BASE}/device-requests/{login['request_id']}/consent",
+        {"approved": True, "scopes": scopes},
+    )
+    assert consent.status_code == 200
+    cli("auth", "wait", "--request-id", login["request_id"])
+    created = cli(
+        "acceptance",
+        "create",
+        "--idempotency-key",
+        "create",
+        "--data",
+        "-",
+        data={**payload, "tax_basis": "INCLUSIVE", "tax_amount": "5.37"},
+    )
+    assert (created["workflow_version"], created["tax_basis"], created["tax_amount"]) == (
+        2,
+        "INCLUSIVE",
+        "5.37",
+    )
+    target = ["--id", str(created["acceptance_id"])]
+    patch = ["acceptance", "update", *target, "--version", str(created["version"])]
+    cli(
+        *patch,
+        "--tax-amount",
+        payload["amount"],
+        "--idempotency-key",
+        "invalid",
+        expect_success=False,
+    )
+    updated = cli(*patch, "--tax-amount", "2.16", "--idempotency-key", "valid")
+    assert (updated["tax_basis"], updated["tax_amount"]) == ("INCLUSIVE", "2.16")
+    exclusive = cli(
+        "acceptance",
+        "update",
+        *target,
+        "--version",
+        str(updated["version"]),
+        "--tax-basis",
+        "EXCLUSIVE",
+        "--idempotency-key",
+        "exclusive",
+    )
+    assert (exclusive["tax_basis"], exclusive["tax_amount"]) == ("EXCLUSIVE", None)
+    submitted = cli(
+        "acceptance",
+        "submit",
+        *target,
+        "--version",
+        str(exclusive["version"]),
+        "--idempotency-key",
+        "submit",
+    )
+    assert submitted["status"] == "SUBMITTED"
+    saved = cli("acceptance", "get", *target)
+    assert (saved["status"], saved["tax_basis"], saved["tax_amount"]) == (
+        "SUBMITTED",
+        "EXCLUSIVE",
+        None,
+    )
 
 
 def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, monkeypatch):

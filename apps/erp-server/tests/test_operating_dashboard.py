@@ -1,6 +1,13 @@
+from datetime import date, timedelta
 from fractions import Fraction
+from types import SimpleNamespace
+
+import pytest
 
 from modules.annotation.use_cases.operations import dashboard
+from modules.annotation.use_cases.operations.amount_projection import metric_projection
+from modules.annotation.use_cases.operations.numeric_policy import BASELINE
+from modules.annotation.use_cases.operations.periods import DateRange
 
 
 def entry(project_id, value, cost, complete=True):
@@ -129,3 +136,100 @@ def test_project_comparison_keeps_partial_week_subtotal_without_ranking_it():
     assert rows[0]["totals"]["value"]["subtotal"] == "100"
     assert rows[0]["totals"]["value"]["missing_project_count"] == 1
     assert dashboard.select_comparison(rows, "default") == []
+
+
+@pytest.fixture
+def failed_report():
+    week = date(2026, 10, 23)
+    return SimpleNamespace(
+        pk=3,
+        project_id=7,
+        project=SimpleNamespace(project_name="成员"),
+        week_start=week,
+        calculation_status="FAILED",
+        calculation_version=1,
+        desired_version=2,
+        source_reconciliation_only=False,
+        result={
+            "baseline_version": BASELINE,
+            "input_version": 1,
+            "computed_at": "2026-10-29T10:00:00+00:00",
+            "source_snapshot": {"cutoff": "2026-10-29"},
+            "output_value": "90",
+            "total_cost": None,
+            "profit": None,
+            "value_complete": True,
+            "cost_complete": False,
+            "profit_complete": False,
+            "issues": ["missing:position_cost"],
+            "daily": [
+                {
+                    "day": (week + timedelta(days=i)).isoformat(),
+                    "value": "999",
+                    "operating_allocated_value_exact": [90, 7],
+                    "cost": "1",
+                    "profit": "998",
+                }
+                for i in range(7)
+            ],
+        },
+    )
+
+
+def test_failed_snapshot_preserves_known_metrics_and_original_missing_reasons(failed_report):
+    week = failed_report.week_start
+    period = DateRange(week, week + timedelta(days=6))
+    row = dashboard.scoped_entry(failed_report, failed_report.project, period)
+    totals = dashboard.aggregate_entries([row])
+    assert row["calculation_state"] == "failed" and totals["value"]["value"] == "90"
+    assert totals["cost"]["value"] is totals["cost"]["subtotal"] is None
+    assert totals["cost"]["missing_project_count"] == 1
+    assert totals["cost"]["issues"] == ["missing:position_cost", "calculation:failed"]
+    assert totals["profit"]["complete"] is False and totals["margin"]["complete"] is False
+    # Consumers with a different valuation basis cannot reuse the saved checked value.
+    assert not dashboard._entry(failed_report, period)["value_complete"]
+
+
+@pytest.mark.parametrize(
+    "status,version,changes",
+    [
+        ("PENDING", 1, {}),
+        ("RUNNING", 1, {}),
+        ("FAILED", 0, {}),
+        ("FAILED", 1, {"baseline_version": "V9"}),
+        ("FAILED", 1, {"input_version": 2}),
+        ("FAILED", 1, {"quantity_unit": "件"}),
+        ("FAILED", 1, {"source_snapshot": {"project_payment_costs": "legacy"}}),
+    ],
+)
+def test_pending_unpublished_or_incompatible_result_never_supplies_amount(
+    failed_report, status, version, changes
+):
+    failed_report.calculation_status = status
+    failed_report.calculation_version = version
+    failed_report.result.update(changes)
+    period = DateRange(failed_report.week_start, failed_report.week_start + timedelta(days=6))
+    row = dashboard.scoped_entry(failed_report, failed_report.project, period)
+    assert row["value"] is None and not row["value_complete"] and not row["stale_ranges"]
+    assert "missing:position_cost" not in row["issues"]
+
+
+def test_failed_snapshot_only_allocates_visible_manager_days(failed_report):
+    week = failed_report.week_start
+    segments = [
+        SimpleNamespace(start=week + timedelta(days=i), end=week + timedelta(days=i), manager_id=11)
+        for i in (1, 4)
+    ]
+    project = SimpleNamespace(operating_segment_only=True, operating_segments=segments)
+    row = dashboard.scoped_entry(failed_report, project, DateRange(week, week + timedelta(days=6)))
+    assert row["value"] == Fraction(180, 7) and row["profit"] == Fraction(180, 7) - 2
+    assert row["value_complete"] and row["profit_complete"]
+    assert row["scope_label"] == "筛选范围小计"
+    metric = dashboard.aggregate_entries([row])["profit"]
+    assert [r["start"] for r in metric["stale_ranges"]] == ["2026-10-24", "2026-10-27"]
+    assert all(r["end"] == r["start"] for r in metric["stale_ranges"])
+    assert not metric_projection(metric, False).get("stale_ranges")
+    # Missing an authorized day's allocation must not pull in weekly or actual-day revenue.
+    failed_report.result["daily"][4]["operating_allocated_value_exact"] = None
+    row = dashboard.scoped_entry(failed_report, project, DateRange(week, week + timedelta(days=6)))
+    assert not row["value_complete"] and not row["profit_complete"] and row["cost"] == 2

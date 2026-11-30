@@ -90,6 +90,11 @@ def aggregate_entries(entries):
             }
         ),
     )
+    stale_ranges = [span for row in entries for span in row.get("stale_ranges", ())]
+    if stale_ranges:
+        for metric in totals.values():
+            metric["stale_ranges"] = stale_ranges
+        totals["margin"]["issues"].append("calculation:failed")
     if any(row.get("scope_label") for row in entries):
         for metric in totals.values():
             metric["scope_label"] = "筛选范围小计"
@@ -191,29 +196,47 @@ def _fraction(value, exact=None):
     return Fraction(Decimal(value)) if value is not None else None
 
 
-def _entry(report, period):
+def _snapshot_state(report, retain_failed):
     from .numeric_policy import BASELINE, includes_legacy_payment_costs, needs_piecework_review
 
+    if not report.pk:
+        return "success", True
     result = report.result
-    state = (
-        "success"
-        if not report.pk
-        or report.calculation_status == "SUCCEEDED"
-        and report.calculation_version == report.desired_version
-        else "failed"
-        if report.calculation_status == "FAILED"
-        else "pending"
+    compatible = (
+        result.get("baseline_version") == BASELINE
+        and not needs_piecework_review(result)
+        and not includes_legacy_payment_costs(result)
     )
-    if (
-        report.pk
-        and state == "success"
-        and (
-            result.get("baseline_version") != BASELINE
-            or needs_piecework_review(result)
-            or includes_legacy_payment_costs(result)
+    if report.calculation_status == "FAILED":
+        # Failure changes the job state, not the last published result/version.
+        published = (
+            0 < report.calculation_version <= report.desired_version
+            and result.get("input_version", report.calculation_version)
+            == report.calculation_version
+            and result.get("calculation_status", "SUCCEEDED") == "SUCCEEDED"
         )
+        return "failed", retain_failed and compatible and published
+    if (
+        compatible
+        and report.calculation_status == "SUCCEEDED"
+        and report.calculation_version == report.desired_version
     ):
-        state = "pending"
+        return "success", True
+    return "pending", False
+
+
+def _entry(report, period, *, retain_failed=False):
+    result = report.result
+    state, usable = _snapshot_state(report, retain_failed)
+    week_end = report.week_start + timedelta(days=6)
+    start, end = max(period.start, report.week_start), min(period.end, week_end)
+    cutoff = result.get("source_snapshot", {}).get("cutoff")
+    stale_cutoff = cutoff and cutoff < min(end, _today()).isoformat()
+    if stale_cutoff and state == "success":
+        state, usable = "pending", False
+    computed_at = result.get("computed_at")
+    if not computed_at and getattr(report, "computed_at", None):
+        computed_at = report.computed_at.isoformat()
     entry = {
         "project_id": report.project_id,
         "project_name": report.project.project_name,
@@ -224,30 +247,37 @@ def _entry(report, period):
                     list(result.get("issues", []))
                     # Non-blocking, but the kept amounts must name the failed refresh.
                     + [code for code in result.get("warnings", []) if code == RETAINED_OUTPUT]
-                    if state == "success"
+                    if usable
                     else []
                 )
                 + list(getattr(report, "scope_issues", ()))
             )
         ),
         "calculation_state": state,
-        "computed_at": result.get("computed_at"),
+        "snapshot_usable": usable,
+        "computed_at": computed_at,
+        "stale_ranges": [
+            {
+                "project_id": report.project_id,
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "computed_at": computed_at,
+            }
+        ]
+        if state == "failed" and usable
+        else [],
         "report_id": report.pk,
         "submission_required": getattr(report, "submission_required", True),
     }
-    cutoff = result.get("source_snapshot", {}).get("cutoff")
-    required_through = min(period.end, report.week_start + timedelta(days=6), _today()).isoformat()
-    if cutoff and cutoff < required_through:
-        if state == "success":
-            state = "pending"
-            entry["calculation_state"] = state
+    if stale_cutoff:
         entry["issues"].append("stale:business_date")
     if state != "success":
         entry["issues"].append("calculation:" + state)
-    whole = period.start <= report.week_start and period.end >= report.week_start + timedelta(
-        days=6
-    )
+    whole = start == report.week_start and end == week_end
     for key, field in (("value", "output_value"), ("cost", "total_cost"), ("profit", "profit")):
+        if not usable:
+            entry[key], entry[key + "_complete"] = None, False
+            continue
         if whole:
             metric = result.get("details", {}).get(key, {})
             value = _fraction(result.get(field), metric.get("exact"))
@@ -256,25 +286,20 @@ def _entry(report, period):
             days = [
                 row
                 for row in result.get("daily", [])
-                if period.start.isoformat() <= row["day"] <= period.end.isoformat()
+                if start.isoformat() <= row["day"] <= end.isoformat()
             ]
-            expected = (
-                min(period.end, report.week_start + timedelta(days=6))
-                - max(period.start, report.week_start)
-            ).days + 1
+            expected = (end - start).days + 1
             values = [_fraction(row.get(key), row.get(key + "_exact")) for row in days]
-            complete = len(days) == expected and all(value is not None for value in values)
+            complete = len(days) == len({row["day"] for row in days}) == expected and all(
+                value is not None for value in values
+            )
             value = sum(values, Fraction(0)) if complete else None
-            if not complete and state == "success":
+            if not complete:
                 reasons = result.get("details", {}).get("allocation", {}).get("issues", [])
                 entry["issues"].extend(reasons or ["incomplete:daily_" + key])
-        entry[key], entry[key + "_complete"] = (
-            value,
-            (
-                complete
-                and state == "success"
-                and not getattr(report, "source_reconciliation_only", False)
-            ),
+        entry[key] = value
+        entry[key + "_complete"] = complete and not getattr(
+            report, "source_reconciliation_only", False
         )
     from .trial_costs import adjust_trial_entry
 
@@ -287,18 +312,19 @@ def scoped_entry(report, project, period):
         return None
     rows = []
     for window in windows:
-        row = _entry(report, window)
+        row = _entry(report, window, retain_failed=True)
         restricted = getattr(project, "operating_segment_only", False)
         if restricted:
             row["scope_label"] = "筛选范围小计"
-        if restricted and report.pk and (window.end - window.start).days < 6:
+        if (
+            restricted
+            and report.pk
+            and row["snapshot_usable"]
+            and (window.end - window.start).days < 6
+        ):
             value = allocated_revenue(report, window)
             row["value"] = value
-            row["value_complete"] = (
-                row["calculation_state"] == "success"
-                and value is not None
-                and not report.source_reconciliation_only
-            )
+            row["value_complete"] = value is not None and not report.source_reconciliation_only
             row["profit_complete"] = row["value_complete"] and row["cost_complete"]
             row["profit"] = value - row["cost"] if row["profit_complete"] else None
             if value is None:
@@ -313,6 +339,7 @@ def scoped_entry(report, project, period):
         return rows[0]
     combined = {
         **rows[0],
+        "stale_ranges": [span for row in rows for span in row["stale_ranges"]],
         "issues": list(dict.fromkeys(code for row in rows for code in row["issues"])),
     }
     for key in (*KEYS, "company_borne_cost"):

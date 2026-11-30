@@ -17,9 +17,10 @@ import { WeeklyBillingHeading, WeeklyCheckedQuantity, WeeklySystemQuantity } fro
 
 const RETURN_KEY = 'mmos:operating-report-return';
 const COLUMN_KEY = 'mmos:operating-report-columns';
+const weeklyCostLabel = '整周理论成本（元）';
 const optionalColumns = [
   ['status', '状态'], ['automatic_quantity', '系统产值计费量'], ['checked_quantity', '核对有效量'],
-  ['output_value', '产值（元）'], ['total_cost', '成本（元）'], ['profit', '利润（元）'],
+  ['output_value', '产值（元）'], ['total_cost', weeklyCostLabel], ['profit', '利润（元）'],
   ['profit_margin', '利润率'], ['deviation', '关键偏差'], ['subsidy', '项目补贴（元）'],
   ['extra_cost', '额外成本（元）'], ['measures', '应对措施'], ['plan_quantity', '下周计划完成量'],
   ['staffing_plan', '下周上人计划'], ['remarks', '补充备注'], ['pmo_comment', 'PMO批注'],
@@ -114,7 +115,13 @@ export default function WeeklyReportList(props: ListProps) {
   const scope = JSON.stringify([props.projectId, props.pmId, props.start, props.end]);
   const [view, setView] = useState<'records'|'groups'>('records');
   const grouped = props.groupId != null || view === 'groups';
-  return <ConfigProvider tooltip={{ mouseEnterDelay: 0.5 }}><Segmented aria-label="周报视图" value={grouped ? 'groups':'records'} onChange={setView} options={[{value:'records',label:'周报明细',disabled:props.groupId != null},{value:'groups',label:'按周合计'}]}/>{grouped ? <WeeklyGroupTotals key={`${scope}:${props.groupId}`} {...props} /> : <ReportLists key={scope} {...props} scope={scope} />}</ConfigProvider>;
+  return <ConfigProvider tooltip={{ mouseEnterDelay: 0.5 }}>
+    <Segmented aria-label="周报视图" value={grouped ? 'groups' : 'records'} onChange={setView} options={[{ value: 'records', label: '周报明细', disabled: props.groupId != null }, { value: 'groups', label: '按周合计' }]} />
+    <p className="weekly-note">{grouped
+      ? '项目成本按所选期间汇总。失败试标期间由公司承担的内部成本从项目成本中扣除。'
+      : '已提交周报显示原单整周成本，未提交周报显示整周预估成本。'}</p>
+    {grouped ? <WeeklyGroupTotals key={`${scope}:${props.groupId}`} {...props} /> : <ReportLists key={scope} {...props} scope={scope} />}
+  </ConfigProvider>;
 }
 
 function ReportLists(props: ListProps & { scope: string }) {
@@ -203,7 +210,7 @@ function ReportLists(props: ListProps & { scope: string }) {
       { title: <WeeklyBillingHeading />, key: 'automatic_quantity', width: 150, align: 'left', render: (_, row) => <WeeklySystemQuantity hoverNote report={row} /> },
       { title: <WeeklyBillingHeading manual />, key: 'checked_quantity', dataIndex: 'checked_quantity', width: 150, align: 'left', render: (_, row) => <WeeklyCheckedQuantity hoverNote report={row} /> },
       { title: '产值（元）', key: 'output_value', width: 170, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="value" /> },
-      { title: '成本（元）', key: 'total_cost', width: 170, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="cost" /> },
+      { title: weeklyCostLabel, key: 'total_cost', width: 170, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="cost" /> },
       { title: '利润（元）', key: 'profit', width: 170, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="profit" /> },
       { title: '利润率', key: 'profit_margin', width: 150, align: 'left', render: (_, row) => <WeeklyAmount report={row} metricKey="margin" /> },
       { title: '关键偏差', key: 'deviation', dataIndex: 'deviation', width: 180, ellipsis: { showTitle: false }, render: value => <Tooltip title={value}>{value || '—'}</Tooltip> },

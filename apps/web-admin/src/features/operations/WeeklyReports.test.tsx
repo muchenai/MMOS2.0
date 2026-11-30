@@ -76,6 +76,7 @@ it('uses one search toolbar and sticky header for all reports', async () => {
   const section = screen.getByRole('region', { name: '详细周报' });
   const header = await within(section).findByRole('columnheader', { name: '业务周' });
   expect(header.closest('.ant-table-sticky-holder')).toBeInTheDocument();
+  expect(within(section).getByRole('columnheader', { name: '整周理论成本（元）' })).toBeVisible();
   expect(screen.getAllByRole('textbox')).toHaveLength(1);
   expect(within(section).getByLabelText('搜索周报项目').closest('[data-sticky-layer]')?.parentElement).toBe(section);
 });
@@ -165,7 +166,9 @@ it('keeps the overview compact and opens source issues and cumulative finance on
   expect(await screen.findByRole('tab', { name: '周报概览' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByText(/业务周：/).closest('[data-sticky-layer]')).toContainElement(screen.getByText('已提交'));
   expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
-  expect(screen.getByLabelText('本周经营指标').closest('[data-sticky-layer]')).toBeNull();
+  const metrics = screen.getByLabelText('本周经营指标');
+  expect(metrics.closest('[data-sticky-layer]')).toBeNull();
+  expect(within(metrics).getByText('原单整周理论成本（元）')).toBeVisible();
   expect(screen.queryByRole('heading', { name: '产值明细' })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: '操作记录' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '待核对 1 项' }));
