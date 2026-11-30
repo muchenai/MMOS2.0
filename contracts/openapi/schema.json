@@ -187,6 +187,37 @@
             "title": "Remarks",
             "type": "string"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
+          },
           "title": {
             "anyOf": [
               {
@@ -990,6 +1021,11 @@
             "title": "Can Confirm",
             "type": "boolean"
           },
+          "can_correct_tax": {
+            "default": false,
+            "title": "Can Correct Tax",
+            "type": "boolean"
+          },
           "can_customer_return": {
             "title": "Can Customer Return",
             "type": "boolean"
@@ -1115,6 +1151,18 @@
             "title": "Material Url",
             "type": "string"
           },
+          "net_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Amount"
+          },
           "period_end": {
             "anyOf": [
               {
@@ -1236,6 +1284,56 @@
             ],
             "title": "Submitted By Id"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
+          },
+          "tax_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Confirmed At"
+          },
+          "tax_confirmed_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Confirmed By Id"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1354,6 +1452,37 @@
             "title": "Reason",
             "type": "string"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
+          },
           "version": {
             "exclusiveMinimum": 0,
             "title": "Version",
@@ -1380,6 +1509,60 @@
         ],
         "title": "AcceptanceStatus",
         "type": "string"
+      },
+      "AcceptanceTaxCorrection": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "enum": [
+              "INCLUSIVE",
+              "EXCLUSIVE"
+            ],
+            "title": "Tax Basis",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tax_basis",
+          "version",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "AcceptanceTaxCorrection",
+        "type": "object"
       },
       "AcceptanceTodoDetail": {
         "properties": {
@@ -1767,6 +1950,37 @@
             "default": "",
             "title": "Remarks",
             "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
           },
           "title": {
             "anyOf": [
@@ -12701,6 +12915,11 @@
             "title": "Can Confirm",
             "type": "boolean"
           },
+          "can_correct_tax": {
+            "default": false,
+            "title": "Can Correct Tax",
+            "type": "boolean"
+          },
           "can_customer_return": {
             "title": "Can Customer Return",
             "type": "boolean"
@@ -12836,6 +13055,18 @@
           "material_url": {
             "title": "Material Url",
             "type": "string"
+          },
+          "net_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Amount"
           },
           "outstanding_amount": {
             "anyOf": [
@@ -12992,6 +13223,56 @@
               }
             ],
             "title": "Submitted By Id"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
+          },
+          "tax_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Confirmed At"
+          },
+          "tax_confirmed_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Confirmed By Id"
           },
           "title": {
             "title": "Title",
@@ -13178,6 +13459,11 @@
             "title": "Can Confirm",
             "type": "boolean"
           },
+          "can_correct_tax": {
+            "default": false,
+            "title": "Can Correct Tax",
+            "type": "boolean"
+          },
           "can_customer_return": {
             "title": "Can Customer Return",
             "type": "boolean"
@@ -13319,6 +13605,18 @@
             "title": "Material Url",
             "type": "string"
           },
+          "net_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Amount"
+          },
           "period_end": {
             "anyOf": [
               {
@@ -13445,9 +13743,59 @@
             "title": "Target Amount",
             "type": "string"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
+          },
           "tax_classification_code": {
             "title": "Tax Classification Code",
             "type": "string"
+          },
+          "tax_confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Confirmed At"
+          },
+          "tax_confirmed_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Confirmed By Id"
           },
           "taxpayer_id": {
             "title": "Taxpayer Id",
@@ -40213,10 +40561,24 @@
             "title": "Project Ids",
             "type": "array"
           },
+          "ranked_groups": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingGroupRank"
+            },
+            "title": "Ranked Groups",
+            "type": "array"
+          },
           "ranking_permitted": {
             "default": true,
             "title": "Ranking Permitted",
             "type": "boolean"
+          },
+          "unranked": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingGroupRank"
+            },
+            "title": "Unranked",
+            "type": "array"
           }
         },
         "required": [
@@ -40768,6 +41130,120 @@
         "title": "OperatingFinancialSummary",
         "type": "object"
       },
+      "OperatingGroupRank": {
+        "properties": {
+          "group_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Code"
+          },
+          "group_id": {
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "includes_unsubmitted": {
+            "title": "Includes Unsubmitted",
+            "type": "boolean"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingRankMember"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/OperatingTotals"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "permission_partial",
+                  "incomplete_amount"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "group_id",
+          "group_name",
+          "group_code",
+          "rank",
+          "reason",
+          "metrics",
+          "includes_unsubmitted",
+          "members"
+        ],
+        "title": "OperatingGroupRank",
+        "type": "object"
+      },
+      "OperatingGroupWeek": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingWeekGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OperatingTotals"
+          },
+          "week_end": {
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "week_end",
+          "totals",
+          "groups"
+        ],
+        "title": "OperatingGroupWeek",
+        "type": "object"
+      },
       "OperatingIssue": {
         "properties": {
           "code": {
@@ -40925,10 +41401,36 @@
             "title": "Missing Project Count",
             "type": "integer"
           },
+          "permission_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "FULL",
+                  "PARTIAL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permission Scope"
+          },
           "permitted": {
             "default": true,
             "title": "Permitted",
             "type": "boolean"
+          },
+          "scope_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Label"
           },
           "subtotal": {
             "anyOf": [
@@ -41014,6 +41516,24 @@
           "metrics"
         ],
         "title": "OperatingPeriodComparisonOut",
+        "type": "object"
+      },
+      "OperatingPeriodManager": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "OperatingPeriodManager",
         "type": "object"
       },
       "OperatingPersonTypeOption": {
@@ -41128,9 +41648,34 @@
             "title": "Code",
             "type": "string"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "managers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OperatingPeriodManager"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Managers"
           },
           "name": {
             "title": "Name",
@@ -41182,6 +41727,33 @@
           "total"
         ],
         "title": "OperatingProjectPage",
+        "type": "object"
+      },
+      "OperatingRankMember": {
+        "properties": {
+          "includes_unsubmitted": {
+            "title": "Includes Unsubmitted",
+            "type": "boolean"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/OperatingTotals"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "metrics",
+          "includes_unsubmitted"
+        ],
+        "title": "OperatingRankMember",
         "type": "object"
       },
       "OperatingReportCreate": {
@@ -42006,6 +42578,16 @@
               }
             ]
           },
+          "company_borne_cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingMetric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "computed_at": {
             "anyOf": [
               {
@@ -42016,6 +42598,16 @@
               }
             ],
             "title": "Computed At"
+          },
+          "cost_including_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatingMetric"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "incomplete_project_count": {
             "default": 0,
@@ -42483,6 +43075,119 @@
           "total"
         ],
         "title": "OperatingUnsubmittedPage",
+        "type": "object"
+      },
+      "OperatingWeekGroup": {
+        "properties": {
+          "group_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Code"
+          },
+          "group_id": {
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingWeekMember"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OperatingTotals"
+          }
+        },
+        "required": [
+          "group_id",
+          "group_name",
+          "group_code",
+          "totals",
+          "members"
+        ],
+        "title": "OperatingWeekGroup",
+        "type": "object"
+      },
+      "OperatingWeekMember": {
+        "properties": {
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "source": {
+            "enum": [
+              "REPORT",
+              "OUTPUT_PREVIEW"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OperatingTotals"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "report_id",
+          "source",
+          "totals"
+        ],
+        "title": "OperatingWeekMember",
+        "type": "object"
+      },
+      "OperatingWeeklyGroupsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingGroupWeek"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "OperatingWeeklyGroupsPage",
         "type": "object"
       },
       "OperatingWorkItemOut": {
@@ -73163,6 +73868,37 @@
             ],
             "title": "Signing File Id"
           },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,16}|(?=[\\d.]{1,19}0*$)\\d{0,16}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
+          },
           "version": {
             "exclusiveMinimum": 0,
             "title": "Version",
@@ -76662,6 +77398,105 @@
           }
         ],
         "summary": "Acceptance Submit",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptances/{acceptance_id}/tax-corrections": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_tax_correction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "acceptance_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Acceptance Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceTaxCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Tax Correction",
         "tags": [
           "annotation-projects",
           "annotation-acceptances"
@@ -97496,6 +98331,40 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
           }
         ],
         "responses": {
@@ -97962,6 +98831,191 @@
           }
         ],
         "summary": "Create Operating Report",
+        "tags": [
+          "annotation-projects",
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/operations/reports/weekly-groups": {
+      "get": {
+        "operationId": "modules_annotation_operations_api_operating_weekly_groups",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pm_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatingWeeklyGroupsPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Operating Weekly Groups",
         "tags": [
           "annotation-projects",
           "operations"

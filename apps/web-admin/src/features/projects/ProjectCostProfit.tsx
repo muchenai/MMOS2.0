@@ -257,6 +257,8 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
         return <div key={key} className="project-cost-total" data-metric={key}>
           <Typography.Text type="secondary">{label}{key !== 'margin' ? '（元）' : ''}</Typography.Text>
           <strong data-tone={tone}>{value}</strong>
+          {permitted && key === 'value' && <Typography.Text type="secondary">按本项目产量表</Typography.Text>}
+          {permitted && !metric?.complete && metric?.subtotal != null && <Typography.Text>已知小计：{operatingAmount(metric.subtotal)}</Typography.Text>}
           {permitted && <Quality metric={metric} suppressed={suppressQuality} />}
         </div>;
       })}</div>

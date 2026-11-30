@@ -272,6 +272,11 @@ def test_unsubmitted_preview_obeys_same_amount_boundary(cases):
 @pytest.mark.django_db
 def test_dashboard_masks_aggregates_aliases_periods_and_profit_ranking(cases):
     grant_operation(cases.person, "annotation.view_operating_value", "self")
+    # 两个项目原夹具的逐日产值相同；给无权项目独立哨兵值，区分合法小计与泄露。
+    foreign = cases.reports[1]
+    for row in foreign.result["daily"]:
+        row["value"] = "98765.4321"
+    foreign.save(update_fields=["result"])
     query = dict(kind="week", selected_date=date(2026, 10, 23))
     own = dashboard.summary(cases.actor, **query, project_ids=str(cases.projects[0].pk))
     assert own["totals"]["value"]["value"] == "917.13"
@@ -282,7 +287,9 @@ def test_dashboard_masks_aggregates_aliases_periods_and_profit_ranking(cases):
     assert result["comparison"]["items"] == []
     assert result["periods"]["metrics"]["profit"]["status"] == "forbidden"
     assert all(point["cost"] is None for point in result["trend"]["points"])
-    for secret in ["399.06", "518.07", "8855.77", "305.71", "131.018571"]:
+    assert result["summary"]["totals"]["value"]["subtotal"] == "917.13"
+    assert result["trend"]["points"][0]["metrics"]["value"]["subtotal"] == "131.018571"
+    for secret in ["399.06", "518.07", "8855.77", "305.71", "98765.4321"]:
         assert secret not in json.dumps(result, default=str)
     custom = dashboard.comparison(cases.actor, **query, mode="custom")
     assert custom["items"][0]["value"] == "917.13"

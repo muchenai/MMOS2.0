@@ -119,8 +119,10 @@ def test_ended_main_project_keeps_its_subprojects_in_the_group(tree):
     Project.objects.filter(pk=tree.main.pk).update(status="ENDED", ended_on=date(2026, 10, 1))
     group = week_summary(tree, group_ids=str(tree.main.pk))
     assert group["project_count"] == 1
-    assert Decimal(group["totals"]["value"]["value"]) == Decimal("917.13")
-    assert group["totals"]["value"]["complete"] is True
+    metric = group["totals"]["value"]
+    assert Decimal(metric["subtotal"]) == Decimal("917.13")
+    assert metric["value"] is None and not metric["complete"]
+    assert metric["permission_scope"] == "PARTIAL" and metric["scope_label"] == "可见小计"
 
 
 @pytest.mark.django_db
@@ -156,7 +158,7 @@ def test_empty_group_selection_is_an_explicit_empty_scope(tree):
 def test_company_total_is_member_weeks_and_group_subtotals_match_members(tree):
     company = week_summary(tree)
     assert company["project_count"] == 2
-    assert Decimal(company["totals"]["value"]["value"]) == Decimal("1834.26")
+    assert Decimal(company["totals"]["value"]["subtotal"]) == Decimal("1834.26")
 
     projects = dashboard._projects(tree.actor)
     entries = dashboard._period_entries(projects, DateRange(WEEK, date(2026, 10, 29)))
@@ -167,7 +169,7 @@ def test_company_total_is_member_weeks_and_group_subtotals_match_members(tree):
         assert Decimal(row["totals"]["value"]["value"]) == members
     # Summing group subtotals equals the company total; nothing is counted twice.
     assert sum(Decimal(row["totals"]["value"]["value"]) for row in rows) == Decimal(
-        company["totals"]["value"]["value"]
+        company["totals"]["value"]["subtotal"]
     )
 
 
@@ -180,10 +182,35 @@ def test_dashboard_read_and_explanations_accept_group_scope(tree):
     assert response.status_code == 200, response.content
     summary = response.json()["summary"]
     assert summary["project_count"] == 1
-    assert Decimal(summary["totals"]["value"]["value"]) == Decimal("917.13")
+    assert summary["totals"]["value"]["value"] is None
+    assert Decimal(summary["totals"]["value"]["subtotal"]) == Decimal("917.13")
 
     response = tree.client.get(
         BASE + "/explanations",
         {"kind": "week", "selected_date": WEEK.isoformat(), "group_ids": str(tree.child.pk)},
     )
     assert response.status_code == 422, response.content
+
+
+@pytest.mark.django_db
+def test_rank_and_week_totals_distinguish_hidden_members_from_missing_data(tree):
+    common = {"kind": "week", "selected_date": WEEK.isoformat()}
+    rank = tree.client.get(BASE + "/comparison", common).json()
+    assert [(r["group_id"], r["rank"]) for r in rank["ranked_groups"]] == [(tree.single.pk, 1)]
+    (excluded,) = rank["unranked"]
+    assert excluded["reason"] == "permission_partial" and excluded["rank"] is None
+    assert excluded["metrics"]["value"]["subtotal"] == "917.13"
+    assert [p["project_id"] for p in excluded["members"]] == [tree.child.pk]
+    count = OperatingWeeklyReport.objects.count()
+    response = tree.client.get(
+        BASE + "/reports/weekly-groups", {"start": WEEK.isoformat(), "end": "2026-10-29"}
+    )
+    assert response.status_code == 200, response.content
+    (week,) = response.json()["items"]
+    assert week["totals"]["value"]["subtotal"] == "1834.26"
+    assert sum(Decimal(g["totals"]["value"]["subtotal"]) for g in week["groups"]) == Decimal(
+        "1834.26"
+    )
+    main = next(g for g in week["groups"] if g["group_id"] == tree.main.pk)
+    assert main["members"][0]["source"] == "REPORT" and main["members"][0]["report_id"]
+    assert OperatingWeeklyReport.objects.count() == count

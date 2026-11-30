@@ -28,7 +28,7 @@ const receiptOk = (data: unknown) => ok(withFinanceFields(data, "receipt"));
 const FINANCE_CAPABILITIES = { ...EMPTY_CAPABILITIES, finance_access: true };
 // Project detail reads its own record plus visibility-scoped child projects; nothing financial.
 const PROJECT_DETAIL_READS = ["/api/v1/annotation-projects/projects/{project_id}", "/api/v1/annotation-projects/projects/{project_id}/children"];
-const batch: Acceptance = { flow_revision: 1,
+const batch: Acceptance = { can_correct_tax: false, flow_revision: 1,
   workflow_version: 1, recorded_by_name: "合成人员", evidence_file_name: "", acceptance_file_name: "",
   acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false,
   quantity_description: "", remarks: "", invoice_status: "HIDDEN", receipt_status: "HIDDEN",

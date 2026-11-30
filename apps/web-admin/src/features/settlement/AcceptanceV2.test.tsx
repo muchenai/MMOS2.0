@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
+import { AcceptanceTaxCorrection } from "./AcceptanceTax";
 import { AcceptanceReview } from "./AcceptanceReview";
 import { settlementApi } from "./api";
 import { AcceptanceTable } from "./AcceptancePage";
@@ -10,8 +11,19 @@ import type { Acceptance } from "./api";
 const { post, patch } = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { POST: post, PATCH: patch } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const batch = { acceptance_id: 5, project_id: 12, project_name: "验收项目", project_code: "P12", workflow_version: 2, version: 3, title: "十月验收", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "1000", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
+const batch = { acceptance_id: 5, project_id: 12, project_name: "验收项目", project_code: "P12", workflow_version: 2, version: 3, title: "十月验收", tax_basis: "EXCLUSIVE", delivery_scope: "一期数据", amount: "0.00", status: "DRAFT", sequence: 1, submission_number: 0, period_start: "2026-10-01", period_end: "2026-10-07", quantity_description: "1000", evidence_file_id: 30, acceptance_file_id: null, acceptance_url: "", remarks: "", material_url: "", is_final: false, can_submit: true, can_edit: true, can_review: false, can_withdraw: false, can_retry_billing: false } as Acceptance;
 beforeEach(() => { vi.clearAllMocks(); post.mockResolvedValue(ok(batch)); patch.mockResolvedValue(ok(batch)); });
+
+it("补录含税历史批次时提交原因与实际税额", async () => {
+  render(<AppProviders><AcceptanceTaxCorrection batch={{ ...batch, amount: "106000.00", tax_basis: null, can_correct_tax: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "补录验收税额" }));
+  fireEvent.mouseDown(screen.getByLabelText("原单是否含税"));
+  fireEvent.click(await screen.findByText("原单含税"));
+  fireEvent.change(await screen.findByLabelText("本批实际税额"), { target: { value: "6000.00" } });
+  fireEvent.change(screen.getByLabelText("补录或更正原因"), { target: { value: "按原单补录" } });
+  fireEvent.click(screen.getByRole("button", { name: /确\s*定/ }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/tax-corrections"), expect.objectContaining({ body: { version: 3, tax_basis: "INCLUSIVE", tax_amount: "6000.00", reason: "按原单补录", idempotency_key: expect.any(String) } })));
+});
 
 it("explains immediate project closure for revision7 final approval", async () => {
   render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={{ ...batch, flow_revision: 7, is_final: true, can_edit: false, can_submit: false, can_review: true, can_approve: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
@@ -25,7 +37,7 @@ it.each([true, false])("V2 review exposes only the individual allowed decision (
   expect(screen.queryByRole("button", { name: approve ? "退回验收" : "通过验收" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("审核意见"), { target: { value: "精确操作" } });
   fireEvent.click(screen.getByRole("button", { name: approve ? "通过验收" : "退回验收" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve, reason: "精确操作" } })));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve, reason: "精确操作", ...(approve ? { tax_basis: "EXCLUSIVE", tax_amount: null } : {}) } })));
 });
 
 it("edit-only V2 editor saves without exposing or invoking submission", async () => {
@@ -122,6 +134,9 @@ it("requires a screenshot and period for V2 submission, while allowing zero amou
   expect(await screen.findByText("请填写本批数据起止时间")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
   await chooseStage();
+  expect(screen.getByText("请选择原单是否含税")).toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByLabelText("原单是否含税"));
+  fireEvent.click(await screen.findByText("原单不含税"));
   fillPeriod();
   fireEvent.change(screen.getByLabelText("验收数据量"), { target: { value: "1000" } });
   fireEvent.click(screen.getByRole("button", { name: "提交验收" }));
@@ -255,7 +270,7 @@ it("review modal contains current evidence context and submits adjusted dates", 
   const { fillDateInput } = await import("../../test/dateInput");
   fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-10-09");
   fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve: true, reason: "", period_start: "2026-10-01", period_end: "2026-10-09" } })));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve: true, reason: "", tax_basis: "EXCLUSIVE", tax_amount: null, period_start: "2026-10-01", period_end: "2026-10-09" } })));
 });
 
 it("routes V2 review to the assigned todo without rendering acceptance decisions", () => {

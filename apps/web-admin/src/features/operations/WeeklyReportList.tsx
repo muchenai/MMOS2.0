@@ -7,6 +7,7 @@ import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useWeeklyResource } from './useWeeklyResource';
 import { WeeklyRefreshWarning } from './WeeklyRefreshWarning';
+import WeeklyGroupTotals from './WeeklyGroupTotals';
 import { reportApi, type WeeklyReport } from './reportApi';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
 import './weekly-reports.css';
@@ -41,7 +42,7 @@ function savedState(scope: string): { offset: number; search: string; expandedPr
   return { offset: 0, search: '', expandedProjects: [] };
 }
 
-type ListProps = { navigate: (path: string) => void; projectId?: number; pmId?: number; start?: string; end?: string; onCountChanged?: (count: number | undefined) => void };
+type ListProps = { groupId?: number; navigate: (path: string) => void; projectId?: number; pmId?: number; start?: string; end?: string; onCountChanged?: (count: number | undefined) => void };
 type Mode = 'ALL' | 'CONFIRMED' | 'UNSUBMITTED' | 'FAILED';
 type ReportRow = WeeklyReport | UnsubmittedReport;
 const reportRowKey = (row: ReportRow) => row.id != null ? `report-${row.id}` : `preview-${row.project_id}-${row.week_start}`;
@@ -111,7 +112,9 @@ function ReportListSection({ label, children }: { label: string; children: React
 
 export default function WeeklyReportList(props: ListProps) {
   const scope = JSON.stringify([props.projectId, props.pmId, props.start, props.end]);
-  return <ConfigProvider tooltip={{ mouseEnterDelay: 0.5 }}><ReportLists key={scope} {...props} scope={scope} /></ConfigProvider>;
+  const [view, setView] = useState<'records'|'groups'>('records');
+  const grouped = props.groupId != null || view === 'groups';
+  return <ConfigProvider tooltip={{ mouseEnterDelay: 0.5 }}><Segmented aria-label="周报视图" value={grouped ? 'groups':'records'} onChange={setView} options={[{value:'records',label:'周报明细',disabled:props.groupId != null},{value:'groups',label:'按周合计'}]}/>{grouped ? <WeeklyGroupTotals key={`${scope}:${props.groupId}`} {...props} /> : <ReportLists key={scope} {...props} scope={scope} />}</ConfigProvider>;
 }
 
 function ReportLists(props: ListProps & { scope: string }) {

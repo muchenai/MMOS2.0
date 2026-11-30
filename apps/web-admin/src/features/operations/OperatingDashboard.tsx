@@ -11,7 +11,8 @@ import type { Schema } from '../projects/api';
 import type { DashboardQuery } from './dashboardApi';
 import { useDashboardPanels } from './useDashboardPanels';
 import { OperatingChart } from './OperatingChart';
-import { ChartProjectPicker, type ChartProject } from './ChartProjectPicker';
+import { ChartProjectPicker } from './ChartProjectPicker';
+import { managersOf, type ChartProject } from './projectManagers';
 import { OperatingIssues } from '../todos/OperatingTodoPanels';
 import { OperatingExplanations } from './OperatingExplanations';
 import { OperatingDataStatus } from './OperatingDataStatus';
@@ -23,6 +24,7 @@ const displayedAmount = (metric: Schema['OperatingMetric']) => !metricPermitted(
 const missingLabel = (metric: Schema['OperatingMetric']) => `${metric.missing_project_count ?? 0} 个项目待核对`;
 function MetricAmount({ metric }: { metric: Schema['OperatingMetric'] }) {
   if (!metricPermitted(metric)) return <>无权限</>;
+  if (metric.scope_label && metric.scope_label !== '完整合计') return <>{money(displayedAmount(metric))} <Typography.Text type="secondary">{metric.scope_label}</Typography.Text></>;
   return <>{money(displayedAmount(metric))}{!metric.complete && <Tooltip trigger={['hover', 'focus', 'click']} title={`${displayedAmount(metric) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(metric)}。`}><span tabIndex={0} className="operating-quick-incomplete">{displayedAmount(metric) == null ? '待核对' : '可计算小计'} <InfoCircleOutlined aria-hidden /></span></Tooltip>}</>;
 }
 const colors = ['#3563E9', '#8299B3', '#249B77', '#D34F5B'];
@@ -45,8 +47,9 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
   const [margin, setMargin] = useState<ComparisonSelection>({ mode: 'default' });
   const candidates = useMemo(() => {
     const ids = query.project_ids?.split(',');
-    return projects.filter(project => (query.pm_id == null || project.pm_id === query.pm_id) && (!ids || ids.includes(String(project.id))));
-  }, [projects, query.project_ids, query.pm_id]);
+    const groups = query.group_ids?.split(',');
+    return projects.filter(project => (query.pm_id == null || managersOf(project).some(m => m.id === query.pm_id)) && ((!ids && !groups) || ids?.includes(String(project.id)) || groups?.includes(String(project.group_id ?? project.id))));
+  }, [projects, query.project_ids, query.group_ids, query.pm_id]);
   const effectiveAmount = useMemo(() => inScope(amount, candidates), [amount, candidates]);
   const effectiveMargin = useMemo(() => inScope(margin, candidates), [margin, candidates]);
   const selectionAdjusted = (amount.mode === 'custom' && effectiveAmount !== amount) || (margin.mode === 'custom' && effectiveMargin !== margin);
@@ -64,12 +67,13 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
       <OperatingDataStatus summary={data.summary} onExplain={category => setExplanation({ category })} />
       <div className="operating-kpis">{metricKeys.map(key => {
         const total = data.summary.totals[key]; const comparison = data.periods?.metrics[key];
-        return <Card key={key} size="small" className={`operating-kpi operating-kpi--${key}`}><Typography.Text type="secondary">合计{labels[key]}（元）</Typography.Text><div className="operating-amount">{metricPermitted(total) ? money(displayedAmount(total)) : '无权限'}</div>
-          {metricPermitted(total) && !total.complete && <div className="operating-kpi-status"><ContextHint label={displayedAmount(total) == null ? '待核对' : '可计算小计'} title={`${labels[key]}待核对`} accessibleLabel={`${labels[key]}待核对`} tone="warning" icon={<ExclamationCircleOutlined />} description={`${displayedAmount(total) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(total)}。`} action={{ label: '查看原因', onClick: () => setExplanation({ category: 'incomplete', metric: key }) }} /></div>}
+        return <Card key={key} size="small" className={`operating-kpi operating-kpi--${key}`}><Typography.Text type="secondary">{metricPermitted(total) ? total.scope_label ?? '合计' : ''}{labels[key]}（元）</Typography.Text><div className="operating-amount">{metricPermitted(total) ? money(displayedAmount(total)) : '无权限'}</div>
+          {metricPermitted(total) && !total.complete && total.permission_scope !== 'PARTIAL' && <div className="operating-kpi-status"><ContextHint label={displayedAmount(total) == null ? '待核对' : '可计算小计'} title={`${labels[key]}待核对`} accessibleLabel={`${labels[key]}待核对`} tone="warning" icon={<ExclamationCircleOutlined />} description={`${displayedAmount(total) == null ? '暂无可计算金额' : '当前仅展示可计算小计'}；${missingLabel(total)}。`} action={{ label: '查看原因', onClick: () => setExplanation({ category: 'incomplete', metric: key }) }} /></div>}
           <div><Button type="link" disabled={!data.periods || !metricPermitted(total)} onClick={() => setDrill(true)} style={{ paddingInline: 0, color: comparison?.color === 'green' ? '#16815D' : comparison?.color === 'red' ? '#C13E4B' : undefined }}>{data.periods?.periods.is_fallback ? query.kind === 'month' ? '上月环比：' : '上周环比：' : '环比：'}{state.error ? '数据未更新' : !data.periods ? '正在读取' : comparison?.label ?? '暂无结果'}{!state.error && comparison?.percent != null ? ` ${comparison.percent}%` : ''}</Button></div>
           {metricPermitted(total) && data.periods?.periods.through_yesterday && <Typography.Text type="secondary">环比截至昨日{data.periods.periods.current_range?.end ? `（${data.periods.periods.current_range.end}）` : ''}</Typography.Text>}
         </Card>;
       })}</div>
+      {data.summary.company_borne_cost && data.summary.cost_including_company && <Typography.Paragraph>公司承担理论成本：<MetricAmount metric={data.summary.company_borne_cost} /> 元；含公司承担的理论成本：<MetricAmount metric={data.summary.cost_including_company} /> 元</Typography.Paragraph>}
       <div className="operating-quick"><table aria-label="当日当周当月经营概览"><thead><tr><th scope="col">快捷概览</th>{metricKeys.map(key => <th key={key} scope="col">{labels[key]}（元）</th>)}</tr></thead><tbody>{Object.entries(data.summary.quick).map(([period, totals]) => <tr key={period}><th scope="row">{({ day: '当日', week: '当周', month: '当月' } as Record<string, string>)[period] ?? period}</th>{metricKeys.map(key => <td key={key}><MetricAmount metric={totals[key]} /></td>)}</tr>)}</tbody></table></div>
 
       {data.periods && <Drawer title="环比计算明细" open={drill} onClose={() => setDrill(false)} size={760}>
@@ -95,9 +99,17 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
         <ComparisonPanel query={query} period={data?.summary.period} projects={candidates} navigate={navigate} selection={effectiveAmount} onSelection={setAmount} {...state.comparison} />
         <ComparisonPanel query={query} period={data?.summary.period} projects={candidates} navigate={navigate} margin selection={effectiveMargin} onSelection={setMargin} {...state.margin_comparison} />
       </div>
+      {state.comparison.data?.ranked_groups && <GroupRanking data={state.comparison.data} />}
       {!isFinance && <OperatingIssues navigate={navigate} pmId={query.pm_id ?? undefined} />}
       {explanation && <OperatingExplanations key={JSON.stringify({ query, ...explanation })} query={explanation.query ?? query} category={explanation.category} metric={explanation.metric} navigate={navigate} onClose={() => setExplanation(undefined)} />}
   </div>;
+}
+
+function GroupRanking({ data }: { data: Schema['OperatingComparisonOut'] }) {
+  const table = (groups: Schema['OperatingGroupRank'][]) => <Table<Schema['OperatingGroupRank']> size="small" pagination={false} rowKey="group_id" dataSource={groups} scroll={{ x: 580 }}
+    expandable={{ expandedRowRender: g => <Table size="small" rowKey="project_id" pagination={false} dataSource={g.members} columns={[{ title: '成员', dataIndex: 'project_name' }, ...metricKeys.map(k => ({ title: labels[k], render: (_: unknown, m: Schema['OperatingRankMember']) => <MetricAmount metric={m.metrics[k]} /> })), { title: '来源', render: (_, m) => m.includes_unsubmitted ? '含产量表预估' : '周报' }]} /> }}
+    columns={[{ title: '名次', render: (_, g) => g.rank ?? '—' }, { title: '项目组', render: (_, g) => g.group_name ?? '授权成员所在组' }, ...metricKeys.map(k => ({ title: labels[k], render: (_: unknown, g: Schema['OperatingGroupRank']) => <MetricAmount metric={g.metrics[k]} /> })), { title: '说明', render: (_, g) => g.reason === 'permission_partial' ? '权限范围不完整' : g.reason === 'incomplete_amount' ? [...new Set(metricKeys.flatMap(k => g.metrics[k].issues.map(operatingIssueLabel)))].join('；') || '缺少金额' : g.includes_unsubmitted ? '含未提交周报' : '已提交' }]} />;
+  return <Card title="项目组合并利润排名" size="small">{table(data.ranked_groups ?? [])}{!!data.unranked?.length && <details><summary>暂不参排（{data.unranked.length} 组）</summary>{table(data.unranked)}</details>}</Card>;
 }
 
 type PanelResult<T> = { data?: T; loading: boolean; error?: Error; reload: () => void };

@@ -680,8 +680,16 @@ def calculate_report(
         issue for issue in allocation.issues + charges.issues if issue not in all_issues
     )
     costs_by_day = {}
+    internal_by_day = {}
     for item in source["inputs"]:
-        costs_by_day.setdefault(item.day, []).append(result.source_costs[item.source_id])
+        item_cost = result.source_costs[item.source_id]
+        costs_by_day.setdefault(item.day, []).append(item_cost)
+        if item.source_kind != "external":
+            internal_by_day.setdefault(item.day, []).append(
+                item_cost
+                if item.source_kind == "internal"
+                else FormulaResult(None, ("unknown:source_kind",))
+            )
     daily = []
     shares = {row.day: row for row in allocation.days}
     charge_shares = {row.day: row for row in charges.days}
@@ -701,7 +709,15 @@ def calculate_report(
             if known_cost and not charges.issues
             else None
         )
-        value = (share.value if share else Fraction(0)) if not allocation.issues else None
+        allocated_value = (share.value if share else Fraction(0)) if not allocation.issues else None
+        value = allocated_value
+        internal_costs = internal_by_day.get(day, ())
+        internal = (
+            sum((item.value for item in internal_costs), Fraction(0))
+            if not source["issues"]
+            and all(item.value is not None and not item.issues for item in internal_costs)
+            else None
+        )
         if (
             not zero_revenue
             and _decimal(report.checked_quantity) is None
@@ -726,6 +742,8 @@ def calculate_report(
                 if value is not None and cost is not None
                 else None,
                 "value_exact": _exact(value),
+                "operating_allocated_value_exact": _exact(allocated_value),
+                "internal_cost_exact": _exact(internal),
                 "cost_exact": _exact(cost),
                 "profit_exact": _exact(value - cost)
                 if value is not None and cost is not None

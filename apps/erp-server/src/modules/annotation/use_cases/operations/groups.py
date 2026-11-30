@@ -111,6 +111,14 @@ def describe_groups(actor, projects, *, auth=None):
         .filter(_members(keys))
         .values_list("pk", "project_name", "project_code")
     }
+    # 已由按日权限查询确认的历史项目，在本请求的任期内也是可见成员。
+    visible.update(
+        {
+            p.pk: (p.project_name, p.project_code)
+            for p in projects
+            if getattr(p, "operating_former_reader", None)
+        }
+    )
     hidden = {parent_id or pk for pk, parent_id in every if pk not in visible}
     selected = {}
     for project in projects:

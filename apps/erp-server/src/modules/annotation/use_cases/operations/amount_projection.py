@@ -103,6 +103,11 @@ def summary_projection(data, permissions):
         **data,
         "amount_permissions": permissions,
         "totals": totals_projection(data["totals"], permissions),
+        **{
+            key: metric_projection(data[key], permissions["cost"])
+            for key in ("company_borne_cost", "cost_including_company")
+            if key in data
+        },
         "quick": {
             key: totals_projection(totals, permissions) for key, totals in data["quick"].items()
         },

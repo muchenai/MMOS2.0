@@ -1,5 +1,5 @@
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -17,6 +17,7 @@ from modules.annotation.models import (
     ProjectOutputFact,
     ProjectOutputSyncJob,
     ProjectQuote,
+    ProjectRequirement,
     ProjectTrial,
     ProjectTrialResultRevision,
 )
@@ -181,6 +182,67 @@ def test_custom_day_uses_output_business_date_value_and_weekly_charge_allocation
     assert result["components"]["internal_cost"]["value"] == "200"
     assert result["components"]["subsidy"]["value"] == "4"
     assert result["components"]["extra_cost"]["value"] == "2"
+
+
+def test_failed_trial_moves_only_internal_cost_once_and_reverses_on_success(costs):
+    actor, person, project, _, report = costs
+    start = report.week_start
+    project.requirement = ProjectRequirement.objects.create(
+        name="原生试标需求",
+        customer=project.customer,
+        business_type="标注",
+        pricing_method="包时",
+        status="AVAILABLE",
+        is_legacy=False,
+    )
+    project.project_origin = "NATIVE"
+    project.save(update_fields=["project_origin", "requirement"])
+    PositionCostVersion.objects.filter(position=person.position).update(daily_cost=3000)
+    report.refresh_from_db()
+    report.calculation_status = "SUCCEEDED"
+    report.calculation_version = report.desired_version
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    # 旧快照没有逐日内部成本；以同一输入指纹重新读取，不能把新输入混入旧金额。
+    for row in report.result["daily"]:
+        del row["internal_cost_exact"]
+    report.save(update_fields=["result", "calculation_status", "calculation_version"])
+
+    def revision(version, result, reason):
+        ProjectTrialResultRevision.objects.create(
+            trial=project.trial,
+            revision=version,
+            result=result,
+            failure_reason=reason,
+            recorded_by=actor,
+            recorded_at=datetime(2026, 10, 15, 16, 1, tzinfo=UTC),
+        )
+
+    initial = query(costs)
+    assert initial["totals"]["cost"]["value"] == "3062", initial["issues"]
+    revision(2, "FAILURE", " ")
+    before = query(costs)
+    assert before["components"]["company_borne_cost"]["value"] == "0"
+    assert before["totals"]["cost"]["value"] == "3062"
+    assert "trial:failure_reason_missing" in {issue["code"] for issue in before["issues"]}
+    revision(3, "FAILURE", "未达到验收要求")
+    for _ in range(2):
+        failed = query(costs)
+        assert failed["components"]["company_borne_cost"]["value"] == "3000"
+        assert failed["components"]["internal_cost"]["value"] == "0"
+        assert failed["totals"]["cost"]["value"] == "62"  # 外部 32、补贴 20、额外成本 10。
+        assert failed["totals"]["profit"]["value"] == "98"
+        ProjectTrial.objects.filter(pk=project.trial.pk).update(retrospective_content="补交材料")
+    assert (
+        query(costs, date_from=start + timedelta(days=1), date_to=start + timedelta(days=1))[
+            "components"
+        ]["company_borne_cost"]["value"]
+        == "0"
+    )
+    revision(4, "SUCCESS", "")
+    assert query(costs)["totals"]["cost"]["value"] == "3062"
+    report.refresh_from_db()
+    assert report.result["total_cost"] == "3062"
+    assert all("internal_cost_exact" not in day for day in report.result["daily"])
 
 
 def test_blank_manual_charges_are_zero_without_hiding_attendance(costs):
@@ -387,7 +449,7 @@ def test_details_keep_output_value_while_dashboard_uses_submitted_report(costs):
     assert result["totals"]["profit"]["value"] == "-102"
     assert shared["totals"]["value"]["value"] == "200"
     assert shared["totals"]["profit"]["value"] == "-62"
-    assert result["totals"]["cost"] == shared["totals"]["cost"]
+    assert all(shared["totals"]["cost"][k] == v for k, v in result["totals"]["cost"].items())
     assert query(costs)["totals"] == result["totals"]
     report.refresh_from_db()
     assert report.result["output_value"] == "200"

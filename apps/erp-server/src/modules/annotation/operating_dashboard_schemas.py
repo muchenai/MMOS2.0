@@ -15,6 +15,8 @@ class OperatingMetric(Schema):
     confirmed: bool
     subtotal: str | None = None
     missing_project_count: int = 0
+    scope_label: str | None = None
+    permission_scope: Literal["FULL", "PARTIAL"] | None = None
 
 
 class OperatingTotals(Schema):
@@ -36,6 +38,8 @@ class OperatingSummaryOut(Schema):
     period: OperatingDateRange
     totals: OperatingTotals
     quick: dict[str, OperatingTotals]
+    company_borne_cost: OperatingMetric | None = None
+    cost_including_company: OperatingMetric | None = None
     project_count: int
     source_issue_project_count: int = 0
     incomplete_project_count: int = 0
@@ -135,7 +139,27 @@ class OperatingComparisonItem(Schema):
     metrics: OperatingTotals
 
 
+class OperatingRankMember(Schema):
+    project_id: int
+    project_name: str
+    metrics: OperatingTotals
+    includes_unsubmitted: bool
+
+
+class OperatingGroupRank(Schema):
+    group_id: int
+    group_name: str | None
+    group_code: str | None
+    rank: int | None
+    reason: Literal["permission_partial", "incomplete_amount"] | None
+    metrics: OperatingTotals
+    includes_unsubmitted: bool
+    members: list[OperatingRankMember]
+
+
 class OperatingComparisonOut(Schema):
+    ranked_groups: list[OperatingGroupRank] = Field(default_factory=list)
+    unranked: list[OperatingGroupRank] = Field(default_factory=list)
     ranking_permitted: bool = True
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
@@ -187,6 +211,34 @@ class OperatingPeriodComparisonOut(Schema):
     current: OperatingTotals | None
     previous: OperatingTotals | None
     metrics: dict[str, OperatingAmountComparison]
+
+
+class OperatingWeekMember(Schema):
+    project_id: int
+    project_name: str
+    report_id: int | None
+    source: Literal["REPORT", "OUTPUT_PREVIEW"]
+    totals: OperatingTotals
+
+
+class OperatingWeekGroup(Schema):
+    group_id: int
+    group_name: str | None
+    group_code: str | None
+    totals: OperatingTotals
+    members: list[OperatingWeekMember]
+
+
+class OperatingGroupWeek(Schema):
+    week_start: date
+    week_end: date
+    totals: OperatingTotals
+    groups: list[OperatingWeekGroup]
+
+
+class OperatingWeeklyGroupsPage(Schema):
+    items: list[OperatingGroupWeek]
+    total: int
 
 
 class OperatingDashboardOut(Schema):

@@ -12,7 +12,7 @@ from ..output_access import output_authorization, output_project_allowed
 from ..output_person_types import source_field_value
 from .access import authorization, can_edit, current_week
 from .amount_access import aggregate_amount_permissions, amount_permissions, permits_metric
-from .dashboard import KEYS, _entry, _period, _period_reports, _projects, confirmation_counts
+from .dashboard import KEYS, _period, _period_reports, _projects, confirmation_counts, scoped_entry
 from .recalculation import issue_message
 
 MESSAGES = {
@@ -113,13 +113,19 @@ def explanations(
         raise HttpError(422, "分页范围不合法")
     period = _period(kind, selected_date, custom_end).query_range
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, group_ids=group_ids, auth=auth)
+    projects = _projects(
+        actor, project_ids, pm_id, group_ids=group_ids, auth=auth, periods=[period]
+    )
     amount_scope = {p.pk: amount_permissions(actor, p, auth=auth) for p in projects}
     if metric and any(not permits_metric(perms, metric) for perms in amount_scope.values()):
         raise HttpError(403, "无该指标的完整范围查看权限")
     by_id = {project.pk: project for project in projects}
     reports = _period_reports(projects, period)
-    pairs = [(report, _entry(report, period)) for report in reports]
+    pairs = [
+        (report, entry)
+        for report in reports
+        if (entry := scoped_entry(report, by_id[report.project_id], period)) is not None
+    ]
     selected = []
     for report, entry in pairs:
         unconfirmed = not entry["confirmed"] and entry.get("submission_required", True)
@@ -152,6 +158,19 @@ def explanations(
         project = by_id[report.project_id]
         can_output = output_project_allowed(actor, project, authorization=output_auth)
         item = explain_report(report, entry)
+        if project.operating_former_reader:
+            # 周级异常证据可能包含交接后的人员、日期和任务号。
+            can_output = False
+            item["reasons"] = [
+                {
+                    "code": "historical:manager_scope",
+                    "message": "仅展示本人负责期间的小计，不展示整周来源。",
+                    "count": 1,
+                    "dates": [],
+                    "source_ids": [],
+                    "job_id": None,
+                }
+            ]
         item["amount_permissions"] = amount_scope[project.pk]
         item["affected_metrics"] = [
             key for key in item["affected_metrics"] if permits_metric(amount_scope[project.pk], key)
