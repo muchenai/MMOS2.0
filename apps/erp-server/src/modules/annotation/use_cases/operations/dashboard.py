@@ -2,7 +2,7 @@
 
 from calendar import monthrange
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
 from types import SimpleNamespace
@@ -44,8 +44,14 @@ def _metric(value, complete, issues, confirmed, *, subtotal=None, missing_projec
     }
 
 
+def _slices(entries):
+    # Keep each report as one business row for counts/rank; sum its actual date
+    # slices so a missing slice does not discard the known part of that report.
+    return (part for row in entries for part in row.get("slices", (row,)))
+
+
 def aggregate_entries(entries):
-    entries = list(entries)
+    entries = list(_slices(entries))
     totals = {}
     for key in KEYS:
         known = [
@@ -103,7 +109,7 @@ def aggregate_entries(entries):
 
 def _company_cost(entries, *, include_project):
     rows = []
-    for row in entries:
+    for row in _slices(entries):
         value = row.get("company_borne_cost")
         complete = row.get("company_borne_cost_complete", False)
         if include_project:
@@ -230,8 +236,8 @@ def _entry(report, period, *, retain_failed=False):
     state, usable = _snapshot_state(report, retain_failed)
     week_end = report.week_start + timedelta(days=6)
     start, end = max(period.start, report.week_start), min(period.end, week_end)
-    cutoff = result.get("source_snapshot", {}).get("cutoff")
-    stale_cutoff = cutoff and cutoff < min(end, _today()).isoformat()
+    cutoff = (result.get("source_snapshot") or {}).get("cutoff")
+    stale_cutoff = isinstance(cutoff, str) and cutoff and cutoff < min(end, _today()).isoformat()
     if stale_cutoff and state == "success":
         state, usable = "pending", False
     computed_at = result.get("computed_at")
@@ -306,13 +312,38 @@ def _entry(report, period, *, retain_failed=False):
     return adjust_trial_entry(report, period, entry)
 
 
+def _covered_windows(report, windows):
+    """Split only failed reads: daily zeros after the published cutoff are not facts."""
+    if not report.pk or report.calculation_status != "FAILED":
+        for window in windows:
+            yield window, True
+        return
+    cutoff = (report.result.get("source_snapshot") or {}).get("cutoff")
+    try:
+        last = date.fromisoformat(cutoff) if cutoff else None
+    except (TypeError, ValueError):
+        last = None
+    for window in windows:
+        if last is None or last < window.start:
+            yield window, False
+        elif last < window.end:
+            yield DateRange(window.start, last), True
+            yield DateRange(last + timedelta(days=1), window.end), False
+        else:
+            yield window, True
+
+
 def scoped_entry(report, project, period):
     windows = overlaps(report, project, period)
     if not windows:
         return None
     rows = []
-    for window in windows:
-        row = _entry(report, window, retain_failed=True)
+    for window, covered in _covered_windows(report, windows):
+        row = _entry(report, window, retain_failed=covered)
+        if not covered:
+            row["company_borne_cost"], row["company_borne_cost_complete"] = None, False
+            if "stale:business_date" not in row["issues"]:
+                row["issues"].append("stale:business_date")
         restricted = getattr(project, "operating_segment_only", False)
         if restricted:
             row["scope_label"] = "筛选范围小计"
@@ -339,6 +370,12 @@ def scoped_entry(report, project, period):
         return rows[0]
     combined = {
         **rows[0],
+        "slices": rows,
+        "snapshot_usable": all(row["snapshot_usable"] for row in rows),
+        "calculation_state": next(
+            (row["calculation_state"] for row in rows if row["calculation_state"] != "success"),
+            "success",
+        ),
         "stale_ranges": [span for row in rows for span in row["stale_ranges"]],
         "issues": list(dict.fromkeys(code for row in rows for code in row["issues"])),
     }

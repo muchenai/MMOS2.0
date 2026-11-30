@@ -78,9 +78,28 @@ async function closePicker(action: 'apply' | 'cancel') {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 }
 
+it('keeps the exact member when a ranked group row only counts that member', async () => {
+  const navigate = vi.fn();
+  const members = projects.slice(0, 2).map(project => ({ ...project, group_id: 7 }));
+  get.mockImplementation(async (path: string, options: Options) => {
+    const data = respond(path, options).data as Schema['OperatingDashboardOut'];
+    const groupRow = { ...data.comparison.items[0], project_id: 7, project_name: '联合组' };
+    const ranked = { ...data.comparison, project_ids: [7], items: [groupRow] };
+    return ok({ ...data, comparison: ranked, margin_comparison: ranked });
+  });
+  render(<OperatingDashboard query={{ ...query, project_ids: '2', pm_id: 10 }} projects={members} isFinance navigate={navigate} />);
+  for (const title of ['项目金额对比', '项目利润率对比']) {
+    fireEvent.click(await panel(title).findByRole('button', { name: '联合组' }));
+    fireEvent.click(panel(title).getByRole('img', { name: title }));
+  }
+  const expected = `/workbench?tab=reports&start=${period.start}&end=${period.end}&project=2&pm=10`;
+  expect(navigate.mock.calls).toEqual([[expected], [expected], [expected], [expected]]);
+});
+
 it('opens the group from ranked bars and table rows, and the member from a custom comparison', async () => {
   const navigate = vi.fn();
-  render(<OperatingDashboard query={{ ...query, project_ids: '1', pm_id: 10 }} projects={projects} isFinance navigate={navigate} />);
+  const members = projects.slice(0, 2).map(project => ({ ...project, group_id: 1 }));
+  render(<OperatingDashboard query={{ ...query, group_ids: '1', pm_id: 10 }} projects={members} isFinance navigate={navigate} />);
   const title = '项目金额对比';
   const clickBoth = async (scope: 'group' | 'project') => {
     navigate.mockClear();

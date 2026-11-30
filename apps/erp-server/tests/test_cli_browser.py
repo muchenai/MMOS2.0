@@ -23,18 +23,22 @@ from modules.iam.models import FeishuIdentity
 
 ROOT = Path(__file__).resolve().parents[3]
 pytest_plugins = ["tests.test_granular_project_operations"]
-pytestmark = [
-    pytest.mark.django_db(transaction=True),
-    pytest.mark.skipif(
-        os.getenv("MMOS_CLI_BROWSER_E2E") != "1", reason="Explicit CLI browser run only"
-    ),
-]
+pytestmark = pytest.mark.django_db(transaction=True)
 
 
-def test_cli_acceptance_v2_tax(settings, live_server, tmp_path):
+def isolated_cli_database():
+    database = str(django_settings.DATABASES["default"]["NAME"])
+    if not database.startswith("test_mmos_granular_") or os.getenv("E2E_BASE_URL"):
+        raise RuntimeError("CLI acceptance requires a Pytest-owned database")
+    return database
+
+
+@pytest.mark.skipif(os.getenv("MMOS_CLI_ACCEPTANCE_E2E") != "1", reason="Explicit CLI tax run only")
+def test_cli_acceptance_v2_tax(client, settings, live_server, tmp_path):
     from tests.test_acceptance_v2 import setup_v2
-    from tests.test_cli_auth import BASE, post
+    from tests.test_cli_auth import pair
 
+    isolated_cli_database()
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_ID = "review-test"
     settings.FEISHU_ALLOWED_TENANT_KEYS = ["review-tenant"]
@@ -43,11 +47,13 @@ def test_cli_acceptance_v2_tax(settings, live_server, tmp_path):
     _, pm, _, _, payload = setup_v2()
     executable = ROOT / "packages/mmos-cli/dist/main.js"
 
+    environment = {**os.environ, "MMOS_CLI_HOME": str(tmp_path / "cli-home")}
+
     def cli(*args, data=None, expect_success=True):
         process = subprocess.run(
             ["node", executable, *args],
             input=json.dumps(data) if data is not None else None,
-            env={**os.environ, "MMOS_CLI_HOME": str(tmp_path / "cli-home")},
+            env=environment,
             capture_output=True,
             encoding="utf-8",
             timeout=35,
@@ -59,14 +65,28 @@ def test_cli_acceptance_v2_tax(settings, live_server, tmp_path):
 
     cli("profile", "add", "tax-test", "--url", live_server.url)
     scopes = ["acceptance:write", "acceptance:submit", "acceptance:read"]
-    login = cli("auth", "login", "--no-wait", "--scopes", ",".join(scopes))
-    consent = post(
-        pm,
-        f"{BASE}/device-requests/{login['request_id']}/consent",
-        {"approved": True, "scopes": scopes},
+    _, tokens = pair(client, pm, scopes)
+    # Pair through IAM and supply the real per-profile encrypted store over private stdin.
+    subprocess.run(
+        [
+            "node",
+            "--input-type=module",
+            "-e",
+            """
+        import {CredentialStore} from './auth/credentials.js';
+        let raw = ''; for await (const chunk of process.stdin) raw += chunk;
+        const {origin, tokens} = JSON.parse(raw);
+        await new CredentialStore(process.env.MMOS_CLI_HOME, 'tax-test', origin)
+          .save({origin, instance_id: tokens.instance_id, tokens});
+        """,
+        ],
+        cwd=executable.parent,
+        input=json.dumps({"origin": live_server.url, "tokens": tokens}),
+        env=environment,
+        encoding="utf-8",
+        timeout=35,
+        check=True,
     )
-    assert consent.status_code == 200
-    cli("auth", "wait", "--request-id", login["request_id"])
     created = cli(
         "acceptance",
         "create",
@@ -83,7 +103,7 @@ def test_cli_acceptance_v2_tax(settings, live_server, tmp_path):
     )
     target = ["--id", str(created["acceptance_id"])]
     patch = ["acceptance", "update", *target, "--version", str(created["version"])]
-    cli(
+    rejected = cli(
         *patch,
         "--tax-amount",
         payload["amount"],
@@ -91,6 +111,7 @@ def test_cli_acceptance_v2_tax(settings, live_server, tmp_path):
         "invalid",
         expect_success=False,
     )
+    assert rejected["code"] == "INVALID_PARAMS"
     updated = cli(*patch, "--tax-amount", "2.16", "--idempotency-key", "valid")
     assert (updated["tax_basis"], updated["tax_amount"]) == ("INCLUSIVE", "2.16")
     exclusive = cli(
@@ -123,10 +144,11 @@ def test_cli_acceptance_v2_tax(settings, live_server, tmp_path):
     )
 
 
+@pytest.mark.skipif(
+    os.getenv("MMOS_CLI_BROWSER_E2E") != "1", reason="Explicit CLI browser run only"
+)
 def test_cli_pair_query_revoke_browser(ctx, settings, live_server, tmp_path, monkeypatch):
-    database = str(django_settings.DATABASES["default"]["NAME"])
-    if not database.startswith("test_mmos_granular_") or os.getenv("E2E_BASE_URL"):
-        raise RuntimeError("CLI acceptance requires a Pytest-owned database")
+    database = isolated_cli_database()
     settings.FEISHU_SSO_ENABLED = True
     settings.FEISHU_CLIENT_SECRET = "synthetic-browser-secret"
     settings.FEISHU_REDIRECT_URI = "https://example.invalid/api/v1/iam/feishu/callback"

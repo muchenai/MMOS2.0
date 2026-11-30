@@ -233,3 +233,48 @@ def test_failed_snapshot_only_allocates_visible_manager_days(failed_report):
     failed_report.result["daily"][4]["operating_allocated_value_exact"] = None
     row = dashboard.scoped_entry(failed_report, project, DateRange(week, week + timedelta(days=6)))
     assert not row["value_complete"] and not row["profit_complete"] and row["cost"] == 2
+
+
+@pytest.mark.parametrize("offset", [0, 3])
+def test_failed_cutoff_never_counts_later_zero_filled_days(failed_report, offset):
+    week = failed_report.week_start
+    failed_report.result["source_snapshot"]["cutoff"] = "2026-10-25"
+    for i, day in enumerate(failed_report.result["daily"]):
+        day.update(
+            value="10" if i < 3 else "0", cost="1" if i < 3 else "0", profit="9" if i < 3 else "0"
+        )
+    period = DateRange(week + timedelta(days=offset), week + timedelta(days=6))
+    row = dashboard.scoped_entry(failed_report, failed_report.project, period)
+    totals = dashboard.aggregate_entries([row])
+    assert all(not metric["complete"] and metric["value"] is None for metric in totals.values())
+    assert "stale:business_date" in row["issues"] and row["calculation_state"] == "failed"
+    for key, known in (("value", "30"), ("cost", "3"), ("profit", "27")):
+        metric = totals[key]
+        assert metric["subtotal"] == (None if offset else known)
+        assert metric["missing_project_count"] == 1
+        assert [(s["start"], s["end"]) for s in metric.get("stale_ranges", ())] == (
+            [] if offset else [("2026-10-23", "2026-10-25")]
+        )
+    assert dashboard._company_cost([row], include_project=True)["subtotal"] == (
+        None if offset else "3"
+    )
+
+
+def test_failed_cutoff_and_manager_intersect_before_allocating(failed_report):
+    week = failed_report.week_start
+    failed_report.result["source_snapshot"]["cutoff"] = "2026-10-25"
+    project = SimpleNamespace(
+        operating_segment_only=True,
+        operating_segments=[
+            SimpleNamespace(start=date(2026, 10, 24), end=date(2026, 10, 27), manager_id=11)
+        ],
+    )
+    row = dashboard.scoped_entry(failed_report, project, DateRange(week, week + timedelta(days=6)))
+    totals = dashboard.aggregate_entries([row])
+    assert not totals["value"]["complete"] and totals["value"]["subtotal"] == dashboard.amount_text(
+        Fraction(180, 7)
+    )
+    assert totals["cost"]["subtotal"] == "2"
+    assert [(s["start"], s["end"]) for s in totals["cost"]["stale_ranges"]] == [
+        ("2026-10-24", "2026-10-25")
+    ]

@@ -76,9 +76,26 @@ it('uses one search toolbar and sticky header for all reports', async () => {
   const section = screen.getByRole('region', { name: '详细周报' });
   const header = await within(section).findByRole('columnheader', { name: '业务周' });
   expect(header.closest('.ant-table-sticky-holder')).toBeInTheDocument();
-  expect(within(section).getByRole('columnheader', { name: '整周理论成本（元）' })).toBeVisible();
+  expect(within(section).getByRole('columnheader', { name: '理论成本（元）' })).toBeVisible();
+  expect(within(section).getByText('原单整周成本')).toBeVisible();
   expect(screen.getAllByRole('textbox')).toHaveLength(1);
   expect(within(section).getByLabelText('搜索周报项目').closest('[data-sticky-layer]')?.parentElement).toBe(section);
+});
+
+it('labels manager-period costs with the actual visible dates in the list and detail', async () => {
+  const message = '筛选范围小计（2026-10-23 至 2026-10-24、2026-10-28 至 2026-10-29）';
+  const scoped = { ...report, total_cost: '25', issues: [{ code: 'manager_period_subtotal', message }] };
+  mocks.list.mockResolvedValue({ items: [scoped], total: 1 });
+  mocks.detail.mockResolvedValue(scoped);
+  const list = render(<WeeklyReportList navigate={vi.fn()} />);
+  const cell = (await screen.findByText(message)).closest('td');
+  expect(cell).toHaveTextContent('25.00');
+  expect(screen.queryByText('原单整周成本')).not.toBeInTheDocument();
+  list.unmount();
+  render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByText('范围内理论成本（元）').parentElement).toHaveTextContent('25.00');
+  expect(screen.queryByText('原单整周理论成本（元）')).not.toBeInTheDocument();
 });
 
 it('preserves blank inputs and exact numeric strings on submit', async () => {

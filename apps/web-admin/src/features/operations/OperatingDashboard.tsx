@@ -144,8 +144,9 @@ const ComparisonPanel = memo(function ComparisonPanel({ query, period, projects,
   if (data?.ranking_permitted === false || margin && !marginAllowed(data)) return <Card className="operating-panel operating-comparison-panel" title={title} size="small"><Empty description={margin ? '无利润率排名查看权限' : '无利润排名查看权限'} /></Card>;
   const openRow = (id: number) => {
     if (!period || !data) return;
-    const scope = data.mode === 'custom' ? { project_ids: String(id) } : { group_ids: String(id) };
-    navigate(reportLink({ pm_id: query.pm_id, ...scope }, period));
+    // A ranked row carries its group ID even when only the selected member contributed.
+    const rankedScope = { pm_id: query.pm_id, group_ids: String(id), project_ids: query.group_ids ? undefined : query.project_ids };
+    navigate(reportLink(rankedScope, period, data.mode === 'custom' ? id : undefined));
   };
   const rows = (data?.items ?? []).filter(row => !margin || marginAllowed(row) && metricPermitted(row.metrics.margin));
   const number = (value: string | null) => value == null ? null : Number(value);
