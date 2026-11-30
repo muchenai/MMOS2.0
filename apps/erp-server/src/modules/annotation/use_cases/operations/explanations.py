@@ -102,6 +102,7 @@ def explanations(
     metric=None,
     offset=0,
     limit=20,
+    group_ids=None,
 ):
     if category not in {"all", "unconfirmed", "incomplete", "source"} or metric not in {
         None,
@@ -112,7 +113,7 @@ def explanations(
         raise HttpError(422, "分页范围不合法")
     period = _period(kind, selected_date, custom_end).query_range
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    projects = _projects(actor, project_ids, pm_id, group_ids=group_ids, auth=auth)
     amount_scope = {p.pk: amount_permissions(actor, p, auth=auth) for p in projects}
     if metric and any(not permits_metric(perms, metric) for perms in amount_scope.values()):
         raise HttpError(403, "无该指标的完整范围查看权限")

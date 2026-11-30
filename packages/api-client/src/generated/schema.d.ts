@@ -28592,6 +28592,8 @@ export interface components {
              * @default true
              */
             permitted: boolean;
+            /** Subtotal */
+            subtotal?: string | null;
             /** Value */
             value: string | null;
         };
@@ -28638,6 +28640,12 @@ export interface components {
             totals: {
                 [key: string]: components["schemas"]["ProjectCostMetric"];
             };
+            /**
+             * Value Basis
+             * @default output
+             * @constant
+             */
+            value_basis: "output";
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -49846,6 +49854,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
                 mode?: string;
                 selected_project_ids?: string | null;
                 metric?: "amount" | "margin";
@@ -49920,6 +49929,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
             };
             header?: never;
             path?: never;
@@ -49991,6 +50001,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
                 trend_project_ids?: string | null;
                 include_trend?: boolean;
                 granularity?: string;
@@ -50069,6 +50080,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
                 category?: string;
                 metric?: string | null;
                 offset?: number;
@@ -50769,6 +50781,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
             };
             header?: never;
             path?: never;
@@ -50840,6 +50853,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
                 granularity?: string;
             };
             header?: never;

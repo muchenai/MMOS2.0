@@ -14,7 +14,7 @@ from ninja.errors import HttpError
 
 from modules.annotation.models import OperatingWeeklyReport
 
-from .access import authorization, visible_operating_projects
+from .access import authorization
 from .amount_access import aggregate_amount_permissions, amount_permissions
 from .amount_projection import (
     comparison_projection,
@@ -23,6 +23,7 @@ from .amount_projection import (
     trend_projection,
 )
 from .comparisons import compare_amounts
+from .groups import resolve_projects, select_projects
 from .periods import DateRange, PeriodKind, resolve_operating_periods
 from .sources import RETAINED_OUTPUT, amount_text, calculate_report
 
@@ -141,24 +142,8 @@ def _period(kind="week", selected_date=None, custom_end=None, *, today=None):
     return result
 
 
-def _projects(actor, project_ids=None, pm_id=None, *, auth=None):
-    query = visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
-    if project_ids == "":
-        return []
-    if project_ids is not None:
-        try:
-            ids = [int(item) for item in project_ids.split(",")]
-        except (ValueError, AttributeError):
-            raise HttpError(422, "项目范围不合法") from None
-        if len(ids) != len(set(ids)) or any(value <= 0 for value in ids):
-            raise HttpError(422, "项目范围不合法")
-        selected = query.filter(pk__in=ids)
-        if selected.count() != len(ids):
-            raise HttpError(403, "项目不在当前授权范围内")
-        query = selected
-    if pm_id is not None:
-        query = query.filter(pm_id=pm_id)
-    return list(query.select_related("parent").order_by("pk"))
+def _projects(actor, project_ids=None, pm_id=None, *, group_ids=None, auth=None):
+    return resolve_projects(actor, project_ids, pm_id, group_ids=group_ids, auth=auth)
 
 
 def _fraction(value, exact=None):
@@ -426,11 +411,18 @@ def confirmation_counts(entries):
 
 
 def summary(
-    actor, *, kind="week", selected_date=None, custom_end=None, project_ids=None, pm_id=None
+    actor,
+    *,
+    kind="week",
+    selected_date=None,
+    custom_end=None,
+    project_ids=None,
+    pm_id=None,
+    group_ids=None,
 ):
     period = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    projects = _projects(actor, project_ids, pm_id, group_ids=group_ids, auth=auth)
     windows = {key: _period(key).query_range for key in ("day", "week", "month")}
     report_reads = _ReportReads(projects, [period.query_range, *windows.values()])
     return summary_projection(
@@ -483,10 +475,11 @@ def trend(
     project_ids=None,
     pm_id=None,
     granularity="day",
+    group_ids=None,
 ):
     period = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    projects = _projects(actor, project_ids, pm_id, group_ids=group_ids, auth=auth)
     return trend_projection(
         _trend(projects, period, granularity),
         aggregate_amount_permissions(actor, projects, auth=auth),
@@ -538,12 +531,13 @@ def comparison(
     mode="default",
     selected_project_ids=None,
     metric="amount",
+    group_ids=None,
 ):
     if metric not in {"amount", "margin"}:
         raise HttpError(422, "不支持的对比指标")
     period = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    projects = _projects(actor, project_ids, pm_id, group_ids=group_ids, auth=auth)
     if mode == "custom" and selected_project_ids is not None:
         chosen = _projects(actor, selected_project_ids, auth=auth)
         if not {p.pk for p in chosen} <= {p.pk for p in projects}:
@@ -603,11 +597,18 @@ def _comparison(projects, period, mode, report_reads=None):
 
 
 def comparison_periods(
-    actor, *, kind="week", selected_date=None, custom_end=None, project_ids=None, pm_id=None
+    actor,
+    *,
+    kind="week",
+    selected_date=None,
+    custom_end=None,
+    project_ids=None,
+    pm_id=None,
+    group_ids=None,
 ):
     periods = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    projects = _projects(actor, project_ids, pm_id, group_ids=group_ids, auth=auth)
     return periods_projection(
         _comparison_periods(projects, periods),
         aggregate_amount_permissions(actor, projects, auth=auth),
@@ -686,22 +687,9 @@ def _comparison_periods(projects, periods, report_reads=None):
     }
 
 
-def _select_projects(projects, project_ids=None, pm_id=None):
+def _select_projects(projects, project_ids=None, pm_id=None, *, group_ids=None):
     """Select from this request's authorized project pool; never widen a panel."""
-    if project_ids == "":
-        return []
-    if project_ids is not None:
-        try:
-            ids = [int(item) for item in project_ids.split(",")]
-        except (ValueError, AttributeError):
-            raise HttpError(422, "项目范围不合法") from None
-        if len(ids) != len(set(ids)) or any(value <= 0 for value in ids):
-            raise HttpError(422, "项目范围不合法")
-        selected = [project for project in projects if project.pk in ids]
-        if len(selected) != len(ids):
-            raise HttpError(403, "项目不在当前授权范围内")
-        projects = selected
-    return [project for project in projects if pm_id is None or project.pm_id == pm_id]
+    return select_projects(projects, project_ids, pm_id, group_ids=group_ids)
 
 
 def _comparison_projects(authorized, projects, mode, selected_project_ids):
@@ -732,6 +720,7 @@ def dashboard_read(
     selected_project_ids=None,
     margin_mode="default",
     margin_selected_project_ids=None,
+    group_ids=None,
 ):
     """One authorized, request-local source batch for every dashboard panel."""
     today = _today()
@@ -741,7 +730,7 @@ def dashboard_read(
         raise HttpError(422, "不支持的趋势粒度")
     auth = authorization(actor)
     authorized = _projects(actor, auth=auth)
-    projects = _select_projects(authorized, project_ids, pm_id)
+    projects = _select_projects(authorized, project_ids, pm_id, group_ids=group_ids)
     trend_projects = _select_projects(authorized, trend_project_ids) if include_trend else []
     amount_projects = _comparison_projects(authorized, projects, mode, selected_project_ids)
     margin_projects = _comparison_projects(

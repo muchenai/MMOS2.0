@@ -54709,6 +54709,17 @@
             "title": "Permitted",
             "type": "boolean"
           },
+          "subtotal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtotal"
+          },
           "value": {
             "anyOf": [
               {
@@ -54833,6 +54844,12 @@
             },
             "title": "Totals",
             "type": "object"
+          },
+          "value_basis": {
+            "const": "output",
+            "default": "output",
+            "title": "Value Basis",
+            "type": "string"
           }
         },
         "required": [
@@ -96456,6 +96473,22 @@
           },
           {
             "in": "query",
+            "name": "group_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Ids"
+            }
+          },
+          {
+            "in": "query",
             "name": "mode",
             "required": false,
             "schema": {
@@ -96648,6 +96681,22 @@
               ],
               "title": "Pm Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "group_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Ids"
+            }
           }
         ],
         "responses": {
@@ -96802,6 +96851,22 @@
                 }
               ],
               "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Ids"
             }
           },
           {
@@ -97045,6 +97110,22 @@
                 }
               ],
               "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Ids"
             }
           },
           {
@@ -98251,6 +98332,22 @@
               ],
               "title": "Pm Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "group_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Ids"
+            }
           }
         ],
         "responses": {
@@ -98405,6 +98502,22 @@
                 }
               ],
               "title": "Pm Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Ids"
             }
           },
           {
