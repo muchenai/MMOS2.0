@@ -306,15 +306,17 @@ it("starts the journal chrome with the query controls, without a list heading or
   expect(page).toHaveAttribute("tabindex", "-1");
 });
 
-it("places income and expense after the journal filters and hides both without creation rights", async () => {
-  const view = render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate /></AppProviders>);
+it("places import after expense and hides unauthorized journal actions", async () => {
+  const view = render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate canImport /></AppProviders>);
   const toolbar = screen.getByRole("toolbar", { name: "日记账操作" });
   const income = within(toolbar).getByRole("button", { name: "登记收入" });
   const expense = within(toolbar).getByRole("button", { name: "登记支出" });
   const status = screen.getByRole("combobox", { name: "筛选记账状态" });
   expect(status.closest(".cash-filters")).toContainElement(toolbar);
   expect(status.compareDocumentPosition(income) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(toolbar).getAllByRole("button")).toEqual([income, expense]);
+  const importButton = within(toolbar).getByRole("button", { name: "导入流水" });
+  expect(within(toolbar).getAllByRole("button")).toEqual([income, expense, importButton]);
+  expect(importButton).not.toHaveClass("ant-btn-primary");
   expect(income).toHaveClass("ant-btn-primary");
   expect(expense).not.toHaveClass("ant-btn-primary");
   const firstColumn = await screen.findByRole("columnheader", { name: "实际收付日期" });
@@ -322,6 +324,53 @@ it("places income and expense after the journal filters and hides both without c
   view.rerender(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate={false} canAllocate={false} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记支出" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "导入流水" })).not.toBeInTheDocument();
+});
+
+async function previewStatement() {
+  fireEvent.click(screen.getByRole("button", { name: "导入流水" }));
+  expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+  const accounts = screen.getByRole("combobox", { name: "银行账户" });
+  await waitFor(() => expect(accounts).toBeEnabled());
+  fireEvent.mouseDown(accounts);
+  fireEvent.click(await screen.findByTitle(/测试账户/));
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+  expect(screen.queryByRole("checkbox", { name: "确认本方账户" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("流水文件"), { target: { files: [new File(["synthetic"], "statement.xlsx")] } });
+  fireEvent.click(screen.getByRole("button", { name: /^预\s*览$/ }));
+}
+
+it.each([true, false])("imports to an explicitly selected account without manual entry rights (bank page access: %s)", async canViewBankAccounts => {
+  post.mockResolvedValue(ok({ id: 9, status: "CONFIRMED", warnings: [], field_access: fullFinanceAccess("bank_import") }));
+  render(<AppProviders><CashJournalPage canImport canViewBankAccounts={canViewBankAccounts} /></AppProviders>);
+  const toolbar = within(screen.getByRole("toolbar", { name: "日记账操作" }));
+  expect(toolbar.getAllByRole("button")).toEqual([toolbar.getByRole("button", { name: "导入流水" })]);
+  await previewStatement();
+  await screen.findByRole("button", { name: /^完\s*成$/ });
+  expect(post).toHaveBeenCalledOnce();
+  const options = post.mock.calls[0][1];
+  expect(options.body.account_id).toBe(1);
+  expect(options.bodySerializer().has("confirm_account")).toBe(false);
+  expect(Boolean(screen.queryByText(/银行账户 → 账户详情 → 导入记录/))).toBe(canViewBankAccounts);
+});
+
+it("keeps the batch in preview after confirming the account opening", async () => {
+  const preview = { id: 9, version: 1, account_id: 1, status: "PREVIEW", opening_confirmed: false, can_open: true, rows: [], capabilities: { can_confirm: true }, field_access: fullFinanceAccess("bank_import") };
+  const account = { id: 1, version: 1, field_access: fullFinanceAccess("bank") };
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string, options: unknown) => path.endsWith("/bank-accounts/{account_id}") ? Promise.resolve(ok(account))
+    : path.endsWith("/bank-imports/{batch_id}") ? Promise.resolve(ok({ ...preview, opening_confirmed: true })) : originalGet(path, options));
+  post.mockResolvedValueOnce(ok(preview)).mockResolvedValueOnce(ok(account));
+  render(<AppProviders><CashJournalPage canImport /></AppProviders>);
+  await previewStatement();
+  fireEvent.click(await screen.findByRole("button", { name: "确认期初" }));
+  await screen.findByLabelText("期初日期");
+  input("期初日期", "2026-10-01"); input("期初余额", "0.00"); input("凭证依据", "测试回单"); input("处理原因", "首次入账");
+  fireEvent.click(screen.getByRole("button", { name: /^确\s*认$/ }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "确认期初" })).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "确认入账" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^完\s*成$/ })).not.toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/cash-journal"))).toHaveLength(1);
 });
 
 it("promotes expense to the single primary action when income cannot be recorded", () => {
