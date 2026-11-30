@@ -60,6 +60,34 @@ def test_invalid_source_never_ends_rest(intern, hours, status, reason):
     assert PersonnelArrangement.objects.get(pk=leave["arrangement_id"]).restored_on is None
 
 
+def test_overdue_unreturned_loan_covers_borrowing_project_attendance(loan_roster, monkeypatch):
+    from modules.annotation.models import SchedulingProjectManagerPeriod
+
+    from . import test_personnel_loans as loans
+    from .test_personnel_transfers import TOMORROW, release
+
+    f = loan_roster
+    configure(f)
+    SchedulingProjectManagerPeriod.objects.create(
+        project=f.target,
+        manager=f.receiver_person,
+        starts_on=TODAY,
+        evidence=f.evidence,
+        confirmed_by=f.receiver,
+    )
+    active = loans.start(loans.decide(f, loans.request(f, release(f, starts_on=TODAY))))
+    overdue_day = TOMORROW + timedelta(days=1)
+    set_date(monkeypatch, overdue_day)
+    # 超过计划截止日但未归还时此人仍在借入项目，当天出勤不应判为缺流程。
+    reviews = publish(create_hours(f, f.target, "3", day=overdue_day))
+    assert reviews(f.receiver, project_id=f.target.pk) == []
+    observation = PersonnelOutputObservation.objects.get(
+        person_id=f.worker.pk, work_date=overdue_day
+    )
+    assert observation.processed
+    assert PersonnelArrangement.objects.get(pk=active["arrangement_id"]).status == "ACTIVE"
+
+
 @pytest.mark.parametrize(("work_offset", "activation_delay"), [(0, 0), (1, 2)])
 def test_rest_activation_reconciles_previously_processed_attendance(
     intern, monkeypatch, work_offset, activation_delay
@@ -238,6 +266,38 @@ def test_transfer_backfill_preserves_later_effective_work_and_management(histori
     assert not ProjectMember.objects.filter(
         project=f.target, person=f.worker, status="ACTIVE"
     ).exists()
+
+
+def test_transfer_backfill_keeps_type_recorded_in_historical_period(historical):
+    from modules.annotation.models import PersonnelManagementPeriod
+
+    f, row, _ = historical
+    configure(f)
+    # 人员主库现在是实习生，但补办的是当时按全职管理的那段历史。
+    f.worker.employment_type = "实习生"
+    f.worker.save(update_fields=["employment_type"])
+    review = publish(ProjectOutputFact.objects.get(project=f.target))(
+        f.receiver, project_id=f.target.pk
+    )[0]
+    row["evidence_ids"] = [review["evidence_id"]]
+    pending = services.request_personnel_backfills(
+        f.receiver, kind="TRANSFER", request_key="historical-type", rows=[row]
+    )[0]
+    assert pending["result"]["status"] == "PENDING"
+    decision = services.decide_personnel_backfills(
+        f.original,
+        kind="TRANSFER",
+        request_key="historical-type-decision",
+        rows=[decision_row(f, pending)],
+    )[0]
+    assert decision["status"] == "SUCCEEDED"
+    replacement = PersonnelManagementPeriod.objects.get(
+        person=f.worker, manager=f.receiver_person, starts_on=row["starts_on"]
+    )
+    assert replacement.classification == "FULL_TIME"
+    assert replacement.evidence.snapshot["classification"] == "FULL_TIME"
+    assert replacement.evidence.snapshot["classification_evidence_id"] == f.evidence.pk
+    assert not PersonnelScheduleEvidence.objects.filter(source_system="hr_employment_type").exists()
 
 
 def test_business_date_pm_can_read_own_historical_exception_after_reassignment(historical):

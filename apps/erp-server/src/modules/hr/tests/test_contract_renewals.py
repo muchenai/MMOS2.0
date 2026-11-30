@@ -82,6 +82,7 @@ def test_contract_renewals_projects_confirmed_fields_and_filters(settings):
         "assignee_name": "林经理",
         "assignee_kind": "PM",
         "round_no": 1,
+        "version": 1,
         "decision": None,
         "source_status": "LOCAL_SOURCE",
     }
@@ -201,7 +202,9 @@ def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
     pending = services.contract_renewal_detail(actor, record.pk)
     assert pending["can_record_employee_decision"] is True
 
-    result = services.record_contract_renewal_employee_decision(actor, record.pk, decision="renew")
+    result = services.record_contract_renewal_employee_decision(
+        actor, record.pk, decision="renew", expected_round=1, expected_version=1
+    )
 
     assert result["stage"] == "待PM确认"
     assert result["employee_decision"] == "同意续签"
@@ -209,7 +212,7 @@ def test_contract_renewal_employee_decision_is_bound_to_active_person(settings):
     assert record.details["decision"] == "同意续签"
     assert record.details["employee_decided_at"]
     repeated = services.record_contract_renewal_employee_decision(
-        actor, record.pk, decision="renew"
+        actor, record.pk, decision="renew", expected_round=1, expected_version=1
     )
     assert repeated["stage"] == "待PM确认"
 
@@ -221,7 +224,9 @@ def test_contract_renewal_employee_decision_opens_pm_todo(settings):
     grant_operation(manager, "hr.view_people", "all")
     record = _renewal(employee)
 
-    services.record_contract_renewal_employee_decision(employee_actor, record.pk, decision="renew")
+    services.record_contract_renewal_employee_decision(
+        employee_actor, record.pk, decision="renew", expected_round=1, expected_version=1
+    )
 
     from modules.approval import services as approval_services
     from modules.approval.models import ApprovalTask
@@ -240,7 +245,7 @@ def test_contract_renewal_employee_decision_opens_pm_todo(settings):
     result = approval_services.review_todo(
         manager_actor,
         task.pk,
-        {"version": 1, "decision": "APPROVE", "reason": "同意续签"},
+        {"version": 2, "decision": "APPROVE", "reason": "同意续签"},
     )
     assert result["stage"] == "待发放合同"
     task.refresh_from_db()
@@ -255,7 +260,9 @@ def test_contract_renewal_pm_todo_follows_current_manager(settings):
     grant_operation(old_manager, "hr.view_people", "all")
     grant_operation(new_manager, "hr.view_people", "all")
     record = _renewal(employee)
-    services.record_contract_renewal_employee_decision(employee_actor, record.pk, decision="renew")
+    services.record_contract_renewal_employee_decision(
+        employee_actor, record.pk, decision="renew", expected_round=1, expected_version=1
+    )
     Person.objects.filter(pk=employee.pk).update(manager=new_manager)
 
     result = services.sync_contract_renewal_pm_tasks()
@@ -272,12 +279,14 @@ def test_contract_renewal_pm_todo_follows_current_manager(settings):
 def test_contract_renewal_pm_decision_requires_current_manager(settings):
     employee_actor, employee = _actor(settings, suffix="renewal-pm-employee")
     manager_actor, manager = _actor(settings, suffix="renewal-pm-manager")
+    manager.name = "实际确认经理"
+    manager.save(update_fields=["name"])
     Person.objects.filter(pk=employee.pk).update(manager=manager)
     grant_operation(manager, "hr.view_people", "all")
     record = _renewal(employee, stage="待PM确认", employee_decision="同意续签")
 
     result = services.record_contract_renewal_pm_decision(
-        manager_actor, record.pk, decision="approve"
+        manager_actor, record.pk, decision="approve", expected_round=1, expected_version=1
     )
 
     assert result["stage"] == "待发放合同"
@@ -285,7 +294,9 @@ def test_contract_renewal_pm_decision_requires_current_manager(settings):
     record.refresh_from_db()
     assert record.details["pm_name"] == manager.name
     with pytest.raises(HttpError) as error:
-        services.record_contract_renewal_pm_decision(employee_actor, record.pk, decision="approve")
+        services.record_contract_renewal_pm_decision(
+            employee_actor, record.pk, decision="approve", expected_round=1, expected_version=1
+        )
     assert error.value.status_code == 404
 
 
@@ -345,12 +356,33 @@ def test_contract_renewal_can_complete_from_archived_person_contract(settings, m
     actor, person = _actor(settings, suffix="renewal-complete")
     grant_operation(person, "hr.change_employmentcontract")
     grant_operation(person, "hr.view_employmentcontract_original")
-    record = _renewal(person, stage="人事办理中")
+    original = EmploymentContract.objects.create(
+        details={
+            "source": "hr_historical_material",
+            "person_id": person.pk,
+            "contract_number": "OLD-RENEWAL",
+            "contract_type": "劳动合同",
+            "signed_at": "2026-01-01T10:00:00+08:00",
+            "terms": {"term_type": "fixed", "starts_on": "2026-01-01", "ends_on": "2026-12-15"},
+        }
+    )
+    record = _renewal(
+        person,
+        stage="人事办理中",
+        original_contract={
+            "id": original.pk,
+            "number": "OLD-RENEWAL",
+            "starts_on": "2026-01-01",
+            "ends_on": "2026-12-15",
+        },
+    )
     contract = EmploymentContract.objects.create(
         details={
             "source": "hr_historical_material",
             "person_id": person.pk,
             "contract_number": "NEW-RENEWAL-1",
+            "salary_snapshot": {"amount": "5000.00", "unit": "元/月"},
+            "signing_company": "测试签署单位",
             "contract_type": "劳动合同",
             "signed_at": "2026-11-21T10:00:00+08:00",
             "starts_on": "2026-11-20",
@@ -415,6 +447,8 @@ def test_contract_completion_closes_old_contract_on_effective_day_and_keeps_nda(
             "source": "hr_historical_material",
             "person_id": person.pk,
             "contract_number": "NEW-31",
+            "salary_snapshot": {"amount": "180.00", "unit": "元/天"},
+            "signing_company": "测试签署单位",
             "contract_type": "劳动合同",
             "signed_at": "2026-11-23T10:00:00+08:00",
             "starts_on": "2026-11-20",

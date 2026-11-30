@@ -36,6 +36,7 @@ class ApprovalInstanceDetail:
     initiator_open_id: str
     controls: tuple[dict, ...] = field(repr=False)
     start_time: datetime | None = None
+    end_time: datetime | None = None
 
     @property
     def actionable(self):
@@ -286,6 +287,19 @@ class FeishuApprovalClient:
                 start_time = datetime.fromtimestamp(int(start_time) / 1000, UTC)
             except (OverflowError, OSError, ValueError):
                 raise ApprovalReadError("approval_creation_time_invalid") from None
+        end_time = None
+        if (
+            execution_mapping
+            and execution_mapping.approval_type == "PERSONAL_INFO_CHANGE"
+            and not display
+        ):
+            raw_end = data.get("end_time")
+            if data["status"] == "APPROVED" and not data["reverted"]:
+                if not isinstance(raw_end, str) or not re.fullmatch(r"\d{13}", raw_end):
+                    raise ApprovalReadError("personal_info_approval_time_invalid")
+                end_time = datetime.fromtimestamp(int(raw_end) / 1000, UTC)
+                if start_time is None or end_time < start_time:
+                    raise ApprovalReadError("personal_info_approval_time_invalid")
         return (
             ApprovalInstanceDetail(
                 instance_code,
@@ -295,6 +309,7 @@ class FeishuApprovalClient:
                 open_id,
                 safe,
                 start_time,
+                end_time,
             ),
             serial,
             form_fields,

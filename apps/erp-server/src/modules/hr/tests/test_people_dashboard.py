@@ -1,15 +1,21 @@
-from datetime import date
+from datetime import date, datetime, time, timedelta
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.utils import timezone
+from ninja.errors import HttpError
 from tests.granular_helpers import create_ready_actor, grant_operation
 
 from modules.hr import services
-from modules.hr.schemas import PeopleDashboardQuery
+from modules.hr.models import EmploymentAssignment, Person, PersonnelChange, Resignation
+from modules.hr.schemas import PeopleDashboardDetailsQuery, PeopleDashboardQuery
 from modules.hr.use_cases.people_dashboard import (
     DashboardFact,
     _cycle_start,
     _facts,
+    _overlapping_assignment_ids,
     _trend,
     _visible_people,
     dashboard_field_sources,
@@ -18,13 +24,151 @@ from modules.hr.use_cases.people_dashboard import (
     normalize_period,
     summarize_facts,
 )
+from modules.iam.models import IntegrationAuthorityGrant, User
+from modules.integration.models import (
+    ApprovalEvidence,
+    FeishuPersonMapping,
+    FeishuSyncConfig,
+    FeishuTenant,
+    IntegrationInboxEvent,
+)
 
 from . import test_company_assignment as assignment_tests
 
 pytestmark = pytest.mark.django_db
 
+BJ = ZoneInfo("Asia/Shanghai")
+
 
 roster = pytest.fixture(name="roster")(assignment_tests.roster.__wrapped__)
+
+
+def _today():
+    return timezone.localdate()
+
+
+def _employ(r, person, department, *, start, end=None, status="ACTIVE"):
+    return EmploymentAssignment.objects.create(
+        person=person,
+        company=r.company,
+        organization=department,
+        position=r.position,
+        department_name_snapshot=department.organization_name,
+        position_name_snapshot=r.position.position_name,
+        employment_type="FULL_TIME",
+        effective_from=start,
+        effective_to=end,
+        is_primary=True,
+        status=status,
+    )
+
+
+def _set_status(person, status, **fields):
+    person.employment_status = status
+    for key, value in fields.items():
+        setattr(person, key, value)
+    person.save(update_fields=["employment_status", *fields])
+
+
+def _start_of(day):
+    """Resignations take effect at 00:00 Beijing time on the day after the last working day."""
+    return datetime.combine(day, time.min, tzinfo=BJ)
+
+
+def _evidence(r, person, key, *, effective_at):
+    tenant = FeishuTenant.objects.create(tenant_key=f"t-{key}", name=key)
+    config = FeishuSyncConfig.objects.create(
+        app_id=f"cli-{key}", tenant=tenant, company=r.company, authority_mode="ERP", version=1
+    )
+    mapping = FeishuPersonMapping.objects.create(
+        app_id=f"cli-{key}",
+        tenant=tenant,
+        person=person,
+        open_id=f"ou-{key}",
+        employee_no_snapshot=person.employee_no,
+        version=1,
+    )
+    # The approval arrives through its own integration principal; a user holding an
+    # integration authority is refused business permissions, so it is never the viewer.
+    principal = User.objects.create(
+        username=f"feishu-{key}", is_integration_principal=True, password="!unusable"
+    )
+    grant = IntegrationAuthorityGrant.objects.create(
+        principal=principal,
+        app_id=f"cli-{key}",
+        tenant_key=f"t-{key}",
+        company=r.company,
+        operation="RESIGNATION",
+        valid_until=timezone.now() + timedelta(days=30),
+        version=1,
+    )
+    event = IntegrationInboxEvent.objects.create(
+        config=config,
+        config_version=1,
+        app_id=f"cli-{key}",
+        tenant=tenant,
+        provider="FEISHU_APPROVAL_V1",
+        external_event_id=f"ext-{key}",
+        event_id=f"event-{key}",
+        instance_code=f"inst-{key}",
+        approval_code=f"code-{key}",
+        approval_status="APPROVED",
+        payload_hash="h" * 64,
+        verified_at=timezone.now(),
+        status="PROCESSING",
+        correlation_key=f"corr-{key}",
+    )
+    return ApprovalEvidence.objects.create(
+        event=event,
+        person_mapping=mapping,
+        mapping_version=1,
+        authority=grant,
+        authority_version=1,
+        person=person,
+        assignment_version=person.assignment_version,
+        change_type="RESIGNATION",
+        subject_source="FORM_CONTACT",
+        effective_at=effective_at,
+        detail_digest="d" * 64,
+    )
+
+
+def _change(r, person, evidence, *, key, status, result_version=None, effective_at=None):
+    return PersonnelChange.objects.create(
+        person=person,
+        company=r.company,
+        source_event=evidence.event,
+        approval_evidence=evidence,
+        source_key=key,
+        request_digest=evidence.detail_digest,
+        expected_version=0,
+        change_type="RESIGNATION",
+        effective_at=effective_at or evidence.effective_at,
+        status=status,
+        result_version=result_version,
+    )
+
+
+def _applied_resignation(r, person, key, last_working_date, *, resignation_person="same"):
+    evidence = _evidence(
+        r, person, key, effective_at=_start_of(last_working_date + timedelta(days=1))
+    )
+    change = _change(r, person, evidence, key=key, status="APPLIED", result_version=1)
+    Resignation.objects.create(
+        person=person if resignation_person == "same" else resignation_person,
+        change=change,
+        status="APPLIED",
+        last_working_date=last_working_date,
+    )
+    return change
+
+
+def _issue(result, code):
+    return next(issue for issue in result.issues if issue.code == code)
+
+
+def _details(actor, **query):
+    return services.people_dashboard_details(actor, PeopleDashboardDetailsQuery(**query))
 
 
 def fact(
@@ -120,25 +264,43 @@ def test_unverified_hire_date_does_not_create_on_duty_days():
     assert _cycle_start(person, None, date(2026, 11, 10)) is None
 
 
-def test_missing_assignment_keeps_active_fact_and_marks_issue(roster):
-    roster.person.organization = roster.first
-    roster.person.position = roster.position
-    roster.person.employment_status = "EMPLOYED"
-    roster.person.save(update_fields=["organization", "position", "employment_status"])
+def test_missing_assignment_today_uses_current_person_department(roster):
+    """HD-011: with no assignment, today's view uses the person's current department/position."""
+    _set_status(roster.person, "EMPLOYED", organization=roster.first, position=roster.position)
 
     result = services.people_dashboard(
         roster.actor,
-        PeopleDashboardQuery(
-            preset="custom",
-            date_from=date(2026, 11, 1),
-            date_to=date.today(),
-            dimension="department",
-        ),
+        PeopleDashboardQuery(preset="today", dimension="department"),
     )
 
     assert result.cards["active"].people_count == 1
-    assert any(issue.code == "assignment_history_missing" for issue in result.issues)
-    assert result.structure[0].label == "未填写"
+    issue = _issue(result, "assignment_history_missing")
+    assert issue.objects[0].employee_no == "E-1"
+    assert issue.objects[0].detail == "已按人员当前部门和职位统计"
+    assert [(row.label, row.state) for row in result.structure] == [("数据部", "VALID")]
+    details = _details(roster.actor, preset="today", event_type="active")
+    assert details.items[0].attribution == "PERSON_CURRENT"
+    assert details.items[0].department_name == "数据部"
+    assert details.items[0].position_name == "标注专员"
+
+
+def test_missing_assignment_on_past_day_is_history_unverified_not_unfilled(roster):
+    """HD-010: current values are never back-filled into history; the gap is 历史待核实."""
+    today = _today()
+    _set_status(roster.person, "EMPLOYED", organization=roster.first, position=roster.position)
+    query = dict(
+        preset="custom", date_from=today - timedelta(days=10), date_to=today - timedelta(days=1)
+    )
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(**query))
+
+    assert [(row.key, row.label, row.state) for row in result.structure] == [
+        ("department:history_unverified", "历史待核实", "HISTORY_UNVERIFIED")
+    ]
+    row = _details(roster.actor, event_type="active", **query).items[0]
+    assert row.attribution == "MISSING"
+    assert row.validity == "HISTORY_UNVERIFIED"
+    assert row.department_name is None
 
 
 def test_dashboard_scope_limits_people_query(roster, monkeypatch):
@@ -252,12 +414,13 @@ def test_dashboard_reads_assignment_snapshot_and_keeps_unverified_hire_out(roste
     roster.person.employment_status = "EMPLOYED"
     roster.person.save(update_fields=["employment_status"])
 
+    today = _today()
     result = services.people_dashboard(
         roster.actor,
         PeopleDashboardQuery(
             preset="custom",
-            date_from=date(2026, 11, 1),
-            date_to=date.today(),
+            date_from=today.replace(day=1),
+            date_to=today,
             dimension="department",
         ),
     )
@@ -267,8 +430,10 @@ def test_dashboard_reads_assignment_snapshot_and_keeps_unverified_hire_out(roste
     assert result.source_status == "PARTIAL"
     assert any(issue.code == "hire_date_missing" for issue in result.issues)
     assert result.structure[0].label == "数据部"
-    facts, _, _, _ = _facts(roster.actor, date(2026, 11, 1), date.today())
-    assert next(row for row in facts if row.event_type == "ACTIVE").source_version == 1
+    facts, _, _, _ = _facts(roster.actor, today.replace(day=1), today)
+    active = next(row for row in facts if row.event_type == "ACTIVE")
+    assert active.source_version == 1
+    assert active.attribution == "ASSIGNMENT"
 
 
 def test_dashboard_requires_its_explicit_read_operation(roster, settings):
@@ -281,3 +446,229 @@ def test_dashboard_requires_its_explicit_read_operation(roster, settings):
             actor,
             PeopleDashboardQuery(preset="month"),
         )
+
+
+def test_granted_dashboard_operation_opens_the_dashboard(roster, settings):
+    """HD-001: the catalog code is a real Permission, so granting it works end to end."""
+    actor, person = create_ready_actor(settings, suffix="dashboard-viewer")
+    grant_operation(person, "hr.view_people_dashboard", scope="all")
+    grant_operation(person, "hr.view_people", scope="all")
+    grant_operation(person, "hr.view_assignment_history", scope="all")
+    _set_status(person, "EMPLOYED")
+
+    result = services.people_dashboard(actor, PeopleDashboardQuery(preset="today"))
+
+    assert result.cards["active"].people_count >= 1
+
+
+def test_waiting_approved_resignation_counts_on_last_working_day(roster):
+    """HD-003: an approved resignation that takes effect tomorrow is a leave today, still active."""
+    today = _today()
+    _employ(roster, roster.person, roster.first, start=today - timedelta(days=30))
+    _set_status(roster.person, "LEAVING")
+    evidence = _evidence(
+        roster, roster.person, "waiting", effective_at=_start_of(today + timedelta(days=1))
+    )
+    change = _change(roster, roster.person, evidence, key="waiting", status="WAITING")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    assert result.cards["active"].people_count == 1
+    assert result.cards["leave"].people_count == 1
+    leave = _details(roster.actor, preset="today", event_type="leave").items
+    assert [(row.business_date, row.source_type, row.source_id) for row in leave] == [
+        (today, "RESIGNATION_SCHEDULED", change.pk)
+    ]
+
+
+def test_held_resignation_is_not_counted(roster):
+    today = _today()
+    _employ(roster, roster.person, roster.first, start=today - timedelta(days=30))
+    _set_status(roster.person, "EMPLOYED")
+    evidence = _evidence(
+        roster, roster.person, "held", effective_at=_start_of(today + timedelta(days=1))
+    )
+    _change(roster, roster.person, evidence, key="held", status="REVIEW_REQUIRED")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    assert result.cards["leave"].people_count == 0
+
+
+def test_resignation_for_another_person_is_flagged_and_excluded(roster):
+    """HD-004: the resignation row names E-2 but the approval and change name E-1."""
+    today = _today()
+    last_day = today - timedelta(days=3)
+    for person, department in ((roster.person, roster.first), (roster.manager, roster.second)):
+        _employ(roster, person, department, start=today - timedelta(days=60))
+        _set_status(person, "EMPLOYED")
+    change = _applied_resignation(
+        roster, roster.person, "conflict", last_day, resignation_person=roster.manager
+    )
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="month"))
+
+    assert result.cards["leave"].people_count == 0
+    assert result.cards["active"].people_count == 2
+    issue = _issue(result, "resignation_person_conflict")
+    assert issue.count == 1
+    assert issue.objects[0].source_id == change.pk
+    assert issue.objects[0].detail == "离职记录：E-2；人事变动：E-1；审批证据：E-1"
+    assert result.data_state == "INCOMPLETE"
+
+
+def test_resignation_without_person_is_reported_not_dropped(roster):
+    """HD-005: a null resignation person is surfaced against the approval's person."""
+    today = _today()
+    _employ(roster, roster.person, roster.first, start=today - timedelta(days=60))
+    _set_status(roster.person, "EMPLOYED")
+    change = _applied_resignation(
+        roster, roster.person, "nobody", today - timedelta(days=2), resignation_person=None
+    )
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="month"))
+
+    assert result.cards["leave"].people_count == 0
+    issue = _issue(result, "resignation_person_missing")
+    assert (issue.objects[0].employee_no, issue.objects[0].source_id) == ("E-1", change.pk)
+
+
+def test_only_latest_result_of_one_approval_is_counted(roster):
+    """HD-006: v1 (last day D) and v2 (last day D+1) of the same approval count once, as v2."""
+    today = _today()
+    first_day, second_day = today - timedelta(days=10), today - timedelta(days=9)
+    _employ(roster, roster.person, roster.first, start=today - timedelta(days=60))
+    _set_status(roster.person, "LEFT")
+    evidence = _evidence(
+        roster, roster.person, "versions", effective_at=_start_of(first_day + timedelta(days=1))
+    )
+    old = _change(
+        roster, roster.person, evidence, key="versions-1", status="APPLIED", result_version=1
+    )
+    new = _change(
+        roster, roster.person, evidence, key="versions-2", status="APPLIED", result_version=2
+    )
+    Resignation.objects.create(
+        person=roster.person, change=old, status="APPLIED", last_working_date=first_day
+    )
+    Resignation.objects.create(
+        person=roster.person, change=new, status="APPLIED", last_working_date=second_day
+    )
+    query = dict(preset="custom", date_from=today - timedelta(days=20), date_to=today)
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(**query))
+
+    assert (result.cards["leave"].people_count, result.cards["leave"].event_count) == (1, 1)
+    leave = _details(roster.actor, event_type="leave", **query).items
+    assert [(row.business_date, row.source_id, row.source_version) for row in leave] == [
+        (second_day, new.pk, 2)
+    ]
+    superseded = _issue(result, "resignation_superseded")
+    assert superseded.objects[0].source_id == old.pk
+
+
+def test_all_period_starts_at_earliest_resignation(roster):
+    """HD-007: a person who only left a resignation result still sets the 'all' start."""
+    today = _today()
+    long_ago = today - timedelta(days=400)
+    _employ(roster, roster.manager, roster.second, start=today - timedelta(days=30))
+    _set_status(roster.manager, "EMPLOYED")
+    _set_status(roster.person, "LEFT")
+    _applied_resignation(roster, roster.person, "old-leave", long_ago)
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="all"))
+
+    assert (result.period.date_from, result.period.date_to) == (long_ago, today)
+    assert result.cards["leave"].people_count == 1
+
+
+def test_overlapping_primary_assignments_are_flagged(roster):
+    """HD-012: two primary assignments sharing days are reported; the newest one is used."""
+    today = _today()
+    old = _employ(
+        roster,
+        roster.person,
+        roster.first,
+        start=today - timedelta(days=20),
+        end=today + timedelta(days=5),
+        status="CLOSED",
+    )
+    new = _employ(roster, roster.person, roster.second, start=today - timedelta(days=10))
+    _set_status(roster.person, "EMPLOYED")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    issue = _issue(result, "assignment_overlap")
+    assert issue.count == 1
+    assert issue.objects[0].employee_no == "E-1"
+    assert f"#{old.pk}" in issue.objects[0].detail and f"#{new.pk}" in issue.objects[0].detail
+    assert [row.label for row in result.structure] == ["质量部"]
+
+
+def test_handoff_and_zero_length_segments_are_not_overlaps():
+    day = date(2026, 11, 10)
+
+    def segment(pk, start, end):
+        return SimpleNamespace(assignment_id=pk, effective_from=start, effective_to=end)
+
+    handoff = [segment(1, date(2026, 11, 1), day), segment(2, day, None)]
+    same_day = [segment(3, day, day), segment(4, day, None)]
+    overlap = [segment(5, date(2026, 11, 1), date(2026, 11, 20)), segment(6, day, None)]
+
+    assert _overlapping_assignment_ids(handoff) == []
+    assert _overlapping_assignment_ids(same_day) == []
+    assert _overlapping_assignment_ids(overlap) == [5, 6]
+
+
+def test_structure_group_key_filters_details(roster):
+    """HD-014: clicking a chart group opens only that group's people."""
+    today = _today()
+    _employ(roster, roster.person, roster.first, start=today - timedelta(days=30))
+    _employ(roster, roster.manager, roster.second, start=today - timedelta(days=30))
+    _set_status(roster.person, "EMPLOYED")
+    _set_status(roster.manager, "EMPLOYED")
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+    group = next(row for row in result.structure if row.label == "数据部")
+    page = _details(roster.actor, preset="today", event_type="active", group_key=group.key)
+
+    assert group.key == f"department:{roster.first.pk}"
+    assert [row.employee_no for row in page.items] == ["E-1"]
+    assert page.people_count == group.people_count == 1
+    with pytest.raises(HttpError) as mismatch:
+        _details(
+            roster.actor,
+            preset="today",
+            event_type="active",
+            group_key=f"position:{roster.position.pk}",
+        )
+    assert mismatch.value.status_code == 422
+
+
+def test_details_show_person_master_creation_date(roster):
+    """HD-015: 人员主库新增日期 is Person.created_at as a Beijing date, not the hire date."""
+    today = _today()
+    _employ(roster, roster.person, roster.first, start=today - timedelta(days=30))
+    _set_status(roster.person, "EMPLOYED")
+    created = datetime(2026, 3, 1, 16, 30, tzinfo=ZoneInfo("UTC"))
+    Person.objects.filter(pk=roster.person.pk).update(created_at=created)
+
+    row = _details(roster.actor, preset="today", event_type="active").items[0]
+
+    assert row.person_created_on == date(2026, 3, 2)
+    assert row.period == today.strftime("%Y-%m")
+
+
+def test_missing_status_issue_names_the_people(roster):
+    """HD-019: the issue lists which employees need checking, not only a count."""
+    _set_status(roster.person, None)
+    _set_status(roster.manager, None)
+
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(preset="today"))
+
+    issue = _issue(result, "employment_status_missing")
+    assert issue.count == 2
+    assert sorted((item.employee_no, item.name) for item in issue.objects) == [
+        ("E-1", "成员"),
+        ("E-2", "主管"),
+    ]

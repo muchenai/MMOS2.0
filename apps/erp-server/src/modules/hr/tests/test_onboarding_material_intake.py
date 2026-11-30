@@ -56,7 +56,12 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         ]
         == path
     )
-    assert b'id="return-to-hr"' in browser.get(path).content
+    form = browser.get(path).content
+    assert b'id="return-to-hr"' in form
+    assert all(
+        f'name="{field}"'.encode() in form
+        for field in ("political_status", "ethnicity", "native_place")
+    )
     intake = OnboardingMaterialIntake.objects.get(expires_at=link["expires_at"])
     assert (
         browser.post(path, {"intake_id": str(intake.pk + 1)}, HTTP_X_CSRFTOKEN=csrf).status_code
@@ -73,6 +78,9 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         "phone": "100",
         "identity_type": "中国大陆居民",
         "gender": "女",
+        "political_status": "群众",
+        "ethnicity": "汉族",
+        "native_place": "测试籍贯",
         "has_previous_name": "0",
         "identity_number": "SYNTHETIC",
         "address": "Synthetic address",
@@ -100,6 +108,9 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     assert intake.receipt.recruitment_number == "MATERIAL-INTAKE"
     assert intake.receipt.onboarding_id is None
     assert intake.materials["bank_account"] == "0012"
+    assert intake.materials["political_status"] == "群众"
+    assert intake.materials["ethnicity"] == "汉族"
+    assert intake.materials["native_place"] == "测试籍贯"
     assert saved_material_check(intake) == {"state": "COMPLETE", "missing_fields": []}
     assert browser.post(path, {}, HTTP_X_CSRFTOKEN=csrf).status_code == 200
     assert not PendingOnboarding.objects.exists()
@@ -137,6 +148,15 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     person = Person.objects.create(employee_no="MATERIAL-EMPLOYEE", name="Material employee")
     intake.receipt.bound_person = person
     intake.receipt.save(update_fields=["bound_person"])
+    for search in ("Synthetic applicant", str(intake.pk), "MATERIAL-EMPLOYEE"):
+        roster = browser.get(
+            "/api/v1/hr/onboarding-materials/submissions", {"status": "all", "search": search}
+        ).json()
+        assert roster["count"] == 1
+        assert roster["items"][0]["name"] == "Synthetic applicant"
+        assert roster["items"][0]["phone"] == "100"
+        assert roster["items"][0]["employee_no"] == "MATERIAL-EMPLOYEE"
+        assert roster["items"][0]["enterprise_account_linked"] is None
     staff_detail = browser.get(staff_path).json()
     assert {"label": "姓名", "value": "Synthetic applicant"} in staff_detail["fields"]
     assert staff_detail["material_check"] == {"state": "COMPLETE", "missing_fields": []}
@@ -193,6 +213,15 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     session["iam_identity_id"] = finance_identity.pk
     session["iam_auth_version"] = finance.auth_version
     session.save()
+    assert (
+        browser.get(
+            reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
+        ).status_code
+        == 403
+    )
+    finance.user_permissions.add(
+        Permission.objects.get(content_type__app_label="hr", codename="manage_people")
+    )
     assert (
         browser.get(
             reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])

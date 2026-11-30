@@ -56,6 +56,8 @@ def test_source_normalizer_retains_explicit_qc_and_category_columns():
             "日期": "2026-10-16",
             "姓名": "外部甲",
             "人员类型": "EXTERNAL",
+            "工作类型": "标注",
+            "出勤工时": "8",
             "质检通过量": 9.25,
             "外部人员类型": "兼职",
         },

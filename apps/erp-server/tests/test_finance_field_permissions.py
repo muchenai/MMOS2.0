@@ -267,6 +267,7 @@ def test_registry_metadata_registration_and_contract_slots_are_complete():
     assert set(FINANCE_FIELDS) == {
         "customer",
         "cash",
+        "bank",
         "cash_overview",
         "cash_balance",
         "invoice",
@@ -318,7 +319,8 @@ def test_frozen_registration_is_additive_without_granting_sources(actor_pair):
         ("fin_receipt_resolution_evidence_url_export", "回款 · 差额处理证据链接 · 原件访问")
     }
     merged = import_module("modules.iam.migrations.0035_merge_finance_and_diagnostics")
-    latest = import_module("modules.iam.migrations.0039_cash_receipt_correction_fields")
+    # The newest migration that rewrites RoleProfile permissions (bank fields, 25a03ffa).
+    latest = import_module("modules.iam.migrations.0042_bank_permissions")
     assert (
         list(RoleProfile._meta.permissions) == latest.Migration.operations[0].options["permissions"]
     )

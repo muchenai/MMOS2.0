@@ -76,6 +76,9 @@ class CurrentAssignmentResource(MinimalOption):
 
 
 class PersonnelDirectoryEntry(PersonOut):
+    probation_start_date: date | None = None
+    first_work_date: date | None = None
+    special_plans: list[str] = Field(default_factory=list)
     conversion_date: date | None
     personnel_stage: Literal["INTERNSHIP", "PROBATION", "REGULAR", "REEMPLOYED"] | None = None
     onboarding_contract_status: Literal["UNSIGNED", "SIGNED"] | None = None
@@ -142,12 +145,32 @@ class PersonDossierFields(StrictSchema):
     leaves_on: str | None = None
 
 
+class PersonSourceAttachmentView(StrictSchema):
+    name: str
+    download_url: str
+    state: Literal["PENDING", "ARCHIVED", "FAILED"] | None = None
+    observed_at: datetime | None = None
+    current_source_available: bool | None = None
+
+
 class PersonDossier(StrictSchema):
     state: Literal["AVAILABLE", "NOT_CONNECTED", "NEEDS_REVIEW"]
     submitted_at: datetime | None = None
+    approved_info_at: datetime | None = None
+    approved_info_review_required: bool = False
+    approval_attachments: list[PersonSourceAttachmentView] = []
     values: PersonDossierFields | None = None
     intake_id: int | None = None
     attachment_fields: list[Literal["identity_file", "education_file", "bank_file"]] = []
+
+
+class PersonBankAccountSourceView(StrictSchema):
+    reference: str
+    bank_name: str | None = None
+    branch_name: str | None = None
+    has_attachment: bool = False
+    attachments: list[PersonSourceAttachmentView] = []
+    read_at: datetime | None = None
 
 
 class PersonBankAccountView(StrictSchema):
@@ -161,6 +184,7 @@ class PersonBankAccountView(StrictSchema):
     state: Literal["VERIFIED", "NEEDS_REVIEW"]
     reason: str | None = None
     source_records: list[str] = []
+    source_details: list[PersonBankAccountSourceView] = []
 
 
 class PersonBenefits(StrictSchema):
@@ -214,9 +238,14 @@ class PersonAttendanceHistoryEntry(StrictSchema):
     total_hours: str | None = None
     total_days: str | None = None
     source: str
+    read_mode: Literal["MANUAL", "PREVIOUS_MONTH", "REREAD"] | None = None
+    version: int | None = None
+    state: str | None = None
+    is_original_snapshot: bool | None = None
 
 
 class PersonAttendance(StrictSchema):
+    can_refresh: bool | None = None
     state: Literal["AVAILABLE", "NOT_CONNECTED", "FAILED"]
     month: str
     total_hours: str | None = None
@@ -248,6 +277,7 @@ class ContractRenewalRow(StrictSchema):
     assignee_name: str | None = None
     assignee_kind: str | None = None
     round_no: int
+    version: int
     decision: str | None = None
     source_status: str | None = None
 
@@ -273,9 +303,54 @@ class ContractRenewalReminder(StrictSchema):
     recipient_name: str
     scheduled_for: datetime
     state: str
+    reasons: list[str] = []
+
+
+class RenewalSigningField(StrictSchema):
+    key: str
+    label: str
+    value: str | None
+    redacted: bool
+
+
+class RenewalNoticeView(StrictSchema):
+    id: int
+    recipient_role: str
+    recipient_id: int
+    state: str
+    scheduled_for: datetime
+    sent_at: datetime | None
+    attempts: int
+    issue: str
+    reasons: list[str]
+    delivery_history: list[dict] = []
+
+
+class RenewalRoundView(StrictSchema):
+    round_no: int | None = None
+    stage: str | None = None
+    employee_decision: str | None = None
+    pm_decision: str | None = None
+    reason: str | None = None
+    restarted_at: str | None = None
 
 
 class ContractRenewalDetail(ContractRenewalRow):
+    salary_basis: str | None = None
+    salary_amount: str | None = None
+    salary_unit: str | None = None
+    salary_captured_at: str | None = None
+    salary_issue: str | None = None
+    signing_fields: list[RenewalSigningField] = []
+    signing_attempt_state: str | None = None
+    signing_issue: str | None = None
+    signing_task_id: str | None = None
+    pdf_url: str | None = None
+    notifications: list[RenewalNoticeView] = []
+    notification_issue: str | None = None
+    round_history: list[RenewalRoundView] = []
+    can_manage_signing: bool = False
+    can_record_manual_salary: bool = False
     missing_items: list[str] = []
     history: list[ContractRenewalHistoryEntry] = []
     reminders: list[ContractRenewalReminder] = []
@@ -299,18 +374,46 @@ class ContractRenewalDetail(ContractRenewalRow):
     replacement_status: str | None = None
     contract_completed_at: datetime | None = None
     file_state: str | None = None
+    discovery_state: str | None = None
+    discovery_issues: list[str] = []
+    initial_reminder_at: datetime | None = None
+    original_contract_url: str | None = None
 
 
 class ContractRenewalTransferInput(StrictSchema):
     reason: NonEmpty = Field(max_length=200)
 
 
+class RenewalSigningActionInput(StrictSchema):
+    action: Literal["retry", "recover_task", "request_non_renewal", "retry_notifications"]
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
+    reason: NonEmpty = Field(max_length=1000)
+    task_id: str | None = Field(default=None, max_length=128)
+
+
+class RenewalConfirmerInput(StrictSchema):
+    person_id: StrictInt = Field(gt=0)
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
+    reason: NonEmpty = Field(max_length=1000)
+
+
+class RenewalActionResult(StrictSchema):
+    queued: bool
+
+
 class ContractRenewalEmployeeDecisionInput(StrictSchema):
+    expected_salary_basis: str | None = Field(default=None, max_length=64)
     decision: Literal["renew", "not_renewed"]
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
 
 
 class ContractRenewalPmDecisionInput(StrictSchema):
     decision: Literal["approve", "not_renewed"]
+    expected_round: StrictInt = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
 
 
 class ContractRenewalRestartInput(StrictSchema):
@@ -325,12 +428,29 @@ class ContractRenewalManualResultInput(StrictSchema):
 class ContractRenewalManualCompleteInput(StrictSchema):
     contract_id: StrictInt = Field(gt=0)
     reason: NonEmpty = Field(max_length=200)
+    salary_amount: str | None = Field(default=None, max_length=32)
+    salary_unit: str | None = Field(default=None, max_length=32)
+    signing_company: str | None = Field(default=None, max_length=200)
 
 
 class ContractRenewalPage(StrictSchema):
     items: list[ContractRenewalRow]
     count: int
     source_state: Literal["AVAILABLE", "NO_RECORDS"]
+    can_discover: bool = False
+    review_items: list[ContractRenewalRow] = []
+    review_count: int = 0
+
+
+class ContractRenewalDiscoveryResult(StrictSchema):
+    state: Literal["COMPLETED", "PARTIAL"]
+    scanned: int
+    created: int
+    updated: int
+    existing: int
+    skipped: int
+    needs_review: int
+    failed: int
 
 
 class PeopleDashboardQuery(StrictSchema):
@@ -343,6 +463,8 @@ class PeopleDashboardQuery(StrictSchema):
 
 class PeopleDashboardDetailsQuery(PeopleDashboardQuery):
     event_type: Literal["active", "hire", "leave"] = "hire"
+    # 结构图分组键（与当前统计维度一致），用于点击图表后只看该分组人员。
+    group_key: str | None = Field(default=None, max_length=200)
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=50, ge=1, le=100)
 
@@ -367,10 +489,23 @@ class PeopleDashboardTrendPoint(StrictSchema):
     leave_people: int
 
 
+class PeopleDashboardIssueObject(StrictSchema):
+    """One record that needs checking; out-of-scope people are never named."""
+
+    person_id: int | None
+    employee_no: str | None
+    name: str | None
+    source_type: str | None
+    source_id: int | None
+    detail: str | None
+
+
 class PeopleDashboardIssue(StrictSchema):
     code: str
     count: int
     message: str
+    # 最多列出前20个待核实对象，count仍是全部数量。
+    objects: list[PeopleDashboardIssueObject]
 
 
 class PeopleDashboardPeriod(StrictSchema):
@@ -402,11 +537,14 @@ class PeopleDashboardDetail(StrictSchema):
     business_date: date
     period: str
     on_duty_days: int | None
+    # 人员主库建档日期（北京时间），不代表入职日期。
+    person_created_on: date | None
     department_id: int | None
     department_name: str | None
     position_id: int | None
     position_name: str | None
     employment_type: str | None
+    attribution: Literal["ASSIGNMENT", "PERSON_CURRENT", "MISSING"]
     source_type: str
     source_id: int | None
     source_version: int | None

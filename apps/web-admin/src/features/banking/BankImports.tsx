@@ -1,6 +1,6 @@
 import { BalanceAction } from './BankBalanceAction';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, Steps, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Form, Grid, Input, Modal, Select, Space, Steps, Table, Tag, Tooltip, Typography } from 'antd';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { canReadField } from '../../shared/finance/fieldAccess';
 import { formatCashDisplay } from '../operations/cashDisplay';
@@ -10,6 +10,7 @@ import { type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { BankAccountSelect } from './BankAccountField';
+import { BALANCE_HINTS } from './balanceHints';
 import { bankingApi, type BankBatch } from './api';
 
 type Decision = Schema['BankImportConfirm']['decisions'][number];
@@ -76,7 +77,7 @@ export function BankBatchReview({ batch, onChanged }: { batch: BankBatch; onChan
     const count = (action: Decision['action']) => batch.rows.filter(row => next[row.id].action === action).length;
     modal.confirm({ title: '一键入账', content: `将入账 ${count('POST')} 条、匹配已有 ${count('MATCH')} 条、跳过 ${count('SKIP')} 条，确认后写入日记账。`, okText: '确认入账', cancelText: '取消', onOk: () => submit(next) });
   };
-  return <>{modalContext}<BatchFacts batch={batch} />{preview && batch.opening_confirmed === false && <Alert type="warning" title="期初未确认" action={batch.can_open && <Button onClick={() => setOpening(true)}>确认期初</Button>} />}{opening && account.data && <BalanceAction kind="opening" account={account.data} onClose={() => setOpening(false)} onChanged={() => { setOpening(false); void bankingApi.batch(batch.id).then(onChanged); }} />}{opening && account.error && <ResourceState error={account.error} reload={account.reload} />}{preview && batch.capabilities.can_confirm && <Space style={{ marginBottom: 12 }}>{batch.capabilities.can_post && <Button type="primary" disabled={mutation.pending || batch.opening_confirmed === false || batch.rows.length === 0} onClick={oneClick}>一键入账</Button>}<Button disabled={mutation.pending} onClick={() => setDecisions(current => ({ ...current, ...Object.fromEntries(batch.rows.filter(row => row.status === 'DUPLICATE' && !current[row.id]).map(row => [row.id, { row_id: row.id, action: 'SKIP' as const, reason: '重复流水' }])) }))}>跳过重复</Button></Space>}{preview && oneClickTried && remaining.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title={`还有 ${remaining.length} 行需逐行处理：第 ${remaining.map(row => row.row_number).join('、')} 行`} description="疑似重复、错误或冲突的行需要人工核对；其余行已按一键入账预选，处理完后点“确认入账”。" />}<Table<ImportRow> sticky className="banking-import-rows" rowKey="id" size="small" dataSource={batch.rows} scroll={{ x: 1900 }} pagination={{ pageSize: 20, showSizeChanger: false }} locale={{ emptyText: '暂无流水' }} columns={[
+  return <>{modalContext}<BatchFacts batch={batch} />{preview && batch.opening_confirmed === false && <Alert type="warning" title="期初未确认" action={batch.can_open && <Tooltip title={BALANCE_HINTS.opening}><Button onClick={() => setOpening(true)}>确认期初</Button></Tooltip>} />}{opening && account.data && <BalanceAction kind="opening" account={account.data} onClose={() => setOpening(false)} onChanged={() => { setOpening(false); void bankingApi.batch(batch.id).then(onChanged); }} />}{opening && account.error && <ResourceState error={account.error} reload={account.reload} />}{preview && batch.capabilities.can_confirm && <Space style={{ marginBottom: 12 }}>{batch.capabilities.can_post && <Button type="primary" disabled={mutation.pending || batch.opening_confirmed === false || batch.rows.length === 0} onClick={oneClick}>一键入账</Button>}<Button disabled={mutation.pending} onClick={() => setDecisions(current => ({ ...current, ...Object.fromEntries(batch.rows.filter(row => row.status === 'DUPLICATE' && !current[row.id]).map(row => [row.id, { row_id: row.id, action: 'SKIP' as const, reason: '重复流水' }])) }))}>跳过重复</Button></Space>}{preview && oneClickTried && remaining.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title={`还有 ${remaining.length} 行需逐行处理：第 ${remaining.map(row => row.row_number).join('、')} 行`} description="疑似重复、错误或冲突的行需要人工核对；其余行已按一键入账预选，处理完后点“确认入账”。" />}<Table<ImportRow> sticky className="banking-import-rows" rowKey="id" size="small" dataSource={batch.rows} scroll={{ x: 1900 }} pagination={{ pageSize: 20, showSizeChanger: false }} locale={{ emptyText: '暂无流水' }} columns={[
     { title: '行号', dataIndex: 'row_number', width: 60 }, { title: '交易时间', dataIndex: 'transaction_at', width: 170 }, { title: '对方名称', dataIndex: 'counterparty_name' }, { title: '对方账号', dataIndex: 'counterparty_account' }, { title: '摘要', dataIndex: 'summary', width: 180 }, { title: '收入', dataIndex: 'income', render: formatCashDisplay }, { title: '支出', dataIndex: 'expense', render: formatCashDisplay }, { title: '银行余额', dataIndex: 'bank_balance', render: formatCashDisplay }, { title: '银行凭证', dataIndex: 'bank_reference' }, { title: '状态', dataIndex: 'status', render: value => <Tag>{states[value] ?? value}</Tag> }, { title: '校验结果', dataIndex: 'message' },
     ...(preview ? [{ title: '处理', fixed: screens.md ? 'right' as const : undefined, width: 340, render: (_: unknown, row: ImportRow) => { const decision = decisions[row.id]; return <Space orientation="vertical" style={{ width: '100%' }}><Select aria-label={`第${row.row_number}行处理`} value={decision?.action} disabled={mutation.pending} style={{ width: '100%' }} onChange={(action: Decision['action']) => setDecisions(current => ({ ...current, [row.id]: { row_id: row.id, action, reason: "" } }))} options={[
       ...(!blocked(row) && batch.capabilities.can_post ? [{ value: 'POST', label: '入账' }] : []),
@@ -86,7 +87,7 @@ export function BankBatchReview({ batch, onChanged }: { batch: BankBatch; onChan
   ]} />
     {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />}
     {preview && batch.capabilities.can_confirm && <Button type="primary" disabled={!valid || batch.opening_confirmed === false} loading={mutation.pending} onClick={() => void submit(decisions)}>确认入账</Button>}
-    {entryId != null && <CashDetail entryId={entryId} canManage={false} onClose={() => setEntryId(undefined)} onChanged={() => undefined} />}
+    {entryId != null && <CashDetail entryId={entryId} canManage={false} readOnly currentBatchId={batch.id} onClose={() => setEntryId(undefined)} onChanged={() => undefined} />}
   </>;
 }
 /** One account's import batches, shown under 账户详情 → 导入记录. */

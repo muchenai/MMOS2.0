@@ -123,6 +123,33 @@ def facts(amount="1200.00", **changes):
     }
 
 
+def verified_facts(settings, amount="1200.00", reason="测试费用", files=("opaque-file-token",)):
+    """Read result that passes the configured-mapping check, so attachments may be listed.
+
+    Detail pages show attachments only for content verified against a configured field
+    mapping; facts() alone is a bare snapshot and is deliberately hidden there.
+    """
+    from dataclasses import replace
+
+    from modules.integration.use_cases.finance_approval_source import (
+        normalize_finance_approval_source,
+    )
+    from test_finance_approval_normalization import mapping as field_mapping
+    from test_finance_approval_normalization import source as feishu_form
+
+    configured = field_mapping() | {"approval_code": DEFINITIONS["EXPENSE_CLAIM"]}
+    settings.FEISHU_FINANCE_APPROVAL_FIELD_MAPPINGS = {"EXPENSE_CLAIM": configured}
+    controls = [
+        {"id": "money", "type": "amount", "value": amount, "currency": "CNY"},
+        {"id": "reason", "type": "textarea", "value": reason},
+        {"id": "files", "type": "attachmentV2", "value": list(files)},
+    ]
+    form = replace(
+        feishu_form(controls=controls), app_id=APP, approval_code=DEFINITIONS["EXPENSE_CLAIM"]
+    )
+    return normalize_finance_approval_source(form, configured)
+
+
 def source(monkeypatch, value=None, *, error=None):
     def fetch(**kwargs):
         if error:
@@ -164,9 +191,10 @@ def test_original_applied_migration_bytes_are_preserved():
         Path(__file__).parents[1]
         / "src/modules/integration/migrations/0028_finance_approval_record.py"
     )
+    # Hash the committed (LF) content so Windows autocrlf checkouts and Linux CI agree.
     assert (
-        hashlib.sha256(path.read_bytes()).hexdigest()
-        == "9e976f527172fc31469fe2aa9e119145edb8019dfcf5e487269fadf3ddbb105e"
+        hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        == "478da720b9e7bbc64110bb39cf366c54bb1c1f8721ee2173e625143cd2e22a54"
     )
 
 
@@ -202,9 +230,10 @@ def test_plain_bytes_outside_private_channel_cannot_create_records(config):
     assert not FinanceApprovalRecord.objects.exists()
 
 
-def test_successful_read_stores_facts_and_connection_evidence(config, actor, monkeypatch):
+def test_successful_read_stores_facts_and_connection_evidence(config, actor, monkeypatch, settings):
+    read = verified_facts(settings)
     job = observe()
-    source(monkeypatch)
+    source(monkeypatch, read)
     services.process_finance_approval_read_job(job.pk)
     row = FinanceApprovalRecord.objects.get(pk=job.record_id)
     assert row.read_status == "READ" and row.approved_amount == Decimal("1200.00")
@@ -705,8 +734,9 @@ def test_concurrent_workers_read_and_apply_one_job_exactly_once(config, monkeypa
 def test_pausing_source_reads_preserves_authorized_finance_history(
     config, actor, monkeypatch, settings, pause
 ):
+    read = verified_facts(settings)
     job = observe()
-    source(monkeypatch)
+    source(monkeypatch, read)
     services.process_finance_approval_read_job(job.pk)
     row = FinanceApprovalRecord.objects.get(pk=job.record_id)
     if pause == "secret":
@@ -724,7 +754,7 @@ def test_pausing_source_reads_preserves_authorized_finance_history(
     assert detail["application"]["source_fields_status"] == "unavailable"
     assert "fields" not in detail["application"]
     assert detail["attachments"][0]["source_reference"] == "opaque-file-token"
-    with pytest.raises(HttpError, match="来源身份或读取配置"):
+    with pytest.raises(HttpError, match="飞书审批实例或读取配置待核实"):
         services.retry_finance_approval_read(
             actor, row.pk, {"version": row.version, "idempotency_key": "source-paused"}
         )

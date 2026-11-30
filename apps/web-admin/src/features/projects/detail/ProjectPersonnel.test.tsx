@@ -29,8 +29,9 @@ it.each(["INTERNAL", "EXTERNAL"])("opens a project-only profile for a current %s
   </ConfigProvider>);
   const current = within(await screen.findByRole("group", { name: "在项人员" }));
   fireEvent.click(current.getByRole("button", { name: "参与人员" }));
-  const profile = within(await screen.findByRole("dialog", { name: "参与人员 · 项目人员详情" }));
+  const profile = within(await screen.findByRole("dialog"));
   await waitFor(() => expect(profile.getByText("晨星计划第三期")).toBeVisible());
+  expect(profile.getByText("参与人员 · 项目人员详情")).toBeVisible();
   expect(profile.getByText(memberType === "EXTERNAL" ? "外部" : "内部")).toBeVisible();
   expect(profile.queryByText(/薪资|银行卡|身份证|联系电话/)).not.toBeInTheDocument();
   expect(personnel).toHaveBeenCalledTimes(1);
@@ -61,7 +62,9 @@ it("separates configuration and output participation, retaining a person in both
   expect(output.getByText("参与人员")).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "历史参与人员" })).not.toBeInTheDocument();
   fireEvent.click(output.getByRole("button", { name: /查看历史参与人员/ }));
-  expect(within(await screen.findByRole("dialog", { name: /历史参与人员/ })).getByText("历史参与人员")).toBeInTheDocument();
+  const history = within(await screen.findByRole("dialog"));
+  expect(history.getByText("历史参与人员（1）")).toBeInTheDocument();
+  expect(history.getByText("历史参与人员")).toBeInTheDocument();
   expect(output.getByText("2026-10-01")).toBeVisible();
   expect(output.getByText("2026-10-12")).toBeVisible();
   expect(output.getByText("试标、质检")).toBeVisible();
@@ -131,7 +134,7 @@ it("shows pending relation review separately from historical participation", asy
   const output = within(await screen.findByRole("group", { name: "在项人员" }));
   expect(output.getByText("待核对")).toBeVisible();
   fireEvent.click(output.getByRole("button", { name: /查看历史参与人员/ }));
-  const history = within(await screen.findByRole("dialog", { name: /历史参与人员/ }));
+  const history = within(await screen.findByRole("dialog"));
   expect(history.getByText("历史关系")).toBeInTheDocument();
 });
 

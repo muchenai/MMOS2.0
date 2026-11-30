@@ -11,7 +11,7 @@ import { formatCashDisplay } from "../operations/cashDisplay";
 import "./project-acceptance-finance.css";
 
 const invoiceLabels: Record<string, string> = {
-  NOT_APPLICABLE: "暂无开票事项", UNINVOICED: "未开票", PENDING: "有待开票事项", COMPLETED: "开票事项已完成",
+  NOT_APPLICABLE: "暂无开票申请", UNINVOICED: "未开票", PENDING: "有待开票申请", COMPLETED: "开票申请已完成",
   PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", ADJUSTMENT_PENDING: "差额待处理", HIDDEN: "无权查看",
 };
 const receiptLabels: Record<string, string> = {

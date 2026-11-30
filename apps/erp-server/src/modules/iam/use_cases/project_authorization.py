@@ -19,7 +19,7 @@ from ..models import (
     User,
     UserPersonLink,
 )
-from ..read_scope import memoized_read
+from ..read_scope import memoized_shared_read
 from .authorization import (
     active,
     current_assignment,
@@ -78,23 +78,29 @@ PROJECT_PERMISSIONS = LEGACY_PMO_PERMISSIONS + (
 )
 
 
-@memoized_read
+@memoized_shared_read
 def runtime_context(actor, *, now=None):
+    """Read-only: the result is shared across one read scope, never mutate it."""
+    from .business_authorization import interactive_user
     from .lifecycle_access import access_ended_user_ids
 
-    now = now or timezone.now()
-    user = (
-        User.objects.filter(
-            pk=actor.pk,
-            is_active=True,
-            is_integration_principal=False,
-            integration_authorities__isnull=True,
+    if not actor:
+        user = None
+    elif now is None:
+        # Same filter as the explicit-time branch, shared with business summaries.
+        user = interactive_user(actor)
+    else:
+        user = (
+            User.objects.filter(
+                pk=actor.pk,
+                is_active=True,
+                is_integration_principal=False,
+                integration_authorities__isnull=True,
+            )
+            .exclude(pk__in=access_ended_user_ids(now))
+            .first()
         )
-        .exclude(pk__in=access_ended_user_ids(now))
-        .first()
-        if actor
-        else None
-    )
+    now = now or timezone.now()
     link = UserPersonLink.objects.filter(user=user).first() if user else None
     context = evaluation_context(now, person_id=link.person_id if link else -1)
     if user and user.pk in context["access_ended_users"]:

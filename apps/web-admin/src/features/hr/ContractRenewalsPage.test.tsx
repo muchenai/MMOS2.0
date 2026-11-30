@@ -25,6 +25,7 @@ const row = {
   assignee_name: '林经理',
   assignee_kind: 'PM',
   round_no: 1,
+  version: 1,
   decision: null,
   source_status: 'LOCAL_SOURCE',
 };
@@ -36,18 +37,18 @@ beforeEach(() => {
     : ok({ items: [row], count: 1, source_state: 'AVAILABLE' })));
 });
 
-it('shows the read-only renewal foundation and keeps the tab query scoped', async () => {
+it('shows the renewal list and keeps the tab query scoped', async () => {
   render(<AppProviders><ContractRenewalsPage /></AppProviders>);
   expect(await screen.findByRole('heading', { name: '续签管理' })).toBeInTheDocument();
-  expect(screen.getByText('当前为续签基础查询')).toBeInTheDocument();
-  expect(screen.getByText(/转人事办理、重新发起、登记不续签和登记已完成可在本地记录/)).toBeInTheDocument();
+  expect(screen.getByText('续签到期检查与办理')).toBeInTheDocument();
+  expect(screen.getByText(/按当前用工主合同检查到期/)).toBeInTheDocument();
   expect(screen.getByText('测试实习生')).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '待员工确认' })).toBeInTheDocument();
   expect(get).toHaveBeenCalledWith('/api/v1/hr/contract-renewals', expect.objectContaining({
     params: { query: expect.objectContaining({ employee_type: 'INTERN', offset: 0, limit: 20 }) },
   }));
   fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
-  expect(await screen.findByText('确认与签署')).toBeInTheDocument();
+  expect(await screen.findByText('确认记录')).toBeInTheDocument();
   expect(screen.getByText('测试部门')).toBeInTheDocument();
   const originalContractLink = screen.getByRole('link', { name: '查看原合同' });
   expect(originalContractLink).toHaveAttribute('href', '/api/v1/hr/historical-contracts/31/pdf?download=false');
@@ -76,7 +77,7 @@ it('lets the linked employee submit a renewal decision from the detail drawer', 
   const dialog = (await screen.findAllByRole('dialog')).at(-1)!;
   fireEvent.click(within(dialog).getByRole('button', { name: '确认提交' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-renewals/{renewal_id}/employee-decision', {
-    params: { path: { renewal_id: 1 } }, body: { decision: 'renew' },
+    params: { path: { renewal_id: 1 } }, body: { decision: 'renew', expected_round: 1, expected_version: 1 },
   }));
 });
 
@@ -91,7 +92,26 @@ it('lets the current PM submit a renewal decision from the detail drawer', async
   const dialog = (await screen.findAllByRole('dialog')).at(-1)!;
   fireEvent.click(within(dialog).getByRole('button', { name: '确认提交' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-renewals/{renewal_id}/pm-decision', {
-    params: { path: { renewal_id: 1 } }, body: { decision: 'approve' },
+    params: { path: { renewal_id: 1 } }, body: { decision: 'approve', expected_round: 1, expected_version: 1 },
+  }));
+});
+
+it('keeps the opened confirmation bound to its original round after a refresh', async () => {
+  let current = { ...row, employee_decision: null, can_record_employee_decision: true, missing_items: [], history: [] };
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
+    ? ok(current)
+    : ok({ items: [row], count: 1, source_state: 'AVAILABLE' })));
+  post.mockResolvedValue(ok({ ...current, stage: '待PM确认' }));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  fireEvent.click(await screen.findByRole('button', { name: '同意续签' }));
+  current = { ...current, person_name: '重新发起后的人员', round_no: 2, version: 8 };
+  fireEvent(window, new Event('erp:permissions-changed'));
+  await screen.findByText('重新发起后的人员 · MCE-007');
+  const dialog = (await screen.findAllByRole('dialog')).at(-1)!;
+  fireEvent.click(within(dialog).getByRole('button', { name: '确认提交' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-renewals/{renewal_id}/employee-decision', {
+    params: { path: { renewal_id: 1 } }, body: { decision: 'renew', expected_round: 1, expected_version: 1 },
   }));
 });
 
@@ -140,7 +160,7 @@ it('records a non-renewal result for a renewal being handled by HR', async () =>
 
 it('records completion from an archived person contract reference', async () => {
   get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
-    ? ok({ ...row, stage: '人事办理中', missing_items: [], history: [] })
+    ? ok({ ...row, stage: '人事办理中', can_record_manual_salary: true, missing_items: [], history: [] })
     : ok({ items: [{ ...row, stage: '人事办理中' }], count: 1, source_state: 'AVAILABLE' })));
   post.mockResolvedValue(ok({ ...row, stage: '已完成', decision: '已完成' }));
   render(<AppProviders><ContractRenewalsPage /></AppProviders>);
@@ -150,11 +170,36 @@ it('records completion from an archived person contract reference', async () => 
   fireEvent.click(await screen.findByRole('button', { name: '登记已完成' }));
   const dialog = (await screen.findByText('登记已完成', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!;
   fireEvent.change(within(dialog).getByRole('spinbutton', { name: '人员合同记录编号' }), { target: { value: '22' } });
+  fireEvent.change(within(dialog).getByRole('spinbutton', { name: '实际续签薪资' }), { target: { value: '5628.75' } });
+  fireEvent.change(within(dialog).getByRole('textbox', { name: '实际计薪单位' }), { target: { value: '元/月' } });
+  fireEvent.change(within(dialog).getByRole('textbox', { name: '实际签署单位' }), { target: { value: '实际签署公司' } });
   fireEvent.change(within(dialog).getByRole('textbox', { name: '完成登记依据' }), { target: { value: '已核验合同原件' } });
   fireEvent.click(within(dialog).getByRole('button', { name: '确认登记' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-renewals/{renewal_id}/manual-complete', {
-    params: { path: { renewal_id: 1 } }, body: { contract_id: 22, reason: '已核验合同原件' },
+    params: { path: { renewal_id: 1 } }, body: { contract_id: 22, reason: '已核验合同原件', salary_amount: '5628.75', salary_unit: '元/月', signing_company: '实际签署公司' },
   }));
+});
+
+it('recovers the original signing task using the displayed round and version and retains input on conflict', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
+    ? ok({ ...row, stage: '待发放合同', round_no: 2, version: 6, can_manage_signing: true, signing_attempt_state: 'UNKNOWN', missing_items: [], history: [] })
+    : ok({ items: [{ ...row, stage: '待发放合同' }], count: 1, source_state: 'AVAILABLE' })));
+  post.mockResolvedValue({ error: { detail: '续签记录或轮次已变化，请刷新' }, response: new Response(null, { status: 409 }) });
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  fireEvent.click(await screen.findByRole('button', { name: '核对原签署任务' }));
+  const dialog = within((await screen.findByText('核对原签署任务', { selector: '.ant-modal-title' })).closest<HTMLElement>('[role=dialog]')!);
+  fireEvent.change(dialog.getByRole('textbox', { name: '原签署任务编号' }), { target: { value: 'verified-original-task' } });
+  fireEvent.change(dialog.getByRole('textbox', { name: '续签办理依据' }), { target: { value: '已核对原请求建立的任务' } });
+  fireEvent.click(dialog.getByRole('button', { name: '确认办理' }));
+  await screen.findByText('续签记录或轮次已变化，请刷新');
+  expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-renewals/{renewal_id}/signing', {
+    params: { path: { renewal_id: 1 } }, body: {
+      action: 'recover_task', expected_round: 2, expected_version: 6,
+      reason: '已核对原请求建立的任务', task_id: 'verified-original-task',
+    },
+  });
+  expect(dialog.getByRole('textbox', { name: '原签署任务编号' })).toHaveValue('verified-original-task');
 });
 
 it('hides renewal mutation actions for a read-only viewer', async () => {
@@ -187,4 +232,50 @@ it('requests later renewal pages from the server', async () => {
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/api/v1/hr/contract-renewals', expect.objectContaining({
     params: { query: expect.objectContaining({ offset: 20, limit: 20 }) },
   })));
+});
+
+it('checks due contracts and reloads the list with the returned summary', async () => {
+  get.mockResolvedValue(ok({ items: [row], count: 1, source_state: 'AVAILABLE', can_discover: true }));
+  post.mockResolvedValue(ok({ state: 'COMPLETED', scanned: 12, created: 2, updated: 1, existing: 3, skipped: 6, needs_review: 1, failed: 0 }));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '检查到期合同' }));
+  expect(await screen.findByText('已检查 12 人，新增 2 条，更新 1 条，待核对 1 条')).toBeInTheDocument();
+  expect(post).toHaveBeenCalledWith('/api/v1/hr/contract-renewals/discover');
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+});
+
+it('uses both the page permission and server capability for manual discovery', async () => {
+  get.mockResolvedValue(ok({ items: [row], count: 1, source_state: 'AVAILABLE', can_discover: true }));
+  render(<AppProviders><ContractRenewalsPage canManage={false} /></AppProviders>);
+  await screen.findByText('测试实习生');
+  expect(screen.queryByRole('button', { name: '检查到期合同' })).not.toBeInTheDocument();
+});
+
+it('shows a failed scan and retains the current list', async () => {
+  get.mockResolvedValue(ok({ items: [row], count: 1, source_state: 'AVAILABLE', can_discover: true }));
+  post.mockRejectedValue(new Error('当前没有检查到期合同的权限'));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '检查到期合同' }));
+  expect(await screen.findByText('当前没有检查到期合同的权限')).toBeInTheDocument();
+  expect(screen.getByText('测试实习生')).toBeInTheDocument();
+});
+
+it('opens an unclassified review record and explains the source issue', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
+    ? ok({ ...row, person_name: '类型未确认人员', employee_type: null, stage: '待人事核对', discovery_state: 'review', discovery_issues: ['人员用工类型待核对'], can_record_employee_decision: false, can_record_pm_decision: false, missing_items: [], history: [] })
+    : ok({ items: [], count: 0, source_state: 'AVAILABLE', review_count: 1, review_items: [{ ...row, person_name: '类型未确认人员', employee_type: null }] })));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '类型未确认人员' }));
+  expect(await screen.findByText('续签来源待核对')).toBeInTheDocument();
+  expect(screen.getByText('人员用工类型待核对')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '同意续签' })).not.toBeInTheDocument();
+});
+
+it('uses the linked onboarding original for a directly signed contract', async () => {
+  get.mockImplementation((path: string) => Promise.resolve(path.endsWith('/{renewal_id}')
+    ? ok({ ...row, original_contract_url: '/api/v1/hr/onboarding-contract-samples/45/pdf', missing_items: [] })
+    : ok({ items: [row], count: 1, source_state: 'AVAILABLE' })));
+  render(<AppProviders><ContractRenewalsPage /></AppProviders>);
+  fireEvent.click(await screen.findByRole('button', { name: '查看详情' }));
+  expect(await screen.findByRole('link', { name: '查看原合同' })).toHaveAttribute('href', '/api/v1/hr/onboarding-contract-samples/45/pdf');
 });

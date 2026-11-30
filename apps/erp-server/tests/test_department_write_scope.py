@@ -82,16 +82,24 @@ def test_revocation_is_immediate_and_mixed_update_is_atomic(roster):
     assert (r.child.organization_name, r.child.status, r.child.version) == ("修改后", "ACTIVE", 1)
 
 
-def test_status_scope_does_not_imply_edit_and_retains_dependency_guard(roster):
+def test_status_scope_does_not_imply_edit_and_stop_keeps_existing_assignment(roster):
     r = roster
     grant(r, "view_departments")
     grant(r, "set_department_status", "department_tree")
-    assert patch(r, r.child, status="INACTIVE").status_code == 409
-    EmploymentAssignment.objects.filter(person=r.junior).delete()
-    r.junior.status = "INACTIVE"
-    r.junior.save(update_fields=["status"])
+    assert patch(r, r.child, name="不能顺带改名", status="INACTIVE").status_code == 403
+    # 停用新规则：部门可带在岗任职停用，已有人员与任职保持不变，只禁止新选择。
     assert patch(r, r.child, status="INACTIVE").status_code == 200
+    r.child.refresh_from_db()
+    r.junior.refresh_from_db()
+    assert (r.child.organization_name, r.child.status) == ("下级部门", "INACTIVE")
+    assert r.child.assignment_access_preserved is True
+    assert (r.junior.organization_id, r.junior.status) == (r.child.pk, "ACTIVE")
+    assert EmploymentAssignment.objects.filter(
+        person=r.junior, organization=r.child, status="ACTIVE", effective_to__isnull=True
+    ).exists()
     assert patch(r, r.other, status="INACTIVE").status_code == 403
+    r.other.refresh_from_db()
+    assert r.other.status == "ACTIVE"
 
 
 def test_creation_checks_parent_scope_not_inferred_new_object_scope(roster):
@@ -227,8 +235,10 @@ def test_move_cannot_expand_future_person_role_tree_scope(roster):
 @pytest.mark.parametrize("move", [False, True])
 def test_activation_and_combined_move_cannot_restore_unmanageable_role(roster, move):
     r = roster
+    # 未复核的旧停用资料不保留已有任职资格；重新启用才会恢复，因此必须受防提权检查。
     r.child.status = "INACTIVE"
-    r.child.save(update_fields=["status"])
+    r.child.assignment_access_preserved = False
+    r.child.save(update_fields=["status", "assignment_access_preserved"])
     grant(r, "view_departments")
     grant(r, "set_department_status")
     grant(r, "reparent_department")
@@ -249,7 +259,7 @@ def test_move_denied_descendant_prevents_partial_name_and_parent_change(roster):
     assert patch(r, r.department, name="不可保存", parent_id=r.other.pk).status_code == 403
     r.department.refresh_from_db()
     assert (r.department.organization_name, r.department.parent_id, r.department.version) == (
-        "测试部门",
+        "测试部门-scope",
         r.company.pk,
         0,
     )

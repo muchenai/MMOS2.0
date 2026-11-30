@@ -1,6 +1,7 @@
 import pytest
 from django.test import Client
 
+from modules.hr import services as hr
 from modules.hr.models import Person
 from modules.iam.models import FeishuIdentity
 from modules.iam.services import provision_access
@@ -159,10 +160,15 @@ def test_partial_master_updates_preserve_omitted_status_and_parent(admin_client)
     )
     assert response.status_code == 200, response.content
     assert (response.json()["parent_id"], response.json()["status"]) == (parent.pk, "INACTIVE")
+    # 人员主库本期不开放直接编辑：granular 下管理员也不能经 PATCH 修改人员。
     response = admin_client.patch(
         f"/api/v1/hr/people/{person.pk}",
         {"name": "changed"},
         content_type="application/json",
     )
-    assert response.status_code == 200, response.content
-    assert (response.json()["employee_no"], response.json()["status"]) == ("partial", "INACTIVE")
+    assert response.status_code == 403, response.content
+    person.refresh_from_db()
+    assert person.name == "before"
+    admin = FeishuIdentity.objects.get(open_id="ou-admin").user
+    updated = hr.save_person(admin, {"name": "changed"}, person_id=person.pk)
+    assert (updated.name, updated.employee_no, updated.status) == ("changed", "partial", "INACTIVE")

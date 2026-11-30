@@ -1,3 +1,5 @@
+from typing import Literal
+
 from ninja import Router
 
 from erp_server.business import ERRORS, PositiveId
@@ -9,15 +11,20 @@ from .settlement_schemas import (
     InvoiceReceiptRegister,
     SettlementAllocate,
     SettlementAllocationOptions,
+    SettlementBillingTrend,
     SettlementGroupInvoiceCreate,
     SettlementInvoiceCreate,
     SettlementInvoiceOptions,
     SettlementInvoiceOut,
     SettlementInvoicePage,
+    SettlementInvoiceSummary,
     SettlementReceiptCreate,
     SettlementReceiptOut,
     SettlementReceiptPage,
+    SettlementReceiptSummary,
+    SettlementReceivableAging,
     SettlementReceivablePage,
+    SettlementReceivableSummary,
     SettlementReverse,
 )
 
@@ -80,6 +87,11 @@ def create_application_invoice(request, payload: BillingApplicationInvoiceCreate
     )
 
 
+@router.get("settlement/invoices/summary", response={200: SettlementInvoiceSummary, **ERRORS})
+def invoice_summary(request):
+    return services.settlement_invoice_summary(request.auth)
+
+
 @router.get("settlement/invoices/{invoice_id}", response={200: SettlementInvoiceOut, **ERRORS})
 def invoice_detail(request, invoice_id: PositiveId):
     return services.settlement_invoice_detail(request.auth, invoice_id)
@@ -109,6 +121,7 @@ def receipts(
     search: str = "",
     project_search: str = "",
     project_id: PositiveId | None = None,
+    status: Literal["POSTED", "REVERSED"] | None = None,
     offset: Offset = 0,
     limit: Limit = 50,
 ):
@@ -117,6 +130,7 @@ def receipts(
         search=search,
         project_search=project_search,
         project_id=project_id,
+        status=status,
         offset=offset,
         limit=limit,
     )
@@ -125,6 +139,11 @@ def receipts(
 @router.post("settlement/receipts", response={200: SettlementReceiptOut, **ERRORS})
 def create_receipt(request, payload: SettlementReceiptCreate):
     return services.settlement_create_receipt(request.auth, payload.model_dump(exclude_unset=True))
+
+
+@router.get("settlement/receipts/summary", response={200: SettlementReceiptSummary, **ERRORS})
+def receipt_summary(request):
+    return services.settlement_receipt_summary(request.auth)
 
 
 @router.get("settlement/receipts/{receipt_id}", response={200: SettlementReceiptOut, **ERRORS})
@@ -166,6 +185,7 @@ def receivables(
     project_search: str = "",
     project_id: PositiveId | None = None,
     outstanding_only: bool = False,
+    overdue_only: bool = False,
     offset: Offset = 0,
     limit: Limit = 50,
 ):
@@ -175,9 +195,25 @@ def receivables(
         project_search=project_search,
         project_id=project_id,
         outstanding_only=outstanding_only,
+        overdue_only=overdue_only,
         offset=offset,
         limit=limit,
     )
+
+
+@router.get("settlement/receivables/summary", response={200: SettlementReceivableSummary, **ERRORS})
+def receivable_summary(request):
+    return services.settlement_receivable_summary(request.auth)
+
+
+@router.get("settlement/receivables/aging", response={200: SettlementReceivableAging, **ERRORS})
+def receivable_aging(request):
+    return services.settlement_receivable_aging(request.auth)
+
+
+@router.get("settlement/billing-trend", response={200: SettlementBillingTrend, **ERRORS})
+def billing_trend(request):
+    return services.settlement_billing_trend(request.auth)
 
 
 def _project_query(request, allowed):

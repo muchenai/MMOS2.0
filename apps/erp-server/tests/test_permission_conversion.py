@@ -95,7 +95,7 @@ def test_direct_creation_compares_only_own_applications_independent_of_departmen
 ):
     actor, person = ready
     attach_company_fixture(person)
-    role, _ = role_source(
+    role_source(
         person,
         {
             "annotation.view_project": "self",
@@ -106,7 +106,12 @@ def test_direct_creation_compares_only_own_applications_independent_of_departmen
         },
     )
     if with_policy:
-        ProjectAuthorizationPolicy.objects.create(pk=1, role=role, department=person.organization)
+        # 只配置部门策略、不绑定持有人：策略角色绑定会获得验收审核副本，
+        # 让 PM 角色兼任策略角色会引入与直接立项无关的审核差异。
+        policy_role = RoleProfile.objects.create(group=Group.objects.create(name="direct-policy"))
+        ProjectAuthorizationPolicy.objects.create(
+            pk=1, role=policy_role, department=person.organization
+        )
     before = services.project_direct_eligibility(actor)
     report = preview(admin)
     assert report["blocked_reasons"] == []
@@ -180,7 +185,18 @@ def test_pm_mapping_preserves_exact_operations_and_self_scope(admin, ready):
     [
         (
             "hr.manage_people",
-            {"hr.view_people", "hr.create_person", "hr.edit_person", "hr.set_person_status"},
+            {
+                "hr.view_people",
+                "hr.view_people_dashboard",
+                "hr.create_person",
+                "hr.edit_person",
+                "hr.set_person_status",
+                "hr.view_onboarding_candidates",
+                "hr.assess_onboarding_candidates",
+                "hr.manage_onboarding_candidate_scope",
+                "hr.view_onboarding_cases",
+                "hr.manage_onboarding_cases",
+            },
         ),
         (
             "hr.manage_assignment",
@@ -458,8 +474,7 @@ def test_pmo_keeps_management_actions_but_review_still_requires_policy(admin, re
         "annotation.edit_acceptance",
         "annotation.submit_acceptance",
         "annotation.void_acceptance",
-        "annotation.approve_acceptance",
-        "annotation.return_acceptance",
+        # 验收审核/退回需要 PMO 审核策略资格，不随管理来源复制。
         "annotation.confirm_acceptance",
         "annotation.return_customer_acceptance",
         "annotation.establish_project",
@@ -604,7 +619,11 @@ def test_preview_retains_scope_and_binding_windows_and_does_not_persist_copies(a
     source.save()
     before = PermissionScope.objects.count()
     report = preview(admin)
-    candidate = next(c for c in report["candidate_sources"] if c["source_id"] == source.pk)
+    candidate = next(
+        c
+        for c in report["candidate_sources"]
+        if c["source_type"] == "scope" and c["source_id"] == source.pk
+    )
     assert candidate["valid_from"] and candidate["valid_until"]
     assert candidate["binding_target"]["role_id"] == role.pk
     assert candidate["binding_target"]["valid_until"]
@@ -691,7 +710,9 @@ def test_conversion_migration_graph_preserves_historical_sources(start):
                     env=environment,
                     capture_output=True,
                     text=True,
-                    timeout=90,
+                    # Hang guard only: the full graph takes ~90 s alone and up to ~15 min
+                    # beside 7 other pytest-xdist workers on a 16-core machine.
+                    timeout=1800,
                     check=False,
                 )
                 assert completed.returncode == 0, completed.stdout + completed.stderr

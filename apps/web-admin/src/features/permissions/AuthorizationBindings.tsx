@@ -4,6 +4,7 @@ import { Button, Input, Select, Space, Table, Tabs, Typography } from "antd";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { scopeLabels, type Change, type State } from "./api";
+import { bindingTargetLabel } from "./permissionLocator";
 
 const bindingLayers = [":scope > .ant-tabs", ":scope > .authorization-filters"];
 
@@ -36,11 +37,7 @@ export function AuthorizationBindings({ data, canManage, onEdit, onDelete }: {
   const [expanded, setExpanded] = useState<React.Key[]>([]);
   const records = [...data.bindings, ...data.exceptions];
   const legacyCount = records.filter(row => row.is_legacy_source).length;
-  const target = (row: Record) => [
-    row.department_id == null ? null : data.departments.find(item => item.id === row.department_id)?.name ?? `部门 #${row.department_id}`,
-    row.position_id == null ? null : data.positions.find(item => item.id === row.position_id)?.name ?? `职位 #${row.position_id}`,
-    row.person_id == null ? null : data.people.find(item => item.id === row.person_id)?.name ?? `人员 #${row.person_id}`,
-  ].filter(Boolean).join(" / ") || "名称未维护";
+  const target = (row: Record) => bindingTargetLabel(row, data);
   const role = (row: Record) => row.kind === "exception"
     ? row.effect === "deny" ? "人员明确禁止" : "人员额外授予"
     : data.roles.find(item => item.id === row.role_id)?.name ?? `角色 #${row.role_id}`;

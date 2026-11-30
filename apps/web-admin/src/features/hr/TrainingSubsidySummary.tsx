@@ -12,12 +12,14 @@ const states: Record<Subsidy["state"], string> = {
   failed: "培训应发生成失败",
   generated: "应发已生成",
   downstream_locked: "原应发已被下游使用，更正待核对",
+  review_required: "培训结果已更正，原应发待核对",
 };
 const bases: Record<Subsidy["basis"], string> = {
   day_one: "首日淘汰的实际天数",
   day_two: "次日淘汰的实际天数",
   corrected: "人事确认的实际培训天数",
   confirmed_exit: "已确认未激活退出",
+  project_elimination: "项目淘汰的核定天数",
 };
 
 export function TrainingSubsidySummary({ subsidy, candidateId, reload, busy, showAmounts = true }: {

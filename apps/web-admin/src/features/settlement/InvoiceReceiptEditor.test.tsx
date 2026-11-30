@@ -19,14 +19,14 @@ beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue({ data: { items: [{
 function input(label: string, value: string) { fireEvent.change(screen.getByLabelText(label), { target: { value } }); }
 function openEditor() {
   fireEvent.click(screen.getByRole("button", { name: "登记回款" }));
-  input("实际到账日期", "2026-10-25"); input("付款人", "客户甲");
+  input("实际回款日期", "2026-10-25"); input("付款人", "客户甲");
 }
 
 it("sends cumulative manual allocations across projects and previews the exact delta", async () => {
   const changed = vi.fn();
   render(<AppProviders><InvoiceReceiptEditor invoice={invoice} allowed onChanged={changed} /></AppProviders>);
-  openEditor(); input("整票累计回款（CNY）", "0.30"); input("甲项目 · A-ONE", "0.20"); input("乙项目 · A-TWO", "0.10");
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("本次新增收入 0.20 CNY"));
+  openEditor(); input("整票累计回款（元）", "0.30"); input("甲项目 · A-ONE", "0.20"); input("乙项目 · A-TWO", "0.10");
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("本次新增收入 0.20 元"));
   await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" })); fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
   expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/settlement/invoices/{invoice_id}/receipts", expect.objectContaining({ params: { path: { invoice_id: 9 } }, body: { bank_account_id: 1, version: 2, cumulative_amount: "0.30", received_on: "2026-10-25", payer: "客户甲", summary: "发票 INV-ONE 回款", idempotency_key: expect.any(String), allocations: [{ receivable_id: 21, amount: "0.20" }, { receivable_id: 22, amount: "0.10" }] } }));
@@ -34,10 +34,10 @@ it("sends cumulative manual allocations across projects and previews the exact d
 
 it("rejects allocation mismatch and cumulative decreases", async () => {
   render(<AppProviders><InvoiceReceiptEditor invoice={invoice} allowed onChanged={vi.fn()} /></AppProviders>);
-  openEditor(); input("整票累计回款（CNY）", "0.30");
+  openEditor(); input("整票累计回款（元）", "0.30");
   await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" })); fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
   expect(await screen.findByText("各验收累计分配合计必须等于整票累计回款")).toBeInTheDocument();
-  input("整票累计回款（CNY）", "0.09"); await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" })); fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
+  input("整票累计回款（元）", "0.09"); await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" })); fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
   expect(await screen.findByText("本期仅支持累计回款增加；调减更正待后续功能开放")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -45,9 +45,9 @@ it("rejects allocation mismatch and cumulative decreases", async () => {
 it("keeps entered amounts and the same request identity after a failed save", async () => {
   post.mockResolvedValue({ error: { detail: "版本冲突，请刷新" }, response: new Response(null, { status: 409 }) });
   render(<AppProviders><InvoiceReceiptEditor invoice={invoice} allowed onChanged={vi.fn()} /></AppProviders>);
-  openEditor(); input("整票累计回款（CNY）", "0.30"); input("甲项目 · A-ONE", "0.20"); input("乙项目 · A-TWO", "0.10");
+  openEditor(); input("整票累计回款（元）", "0.30"); input("甲项目 · A-ONE", "0.20"); input("乙项目 · A-TWO", "0.10");
   await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" })); fireEvent.click(screen.getByRole("button", { name: "保存回款" })); await screen.findByText(/版本冲突，请刷新/);
-  expect(screen.getByLabelText("整票累计回款（CNY）")).toHaveValue("0.30");
+  expect(screen.getByLabelText("整票累计回款（元）")).toHaveValue("0.30");
   const request = post.mock.calls[0][1].body;
   await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled()); fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/, { selector: ".ant-select-item-option-content" })); fireEvent.click(screen.getByRole("button", { name: "保存回款" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));

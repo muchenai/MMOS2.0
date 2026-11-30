@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Space, Table, Tabs } from 'antd';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { Alert, Button, Collapse, Descriptions, Space, Table, Tabs, Tag } from 'antd';
 import { DetailPageHeader } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { canOpenOriginal, canReadField } from '../../shared/finance/fieldAccess';
@@ -12,7 +12,7 @@ import { financeApprovalApi } from '../finance-approvals/api';
 import { ApprovalReadHistory } from '../finance-approvals/ApprovalReadHistory';
 import { SourceApplication } from '../finance-approvals/SourceApplication';
 import {
-  conclusionLabels, costStatusLabel, financeApprovalBase, financeApprovalSectionPath, financeApprovalSections,
+  conclusionLabels, costErrorLabel, costStatusLabel, financeApprovalBase, financeApprovalSectionPath, financeApprovalSections,
   projectMatchLabels, sourceDiagnostic,
 } from '../finance-approvals/presentation';
 import { canRefreshSettlements } from './access';
@@ -40,6 +40,7 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
   const [occurrence, setOccurrence] = useState<string>();
   const [peopleQuery, setPeopleQuery] = useState({ search: '', status: undefined as string | undefined, offset: 0 });
   const retryRequest = useRef<{ version: number; key: string } | null>(null);
+  const [queued, setQueued] = useState(false);
   const mutation = useMutation(state.deny);
   const row = state.data;
   const approved = row?.field_access.conclusion?.read === 'full' && row?.conclusion === 'APPROVED';
@@ -47,7 +48,8 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
   const manifestUnavailable = canViewLines && row?.attachment_read_status === 'UNAVAILABLE';
   const originals = row?.attachments.filter(item => canOpenOriginal(item.field_access, 'attachments')) ?? [];
   const activeTab = tab === 'lines' && !canViewLines ? 'approval' : tab ?? (approved && canViewLines ? 'lines' : 'approval');
-  const retryAllowed = canRefreshSettlements(capabilities) && row?.can_retry;
+  const diagnostics = canRefreshSettlements(capabilities);
+  const retryAllowed = diagnostics && row?.can_retry;
   const allowedLists = ['/finance/part-time-settlements'];
   if (canViewFinanceApprovals(capabilities)) {
     allowedLists.push(financeApprovalBase);
@@ -63,44 +65,84 @@ function PaymentRecord({ recordId, capabilities, navigate }: DetailProps) {
           occurrence={occurrence} onSelectOccurrence={next => { setOccurrence(next); setPeopleQuery(query => ({ ...query, offset: 0 })); }}
           canRetry={Boolean(approved && retryAllowed)} /> }] : []),
         { key: 'cash', label: '银行流水', children: <SettlementBankPayments row={row} capabilities={capabilities} onChanged={state.reload} /> },
-        { key: 'approval', label: '审批资料', children: <div className="payment-tab-sections">
-          <section aria-label="原申请内容"><h2>原申请内容</h2>
-            <SourceApplication sticky application={row.application} />
-            <Descriptions size="small" colon={false} column={{xs: 1, md: 2}} items={[
-              { key: 'reason', label: '付款事由', children: row.reason || '—' },
-              { key: 'project_code', label: '项目编号', children: row.project_code || '—' },
-              { key: 'project_match', label: '项目匹配', children: projectMatchLabels[row.project_match ?? ''] || '待核对' },
-              { key: 'match_reason', label: '匹配说明', children: row.match_reason || '—' },
-              { key: 'cost_status', label: '项目成本', children: costStatusLabel(row.cost_status) },
-            ].filter(item => canReadField(row.field_access, item.key) && !(item.key === 'reason' && (!row.reason || row.reason === row.application.reason)))} />
-            {row.cost_error_code && <Alert type="error" title={row.cost_error_code} />}
-          </section>
-          {(manifestUnavailable || originals.length > 0) && <section aria-label="来源附件">
-            <h2>来源附件</h2>
-            {manifestUnavailable && <span>{attachmentStates.UNAVAILABLE}</span>}
-            {originals.length > 0 && <Table sticky size="small" rowKey="occurrence_key" pagination={false} scroll={{x: 620}}
-              dataSource={originals} columns={[
-                { title: '附件名称', render: (_, item) => attachmentLabel(item.ordinal, item.name, item.occurrence_key) },
-                { title: '来源字段', dataIndex: 'source_field_id' }, { title: '来源引用', dataIndex: 'source_reference' },
-                { title: '操作', render: (_, item) => <AttachmentDownload recordId={recordId} attachment={item} deny={state.deny} /> },
-              ]} />}
-          </section>}
-          <section aria-label="来源读取">
-            <div className="payment-section-bar"><h2>来源读取</h2><Space wrap>
-              <Button onClick={state.reload}>刷新</Button>
-              {retryAllowed && <Button loading={mutation.pending} onClick={() => void mutation.run(() => {
-                if (retryRequest.current?.version !== row.version) retryRequest.current = { version: row.version, key: createIdempotencyKey() };
-                return financeApprovalApi.retry(recordId, row.version, retryRequest.current.key);
-              }, state.reload)}>重读来源</Button>}
-            </Space></div>
-            {row.failure_reason && <Alert type="error" title={sourceDiagnostic(row.failure_reason)} />}
-            {mutation.error && <Alert type="error" title={mutation.error.message} />}
-            <ApprovalReadHistory sticky row={row} />
-          </section>
-        </div> },
+        { key: 'approval', label: '审批资料', children: <ApprovalMaterials row={row} recordId={recordId} deny={state.deny} diagnostics={diagnostics}
+          manifestUnavailable={Boolean(manifestUnavailable)} originals={originals} queued={queued}
+          actions={<Space wrap>
+            <Button onClick={() => { setQueued(false); state.reload(); }}>刷新</Button>
+            {retryAllowed && <Button loading={mutation.pending} onClick={() => void mutation.run(() => {
+              if (retryRequest.current?.version !== row.version) retryRequest.current = { version: row.version, key: createIdempotencyKey() };
+              return financeApprovalApi.retry(recordId, row.version, retryRequest.current.key);
+            }, () => { setQueued(true); state.reload(); })}>重新读取</Button>}
+          </Space>}
+          actionError={mutation.error?.message} /> },
       ]} />
     </>}
   </section>;
+}
+
+const hiddenField = { read: 'hidden', editable: false, exportable: false } as const;
+const matchColors: Record<string, string> = { MATCHED: 'success', UNMATCHED: 'warning' };
+type Attachment = SettlementDetail['attachments'][number];
+
+/**
+ * 审批资料: business facts first (application, payment lines, project and cost, attachments);
+ * read history and Feishu identifiers sit in a collapsed panel shown only to users who may re-read.
+ */
+function ApprovalMaterials({ row, recordId, deny, diagnostics, manifestUnavailable, originals, queued, actions, actionError }: {
+  row: SettlementDetail; recordId: number; deny: (error: Error) => void; diagnostics: boolean; manifestUnavailable: boolean; originals: Attachment[];
+  queued: boolean; actions: ReactNode; actionError?: string;
+}) {
+  const application = row.application;
+  // The summary bar already shows 审批单号 from the same record; repeat it only if the summary cannot.
+  const applicationFacts = { ...application, payment_details: [],
+    field_access: canReadField(row.field_access, 'serial_number') ? { ...application.field_access, serial_number: hiddenField } : application.field_access };
+  const paymentReason = canReadField(row.field_access, 'reason') && row.reason && row.reason !== application.reason
+    ? [{ key: 'payment_reason', label: '付款事由', children: row.reason }] : [];
+  const lines = application.payment_details ?? [];
+  const reverted = canReadField(application.field_access, 'reverted') && application.reverted === true;
+  const project = [
+    { key: 'project_code', label: '项目编号', children: row.project_code || '—' },
+    { key: 'project_match', label: '项目匹配', children: <Tag color={matchColors[row.project_match ?? '']}>{projectMatchLabels[row.project_match ?? ''] || '待核对'}</Tag> },
+    { key: 'match_reason', label: '匹配说明', children: row.match_reason },
+    { key: 'cost_status', label: '成本归集', children: costStatusLabel(row.cost_status) },
+  ].filter(item => canReadField(row.field_access, item.key) && (item.key !== 'match_reason' || Boolean(row.match_reason)));
+  const pendingSuffix = row.last_success_at ? '；已有成功内容继续保留。' : '，尚无成功读取内容。';
+  return <div className="payment-tab-sections">
+    {row.read_status === 'FAILED'
+      ? <Alert showIcon type="warning" title={row.last_success_at ? '本次读取失败，保留上次成功内容。' : '本次读取失败，尚无成功读取内容。'} description={sourceDiagnostic(row.failure_reason)} />
+      : row.read_status === 'PENDING'
+        ? <Alert showIcon type="info" title={`本次读取尚未完成${pendingSuffix}`} description={row.failure_reason ? sourceDiagnostic(row.failure_reason) : undefined} />
+        : row.failure_reason && <Alert showIcon type="warning" title={sourceDiagnostic(row.failure_reason)} />}
+    {reverted && <Alert showIcon type="warning" title="该飞书审批已被撤销" />}
+    {queued && <Alert showIcon type="info" title="已提交重新读取，稍后点击「刷新」查看结果。" />}
+    {actionError && <Alert showIcon type="error" title={actionError} />}
+    <section aria-label="申请信息">
+      <div className="payment-section-bar"><h2>申请信息</h2>{actions}</div>
+      <SourceApplication column={{ xs: 1, md: 2 }} application={applicationFacts} extra={paymentReason} />
+    </section>
+    {lines.length > 0 && <section aria-label="付款明细">
+      <h2>付款明细（{lines.length} 行）</h2>
+      <SourceApplication sticky application={{ payment_details: lines }} />
+    </section>}
+    {(project.length > 0 || row.cost_error_code) && <section aria-label="项目与成本">
+      <h2>项目与成本</h2>
+      {project.length > 0 && <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={project} />}
+      {row.cost_error_code && <Alert className="payment-section-alert" showIcon type="error" title={costErrorLabel(row.cost_error_code)} />}
+    </section>}
+    {(manifestUnavailable || originals.length > 0) && <section aria-label="附件">
+      <h2>附件</h2>
+      {manifestUnavailable && <span>{attachmentStates.UNAVAILABLE}</span>}
+      {originals.length > 0 && <Table sticky size="small" rowKey="occurrence_key" pagination={false} dataSource={originals}
+        columns={[
+          { title: '附件名称', render: (_, item) => attachmentLabel(item.ordinal, item.name, item.occurrence_key) },
+          { title: '操作', width: 160, render: (_, item) => <AttachmentDownload recordId={recordId} attachment={item} deny={deny} /> },
+        ]} />}
+    </section>}
+    {diagnostics && <Collapse items={[{ key: 'technical', label: '读取记录与技术信息', children: <section aria-label="读取记录">
+      <ApprovalReadHistory sticky row={row} attachments={originals.map(item => ({ key: item.occurrence_key, name: attachmentLabel(item.ordinal, item.name, item.occurrence_key),
+        fieldId: item.source_field_id, reference: item.source_reference }))} />
+    </section> }]} />}
+  </div>;
 }
 
 function PaymentSummary({ row }: { row: SettlementDetail }) {
@@ -108,7 +150,7 @@ function PaymentSummary({ row }: { row: SettlementDetail }) {
   const items = [
     ['项目名称', read('project_name', row.project_name)],
     ['审批单号', read('serial_number', row.serial_number ?? row.application.serial_number)],
-    ['审批结论', read('conclusion', conclusionLabels[row.conclusion ?? ''])],
+    ['审批结果', read('conclusion', conclusionLabels[row.conclusion ?? ''])],
     ['审批金额', paymentMoney(row, 'approved_amount')],
     ['已付金额', paymentMoney(row, 'paid_amount')],
     ['未付金额', paymentMoney(row, 'unpaid_amount')],

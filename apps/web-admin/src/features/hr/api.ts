@@ -18,6 +18,11 @@ type CorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/cor
 export type MaterialContactInput = CorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
 type EducationCorrectionEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/education-corrections"];
 type MaterialEducationInput = EducationCorrectionEndpoint["post"]["requestBody"]["content"]["application/json"];
+type MaterialProfileEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/profile-corrections/{category}"];
+type MaterialProfileInput = MaterialProfileEndpoint["post"]["requestBody"]["content"]["application/json"];
+type MaterialProfileCategory = MaterialProfileEndpoint["post"]["parameters"]["path"]["category"];
+type MaterialAttachmentEndpoint = paths["/api/v1/hr/onboarding-materials/{intake_id}/attachment-corrections"];
+type MaterialAttachmentInput = MaterialAttachmentEndpoint["post"]["requestBody"]["content"]["multipart/form-data"];
 export type SubmittedOnboardingMaterial = paths["/api/v1/hr/onboarding-materials/{intake_id}/"]["get"]["responses"][200]["content"]["application/json"];
 type PreparationEndpoint = paths['/api/v1/hr/onboarding-cases/{onboarding_id}/preparation'];
 export type OnboardingPreparation = PreparationEndpoint['get']['responses'][200]['content']['application/json'];
@@ -41,6 +46,7 @@ export type ContractRenewalTransferInput = paths['/api/v1/hr/contract-renewals/{
 export type ContractRenewalManualResultInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/manual-result']['post']['requestBody']['content']['application/json'];
 export type ContractRenewalManualCompleteInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/manual-complete']['post']['requestBody']['content']['application/json'];
 export type ContractRenewalEmployeeDecisionInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/employee-decision']['post']['requestBody']['content']['application/json'];
+export type ContractRenewalDiscoveryResult = paths['/api/v1/hr/contract-renewals/discover']['post']['responses']['200']['content']['application/json'];
 export type ContractRenewalPmDecisionInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/pm-decision']['post']['requestBody']['content']['application/json'];
 export type ContractRenewalRestartInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/restart']['post']['requestBody']['content']['application/json'];
 
@@ -72,11 +78,13 @@ function historicalFileBody(draft: object, file?: File) {
 }
 
 export const hrApi = {
+  personAttendanceApprovals: (person_id: number, kind: "LEAVE" | "OVERTIME", date_from: string, date_to: string, page: number, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}/attendance-approvals', { params: { path: { person_id }, query: { kind, date_from, date_to, offset: (page - 1) * 20, limit: 20 } }, signal })),
+  personDailyRecords: (person_id: number, date_from: string, date_to: string, signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/people/{person_id}/attendance-days', { params: { path: { person_id }, query: { date_from, date_to } }, signal })),
   candidatePage: (query: CandidateQuery, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/candidates', { params: { query }, signal }),
   ),
-  candidateDetail: (candidate_id: number, signal: AbortSignal) => result(
-    erpApi.GET('/api/v1/hr/candidates/{candidate_id}', { params: { path: { candidate_id } }, signal }),
+  candidateDetail: (candidate_id: number, signal: AbortSignal, refresh_source = false) => result(
+    erpApi.GET('/api/v1/hr/candidates/{candidate_id}', { params: { path: { candidate_id }, query: { refresh_source } }, signal }),
   ),
   candidateSyncJobs: (page: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/integrations/candidate-sync-jobs', { params: { query: { page, page_size: 10 } }, signal }),
@@ -129,6 +137,7 @@ export const hrApi = {
       params: { path: { renewal_id } }, body,
     }),
   ),
+  discoverContractRenewals: () => result(erpApi.POST('/api/v1/hr/contract-renewals/discover')),
   recordContractRenewalPmDecision: (renewal_id: number, body: ContractRenewalPmDecisionInput) => result(
     erpApi.POST('/api/v1/hr/contract-renewals/{renewal_id}/pm-decision', {
       params: { path: { renewal_id } }, body,
@@ -227,6 +236,33 @@ export const hrApi = {
   materialEducationHistory: (intake_id: number, offset: number, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/education-corrections', {
       params: { path: { intake_id }, query: { offset } }, signal,
+    }),
+  ),
+  correctMaterialProfile: (intake_id: number, category: MaterialProfileCategory, body: MaterialProfileInput) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/profile-corrections/{category}', {
+      params: { path: { intake_id, category } }, body,
+    }),
+  ),
+  materialProfileHistory: (intake_id: number, category: MaterialProfileCategory, offset: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/profile-corrections/{category}', {
+      params: { path: { intake_id, category }, query: { offset } }, signal,
+    }),
+  ),
+  correctMaterialAttachment: (intake_id: number, draft: Omit<MaterialAttachmentInput, "file">, file: File) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/attachment-corrections', {
+      params: { path: { intake_id } },
+      body: { ...draft, file: file.name },
+      bodySerializer: () => {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(draft)) form.set(key, String(value));
+        form.set("file", file);
+        return form;
+      },
+    }),
+  ),
+  materialAttachmentHistory: (intake_id: number, field: string, offset: number, signal: AbortSignal) => result(
+    erpApi.GET('/api/v1/hr/onboarding-materials/{intake_id}/attachment-corrections', {
+      params: { path: { intake_id }, query: { field, offset } }, signal,
     }),
   ),
   materialSubmissions: (status: "REVIEW" | "PENDING" | "MATCHED" | "all", search: string, offset: number, signal: AbortSignal) => result(

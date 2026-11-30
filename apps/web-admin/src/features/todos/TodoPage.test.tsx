@@ -35,7 +35,7 @@ it("renders and reviews a PM renewal todo", async () => {
     renewal_id: 11,
     renewal: {
       id: 11, person_id: 7, person_name: "测试员工", employee_no: "MCE-007", employee_type: "在校实习生",
-      round_no: 1, stage: "待PM确认", original_ends_on: "2026-12-15", renewal_starts_on: "2026-12-16",
+      round_no: 1, version: 2, stage: "待PM确认", original_ends_on: "2026-12-15", renewal_starts_on: "2026-12-16",
       renewal_ends_on: "2027-03-15", employee_decision: "同意续签", missing_items: [], history: [],
       reminders: [{ key: "renewal:11:expiry:30:待PM确认", kind: "contract_renewal_expiry", due_days: 30, original_ends_on: "2026-12-15", stage: "待PM确认", recipient_kind: "PM", recipient_name: "当前PM", scheduled_for: "2026-11-15T02:00:00Z", state: "SCHEDULED_LOCAL" }],
     },
@@ -45,7 +45,7 @@ it("renders and reviews a PM renewal todo", async () => {
   expect(screen.getByText("距到期 30 天 · 收件人 当前PM")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "同意续签" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/approvals/todos/{task_id}/review", expect.objectContaining({
-    body: { version: 1, decision: "APPROVE", reason: "" },
+    body: { version: 2, decision: "APPROVE", reason: "" },
   })));
 });
 
@@ -53,12 +53,12 @@ it("places finance work in the inbox category and removes it when permission is 
   window.history.replaceState(null, "", "/todos?todo_category=INVOICE");
   get.mockImplementation((path: string) => Promise.resolve(ok(path.includes("project-work-items") ? { count: 1, items: [invoiceWorkFixture] } : { count: 0, items: [] })));
   const { rerender } = render(<TodoPage path="/todos" navigate={vi.fn()} canViewInvoiceTasks canProcessInvoices />);
-  expect(await screen.findByRole("table", { name: "待开票事项" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "开票待办" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("table", { name: "待开票申请" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "待开票" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByText("启动资料待办")).not.toBeInTheDocument();
   rerender(<TodoPage path="/todos" navigate={vi.fn()} />);
-  expect(screen.queryByRole("tab", { name: "开票待办" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("table", { name: "待开票事项" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "待开票" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "待开票申请" })).not.toBeInTheDocument();
   window.history.replaceState(null, "", "/");
 });
 
@@ -66,7 +66,7 @@ it("does not request invoice tasks for a user without finance access", async () 
   get.mockResolvedValue(ok({ count: 0, items: [] }));
   render(<TodoPage path="/todos" navigate={vi.fn()} />);
   await screen.findByRole("tab", { name: "审批待办" });
-  expect(screen.queryByRole("tab", { name: "开票待办" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "待开票" })).not.toBeInTheDocument();
   expect(get.mock.calls.some(([, options]) => options?.params?.query?.category === "INVOICE_PENDING")).toBe(false);
 });
 

@@ -14,6 +14,7 @@ import { hasBusinessAccess } from "../features/projects/permissions";
 import { requirementSection } from "../features/projects/requirementSections";
 import { canGroupFinanceApprovals, canViewFinanceApprovals } from "../features/finance-approvals/access";
 import { canOpenRenewalManagement } from "../features/hr/permissions";
+import { canViewFinanceHome } from "../features/finance-home/access";
 
 const CliPlanPage = lazy(() => import('../features/cli/CliPlanPage').then(module => ({ default: module.CliPlanPage })));
 const CliAuthorizePage = lazy(() => import('../features/cli/CliAuthorizePage').then(module => ({ default: module.CliAuthorizePage })));
@@ -25,7 +26,10 @@ const ScrollableListDemoPage = import.meta.env.DEV
 
 const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPage"));
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
-const PersonnelSchedulingPage = lazy(() => import('../features/personnel-scheduling/PersonnelSchedulingPage'));
+const FinanceHomePage = lazy(() => import('../features/finance-home/FinanceHomePage').then(module => ({ default: module.FinanceHomePage })));
+const ProjectPeoplePage = lazy(() => import('../features/personnel-scheduling/ProjectPeoplePage'));
+const PersonnelPoolPage = lazy(() => import('../features/personnel-scheduling/PersonnelPoolPage'));
+const ProjectPersonnelSummary = lazy(() => import('../features/projects/ProjectPersonnelSummary'));
 
 const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
@@ -81,9 +85,18 @@ export function AppRoutes({
   approvalDirectory,
   navigate,
 }: AppRoutesProps): ReactNode {
+  if (path === '/project-personnel') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return capabilities.can_view_projects
+      ? <ProjectPersonnelSummary key={user.id} navigate={navigate} /> : <PageState state="forbidden" />;
+  }
   if (path === '/project-people' || path === '/project-intern-pool') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return canReadScheduling(capabilities) ? <PersonnelSchedulingPage key={user.id} pool={path === '/project-intern-pool'} navigate={navigate} canReadPerson={hasBusinessAccess(capabilities,'hr.view_people')} /> : <PageState state="forbidden"/>;
+    if (!canReadScheduling(capabilities)) return <PageState state="forbidden"/>;
+    const canReadPerson = hasBusinessAccess(capabilities, 'hr.view_people');
+    return path === '/project-intern-pool'
+      ? <PersonnelPoolPage key={user.id} navigate={navigate} canReadPerson={canReadPerson} />
+      : <ProjectPeoplePage key={user.id} navigate={navigate} canReadPerson={canReadPerson} />;
   }
   const legacyPayment = legacyProjectPaymentPath(path);
   if (legacyPayment || path === projectPaymentPath || path.startsWith(projectPaymentPath + '/') || path === '/finance/approvals') {
@@ -94,6 +107,10 @@ export function AppRoutes({
       if (canGroupFinanceApprovals(capabilities) || !canViewFinanceApprovals(capabilities)) return <ProjectPaymentRedirect to={projectPaymentPath} navigate={navigate} />;
     }
     if (legacyPayment) return <PageState state="forbidden" />;
+  }
+  if (path === '/finance') {
+    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
+    return canViewFinanceHome(capabilities) ? <FinanceHomePage key={`finance:${user.id}`} capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
   }
   if (path === '/finance/banking') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
@@ -112,7 +129,8 @@ export function AppRoutes({
     canProcessInvoices={Boolean(financeAllowed(capabilities) && capabilities && hasBusinessAccess(capabilities, "annotation.create_settlement_invoice"))}
   />;
   if (path === '/' || /^\/workbench(?:\/|$)/.test(path)) return <OperationsWorkbench path={path} navigate={navigate}
-    canViewPeopleDashboard={capabilities ? hasBusinessAccess(capabilities, 'hr.view_people_dashboard') : capabilitiesFailed ? false : null} />;
+    canViewPeopleDashboard={capabilities ? hasBusinessAccess(capabilities, 'hr.view_people_dashboard') : capabilitiesFailed ? false : null}
+    canViewFinanceHome={capabilities ? canViewFinanceHome(capabilities) : capabilitiesFailed ? false : null} />;
   if (path === '/company-calendar') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return <CompanyCalendarPage canManage={hasBusinessAccess(capabilities, 'organization.manage_operating_calendar')} />;
@@ -175,7 +193,7 @@ export function AppRoutes({
       : <PageState state="forbidden" />;
   }
 
-  const isBusinessRoute = (path === "/hr/candidates" || path === "/hr/onboarding-materials" || /^\/hr\/onboarding(?:\/\d+)?$/.test(path)) ||
+  const isBusinessRoute = (/^\/hr\/candidates(?:\/\d+)?$/.test(path) || path === "/hr/onboarding-materials" || /^\/hr\/onboarding(?:\/\d+)?$/.test(path)) ||
     /^\/finance\/(?:customers|billing-applications)(?:\/|$)/.test(path) ||
     /^\/(projects|requirements|applications|trials|quotations|acceptances|acceptance-groups|billing-applications|finance-groups|invoices|receipts|customers|people|external-people|hr-approvals|personnel-changes|organization|directory-sync)(\/|$)/.test(
       path,

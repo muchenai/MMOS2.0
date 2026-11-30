@@ -6,9 +6,11 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from ninja.errors import HttpError
 
+from modules.iam.services import user_display_names
+
 from ..models import PositionCostChange, PositionCostVersion
 from .position_cost_access import authorize, authorized_positions, cost_actor, summary_positions
-from .position_cost_commands import get_position_cost_change
+from .position_cost_commands import position_cost_change_dto
 from .position_cost_projection import cost_order, cost_response, require_cost_input
 from .position_costs import (
     _hourly,
@@ -58,7 +60,7 @@ def _pagination(offset, limit):
         raise HttpError(422, "分页范围无效")
 
 
-@cost_response("row", page=True)
+@cost_response("row", page=True, read_only=True)
 def position_cost_options(actor, *, search="", position_id=None, offset=0, limit=50):
     _pagination(offset, limit)
     _, _, positions = authorized_positions(actor, position_id=position_id)
@@ -70,9 +72,11 @@ def position_cost_options(actor, *, search="", position_id=None, offset=0, limit
                 position_code=row.position_code,
                 position_name=row.position_name,
                 company_id=row.company_id,
+                # Read-only label for a company the actor is already scoped to.
+                company_name=row.company.organization_name if row.company else None,
                 status=row.status,
             )
-            for row in positions[offset : offset + limit]
+            for row in positions.select_related("company")[offset : offset + limit]
         ],
         total=positions.count(),
         offset=offset,
@@ -80,7 +84,7 @@ def position_cost_options(actor, *, search="", position_id=None, offset=0, limit
     )
 
 
-@cost_response("row", page=True)
+@cost_response("row", page=True, read_only=True)
 def current_position_cost_summary(actor, *, offset=0, limit=50):
     _pagination(offset, limit)
     positions = summary_positions(actor).order_by(*cost_order(actor))
@@ -133,7 +137,7 @@ def _summary_daily_costs(positions, month):
     }
 
 
-@cost_response("change", page=True)
+@cost_response("change", page=True, read_only=True)
 def list_position_cost_changes(actor, *, position_id=None, offset=0, limit=50):
     _pagination(offset, limit)
     _, company_id, positions = authorized_positions(actor, position_id=position_id)
@@ -141,8 +145,12 @@ def list_position_cost_changes(actor, *, position_id=None, offset=0, limit=50):
     if company_id is not None:
         changes = changes.filter(company_id=company_id)
     changes = changes.order_by("-created_at", "-pk")
+    page = list(changes[offset : offset + limit])
+    names = user_display_names(row.actor_id for row in page)
     return dict(
-        items=[get_position_cost_change(row.pk) for row in changes[offset : offset + limit]],
+        items=[
+            {**position_cost_change_dto(row), "actor_name": names[row.actor_id]} for row in page
+        ],
         total=changes.count(),
         offset=offset,
         limit=limit,
@@ -172,7 +180,7 @@ def _row(item):
     )
 
 
-@cost_response("row", page=True)
+@cost_response("row", page=True, read_only=True)
 def list_position_costs(
     actor,
     *,

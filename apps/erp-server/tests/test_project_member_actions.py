@@ -450,7 +450,7 @@ def test_recruitment_write_rechecks_project_revocation_after_lock(recruitment_me
         assert not RecruitmentRequest.objects.filter(project=project).exists()
 
 
-def test_pa_output_and_attendance_self_reads_honor_each_projects_read_switch():
+def test_pa_output_self_reads_honor_read_switch_while_attendance_follows_role():
     from django.core.exceptions import PermissionDenied
 
     from modules.annotation.attendance_access import attendance_project
@@ -473,16 +473,30 @@ def test_pa_output_and_attendance_self_reads_honor_each_projects_read_switch():
         project_origin="HISTORICAL_IMPORT",
     )
     ProjectRoleAssignment.objects.create(project=other, role="PA", person=person)
+    unrelated = Project.objects.create(
+        project_code="UNRELATED-PA",
+        project_name="无角色项目",
+        customer=project.customer,
+        pm=project.pm,
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+    )
     delegate(pm, project)
+    # The PM's per-project read switch gates PA output reads.
     with pytest.raises(PermissionDenied):
         output_fact_project(actor, project.pk)
-    with pytest.raises(PermissionDenied):
-        attendance_project(actor, project.pk)
     assert output_fact_project(actor, other.pk).pk == other.pk
-    assert attendance_project(actor, other.pk)[1].pk == other.pk
     assert {p["project_id"] for p in output_projects(actor, {})["items"]} == {other.pk}
-    assert {p["project_id"] for p in monthly_attendance_projects(actor, {})["items"]} == {other.pk}
+    # Self-scoped monthly attendance follows the PA role, not the output read switch.
+    assert attendance_project(actor, project.pk)[1].pk == project.pk
+    assert attendance_project(actor, other.pk)[1].pk == other.pk
+    with pytest.raises(PermissionDenied):
+        attendance_project(actor, unrelated.pk)
+    assert {p["project_id"] for p in monthly_attendance_projects(actor, {})["items"]} == {
+        project.pk,
+        other.pk,
+    }
     for code in ("view_project_output", "view_monthly_attendance"):
         grant_operation(person, "annotation." + code, "all")
     assert output_fact_project(actor, project.pk).pk == project.pk
-    assert attendance_project(actor, project.pk)[1].pk == project.pk
+    assert attendance_project(actor, unrelated.pk)[1].pk == unrelated.pk

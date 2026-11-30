@@ -101,6 +101,13 @@ it("sends combined filters and paging to the API and shows source values separat
   expect(api.recordLocalTrainingAction).not.toHaveBeenCalled();
 });
 
+it("opens the full candidate detail route from the name column", async () => {
+  const navigate = vi.fn();
+  render(<FormalCandidatesPage syncPermissions={closedActions} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看候选人详情 候选甲" }));
+  expect(navigate).toHaveBeenCalledWith("/hr/candidates/42");
+});
+
 it("submits the source scope version shown when HR opened the confirmation", async () => {
   const version = "a".repeat(64);
   useRow({ can_assign_scope: true });
@@ -140,7 +147,7 @@ it("opens only the selected row, with its current training actions available imm
   let dialog = await dialogForTitle("候选甲");
   expect(within(dialog).getByRole("heading", { name: "首日评定" })).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "首日通过" })).toBeEnabled();
-  expect(within(dialog).getByRole("button", { name: "首日淘汰" })).toBeEnabled();
+  expect(within(dialog).queryByRole("button", { name: "首日淘汰" })).not.toBeInTheDocument();
   expect(within(dialog).queryByRole("button", { name: "次日通过" })).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: /close|关闭/i }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -165,7 +172,7 @@ it.each([
   { label: "次日淘汰", next: true, input: "实际补贴天数", value: "1.2", payload: { action: "day_two_eliminated", subsidy_days: "1.2" } },
   { label: "培训储备", next: true, input: "分流要求", value: "继续练习质检", payload: { action: "day_two_reserve", reserve_requirement: "继续练习质检" } },
 ])("preserves the $label input on failure and refreshes only after an explicit save", async ({ label, next, input, value, payload }) => {
-  useRow({ can_edit: true, day_one_passed: next, day_one_outcome: next ? "passed" : null });
+  useRow({ formal: next, can_edit: true, day_one_passed: next, day_one_outcome: next ? "passed" : null });
   api.recordLocalTrainingAction.mockRejectedValueOnce(new ApiError(409, "该记录需重新核对")).mockResolvedValueOnce(true);
   render(<FormalCandidatesPage syncPermissions={closedActions} />);
   fireEvent.change(screen.getByPlaceholderText("工作地点"), { target: { value: "线上" } });
@@ -225,6 +232,23 @@ it.each([
   fireEvent.click(within(dialog).getByRole("button", { name: button }));
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(api.recordLocalTrainingAction).toHaveBeenCalledExactlyOnceWith(42, { action });
+});
+
+it("corrects a recorded non-pass to second-day pass with an explicit reason", async () => {
+  useRow({ can_correct: true, can_create_onboarding: true, day_one_passed: true,
+    day_one_outcome: "passed", day_two_outcome: "reserve" });
+  api.recordLocalTrainingAction.mockResolvedValue(true);
+  render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  fireEvent.click(await screen.findByRole("button", { name: "办理 候选甲" }));
+  fireEvent.click(await screen.findByRole("button", { name: "更正为次日通过" }));
+  const form = within(await dialogForTitle("更正培训结果"));
+  expect(form.getByRole("button", { name: "保存更正" })).toBeDisabled();
+  expect(form.queryByLabelText("实际补贴天数")).not.toBeInTheDocument();
+  fireEvent.change(form.getByLabelText("更正原因"), { target: { value: "已核对原评定材料" } });
+  fireEvent.click(form.getByRole("button", { name: "保存更正" }));
+  await waitFor(() => expect(api.recordLocalTrainingAction).toHaveBeenCalledExactlyOnceWith(42, {
+    action: "day_two", correction_reason: "已核对原评定材料",
+  }));
 });
 
 it("allows a separate material-link grant without showing training actions", async () => {

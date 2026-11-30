@@ -7,6 +7,8 @@ from tests.granular_helpers import grant_operation
 from modules.annotation import services
 from modules.annotation.models import (
     PersonnelArrangement,
+    PersonnelManagementPeriod,
+    PersonnelScheduleEvidence,
     ProjectOutputFact,
     SchedulingProjectManagerPeriod,
 )
@@ -18,7 +20,7 @@ from .test_personnel_loans import create_hours
 from .test_personnel_loans import historical as historical
 from .test_personnel_loans import loan_roster as loan_roster
 from .test_personnel_reconciliation import configure, publish
-from .test_personnel_transfers import TODAY, TOMORROW, release, request, set_date
+from .test_personnel_transfers import TODAY, TOMORROW, decide, release, request, set_date
 from .test_personnel_transfers import roster as roster
 
 pytestmark = pytest.mark.django_db
@@ -356,6 +358,130 @@ def test_all_projects_selects_each_person_once_with_real_release_origin(roster):
     assert rows["items"][0]["project_id"] == roster.source.pk
 
 
+def roster_rows(f, **query):
+    query = {"view": "roster", "project_id": f.source.pk, "search": f.worker.employee_no, **query}
+    response = authenticated_client(f.original).get(ROOT + "rows", query)
+    assert response.status_code == 200
+    return response.json()["items"]
+
+
+@pytest.mark.parametrize(
+    "case,classification,reason,can_publish",
+    [
+        ("verified", "FULL_TIME", "", True),
+        # 类型来自人员主库；缺少可用管理期间时仍显示类型，但写明原因且不能办理。
+        ("missing", "FULL_TIME", "NO_MANAGEMENT_PERIOD", False),
+        ("unverified", "FULL_TIME", "MANAGEMENT_PERIOD_UNVERIFIED", False),
+        ("overlap", "FULL_TIME", "MANAGEMENT_PERIOD_CONFLICT", False),
+        # 兼职劳务等未对应的员工类型保持待核实。
+        ("unmapped", "UNKNOWN", "EMPLOYMENT_TYPE_UNMAPPED", False),
+        # 期间里记录的类型不再决定当前办理。
+        ("period-unknown", "FULL_TIME", "", True),
+        ("period-intern", "FULL_TIME", "", True),
+    ],
+)
+def test_roster_person_type_follows_person_master(
+    roster, case, classification, reason, can_publish
+):
+    if case == "missing":
+        roster.period.delete()
+    elif case == "unverified":
+        roster.evidence.verified = False
+        roster.evidence.save(update_fields=["verified"])
+    elif case == "overlap":
+        PersonnelManagementPeriod.objects.create(
+            person=roster.worker,
+            manager=roster.original_person,
+            starts_on=TODAY - timedelta(days=3),
+            classification="FULL_TIME",
+            evidence=PersonnelScheduleEvidence.objects.create(
+                source_system="roster",
+                source_key="worker-1-overlap",
+                source_version="2026",
+                verified=True,
+            ),
+            confirmed_by=roster.original,
+        )
+    elif case == "unmapped":
+        roster.worker.employment_type = "兼职劳务"
+        roster.worker.save(update_fields=["employment_type"])
+    elif case.startswith("period-"):
+        roster.period.classification = case.removeprefix("period-").upper()
+        roster.period.save(update_fields=["classification"])
+    (row,) = roster_rows(roster)
+    assert row["classification"] == classification
+    assert row["classification_reason"] == reason
+    # A person whose type awaits verification still has no published plan.
+    assert row["status"] == "UNPUBLISHED"
+    assert roster_rows(roster, status="UNPUBLISHED") == [row]
+    assert roster_rows(roster, classification=classification) == [row]
+    assert ("publish" in row["actions"]) == can_publish
+    if can_publish:
+        # 页面可办理的行，服务端按同一员工类型放行。
+        assert release(roster)["status"] == "SUCCEEDED"
+
+
+def test_intern_roster_row_carries_no_release_plan_status(intern):
+    (row,) = roster_rows(intern)
+    assert (row["classification"], row["classification_reason"], row["status"]) == (
+        "INTERN",
+        "",
+        "",
+    )
+    assert row["actions"] == ["rest"]
+    assert roster_rows(intern, status="UNPUBLISHED") == []
+    assert roster_rows(intern, status="PUBLISHED") == []
+    assert roster_rows(intern, classification="INTERN") == [row]
+
+
+def test_borrowed_roster_row_returns_loan_and_stays_while_overdue(loan_roster, monkeypatch):
+    from . import test_personnel_loans as loans
+
+    f = loan_roster
+    active = loans.start(loans.decide(f, loans.request(f, release(f, starts_on=TODAY))))
+    loan_id = active["arrangement_id"]
+
+    # 会话按当前（被替换的）时间签发，跨日后重新登录，避免会话过期误判为 401。
+    def borrowed():
+        query = {"view": "roster", "project_id": f.target.pk, "search": f.worker.employee_no}
+        response = authenticated_client(f.receiver).get(ROOT + "rows", query)
+        assert response.status_code == 200
+        return response.json()["items"]
+
+    def requested():
+        query = {"view": "requests", "project_id": f.target.pk, "arrangement_id": loan_id}
+        response = authenticated_client(f.receiver).get(ROOT + "rows", query)
+        assert response.status_code == 200
+        (row,) = response.json()["items"]
+        return row
+
+    (row,) = borrowed()
+    # 借入行带上借调本身，借入 PM 可在名单上直接归还。
+    assert (row["relation"], row["arrangement_id"], row["version"]) == (
+        "BORROWED",
+        loan_id,
+        active["version"],
+    )
+    assert (row["starts_on"], row["ends_on"], row["overdue"]) == (
+        TODAY.isoformat(),
+        TOMORROW.isoformat(),
+        False,
+    )
+    assert row["actions"] == ["return"]
+    overdue_day = TOMORROW + timedelta(days=1)
+    set_date(monkeypatch, overdue_day)
+    # 到期不自动结束：此人仍在借入项目名单中，标记已到期待归还。
+    (row,) = borrowed()
+    assert (row["overdue"], row["actions"]) == (True, ["return"])
+    assert requested()["overdue"] is True and "return" in requested()["actions"]
+    assert loans.return_loan(f, active)["result"]["status"] == "RETURNED"
+    (row,) = borrowed()
+    assert (row["ends_on"], row["overdue"], row["actions"]) == (overdue_day.isoformat(), False, [])
+    assert requested()["overdue"] is False
+    set_date(monkeypatch, overdue_day + timedelta(days=1))
+    assert borrowed() == []
+
+
 def test_backfill_only_offers_verified_projects_and_stops_after_request(historical):
     f, row, _ = historical
     configure(f)
@@ -634,3 +760,105 @@ def test_workspace_matches_project_read_authorization_for_pa(roster, scope):
     assert {row["id"] for row in result.json()["projects"]} == visible
     assert (roster.source.pk in visible) == (scope == "self")
     assert (roster.extra.pk in visible) == (scope == "all_except_self")
+
+
+def second_worker(f):
+    """与夹具员工条件相同的第二名全职员工，让同一 PM 同时持有多条申请。"""
+    from django.utils import timezone
+
+    from modules.annotation.models import ProjectMember
+    from modules.hr.models import Person
+
+    worker = Person.objects.create(
+        employee_no="WORKER-2", name="调配员工二", employment_status="EMPLOYED"
+    )
+    evidence = PersonnelScheduleEvidence.objects.create(
+        source_system="roster", source_key="worker-2", source_version="2026", verified=True
+    )
+    PersonnelManagementPeriod.objects.create(
+        person=worker,
+        manager=f.original_person,
+        starts_on=TODAY - timedelta(days=30),
+        classification="FULL_TIME",
+        evidence=evidence,
+        confirmed_by=f.original,
+    )
+    for project in (f.source, f.extra):
+        ProjectMember.objects.create(
+            project=project,
+            member_type="INTERNAL",
+            person=worker,
+            project_role="ANNOTATOR",
+            work_type="OFFICIAL",
+            status="ACTIVE",
+            joined_at=timezone.now() - timedelta(days=10),
+            name_snapshot=worker.name,
+        )
+        PersonnelArrangement.objects.create(
+            project=project,
+            person=worker,
+            actor=f.original,
+            manager=f.original_person,
+            kind="WORK",
+            status="ACTIVE",
+            starts_on=TODAY - timedelta(days=10),
+        )
+    return worker
+
+
+def request_rows(client, **query):
+    response = client.get(ROOT + "rows", {"view": "requests", **query})
+    assert response.status_code == 200
+    return response.json()["items"]
+
+
+def test_request_todo_filter_matches_todo_counts_and_lists_pending_first(roster):
+    other = second_worker(roster)
+    pending = request(roster, release(roster))
+    confirmed = request(
+        roster,
+        release(roster, key="release-2", person_id=other.pk),
+        key="request-2",
+        person_id=other.pk,
+    )
+    decide(roster, confirmed, key="decide-2", person_id=other.pk)
+    pending_id = pending["result"]["arrangement_id"]
+    confirmed_id = confirmed["result"]["arrangement_id"]
+    assert pending_id < confirmed_id
+
+    original = authenticated_client(roster.original)
+    assert original.get(ROOT + "todo-counts").json()["confirm"] == 1
+    # 原 PM 待确认的较早申请排在较新的已确认记录之前。
+    rows = request_rows(original)
+    assert [(r["arrangement_id"], r["status"]) for r in rows] == [
+        (pending_id, "PENDING"),
+        (confirmed_id, "CONFIRMED"),
+    ]
+    assert "decide_transfer" in rows[0]["actions"]
+    # 按待办筛选的条数与待办中心计数一致。
+    assert [r["arrangement_id"] for r in request_rows(original, todo="confirm")] == [pending_id]
+    assert request_rows(original, todo="return") == []
+    # 申请人等待对方确认的申请仍在全部记录中，但不是申请人本人的待办。
+    receiver = authenticated_client(roster.receiver)
+    assert {r["arrangement_id"] for r in request_rows(receiver)} == {pending_id, confirmed_id}
+    assert receiver.get(ROOT + "todo-counts").json()["confirm"] == 0
+    assert request_rows(receiver, todo="confirm") == []
+    response = original.get(ROOT + "rows", {"view": "roster", "todo": "confirm"})
+    assert response.status_code == 422
+
+
+def test_request_todo_filter_lists_overdue_loans_for_borrowing_side(loan_roster, monkeypatch):
+    from . import test_personnel_loans as loans
+
+    f = loan_roster
+    active = loans.start(loans.decide(f, loans.request(f, release(f, starts_on=TODAY))))
+    set_date(monkeypatch, TOMORROW + timedelta(days=1))
+    # 会话按替换后的时间签发，避免跨日后会话过期误判为 401。
+    receiver = authenticated_client(f.receiver)
+    assert receiver.get(ROOT + "todo-counts").json()["returns"] == 1
+    rows = request_rows(receiver, todo="return")
+    assert [(r["arrangement_id"], r["overdue"], "return" in r["actions"]) for r in rows] == [
+        (active["arrangement_id"], True, True)
+    ]
+    assert request_rows(receiver, todo="confirm") == []
+    assert request_rows(authenticated_client(f.original), todo="return") == []

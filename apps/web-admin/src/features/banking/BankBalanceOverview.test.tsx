@@ -21,7 +21,7 @@ it('shows account balances at the bottom of the finance overview and drills to t
   const region = await screen.findByRole('region', { name: '银行账户余额' });
   expect(screen.getByRole('region', { name: '财务概览' }).lastElementChild).toBe(region);
   expect(await within(region).findByText('基本户')).toBeInTheDocument();
-  expect(within(region).getByRole('columnheader', { name: '本期流入' })).toBeInTheDocument();
+  expect(within(region).getByRole('columnheader', { name: '收入' })).toBeInTheDocument();
   expect(within(region).getByRole('columnheader', { name: '银行余额' })).toBeInTheDocument();
   expect(within(region).getByRole('columnheader', { name: '核对差额' })).toBeInTheDocument();
   expect(within(region).getByRole('columnheader', { name: '核对截止' })).toBeInTheDocument();

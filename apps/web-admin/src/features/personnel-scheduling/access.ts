@@ -5,7 +5,15 @@ import type { Project, Row } from './api';
 export const canReadScheduling = (capabilities: Capabilities) =>
   hasBusinessAccess(capabilities, 'annotation.read_personnel_schedule');
 
-export const targetActions = ['transfer', 'loan', 'claim', 'edit_transfer'];
+export const targetActions = ['transfer', 'loan', 'claim', 'edit_transfer', 'pick'];
+/** 长期使用对应 transfer（管理 PM 变更），短期使用对应 loan（管理 PM 不变）。 */
+export const usageActions = ['transfer', 'loan'];
+
+/** 全职池把长期、短期两个入口合并为“提到我的项目”，在弹窗内选择使用方式。 */
+export function displayActions(actions: string[], view: string) {
+  if (view !== 'fulltime' || !actions.some((a) => usageActions.includes(a))) return actions;
+  return ['pick', ...actions.filter((a) => !usageActions.includes(a))];
+}
 
 export function eligibleTarget(
   project: Project,

@@ -49,8 +49,9 @@ test("finance reads four source types, preserves previous facts on retry failure
     await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     expect(new URL(page.url()).searchParams.get("return_to")).toBe("/finance/approvals/expense-claim");
     await expect(page.getByText("本次读取失败，保留上次成功内容。", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "展开行", exact: true }).click();
-    await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
+    // Attachment Feishu references sit in the diagnostics panel, which this re-read-capable user can open.
+    await page.getByText("读取记录与技术信息", { exact: true }).click();
+    await expect(page.getByRole("region", { name: "附件引用" }).getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "SYNTHETIC-INVOICE-REF", exact: true })).toHaveCount(0);
     const before = await (await finance.request.get(`${api}/${record.id}`)).json();
     expect(before.approved_amount).toBe("128.50");
@@ -78,7 +79,7 @@ test("finance reads four source types, preserves previous facts on retry failure
     const projectBefore = await (await finance.request.get(`${api}/${projectRecord.id}`)).json();
     await page.goto(`/finance/approvals/records/${projectRecord.id}`);
     await page.getByRole("button", { name: "下载附件", exact: true }).click();
-    await expect(page.getByText(/来源配置已停用或变化，暂不可下载/)).toBeVisible();
+    await expect(page.getByText(/飞书审批读取配置已停用或变更，暂不可下载/)).toBeVisible();
     await expect(page.getByText("合成审批申请事由", { exact: true }).first()).toBeVisible();
     expect((await pm.request.get(`${api}/${projectRecord.id}/attachments/0`)).status()).toBe(403);
     const projectAfter = await (await finance.request.get(`${api}/${projectRecord.id}`)).json();
@@ -90,12 +91,12 @@ test("finance reads four source types, preserves previous facts on retry failure
     await page.getByRole("row").filter({ has: page.getByRole("button", { name: "查看详情", exact: true }) }).click();
     await expect(page).toHaveURL(new RegExp(`/finance/approvals/expense-claim/records/${record.id}\\?`));
     await page.reload();
-    await expect(page.getByRole("heading", { name: "财务审批详情", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "展开行", exact: true }).click();
-    await expect(page.getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "审批详情", exact: true })).toBeVisible();
+    await page.getByText("读取记录与技术信息", { exact: true }).click();
+    await expect(page.getByRole("region", { name: "附件引用" }).getByText("SYNTHETIC-INVOICE-REF", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "返回审批列表", exact: true }).click();
     await expect(page).toHaveURL(/\/finance\/approvals\/expense-claim\?/);
-    await expect(page.getByRole("searchbox", { name: "搜索财务审批", exact: true })).toHaveValue("SYNTHETIC");
+    await expect(page.getByRole("searchbox", { name: "搜索审批记录", exact: true })).toHaveValue("SYNTHETIC");
     await expect(page.getByRole("menuitem", { name: "费用报销", exact: true })).toHaveClass(/ant-menu-item-selected/);
 
 

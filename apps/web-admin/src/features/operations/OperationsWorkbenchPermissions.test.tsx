@@ -52,13 +52,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('allows a bank-only finance overview without cash-journal permission', async () => {
+it('sends a bank-only finance account from the workbench to the finance home without cash-journal reads', async () => {
   caps = { ...baseCaps, can_view: false, can_view_bank_accounts: true };
   const originalGet = get.getMockImplementation()!;
-  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
+  get.mockImplementation(async (path: string, options: unknown) => path === '/api/v1/annotation-projects/capabilities'
+    ? ok({ ...EMPTY_CAPABILITIES, finance_access: true, can_view_bank_accounts: true, operations: { 'annotation.view_bank_accounts': true } })
+    : path.endsWith('/bank-balances') ? ok({ account_mode_active: true, items: [], field_access: fullFinanceAccess('bank') }) : originalGet(path, options));
   render(<AppProviders><App /></AppProviders>);
-  expect(await screen.findByRole('region', { name: '银行账户余额' }, { timeout: 5000 })).toBeInTheDocument();
-  expect(get.mock.calls.some(([path]) => path.endsWith('/cash-journal'))).toBe(false);
+  const home = await screen.findByRole('region', { name: '财务首页' }, { timeout: 10000 });
+  expect(window.location.pathname).toBe('/finance');
+  expect(await within(home).findByText('账户总余额')).toBeVisible();
+  expect(get.mock.calls.some(([path]) => path.endsWith('/cash-journal') || path.endsWith('/cash-overview'))).toBe(false);
 });
 
 it('defaults a combined operations and finance account to the operations dashboard', async () => {

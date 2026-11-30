@@ -9,7 +9,7 @@ from ninja import Schema
 from pydantic import BeforeValidator, Field, model_validator
 
 from erp_server.business import StrictSchema
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 
 def cash_money(value):
@@ -289,3 +289,16 @@ class CashOverviewOut(Schema):
     exclusions: list[CashExclusion]
     computed_at: datetime | None = None
     source_note: str | None = None
+
+
+class CashJournalSummary(Schema):
+    """Null means a field the figure is computed from is not fully readable.
+
+    The count is the journal list filtered to 待核对; the amounts are 未关联金额 summed
+    over the entries the overview counts, split by direction.
+    """
+
+    pending_review_count: int | None
+    unallocated_income_amount: str | None
+    unallocated_expense_amount: str | None
+    as_of: date

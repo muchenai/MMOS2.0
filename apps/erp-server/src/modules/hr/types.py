@@ -42,4 +42,10 @@ class DirectoryPersonResult:
     changed: bool
 
 
+# Shared approval-todo DTOs and the external presence decision vocabulary.
+from .external_presence_policy import InactivityAction as InactivityAction  # noqa: E402
+from .project_training_schemas import (  # noqa: E402
+    TrainingReminderDetail as TrainingReminderDetail,
+)
 from .recruitment_schemas import RecruitmentRequestOut as RecruitmentRequestOut  # noqa: E402
+from .schemas import ContractRenewalDetail as ContractRenewalDetail  # noqa: E402

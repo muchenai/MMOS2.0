@@ -15,10 +15,10 @@ it("places the authorized journal under finance while keeping operating breadcru
   expect(buildBreadcrumbs("/workbench/reports/7", "MMOS", []).map(item => item.label)).toEqual(["MMOS", "工作台", "经营周报详情"]);
 });
 it.each([
-  ["/billing-applications/9", "/acceptances", "验收管理", "开票申请详情"],
-  ["/finance/billing-applications/9", "/invoices", "开票管理", "开票申请详情"],
+  ["/billing-applications/9", "/billing-applications", "开票安排", "开票申请详情"],
+  ["/finance/billing-applications/9", "/invoices", "开票", "开票申请详情"],
   ["/acceptance-groups/7", "/acceptances", "验收管理", "合并验收详情"],
-  ["/finance-groups/7", "/invoices", "开票管理", "合并开票事项"],
+  ["/finance-groups/7", "/invoices", "开票", "合并开票申请"],
 ])("keeps the authorized parent link for %s", (path, parent, label, detail) => {
   expect(buildBreadcrumbs(path, "MMOS", [{ key: parent, label }])).toEqual([
     { label: "MMOS", href: "/" }, { label, href: parent }, { label: detail },
@@ -26,6 +26,23 @@ it.each([
   expect(buildBreadcrumbs(path, "MMOS", [])).toEqual([
     { label: "MMOS", href: "/" }, { label: "页面不存在或无权访问" },
   ]);
+});
+
+it("does not let a PMO billing detail fall back to the acceptance list", () => {
+  expect(buildBreadcrumbs("/billing-applications/9", "MMOS", [{ key: "/acceptances", label: "验收管理" }]).map(item => item.label)).toEqual(["MMOS", "页面不存在或无权访问"]);
+});
+
+it("shows the unclassified record list as its own level next to project payment", () => {
+  const navigation = [{ key: "finance-management", label: "财务", children: [{ key: "finance-approvals-records", label: "审批与付款", children: [
+    { key: "/finance/approvals/project-payment", label: "项目付款" }, { key: "/finance/approvals", label: "审批记录" },
+  ] }] }];
+  expect(buildBreadcrumbs("/finance/approvals", "MMOS", navigation).map(item => item.label)).toEqual(["MMOS", "财务", "审批与付款", "审批记录"]);
+  expect(buildBreadcrumbs("/finance/approvals/records/7", "MMOS", navigation)).toEqual([
+    { label: "MMOS", href: "/" }, { label: "财务" }, { label: "审批与付款", href: "/finance/approvals" },
+    { label: "审批记录", href: "/finance/approvals" }, { label: "审批详情" },
+  ]);
+  const single = [{ key: "finance-management", label: "财务", children: [{ key: "/finance/approvals", label: "审批与付款" }] }];
+  expect(buildBreadcrumbs("/finance/approvals", "MMOS", single).map(item => item.label)).toEqual(["MMOS", "财务", "审批与付款"]);
 });
 
 const items = [{ key: "project-center", label: "项目中心", children: [

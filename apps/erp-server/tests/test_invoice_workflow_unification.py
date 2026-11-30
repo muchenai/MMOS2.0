@@ -383,11 +383,15 @@ def test_historical_group_with_failed_handoff_is_not_lost():
 
 
 def test_stale_application_is_needs_info_before_pagination():
-    from modules.annotation.models import CustomerCompany
+    from decimal import Decimal
 
-    pmo, _, project, _, rows = accepted_pair()
+    pmo, _, _, _, rows = accepted_pair()
     assert post(pmo, BASE, application_payload(rows)).status_code == 200
-    CustomerCompany.objects.filter(pk=project.company_id).update(full_name="购方名称已更正")
+    # Buyer facts are confirmed by finance (9345e480) and no longer stale the
+    # instruction; a changed acceptance target still does.
+    AcceptanceBillingRequest.objects.filter(batch_id=rows[0]["acceptance_id"]).update(
+        current_target_amount=Decimal(rows[0]["amount"]) + Decimal("10.00")
+    )
     listing = matters(pmo, status="NEEDS_INFO", limit=1)
     assert listing["count"] == 1
     assert listing["items"][0]["source_status"] == "NEEDS_RECONFIRMATION"

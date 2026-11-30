@@ -2,16 +2,16 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
 from types import MappingProxyType
 
 from django.core.exceptions import PermissionDenied
-from django.utils import timezone
 
 from ..finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE
 from ..models import User
 from ..read_scope import memoized_immutable_read
+from .active_users import active_user
 from .business_authorization import business_authorization_summary, business_permissions_enabled
-from .lifecycle_access import access_ended_user_ids
 
 
 @dataclass(frozen=True)
@@ -31,16 +31,7 @@ def finance_authorization(actor) -> FinanceAuthorization:
     # Do not accept caller-supplied flags, duck-typed IDs, or integration users.
     user = None
     if isinstance(actor, User) and actor.pk is not None and not actor._state.adding:
-        user = (
-            User.objects.filter(
-                pk=actor.pk,
-                is_active=True,
-                is_integration_principal=False,
-                integration_authorities__isnull=True,
-            )
-            .exclude(pk__in=access_ended_user_ids(timezone.now()))
-            .first()
-        )
+        user = active_user(actor, exclude_access_ended=True)
     summary = business_authorization_summary(user, granular=True) if granular and user else {}
     valid = bool(user and (not granular or user.is_superuser or summary.get("person_id")))
     return FinanceAuthorization(
@@ -96,7 +87,11 @@ def finance_field_access(actor, resource, *, owner_person_id=None, context=None)
     definitions = FINANCE_FIELDS.get(resource, {})
     workspace = finance_workspace_allowed(actor, context=context)
     manual_fields = resource in {"cash_balance", "bank"}
-    current = User.objects.filter(pk=context.actor_id).first() if not context.granular else None
+
+    @cache
+    def current():
+        # Only manual legacy fields consult Django grants; read the user once, on demand.
+        return User.objects.filter(pk=context.actor_id).first()
 
     def legacy_allowed(field, action="view"):
         manual = manual_fields or (
@@ -115,7 +110,10 @@ def finance_field_access(actor, resource, *, owner_person_id=None, context=None)
                 "bank_import_row_id",
             }
         )
-        return not manual or bool(current and current.has_perm(field.code(action)))
+        if not manual:
+            return True
+        user = current()
+        return bool(user and user.has_perm(field.code(action)))
 
     full_grants = {
         key: workspace

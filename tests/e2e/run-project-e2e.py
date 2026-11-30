@@ -49,23 +49,39 @@ def set_current_owner(path):
     # 0600 paths. Preserve the restricted DACL, but assign the actual user before
     # any session material is written. Failure must abort credential generation.
     if os.name == "nt":
+        pwsh = shutil.which("pwsh")
+        # Persist only the modified owner section. The Set-Acl provider also
+        # requests audit permissions unavailable to ordinary local test runs.
+        persist_owner = (
+            "[System.IO.FileSystemAclExtensions]::SetAccessControl($item,$acl)"
+            if pwsh
+            else "$item.SetAccessControl($acl)"
+        )
         subprocess.run(
             [
-                shutil.which("pwsh") or "powershell",
+                pwsh or "powershell",
                 "-NoProfile",
                 "-Command",
                 (
                     "$ErrorActionPreference='Stop'; "
+                    "$item=Get-Item -LiteralPath $env:PROJECT_E2E_PRIVATE_PATH; "
+                    "$acl=Get-Acl -LiteralPath $env:PROJECT_E2E_PRIVATE_PATH; "
                     "$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; "
-                    "$path=$env:PROJECT_E2E_PRIVATE_PATH; "
-                    "icacls.exe $path /setowner ('*'+$sid.Value) | Out-Null; "
-                    "if ($LASTEXITCODE) {exit 1}; "
-                    "$rights=if ((Get-Item -LiteralPath $path).PSIsContainer) "
-                    "{'(OI)(CI)F'} else {'F'}; "
-                    "icacls.exe $path /grant:r ('*'+$sid.Value+':'+$rights) | Out-Null; "
-                    "if ($LASTEXITCODE) {exit 1}; "
-                    "$owner=(Get-Acl -LiteralPath $path).GetOwner($sid.GetType()); "
-                    "if ($owner.Value -ne $sid.Value) {exit 1}"
+                    "$sidType=[System.Security.Principal.SecurityIdentifier]; "
+                    "if($acl.GetOwner($sidType).Value -ne $sid.Value){"
+                    "$acl.SetOwner($sid); "
+                    "$full=[System.Security.AccessControl.FileSystemRights]::FullControl; "
+                    "$rules=@($acl.GetAccessRules($true,$true,$sidType) | Where-Object {"
+                    "$_.IdentityReference.Value -eq $sid.Value -and "
+                    "$_.AccessControlType -eq 'Allow' -and "
+                    "($_.FileSystemRights -band $full) -eq $full}); "
+                    "if(-not $rules){"
+                    "$inherit=if($item.PSIsContainer){'ContainerInherit,ObjectInherit'}"
+                    "else{'None'}; "
+                    "$rule=[System.Security.AccessControl.FileSystemAccessRule]::new("
+                    "$sid,$full,$inherit,'None','Allow'); $acl.AddAccessRule($rule)}; "
+                    f"{persist_owner}"
+                    "}"
                 ),
             ],
             env={
@@ -694,12 +710,12 @@ def main(mode, arguments, *, partition=None):
         from modules.iam.use_cases.permission_conversion import converter_coverage
 
         assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
-        assert len(BUSINESS_CATALOG) == 648
+        assert len(BUSINESS_CATALOG) == 655
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
         assert len(coverage["implemented_operations"]) == 105
-        assert len(coverage["manual_only_operations"]) == 543
-        assert coverage["version"] == "onboarding-company-account-and-project-member-grants.v24"
+        assert len(coverage["manual_only_operations"]) == 550
+        assert coverage["version"] == "material-profile-explicit-grants.v28"
         assert {
             "annotation.request_quotation_amendment",
             "annotation.review_quotation_amendment",
@@ -709,9 +725,9 @@ def main(mode, arguments, *, partition=None):
         } <= set(coverage["implemented_operations"])
         # 查询已经接入，仍必须显式授权，不能加入历史权限自动转换。
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
-        # Pin the reviewed v24 assignment of every code; print the differences on drift.
+        # Pin the reviewed v28 assignment of every code; print the differences on drift.
         expected = json.loads(
-            (Path(__file__).parent / "project-settings" / "permission-v24.json").read_text(
+            (Path(__file__).parent / "project-settings" / "permission-v28.json").read_text(
                 encoding="utf-8"
             )
         )

@@ -7,6 +7,7 @@ from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from tests.test_granular_acceptance import make_pmo_reviewer
 
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation.models import (
@@ -70,6 +71,9 @@ def approval_context(settings, granular):
                 ],
             )
         )
+        # 44107a86 (11-12): legacy acceptance review also needs a current PMO reviewer;
+        # project management grants alone no longer route the acceptance task here.
+        make_pmo_reviewer(person)
     trial = ProjectTrial.objects.create(project=project, status="SUCCEEDED", result="SUCCESS")
     revision = ProjectTrialResultRevision.objects.create(
         trial=trial,

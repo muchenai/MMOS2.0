@@ -4,6 +4,7 @@ import { ConfigProvider } from 'antd';
 import { AppProviders } from '../../app/AppProviders';
 import { fullFinanceAccess } from '../../test/financeFixtures';
 import { BankBatchReview } from './BankImports';
+import { BALANCE_HINTS } from './balanceHints';
 import type { BankBatch } from './api';
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { POST: post } }));
@@ -59,10 +60,13 @@ it('hides one click without the posting capability', () => {
   expect(screen.getByRole('button', { name: '跳过重复' })).toBeEnabled();
 });
 
-it('allows preview but disables posting until the individual opening is confirmed', () => {
+it('allows preview but disables posting until the individual opening is confirmed', async () => {
   open({ ...batch, opening_confirmed: false, rows: [row] });
   expect(screen.getByText('期初未确认')).toBeVisible();
-  expect(screen.getByRole('button', { name: '确认期初' })).toBeEnabled();
+  const opening = screen.getByRole('button', { name: '确认期初' });
+  expect(opening).toBeEnabled();
+  fireEvent.mouseEnter(opening);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(BALANCE_HINTS.opening);
   expect(screen.getByRole('button', { name: '一键入账' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '确认入账' })).toBeDisabled();
   expect(post).not.toHaveBeenCalled();

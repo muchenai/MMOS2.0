@@ -47,12 +47,12 @@ function AuthorizedProfile({ personId, capabilities, navigate, projectSummary }:
         <details><summary>查看项目参与信息</summary>{projectSummary}</details>
       </> },
       { key: 'dossier', label: '人员档案', children: <PersonDossierPanel projectView
-        dossier={row.dossier ?? { state: 'NOT_CONNECTED', attachment_fields: [] }}
+        source={row.feishu_source} dossier={row.dossier ?? { state: 'NOT_CONNECTED', attachment_fields: [], approval_attachments: [], approved_info_review_required: false }}
         canViewSensitive={hasBusinessAccess(capabilities, 'hr.view_person_sensitive_profile')}
         canViewAttachments={hasBusinessAccess(capabilities, 'hr.view_person_material_attachments')} /> },
       ...(hasBusinessAccess(capabilities, 'hr.view_onboarding_cases') ? [{
         key: 'recruitment', label: '招聘来源',
-        children: <PersonRecruitmentPanel personId={personId} navigate={navigate} readOnly />,
+        children: <PersonRecruitmentPanel personId={personId} source={row.feishu_source} navigate={navigate} readOnly />,
       }] : []),
     ]} />
   </>;

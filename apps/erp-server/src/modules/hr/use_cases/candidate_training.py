@@ -11,7 +11,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from modules.annotation.models import Project
-from modules.annotation.project_status import TERMINAL_PROJECT_STATUSES
+from modules.annotation.types import TERMINAL_PROJECT_STATUSES
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam_services
 from modules.organization import services as organization_services
@@ -70,14 +70,18 @@ def _within_training_scope(actor, candidate, scope, *, write=False, lock=False):
         return False
     person_id, departments = scope
     if candidate.training_project_id:
+        from modules.annotation.services import member_project_ids
+
         project = (
             Project.objects.select_for_update().get(pk=candidate.training_project_id)
             if lock
             else candidate.training_project
         )
         return bool(
-            person_id
-            and project.pm_id == person_id
+            (
+                (person_id and project.pm_id == person_id)
+                or project.pk in member_project_ids(actor, "training_assess")
+            )
             and (not write or project.status not in TERMINAL_PROJECT_STATUSES)
         )
     department_id = candidate.training_department_id
@@ -214,6 +218,9 @@ def _link_passed_training(candidate, result):
         from .onboarding_company_account import ensure_account_request
 
         ensure_account_request(onboarding)
+    from .onboarding_anomalies import sync_onboarding_intent_reminders
+
+    sync_onboarding_intent_reminders(onboarding, candidate)
     return {**result, "onboarding_id": onboarding.pk, "onboarding_link_issue": None}
 
 
@@ -305,8 +312,10 @@ def record_local_training_pass(
     if correction_reason is not None:
         _authorize(actor, CORRECT_TRAINING)
         correction_reason = correction_reason.strip()
-        if not correction_reason or len(correction_reason) > 200 or outcome != "eliminated":
-            raise HttpError(422, "请填写更正原因，并选择淘汰结果")
+        if not correction_reason or len(correction_reason) > 200:
+            raise HttpError(422, "请填写有效更正原因")
+        if outcome != "eliminated" and not (day == 2 and outcome == "passed"):
+            raise HttpError(422, "请选择有效的淘汰或第二天通过结果")
     if day not in (1, 2):
         raise HttpError(400, "培训日须为第一天或第二天")
     if outcome not in {"passed", "eliminated", "reserve"} or (day == 1 and outcome == "reserve"):
@@ -324,6 +333,10 @@ def record_local_training_pass(
         if scope is not None:
             raise PermissionDenied
         raise HttpError(404, "未找到候选人")
+    if candidate.details.get("training_flow") == "project_v1":
+        raise HttpError(409, "本候选人使用项目培训流程，请从项目评定入口办理")
+    if settings.HR_ONBOARDING_ENABLED and day == 1 and outcome == "eliminated":
+        raise PermissionDenied("人发基础培训淘汰本期冻结")
     if (correction_reason is not None and scope is not None) or not _within_training_scope(
         actor, candidate, scope, write=True, lock=True
     ):
@@ -389,16 +402,26 @@ def record_local_training_pass(
         else:
             result["reserve_requirement"] = reserve_requirement.strip()
     if day == 2 and outcome == "passed":
+        if correction_reason and previous.get("onboarding_id"):
+            result["onboarding_id"] = previous["onboarding_id"]
+        prior_subsidy = subsidy_fact(details) if correction_reason else None
+        if prior_subsidy and payroll.read_training_subsidies([candidate.pk], include_amount=False):
+            result["subsidy_review"] = {
+                "basis": prior_subsidy[0],
+                "subsidy_days": prior_subsidy[1].get("subsidy_days"),
+            }
         result = _link_with_recovery(candidate, result)
         if result.get("onboarding_id") and not _reconcile_after_training(candidate):
             result["onboarding_link_issue"] = "onboarding_conflict"
 
-    if correction_reason is not None:
+    if correction_reason is not None and outcome == "eliminated":
         result["onboarding_id"] = previous.get("onboarding_id")
         if result["onboarding_id"] is not None:
             _terminate_corrected_onboarding(actor, candidate, result["onboarding_id"], now)
     if correction_reason is not None:
-        result["subsidy_correction_reason"] = correction_reason
+        result["correction_reason"] = correction_reason
+        if outcome == "eliminated":
+            result["subsidy_correction_reason"] = correction_reason
     candidate.details = {
         **details,
         "local_training": {**training, day_key: result, "schedule": schedule},
@@ -406,6 +429,10 @@ def record_local_training_pass(
     if outcome == "eliminated":
         publish_subsidy(actor, candidate.pk, subsidy_fact(candidate.details))
     candidate.save(update_fields=["details", "updated_at"])
+    if day == 2 or outcome == "eliminated":
+        from .onboarding_handoffs import resolve_training_handoffs
+
+        resolve_training_handoffs(actor, candidate.pk)
     if correction_reason is not None and result["onboarding_id"] is not None:
         _reconcile_after_training(candidate)
     after = {
@@ -537,11 +564,13 @@ def _local_candidates(*, legacy_only=False, include_samples=True):
     return Candidate.objects.filter(source)
 
 
-def training_candidates_in_scope(actor, *, write=False):
+def training_candidates_in_scope(actor, *, write=False, candidate_ids=None):
     scope = _training_scope(actor)
     candidates = _local_candidates().select_related(
         "training_project", "training_department", "formal_source"
     )
+    if candidate_ids is not None:
+        candidates = candidates.filter(pk__in=candidate_ids)
     return [
         candidate
         for candidate in candidates
@@ -620,6 +649,7 @@ def local_training_candidates(actor):
                 "onboarding_link_issue": second.get("onboarding_link_issue"),
                 "can_edit": can_assess,
                 "can_create_onboarding": can_assess and can_create,
+                "can_eliminate_first_day": not settings.HR_ONBOARDING_ENABLED,
                 "can_correct": bool(latest) and can_assess and can_correct,
                 "can_verify_number": can_edit and scope is None,
                 "can_assign_scope": can_edit and scope is None,
@@ -726,6 +756,8 @@ def assign_training_scope(actor, candidate_id, *, kind, target_id, reason, expec
     candidate = _local_candidates().select_for_update().filter(pk=candidate_id).first()
     if candidate is None:
         raise HttpError(404, "未找到候选人")
+    if candidate.training_checkouts.filter(match_state="matched").exists():
+        raise HttpError(409, "已签退关联的培训项目已锁定，请核对原签退和培训事实")
     if _is_formal(candidate):
         if expected_version != training_scope_review_version(candidate):
             raise HttpError(409, "培训归属已变化，请刷新候选详情后重新核对")

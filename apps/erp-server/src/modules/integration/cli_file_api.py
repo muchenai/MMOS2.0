@@ -6,7 +6,7 @@ from ninja import Router, Schema
 from ninja.errors import HttpError
 
 from erp_server.business import ERRORS, PositiveId
-from modules.iam.authentication import ErpSessionAuth
+from modules.iam.types import ErpSessionAuth
 
 from . import services
 

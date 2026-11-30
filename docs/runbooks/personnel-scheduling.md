@@ -18,10 +18,11 @@
 | MEMBERSHIP_FACT | ProjectMember 的人员或外部主体、项目、状态及加入退出时间 | 无项目、身份未对应、归属有争议或业务日期未知时单列。外部主体留在原系统。每条关系与实际项目核对 |
 | TRIAL_RECOMMENDATION_ONLY、TRIAL_CANDIDATE_ONLY | 试标推荐请求的池、结果、候选来源及原请求关联 | IDLE 与 OTHER_PROJECT 都只是试标候选来源。旧全职公开池需另取发布日期、可用日、撤回及承接证据 |
 | RETAIN_TRIAL_RESULT | 原试标借调 ID、人员、试标、来源、原状态、记录版本、处理时间和已关联成员 | PENDING 保持待处理，原 APPROVED 等结果保留在试标业务。核对真实双方、区间及审批凭证后才可引用历史依据 |
+| BOOKED_BEFORE_RETURN | 某人有已确认或借调中的未归还借调，而开始日不早于它的待确认／已确认借调或长期使用已经存在；行内含后续安排的人员、类型、状态、项目、管理 PM、起止日、版本，以及挡住它的借调 `blocking_loan_ids` | 2026-11-28 起归还前不能再预订此人。逐条与借入方、提人方核对：由借入方先归还在前的借调，或由提人方取消后续安排后重新申请。不处理时，已确认的后续安排到开始或生效日会停在 BLOCKED（`AWAITING_RETURN`）；归还日与后续借调重叠时返回 `FOLLOWING_PLAN_EXISTS`，须先取消后续安排 |
 | 旧跨线审批、历史换项、实习调休 | 需业务方交付原始清单，保留实例 ID、原状态、原责任人、实际批准时间、区间及恢复依据 | 当前无完整权威导出。逐项交接未完成事项，原 PM 身份或有效期无法证明时留待核实，禁止生成同意或用系统时间代填批准日 |
 
 4. 给每一行候选绑定来源系统、表、主键及版本或快照、稳定人员和项目编号、原状态、业务日起止、真实操作时间、核验人和证据。分别记录“仅保留原事实”“可由业务方确认”“待核实原因”。从来源总数核平到各分类总数，避免同一源版本重复处理。当前没有针对未知旧表的导入器。
-5. 对证据完整的初始名单，由有权 PM 或已授权 PMO 通过 `annotation.services.confirm_personnel_roster` 分人确认。保留来源与首次确认截点，不向前补造期间。历史回填必须先审查实际导出、字段映射及逐人处理清单，再在副本演练可重放的迁移，记录源记录、目标记录、幂等键、失败原因和复核人。演练核平才可申请生产执行。缺失分类、历史原 PM 或业务日的行保持待核实。
+5. 对证据完整的初始名单，由有权 PM 或已授权 PMO 通过 `annotation.services.confirm_personnel_roster` 分人确认。调用方不再传入人员类型，期间类型由人员主库员工类型映射得出，并另存 `hr_employment_type` 证据；员工类型未对应时期间记为待核实，员工类型修正前不能办理当前安排。保留来源与首次确认截点，不向前补造期间。历史回填必须先审查实际导出、字段映射及逐人处理清单，再在副本演练可重放的迁移，记录源记录、目标记录、幂等键、失败原因和复核人。演练核平才可申请生产执行。缺失分类、历史原 PM 或业务日的行保持待核实。
 
 ## 来源、权限与历史核对
 
@@ -68,7 +69,7 @@
 | 06 | 按日换项、未确认及缺产出 | 通过 | IAB 换项按期生效，QA-001 详情保留“生效中”，生效日出勤独立“待核实”。`effective_plan_detail_checks_actual_day_without_creating_todos` 通过真实 HTTP 核对缺行、3 小时有效出勤及更正，未增待办或通知。[详情](evidence/personnel-scheduling/activation-output-unverified.jpg) |
 | 07 | 改日期或项目、告知原 PM、失败保留计划 | 通过 | `changed_transfer_notifies_origin_and_invalid_change_preserves_plan` 实测原 PM 通知含前后日期，无效改期后状态、日期、版本和通知数保持；`changed_plan_invalidates_old_task_and_cancel_releases_pool` 覆盖跨目标改期及旧任务。 |
 | 08 | 生效前取消、幂等与代办知会 | 通过 | `changed_plan_invalidates_old_task_and_cancel_releases_pool`、`due_task_racing_with_change_or_cancel_applies_at_most_one_transition`；PA 审计及补发见 `pa_notice_failure_retry_deduplicates_without_business_replay`。 |
-| 09 | 取消后仅恢复有效预释放及其他确认安排 | 通过 | `cancel_transfer_respects_source_release_and_existing_loan` 同人有已确认借调时取消换项，在借调覆盖日仍不可领取；次日仅未撤回的原发布恢复可见，借调仍 CONFIRMED。 |
+| 09 | 取消后仅恢复有效预释放及其他确认安排 | 通过 | `cancel_transfer_respects_source_release_and_returned_loan`（2026-11-28 按归还前禁止预订改写）：同人有已确认借调时确认换项返回 `LOAN_NOT_RETURNED`，申请保持待确认且版本不变；归还后才可确认。取消换项不改动已归还借调，归还当日仍不可领取，次日仅未撤回的原发布恢复可见。 |
 | 10 | PA 范围、原 PM 变更、历史处理及只读 | 通过 | `pa_cannot_confirm_for_another_project_of_the_same_pm`、`original_pm_change_rechecks_replay_and_activation`、`historical_cancel_uses_verifiable_requesting_side`；IAB 未授权直达及人事/PMO 只读。 |
 | 11 | 5h+3h 支援、缺流程补办 | 通过 | `same_day_loan_return_preserves_original_ownership_and_hours` 验证原管理及两个项目工时，`historical_submission_stays_open_until_reviewed` 验证无覆盖事项。 |
 | 12 | 双项目 4+4、8+8、重复同步 | 通过 | `cross_project_hours_are_reviewed_by_each_side` 覆盖 4+4、8+8、5+4 与单项目 9 小时。双项目合计超 8 小时仅各自提醒复核。IAB 可见本人项目 5 小时证据。 |
@@ -87,9 +88,9 @@
 | 25 | 各类 PA 代办知会、收件人及失败补发 | 通过 | `each_pa_action_notifies_the_represented_pm_once` 逐类复投办理事件校验代表 PM、操作者、人员、业务日和入口。`current_project_roles_receive_one_resume_without_confirm_rights`、`manual_notice_redelivery_after_retry_limit_only_resends_notice` 验证实际恢复收件人及补发。 |
 | 26 | 分池、跨页选择、前 PM 快照、敏感资料 | 通过 | IAB 跨页勾选及无权直达；`future_rest_keeps_projects_until_due_and_snapshots_former_pm`、`personal_warning_visibility_query_count_is_bounded`、`session_and_project_boundaries` 校验快照和授权边界。 |
 | 27 | 旧池和未完成审批原始证据、多项目、未知 | 不通过 | `legacy_preflight_reports_only_source_facts_in_read_only_snapshot` 验证只读保留。缺旧公开池、历史调休和未结跨线审批权威导出，待逐条核平并批准迁移。 |
-| 28 | 借调含首尾、次日无覆盖、不换管理 PM | 通过 | `pending_is_unoccupied_and_conflicts_respect_inclusive_end`、`expiry_is_next_day_and_duplicate_worker_run_is_stale`、`same_day_loan_return_preserves_original_ownership_and_hours`。 |
+| 28 | 借调含首尾、次日无覆盖、不换管理 PM | 通过 | `same_day_loan_return_preserves_original_ownership_and_hours` 验证待确认不占用、归还当日覆盖、次日无覆盖，管理 PM 与成员关系不变；`database_rejects_overlaps_with_executed_loans` 保留计划区间的数据库底线。2026-11-28 起到期不自动结束：`unreturned_loan_blocks_every_new_booking` 验证计划区间重叠返回 `SECONDMENT_OVERLAP`，截止日后未归还的短期或长期申请返回 `LOAN_NOT_RETURNED`，归还后可再办理。 |
 | 29 | 提前还当日计入、次日缺流程、PA 留痕 | 通过 | `early_return_frees_only_following_dates`，IAB QA-002 提前还及 PM1 查看原 PM 侧通知/PA 留痕，缺流程走实际用人 PM 补办。 |
-| 30 | 到期独立于产出、晚执行、重放与早还竞争 | 通过 | `early_return_and_expiry_concurrently_produce_one_terminal_event` 以两个真实 PostgreSQL 连接在屏障处同时发起早还与到期，只出现一个终态事件和一次版本增加。`expiry_is_next_day_and_duplicate_worker_run_is_stale` 验证包含末日且重放不扩大区间。 |
+| 30 | 到期独立于产出、晚执行、重放与早还竞争 | 通过 | 2026-11-28 起到期改为提醒、须主动归还。`overdue_loan_stays_held_and_reminds_borrowing_side_once` 验证截止日当天到期任务返回 `NOT_DUE`，次日起返回 BLOCKED（`RETURN_REQUIRED`），借调保持借调中并继续占用，提醒借入 PM 和借入项目 PA 一次，重放不再发现任务。`overdue_return_and_reminder_concurrently_produce_one_terminal_event` 以两个真实 PostgreSQL 连接在屏障处同时发起超期归还与到期提醒，只有一个 `loan_returned`、没有 `loan_ended`，版本只增加一次。`borrowing_side_returns_overdue_loan_and_original_pm_cannot` 验证借入 PM 或其 PA 可超期归还，原 PM 返回 FORBIDDEN；`legacy_following_booking_waits_for_return`、`preflight_lists_bookings_made_before_return` 覆盖存量后续安排。 |
 | 31 | 未发布人员从异常直接补办 | 通过 | `historical_submission_stays_open_until_reviewed` 对换项与借调从产出直接开案并申请；IAB QA-024 未补预释放。 |
 | 32 | 待办归实际用人 PM，保留原归属 | 通过 | `business_date_pm_can_read_own_historical_exception_after_reassignment`；IAB PM2 由补办入口提交，PM1 从确认入口办理。 |
 | 33 | 仅同人、项目、日及已同意流程覆盖 | 通过 | `historical_loan_requires_evidence_for_this_person_project_and_day`、`pending_transfer_does_not_cover_new_management_period`、`early_return_frees_only_following_dates` 及 `historical_submission_stays_open_until_reviewed` 核对证据、状态与历史区间。 |
@@ -102,14 +103,14 @@
 | 40 | 能力任一、字段交集、实习日期/前 PM 及重置 | 不通过 | 已批准能力标签、学历、专业三个筛选字段待权威来源后实施；本轮不满足原条款全项。保留现有真实来源筛选。 |
 | 41 | 多行姓名/编号搜索、取消、分页与空错 | 通过 | `pool_is_independent_of_target_and_matches_search`，页面单测“只读空结果保留页签”与“权限更改后隐藏旧详情并显示查询失败”；IAB 取消两行关键词仍显示原 24 行。 |
 | 42 | 跨页全选、筛选变化清空、已占用不可领 | 通过 | IAB QA-012 翻页保留，换 QA-003 搜索清空，服务端全选只有一人；`reserved_intern_visible_without_any_repeat_claim` 与页面“全选查询范围的对象后修改搜索会清空勾选”。 |
-| 43 | 本人已发布仅撤回、已申请保留、内部调配 | 通过 | `same_pm_transfer_requires_withdrawing_own_release`、`withdraw_keeps_application_and_rejection_requires_reason`，页面“从全职公共池详情成功撤回后收起抽屉并保留当前查询”。 |
+| 43 | 本人已发布仅撤回、已申请保留、内部调配 | 通过 | `same_pm_transfer_requires_withdrawing_own_release`、`withdraw_keeps_application_and_rejection_requires_reason`，页面“从已释放全职详情成功取消预计释放后收起抽屉并保留当前查询”（2026-11-28 随待分配人员页拆分改名）。 |
 | 44 | 拖已选组或未选人仅预填、取消及权限一致 | 通过 | 2026-11-19 在 IAB 原生拖动 QA-003/004 已选组至乙项目，表单预填两人及目标；改选 QA-004/005 后拖未选 QA-003，仅预填 QA-003。两次均取消，未办理。修复项目文字阻挡原生落点及拖动提示换行引起目标位移；组件用例同时验证取消零提交及目标权限。见下方拖动截图。 |
 | 45 | 表单按方式展示、截止日与非法输入 | 通过 | IAB 核对普通换项和借调必填日期；QA-025 切为正式换项后隐藏借调截止日，提交后核实截止为 11 月 19 日，归还日为空。[补办正式换项](evidence/personnel-scheduling/backfill-transfer-no-return.jpg) 组件单测验证核实截止只取所选出勤最晚日，补办换项请求省略归还日。仅选 19 日而开始于 20 日、同时选择 18 日和 20 日而开始于 19 日，均提示开始日期不能晚于任一所选出勤日期，保留表单和勾选且没有提交请求。`historical_transfer_payload_verifies_selected_days_without_loan_end` 通过真实 HTTP 校验证据区间。 |
 | 46 | 状态可操作范围、结束项目历史补办 | 通过 | `pending_requester_cancellation_is_idempotent_and_ends_confirmation`、`changed_plan_invalidates_old_task_and_cancel_releases_pool`、`historical_submission_stays_open_until_reviewed` 和 `final_acceptance_blocks_activation_even_without_invoicing`；IAB 提前归还终态可查。 |
 | 47 | 双击幂等、部分成功、旧版本校验 | 通过 | 页面单测“办理前列出跨页人员，双击只发送一次并分别展示每人结果”；`batch_retry_and_individual_rollback`、`stale_arrangement_returns_observed_version_on_replay`。 |
 | 48 | 双待办定位、部分及全部关闭、不可重审 | 通过 | IAB 确认入口和补办入口，提交后移除重复办理动作；`partial_backfill_preserves_case_id_and_uncovered_detail`、`backfill_only_offers_verified_projects_and_stops_after_request`。 |
 | 49 | 详情返回、双日期、更正明细、撤权及失败显示 | 通过 | IAB 第 2 页详情改期保留查询、查看证据版及无权阻断。前端单测“逐行区分未提交、待确认、已替代和已解决并显示更正依据”，历史双日期见条 35。 |
-| 50 | 离线生效到期、真实对接验收 | 不通过 | IAB 关页后真实 Beat 生效，`expiry_is_next_day_and_duplicate_worker_run_is_stale` 验证到期。真实 SSO、飞书送达、生产产出和核算端到端仍待联调。 |
+| 50 | 离线生效到期、真实对接验收 | 不通过 | IAB 关页后真实 Beat 生效，`overdue_loan_stays_held_and_reminds_borrowing_side_once` 验证当前借调到期只提醒不结束，`same_day_confirmed_work_can_be_backfilled_after_leaving` 验证历史补办借调仍按截止日结束。真实 SSO、飞书送达、生产产出和核算端到端仍待联调。 |
 
 本表共 50 项，45 项通过、5 项不通过。页面对齐后前端最终本地回归覆盖人员调配、待办、面包屑与 App，8 个文件、139 项通过。测试使用替身的集成点按上表另行核对。
 
@@ -130,6 +131,24 @@ Windows 缺少 `uv.exe`，`pnpm contracts:check` 退出 1。已用隔离容器�
 四条后端回归在修复前失败，修复后相关五个测试文件共 185 项通过。负责人投影的 HTTP 测试文件在最终契约下 18 项通过；内置浏览器已核对普通及历史换项、借调的双方 PM 展示。以上测试范围有交集，不合并累加。
 
 最终改动后，全仓 `pnpm verify:static`、Web TypeScript、`pnpm build:web`、Django check、迁移漂移检查均通过。API 契约重新生成后，独立导出与生成的三份文件摘要一致。整分支代码审查通过；本地专项结果不代表全仓测试或远端 CI 全部通过。
+
+## 2026-11-28 在项人员与待分配人员拆分
+
+业务口径见[领域文档 2026-11-28 用户确认](../domain/personnel-scheduling.md#2026-11-28-用户确认)。
+
+- 页面：“在项人员”保留人员列表、申请与审批、调休记录、产出核实与补办、通知与日志；“待分配人员”只保留调休实习生和已释放全职。旧的待分配人员记录链接（含 `arrangement_id`、`case_id` 或记录类 `view`）替换跳转到在项人员对应页签。已释放全职只显示一个“提到我的项目”入口，在弹窗中选择长期或短期使用，分别提交原有的 `transfer`、`loan` 命令，后端接口不变。
+- 短期使用：到期不自动结束，借入行显示“已到期待归还”和“归还”按钮，待办增加“短期使用待归还”。上线前按本手册预检中的 `BOOKED_BEFORE_RETURN` 清点存量后续安排。
+- 本地验证（分支 `feat/personnel-pool-refactor`）：后端改动文件经测试门禁定向运行 109 项通过；Ruff、`python manage.py check`、迁移漂移检查通过，无新迁移；契约重新导出并生成客户端。前端 ESLint、TypeScript、`pnpm build:web` 通过。人员调配、待办与 `src/app` 目录 Vitest 共 25 个文件 302 项，首次运行 2 项失败：一项是新增归还用例未等待弹窗完成显示，补上等待后该文件 19 项通过；另一项是 `App.test.tsx` 在 25 个文件并发时超过 15 秒，单独重跑 35 项通过。`preview` 相关 11 个文件 90 项通过。
+- 未验证：ChatGPT 内置浏览器实际验收、定向 Playwright 主流程、指定提交的完整远端 CI。本机 Django 实际连接的数据库与 AGENTS.md 所写基线不一致，见开发进度记录。
+
+## 2026-11-29 申请记录与待办入口
+
+业务口径见[领域文档 2026-11-29 用户确认](../domain/personnel-scheduling.md#2026-11-29-用户确认)。
+
+- 接口：`GET /api/v1/annotation-projects/scheduling/rows` 新增可选查询参数 `todo`，取值为 `confirm` 或 `return`，仅适用于 `view=requests`；其他视图传入时返回 422。筛选和“待我处理在前”的排序都在搜索与分页之前执行，作用于完整结果集。不传 `todo` 的调用方只会看到排序变化，返回字段不变。
+- 页面：在项人员页签改名为“申请记录”，卡片右上角新增“全部记录 / 待我确认 / 待归还”切换，“重置筛选”不清除该切换。待办中心的计数按钮带上 `todo` 参数；旧链接 `?view=requests` 继续打开全部记录。
+- 本地验证（分支 `feat/personnel-requests-todo-entry`）：后端 `test_scheduling_workspace.py` 全部 39 项通过，其中新增 2 项分别覆盖原 PM 待确认、借入方待归还与计数一致。Ruff、`python manage.py check`、迁移漂移检查通过，无新迁移；契约已重新导出并生成客户端。前端 ESLint 与 TypeScript 通过；人员调配目录及 `SchedulingTodoLinks`、`TodoPage`、`TodoWorkspace` 共 9 个文件 77 项 Vitest 通过。
+- 未验证：内置浏览器实际验收、定向 Playwright、`pnpm build:web`，以及指定提交的完整远端 CI。
 
 ## 放行记录
 

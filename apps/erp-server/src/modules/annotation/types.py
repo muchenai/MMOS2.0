@@ -26,3 +26,7 @@ __all__ = [
 __all__ += ["CliAcceptanceOut", "CliApplicationOut", "CliQuotationOut"]
 
 __all__ += ["CliIncomeAllocationOut", "CliIncomeOut", "CliZeroGroupOut"]
+
+from .project_status import TERMINAL_PROJECT_STATUSES  # noqa: E402
+
+__all__ += ["TERMINAL_PROJECT_STATUSES"]

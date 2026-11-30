@@ -3,6 +3,7 @@ from typing import Annotated
 from django.http import HttpResponseRedirect
 from django.middleware.csrf import get_token
 from ninja import Router, Schema
+from ninja.errors import HttpError
 from pydantic import Field
 
 from erp_server.business import ERRORS, PositiveId, StrictSchema
@@ -154,6 +155,15 @@ def feishu_login(request, return_to: str = "/"):
 
 @router.get("feishu/callback", auth=None)
 def feishu_callback(request, state: str = "", code: str = "", error: str = ""):
+    if services.is_training_checkout_callback(request, state):
+        try:
+            return HttpResponseRedirect(
+                services.complete_training_checkout_oauth(
+                    request, state=state, code=code, error=error
+                )
+            )
+        except HttpError:
+            return HttpResponseRedirect("/training-checkout?error=authorization_failed")
     try:
         return HttpResponseRedirect(complete_login(request, state=state, code=code, error=error))
     except LOGIN_FAILURES as exc:

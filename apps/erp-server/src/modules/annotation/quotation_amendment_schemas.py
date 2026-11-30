@@ -7,7 +7,7 @@ from pydantic import Field
 
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 from modules.approval.types import QuotationDecisionOut
-from modules.iam.finance_schemas import FinanceFieldAccess
+from modules.iam.types import FinanceFieldAccess
 
 from .pricing import PricingMethod
 from .quotation_schemas import QuotationOut

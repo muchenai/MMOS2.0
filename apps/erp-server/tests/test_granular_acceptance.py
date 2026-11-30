@@ -457,6 +457,11 @@ def test_legacy_adapter_uses_actual_permission_combination_and_scope(settings, c
     for key in legacy:
         if key != "view_project":
             grant_operation(ctx.person, "annotation." + key)
+    if code in {"approve_acceptance", "return_acceptance"}:
+        # 44107a86 (11-12): legacy acceptance review also needs a current PMO reviewer;
+        # project management grants alone no longer qualify.
+        assert operation_allowed(ctx.actor, ctx.project, "annotation." + code) is False
+        make_pmo_reviewer(ctx.person)
     assert operation_allowed(ctx.actor, ctx.project, "annotation." + code) is True
     assert list(
         operation_rows(
@@ -809,3 +814,25 @@ def test_unowned_project_history_flag_and_private_revisions_follow_object_scope(
         assert row["can_view_history"] is True
         assert [event["reason"] for event in row["revisions"]] == ["合法当前项目历史"]
     assert facts(ctx) == before
+
+
+# Kept at the end so line references in docs/permissions/2026-11-13-phase1/catalog.json hold.
+def make_pmo_reviewer(person):
+    """Bind the person's department to the PMO policy role, as a real PMO reviewer.
+
+    Only the reviewer binding is kept: the role's own grants are removed, so the
+    parametrized legacy permission combination still decides the operation.
+    """
+    from django.contrib.auth.models import Group
+
+    from granular_helpers import attach_company_fixture
+    from modules.iam.models import PermissionScope, RoleProfile, User
+    from modules.iam.services import initialize_pmo_policy
+
+    # Reviewer bindings only match a company-qualified current assignment.
+    attach_company_fixture(person)
+    role = RoleProfile.objects.create(group=Group.objects.create(name="验收审核PMO"))
+    admin = User.objects.create(username="acceptance-review-admin", is_superuser=True)
+    initialize_pmo_policy(department_id=person.organization_id, role_id=role.pk, actor=admin)
+    role.permissions.clear()
+    PermissionScope.objects.filter(binding__role=role).delete()

@@ -20,7 +20,7 @@ export function compactApprovalColumns(expense: boolean, open: (id: number) => v
       </Popover> : <div>匹配原因：无权限</div>)}
     </div> },
     { title: expense ? "报销事由" : "付款事由", dataIndex: "reason", ellipsis: true, width: 220, render: value => value || "—" },
-    { title: "审批状态", width: 100, dataIndex: "conclusion", render: value => conclusionLabels[value] || "待核对" },
+    { title: "审批状态", width: 100, dataIndex: "conclusion", render: value => conclusionLabels[value] || "—" },
     { title: "审批金额", width: 190, align: "right", render: (_, row) => <div>
       <div>申请：<span>{approvalMoney(row, "requested_amount")}</span></div>
       <div>通过：<span>{approvalMoney(row, "approved_amount")}</span></div>

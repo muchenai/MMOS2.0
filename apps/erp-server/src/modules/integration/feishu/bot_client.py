@@ -31,12 +31,26 @@ class FeishuBotClient:
         return body
 
     @sensitive_variables()
-    def send_text(self, user_id, text, *, message_key):
+    def send_text(self, user_id, text, *, message_key, receive_id_type="user_id"):
+        return self._send(user_id, text, message_key=message_key, receive_id_type=receive_id_type)
+
+    @sensitive_variables()
+    def send_card(self, user_id, card, *, message_key):
+        if not isinstance(card, dict):
+            raise FeishuError("bot_content_invalid")
+        return self._send(
+            user_id, json.dumps(card, ensure_ascii=False), message_key=message_key, card=True
+        )
+
+    @sensitive_variables()
+    def _send(self, user_id, text, *, message_key, receive_id_type="user_id", card=False):
         # open_id / union_id cannot be copied from another application's identity.
         if (
             not isinstance(user_id, str)
             or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", user_id)
-            or user_id.startswith(("ou_", "on_", "oc_"))
+            or receive_id_type not in {"user_id", "chat_id"}
+            or (receive_id_type == "user_id" and user_id.startswith(("ou_", "on_", "oc_")))
+            or (receive_id_type == "chat_id" and not user_id.startswith("oc_"))
         ):
             raise FeishuError("bot_recipient_invalid")
         if not isinstance(text, str) or not text.strip() or len(text.encode()) > 100000:
@@ -60,11 +74,11 @@ class FeishuBotClient:
                 client,
                 MESSAGE_URL,
                 headers={"Authorization": f"Bearer {token}"},
-                params={"receive_id_type": "user_id"},
+                params={"receive_id_type": receive_id_type},
                 json={
                     "receive_id": user_id,
-                    "msg_type": "text",
-                    "content": json.dumps({"text": text}, ensure_ascii=False),
+                    "msg_type": "interactive" if card else "text",
+                    "content": text if card else json.dumps({"text": text}, ensure_ascii=False),
                     "uuid": uuid,
                 },
             ).get("data")

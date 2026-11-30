@@ -13,6 +13,8 @@ from django.utils import timezone
 from ninja.errors import HttpError
 from tests.granular_helpers import grant_operation
 from tests.legacy_cash_helpers import seed_allocation, seed_receipt, seed_reversed_allocation
+from tests.legacy_invoice_helpers import seed_invoice
+from tests.test_finance_1030_cash import default_cash_account
 from tests.test_quotation_adjustments import invoice_data
 from tests.test_settlements import reverse_payload
 
@@ -374,9 +376,8 @@ def test_child_paid_history_keeps_invoice_receipt_and_requires_real_difference_r
         source_event=event,
         created_by=actor,
     )
-    invoice = services.settlement_create_invoice(
-        actor, invoice_data(project, batch, "100.00", "old")
-    )
+    # Historical invoice fact: the direct registration entry is retired (e99c09ce).
+    invoice = seed_invoice(actor, invoice_data(project, batch, "100.00", "old"))
     receipt = seed_receipt(
         actor,
         {
@@ -427,9 +428,7 @@ def test_child_paid_history_keeps_invoice_receipt_and_requires_real_difference_r
     assert error.value.status_code == 409
     seed_reversed_allocation(actor, receipt["allocations"][0]["id"], reverse_payload())
     services.settlement_reverse_invoice(actor, invoice["id"], reverse_payload())
-    replacement = services.settlement_create_invoice(
-        actor, invoice_data(project, batch, "80.00", "new")
-    )
+    replacement = seed_invoice(actor, invoice_data(project, batch, "80.00", "new"))
     receipt_row = SettlementReceipt.objects.get(pk=receipt["id"])
     seed_allocation(
         actor,
@@ -449,6 +448,7 @@ def test_child_paid_history_keeps_invoice_receipt_and_requires_real_difference_r
             "method": "REFUND",
             "amount": "20.00",
             "receipt_id": receipt["id"],
+            "bank_account_id": default_cash_account().pk,
             "reference": "child-refund",
             "idempotency_key": "child-refund",
         },

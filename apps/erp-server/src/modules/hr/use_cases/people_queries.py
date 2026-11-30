@@ -3,7 +3,9 @@
 from datetime import date
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import F, Q
+from django.db.models import F, OuterRef, Q, Subquery, TextField, Value
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Coalesce, NullIf, Trim, Upper
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -111,6 +113,8 @@ def people_page(
     limit=50,
     employment_status=None,
     probation_status=None,
+    personnel_stage=None,
+    onboarding_contract_status=None,
     department_id=None,
     position_id=None,
     work_location_id=None,
@@ -146,6 +150,33 @@ def people_page(
         "hire_date__lte": hire_to,
     }
     rows = rows.filter(**{field: value for field, value in filters.items() if value is not None})
+    if personnel_stage is not None:
+        rows = rows.alias(normalized_type=Upper(Trim("employment_type")))
+        if personnel_stage == "INTERNSHIP":
+            rows = rows.filter(normalized_type__in=_INTERNSHIP_TYPES)
+        elif personnel_stage == "REEMPLOYED":
+            rows = rows.filter(normalized_type__in=_REEMPLOYED_TYPES)
+        else:
+            rows = rows.exclude(normalized_type__in=_INTERNSHIP_TYPES | _REEMPLOYED_TYPES)
+            if personnel_stage == "UNKNOWN":
+                rows = rows.exclude(probation_status__in=["PROBATION", "REGULAR"])
+            else:
+                rows = rows.filter(probation_status=personnel_stage)
+    if onboarding_contract_status == "UNSIGNED":
+        latest = (
+            _current_onboarding_rows()
+            .filter(person_id=OuterRef("pk"))
+            .annotate(
+                contract_state=Coalesce(
+                    NullIf(KeyTextTransform("direct_contract_status", "details"), Value("")),
+                    NullIf(KeyTextTransform("local_contract_status", "details"), Value("")),
+                    "signing_receipt__state",
+                    output_field=TextField(),
+                )
+            )
+            .values("contract_state")[:1]
+        )
+        rows = rows.alias(contract_state=Subquery(latest)).filter(contract_state="unsigned")
     count = rows.count()
     page = list(
         rows.select_related(
@@ -250,6 +281,9 @@ def directory_entries(page):
             "manager_id": person.manager_id,
             # 列表使用现有人员资料与直属经理引用。
             "hire_date": person.hire_date,
+            "probation_start_date": person.probation_start_date,
+            "first_work_date": person.first_work_date,
+            "special_plans": person.special_plans,
             "employment_type": person.employment_type,
             "current_manager": (
                 {"id": manager.pk, "name": manager.name}
@@ -273,15 +307,21 @@ def directory_entries(page):
     ]
 
 
+def _current_onboarding_rows():
+    return PendingOnboarding.objects.filter(status="ACTIVE").order_by(
+        "person_id", "-updated_at", "-pk"
+    )
+
+
 def _onboarding_contract_statuses(page):
     """Project a locally verified onboarding contract state onto the directory."""
     person_ids = [person.pk for person in page]
     if not person_ids:
         return {}
     rows = (
-        PendingOnboarding.objects.filter(person_id__in=person_ids, status="ACTIVE")
+        _current_onboarding_rows()
+        .filter(person_id__in=person_ids)
         .select_related("signing_receipt")
-        .order_by("person_id", "-updated_at", "-pk")
     )
     statuses = {}
     for row in rows:

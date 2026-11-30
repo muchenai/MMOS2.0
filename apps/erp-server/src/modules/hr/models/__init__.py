@@ -32,6 +32,16 @@ from .people import (
     EmploymentAssignment,
     Person,
 )
+from .personal_information import PersonInformationChange
+from .project_training import (
+    CandidateTrainingWriteback,
+    ProjectTrainingEnrollment,
+    ProjectTrainingPolicyRevision,
+    ProjectTrainingReminder,
+    ProjectTrainingReminderRead,
+    TrainingCheckout,
+    TrainingNotificationDelivery,
+)
 from .recruitment import (
     Candidate,
     CandidateApplication,
@@ -60,6 +70,13 @@ from .recruitment_requests import (
 )
 
 __all__ = [
+    "CandidateTrainingWriteback",
+    "ProjectTrainingEnrollment",
+    "ProjectTrainingPolicyRevision",
+    "ProjectTrainingReminder",
+    "ProjectTrainingReminderRead",
+    "TrainingCheckout",
+    "TrainingNotificationDelivery",
     "CandidateNumberCounter",
     "CandidateNumberReservation",
     "CandidateSourceRecord",
@@ -104,7 +121,11 @@ __all__ = [
     "SocialInsuranceRecord",
     "InternInsurance",
     "Person",
+    "PersonInformationChange",
     "EmploymentAssignment",
     "PersonBankAccount",
     "PersonBankAccountSource",
 ]
+from .renewal_execution import RenewalNotification, RenewalSigningAttempt
+
+__all__ += ["RenewalNotification", "RenewalSigningAttempt"]

@@ -39,7 +39,9 @@ def test_cutover_is_bounded_resumable_and_excludes_external_only(data, monkeypat
                 request_digest="cutover",
                 calculation_status="SUCCEEDED",
                 calculation_version=1,
-                result={"source_snapshot": {}, "old": True},
+                # Snapshots already carry the effective-output rule (920b6515), so only
+                # the position-cost identity cutover can mark them pending here.
+                result={"source_snapshot": {"business_effective_quantities": []}, "old": True},
             )
         )
     assert first_fact.person_id

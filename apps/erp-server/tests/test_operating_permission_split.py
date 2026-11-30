@@ -4,6 +4,8 @@ from datetime import date
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.utils import timezone
+from tests.finance_test_helpers import grant_finance
 from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
@@ -126,7 +128,8 @@ def test_month_days_only_can_save_days_but_not_calendar(context):
         ([], False, False),
         ([CREATE], False, False),
         ([ALLOCATE], False, False),
-        ([VIEW, CREATE], False, False),
+        # Create-only records unlinked cash; linking it still needs allocate.
+        ([VIEW, CREATE], True, False),
         ([VIEW, ALLOCATE], False, True),
         ([VIEW, CREATE, ALLOCATE], True, True),
         ([VIEW, "annotation.manage_cash_journal"], False, False),
@@ -134,6 +137,8 @@ def test_month_days_only_can_save_days_but_not_calendar(context):
 )
 def test_cash_create_and_allocate_are_separate_and_require_read(context, codes, create, allocate):
     actor, person, _, _ = context
+    # Capabilities also need editable cash fields; operation grants stay the only variable.
+    grant_finance(person, "cash")
     for code in codes:
         grant_operation(person, code)
     caps = services.operating_capabilities(actor)
@@ -148,6 +153,20 @@ def test_cash_create_and_allocate_are_separate_and_require_read(context, codes, 
     if not create:
         with pytest.raises(PermissionDenied):
             services.cash_create_entry(actor, {})
+        assert not CashJournalEntry.objects.exists()
+    elif not allocate:
+        with pytest.raises(PermissionDenied):
+            services.cash_create_entry(
+                actor,
+                {
+                    "business_date": timezone.localdate(),
+                    "payer": "客户",
+                    "summary": "实际收入",
+                    "income": "1.00",
+                    "idempotency_key": "create-only-linked",
+                    "allocations": [{"receivable_id": 999, "amount": "1.00"}],
+                },
+            )
         assert not CashJournalEntry.objects.exists()
     if not allocate:
         with pytest.raises(PermissionDenied):

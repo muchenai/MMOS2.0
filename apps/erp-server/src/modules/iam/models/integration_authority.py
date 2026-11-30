@@ -11,6 +11,7 @@ class IntegrationAuthorityGrant(models.Model):
         WORK_LOCATION_CHANGE = "WORK_LOCATION_CHANGE", "工作地点变更"
         DEPARTMENT_TRANSFER = "DEPARTMENT_TRANSFER", "调部门"
         RESIGNATION = "RESIGNATION", "离职"
+        PERSONAL_INFO_CHANGE = "PERSONAL_INFO_CHANGE", "个人信息变更"
 
     principal = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="integration_authorities"
@@ -40,6 +41,7 @@ class IntegrationAuthorityGrant(models.Model):
                         "DEPARTMENT_TRANSFER",
                         "WORK_LOCATION_CHANGE",
                         "RESIGNATION",
+                        "PERSONAL_INFO_CHANGE",
                     ]
                 ),
                 name="iam_integration_operation_known",

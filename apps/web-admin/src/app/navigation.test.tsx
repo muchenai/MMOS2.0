@@ -15,6 +15,62 @@ const base: Capabilities = {
   person_id: 7,
 };
 
+it("orders the finance menu as home, funds, billing and collection, approvals and payments, contracts and position costs", () => {
+  const operations = { "annotation.view_customers": true, "annotation.view_project": true, "annotation.view_settlement_invoice": true, "annotation.view_settlement_receipt": true, "annotation.view_cash_journal": true, "annotation.view_bank_accounts": true, "integration.view_finance_approval": true };
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", finance_access: true, operations, contracts: { view: true }, position_costs: { view_position_costs: true } }, canReadAudit: false });
+  const finance = items.find(item => item.key === "finance-management")?.children ?? [];
+  expect(finance.map(item => item.label)).toEqual(["财务首页", "资金", "开票与回款", "审批与付款", "公司合同", "岗位成本"]);
+  expect(finance[0].key).toBe("/finance");
+  expect(finance[1].children?.map(item => [item.key, item.label])).toEqual([["/workbench/cash", "日记账"], ["/finance/banking", "银行账户"]]);
+  expect(findNavigationLabel(items, "/finance")).toBe("财务首页");
+  expect(items.find(item => item.key === "/finance/customers")?.label).toBe("客户管理");
+});
+
+const homeLedgers: Record<string, boolean>[] = [
+  { "annotation.view_cash_journal": true },
+  { "annotation.view_bank_accounts": true },
+  { "annotation.view_project": true, "annotation.view_settlement_invoice": true },
+  { "annotation.view_project": true, "annotation.view_settlement_receipt": true },
+  { "annotation.view_project": true, "annotation.view_settlement_receivable": true },
+  { "integration.view_finance_approval": true },
+];
+it.each(homeLedgers)("offers the finance home to a reader of any summarised ledger %j", operations => {
+  const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", can_view_projects: false, finance_access: true, operations };
+  expect(buildNavigation({ capabilities, canReadAudit: false }).find(item => item.key === "finance-management")?.children?.[0].key).toBe("/finance");
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...capabilities, finance_access: false }, canReadAudit: false }))).not.toContain('"key":"/finance"');
+});
+
+it.each<Record<string, boolean>>([
+  { "annotation.view_settlement_invoice": true, "annotation.view_settlement_receivable": true },
+  { "annotation.manage_cash_journal": true, "annotation.view_customers": true },
+  { "annotation.view_cash_balance": true },
+])("keeps the finance home hidden without a summarised ledger it can list %j", operations => {
+  const capabilities: Capabilities = { ...base, permissions_mode: "GRANULAR", can_view_projects: false, finance_access: true, operations, contracts: { view: true } };
+  expect(JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }))).not.toContain('"key":"/finance"');
+});
+
+it.each([
+  ["payment only", { "annotation.view_part_time_settlements_all": true }, "/finance/approvals", [["/finance/approvals/project-payment", "项目付款"]]],
+  ["payment and unclassified records", { "annotation.view_part_time_settlements_all": true, "integration.view_finance_approval": true }, undefined, [["/finance/approvals/project-payment", "项目付款"], ["/finance/approvals", "审批记录"]]],
+  ["unclassified records only", { "integration.view_finance_approval": true }, "/finance/approvals", undefined],
+] as const)("names the approval menu 审批与付款 for %s", (_name, operations, groupKey, children) => {
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", finance_access: true, finance_fields: { finance_approval: {} }, operations }, canReadAudit: false });
+  const approvals = items.find(item => item.key === "finance-management")?.children?.find(item => item.label === "审批与付款");
+  if (groupKey) expect(approvals?.key).toBe(groupKey);
+  else expect(approvals?.key.startsWith("/")).toBe(false);
+  expect(approvals?.children?.map(item => [item.key, item.label])).toEqual(children);
+});
+
+it.each(["LEGACY", "GRANULAR"] as const)("gives PMO billing arrangers their own entry under project management in %s", permissions_mode => {
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode, can_view_projects: false, operations: { "annotation.manage_billing_applications": true } }, canReadAudit: false });
+  const management = items.find(item => item.key === "project-center")?.children?.find(item => item.key === "project-management")?.children ?? [];
+  const keys = management.map(item => item.key);
+  expect(keys.indexOf("/billing-applications")).toBe(keys.indexOf("/acceptances") + 1);
+  expect(findNavigationLabel(items, "/billing-applications")).toBe("开票安排");
+  expect(findNavigationLabel(items, "/billing-applications/9")).toBe("开票安排");
+  expect(JSON.stringify(buildNavigation({ capabilities: { ...base, permissions_mode, operations: { "annotation.view_project": true, "annotation.view_acceptance": true } }, canReadAudit: false }))).not.toContain("/billing-applications");
+});
+
 it("exposes banking only to explicit banking readers with finance access", () => {
   const capabilities = { ...base, finance_access: true, operations: { "annotation.view_bank_accounts": true } };
   expect(JSON.stringify(buildNavigation({ capabilities, canReadAudit: false }))).toContain('/finance/banking');
@@ -45,7 +101,9 @@ it.each(['annotation.view_project_output', 'annotation.configure_output_person_t
 it.each(["LEGACY", "GRANULAR"] as const)("shows the finance journal only with its explicit read operation in %s", permissions_mode => {
   const cashOnly: Capabilities = { ...base, permissions_mode, can_view_projects: false, operations: { "annotation.view_cash_journal": true } };
   const items = buildNavigation({ capabilities: cashOnly, canReadAudit: false });
-  expect(items.find(item => item.key === "finance-management")?.children).toContainEqual(expect.objectContaining({ key: "/workbench/cash", label: "日记账" }));
+  const funds = items.find(item => item.key === "finance-management")?.children?.find(item => item.key === "finance-funds");
+  expect(funds?.label).toBe("资金");
+  expect(funds?.children).toContainEqual(expect.objectContaining({ key: "/workbench/cash", label: "日记账" }));
   expect(findNavigationLabel(items, "/workbench/cash")).toBe("日记账");
   expect(items.find(item => item.key === "/")?.label).toBe("工作台");
   expect(JSON.stringify(buildNavigation({ capabilities: { ...cashOnly, operations: { "annotation.view_cash_journal": false } }, canReadAudit: false }))).not.toContain("/workbench/cash");
@@ -225,14 +283,16 @@ describe("buildNavigation", () => {
       ["/quotations", "报价管理"],
       ["/output-attendance", "产出出勤"],
       ["/acceptances", "验收管理"],
+      ["/project-personnel", "项目人员列表"],
     ]);
     const finance = items.find((item) => item.key === "finance-management");
     expect(finance?.label).toBe("财务");
-    expect(finance?.children?.map((item) => [item.key, item.label])).toEqual([
-      ["/invoices", "开票台账"],
-      ["/receipts", "收款台账"],
+    expect(finance?.children?.map((item) => [item.key, item.label])).toEqual([["/finance", "财务首页"], ["finance-billing", "开票与回款"]]);
+    expect(finance?.children?.[1].children?.map((item) => [item.key, item.label])).toEqual([
+      ["/invoices", "开票"],
+      ["/receipts", "回款"],
     ]);
-    expect(findNavigationLabel(items, "/invoices")).toBe("开票台账");
+    expect(findNavigationLabel(items, "/invoices")).toBe("开票");
     expect(findNavigationLabel(items, "/trials/3")).toBe("试标管理");
   });
 
@@ -280,7 +340,7 @@ it("places a single output-attendance entry between quotation and acceptance", (
 });
 
 it("offers the combined entry to attendance-only accounts", () => {
-  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", operations: { "annotation.submit_monthly_attendance": true } }, canReadAudit: false });
+  const items = buildNavigation({ capabilities: { ...base, permissions_mode: "GRANULAR", can_view_projects: false, operations: { "annotation.submit_monthly_attendance": true } }, canReadAudit: false });
   expect(items.find(item => item.key === "project-center")?.children?.[0].children?.map(({ key, label }) => ({ key, label }))).toEqual([{ key: "/output-attendance", label: "产出出勤" }]);
   expect(items.some(item => item.key === "hr-management")).toBe(false);
 });

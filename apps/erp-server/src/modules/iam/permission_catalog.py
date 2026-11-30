@@ -11,7 +11,9 @@ from .finance_field_catalog import (
     FINANCE_WORKSPACE,
     finance_permission_dependencies,
 )
+from .permission_descriptions import permission_description
 from .permission_guidance import permission_guidance
+from .permission_locations import permission_location_fields
 from .permission_refinements import REFINED_DEFINITIONS, REFINED_DEPENDENCIES
 
 
@@ -265,12 +267,25 @@ BUSINESS_CATALOG = {
         "view",
         ("self", "department", "department_tree", "departments", "people", "all"),
     ),
+    "hr.sync_person_attendance": PermissionDefinition(
+        "人事同步及重读人员飞书考勤", "person", "sync_attendance", ("all",), "integrated"
+    ),
     "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
     "hr.view_onboarding_candidates": PermissionDefinition(
         "查看候选人培训记录", "onboarding_candidate", "view", ("all",), "integrated"
     ),
     "hr.assess_onboarding_candidates": PermissionDefinition(
         "评定候选人培训", "onboarding_candidate", "assess", ("all",), "integrated"
+    ),
+    "hr.configure_project_training": PermissionDefinition(
+        "配置项目培训工作日天数",
+        "project_training_policy_revision",
+        "configure",
+        ("all",),
+        "integrated",
+    ),
+    "hr.review_training_checkout": PermissionDefinition(
+        "核对新人签退匹配异常", "training_checkout", "review", ("all",), "integrated"
     ),
     "hr.manage_onboarding_candidate_scope": PermissionDefinition(
         "核对候选人及培训归属", "onboarding_candidate", "manage", ("all",), "integrated"
@@ -355,6 +370,20 @@ BUSINESS_CATALOG = {
         ("department", "department_tree", "departments", "all"),
         "integrated",
     ),
+    "hr.correct_onboarding_material_personal": PermissionDefinition(
+        "更正未建档入职本人及证件资料",
+        "onboarding_material",
+        "correct_personal",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
+    "hr.correct_onboarding_material_bank": PermissionDefinition(
+        "更正未建档入职银行资料",
+        "onboarding_material",
+        "correct_bank",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
     "hr.correct_onboarding_material_attachments": PermissionDefinition(
         "更正未建档入职资料附件",
         "onboarding_material",
@@ -385,6 +414,9 @@ BUSINESS_CATALOG = {
         "assignment",
         "change_primary",
         ("department", "department_tree", "departments", "people", "all"),
+    ),
+    "hr.import_assignment_history": PermissionDefinition(
+        "依据材料补录历史任职", "assignment", "import_history", ("all",)
     ),
     "organization.view_companies": PermissionDefinition("查看公司", "company", "view", ("all",)),
     "organization.create_company": PermissionDefinition(
@@ -753,6 +785,7 @@ INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
         "hr.set_person_status",
         "hr.view_assignment_history",
         "hr.change_primary_assignment",
+        "hr.import_assignment_history",
         "organization.view_departments",
         "organization.create_department",
         "organization.edit_department",
@@ -1049,6 +1082,8 @@ def catalog_items():
             finance_resource=item.finance_resource,
             finance_field=item.finance_field,
             finance_action=item.finance_action,
+            description=permission_description(key, item),
+            **permission_location_fields(key, item),
             **permission_guidance(
                 key, item, PERMISSION_CATALOG, business_permission_dependencies(key)
             ),

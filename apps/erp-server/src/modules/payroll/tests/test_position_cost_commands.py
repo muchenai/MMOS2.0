@@ -8,6 +8,8 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from ninja.errors import HttpError
 from tests.granular_helpers import (
     activate_granular_permissions,
@@ -17,12 +19,26 @@ from tests.granular_helpers import (
 )
 
 from modules.audit.models import BusinessOperation
+from modules.iam.finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE
 from modules.iam.models import FeishuIdentity, PermissionScope, User
 from modules.organization.models import Organization, Position
 from modules.payroll import services
 from modules.payroll.models import PositionCostVersion
 
 pytestmark = pytest.mark.django_db
+SUMMARY_FIELDS = {"position_name", "month", "daily_cost", "hourly_cost"}
+
+
+def grant_position_cost_finance(person, *, view_only=False):
+    """Position costs sit behind the independent finance workspace (6020e102).
+
+    Granted inline: tests/finance_test_helpers imports bare ``granular_helpers`` and so
+    depends on tests/ being collected first.
+    """
+    grant_operation(person, FINANCE_WORKSPACE)
+    for field in FINANCE_FIELDS["position_cost"].values():
+        for action in ("view",) if view_only else field.actions:
+            grant_operation(person, field.code(action))
 
 
 @pytest.fixture
@@ -30,6 +46,7 @@ def roster(settings):
     actor, person = create_ready_actor(settings)
     company = attach_company_fixture(person)
     activate_granular_permissions()
+    grant_position_cost_finance(person)
     for action in ("view", "create", "change", "delete", "import"):
         Permission.objects.get_or_create(
             content_type=ContentType.objects.get_for_model(PositionCostVersion),
@@ -217,6 +234,7 @@ def test_company_scope_even_all_permission_and_unscoped_admin_only(roster):
 def test_summary_only_has_four_business_fields_and_never_full_history(roster):
     actor, person, _, position = roster
     PermissionScope.objects.filter(person=person).delete()
+    grant_position_cost_finance(person, view_only=True)
     grant_operation(person, "payroll.view_current_position_costs")
     PositionCostVersion.objects.create(
         position=position,
@@ -225,7 +243,8 @@ def test_summary_only_has_four_business_fields_and_never_full_history(roster):
         daily_cost="182.73",
     )
     result = services.current_position_cost_summary(actor)
-    assert set(result["items"][0]) == {"position_name", "month", "daily_cost", "hourly_cost"}
+    # ``field_access`` is per-row disclosure metadata (6020e102), not a business field.
+    assert set(result["items"][0]) == SUMMARY_FIELDS | {"field_access"}
     assert result["items"][0]["hourly_cost"] == "22.84125"
     assert not services.can_manage_position_costs(actor)
     with pytest.raises(PermissionDenied):
@@ -306,11 +325,8 @@ def test_api_options_preview_apply_history_and_summary(roster, client):
     assert response.status_code == 200
     change_id = response.json()["groups"][0]["change_id"]
     assert client.get(root + "/changes").json()["items"][0]["change_id"] == change_id
-    assert set(client.get(root + "/summary/current").json()["items"][0]) == {
-        "position_name",
-        "month",
-        "daily_cost",
-        "hourly_cost",
+    assert set(client.get(root + "/summary/current").json()["items"][0]) == SUMMARY_FIELDS | {
+        "field_access"
     }
     for invalid in (
         {**payload, "unknown": 1},
@@ -335,6 +351,48 @@ def test_full_options_expose_codes_for_same_name_positions(roster, client):
     items = {item["id"]: item["position_code"] for item in response.json()["items"]}
     assert items[position.pk] == position.position_code
     assert items[peer.pk] == "distinguishable-peer"
+
+
+def test_options_and_history_name_the_company_and_operator(roster, client):
+    actor, person, company, position = roster
+    apply(actor, [command(position)])
+    login(client, actor)
+    options = client.get("/api/v1/payroll/position-costs/options")
+    assert options.status_code == 200
+    names = {item["id"]: item["company_name"] for item in options.json()["items"]}
+    assert names[position.pk] == company.organization_name
+    history = client.get("/api/v1/payroll/position-costs/changes")
+    assert history.status_code == 200
+    row = history.json()["items"][0]
+    assert (row["actor_id"], row["actor_name"]) == (actor.pk, person.name)
+
+
+def test_hidden_operator_field_hides_both_operator_id_and_name(roster):
+    actor, person, _, position = roster
+    apply(actor, [command(position)])
+    grant_operation(person, "iam.fin_position_cost_actor_name_view", effect="deny")
+    row = services.list_position_cost_changes(actor)["items"][0]
+    assert row["field_access"]["actor_name"]["read"] != "full"
+    assert (row["actor_id"], row["actor_name"]) == (None, None)
+
+
+def test_history_page_reads_operator_names_in_bounded_queries(roster):
+    actor, _, company, position = roster
+    peers = [
+        Position.objects.create(
+            position_code=f"history-{index}", position_name=f"history {index}", company=company
+        )
+        for index in range(5)
+    ]
+    apply(actor, [command(item) for item in (position, *peers)])
+    services.list_position_cost_changes(actor, limit=1)  # Warm per-process caches first.
+    counts = []
+    for limit in (1, 6):
+        with CaptureQueriesContext(connection) as queries:
+            page = services.list_position_cost_changes(actor, limit=limit)
+        assert len(page["items"]) == limit
+        counts.append(len(queries))
+    assert counts[0] == counts[1]
 
 
 def test_noninteractive_principal_and_legacy_ordinary_rejected(roster):
@@ -635,6 +693,7 @@ def test_batch_change_ids_can_be_recovered_after_response_loss(roster):
 def test_summary_excludes_other_companies(roster):
     actor, person, _, position = roster
     PermissionScope.objects.filter(person=person).delete()
+    grant_position_cost_finance(person, view_only=True)
     grant_operation(person, "payroll.view_current_position_costs")
     other = Organization.objects.create(
         organization_code="foreign", organization_name="foreign", organization_type="COMPANY"
@@ -650,6 +709,8 @@ def test_summary_excludes_other_companies(roster):
 def test_project_view_permission_alone_does_not_allow_cost_summary(roster):
     actor, person, _, _ = roster
     PermissionScope.objects.filter(person=person).delete()
+    # Keep the finance gate open so the denial comes from the missing summary grant.
+    grant_position_cost_finance(person, view_only=True)
     grant_operation(person, "annotation.view_project", "self")
     with pytest.raises(PermissionDenied):
         services.current_position_cost_summary(actor)

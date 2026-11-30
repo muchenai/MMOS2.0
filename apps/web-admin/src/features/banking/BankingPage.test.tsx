@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/AppProviders';
 import { legacyCapabilities } from '../../test/fixtures';
 import BankingPage from './BankingPage';
+import { BALANCE_HINTS } from './balanceHints';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
@@ -27,11 +28,11 @@ it('keeps tabs, actions and filters in the fixed chrome and each tab table in th
   expect(lastTab.compareDocumentPosition(addBank) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(addBank.compareDocumentPosition(importAction) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(importAction.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const page = screen.getByRole('region', { name: '银行管理' });
+  const page = screen.getByRole('region', { name: '银行账户' });
   expect(page).toHaveAttribute('id', 'page-title');
   expect(page).toHaveAttribute('tabindex', '-1');
   expect(page).toHaveClass('erp-scroll-list');
-  expect(within(page).queryByRole('heading', { name: '银行管理' })).not.toBeInTheDocument();
+  expect(within(page).queryByRole('heading', { name: '银行账户' })).not.toBeInTheDocument();
   const filters = page.querySelector('.erp-scroll-list-filters')!;
   expect(filters).toContainElement(within(page).getByText(/^全部银行余额/));
   const bankHeader = await screen.findByRole('columnheader', { name: '银行名称' });
@@ -116,6 +117,24 @@ it('uses bank summaries without an account activation gate', async () => {
   fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
   fireEvent.click((await screen.findAllByRole('button', { name: '确认期初' }))[0]);
   await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible());
+});
+
+it.each([
+  ['确认期初', BALANCE_HINTS.opening, '期初余额'],
+  ['余额核对', BALANCE_HINTS.reconcile, '银行余额'],
+])('explains %s on hover and again inside its dialog', async (name, hint, field) => {
+  openPage();
+  fireEvent.click(await screen.findByRole('tab', { name: '银行账户' }));
+  const button = (await screen.findAllByRole('button', { name }))[0];
+  expect(screen.queryByText(hint)).not.toBeInTheDocument();
+  fireEvent.mouseEnter(button);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
+  fireEvent.mouseLeave(button);
+  fireEvent.click(button);
+  const dialog = await screen.findByRole('dialog');
+  await waitFor(() => expect(within(dialog).getByLabelText(field)).toBeInTheDocument());
+  expect(within(dialog).getByText(hint)).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it('requires explicit import decisions and keeps original bank facts read-only', async () => {

@@ -277,7 +277,7 @@ def decide_personnel_backfills(actor, *, kind, request_key, rows):
             if item.person.employment_status != "EMPLOYED" or item.person.status != "ACTIVE":
                 bounds.append(dates[1])
             end = min(bounds) if bounds else None
-            _loan_conflicts(item.person_id, dates[0], end or date.max)
+            _loan_conflicts(item.person_id, dates[0], end or date.max, booking=False)
             transfer.source.update(
                 confirmed_at=now,
                 historical_confirmation={

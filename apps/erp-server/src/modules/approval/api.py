@@ -14,8 +14,11 @@ from modules.annotation.types import (
     QuotationAmendmentOut,
     QuotationOut,
 )
-from modules.hr.schemas import ContractRenewalDetail
-from modules.hr.types import RecruitmentRequestOut
+from modules.hr.types import (
+    ContractRenewalDetail,
+    RecruitmentRequestOut,
+    TrainingReminderDetail,
+)
 
 from . import services
 from .schemas import ApprovalApplicationOut, Limit, Offset, TodoReview
@@ -27,6 +30,8 @@ from .routing_schemas import RoutingAssignmentOut  # noqa: E402
 
 
 class TodoOut(RoutingAssignmentOut):
+    overdue: bool | None = None
+    remaining_count: int | None = None
     recruitment_request_id: int | None = None
     amendment_id: int | None = None
     type: str
@@ -45,7 +50,7 @@ class TodoOut(RoutingAssignmentOut):
     status: str
     round: int
     title: str
-    initiator_id: int
+    initiator_id: int | None
     created_at: datetime
     handled_at: datetime | None
     can_review: bool
@@ -71,6 +76,7 @@ class TodoReviewRecord(Schema):
 
 class TodoDetail(TodoOut):
     recruitment_request: dict | None = None
+    onboarding_id: int | None = None
     application: ApprovalApplicationOut | None
     submitted_snapshot: dict
     review_history: list[TodoReviewRecord] = Field(default_factory=list)
@@ -108,6 +114,11 @@ class QuotationAmendmentTodoDetail(TodoOut):
 
 class ContractRenewalTodoDetail(TodoOut):
     renewal: ContractRenewalDetail
+    submitted_snapshot: dict
+
+
+class ProjectTrainingTodoDetail(TodoOut):
+    training: TrainingReminderDetail
     submitted_snapshot: dict
 
 
@@ -162,7 +173,8 @@ def project_manager_todos(
         | AttendanceTodoDetail
         | AttendanceMonthTodoDetail
         | QuotationAmendmentTodoDetail
-        | ContractRenewalTodoDetail,
+        | ContractRenewalTodoDetail
+        | ProjectTrainingTodoDetail,
         **ERRORS,
     },
 )

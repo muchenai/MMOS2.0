@@ -6,7 +6,7 @@ from ninja import Schema
 from pydantic import BeforeValidator, Field
 
 from erp_server.business import PositiveId, StrictSchema
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 from .cash_schemas import CashAmount
 
@@ -274,6 +274,64 @@ class SettlementReceivablePage(Schema):
     field_access: FinanceFieldAccessMap = Field(default_factory=dict)
     count: int
     items: list[SettlementReceivableOut]
+
+
+class SettlementReceiptSummary(Schema):
+    """Null means no visible project's amount is readable; partial means some were left out."""
+
+    month_received_amount: str | None
+    partial: bool
+    as_of: date
+
+
+class SettlementReceivableSummary(Schema):
+    """Null means no visible project's amount is readable; partial means some were left out."""
+
+    outstanding_amount: str | None
+    overdue_amount: str | None
+    partial: bool
+    as_of: date
+
+
+class SettlementInvoiceSummary(Schema):
+    """Null means no visible project's amount is readable; partial means some were left out."""
+
+    pending_amount: str | None
+    month_issued_amount: str | None
+    month_reversed_amount: str | None
+    partial: bool
+    as_of: date
+
+
+class SettlementAgingBucket(Schema):
+    """Days past due: ``current`` is not yet due (or has no due date), then 1-30 ... 90+."""
+
+    key: Literal["current", "1_30", "31_60", "61_90", "over_90"]
+    amount: str | None
+
+
+class SettlementReceivableAging(Schema):
+    """The outstanding total by days past due; null and partial work as in the summaries."""
+
+    buckets: list[SettlementAgingBucket]
+    partial: bool
+    as_of: date
+
+
+class SettlementBillingMonth(Schema):
+    """``YYYY-MM``; a series is null when it is not listable or no amount is readable."""
+
+    month: str
+    issued_amount: str | None
+    received_amount: str | None
+
+
+class SettlementBillingTrend(Schema):
+    """Issued invoices against posted bank receipts for the last twelve months."""
+
+    months: list[SettlementBillingMonth]
+    partial: bool
+    as_of: date
 
 
 class SettlementInvoiceOption(Schema):

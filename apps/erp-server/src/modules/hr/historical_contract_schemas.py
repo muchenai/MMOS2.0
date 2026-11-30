@@ -37,6 +37,7 @@ class HistoricalContractUpdateInput(Schema):
 
 
 class HistoricalContractStateInput(Schema):
+    expected_revision: int = Field(ge=0)
     reason: str = Field(min_length=1, max_length=200)
 
 
@@ -54,6 +55,8 @@ class HistoricalContractRow(Schema):
     affiliation: str
     signed_at: datetime | None
     execution: LocalContractExecution
+    contractual_ends_on: date | None = None
+    provider_managed: bool = False
     has_original: bool
     can_view_original: bool
     can_download_original: bool

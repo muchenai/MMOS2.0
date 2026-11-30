@@ -6,9 +6,11 @@ from . import services
 from .dto.finance_approval_records import (
     FinanceApprovalDetailOut,
     FinanceApprovalPage,
+    FinanceApprovalPaymentSummary,
     FinanceApprovalQuery,
     FinanceApprovalReadJobOut,
     FinanceApprovalRetryInput,
+    FinanceApprovalSummaryQuery,
 )
 
 router = Router(tags=["finance-approval"])
@@ -17,6 +19,11 @@ router = Router(tags=["finance-approval"])
 @router.get("", response={200: FinanceApprovalPage, **ERRORS})
 def records(request, query: Query[FinanceApprovalQuery]):
     return services.finance_approval_records(request.auth, **query.model_dump())
+
+
+@router.get("/summary", response={200: FinanceApprovalPaymentSummary, **ERRORS})
+def summary(request, query: Query[FinanceApprovalSummaryQuery]):
+    return services.finance_approval_payment_summary(request.auth, **query.model_dump())
 
 
 @router.get("/{record_id}", response={200: FinanceApprovalDetailOut, **ERRORS})

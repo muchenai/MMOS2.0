@@ -35,7 +35,7 @@ from .personnel_scheduling_state import (
     arrangement_snapshot,
     authorize_project_row,
     check_version,
-    covering_day,
+    covering_secondments,
     effective_management_periods,
     effective_secondments,
     has_work_project,
@@ -48,6 +48,8 @@ from .personnel_scheduling_state import (
     schedule_date,
     schedule_today,
     scheduling_operation,
+    secondment_conflicts,
+    unreturned_secondments,
 )
 
 LOAN_KIND = "SECONDMENT"
@@ -109,16 +111,13 @@ def _require_management_window(period, starts_on, ends_on, *, version):
         raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
 
 
-def _loan_conflicts(person_id, starts_on, ends_on, *, loan=None):
+def _loan_conflicts(person_id, starts_on, ends_on, *, loan=None, booking=True):
     version = loan.version if loan else 0
-    if (
-        effective_secondments(person_id)
-        .filter(starts_on__lte=ends_on)
-        .filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on))
-        .exclude(pk=loan.pk if loan else None)
-        .exists()
-    ):
-        raise SchedulingConflict("SECONDMENT_OVERLAP", current_version=version)
+    code = secondment_conflicts(
+        person_id, starts_on, ends_on, exclude=loan.pk if loan else None, booking=booking
+    )
+    if code:
+        raise SchedulingConflict(code, current_version=version)
     if PersonnelArrangement.objects.filter(
         person_id=person_id, kind="TRANSFER", status="CONFIRMED", starts_on__lte=ends_on
     ).exists():
@@ -226,6 +225,9 @@ def request_personnel_loans(actor, *, request_key, rows):
             )
             if starts_on < release.starts_on:
                 raise SchedulingConflict("BEFORE_RELEASE_DATE")
+            # 已确认或使用中的借调归还前，任何 PM 都不能再预订此人。
+            if unreturned_secondments(item.person_id).exists():
+                raise SchedulingConflict("LOAN_NOT_RETURNED")
             release_id = release.pk
         source = {
             "original_pm_id": period.manager_id,
@@ -261,7 +263,7 @@ def _decision_values(row, version):
     return approved, reason.strip() if not approved else ""
 
 
-def _revalidate_live_loan(loan, person, today):
+def _revalidate_live_loan(loan, person, today, *, booking=True):
     try:
         period = require_scheduling_person(person, "FULL_TIME", day=today)
     except (SchedulingConflict, SchedulingVerificationRequired) as exc:
@@ -272,7 +274,7 @@ def _revalidate_live_loan(loan, person, today):
     _, target = personnel_schedule_project(loan.actor, loan.project_id, loan.manager_id, "request")
     require_work_project(target, loan.starts_on, current_version=loan.version)
     _require_management_window(period, loan.starts_on, loan.ends_on, version=loan.version)
-    _loan_conflicts(person.pk, loan.starts_on, loan.ends_on, loan=loan)
+    _loan_conflicts(person.pk, loan.starts_on, loan.ends_on, loan=loan, booking=booking)
     return period
 
 
@@ -372,8 +374,22 @@ def _finish_loans(actor, request_key, rows, *, action):
             loan.status = "CANCELLED"
         elif action == "return" and loan.status == "ACTIVE":
             today = schedule_today()
-            if loan.ends_on is None or not loan.starts_on <= today <= loan.ends_on:
+            # 当前借调到期不自动结束，超过计划截止日仍须由借入方归还；归还当日为实际最后一天。
+            # 历史补办的借调仍按截止日自动结束，只能在计划区间内提前归还。
+            if (
+                loan.ends_on is None
+                or today < loan.starts_on
+                or ("historical_evidence" in loan.source and today > loan.ends_on)
+            ):
                 raise SchedulingConflict("OUTSIDE_LOAN_WINDOW", current_version=loan.version)
+            if (
+                today > loan.ends_on
+                and effective_secondments(loan.person_id)
+                .exclude(pk=loan.pk)
+                .filter(starts_on__gt=loan.ends_on, starts_on__lte=today)
+                .exists()
+            ):
+                raise SchedulingConflict("FOLLOWING_PLAN_EXISTS", current_version=loan.version)
             loan.status = "RETURNED"
             loan.ends_on = today
         else:
@@ -402,7 +418,8 @@ def return_personnel_loans(actor, *, request_key, rows):
 
 
 def _require_start_authority(loan, person, today):
-    period = _revalidate_live_loan(loan, person, today)
+    # 已确认的计划开始时按计划区间复核；仍在使用中的其他借调由调用方先行拦截。
+    period = _revalidate_live_loan(loan, person, today, booking=False)
     validate_approved_route(loan, period, today)
     if loan.source.get("release_id") is not None:
         approver = User.objects.get(pk=loan.source["decision_actor_id"])
@@ -447,9 +464,20 @@ def _run_loan_plan(arrangement_id, version, *, start):
     ).first()
     if item is None:
         return {**blocked, "error_code": "LOAN_SOURCE_UNVERIFIED"}
+    if not start and "historical_evidence" not in loan.source:
+        # 当前借调到期只提醒，须借入 PM 或其项目 PA 主动归还。
+        return {**blocked, "error_code": "RETURN_REQUIRED"}
     try:
         lock_schedule_projects(loan.project_id, original_project_id)
         if start:
+            # 上线前已存在的后续预订：前一段借调归还前不开始。
+            if (
+                unreturned_secondments(person.pk)
+                .filter(status="ACTIVE")
+                .exclude(pk=loan.pk)
+                .exists()
+            ):
+                raise SchedulingConflict("AWAITING_RETURN")
             if loan.ends_on < today:
                 raise SchedulingConflict("LOAN_WINDOW_ELAPSED")
             _require_start_authority(loan, person, today)
@@ -484,7 +512,7 @@ def expire_personnel_loan(arrangement_id, *, version):
 def personnel_project_loans(actor, *, project_id, day=None):
     personnel_schedule_project(actor, project_id, None, "read")
     day = schedule_today() if day is None else schedule_date(day)
-    loans = covering_day(
+    loans = covering_secondments(
         PersonnelArrangement.objects.filter(
             project_id=project_id,
             kind=LOAN_KIND,
@@ -754,7 +782,7 @@ def decide_historical_personnel_loans(actor, *, request_key, rows):
                 raise SchedulingVerificationRequired(
                     "LOAN_EVIDENCE_CHANGED", current_version=loan.version
                 )
-            _loan_conflicts(loan.person_id, *dates, loan=loan)
+            _loan_conflicts(loan.person_id, *dates, loan=loan, booking=False)
             historical_basis = {
                 "project_manager_period_ids": [original.pk, target.pk],
                 "project_manager_period_versions": [original.version, target.version],

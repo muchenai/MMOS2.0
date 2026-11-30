@@ -62,15 +62,15 @@ export function InvoiceReceiptEditor({ invoice, allowed, onChanged, onDenied }: 
           onChanged();
         });
       }}>
-        <Form.Item name="cumulative_amount" label="整票累计回款（CNY）" rules={amountRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>
-        <Typography.Paragraph role="status">当前已收 {invoice.received_amount ?? "待核对"} CNY；本次新增收入 {delta === null ? "待核对" : `${cashMoney(delta)} CNY`}</Typography.Paragraph>
+        <Form.Item name="cumulative_amount" label="整票累计回款（元）" rules={amountRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>
+        <Typography.Paragraph role="status">当前已收 {invoice.received_amount ?? "—"} 元；本次新增收入 {delta === null ? "—" : `${cashMoney(delta)} 元`}</Typography.Paragraph>
         <BankAccountField disabled={mutation.pending} />
-        <Form.Item name="received_on" label="实际到账日期" rules={[{ required: true, message: "请选择实际到账日期" }]}><DateInput disabled={mutation.pending} /></Form.Item>
+        <Form.Item name="received_on" label="实际回款日期" rules={[{ required: true, message: "请选择实际回款日期" }]}><DateInput disabled={mutation.pending} /></Form.Item>
         <Form.Item name="payer" label="付款人" rules={[{ required: true, whitespace: true, message: "请填写付款人" }]}><Input maxLength={200} disabled={mutation.pending} /></Form.Item>
-        <Form.Item name="summary" label="收款摘要" rules={[{ required: true, whitespace: true, message: "请填写收款摘要" }]}><Input maxLength={1000} disabled={mutation.pending} /></Form.Item>
+        <Form.Item name="summary" label="回款摘要" rules={[{ required: true, whitespace: true, message: "请填写回款摘要" }]}><Input maxLength={1000} disabled={mutation.pending} /></Form.Item>
         <Typography.Title level={5}>各验收累计分配</Typography.Title>
 
-        {invoice.allocations.map((line, index) => <Form.Item key={line.id} name={["allocations", index, "amount"]} label={`${line.project_name} · ${line.acceptance_no || line.batch_title}`} extra={`应收 ${line.amount} CNY，原累计回款 ${line.received_amount ?? "待核对"} CNY`} rules={amountRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>)}
+        {invoice.allocations.map((line, index) => <Form.Item key={line.id} name={["allocations", index, "amount"]} label={`${line.project_name} · ${line.acceptance_no || line.batch_title}`} extra={`应收 ${line.amount} 元，原累计回款 ${line.received_amount ?? "—"} 元`} rules={amountRules}><Input inputMode="decimal" disabled={mutation.pending} /></Form.Item>)}
       </Form>
     </Modal>
   </>;

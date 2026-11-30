@@ -20,9 +20,10 @@ import './person-detail.css';
 import { PersonIdentityPanel } from '../person-links/PersonIdentityPanel';
 import { PersonContractsPanel } from './PersonContractsPanel';
 import { PersonDossierPanel } from './PersonDossierPanel';
-import { PersonBenefitsPanel } from './PersonBenefitsPanel';
+import { PersonBankPanel, PersonBenefitsPanel } from './PersonBenefitsPanel';
 import { PersonProjectsPanel } from './PersonProjectsPanel';
 import { PersonAttendancePanel, PersonFeishuSourcePanel, PersonRecruitmentPanel } from './PersonSourcePanels';
+import { HistoricalAssignments } from './HistoricalAssignments';
 
 class PersonDetailTabBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -49,7 +50,8 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.person(id, signal), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
   const [identityRevision, setIdentityRevision] = useState(0);
   const row = state.data;
-  const dossier: Schema['PersonDossier'] = row?.dossier ?? { state: 'NOT_CONNECTED', attachment_fields: [] };
+  const dossier: Schema['PersonDossier'] = row?.dossier ?? { state: 'NOT_CONNECTED', attachment_fields: [], approval_attachments: [], approved_info_review_required: false };
+  const source = row?.feishu_source;
   const history = hasBusinessAccess(capabilities, 'hr.view_assignment_history');
   const change = hasBusinessAccess(capabilities, 'hr.change_primary_assignment');
   const readHistoricalContracts = hasBusinessAccess(capabilities, 'hr.view_employmentcontract');
@@ -60,12 +62,16 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const [selectedTab, setSelectedTab] = useState('basic');
   const tabs = [
     { key: 'basic', label: '基本资料', children: row && <PersonBasicPanel row={row} /> },
-    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier}
+    ...(dossier ? [{ key: 'dossier', label: '人员档案', children: <PersonDossierPanel dossier={dossier} source={source}
       canViewSensitive={readSensitiveDossier} canViewAttachments={readDossierAttachments} /> }] : []),
     ...(row && hasBusinessAccess(capabilities, 'annotation.view_project') ? [{ key: 'projects', label: '项目关联', children: <PersonProjectsPanel projects={row.projects ?? []} /> }] : []),
-    ...((hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') || hasBusinessAccess(capabilities, 'payroll.view_current_position_costs')) ? [{ key: 'benefits', label: '银行与薪资保障', children: <PersonBenefitsPanel capabilities={capabilities} data={row?.benefits} /> }] : []),
+    ...(hasBusinessAccess(capabilities, 'annotation.view_bank_accounts') ? [{ key: 'bank', label: '银行资料', children: <PersonBankPanel data={row?.benefits} /> }] : []),
+    ...(hasBusinessAccess(capabilities, 'payroll.view_current_position_costs') ? [{ key: 'benefits', label: '薪资与保障', children: <PersonBenefitsPanel data={row?.benefits} source={source} /> }] : []),
     ...(hasBusinessAccess(capabilities, 'hr.edit_person') && hasBusinessAccess(capabilities, 'organization.view_work_locations') ? [{ key: 'onboarding-location', label: '入职地点', children: <OnboardingLocationPanel key={id} personId={id} onApplied={state.reload} navigate={navigate} /> }] : []),
-    ...(history ? [{ key: 'assignments', label: '任职记录', children: <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} /> }] : []),
+    ...(history ? [{ key: 'assignments', label: '任职记录', children: <>
+      <AssignmentHistory key={row?.assignment_version} personId={id} navigate={navigate} />
+      <HistoricalAssignments personId={id} canImport={hasBusinessAccess(capabilities, 'hr.import_assignment_history')} onSaved={state.reload} />
+    </> }] : []),
     ...(readApprovalRecords ? [{ key: 'approvals', label: '关联审批', children: <ApprovalListPage key={identityRevision} embedded personId={id} navigate={navigate} /> }] : []),
     ...(canReadChanges(capabilities) ? [{ key: 'changes', label: '人事变动', children: <PersonnelChangesPage personId={id} navigate={navigate} capabilities={capabilities} /> }] : []),
     ...(readOnboardingCases || readHistoricalContracts ? [{
@@ -73,11 +79,11 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
         readOnboarding={readOnboardingCases} readHistorical={readHistoricalContracts} />,
     }] : []),
     {
-      key: 'attendance', label: '出勤记录',
+      key: 'attendance', label: '飞书出勤记录',
       children: <PersonAttendancePanel key={id} personId={id} canReadApprovalRecords={readApprovalRecords} navigate={navigate} />,
     },
     ...(readOnboardingCases ? [{
-      key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} navigate={navigate} />,
+      key: 'recruitment', label: '招聘来源', children: <PersonRecruitmentPanel personId={id} source={source} navigate={navigate} />,
     }] : []),
     ...(row?.feishu_source ? [{
       key: 'feishu-source', label: '飞书来源',

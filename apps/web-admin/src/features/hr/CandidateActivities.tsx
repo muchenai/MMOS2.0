@@ -1,0 +1,324 @@
+import { useCallback, useRef, useState } from "react";
+import {
+  Alert,
+  Button,
+  Collapse,
+  DatePicker,
+  Form,
+  Input,
+  Modal,
+  QRCode,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import dayjs from "dayjs";
+import type { components } from "@mmos/api-client";
+import { projectTrainingApi } from "./projectTrainingApi";
+import { useMutation, useResource } from "../projects/useResource";
+import { formatSourceTime } from "./candidateSourceLabels";
+import { hrApi } from "./api";
+import { copyNameText } from "@mmos/ui";
+import { CandidateProfileValue } from "./CandidateProfileGroups";
+
+export function TrainingCheckoutCode() {
+  const code = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState("");
+  const link = new URL("/training-checkout", window.location.origin).href;
+  return (
+    <Collapse
+      items={[
+        {
+          key: "code",
+          label: "培训签退二维码",
+          children: (
+            <Space wrap align="start">
+              <div ref={code}>
+                <QRCode value={link} size={160} />
+              </div>
+              <Space orientation="vertical">
+                <Button
+                  onClick={() => {
+                    const canvas = code.current?.querySelector("canvas");
+                    if (!canvas) return;
+                    const anchor = document.createElement("a");
+                    anchor.download = "新人培训签退二维码.png";
+                    anchor.href = canvas.toDataURL("image/png");
+                    anchor.click();
+                  }}
+                >
+                  下载二维码
+                </Button>
+                <Button
+                  onClick={() => {
+                    void copyNameText(link).then((copied) =>
+                      setStatus(copied ? "签退链接已复制" : "复制失败，请使用下方链接"),
+                    );
+                  }}
+                >
+                  复制签退链接
+                </Button>
+                <Typography.Link href={link} target="_blank" rel="noreferrer">
+                  打开签退表单
+                </Typography.Link>
+                {status && <Typography.Text role="status">{status}</Typography.Text>}
+              </Space>
+            </Space>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+export function CandidateArrivals({
+  unsigned,
+  navigate,
+}: {
+  unsigned: boolean;
+  navigate?: (path: string) => void;
+}) {
+  const [day, setDay] = useState(dayjs().format("YYYY-MM-DD"));
+  const state = useResource(
+    useCallback(
+      (signal: AbortSignal) => projectTrainingApi.arrivals(day, unsigned, signal),
+      [day, unsigned],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
+  return (
+    <Space orientation="vertical" style={{ width: "100%" }}>
+      <Space wrap>
+        <DatePicker
+          aria-label="人员到岗日期"
+          value={dayjs(day)}
+          allowClear={false}
+          onChange={(value) => value && setDay(value.format("YYYY-MM-DD"))}
+        />
+        <Button onClick={state.reload}>刷新名单</Button>
+        <Typography.Text>{state.data?.total ?? 0} 人</Typography.Text>
+      </Space>
+      {state.error && <Alert type="error" title={state.error.message} />}
+      <Table
+        rowKey="id"
+        loading={state.loading}
+        dataSource={state.data?.items ?? []}
+        scroll={{ x: 800 }}
+        columns={[
+          {
+            title: "姓名",
+            dataIndex: "name",
+            render: (value, row) =>
+              navigate ? (
+                <Button type="link" onClick={() => navigate(`/hr/candidates/${row.id}`)}>
+                  {value || "姓名待核对"}
+                </Button>
+              ) : (
+                value
+              ),
+          },
+          { title: "需求项目", dataIndex: "project" },
+          {
+            title: "项目负责人",
+            dataIndex: "project_owner",
+            render: (value) =>
+              Array.isArray(value)
+                ? value
+                    .map((item) => (typeof item === "object" && item ? item.name : item))
+                    .join("、")
+                : String(value ?? "—"),
+          },
+          { title: "招聘联络人", dataIndex: "recruiter" },
+          { title: "应聘岗位", dataIndex: "role" },
+          { title: "第一天状态", dataIndex: "first_day_status" },
+        ]}
+      />
+    </Space>
+  );
+}
+
+type Checkout = components["schemas"]["TrainingCheckoutRow"];
+function CandidateChoice({
+  name,
+  value,
+  onChange,
+}: {
+  name: string;
+  value?: number;
+  onChange?: (value: number) => void;
+}) {
+  const [search, setSearch] = useState(name);
+  const options = useResource(
+    useCallback(
+      (signal: AbortSignal) => hrApi.candidatePage({ q: search, page: 1, page_size: 30 }, signal),
+      [search],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
+  return (
+    <Select
+      showSearch
+      filterOption={false}
+      value={value}
+      onChange={onChange}
+      onSearch={setSearch}
+      loading={options.loading}
+      options={options.data?.items.map((row) => ({
+        value: row.id,
+        label: `${row.name || "姓名待核对"} · ${row.project || "项目待核对"} · ${row.arrival_date || "日期待核对"}`,
+      }))}
+    />
+  );
+}
+export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => void }) {
+  const [page, setPage] = useState(1);
+  const [resolving, setResolving] = useState<Checkout>();
+  const state = useResource(
+    useCallback((signal: AbortSignal) => projectTrainingApi.checkouts(page, signal), [page]),
+    { refreshOnPermissionsChanged: true },
+  );
+  const mutation = useMutation(state.deny);
+  return (
+    <>
+      <Button onClick={state.reload}>刷新签退记录</Button>
+      {state.error && <Alert type="error" title={state.error.message} />}
+      {mutation.error && !resolving && <Alert type="error" title={mutation.error.message} />}
+      <Table
+        rowKey="id"
+        loading={state.loading}
+        dataSource={state.data?.items ?? []}
+        scroll={{ x: 1100 }}
+        pagination={{
+          current: page,
+          total: state.data?.total ?? 0,
+          pageSize: 20,
+          onChange: setPage,
+        }}
+        columns={[
+          {
+            title: "姓名",
+            dataIndex: "name",
+            render: (value, row) =>
+              row.candidate_id && navigate ? (
+                <Button type="link" onClick={() => navigate(`/hr/candidates/${row.candidate_id}`)}>
+                  {value}
+                </Button>
+              ) : (
+                value
+              ),
+          },
+          { title: "电话号码", dataIndex: "phone" },
+          { title: "提交时间", dataIndex: "submitted_at", render: formatSourceTime },
+          {
+            title: "培训意向",
+            dataIndex: "intention",
+            render: (value) => (value === "participate" ? "参与项目培训" : "放弃培训"),
+          },
+          { title: "实际培训地点", dataIndex: "training_location" },
+          { title: "工作地点", dataIndex: "work_location" },
+          { title: "需求项目", dataIndex: "project" },
+          {
+            title: "培训群链接",
+            dataIndex: "group_link",
+            render: (value) => <CandidateProfileValue value={value} />,
+          },
+          { title: "放弃原因", dataIndex: "decline_reason" },
+          {
+            title: "关联结果",
+            key: "match",
+            render: (_, row) =>
+              row.match_state === "matched" ? (
+                <Tag color="green">已关联</Tag>
+              ) : (
+                <Space>
+                  <Tag color="orange">待核对</Tag>
+                  {state.data?.can_resolve && (
+                    <Button type="link" onClick={() => setResolving(row)}>
+                      核对
+                    </Button>
+                  )}
+                </Space>
+              ),
+          },
+          {
+            title: "回写状态",
+            key: "writeback",
+            render: (_, row) => (
+              <Space>
+                {(
+                  {
+                    pending: "待回写",
+                    running: "回写中",
+                    blocked: "配置待核对",
+                    failed: "回写失败",
+                    succeeded: "已回写",
+                    superseded: "已由后续结论替代",
+                  } as Record<string, string>
+                )[row.writeback_state ?? ""] ?? "等待关联"}
+                {row.can_retry_writeback && row.candidate_id && (
+                  <Button
+                    type="link"
+                    loading={mutation.pending}
+                    onClick={() =>
+                      void mutation.run(
+                        () => projectTrainingApi.retryWriteback(row.candidate_id!),
+                        state.reload,
+                      )
+                    }
+                  >
+                    重试回写
+                  </Button>
+                )}
+              </Space>
+            ),
+          },
+        ]}
+      />
+      {resolving && (
+        <Modal
+          open
+          title={`核对签退 · ${resolving.name}`}
+          footer={null}
+          onCancel={() => !mutation.pending && setResolving(undefined)}
+        >
+          <Typography.Paragraph>
+            请核实本人、到岗日期与实际参训项目，选择正确的候选人记录。
+          </Typography.Paragraph>
+          <Form<{ candidate_id: number; reason: string }>
+            layout="vertical"
+            onFinish={(values) =>
+              void mutation.run(
+                () =>
+                  projectTrainingApi.resolve(resolving.id, {
+                    ...values,
+                    expected_version: resolving.version,
+                  }),
+                () => {
+                  setResolving(undefined);
+                  state.reload();
+                },
+              )
+            }
+          >
+            <Form.Item name="candidate_id" label="候选人" rules={[{ required: true }]}>
+              <CandidateChoice name={resolving.name} />
+            </Form.Item>
+            <Form.Item
+              name="reason"
+              label="核对依据"
+              rules={[{ required: true, whitespace: true }]}
+            >
+              <Input.TextArea maxLength={2000} />
+            </Form.Item>
+            {mutation.error && <Alert type="error" title={mutation.error.message} />}
+            <Button type="primary" htmlType="submit" loading={mutation.pending}>
+              确认关联
+            </Button>
+          </Form>
+        </Modal>
+      )}
+    </>
+  );
+}

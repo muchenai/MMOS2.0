@@ -180,8 +180,7 @@ it("offers child creation independently of ordinary requirement claiming", async
 
 it("fixes the project-detail parent while collecting an independent child name and price", async () => {
   render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
-  const parent = await screen.findByRole("textbox", { name: "固定主项目" });
-  await waitFor(() => expect(parent).toHaveValue("其他 PM 的主项目"), { timeout: 5000 });
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue("其他 PM 的主项目"), { timeout: 5000 });
   expect(screen.getByRole("textbox", { name: "固定主项目" })).toBeDisabled();
   await fillQuote();
   fireEvent.change(screen.getByRole("textbox", { name: "子项目名称" }), { target: { value: "固定父项目子项目" } });

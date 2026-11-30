@@ -208,30 +208,43 @@ def test_null_historical_role_list_is_normalized_as_empty():
 
 @pytest.fixture
 def migration_database(django_db_setup, django_db_blocker):
-    # Explicit ownership and exact cleanup avoid TransactionTestCase.flush:
-    # flushing would erase unrelated permissions seeded by data migrations.
+    # The round trip compares every permission row, so it owns a freshly migrated
+    # database. Without a django_db marker pytest-django runs this test after the
+    # transactional tests, whose flush erases permissions seeded by data migrations,
+    # and a reused test database may already lack them. A dedicated database also
+    # keeps the replayed migrations away from the shared test database.
+    from django.conf import settings as django_settings
+    from django.contrib.contenttypes.models import ContentType
     from django.db import connection
-    from django.test.utils import setup_databases, teardown_databases
 
     with django_db_blocker.unblock():
-        # A migration-only invocation has no django_db marker, so current
-        # pytest-django may omit this alias from its session database setup.
-        expected = connection.settings_dict["TEST"]["NAME"]
-        assert expected.startswith("test_mmos_")
-        created = None
-        if connection.settings_dict["NAME"] != expected:
-            created = setup_databases(
-                verbosity=0,
-                interactive=False,
-                keepdb=True,
-                aliases={"default"},
-                serialized_aliases=set(),
-            )
+        shared_name = connection.settings_dict["NAME"]
+        test_settings = connection.settings_dict["TEST"]
+        shared_test_name = test_settings["NAME"]
+        assert shared_test_name.startswith("test_mmos_")
+        test_settings["NAME"] = f"{shared_test_name}_migration"
         try:
-            yield
+            try:
+                connection.creation.create_test_db(
+                    verbosity=0, autoclobber=True, serialize=False, keepdb=False
+                )
+                ContentType.objects.clear_cache()
+                yield
+            finally:
+                # Also covers a migrate failure after the connection was switched.
+                if connection.settings_dict["NAME"] != shared_name:
+                    try:
+                        connection.creation.destroy_test_db(shared_name, verbosity=0, keepdb=False)
+                    finally:
+                        # destroy_test_db restores the name only after a successful DROP;
+                        # never leave later tests connected to the dedicated database.
+                        connection.close()
+                        connection.settings_dict["NAME"] = shared_name
+                        django_settings.DATABASES[connection.alias]["NAME"] = shared_name
         finally:
-            if created is not None:
-                teardown_databases(created, verbosity=0, keepdb=True)
+            test_settings["NAME"] = shared_test_name
+            # Content type ids cached from the dedicated database are invalid afterwards.
+            ContentType.objects.clear_cache()
 
 
 def test_scalar_role_migration_preserves_departed_dual_role_identity_and_frozen_json(
@@ -254,8 +267,14 @@ def test_scalar_role_migration_preserves_departed_dual_role_identity_and_frozen_
     old = [("annotation", "0064_pmo_initiation_permission")]
     try:
         executor.migrate(old)
-        state = executor.loader.project_state(old).apps
-        person = Person.objects.create(
+        # Rolling annotation back also unapplies hr migrations that depend on it, so
+        # neither the runtime Person nor the target's ancestor state matches the
+        # table; build the state from what is really applied.
+        loader = MigrationExecutor(connection).loader
+        state = loader.project_state(
+            [key for key in loader.applied_migrations if key in loader.graph.nodes]
+        ).apps
+        person = state.get_model("hr", "Person").objects.create(
             employee_no="MIGRATION-LEFT", name="同名历史人", employment_status="LEFT"
         )
         person_id = person.pk

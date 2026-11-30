@@ -276,7 +276,13 @@ def test_forward_upgrade_preserves_mapping_and_grants():
     ]
     try:
         executor.migrate(old_target)
-        old = MigrationExecutor(connection).loader.project_state(old_target).apps
+        # Rolling integration back also unapplies its dependants in other apps (hr,
+        # annotation, iam, ...). Replaying old_target would project their later
+        # migrations back into the state, so build it from what is really applied.
+        loader = MigrationExecutor(connection).loader
+        old = loader.project_state(
+            [key for key in loader.applied_migrations if key in loader.graph.nodes]
+        ).apps
         person = old.get_model("hr", "Person").objects.create(
             name="Synthetic legacy", employee_no="SYNTH-OLD"
         )
@@ -346,7 +352,9 @@ def test_empty_database_migrates_entire_graph_without_default_grants():
             env={**os.environ, "POSTGRES_DB": database},
             capture_output=True,
             text=True,
-            timeout=180,
+            # Hang guard only: the full graph takes ~130 s alone and up to ~15 min
+            # beside 7 other pytest-xdist workers on a 16-core machine.
+            timeout=1800,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         import psycopg

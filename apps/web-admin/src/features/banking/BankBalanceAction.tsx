@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Alert, Form, Input, Modal } from 'antd';
+import { BALANCE_HINTS } from './balanceHints';
 import { DateInput } from '@mmos/ui';
 import { createIdempotencyKey } from '../../shared/api/idempotencyKey';
 import { useMutation } from '../projects/useResource';
@@ -15,8 +16,9 @@ export function BalanceAction({ kind, account, onClose, onChanged }: { kind: 'op
     const body = { ...draft, idempotency_key: attempt.current.key };
     return kind === 'opening' ? bankingApi.opening(account!.id, body) : bankingApi.reconcile(account!.id, body);
   }, onChanged)}>
+    <Alert type="info" showIcon title={BALANCE_HINTS[kind]} style={{ marginBottom: 16 }} />
     <Form.Item name={kind === 'reconcile' ? 'as_of_date' : 'opening_date'} label={kind === 'opening' ? '期初日期' : '截止日期'} rules={[{ required: true }]}><DateInput /></Form.Item>
-    <Form.Item name={kind === 'opening' ? 'opening_amount' : 'actual_balance'} label={kind === 'opening' ? '期初金额' : '银行余额'} rules={[{ required: true }, { pattern: /^-?\d{1,16}(?:\.\d{1,2})?$/, message: '请输入金额，最多两位小数' }]}><Input inputMode="decimal" /></Form.Item>
+    <Form.Item name={kind === 'opening' ? 'opening_amount' : 'actual_balance'} label={kind === 'opening' ? '期初余额' : '银行余额'} rules={[{ required: true }, { pattern: /^-?\d{1,16}(?:\.\d{1,2})?$/, message: '请输入金额，最多两位小数' }]}><Input inputMode="decimal" /></Form.Item>
     <Form.Item name="evidence_reference" label="凭证依据" rules={[{ required: true, whitespace: true }]}><Input.TextArea maxLength={1000} rows={2} /></Form.Item><Form.Item name="reason" label="处理原因" rules={[{ required: true, whitespace: true }]}><Input.TextArea maxLength={1000} rows={2} /></Form.Item>
   </Form>{mutation.error && <Alert type="error" title={mutation.error.message} />}</Modal>;
 }

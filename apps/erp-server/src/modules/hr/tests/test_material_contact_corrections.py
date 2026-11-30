@@ -36,6 +36,8 @@ READ = "hr.review_onboarding_materials"
 WRITE = "hr.correct_onboarding_material_contacts"
 EDUCATION = "hr.correct_onboarding_material_education"
 ATTACHMENT = "hr.correct_onboarding_material_attachments"
+PERSONAL = "hr.correct_onboarding_material_personal"
+BANK = "hr.correct_onboarding_material_bank"
 
 
 def login(user):
@@ -215,6 +217,7 @@ def test_attachment_correction_keeps_versioned_pointer_and_is_idempotent(staff, 
         uploaded=upload,
     )
     assert result["field"] == "identity_file" and result["version"] == 1
+    assert "证件附件" not in result["material_check"]["missing_fields"]
     intake.refresh_from_db()
     assert intake.attachment_paths["identity_file"].startswith(
         f"hr/onboarding-materials/{intake.pk}/corrections/identity_file/"
@@ -227,14 +230,89 @@ def test_attachment_correction_keeps_versioned_pointer_and_is_idempotent(staff, 
         intake.pk,
         field="identity_file",
         expected_version=0,
-        reason="不同文案不会覆盖原请求",
+        reason="人事核对后替换证件附件",
         request_id=request_id,
         uploaded=SimpleUploadedFile(
-            "ignored.png", bytes.fromhex("89504e470d0a1a0a") + b"ignored", content_type="image/png"
+            "identity.png",
+            bytes.fromhex("89504e470d0a1a0a") + b"synthetic",
+            content_type="image/png",
         ),
     )
     assert replay == result
+    with pytest.raises(HttpError, match="请求编号"):
+        services.correct_material_attachment(
+            actor,
+            intake.pk,
+            field="identity_file",
+            expected_version=0,
+            request_id=request_id,
+            reason="另一请求",
+            uploaded=SimpleUploadedFile(
+                "other.png", bytes.fromhex("89504e470d0a1a0a") + b"other", content_type="image/png"
+            ),
+        )
     assert OnboardingMaterialAttachmentVersion.objects.filter(intake=intake).count() == 1
+
+
+@pytest.mark.django_db
+def test_profile_corrections_are_scoped_and_keep_submission_evidence(staff, case_file):
+    actor, person = staff
+    intake, _, onboarding = case_file
+    client = login(actor)
+    endpoint = url(intake) + "profile-corrections/"
+    personal = request_data(
+        changes={
+            "identity_type": "外籍人士",
+            "has_previous_name": "1",
+            "previous_name": "测试旧名",
+            "entered_on": "2026-11-01",
+            "leaves_on": "2026-12-01",
+            "ethnicity": "",
+        }
+    )
+    assert (
+        client.post(endpoint + "personal", personal, content_type="application/json").status_code
+        == 403
+    )
+    grant_operation(person, PERSONAL, "department")
+    assert (
+        client.post(
+            endpoint + "personal",
+            request_data(changes={"bank_account": "9988"}),
+            content_type="application/json",
+        ).status_code
+        == 422
+    )
+    saved = client.post(endpoint + "personal", personal, content_type="application/json")
+    assert saved.status_code == 200, saved.content
+    assert saved.json()["material_check"]["missing_fields"] == ["当前联系电话", "学历证明附件"]
+    assert (
+        client.post(endpoint + "personal", personal, content_type="application/json").json()
+        == saved.json()
+    )
+    bank = request_data(changes={"bank_branch": "新测试开户行"}, expected_version=1)
+    assert client.post(endpoint + "bank", bank, content_type="application/json").status_code == 403
+    grant_operation(person, BANK, "department")
+    assert (
+        client.post(endpoint + "bank", bank, content_type="application/json").json()["version"] == 2
+    )
+    intake.refresh_from_db()
+    assert intake.materials["identity_type"] == "中国大陆居民"
+    assert intake.personal_overrides["entered_on"] == "2026-11-01"
+    assert intake.personal_overrides["has_previous_name"] is True
+    assert intake.bank_overrides == {"bank_branch": "新测试开户行"}
+    history = client.get(endpoint + "personal").json()["items"][0]["changes"]
+    assert {change["label"]: change["after"] for change in history}["人员类别"] == "外籍人士"
+    onboarding.person = person
+    onboarding.save(update_fields=["person"])
+    assert (
+        client.post(
+            endpoint + "bank",
+            request_data(expected_version=2, changes={"bank_branch": "禁止覆盖"}),
+            content_type="application/json",
+        ).status_code
+        == 409
+    )
 
 
 @pytest.mark.django_db

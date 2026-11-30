@@ -9,7 +9,8 @@ from uuid import uuid4
 from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import CharField, OuterRef, Q, Subquery
+from django.db.models.functions import Cast
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -35,7 +36,8 @@ from .onboarding_access import (
     permits_offer_material_issuance,
     readable_material_attachments,
 )
-from .onboarding_material_corrections import EDUCATION, correction_access
+from .onboarding_material_attachments import attachment_correction_access
+from .onboarding_material_corrections import BANK, EDUCATION, PERSONAL, correction_access
 from .onboarding_material_matching import (
     _save_match,
     receive_verified_onboarding_material,
@@ -311,7 +313,7 @@ def _submitted_materials_for_review(actor):
         raise PermissionDenied
     return OnboardingMaterialIntake.objects.filter(
         submitted_at__isnull=False, receipt__isnull=False
-    ).select_related("receipt", "offer_source")
+    ).select_related("receipt__candidate", "receipt__bound_person", "offer_source")
 
 
 @sensitive_variables()
@@ -320,10 +322,20 @@ def list_submitted_materials(actor, *, status, search, offset):
     if status != "all":
         rows = rows.filter(receipt__match_status=status)
     if search:
-        rows = rows.filter(
-            Q(recruitment_number__icontains=search) | Q(offer_source__source_key__icontains=search)
+        rows = rows.annotate(record_number=Cast("pk", output_field=CharField())).filter(
+            Q(recruitment_number__icontains=search)
+            | Q(offer_source__source_key__icontains=search)
+            | Q(record_number=search)
+            | Q(materials__name__icontains=search)
+            | Q(receipt__bound_person__employee_no__icontains=search)
+            | Q(receipt__candidate__details__employee_no__icontains=search)
         )
-    selected = rows.order_by("-submitted_at", "-pk")[offset : offset + 25]
+    selected = list(rows.order_by("-submitted_at", "-pk")[offset : offset + 25])
+    from modules.integration.services import verified_hr_account_person_ids
+
+    linked_people = verified_hr_account_person_ids(
+        {row.receipt.bound_person_id for row in selected if row.receipt.bound_person_id}
+    )
     return {
         "count": rows.count(),
         "items": [
@@ -336,6 +348,18 @@ def list_submitted_materials(actor, *, status, search, offset):
                 "match_issue": intake.receipt.match_issue,
                 "has_registered_binding": intake.receipt.bound_person_id is not None,
                 "material_check": saved_material_check(intake),
+                "name": effective_material_fields(intake).get("name"),
+                "phone": effective_material_fields(intake).get("phone"),
+                "employee_no": (
+                    intake.receipt.bound_person.employee_no
+                    if intake.receipt.bound_person_id
+                    else intake.receipt.candidate.details.get("employee_no")
+                    if intake.receipt.candidate_id
+                    else None
+                ),
+                "enterprise_account_linked": True
+                if intake.receipt.bound_person_id in linked_people
+                else None,
             }
             for intake in selected
         ],
@@ -355,6 +379,9 @@ def submitted_material_detail(actor, intake_id):
     return {
         "contact_correction": correction_access(actor, intake),
         "education_correction": correction_access(actor, intake, category=EDUCATION),
+        "personal_correction": correction_access(actor, intake, category=PERSONAL),
+        "bank_correction": correction_access(actor, intake, category=BANK),
+        "attachment_correction": attachment_correction_access(actor, intake),
         "recruitment_number": intake.recruitment_number,
         "match_status": intake.receipt.get_match_status_display(),
         "match_issue": intake.receipt.match_issue,

@@ -131,7 +131,11 @@ def test_descendants_and_invalid_assignment(admin, employee):
         scopes=[{"permission_code": "annotation.view_project", "scope": "self"}],
     )
     assert services.authorization_explain(admin, person.pk)["operations"]
+    # 停用新规则：按新规则停用的岗位保留已有任职资格；未复核的旧停用资料才使任职无效。
     position.status = "INACTIVE"
+    position.save()
+    assert services.authorization_explain(admin, person.pk)["operations"]
+    position.assignment_access_preserved = False
     position.save()
     assert not services.authorization_explain(admin, person.pk)["operations"]
     position.status = "ACTIVE"

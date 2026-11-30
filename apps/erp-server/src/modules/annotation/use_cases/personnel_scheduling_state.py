@@ -15,6 +15,7 @@ from modules.annotation.models import (
     PersonnelArrangement,
     PersonnelManagementPeriod,
     PersonnelScheduleEvent,
+    PersonnelScheduleEvidence,
     Project,
     ProjectMember,
 )
@@ -22,6 +23,7 @@ from modules.annotation.models.personnel_scheduling import EFFECTIVE_SECONDMENT_
 from modules.annotation.project_status import ProjectStatus
 from modules.audit.services import record_business_operation
 from modules.hr.models import Person
+from modules.hr.services import scheduling_employment_category
 
 from .personnel_scheduling import (
     SchedulingConflict,
@@ -36,6 +38,8 @@ BUSINESS_ZONE = ZoneInfo("Asia/Shanghai")
 TRANSFER_EVIDENCE_SOURCE = "personnel_transfer"
 OUTPUT_EVIDENCE_SOURCE = "project_output"
 REST_EVIDENCE_SOURCE = "personnel_rest"
+# 办理当时读取的人员主库员工类型；只由本模块生成，不接受调用方传入。
+EMPLOYMENT_TYPE_EVIDENCE_SOURCE = "hr_employment_type"
 WORK_PROJECT_STATUSES = {
     ProjectStatus.ESTABLISHED,
     ProjectStatus.WAITING_START,
@@ -97,19 +101,103 @@ def require_scheduling_employment(person):
         raise SchedulingConflict("PERSON_INELIGIBLE")
 
 
+def scheduling_classification(person):
+    """当前和以后的办理按人员主库员工类型的当前值确定人员类型。"""
+    return scheduling_employment_category(person.employment_type)
+
+
 def require_scheduling_person(person, classification, *, day=None):
     require_scheduling_employment(person)
+    # 管理期间仍决定管理 PM；人员类型不再读期间里记录的值。
     period = management_on(person.pk, day or schedule_today())
-    if period.classification == "UNKNOWN":
+    current = scheduling_classification(person)
+    if current == "UNKNOWN":
         raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
-    if period.classification != classification:
+    if current != classification:
         raise SchedulingConflict("CLASSIFICATION_INELIGIBLE")
     return period
+
+
+def employment_type_evidence(person):
+    """Record the person-master employment type an action relied on.
+
+    The same raw value reuses one row, so replays and repeated actions stay idempotent.
+    """
+    value = person.employment_type
+    classification = scheduling_classification(person)
+    if classification == "UNKNOWN":
+        raise SchedulingVerificationRequired("CLASSIFICATION_UNVERIFIED")
+    snapshot = {"employment_source_value": value, "classification": classification}
+    evidence, _ = PersonnelScheduleEvidence.objects.get_or_create(
+        source_system=EMPLOYMENT_TYPE_EVIDENCE_SOURCE,
+        source_key=str(person.pk),
+        source_version=value,
+        defaults={"snapshot": snapshot, "verified": True},
+    )
+    if not evidence.verified or evidence.snapshot != snapshot:
+        raise SchedulingConflict("CLASSIFICATION_EVIDENCE_CONFLICT")
+    return evidence
 
 
 def effective_secondments(person_id):
     return PersonnelArrangement.objects.filter(
         person_id=person_id, kind="SECONDMENT", status__in=EFFECTIVE_SECONDMENT_STATUSES
+    )
+
+
+# 当前办理的短期使用（借调）到期不自动结束，须借入方主动归还；历史补办的借调仍按截止日结束。
+UNRETURNED_SECONDMENT_STATUSES = ("CONFIRMED", "ACTIVE")
+LIVE_SECONDMENT = ~Q(source__has_key="historical_evidence")
+
+
+def unreturned_secondments(person_id):
+    """确认后、归还或取消前的当前借调；计划截止日已过也继续占用此人。"""
+    return PersonnelArrangement.objects.filter(
+        LIVE_SECONDMENT,
+        person_id=person_id,
+        kind="SECONDMENT",
+        status__in=UNRETURNED_SECONDMENT_STATUSES,
+    )
+
+
+def secondment_conflicts(person_id, starts_on, ends_on=None, *, exclude=None, booking=True):
+    """Return the code blocking an occupation of [starts_on, ends_on], or None.
+
+    Planned intervals still overlap as SECONDMENT_OVERLAP. A new booking is also refused
+    while any current loan is unreturned. Other checks (historical backfill, starting an
+    existing plan) treat an unreturned active loan as held from its start until returned.
+    """
+    loans = effective_secondments(person_id)
+    if exclude is not None:
+        loans = loans.exclude(pk=exclude)
+    window = loans if ends_on is None else loans.filter(starts_on__lte=ends_on)
+    if window.filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on)).exists():
+        return "SECONDMENT_OVERLAP"
+    held = (
+        loans.filter(status__in=UNRETURNED_SECONDMENT_STATUSES)
+        if booking
+        else window.filter(status="ACTIVE")
+    )
+    if held.filter(LIVE_SECONDMENT).exists():
+        return "LOAN_NOT_RETURNED"
+    return None
+
+
+def covering_secondments(query, day):
+    """Loans covering day; an unreturned current loan stays on its project past its plan."""
+    return query.filter(starts_on__lte=day).filter(
+        Q(ends_on__isnull=True) | Q(ends_on__gte=day) | (Q(status="ACTIVE") & LIVE_SECONDMENT)
+    )
+
+
+def is_overdue_loan(plan, day=None):
+    """A current loan whose planned end has passed but which has not been returned."""
+    return (
+        plan.kind == "SECONDMENT"
+        and plan.status == "ACTIVE"
+        and "historical_evidence" not in (plan.source or {})
+        and plan.ends_on is not None
+        and plan.ends_on < (day or schedule_today())
     )
 
 

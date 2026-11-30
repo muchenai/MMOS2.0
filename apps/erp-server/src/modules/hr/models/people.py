@@ -47,6 +47,9 @@ class Person(models.Model):
     employment_type = models.CharField(max_length=32, default="FULL_TIME")
     job_level = models.CharField(max_length=32, blank=True, default="")
     hire_date = models.DateField(null=True, blank=True)
+    probation_start_date = models.DateField(null=True, blank=True)
+    first_work_date = models.DateField(null=True, blank=True)
+    special_plans = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=32, default="ACTIVE")
     employment_status = models.CharField(
         max_length=18, choices=EmploymentStatus.choices, null=True, blank=True, default=None
@@ -78,6 +81,8 @@ class Person(models.Model):
             ("set_person_status", "启停人员"),
             ("view_person_sensitive_profile", "查看人员证件资料"),
             ("view_person_material_attachments", "查看人员资料附件"),
+            ("sync_person_attendance", "人事同步及重读人员飞书考勤"),
+            ("view_people_dashboard", "查看人事看板"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -144,6 +149,7 @@ class EmploymentAssignment(models.Model):
             ("manage_assignment", "维护人员任职"),
             ("view_assignment_history", "查看任职历史"),
             ("change_primary_assignment", "变更主任职"),
+            ("import_assignment_history", "依据材料补录历史任职"),
         ]
         constraints = [
             models.UniqueConstraint(

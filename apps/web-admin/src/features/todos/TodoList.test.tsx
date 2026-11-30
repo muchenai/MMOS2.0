@@ -29,8 +29,8 @@ it("opens an invoice return link ahead of saved categories without stacking othe
     ? { can_view: true, can_supervise: true, can_submit: true }
     : { count: 1, items: [invoiceWorkFixture] }));
   render(<TodoList navigate={vi.fn()} canViewInvoiceTasks canProcessInvoices />);
-  expect(await screen.findByRole("table", { name: "待开票事项" })).toBeVisible();
-  expect(screen.getByRole("tab", { name: "开票待办" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("table", { name: "待开票申请" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "待开票" })).toHaveAttribute("aria-selected", "true");
   expect(screen.queryByRole("tab", { name: "待我处理" })).not.toBeInTheDocument();
   expect(screen.queryByText("启动资料待办")).not.toBeInTheDocument();
   expect(get.mock.calls.some(([path]) => String(path).includes("/approvals/todos") || String(path).includes("supervision"))).toBe(false);

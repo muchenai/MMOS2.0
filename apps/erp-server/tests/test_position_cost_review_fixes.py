@@ -4,10 +4,11 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 import pytest
 from django.core.exceptions import PermissionDenied
 
+from modules.payroll.tests.test_position_cost_mapping import admin as admin
+
 pytest_plugins = [
     "tests.test_operating_sources_db",
     "tests.test_operating_recalculation",
-    "modules.payroll.tests.test_position_cost_mapping",
 ]
 pytestmark = pytest.mark.django_db
 

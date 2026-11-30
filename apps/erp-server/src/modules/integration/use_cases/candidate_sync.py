@@ -26,11 +26,11 @@ from .onboarding_candidate_preflight import BUSINESS_TZ, _valid_id
 
 ATTEMPTS = 4
 LEASE = timedelta(minutes=3)
-MAX_PAGES = 100
 PERMISSION = {
     "regular": "sync_candidates",
     "refresh": "sync_candidates",
     "supplement": "supplement_candidates",
+    "arrival": "sync_candidates",
 }
 
 
@@ -89,6 +89,19 @@ def _enqueue(pk):
 
 def _conditions(kind, name, arrival_from, arrival_through):
     name = (name or "").strip()
+    if kind == "arrival":
+        if (
+            name
+            or not arrival_from
+            or not arrival_through
+            or arrival_from > arrival_through
+            or arrival_through == date.max
+        ):
+            raise HttpError(422, "请选择完整有效的人员到岗日期区间")
+        return {
+            "arrival_from": arrival_from.isoformat(),
+            "arrival_through": arrival_through.isoformat(),
+        }
     if kind != "supplement":
         if name or arrival_from or arrival_through:
             raise HttpError(422, "普通同步使用系统预设条件")
@@ -130,7 +143,7 @@ def _create_job(*, actor, kind, request_key, request_scope, config, conditions, 
             "configuration_digest": config.digest,
             "mapping_version": config.mapping_version,
             "refresh_through": hr.formal_candidate_refresh_limit(config.source)
-            if kind == "refresh"
+            if kind in {"refresh", "arrival"}
             else 0,
         },
     )
@@ -165,18 +178,22 @@ def schedule_candidate_syncs(*, now=None):
     except ValueError:
         return []
     now = now or timezone.now()
-    slot = int(now.timestamp()) // 1800
+    day = now.astimezone(BUSINESS_TZ).date()
+    conditions = {
+        "arrival_from": (day - timedelta(days=7)).isoformat(),
+        "arrival_through": (day + timedelta(days=7)).isoformat(),
+    }
     return [
         _create_job(
             actor=None,
             kind=kind,
-            request_key=f"{slot}:{kind}",
+            request_key=f"214:{day.isoformat()}:{config.digest}:{kind}",
             request_scope=f"system:{config.source}",
             config=config,
-            conditions={},
+            conditions=conditions,
             now=now,
         )
-        for kind in ("regular", "refresh")
+        for kind in ("arrival",)
     ]
 
 
@@ -285,6 +302,7 @@ def retry_candidate_sync(actor, job_id, request_key):
 
 def _restart_read(job):
     job.read_complete = False
+    job.phase = "source"
     job.cursor = ""
     job.seen_cursors = []
     job.page_count = 0
@@ -377,14 +395,14 @@ def _observations(page, names, *, page_index, observed_at):
 @transaction.atomic
 def _store_page(pk, token, observations, cursor, total):
     job = _leased(pk, token)
-    if job.page_count >= MAX_PAGES or (cursor and cursor in job.seen_cursors):
+    if cursor and cursor in job.seen_cursors:
         raise ContractClientError("candidate_pagination_invalid")
     if total is not None and job.expected_total not in (None, total):
         raise ContractClientError("candidate_pagination_changed")
     for values in observations:
         record_id = values["record_id"]
         item = job.items.filter(record_id=record_id).first()
-        if item and item.read_revision == job.read_revision:
+        if item and item.read_revision == job.read_revision and job.phase != "known":
             raise ContractClientError("candidate_pagination_duplicate")
         job.items.update_or_create(
             record_id=record_id,
@@ -396,6 +414,7 @@ def _store_page(pk, token, observations, cursor, total):
                 "observed_at": values["observed_at"],
                 "source_modified_ms": values.get("source_modified_ms"),
                 "read_revision": job.read_revision,
+                "from_known_refresh": job.phase == "known",
             },
         )
     if (
@@ -416,7 +435,7 @@ def _store_page(pk, token, observations, cursor, total):
 
 def _read_page(job, reader, config, names):
     now = timezone.now()
-    if job.kind != CandidateSyncJob.Kind.REFRESH:
+    if job.kind != CandidateSyncJob.Kind.REFRESH and job.phase != "known":
         conditions = source_conditions(names, job.kind, job.business_date, job.conditions)
         page, cursor, total = reader.search_page(
             list(names.values()), conditions, cursor=job.cursor
@@ -424,7 +443,12 @@ def _read_page(job, reader, config, names):
         return _observations(page, names, page_index=job.page_count, observed_at=now), cursor, total
 
     known = hr.formal_candidate_refresh_page(
-        config.source, after=int(job.cursor or 0), through=job.refresh_through, limit=PAGE_SIZE
+        config.source,
+        after=int(job.cursor or 0),
+        through=job.refresh_through,
+        limit=PAGE_SIZE,
+        arrival_from=job.conditions.get("arrival_from"),
+        arrival_through=job.conditions.get("arrival_through"),
     )
     if not known:
         return [], "", None
@@ -444,6 +468,16 @@ def _read_page(job, reader, config, names):
 
 
 def _part_time(snapshot, config, roles):
+    personnel_type = snapshot.get("personnel_type")
+    if personnel_type:
+        if personnel_type in {"兼职", "兼职劳务"}:
+            return True
+        if personnel_type in {"全职", "在校实习生", "往届实习生"}:
+            return False
+        # A populated but unrecognised personnel type must be reviewed. It is
+        # unsafe to silently treat a new source option as an internal employee.
+        return None
+
     role = snapshot.get("role")
     if role == "兼职":
         return True
@@ -488,7 +522,8 @@ def _publish(item_id, job_pk, token, config, roles, *, number_status=None, compl
             source_modified_ms=item.source_modified_ms,
             snapshot=item.snapshot,
             is_part_time=_part_time(item.snapshot, config, roles),
-            kind=job.kind,
+            kind="refresh" if item.from_known_refresh else job.kind,
+            training_flow="project_v1" if job.kind == "arrival" else None,
             business_date=job.business_date,
             conditions=job.conditions,
             scope_map=config.scope_map,
@@ -607,10 +642,14 @@ def run_candidate_sync(pk):
         names, roles = reader.verify_candidate_schema(config.fields)
         failed = set()
         _publish_pending(job, token, config, roles, failed)
+        if job.kind == "arrival" and job.phase == "source" and job.read_complete:
+            job = _begin_known_refresh(pk, token)
         while not job.read_complete:
             observations, cursor, total = _read_page(job, reader, config, names)
             job = _store_page(pk, token, observations, cursor, total)
             _publish_pending(job, token, config, roles, failed)
+            if job.kind == "arrival" and job.phase == "source" and job.read_complete:
+                job = _begin_known_refresh(pk, token)
         items = job.items.filter(
             state=CandidateSyncItem.State.APPLIED, read_revision=job.read_revision
         )
@@ -646,3 +685,15 @@ def _finish_if_leased(pk, token, **kwargs):
         return _finish(pk, token, **kwargs)
     except CandidateLeaseLost:
         return None
+
+
+@transaction.atomic
+def _begin_known_refresh(pk, token):
+    job = _leased(pk, token)
+    job.phase = "known"
+    job.cursor = ""
+    job.seen_cursors = []
+    job.expected_total = None
+    job.read_complete = False
+    job.save()
+    return job

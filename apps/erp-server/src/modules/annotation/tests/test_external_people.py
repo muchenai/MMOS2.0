@@ -63,6 +63,161 @@ def test_registry_rejects_missing_actor(db):
         services.external_people(None)
 
 
+def test_conflicting_current_projects_remain_visible_and_require_versioned_review(registry):
+    f = registry
+    manager(f)
+    subject = models.ExternalWorkSubject.objects.get()
+    subject.identity_status, subject.subject_type = "VERIFIED", "PART_TIME_PERSON"
+    subject.save()
+    other = new_project(f, code="CONFLICT", pm=f.project.pm)
+    for project in (f.project, other):
+        project.status = "OPERATING"
+        project.save(update_fields=["status"])
+        models.ProjectMember.objects.create(
+            project=project,
+            external_subject=subject,
+            member_type="EXTERNAL",
+            joined_at=timezone.now(),
+            status="ACTIVE",
+            project_role="MEMBER",
+            work_type="标注",
+            name_snapshot=subject.display_name,
+        )
+    page = services.external_people(f.actor, current_only=True)
+    assert page["count"] == 1
+    assert page["items"][0]["relation_review_state"] == "PENDING_REVIEW"
+    assert page["items"][0]["can_resolve_project_conflict"]
+    before = models.ProjectOutputFact.objects.count()
+    result = services.resolve_external_project_conflict(
+        f.actor,
+        subject.pk,
+        {
+            "version": subject.version,
+            "project_id": f.project.pk,
+            "reason": "已核对原始产出，保留原项目",
+        },
+    )
+    assert result["relation_review_state"] == "NORMAL"
+    assert (
+        models.ProjectMember.objects.filter(external_subject=subject, status="ACTIVE").count() == 1
+    )
+    assert (
+        models.ProjectMember.objects.filter(external_subject=subject, status="EXITED").count() == 1
+    )
+    assert models.ProjectOutputFact.objects.count() == before
+    with pytest.raises(HttpError) as stale:
+        services.resolve_external_project_conflict(
+            f.actor,
+            subject.pk,
+            {"version": subject.version, "project_id": other.pk, "reason": "旧页面提交"},
+        )
+    assert stale.value.status_code == 409
+
+
+def test_project_summary_counts_people_and_associations_separately(registry):
+    f = registry
+    first = f.project
+    second = new_project(f, code="SUMMARY", pm=first.pm)
+    person = first.pm
+    person.special_plans = ["晨星计划"]
+    person.save(update_fields=["special_plans"])
+    for project in (first, second):
+        project.status = "OPERATING"
+        project.save(update_fields=["status"])
+        models.ProjectMember.objects.create(
+            project=project,
+            person=person,
+            member_type="INTERNAL",
+            status="ACTIVE",
+            joined_at=timezone.now(),
+            project_role="MEMBER",
+            work_type="标注",
+            name_snapshot=person.name,
+        )
+    result = services.project_personnel_summary(
+        f.actor, search=person.name, special_plan="晨星计划"
+    )
+    assert result["count"] == 2 and result["people_count"] == 1
+    assert {row["project_id"] for row in result["items"]} == {first.pk, second.pk}
+    assert services.project_personnel_summary(f.actor, special_plan="无此计划")["count"] == 0
+
+
+@pytest.mark.parametrize("days_old", [0, 16])
+def test_conflict_resolution_needs_recent_accepted_output_to_activate_other_project(
+    registry, days_old
+):
+    f = registry
+    manager(f)
+    subject = models.ExternalWorkSubject.objects.get()
+    subject.identity_status, subject.subject_type = "VERIFIED", "PART_TIME_PERSON"
+    subject.save()
+    other = new_project(f, code="RECENT-BASIS", pm=f.project.pm)
+    models.Project.objects.filter(pk__in=[f.project.pk, other.pk]).update(status="OPERATING")
+    models.ProjectMember.objects.create(
+        project=other,
+        external_subject=subject,
+        member_type="EXTERNAL",
+        status="ACTIVE",
+        joined_at=timezone.now(),
+        project_role="MEMBER",
+        work_type="标注",
+        name_snapshot=subject.display_name,
+    )
+    models.ProjectOutputFact.objects.filter(project=f.project).update(
+        work_date=timezone.localdate() - timedelta(days=days_old)
+    )
+    from modules.annotation.use_cases.external_output_identity import refresh_external_participation
+
+    refresh_external_participation(f.project)
+    assert models.ProjectOutputParticipation.objects.filter(
+        project=f.project, external_subject=subject, relation_review_state="PENDING_REVIEW"
+    ).exists()
+    payload = {"version": subject.version, "project_id": f.project.pk, "reason": "核对实际产出项目"}
+    if days_old > 15:
+        with pytest.raises(HttpError, match="近期有效产出"):
+            services.resolve_external_project_conflict(f.actor, subject.pk, payload)
+        assert (
+            models.ProjectMember.objects.get(external_subject=subject, status="ACTIVE").project_id
+            == other.pk
+        )
+    else:
+        services.resolve_external_project_conflict(f.actor, subject.pk, payload)
+        assert (
+            models.ProjectMember.objects.get(external_subject=subject, status="ACTIVE").project_id
+            == f.project.pk
+        )
+
+
+def test_project_personnel_merges_string_candidate_link_and_marks_ambiguous_links(registry):
+    from modules.hr.models import Candidate, PendingOnboarding
+
+    f = registry
+    person = f.project.pm
+    candidate = Candidate.objects.create(
+        training_project=f.project,
+        details={"name": person.name, "local_training": {"day_2": {"outcome": "passed"}}},
+    )
+    PendingOnboarding.objects.create(
+        person=person, details={"local_training_candidate_id": str(candidate.pk)}
+    )
+    rows = services.project_personnel(f.actor, f.project.pk)
+    assert not any(row["key"] == f"candidate:{candidate.pk}" for row in rows)
+    merged = next(row for row in rows if row["key"] == f"person:{person.pk}")
+    assert merged["training_stage"] == "passed" and merged["candidate_id"] == candidate.pk
+    candidate.details["local_training"]["day_2"]["outcome"] = "reserve"
+    candidate.save(update_fields=["details"])
+    updated = services.project_personnel(f.actor, f.project.pk)
+    assert (
+        next(row for row in updated if row["key"] == f"person:{person.pk}")["training_stage"]
+        == "reserve"
+    )
+    PendingOnboarding.objects.create(details={"local_training_candidate_id": candidate.pk})
+    rows = services.project_personnel(f.actor, f.project.pk)
+    pending = next(row for row in rows if row["key"] == f"candidate:{candidate.pk}")
+    assert pending["relation_review_state"] == "PENDING_REVIEW"
+    assert not pending["can_assess_training"]
+
+
 def test_protected_finance_identity_blocks_project_split(registry, settings):
     from cryptography.fernet import Fernet
 
@@ -105,6 +260,8 @@ def test_list_filters_before_count_and_detail_excludes_secrets(registry):
         "can_verify",
         "can_merge",
         "can_split",
+        "relation_review_state",
+        "can_resolve_project_conflict",
         "sources",
         "facts",
         "fact_count",

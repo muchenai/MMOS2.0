@@ -13,7 +13,7 @@ from . import services
 
 router = Router(tags=["candidate-sync"])
 CandidateJobState = Literal["PENDING", "RUNNING", "PARTIAL", "FAILED", "SUCCEEDED"]
-CandidateJobKind = Literal["regular", "refresh", "supplement"]
+CandidateJobKind = Literal["regular", "refresh", "supplement", "arrival"]
 
 
 class CandidateJobRequestKey(StrictSchema):

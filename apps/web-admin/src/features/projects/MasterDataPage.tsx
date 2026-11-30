@@ -198,7 +198,7 @@ function MasterForm({
     </>
   );
 }
-type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "employment_type" | "employment_status" | "probation_status" | "hire_from" | "hire_to">;
+type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to">;
 
 const employmentTypeLabel = (value: string) => value === 'FULL_TIME' ? '全职' : value;
 
@@ -474,11 +474,17 @@ function LoadedMasterDataPage({
             onChange={value => onPeopleFilters({ ...peopleFilters, employment_status: value })}
             options={[{ value: "PENDING_ONBOARDING", label: "待入职" }, { value: "EMPLOYED", label: "在职" }, { value: "LEAVING", label: "离职中" }, { value: "LEFT", label: "离职" }]}
           />
-          <Select<PeopleFilters["probation_status"]>
+          <Select<PeopleFilters["personnel_stage"]>
             aria-label="筛选人员阶段" placeholder="人员阶段" allowClear style={{ minWidth: 130 }}
-            value={peopleFilters.probation_status}
-            onChange={value => onPeopleFilters({ ...peopleFilters, probation_status: value })}
-            options={[{ value: "PROBATION", label: "试用期" }, { value: "REGULAR", label: "已转正" }, { value: "UNKNOWN", label: "待确认" }]}
+            value={peopleFilters.personnel_stage}
+            onChange={value => onPeopleFilters({ ...peopleFilters, personnel_stage: value })}
+            options={[{ value: "INTERNSHIP", label: "实习期" }, { value: "PROBATION", label: "试用期" }, { value: "REGULAR", label: "已转正" }, { value: "REEMPLOYED", label: "劳务返聘" }, { value: "UNKNOWN", label: "待确认" }]}
+          />
+          <Select<PeopleFilters["onboarding_contract_status"]>
+            aria-label="筛选入职异常" placeholder="入职异常" allowClear style={{ minWidth: 130 }}
+            value={peopleFilters.onboarding_contract_status}
+            onChange={value => onPeopleFilters({ ...peopleFilters, onboarding_contract_status: value })}
+            options={[{ value: "UNSIGNED", label: "合同未签署" }]}
           />
           <DatePicker.RangePicker
             placeholder={["入职日期起", "入职日期止"]}
@@ -505,7 +511,6 @@ function LoadedMasterDataPage({
           onChange: onPageChange,
         }}
         columns={[
-          ...(kind === "customers" ? [{ title: "客户 ID", dataIndex: "id" }] : []),
           { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code",
             ...(standardPeople ? { fixed: "left" as const, width: 145 } : {}),
             render: (value: string) => <CodeValue value={value} /> },

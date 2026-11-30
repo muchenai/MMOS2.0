@@ -86,23 +86,75 @@ it('shows a range only for custom and resets its anchor when switching to day', 
   expect(screen.queryByPlaceholderText('结束日期')).not.toBeInTheDocument();
 });
 
-it('adds the people dashboard tab after finance overview only with HR dashboard access', async () => {
+it('links to the finance home instead of a finance tab and adds the people tab only with HR dashboard access', async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
     ? { can_view: true, can_view_cash: true, finance_access: true, scope: 'self', can_submit: false }
     : { total: 0, items: [] }));
-  const { unmount } = render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewPeopleDashboard />);
+  const navigate = vi.fn();
+  const { unmount } = render(<OperationsWorkbench path="/workbench" navigate={navigate} canViewPeopleDashboard canViewFinanceHome />);
   await screen.findByRole('tab', { name: '经营看板' });
-  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['经营看板', '详细周报', '财务概览', '人事看板']);
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['经营看板', '详细周报', '人事看板']);
+  fireEvent.click(screen.getByRole('button', { name: '财务首页' }));
+  expect(navigate).toHaveBeenCalledWith('/finance');
   fireEvent.click(screen.getByRole('tab', { name: '人事看板' }));
   expect(await screen.findByText('people-dashboard-content')).toBeVisible();
   await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBe('people'));
   unmount();
 
   window.history.replaceState({}, '', '/workbench?tab=people');
-  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewPeopleDashboard={false} />);
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewPeopleDashboard={false} canViewFinanceHome={false} />);
   await screen.findByRole('tab', { name: '经营看板' });
   expect(screen.queryByRole('tab', { name: '人事看板' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '财务首页' })).not.toBeInTheDocument();
   expect(screen.getByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('sends finance-only accounts to the finance home and forbids them without it', async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
+    ? { can_view: false, can_view_cash: true, can_view_bank_accounts: true, finance_access: true, scope: 'self', can_submit: false }
+    : { total: 0, items: [] }));
+  const navigate = vi.fn();
+  const { unmount } = render(<OperationsWorkbench path="/" navigate={navigate} canViewFinanceHome />);
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('/finance', { replace: true }));
+  expect(screen.getByRole('region', { name: '工作台正在加载' })).toBeVisible();
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  unmount();
+
+  // Balance-only or ledger-less finance capabilities no longer open an empty finance tab.
+  render(<OperationsWorkbench path="/" navigate={vi.fn()} canViewFinanceHome={false} />);
+  expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeVisible();
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+});
+
+it('keeps the people tab beside the finance home link for accounts without operating reports', async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
+    ? { can_view: false, can_view_cash: true, finance_access: true, scope: 'self', can_submit: false }
+    : { total: 0, items: [] }));
+  const navigate = vi.fn();
+  render(<OperationsWorkbench path="/" navigate={navigate} canViewPeopleDashboard canViewFinanceHome />);
+  expect(await screen.findByText('people-dashboard-content')).toBeVisible();
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['人事看板']);
+  fireEvent.click(screen.getByRole('button', { name: '财务首页' }));
+  expect(navigate).toHaveBeenCalledWith('/finance');
+  expect(navigate).not.toHaveBeenCalledWith('/finance', { replace: true });
+});
+
+it('replaces the old finance tab link with the finance home once global capabilities allow it', async () => {
+  window.history.replaceState({}, '', '/workbench?tab=cash');
+  const navigate = vi.fn();
+  const { rerender, unmount } = render(<OperationsWorkbench path="/workbench" navigate={navigate} canViewFinanceHome={null} />);
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/operations/capabilities', expect.anything()));
+  await act(async () => {});
+  expect(screen.getByRole('region', { name: '工作台正在加载' })).toBeVisible();
+  expect(navigate).not.toHaveBeenCalled();
+  rerender(<OperationsWorkbench path="/workbench" navigate={navigate} canViewFinanceHome />);
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('/finance', { replace: true }));
+  unmount();
+
+  // Without the finance home the old tab falls back to the first workbench tab.
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewFinanceHome={false} />);
+  expect(await screen.findByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBe('dashboard'));
 });
 
 it('opens the workbench for HR-only users with just the people dashboard tab', async () => {

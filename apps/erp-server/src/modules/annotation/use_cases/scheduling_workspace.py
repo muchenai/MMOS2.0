@@ -42,8 +42,11 @@ from .personnel_scheduling_state import (
     REST_EVIDENCE_SOURCE,
     WORK_PROJECT_STATUSES,
     covering_day,
+    covering_secondments,
     day_start,
+    is_overdue_loan,
     schedule_today,
+    scheduling_classification,
 )
 from .personnel_todos import personnel_schedule_todos
 from .scheduling_history import actor_name, history_rows
@@ -125,6 +128,7 @@ def _plan_row(plan):
         starts_on=plan.starts_on,
         ends_on=plan.ends_on,
         historical="historical_evidence" in plan.source,
+        overdue=is_overdue_loan(plan),
     )
 
 
@@ -293,7 +297,7 @@ def _public(actor, view, project_id, projects):
 def _roster(projects, project_ids):
     today = schedule_today()
     members = defaultdict(set)
-    loans = defaultdict(set)
+    loans = defaultdict(dict)
     for pid, person_id in ProjectMember.objects.filter(
         project_id__in=project_ids,
         member_type="INTERNAL",
@@ -303,27 +307,38 @@ def _roster(projects, project_ids):
         joined_at__lt=day_start(today + today.resolution),
     ).values_list("project_id", "person_id"):
         members[pid].add(person_id)
-    arrangements = PersonnelArrangement.objects.filter(project_id__in=project_ids).filter(
-        Q(kind="WORK", status__in=["ACTIVE", "ENDED"])
-        | Q(kind="SECONDMENT", status__in=EXECUTED_SECONDMENT_STATUSES, ends_on__isnull=False)
+    works = PersonnelArrangement.objects.filter(
+        project_id__in=project_ids, kind="WORK", status__in=["ACTIVE", "ENDED"]
     )
-    for pid, person_id, kind in covering_day(arrangements, today).values_list(
-        "project_id", "person_id", "kind"
-    ):
+    for pid, person_id in covering_day(works, today).values_list("project_id", "person_id"):
         members[pid].add(person_id)
-        if kind == "SECONDMENT":
-            loans[pid].add(person_id)
+    secondments = PersonnelArrangement.objects.filter(
+        project_id__in=project_ids,
+        kind="SECONDMENT",
+        status__in=EXECUTED_SECONDMENT_STATUSES,
+        ends_on__isnull=False,
+    )
+    # 超过计划截止日但尚未归还的借调仍在借入项目名单中，直到借入方归还。
+    for loan in covering_secondments(secondments, today).order_by("pk"):
+        members[loan.project_id].add(loan.person_id)
+        loans[loan.project_id][loan.person_id] = loan
     ids = set().union(*members.values())
-    periods = {}
+    # 人员类型取人员主库员工类型的当前值；只有一条已核实且覆盖今天的管理期间
+    # 才能确定管理 PM，其他状态保留原因，供名单说明为什么不能办理。
+    periods, unresolved = {}, {}
     for period in covering_day(
         PersonnelManagementPeriod.objects.select_related("manager", "evidence").filter(
             person_id__in=ids, superseded_at__isnull=True
         ),
         today,
     ):
-        periods[period.person_id] = (
-            period if period.evidence.verified and period.person_id not in periods else None
-        )
+        if period.person_id in periods or period.person_id in unresolved:
+            periods.pop(period.person_id, None)
+            unresolved[period.person_id] = "MANAGEMENT_PERIOD_CONFLICT"
+        elif period.evidence.verified:
+            periods[period.person_id] = period
+        else:
+            unresolved[period.person_id] = "MANAGEMENT_PERIOD_UNVERIFIED"
     releases = {
         p.person_id: p
         for p in _plans().filter(person_id__in=ids, kind="RELEASE", status="PUBLISHED")
@@ -342,17 +357,45 @@ def _roster(projects, project_ids):
         project = projects[pid]
         for person in people[pid]:
             period, release = periods.get(person.pk), releases.get(person.pk)
+            classification = scheduling_classification(person)
+            if classification == "UNKNOWN":
+                reason = "EMPLOYMENT_TYPE_UNMAPPED"
+            elif period is None:
+                reason = unresolved.get(person.pk, "NO_MANAGEMENT_PERIOD")
+            else:
+                reason = ""
+            # Release plans only apply to full-time staff, so interns carry no
+            # plan status unless a published plan really exists.
+            if release:
+                status = "PUBLISHED"
+            elif classification == "INTERN":
+                status = ""
+            else:
+                status = "UNPUBLISHED"
+            loan = loans[pid].get(person.pk)
             row = _base(
                 person,
                 models[pid],
                 period.manager if period else None,
                 "PERSON",
-                "PUBLISHED" if release else "UNPUBLISHED",
+                status,
                 f"p:{pid}:{person.pk}",
-                relation="BORROWED" if person.pk in loans[pid] else "OWN",
-                classification=period.classification if period else "UNKNOWN",
+                relation="BORROWED" if loan else "OWN",
+                classification=classification,
+                classification_reason=reason,
             )
-            if period and period.manager_id == project["pm_id"] and person.pk not in loans[pid]:
+            if loan:
+                # 借入行带上借调本身，借入项目的 PM 或 PA 可直接归还。
+                row.update(
+                    arrangement_id=loan.pk,
+                    version=loan.version,
+                    starts_on=loan.starts_on,
+                    ends_on=loan.ends_on,
+                    overdue=is_overdue_loan(loan, today),
+                )
+                if loan.status == "ACTIVE" and "return" in project["actions"]:
+                    row["actions"] = ["return"]
+            elif period and period.manager_id == project["pm_id"]:
                 rights = project["actions"]
                 employed = person.status == "ACTIVE" and person.employment_status == "EMPLOYED"
                 if release and release.project_id == pid:
@@ -363,11 +406,11 @@ def _roster(projects, project_ids):
                     )
                     if "release" in rights:
                         row["actions"] = ["withdraw", "release_date"]
-                elif not release and employed and period.classification == "FULL_TIME":
+                elif not release and employed and classification == "FULL_TIME":
                     row["actions"] = (["publish"] if "release" in rights else []) + (
                         ["transfer"] if "request" in rights else []
                     )
-                elif employed and period.classification == "INTERN" and "leave" in rights:
+                elif employed and classification == "INTERN" and "leave" in rights:
                     row["actions"] = ["rest"]
             rows.append(row)
     return rows
@@ -613,6 +656,20 @@ def _audit_timeline(actor, row):
     ]
 
 
+# 申请记录与待办中心共用同一份待办投影，按待办筛选的条数与待办计数一致。
+_REQUEST_TODOS = {"PERSONNEL_CONFIRM": "confirm", "PERSONNEL_RETURN": "return"}
+
+
+def _todo_first(rows, tasks, todo):
+    """按待办类型筛选申请记录；不筛选时待我处理的记录排在最前，其余保持原顺序。"""
+    pending = {
+        t["arrangement_id"]: _REQUEST_TODOS[t["kind"]] for t in tasks if t["kind"] in _REQUEST_TODOS
+    }
+    if todo:
+        rows = [r for r in rows if pending.get(r.get("arrangement_id")) == todo]
+    return sorted(rows, key=lambda r: r.get("arrangement_id") not in pending)
+
+
 @authorization_read_scope
 def scheduling_rows(
     actor,
@@ -630,10 +687,13 @@ def scheduling_rows(
     starts_from=None,
     starts_to=None,
     availability="",
+    todo=None,
     offset=0,
     limit=20,
     select_all=False,
 ):
+    if todo and view != "requests":
+        raise HttpError(422, "待我处理筛选仅适用于申请记录")
     projects = _projects(actor)
     ids = [project_id] if project_id else list(projects)
     tasks = personnel_schedule_todos(actor) if view in {"requests", "cases", "rests"} else []
@@ -708,6 +768,8 @@ def scheduling_rows(
             arrangement_id=arrangement_id,
             project_filter=project_id,
         )
+        if view == "requests":
+            rows = _todo_first(rows, tasks, todo)
     elif view in {"fulltime", "intern"}:
         rows = _public(actor, view, project_id, projects)
     elif view == "roster":

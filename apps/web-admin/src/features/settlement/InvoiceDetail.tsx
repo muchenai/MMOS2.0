@@ -32,7 +32,7 @@ export function InvoiceDetail({ invoice: sourceInvoice, projectRead = false, ini
     { title: "验收周期", render: (_, line) => `${line.period_start || "—"} 至 ${line.period_end || "—"}` },
     { title: "项目周期", render: (_, line) => `${line.project_started_on || "—"} 至 ${line.project_ended_on || "—"}` },
     { title: "数据量", dataIndex: "quantity_description", render: value => text(value) },
-    { title: "本验收开票金额（CNY）", dataIndex: "amount" },
+    { title: "本验收开票金额（元）", dataIndex: "amount" },
     { title: "审核时间", dataIndex: "approved_at", render: formatDateTime },
     { title: "交付依据", render: (_, line) => <Space orientation="vertical">{line.evidence_file_id ? <FilePreviewLink fileId={line.evidence_file_id} label="查看截图" /> : "待补充"}{line.acceptance_file_id && <FilePreviewLink fileId={line.acceptance_file_id} label="验收文件" />}{line.acceptance_url && (safeLink(line.acceptance_url) ? <a href={line.acceptance_url} target="_blank" rel="noreferrer">验收链接</a> : <Typography.Text>{line.acceptance_url}</Typography.Text>)}</Space> },
   ]} />;
@@ -42,7 +42,7 @@ export function InvoiceDetail({ invoice: sourceInvoice, projectRead = false, ini
       { key: "no", label: "发票号码", children: invoice.invoice_no }, { key: "serial", label: "发票流水号", children: text(invoice.invoice_serial_number) },
       { key: "type", label: "发票类型", children: text(invoice.invoice_type) }, { key: "inclusive", label: "是否含税", children: invoice.is_tax_inclusive == null ? "待补充" : invoice.is_tax_inclusive ? "含税" : "不含税" },
       { key: "date", label: "开票日期", children: invoice.issued_on }, { key: "month", label: "开票月份", children: invoice.issued_on?.slice(0, 7) || "—" },
-      { key: "amount", label: "整票金额（CNY）", children: invoice.amount }, { key: "quantity", label: "整票数量", children: invoice.quantity ?? "待补充" },
+      { key: "amount", label: "整票金额（元）", children: invoice.amount }, { key: "quantity", label: "整票数量", children: invoice.quantity ?? "待补充" },
       { key: "price", label: "整票单价", children: invoice.unit_price == null ? "待补充" : `${invoice.unit_price}${invoice.unit_price_source === "CALCULATED" ? "（系统推算）" : invoice.unit_price_source === "MANUAL" ? "（手工填写）" : ""}` },
       { key: "rate", label: "开票税点", children: invoice.tax_rate == null ? "待补充" : `${invoice.tax_rate}%` },
       { key: "net", label: "整票不含税金额", children: invoice.net_amount ?? "—" }, { key: "tax", label: "整票税额", children: invoice.tax_amount ?? "—" },
@@ -53,7 +53,7 @@ export function InvoiceDetail({ invoice: sourceInvoice, projectRead = false, ini
     ], projectRead)} />
 
     <Table<Line> aria-label="发票分项资料" rowKey="id" size="small" dataSource={invoice.allocations} pagination={false} scroll={{ x: 1100 }} columns={[
-      { title: "项目", dataIndex: "project_name" }, { title: "来源批次", dataIndex: "batch_title" }, { title: "分项金额（CNY）", dataIndex: "amount" },
+      { title: "项目", dataIndex: "project_name" }, { title: "来源批次", dataIndex: "batch_title" }, { title: "分项金额（元）", dataIndex: "amount" },
       { title: "购买方名称", dataIndex: "customer_full_name", render: value => text(value) }, { title: "购买方税号", dataIndex: "taxpayer_id", render: value => text(value) },
       { title: "开票项目名称", dataIndex: "invoice_project_name", render: value => text(value) }, { title: "税收编码", dataIndex: "tax_classification_code", render: value => text(value) },
       { title: "OCR备注", dataIndex: "ocr_remark", render: value => text(value, "待识别") },
@@ -62,14 +62,14 @@ export function InvoiceDetail({ invoice: sourceInvoice, projectRead = false, ini
   const receipts = invoice.can_view_receipts ? <>
     {onReceiptChanged && <Space style={{ marginBottom: 16 }}><InvoiceReceiptEditor invoice={invoice} allowed={canRecordReceipt && invoice.can_record_receipt === true} onChanged={onReceiptChanged} onDenied={onDenied} /></Space>}
     <Descriptions bordered items={financeItems(invoice.field_access, descriptionFields, [
-      { key: "received", label: "整票已收（CNY）", children: invoice.received_amount ?? "—" },
-      { key: "outstanding", label: "整票未收（CNY）", children: invoice.outstanding_amount ?? "—" },
+      { key: "received", label: "整票已收（元）", children: invoice.received_amount ?? "—" },
+      { key: "outstanding", label: "整票未收（元）", children: invoice.outstanding_amount ?? "—" },
       { key: "status", label: "回款状态", children: receiptLabels[invoice.receipt_status ?? ""] || "—" },
     ], projectRead)} />
     <Table<Line> aria-label="各验收回款情况" rowKey="id" size="small" dataSource={invoice.allocations} pagination={false} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "系统验收编号", dataIndex: "acceptance_no", render: value => text(value) },
-      { title: "本验收金额（CNY）", dataIndex: "amount" }, { title: "已收（CNY）", dataIndex: "received_amount", render: value => value ?? "—" },
-      { title: "未收（CNY）", dataIndex: "outstanding_amount", render: value => value ?? "—" }, { title: "预计回款日", dataIndex: "due_date", render: value => value || "—" },
+      { title: "本验收金额（元）", dataIndex: "amount" }, { title: "已收（元）", dataIndex: "received_amount", render: value => value ?? "—" },
+      { title: "未收（元）", dataIndex: "outstanding_amount", render: value => value ?? "—" }, { title: "预计回款日", dataIndex: "due_date", render: value => value || "—" },
     ]} />
   </> : <Typography.Paragraph type="secondary">当前账号无权查看回款明细。</Typography.Paragraph>;
   const owners = <>

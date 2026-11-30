@@ -1,5 +1,6 @@
 """Authorized historical contract intake and viewing, independent of signing tasks."""
 
+import re
 from contextlib import suppress
 from hashlib import sha256
 from json import dumps
@@ -11,7 +12,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import CharField, Q
+from django.db.models import CharField, Exists, OuterRef, Q
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast
 from django.http import FileResponse
@@ -23,12 +24,112 @@ from modules.audit.services import business_operations_for_object, record_busine
 from modules.integration.services import validate_direct_contract_pdf
 
 from ..contract_execution_policy import contract_execution
-from ..models import EmploymentContract
+from ..models import EmploymentContract, PendingOnboarding, RenewalSigningAttempt
 from .local_onboarding_account import _archived_contract_path, _visible_onboarding_people
 from .onboarding_access import permits_contract_action, permits_historical_contract_read
 
 HISTORICAL_SOURCE = "hr_historical_material"
+DIRECT_SOURCE = "fadada_direct"
+RENEWAL_SOURCE = "fadada_renewal"
 MAX_ORIGINAL_BYTES = 10 * 1024 * 1024
+
+
+def _ledger_contracts():
+    """Only direct and renewal contracts whose signed result is bound to its original workflow."""
+    # Compare the JSON identifiers as text, avoiding integer casts of old malformed receipts.
+    direct_receipt = PendingOnboarding.objects.annotate(
+        onboarding_ref=Cast("pk", CharField()),
+        person_ref=Cast("person_id", CharField()),
+        contract_ref=KeyTextTransform("direct_contract_id", "details"),
+    ).filter(
+        onboarding_ref=KeyTextTransform("onboarding_id", OuterRef("details")),
+        person_ref=KeyTextTransform("person_id", OuterRef("details")),
+        contract_ref=Cast(OuterRef("pk"), CharField()),
+    )
+    legacy_direct_receipt = direct_receipt.filter(
+        Q(details__formal_candidate_source__isnull=True)
+        | Q(details__formal_candidate_source="")
+        | Q(details__formal_candidate_source=None)
+    )
+    renewal_receipt = RenewalSigningAttempt.objects.annotate(
+        person_ref=Cast("person_id", CharField())
+    ).filter(
+        contract_id=OuterRef("pk"),
+        person_ref=KeyTextTransform("person_id", OuterRef("details")),
+        task_id=KeyTextTransform("task_id", OuterRef("details")),
+    )
+    return EmploymentContract.objects.filter(
+        Q(details__source=HISTORICAL_SOURCE)
+        | (
+            Q(details__signed_at__isnull=False, details__task_id__isnull=False)
+            & ~Q(details__signed_at=None)
+            & ~Q(details__signed_at="")
+            & ~Q(details__task_id=None)
+            & ~Q(details__task_id="")
+            & (
+                Q(details__source=DIRECT_SOURCE)
+                & (
+                    Q(details__formal_task_completed=True) & Q(Exists(direct_receipt))
+                    | Q(Exists(legacy_direct_receipt))
+                )
+                | Q(details__source=RENEWAL_SOURCE, details__formal_task_completed=True)
+                & Q(Exists(renewal_receipt))
+            )
+        )
+    )
+
+
+def _visible_ledger_contracts():
+    return _ledger_contracts().filter(
+        Q(details__ledger_deleted__isnull=True) | ~Q(details__ledger_deleted=True),
+        status="ACTIVE",
+    )
+
+
+def _ledger_facts(contract):
+    facts = contract.details
+    if facts.get("source") == HISTORICAL_SOURCE:
+        return facts
+    overrides = facts.get("ledger_correction")
+    if not isinstance(overrides, dict):
+        return facts
+    terms = facts.get("terms")
+    terms = terms if isinstance(terms, dict) else {}
+    fields = {key: overrides[key] for key in HISTORICAL_METADATA_FIELDS[:-1] if key in overrides}
+    corrected_terms = overrides.get("terms")
+    if isinstance(corrected_terms, dict):
+        terms = {
+            **terms,
+            **{
+                key: corrected_terms[key]
+                for key in HISTORICAL_TERM_FIELDS[:-1]
+                if key in corrected_terms
+            },
+        }
+    return {**facts, **fields, "terms": terms}
+
+
+def _ledger_deleted(contract):
+    return contract.status == "DELETED" or contract.details.get("ledger_deleted") is True
+
+
+def _ledger_pdf_path(contract):
+    path = contract.details.get("ledger_pdf_path")
+    if isinstance(path, str) and re.fullmatch(
+        rf"hr/contract-ledger/{contract.pk}/[0-9a-f]{{64}}\.pdf", path
+    ):
+        return path
+    return _archived_contract_path(contract)
+
+
+def _may_read_original(actor, contract, person_id):
+    if not permits_contract_action(actor, "hr.view_employmentcontract_original"):
+        return False
+    if contract.details.get("source") != RENEWAL_SOURCE:
+        return True
+    from .renewal_detail import can_read_renewal_original
+
+    return can_read_renewal_original(actor, person_id)
 
 
 def _people_matching(actor, search):
@@ -77,36 +178,36 @@ def list_historical_contracts(
         people = people.filter(pk=person_id)
     search = search.strip()
     records = (
-        EmploymentContract.objects.filter(details__source=HISTORICAL_SOURCE)
-        .filter(status__in=["ACTIVE", "DELETED"] if include_deleted else ["ACTIVE"])
-        .annotate(person_ref=KeyTextTransform("person_id", "details"))
-    )
+        _ledger_contracts().filter(status__in=["ACTIVE", "DELETED"])
+        if include_deleted and can_edit
+        else _visible_ledger_contracts()
+    ).annotate(person_ref=KeyTextTransform("person_id", "details"))
+    refs = people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
+    records = records.filter(person_ref__in=refs)
     if search:
         matching_people = people.filter(
             Q(name__icontains=search) | Q(employee_no__icontains=search)
         )
-        refs = matching_people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
-        records = records.filter(
-            Q(person_ref__in=refs) | Q(details__contract_number__icontains=search)
+        matching_refs = matching_people.annotate(person_ref=Cast("pk", CharField())).values(
+            "person_ref"
         )
-    else:
-        refs = people.annotate(person_ref=Cast("pk", CharField())).values("person_ref")
-        records = records.filter(person_ref__in=refs)
-    if contract_type:
-        records = records.filter(details__contract_type__icontains=contract_type.strip())
+        records = records.filter(
+            Q(person_ref__in=matching_refs)
+            | Q(details__contract_number__icontains=search)
+            | Q(details__ledger_correction__contract_number__icontains=search)
+        )
     all_records = list(records.order_by("-pk"))
     by_id = visible_people.in_bulk([int(contract.person_ref) for contract in all_records])
     today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
-    original_access = permits_contract_action(actor, "hr.view_employmentcontract_original")
-    export_access = original_access and permits_contract_action(
-        actor, "hr.export_employmentcontracts"
-    )
+    export_access = permits_contract_action(actor, "hr.export_employmentcontracts")
     items = []
     for contract in all_records:
         person = by_id.get(int(contract.person_ref))
         if person is None:
             continue
-        facts = contract.details
+        facts = _ledger_facts(contract)
+        if contract_type.strip().casefold() not in str(facts.get("contract_type") or "").casefold():
+            continue
         signed = bool(facts.get("signed_at"))
         execution = contract_execution(
             "signed" if signed else "unknown", facts.get("terms"), today=today
@@ -118,35 +219,47 @@ def list_historical_contracts(
             continue
         if execution_state and execution["state"] != execution_state:
             continue
-        has_original = _archived_contract_path(contract) is not None
+        has_original = _ledger_pdf_path(contract) is not None
+        may_read_original = _may_read_original(actor, contract, person.pk)
+        deleted = _ledger_deleted(contract)
+        terms = facts.get("terms")
+        terms = terms if isinstance(terms, dict) else {}
         items.append(
             {
                 "id": contract.pk,
                 "person_name": person.name,
                 "employee_no": person.employee_no,
-                "contract_type": facts.get("contract_type", ""),
+                "contract_type": facts.get("contract_type") or "",
                 "contract_number": facts.get("contract_number"),
-                "contract_form": facts.get("contract_form", ""),
-                "affiliation": facts.get("affiliation", ""),
+                "contract_form": facts.get("contract_form") or "",
+                "affiliation": facts.get("affiliation") or "",
                 "signed_at": facts.get("signed_at"),
                 "execution": execution,
+                "contractual_ends_on": contract_execution(
+                    "signed",
+                    {
+                        key: value
+                        for key, value in terms.items()
+                        if key != "replacement_effective_on"
+                    },
+                    today=today,
+                )["ends_on"],
+                "provider_managed": facts.get("source") != HISTORICAL_SOURCE,
                 "has_original": has_original,
-                "can_view_original": has_original and original_access,
-                "can_download_original": has_original and export_access,
+                "can_view_original": has_original and may_read_original,
+                "can_download_original": has_original and export_access and may_read_original,
                 "revision": facts.get("historical_revision", 0),
-                "can_edit": can_edit and contract.status == "ACTIVE",
-                "can_replace_original": can_edit
-                and contract.status == "ACTIVE"
-                and original_access,
-                "deleted": contract.status == "DELETED",
-                "can_restore": can_edit and contract.status == "DELETED",
+                "can_edit": can_edit and not deleted,
+                "can_replace_original": can_edit and not deleted and may_read_original,
+                "deleted": deleted,
+                "can_restore": can_edit and deleted,
             }
         )
     count = len(items)
     return {"items": items[offset : offset + 25], "count": count, "can_add": can_add}
 
 
-def set_historical_contract_deleted(actor, contract_id, *, deleted, reason):
+def set_historical_contract_deleted(actor, contract_id, *, deleted, reason, expected_revision):
     if not permits_historical_contract_read(actor) or not permits_contract_action(
         actor, "hr.change_employmentcontract"
     ):
@@ -156,8 +269,9 @@ def set_historical_contract_deleted(actor, contract_id, *, deleted, reason):
         raise HttpError(422, "请填写删除或恢复依据")
     with transaction.atomic():
         contract = (
-            EmploymentContract.objects.select_for_update()
-            .filter(pk=contract_id, details__source=HISTORICAL_SOURCE)
+            _ledger_contracts()
+            .select_for_update()
+            .filter(pk=contract_id, status__in=["ACTIVE", "DELETED"])
             .first()
         )
         person_id = contract.details.get("person_id") if contract else None
@@ -167,12 +281,20 @@ def set_historical_contract_deleted(actor, contract_id, *, deleted, reason):
             or not _visible_onboarding_people(actor).filter(pk=person_id).exists()
         ):
             raise HttpError(404, "未找到可维护的历史合同")
+        revision = contract.details.get("historical_revision", 0)
+        if revision != expected_revision:
+            raise HttpError(409, "合同记录已更新，请刷新后再办理")
         target_status = "DELETED" if deleted else "ACTIVE"
-        if contract.status == target_status:
+        if _ledger_deleted(contract) == deleted:
             return {"id": contract.pk}
-        before = {"status": contract.status}
-        contract.status = target_status
-        contract.save(update_fields=["status", "updated_at"])
+        before = {"status": "ACTIVE" if deleted else "DELETED", "revision": revision}
+        contract.details = {**contract.details, "historical_revision": revision + 1}
+        fields = ["details", "updated_at"]
+        contract.details["ledger_deleted"] = deleted
+        if contract.status == "DELETED" and not deleted:
+            contract.status = "ACTIVE"
+            fields.append("status")
+        contract.save(update_fields=fields)
         record_business_operation(
             actor=actor,
             action=(
@@ -183,7 +305,7 @@ def set_historical_contract_deleted(actor, contract_id, *, deleted, reason):
             object_type="employment_contract",
             object_id=contract.pk,
             before=before,
-            after={"status": target_status},
+            after={"status": target_status, "revision": revision + 1},
             reason=reason,
         )
         return {"id": contract.pk}
@@ -200,14 +322,15 @@ def export_historical_contracts(actor, contract_ids):
     if not ids or len(ids) > 30 or min(ids) <= 0:
         raise HttpError(422, "请选择 1 到 30 份历史合同")
     people = _visible_onboarding_people(actor)
-    records = list(
-        EmploymentContract.objects.filter(
-            pk__in=ids, status="ACTIVE", details__source=HISTORICAL_SOURCE
-        ).order_by("pk")
-    )
+    records = list(_visible_ledger_contracts().filter(pk__in=ids).order_by("pk"))
     person_ids = [contract.details.get("person_id") for contract in records]
     visible_people = people.filter(pk__in=person_ids).in_bulk()
     if len(records) != len(ids) or any(person_id not in visible_people for person_id in person_ids):
+        raise PermissionDenied
+    if any(
+        not _may_read_original(actor, contract, contract.details["person_id"])
+        for contract in records
+    ):
         raise PermissionDenied
     archive = SpooledTemporaryFile(max_size=8 * 1024 * 1024)  # noqa: SIM115
     manifest = []
@@ -216,11 +339,11 @@ def export_historical_contracts(actor, contract_ids):
         with ZipFile(archive, "w", compression=ZIP_STORED) as output:
             for contract in records:
                 person = visible_people[contract.details["person_id"]]
-                path = _archived_contract_path(contract)
+                path = _ledger_pdf_path(contract)
                 item = {
                     "contract_id": contract.pk,
                     "employee_no": person.employee_no,
-                    "contract_number": contract.details.get("contract_number"),
+                    "contract_number": _ledger_facts(contract).get("contract_number"),
                     "issue": "未归档原件",
                 }
                 if path:
@@ -253,6 +376,19 @@ def export_historical_contracts(actor, contract_ids):
         )
         if not versions:
             raise HttpError(409, "所选历史合同原件均不可用，请核对归档状态后重试")
+        if (
+            not permits_historical_contract_read(actor)
+            or not permits_contract_action(actor, "hr.view_employmentcontract_original")
+            or not permits_contract_action(actor, "hr.export_employmentcontracts")
+            or _visible_onboarding_people(actor).filter(pk__in=person_ids).count()
+            != len(set(person_ids))
+            or _visible_ledger_contracts().filter(pk__in=ids).count() != len(ids)
+            or any(
+                not _may_read_original(actor, contract, contract.details["person_id"])
+                for contract in records
+            )
+        ):
+            raise PermissionDenied
         archive.seek(0)
         response = FileResponse(
             archive,
@@ -337,8 +473,10 @@ def _historical_delta(previous, updated, previous_path, updated_path):
 def _number_is_in_use(person_id, number, *, excluding=None):
     return (
         bool(number)
-        and EmploymentContract.objects.filter(
-            details__person_id=person_id, details__contract_number=number
+        and EmploymentContract.objects.filter(details__person_id=person_id)
+        .filter(
+            Q(details__contract_number=number)
+            | Q(details__ledger_correction__contract_number=number)
         )
         .exclude(pk=excluding)
         .exists()
@@ -425,9 +563,7 @@ def update_historical_contract(actor, contract_id, payload, upload):
     saved_path = None
     try:
         with transaction.atomic():
-            candidates = EmploymentContract.objects.filter(
-                pk=contract_id, status="ACTIVE", details__source=HISTORICAL_SOURCE
-            )
+            candidates = _visible_ledger_contracts().filter(pk=contract_id)
             person_id = candidates.values_list("details__person_id", flat=True).first()
             if (
                 type(person_id) is not int
@@ -440,19 +576,26 @@ def update_historical_contract(actor, contract_id, payload, upload):
             contract = candidates.select_for_update().filter(details__person_id=person_id).first()
             if contract is None:
                 raise HttpError(404, "未找到可维护的历史合同")
-            facts = contract.details
-            revision = facts.get("historical_revision", 0)
+            original_facts = contract.details
+            facts = _ledger_facts(contract)
+            provider_managed = facts.get("source") != HISTORICAL_SOURCE
+            if provider_managed:
+                # Signing evidence and lifecycle events stay with the provider workflows.
+                next_fields.pop("signed_at", None)
+            if data and not _may_read_original(actor, contract, person_id):
+                raise PermissionDenied
+            revision = original_facts.get("historical_revision", 0)
             if revision != payload.expected_revision:
                 raise HttpError(409, "合同已被更新，请刷新后重试")
             previous_terms = facts.get("terms")
             if isinstance(previous_terms, dict):
                 next_fields["terms"] = {**previous_terms, **next_fields["terms"]}
             terms = next_fields["terms"]
-            if payload.termination_effective_on is not None:
+            if payload.termination_effective_on is not None and not provider_managed:
                 terms["termination_effective_on"] = payload.termination_effective_on.isoformat()
             if terms.get("termination_effective_on"):
                 execution = contract_execution(
-                    "signed" if payload.signed_at else "unknown",
+                    "signed" if provider_managed or payload.signed_at else "unknown",
                     terms,
                     today=timezone.localdate(timezone=ZoneInfo("Asia/Shanghai")),
                 )
@@ -466,24 +609,37 @@ def update_historical_contract(actor, contract_id, payload, upload):
                 person_id, next_fields["contract_number"], excluding=contract_id
             ):
                 raise HttpError(409, "该人员已有同编号的合同，请先核对来源")
-            previous_path = _archived_contract_path(contract)
+            previous_path = _ledger_pdf_path(contract)
             current_path = previous_path
-            updated = {**facts, **next_fields}
+            updated = dict(original_facts)
+            if provider_managed:
+                if changed:
+                    # Store corrected dates independently of past and future signing receipts.
+                    updated["ledger_correction"] = {
+                        **next_fields,
+                        "terms": {key: terms.get(key) for key in HISTORICAL_TERM_FIELDS[:-1]},
+                    }
+            else:
+                updated.update(next_fields)
             if data:
-                path = f"hr/direct-contracts/{contract.pk}/{sha256(data).hexdigest()}.pdf"
+                directory = "contract-ledger" if provider_managed else "direct-contracts"
+                path = f"hr/{directory}/{contract.pk}/{sha256(data).hexdigest()}.pdf"
                 if path != previous_path:
                     if not default_storage.exists(path):
                         saved_path = default_storage.save(path, ContentFile(data))
                         if saved_path != path:
                             raise HttpError(409, "合同原件存储位置发生冲突")
-                    known = list(facts.get("historical_original_versions", []))
+                    known = list(original_facts.get("historical_original_versions", []))
                     if previous_path and previous_path not in known:
                         known.append(previous_path)
-                    updated.update(pdf_path=path, historical_original_versions=known)
+                    updated["ledger_pdf_path" if provider_managed else "pdf_path"] = path
+                    updated["historical_original_versions"] = known
                     current_path = path
                     changed.append("original")
             if changed:
-                before, after = _historical_delta(facts, updated, previous_path, current_path)
+                before, after = _historical_delta(
+                    facts, {**facts, **next_fields}, previous_path, current_path
+                )
                 updated["historical_revision"] = revision + 1
                 contract.details = updated
                 contract.save(update_fields=["details", "updated_at"])
@@ -495,7 +651,7 @@ def update_historical_contract(actor, contract_id, payload, upload):
                     before={"revision": revision, "has_original": bool(previous_path), **before},
                     after={
                         "revision": revision + 1,
-                        "has_original": bool(updated.get("pdf_path")),
+                        "has_original": bool(current_path),
                         "changed_fields": changed,
                         **after,
                     },
@@ -515,9 +671,8 @@ def list_historical_contract_changes(actor, contract_id, *, offset):
     ):
         raise PermissionDenied
     person_id = (
-        EmploymentContract.objects.filter(
-            pk=contract_id, status="ACTIVE", details__source=HISTORICAL_SOURCE
-        )
+        _ledger_contracts()
+        .filter(pk=contract_id, status__in=["ACTIVE", "DELETED"])
         .values_list("details__person_id", flat=True)
         .first()
     )
@@ -528,7 +683,8 @@ def list_historical_contract_changes(actor, contract_id, *, offset):
         raise HttpError(404, "未找到可维护的历史合同")
 
     fields = HISTORICAL_AUDIT_FIELDS
-    if permits_contract_action(actor, "hr.view_employmentcontract_original"):
+    contract = EmploymentContract.objects.get(pk=contract_id)
+    if _may_read_original(actor, contract, person_id):
         fields += ("original_digest",)
     rows = (
         business_operations_for_object(
@@ -564,23 +720,54 @@ def list_historical_contract_changes(actor, contract_id, *, offset):
     }
 
 
-def view_historical_contract_pdf(actor, contract_id, *, download=True):
+def view_historical_contract_pdf(actor, contract_id, *, download=True, version=None):
     if not permits_historical_contract_read(actor):
         raise PermissionDenied
     if not permits_contract_action(actor, "hr.view_employmentcontract_original") or (
         download and not permits_contract_action(actor, "hr.export_employmentcontracts")
     ):
         raise PermissionDenied
-    contract = EmploymentContract.objects.filter(
-        pk=contract_id, status="ACTIVE", details__source=HISTORICAL_SOURCE
-    ).first()
+    allowed = (
+        _ledger_contracts().filter(status__in=["ACTIVE", "DELETED"])
+        if permits_contract_action(actor, "hr.change_employmentcontract")
+        else _visible_ledger_contracts()
+    )
+    contract = allowed.filter(pk=contract_id).first()
     if (
         not contract
         or type(contract.details.get("person_id")) is not int
         or not _visible_onboarding_people(actor).filter(pk=contract.details["person_id"]).exists()
     ):
         raise HttpError(404, "未找到可查看的合同原件")
-    path = _archived_contract_path(contract)
+    if not _may_read_original(actor, contract, contract.details["person_id"]):
+        raise PermissionDenied
+    path = _ledger_pdf_path(contract)
+    if version is not None:
+        if not isinstance(version, str) or not re.fullmatch(r"[0-9a-f]{64}", version):
+            raise HttpError(422, "合同原件版本无效")
+        known = contract.details.get("historical_original_versions")
+        known = known if isinstance(known, list) else []
+        source_path = _archived_contract_path(contract)
+        requested = next(
+            (
+                option
+                for option in [path, source_path, *known]
+                if isinstance(option, str)
+                and option.rsplit("/", 1)[-1] == f"{version}.pdf"
+                and (
+                    option in {path, source_path}
+                    or _archived_contract_path(contract, path=option)
+                    or re.fullmatch(
+                        rf"hr/(?:direct-contracts|contract-ledger)/{contract.pk}/{version}\.pdf",
+                        option,
+                    )
+                )
+            ),
+            None,
+        )
+        if requested is None:
+            raise HttpError(404, "未找到该版本的合同原件")
+        path = requested
     if not path:
         raise HttpError(404, "该历史合同尚无原件")
     try:

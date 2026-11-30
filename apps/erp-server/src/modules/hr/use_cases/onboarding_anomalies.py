@@ -7,22 +7,31 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from modules.annotation.types import TERMINAL_PROJECT_STATUSES
+from modules.approval import services as approval
 from modules.audit.services import record_business_operation
+from modules.iam import services as iam
 from modules.iam.models import User, UserPersonLink
 
 from ..models import Candidate, OnboardingAnomaly, OnboardingAnomalyDispatch, PendingOnboarding
 from .local_onboarding_account import _visible_local_onboarding
-from .onboarding_access import authorize_onboarding_action
+from .onboarding_access import authorize_onboarding_action, permits_onboarding_action
 
 BJ = ZoneInfo("Asia/Shanghai")
+TODO_TYPE = "HR_ONBOARDING_FOLLOWUP"
+
+
+def _regular_reminder_dates(year: int, month: int) -> set[date]:
+    last_day = monthrange(year, month)[1]
+    return {date(year, month, min(day, last_day)) for day in (5, 10, 15, 20, 30)}
 
 
 def reminder_dates(year: int, month: int) -> set[date]:
-    last_day = monthrange(year, month)[1]
-    return {date(year, month, min(day, last_day)) for day in (5, 10, 15, 20, 30)}
+    return _regular_reminder_dates(year, month) | {date(year, month, day) for day in range(10, 16)}
 
 
 def _priority(day: date, kind: str) -> bool:
@@ -33,6 +42,15 @@ def _priority(day: date, kind: str) -> bool:
 
 
 def _fact(kind: str, row: dict) -> tuple[str, str]:
+    if kind == OnboardingAnomaly.Kind.INTENT_UNCONFIRMED:
+        resolved = row.get("hiring_intent") in {"CONFIRMED", "DECLINED"} or row.get(
+            "hiring_confirmed"
+        )
+        return (
+            (OnboardingAnomaly.State.RESOLVED, "")
+            if resolved
+            else (OnboardingAnomaly.State.OPEN, "请跟进入职意愿并由人事确认")
+        )
     if kind == OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED:
         account = row["account"]
         if account.get("status") == "activated":
@@ -61,9 +79,15 @@ def _target_user(user: User | None) -> tuple[User | None, str]:
         return None, "未配置接收人"
     if not user.is_active:
         return None, "接收账号已停用"
-    if not user.has_perm("hr.view_pendingonboarding"):
+    if (
+        user.is_integration_principal
+        or iam.interactive_login_forbidden(user.pk)
+        or iam.person_access_ended(user.pk)
+    ):
+        return None, "接收账号不能办理交互业务"
+    if not permits_onboarding_action(user, "hr.view_pendingonboarding"):
         return None, "接收账号没有查看入职清单权限"
-    if not user.has_perm("hr.change_pendingonboarding"):
+    if not permits_onboarding_action(user, "hr.change_pendingonboarding"):
         return None, "接收账号没有办理入职清单权限"
     return user, ""
 
@@ -77,10 +101,10 @@ def _hr_target() -> tuple[str, User | None, str]:
     return f"hr:{configured}", user, reason
 
 
-def _recipients(candidate: Candidate) -> list[tuple[str, str, User | None, str]]:
+def _business_recipient(candidate: Candidate) -> list[tuple[str, str, User | None, str]]:
     project = candidate.training_project
     if project is not None:
-        if project.status in {"CLOSED", "FINAL_DELIVERED", "CANCELED"}:
+        if project.status in TERMINAL_PROJECT_STATUSES:
             key, user, reason = _hr_target()
             return [
                 (
@@ -115,6 +139,18 @@ def _recipients(candidate: Candidate) -> list[tuple[str, str, User | None, str]]
         return [(OnboardingAnomaly.RecipientRole.DEPARTMENT_MANAGER, key, user, reason)]
     key, user, reason = _hr_target()
     return [(OnboardingAnomaly.RecipientRole.HR, key, user, reason or "候选人未关联项目或部门")]
+
+
+def _recipients(candidate: Candidate) -> list[tuple[str, str, User | None, str]]:
+    key, user, reason = _hr_target()
+    recipients = [(OnboardingAnomaly.RecipientRole.HR, key, user, reason)]
+    targets = {user.pk if user else key}
+    for recipient in _business_recipient(candidate):
+        target = recipient[2].pk if recipient[2] else recipient[1]
+        if target not in targets:
+            recipients.append(recipient)
+            targets.add(target)
+    return recipients
 
 
 def _row_candidate(row: PendingOnboarding) -> Candidate | None:
@@ -170,6 +206,7 @@ def _write_anomaly(row, kind, recipient, state, reason, run_date, priority, hand
     return anomaly
 
 
+@transaction.atomic
 def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
     """Keep the local reminder outbox aligned without claiming external delivery."""
     if state == OnboardingAnomaly.State.RESOLVED:
@@ -184,7 +221,7 @@ def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
         dispatch_state = OnboardingAnomalyDispatch.State.QUEUED
         failure_reason = ""
         sent_at = None
-    dispatch, created = OnboardingAnomalyDispatch.objects.get_or_create(
+    dispatch, created = OnboardingAnomalyDispatch.objects.select_for_update().get_or_create(
         anomaly=anomaly,
         channel=OnboardingAnomalyDispatch.Channel.INTERNAL_TODO,
         recipient_key=recipient_key,
@@ -214,7 +251,88 @@ def _sync_dispatch(anomaly, *, recipient_key, recipient_user, state):
             dispatch.save(
                 update_fields=["recipient_user", "state", "sent_at", "failure_reason", "updated_at"]
             )
+    _publish_internal_todo(dispatch)
     return dispatch
+
+
+def _publish_internal_todo(dispatch):
+    from .local_onboarding_account import visible_project_onboarding_case_ids
+
+    references = {"approval_type": TODO_TYPE, "object_id": dispatch.pk}
+    task = approval.current_business_task(**references, lock=True)
+    permitted = (
+        dispatch.state in {"QUEUED", "SENT"}
+        and dispatch.recipient_user_id
+        and (
+            visible_project_onboarding_case_ids(
+                dispatch.recipient_user, [dispatch.anomaly.onboarding_id]
+            )
+        )
+    )
+    if not permitted:
+        if task and task.status == "PENDING":
+            approval.finish_business_task(
+                **references, actor_id=None, status="CANCELLED", at=timezone.now()
+            )
+        if dispatch.state == "QUEUED":
+            dispatch.state = "BLOCKED"
+            dispatch.failure_reason = "接收人当前没有该入职清单的办理范围"
+            dispatch.save(update_fields=["state", "failure_reason", "updated_at"])
+        return
+    now = timezone.now()
+    if not task or task.status != "PENDING":
+        task = approval.open_business_task(
+            **references,
+            object_type="onboarding_anomaly_dispatch",
+            initiator_id=None,
+            round=task.round + 1 if task else 1,
+            snapshot={"title": OnboardingAnomaly.Kind(dispatch.anomaly.kind).label},
+        )
+    reference = str(task.pk)
+    if dispatch.state != "SENT" or dispatch.provider_reference != reference:
+        dispatch.state = "SENT"
+        dispatch.provider_reference = reference
+        dispatch.sent_at = now
+        dispatch.last_attempt_at = now
+        dispatch.attempt_count += 1
+        dispatch.save(
+            update_fields=[
+                "state",
+                "provider_reference",
+                "sent_at",
+                "last_attempt_at",
+                "attempt_count",
+                "updated_at",
+            ]
+        )
+
+
+def onboarding_followup_scope(actor):
+    from .onboarding_access import onboarding_enabled
+
+    if not onboarding_enabled() or not permits_onboarding_action(
+        actor, "hr.view_pendingonboarding"
+    ):
+        return OnboardingAnomalyDispatch.objects.none()
+    assigned = OnboardingAnomalyDispatch.objects.filter(
+        anomaly__recipient_user_id=actor.pk,
+        anomaly__state__in=["OPEN", "NEEDS_REVIEW"],
+        recipient_user_id=actor.pk,
+        recipient_key=F("anomaly__recipient_key"),
+        state="SENT",
+    )
+    case_ids = list(assigned.order_by().values_list("anomaly__onboarding_id", flat=True).distinct())
+    if not case_ids:
+        return assigned.none()
+    visible, _ = _visible_local_onboarding(actor, onboarding_ids=case_ids)
+    return assigned.filter(anomaly__onboarding_id__in=visible.values("pk"))
+
+
+def onboarding_followup_detail(actor, dispatch_id):
+    row = onboarding_followup_scope(actor).select_related("anomaly").filter(pk=dispatch_id).first()
+    if row is None:
+        raise PermissionDenied
+    return row.anomaly.onboarding_id
 
 
 def open_contract_failure_anomaly(
@@ -239,12 +357,54 @@ def open_contract_failure_anomaly(
     )
 
 
+@transaction.atomic
+def sync_onboarding_intent_reminders(row, candidate):
+    """Training pass opens one durable follow-up per current recipient."""
+    from .local_onboarding_account import _preparation_facts
+
+    row = PendingOnboarding.objects.select_for_update().get(pk=row.pk)
+    resolved = row.status != "ACTIVE" or _preparation_facts(row)["hiring_intent"] in {
+        "CONFIRMED",
+        "DECLINED",
+    }
+    recipients = [] if resolved else _recipients(candidate)
+    reminders = OnboardingAnomaly.objects.filter(onboarding=row, kind="INTENT_UNCONFIRMED")
+    retired = reminders.exclude(state="RESOLVED").exclude(
+        recipient_key__in=[recipient[1] for recipient in recipients]
+    )
+    for reminder in retired:
+        reminder.state = "RESOLVED"
+        reminder.resolved_at = timezone.now()
+        reminder.reason = "" if resolved else "入职意愿跟进人已调整"
+        reminder.save(update_fields=["state", "resolved_at", "reason", "evaluated_at"])
+        _sync_dispatch(
+            reminder,
+            recipient_key=reminder.recipient_key,
+            recipient_user=reminder.recipient_user,
+            state="RESOLVED",
+        )
+    today = timezone.localdate(timezone=BJ)
+    for recipient in recipients:
+        existing = reminders.filter(recipient_key=recipient[1]).order_by("pk").first()
+        _write_anomaly(
+            row,
+            "INTENT_UNCONFIRMED",
+            recipient,
+            "OPEN",
+            "请跟进入职意愿并由人事确认",
+            existing.reminder_date if existing else today,
+            False,
+            "training_passed",
+        )
+
+
 def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list[OnboardingAnomaly]:
     """按指定北京时间提醒日生成或更新异常待办，重复调用保持幂等。"""
     authorize_onboarding_action(actor, "hr.view_pendingonboarding")
     run_date = run_date or timezone.localdate(timezone=BJ)
     if run_date not in reminder_dates(run_date.year, run_date.month):
         return []
+    regular_day = run_date in _regular_reminder_dates(run_date.year, run_date.month)
     rows, _ = _visible_local_onboarding(actor)
     result_rows = {
         item["id"]: item
@@ -262,12 +422,19 @@ def refresh_onboarding_anomalies(actor, *, run_date: date | None = None) -> list
         handoff = (
             "project_ended"
             if candidate.training_project
-            and candidate.training_project.status in {"CLOSED", "FINAL_DELIVERED", "CANCELED"}
+            and candidate.training_project.status in TERMINAL_PROJECT_STATUSES
             else ""
         )
         for kind in OnboardingAnomaly.Kind.values:
+            if kind == OnboardingAnomaly.Kind.INTENT_UNCONFIRMED:
+                sync_onboarding_intent_reminders(onboarding, candidate)
+                continue
+            if not regular_day and kind == OnboardingAnomaly.Kind.ACCOUNT_UNACTIVATED:
+                continue
             state, reason = _fact(kind, row)
             for recipient in _recipients(candidate):
+                if not regular_day and recipient[0] != OnboardingAnomaly.RecipientRole.HR:
+                    continue
                 created.append(
                     _write_anomaly(
                         onboarding,

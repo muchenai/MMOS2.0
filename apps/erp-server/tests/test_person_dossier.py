@@ -10,8 +10,8 @@ from modules.hr.models import (
     OnboardingMaterialReceipt,
     PendingOnboarding,
 )
+from test_organization_scope import roster as roster
 
-pytest_plugins = ("test_organization_scope",)
 pytestmark = pytest.mark.django_db
 
 
@@ -137,6 +137,9 @@ def test_detail_separates_unconnected_legacy_from_conflicting_receipt(roster):
         "values": None,
         "intake_id": None,
         "attachment_fields": [],
+        "approval_attachments": [],
+        "approved_info_at": None,
+        "approved_info_review_required": False,
     }
 
 

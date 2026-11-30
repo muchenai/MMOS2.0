@@ -25,6 +25,8 @@ WRITE_OPERATIONS = frozenset(
         "hr.correct_onboarding_material_contacts",
         "hr.correct_onboarding_material_education",
         "hr.correct_onboarding_material_attachments",
+        "hr.correct_onboarding_material_personal",
+        "hr.correct_onboarding_material_bank",
         "hr.set_person_status",
         "hr.change_primary_assignment",
         "organization.create_department",

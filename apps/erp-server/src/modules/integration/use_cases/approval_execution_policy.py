@@ -31,6 +31,7 @@ from ..models import (
     FeishuPersonMapping,
     FeishuSyncConfig,
     IntegrationInboxEvent,
+    approval_execution_types,
 )
 
 OPERATION = "integration.configure_hr_approvals"
@@ -98,6 +99,11 @@ def execution_event_authorized(event):
         or (event.app_id, event.tenant_id) != (config.app_id, config.tenant_id)
         or mapping is None
         or mapping.approval_type not in policy.enabled_types
+        or mapping.approval_type == "PERSONAL_INFO_CHANGE"
+        and (
+            not policy.personal_info_started_at
+            or event.approval_created_at < policy.personal_info_started_at
+        )
     ):
         raise PermissionDenied
     # HR invokes this after evidence exists; bind that evidence to the same restricted actor.
@@ -191,8 +197,9 @@ def _result(config, policy=None):
         company_name=config.company.organization_name,
         version=policy.version if policy else 0,
         enabled=bool(policy and policy.enabled),
-        enabled_types=policy.enabled_types if policy else list(MAPPINGS),
+        enabled_types=policy.enabled_types if policy else approval_execution_types(),
         started_at=policy.started_at if policy else None,
+        personal_info_started_at=policy.personal_info_started_at if policy else None,
         valid_until=policy.valid_until if policy else None,
         runtime_enabled=runtime_enabled(),
         can_manage=True,
@@ -238,6 +245,17 @@ def _preflight(config, types, policy=None):
             "至少有一条同公司、准确工号的 HR 身份映射",
         ),
     ]
+    if "PERSONAL_INFO_CHANGE" in types:
+        from modules.hr.services import bank_account_storage_ready
+
+        checks.append(
+            (
+                "bank_account_storage",
+                "银行卡资料加密与同卡归并",
+                bank_account_storage_ready(),
+                "需配置有效的银行卡加密密钥和匹配密钥后再启用",
+            )
+        )
     if "POSITION_TRANSFER" in types:
         checks.extend(
             [
@@ -286,7 +304,7 @@ def _preflight(config, types, policy=None):
 def approval_execution_preflight(actor, config_id, *, enabled_types=None):
     config = _config(actor, config_id)
     policy = ApprovalExecutionPolicy.objects.filter(config=config).first()
-    types = enabled_types or (policy.enabled_types if policy else list(MAPPINGS))
+    types = enabled_types or (policy.enabled_types if policy else approval_execution_types())
     if isinstance(types, str):
         types = types.split(",")
     if not types or len(types) != len(set(types)) or not set(types) <= MAPPINGS.keys():
@@ -366,6 +384,12 @@ def save_approval_execution_configuration(actor, config_id, payload):
         # New types inherit the immutable activation boundary. Existing job IDs
         # deduplicate safe re-scans; keeping the newer cursor would miss this type.
         policy.scan_cursor_at = policy.started_at
+    if (
+        policy.enabled
+        and "PERSONAL_INFO_CHANGE" in policy.enabled_types
+        and not policy.personal_info_started_at
+    ):
+        policy.personal_info_started_at = now
     policy.scan_state, policy.scan_fence, policy.scan_lease_until = {}, None, None
     policy.save()
     result = _result(config, policy)
