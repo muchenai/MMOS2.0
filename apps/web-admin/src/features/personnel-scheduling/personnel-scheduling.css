@@ -207,6 +207,10 @@
   align-items: center;
   gap: 7px;
 }
+.ps-work-experience-match {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .ps-drag-handle {
   display: inline-grid;
   flex: none;

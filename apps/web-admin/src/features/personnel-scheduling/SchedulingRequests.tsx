@@ -1,12 +1,14 @@
+import type { ReactNode } from 'react';
 import type { TableColumnsType } from 'antd';
 import { Tag } from 'antd';
 import type { Row } from './api';
 import { label } from './labels';
 
-export function renderPersonnelIdentity(row: Row, showKind = false) {
+export function renderPersonnelIdentity(row: Row, showKind = false, name?: ReactNode, match?: ReactNode) {
   return (
     <>
-      <strong>{row.name}</strong>
+      <strong>{name ?? row.name}</strong>
+      {match}
       <small>{row.employee_no || '待核实'}{showKind && ` · ${label(row.kind)}`}</small>
     </>
   );

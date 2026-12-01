@@ -37,5 +37,6 @@ export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['Perso
     { key: 'conversion', label: '转正日期', children: row.conversion_date ?? '—' },
     { key: 'status', label: '档案状态', children: <EnumTag domain="person" value={row.status} /> },
     { key: 'created', label: '建档时间', children: <Typography.Text type="secondary">{formatDateTime(row.created_at)}</Typography.Text> },
+    { key: 'work-experience', label: '工作经历', span: 'filled', children: row.workExperienceSummary ?? '暂无工作经历' },
   ]} />;
 }

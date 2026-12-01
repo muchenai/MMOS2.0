@@ -16141,6 +16141,18 @@
               }
             ]
           },
+          "workExperienceSummary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "readOnly": true,
+            "title": "Workexperiencesummary"
+          },
           "work_location": {
             "anyOf": [
               {
@@ -50133,6 +50145,18 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "workExperienceSummary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "readOnly": true,
+            "title": "Workexperiencesummary"
           }
         },
         "required": [
@@ -50153,6 +50177,7 @@
           "assignment_version",
           "assignment_status",
           "assignment_issue",
+          "workExperienceSummary",
           "job_level",
           "created_at"
         ],
@@ -68430,6 +68455,17 @@
             "default": 0,
             "title": "Version",
             "type": "integer"
+          },
+          "workExperienceMatch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workexperiencematch"
           }
         },
         "required": [

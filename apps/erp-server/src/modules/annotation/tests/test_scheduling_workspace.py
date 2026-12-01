@@ -69,6 +69,71 @@ def test_pool_is_independent_of_target_and_matches_search(client, roster):
     assert row["actions"] == ["withdraw"]
 
 
+@pytest.mark.parametrize("view", ["intern", "fulltime"])
+def test_pool_search_matches_only_eligible_and_visible_people(view, request, settings):
+    from tests.granular_helpers import create_ready_actor
+
+    from modules.hr.models import Person
+
+    fixture = request.getfixturevalue("intern" if view == "intern" else "roster")
+    worker = fixture.worker
+    subtitle = "2024.03–2024.08（约 6 个月） A 公司实习，审核短视频字幕。"
+    transcription = "项目实践：2023 年负责中文语音转写，标记方言误识别片段。"
+    worker.work_experience_summary = subtitle + transcription
+    worker.save(update_fields=["work_experience_summary"])
+    Person.objects.create(
+        name="未入池员工",
+        employment_status="EMPLOYED",
+        work_experience_summary=subtitle,
+    )
+    if view == "intern":
+        start(plan(fixture))
+    else:
+        release(fixture)
+    query = {"view": view}
+    visible = authenticated_client(fixture.receiver)
+    for keyword, sentence in [
+        ("字幕", subtitle),
+        ("语音转写", transcription),
+        (worker.employee_no + ",字幕", subtitle),
+        (worker.employee_no, None),
+    ]:
+        reply = visible.get(ROOT + "rows", {**query, "search": keyword})
+        assert reply.status_code == 200
+        result = reply.json()
+        assert result["total"] == 1
+        (row,) = result["items"]
+        assert row["person_id"] == worker.pk and row["workExperienceMatch"] == sentence
+        assert "workExperienceSummary" not in row
+
+    outside_actor, outside_person = create_ready_actor(settings, suffix="resume-search-outside")
+    grant_operation(outside_person, "annotation.read_personnel_schedule", scope="self")
+    hidden = authenticated_client(outside_actor).get(ROOT + "rows", {**query, "search": "字幕"})
+    assert hidden.status_code == 200 and hidden.json()["items"] == []
+    denied = authenticated_client(outside_actor).get(
+        ROOT + "rows", {**query, "search": "字幕", "project_id": fixture.target.pk}
+    )
+    assert denied.status_code == 403
+
+    grant_operation(fixture.receiver_person, "hr.view_people", scope="all")
+    detail_path = f"/api/v1/hr/people/{worker.pk}"
+    detail = visible.get(detail_path)
+    assert (
+        detail.status_code == 200
+        and detail.json()["workExperienceSummary"] == subtitle + transcription
+    )
+    grant_operation(outside_person, "hr.view_people", scope="self")
+    assert authenticated_client(outside_actor).get(detail_path).status_code == 404
+    # 摘要字段和附件下载分别授权；能读摘要的调配账号没有原件权限。
+    attachment = visible.get(f"{detail_path}/feishu-source/attachments/fldJKhiU1w/{'a' * 64}/")
+    assert attachment.status_code in (403, 404)
+
+    worker.work_experience_summary = None
+    worker.save(update_fields=["work_experience_summary"])
+    assert visible.get(ROOT + "rows", {**query, "search": "字幕"}).json()["total"] == 0
+    assert visible.get(ROOT + "rows", {**query, "search": worker.employee_no}).json()["total"] == 1
+
+
 def test_pending_requester_cancellation_is_idempotent_and_ends_confirmation(roster):
     plan = request(roster, release(roster))["result"]
     client = authenticated_client(roster.receiver)

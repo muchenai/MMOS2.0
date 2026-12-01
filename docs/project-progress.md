@@ -2292,3 +2292,37 @@
   - 本次未经独立审查窗口复审；
   - 远端 CI 尚未完成；
   - 本次未部署，局域网服务器仍为 `6ddb3228`。
+
+### 2026-11-30 全栈开发交接 · MMOS-158 人员主库工作经历自动提取
+
+- 本地工作区 `/Users/alyn/Documents/MMOS2.0`，分支 `feat/work-experience-summary`，HEAD 及本机重新查询的 `origin/main` 均为 `59f2409ab39e6863082e437f18dab51e756df0f1`。未提交开发快照排除本进度文件后共 44 个文件：按 UTF-8 路径排序的 `路径 + NUL + 文件 SHA-256 + LF` 清单摘要为 `469c61ebd4420eade239fba067b3b1e85d08c167dfa6bb94366aef554249390d`。未经独立复审，未提交、未推送、未开 PR，暂无对应远端 CI。
+- 依据已审批《人员主库工作经历自动提取开发交付文档》及招聘判断规则 V1.0。用户后续指定专用 PP-OCR 替代大模型 OCR；有有效文本层的 PDF、DOCX、TXT 直接取文字，扫描 PDF 和图片走 PP-OCR，摘要服务只收文字。新增 HR `0070`，既有入职流程凭原关联承接，候选人与人员两侧不新增人工修改、复核或附件访问权。授权详情保持 `workExperienceSummary: string | null`；未确认独立招聘工具实际调用路径。
+- OCR 单独部署在 `mc01` 的 `/opt/mmos-ppocr`，容器 `mmos-ppocr-ocr-1` 健康，只绑定 `127.0.0.1:18761`；PaddlePaddle 3.3.0、PaddleX 3.3.10、`PP-OCRv5_mobile_det` / `PP-OCRv5_mobile_rec`，限制 2 CPU / 2 GiB。通过 SSH 临时转发，由本地 MMOS 适配器验证合成中文 PNG（1.53 秒）及无文本层的 11 页 PDF（16.32 秒，验证末页）。未提交真实简历、未修改生产 MMOS/反代/ACL。当前 MMOS 容器无已接通的私有 OCR 路径，摘要 Key 未配置，功能开关保持关闭；详见 [配置、上线与停用](runbooks/work-experience.md)。
+- 飞书只读核对：候选人与主库的简历字段 ID 和附件类型都匹配。两表各抽 50 行，仅查看附件元数据，分别有 50 / 30 个附件，样本无多附件记录，且所有附件均未返回 `upload_time`。官方文档未承诺附件数组按上传时间排序。本地以时间唯一证明最新时选择该附件；缺失或并列时安全停止并记原因，不猜测顺序。生产多附件顺序验证是上线前阻塞项。
+
+| 第 9 章用例 | 本地结论与证据 |
+| --- | --- |
+| 9.1 A/B 公司、互补课程项目、两池命中、详情全文 | 自动化通过：有具体交付的 A 优先于更新的 B，含 6 个月，课程标注项目实践；两池按「字幕」「语音转写」查对应句，前端高亮，详情显示全文。见规则、人员池接口及组件测试。未做登录后内置浏览器点验。 |
+| 9.2 摘要依据 | 自动化通过：保留年份、原时长、至今；日期冲突省略时间但保留有据职责；不把他人、协助或团队成果改作个人事实。摘要网关仍是 mock。 |
+| 9.2 存量范围与最近附件 | 自动化通过：在职全职、实习生、在途候选可补；已离职、拒绝、源表淘汰及已有摘要跳过；两份有时间的简历正确选最新。真实多附件没有可信时间来源，按失败留痕，不计真实验收通过。 |
+| 9.2 空结果与临时故障 | 自动化通过：读完无经历与 OCR 超时分别留痕；超时可自动补投至上限，其他记录正常完成，不覆盖已有摘要。Broker 投递 mock，实际 OCR 单独通过合成烟测。 |
+| 9.2 承接顺序 | 自动化通过：先提取、先入职后重试、处理时建档均归同一人；拒绝或关联凭证不一致不写主库，重投不重复生效。 |
+| 9.2 权限与搜索 | 自动化通过：两个不同权限的测试账号验证范围外无命中，未入池不匹配，姓名/工号兼容且不因摘要为空失效，双命中去重；详情和简历下载仍分别授权。 |
+
+- 本地验证：`pnpm verify:static`（含 Ruff 与 ESLint）、Django check、迁移漂移检查、OpenAPI 和客户端生成、一致性检查、TypeScript 检查、生产前端构建通过；隔离 PostgreSQL 18 后端专项 69 项、人员池/详情/人员跳转组件 98 项通过。全量前端首次 3033 通过 / 5 失败；其中 2 项缺少 `python` 命令，补 PATH 后通过；项目签约的可见性断言复测仍有失败，原始基线同一批 53 项一次通过，未判定为基线缺陷或本次回归，不作为全量通过。更广的 HR、标注和集成模块回归在约 69% 时因耗时过长中断，不计入通过。
+- 下一步：补齐飞书多附件时序的可信数据来源、获准配置 worker 私有 OCR 路径与摘要密钥并用合成数据端到端核验，确认既有招聘工具消费路径；固定快照交独立审查。未在生产执行迁移或补提，发布需单独批准。
+
+### 2026-12-01 全栈开发补充 · MMOS-158 多附件内容分流、身份防串人与 PP-OCR 调优
+
+- 飞书全量只读核查（临时文件已清理）：人员主库 1,499 行中 47 条多附件（全在职，27 条简历+作品集/视频/压缩包、6 条纯重复、5 条同人多版、3 条双图分页简历、2 条 PDF+截图、2 条简历+证书、2 条同名不同人串挂）；候选人库 22,879 行中 155 条多附件（58 条简历+作品集/证书、58 条多图分页截屏、17 条纯重复、11 条文档+图、11 条多文档，含 3 条异人误挂）。
+- 代码增强（仍位于未提交分支 `feat/work-experience-summary`，基线 `59f2409ab39e6863082e437f18dab51e756df0f1`）：
+  - `work_experience_sources.py`：前置剔除非简历后缀（`.mp4/.zip/.rar/.pptx` 等）、>10 MiB 大文件及显式作品集/证书文件名；全带 `upload_time` 时仍走唯一最新项，否则返回最多 8 份候选附件集合；
+  - 新增 `hr/use_cases/work_experience_attachments.py`：字节 SHA-256 去重、证书/成绩单与未标注作品集过滤、纯多图分页简历自动排序合并、身份一致性校验（异名 `resume_identity_mismatch` 与同名不同院校 `resume_identity_conflict` 均拒写并留痕）、同人多版按文档内修改时间与经历完整度择优；
+  - `work_experience_provider.py`：剥离 BOSS 直聘水印串并拦截 `/gid` 字形乱码触发 OCR 降级，送 OCR 前对 >1800px 图片做 EXIF 纠偏与等比缩放；
+  - `tests/test_model_ownership.py`：登记 `Candidate` 与 `Person` 的 `0070` 增量字段 `work_experience_summary`。
+- `mc01` `/opt/mmos-ppocr` 调优：`OCR.yaml` 改为 `limit_side_len: 1280`、`limit_type: max`、`max_side_limit: 1920`、`batch_size: 8`；`docker-compose.yml` 调整为 `cpus: 4` 与 `OMP_NUM_THREADS=4`（实测 Paddle 3.3.0 PIR 不支持 oneDNN，继续保持关闭），容器健康；合成 30 行 1800px 密集文本图实测耗时由约 39 秒降至 21.16 秒。
+- 本轮验证：隔离 PostgreSQL 18 目标后端回归 **299 项全部通过**（含 `test_service_boundaries.py`、`test_model_ownership.py`、候选人入库/正式入职、工作经历规则/流程/适配器、两池调度）；前端人员池/详情/人员跳转 **98 项全部通过**；`pnpm verify:static`、`manage.py check`、`makemigrations --check --dry-run`、`pnpm contracts:check` 均通过。尚未提交、推送或开启生产开关。
+- 私有链路与真实端到端合成联调（2026-12-01）：
+  - `mmos-ppocr-ocr-1` 已接入 `mmos-linux_default` 私有网络（别名 `mmos-ppocr`），仍仅宿主机回环 `127.0.0.1:18761` 暴露；`work_experience_provider.py` 已放行单标签内网容器主机名（如 `http://mmos-ppocr:8080/ocr`）并继续拦截外部明文 HTTP/IP；
+  - 经 92 主站 NewAPI Admin API 签发 MMOS 项目通用 Key（Token ID `1457`，名称 `MMOS-项目通用`，脱敏 `sk-YfNL****lODl`，`default` 分组，`$100` 护栏），已写入 `mc01` `/home/mc/mmos/current/.env`（`0600`），`WORK_EXPERIENCE_ENABLED=false` 保持关闭、`WORK_EXPERIENCE_TIMEOUT=90`、`WORK_EXPERIENCE_OCR_URL=http://mmos-ppocr:8080/ocr`；
+  - 在 `mmos-linux-mmos-project-worker-1` 内执行无真实个人信息的第 9.1 章合成端到端联调（临时文件已清理）：合成 DOCX 直取 + `gemini-4-hydrogen` + 规则引擎耗时 `17.18s`，合成中文 PNG 经 `http://mmos-ppocr:8080/ocr`（`8.36s`）+ `gemini-4-hydrogen` + 规则引擎总耗时 `23.94s`，两者均准确产出含「约 6 个月」「字幕」「语音转写」「项目实践」且 A 优于 B 的摘要。

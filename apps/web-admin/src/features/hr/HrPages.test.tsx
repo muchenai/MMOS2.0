@@ -17,7 +17,7 @@ vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get, POST: post, PUT:
 const ok = (data: unknown) => ({ data, response: new Response() });
 const approval: Schema['ApprovalDisplayEntry'] = { instance_code: 'instance-A', latest_event_id: 1, serial_number: null, approval_type: 'POSITION_TRANSFER', person_id: null, employee_no: null, person_name: null, feishu_status: 'PENDING', erp_status: 'OBSERVED', metadata_status: 'NOT_READ', metadata_error_code: '', occurred_at: null, received_at: '2026-10-13T00:00:00Z', effective_at: null, personnel_change_ids: [], read_only: true, can_retry_execution: false };
 const leaveApproval: Schema['ApprovalDisplayEntry'] = { ...approval, instance_code: 'leave-1', approval_type: 'LEAVE', person_id: 7, employee_no: 'E007', person_name: '合成员工', form_detail: { leave_type: '事假', start_at: '2026-11-20T10:00:00+08:00', end_at: '2026-11-20T19:00:00+08:00', duration: '8', duration_unit: 'HOUR', reason: '家中有事' } };
-const person: Schema['PersonDetail'] = { can_edit_monthly_cost_label: false, person_id: 7, name: '合成员工', employee_no: 'E007', status: 'ACTIVE', employment_status: 'EMPLOYED', probation_status: 'UNKNOWN', employment_type: '', job_level: '', hire_date: null, conversion_date: null, created_at: '2026-10-13T00:00:00Z', person_type: 'EMPLOYEE', organization_id: null, position_id: null, position_name: null, current_company: null, current_department: null, current_position: null, manager_id: null, assignment_version: 0, assignment_status: 'NO_CURRENT_ASSIGNMENT', assignment_issue: null, dossier: null, benefits: null, projects: [] };
+const person: Schema['PersonDetail'] = { can_edit_monthly_cost_label: false, workExperienceSummary: null, person_id: 7, name: '合成员工', employee_no: 'E007', status: 'ACTIVE', employment_status: 'EMPLOYED', probation_status: 'UNKNOWN', employment_type: '', job_level: '', hire_date: null, conversion_date: null, created_at: '2026-10-13T00:00:00Z', person_type: 'EMPLOYEE', organization_id: null, position_id: null, position_name: null, current_company: null, current_department: null, current_position: null, manager_id: null, assignment_version: 0, assignment_status: 'NO_CURRENT_ASSIGNMENT', assignment_issue: null, dossier: null, benefits: null, projects: [] };
 const linkState: Schema['PersonLinkStateOut'] = { state: 'UNLINKED', verified_at: null, reason: '尚未关联', technical: null };
 const identity: Schema['PersonLinkPersonOut'] = { person, person_id: 7, name: person.name, employee_no: person.employee_no, company_id: null, links: { login: linkState, hr: linkState }, login_access: 'NOT_PROVISIONED', can_preview: false, can_confirm: false };
 const change: Schema['PersonnelChangeEntry'] = { id: 9, person_id: 7, employee_no: 'E007', person_name: '合成员工', change_type: 'ASSIGNMENT', status: 'APPLIED', source_instance_code: null, effective_at: null, applied_at: '2026-10-13T00:00:00Z', created_at: '2026-10-13T00:00:00Z', result_version: 1 };
@@ -82,6 +82,16 @@ it('displays verified personnel file values and distinguishes empty and unconnec
   expect(await screen.findByText('人员档案来源待接入')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '去入职资料表核对来源' })).toHaveAttribute('href', '/hr/onboarding-materials');
   expect(screen.queryByText('测试联系人')).not.toBeInTheDocument();
+});
+
+it('展示完整只读工作经历，不提供编辑、核对或下载入口', async () => {
+  const summary = 'A 公司实习约 6 个月，负责字幕审核。项目实践：负责语音转写。';
+  get.mockResolvedValue(ok({ ...person, workExperienceSummary: summary }));
+  page('/people/7');
+  expect(await screen.findByText('工作经历')).toBeVisible();
+  expect(screen.getByText(summary)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /编辑工作经历|核对工作经历|重新提取/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /下载简历/ })).not.toBeInTheDocument();
 });
 
 it('keeps an old person detail DTO with missing optional arrays usable', async () => {

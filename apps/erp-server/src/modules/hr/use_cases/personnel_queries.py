@@ -57,6 +57,7 @@ def person_detail(actor, person_id):
         monthly_cost_label_options=options,
         can_edit_monthly_cost_label=bool(options),
         job_level=person.job_level,
+        workExperienceSummary=person.work_experience_summary or None,
         created_at=person.created_at,
         dossier=person_dossier(actor, person.pk),
         benefits=person_benefits(actor, person.pk),

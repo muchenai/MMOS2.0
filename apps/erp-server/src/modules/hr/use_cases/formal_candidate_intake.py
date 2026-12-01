@@ -312,6 +312,10 @@ def apply_formal_candidate_observation(
     row.last_success_at = max(observed_at, row.last_success_at or observed_at)
     row.read_issue = ""
     row.save()
+    if created:
+        from .work_experience import schedule_candidate_work_experience
+
+        schedule_candidate_work_experience(candidate.pk)
     if candidate:
         _resolve_downstream(candidate, previous, actor)
         from .personnel_summary import refresh_candidate_person_summary

@@ -41,6 +41,15 @@ SECURITY_ACTIONS = {
 
 # Explicit business fields only; credentials, raw JSON, profiles and payroll are excluded.
 BUSINESS_FIELDS = {
+    "work_experience_job": {
+        "executor",
+        "candidate_id",
+        "person_id",
+        "attachment_fingerprint",
+        "state",
+        "attempt",
+        "retry_scheduled",
+    },
     "onboarding_anomaly": {
         "state",
         "kind",
@@ -640,6 +649,8 @@ BUSINESS_ACTIONS = {
     "directory_person.applied",
     "candidate.sample_supplemented",
     "candidate.source_observation_applied",
+    "hr.work_experience_processed",
+    "hr.work_experience_carried",
     "candidate.employee_number_assigned",
     "candidate.training_passed",
     "candidate.training_onboarding_linked",
@@ -930,6 +941,8 @@ def record_business_operation(
         ("project_group.members_filtered", "project_group_execution"),
         ("requirement.expired", "requirement"),
         ("candidate.source_observation_applied", "candidate"),
+        ("hr.work_experience_processed", "work_experience_job"),
+        ("hr.work_experience_carried", "work_experience_job"),
         ("candidate.employee_number_assigned", "candidate"),
         ("onboarding.account_requested", "onboarding_account_request"),
         ("onboarding.account_result", "onboarding_account_request"),
