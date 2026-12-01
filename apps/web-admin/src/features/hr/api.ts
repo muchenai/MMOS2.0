@@ -51,6 +51,7 @@ export type ContractRenewalPmDecisionInput = paths['/api/v1/hr/contract-renewals
 export type ContractRenewalRestartInput = paths['/api/v1/hr/contract-renewals/{renewal_id}/restart']['post']['requestBody']['content']['application/json'];
 
 export type LocalTrainingAction = paths['/api/v1/hr/candidate-samples/training/{candidate_id}']['post']['requestBody']['content']['application/json'];
+export type LegacyTrainingHistoryCorrection = paths['/api/v1/hr/candidate-samples/training/{candidate_id}/history-corrections']['post']['requestBody']['content']['application/json'];
 
 export type TrainingScopeInput = paths['/api/v1/hr/candidate-samples/training/{candidate_id}/scope']['post']['requestBody']['content']['application/json'];
 
@@ -314,6 +315,10 @@ export const hrApi = {
   localTrainingCandidates: (signal: AbortSignal) => result(erpApi.GET('/api/v1/hr/candidate-samples/training', { signal })),
   recordLocalTrainingAction: (candidate_id: number, body: LocalTrainingAction) =>
     result(erpApi.POST('/api/v1/hr/candidate-samples/training/{candidate_id}', {
+      params: { path: { candidate_id } }, body,
+    })),
+  correctLegacyTrainingHistory: (candidate_id: number, body: LegacyTrainingHistoryCorrection) =>
+    result(erpApi.POST('/api/v1/hr/candidate-samples/training/{candidate_id}/history-corrections', {
       params: { path: { candidate_id } }, body,
     })),
   simulateLocalOnboardingAccount: (onboarding_id: number, stage: paths['/api/v1/hr/onboarding-samples/{onboarding_id}/simulate']['post']['requestBody']['content']['application/json']['stage']) =>

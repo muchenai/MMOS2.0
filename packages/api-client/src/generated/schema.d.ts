@@ -6674,6 +6674,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/candidate-samples/training/{candidate_id}/history-corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Legacy Training History */
+        post: operations["correctLegacyTrainingHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/candidate-samples/training/{candidate_id}/materials-link": {
         parameters: {
             query?: never;
@@ -16289,8 +16306,12 @@ export interface components {
             day_one_outcome: ("passed" | "eliminated") | null;
             /** Day One Passed */
             day_one_passed: boolean;
+            /** Day Three Outcome */
+            day_three_outcome?: ("passed" | "eliminated") | null;
             /** Day Two Outcome */
             day_two_outcome: ("passed" | "eliminated" | "reserve") | null;
+            /** Day Two Own Outcome */
+            day_two_own_outcome?: ("passed" | "eliminated" | "reserve") | null;
             /** Department */
             department?: string | null;
             /** Detail Groups */
@@ -16653,8 +16674,12 @@ export interface components {
             day_one_outcome: ("passed" | "eliminated") | null;
             /** Day One Passed */
             day_one_passed: boolean;
+            /** Day Three Outcome */
+            day_three_outcome?: ("passed" | "eliminated") | null;
             /** Day Two Outcome */
             day_two_outcome: ("passed" | "eliminated" | "reserve") | null;
+            /** Day Two Own Outcome */
+            day_two_own_outcome?: ("passed" | "eliminated" | "reserve") | null;
             /** Department */
             department?: string | null;
             /** Employee No */
@@ -22845,6 +22870,8 @@ export interface components {
         LocalOnboardingTrainingSchedule: {
             /** Day One */
             day_one?: string | null;
+            /** Day Three */
+            day_three?: string | null;
             /** Day Two */
             day_two?: string | null;
             /** Issue */
@@ -22877,13 +22904,21 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "verify" | "retry_link" | "retry_subsidy" | "day_one" | "day_two" | "day_one_eliminated" | "day_two_eliminated" | "day_two_reserve";
-            /** Correction Reason */
-            correction_reason?: string | null;
+            action: "verify" | "retry_link" | "retry_subsidy" | "day_one" | "day_two" | "day_three" | "day_one_eliminated" | "day_two_eliminated" | "day_three_eliminated";
             /** Recruitment Number */
             recruitment_number?: string | null;
-            /** Reserve Requirement */
-            reserve_requirement?: string | null;
+            /** Subsidy Days */
+            subsidy_days?: string | null;
+        };
+        /** LocalTrainingHistoryCorrection */
+        LocalTrainingHistoryCorrection: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "day_one_eliminated" | "day_two_eliminated" | "day_three_eliminated" | "day_two_passed" | "day_three_passed";
+            /** Correction Reason */
+            correction_reason: string;
             /** Subsidy Days */
             subsidy_days?: string | null;
         };
@@ -22910,8 +22945,12 @@ export interface components {
             day_one_outcome: ("passed" | "eliminated") | null;
             /** Day One Passed */
             day_one_passed: boolean;
+            /** Day Three Outcome */
+            day_three_outcome?: ("passed" | "eliminated") | null;
             /** Day Two Outcome */
             day_two_outcome: ("passed" | "eliminated" | "reserve") | null;
+            /** Day Two Own Outcome */
+            day_two_own_outcome?: ("passed" | "eliminated" | "reserve") | null;
             /** Department */
             department?: string | null;
             /** First Day Status */
@@ -22957,6 +22996,8 @@ export interface components {
         LocalTrainingSchedule: {
             /** Day One */
             day_one?: string | null;
+            /** Day Three */
+            day_three?: string | null;
             /** Day Two */
             day_two?: string | null;
             /** Issue */
@@ -35271,7 +35312,7 @@ export interface components {
              * Basis
              * @enum {string}
              */
-            basis: "day_one" | "day_two" | "corrected" | "confirmed_exit" | "project_elimination";
+            basis: "day_one" | "day_two" | "day_three" | "corrected" | "confirmed_exit" | "project_elimination";
             /** Days */
             days: string;
         };
@@ -35306,7 +35347,7 @@ export interface components {
              * Basis
              * @enum {string}
              */
-            basis: "day_one" | "day_two" | "corrected" | "confirmed_exit" | "project_elimination";
+            basis: "day_one" | "day_two" | "day_three" | "corrected" | "confirmed_exit" | "project_elimination";
             /**
              * Can Retry
              * @default false
@@ -66513,6 +66554,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LocalTrainingAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    correctLegacyTrainingHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalTrainingHistoryCorrection"];
             };
         };
         responses: {

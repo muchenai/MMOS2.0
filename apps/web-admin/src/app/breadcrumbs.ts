@@ -20,7 +20,7 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   ]);
   const collect = (items: NavigationItem[]) => {
     for (const item of items) {
-      if (item.key.startsWith("/") && (!item.children || item.key === '/hr-approvals' || item.key === '/finance/approvals')) labels.set(item.key, item.label);
+      if (item.key === 'hr-personnel-changes' || (item.key.startsWith("/") && (!item.children || item.key === '/hr-approvals' || item.key === '/finance/approvals'))) labels.set(item.key, item.label);
       if (item.children) collect(item.children);
     }
   };
@@ -79,6 +79,13 @@ export function buildBreadcrumbs(path: string, title: string, navigation: Naviga
   const financialRecord = /^\/(invoices|receipts)\/[1-9]\d*$/.exec(currentPath);
   if (financialRecord && labels.has(`/${financialRecord[1]}`)) return [root, { label: "财务" }, { label: labels.get(`/${financialRecord[1]}`)!, href: `/${financialRecord[1]}` }, { label: financialRecord[1] === "invoices" ? "发票详情" : "回款详情" }];
   if (currentLabel) return [root, { label: currentLabel }];
+  // 人事变动是菜单分组（key 非路由路径），列表与详情要单独补上父级标题。
+  if (currentPath === "/personnel-changes" && labels.has("hr-personnel-changes")) {
+    return [root, { label: labels.get("hr-personnel-changes")! }];
+  }
+  if (/^\/personnel-changes\/\d+$/.test(currentPath) && labels.has("hr-personnel-changes")) {
+    return [root, { label: labels.get("hr-personnel-changes")! }, { label: detailLabels["personnel-changes"] }];
+  }
   if (/^\/hr\/candidates\/[1-9]\d*$/.test(currentPath) && labels.has("/hr/candidates")) {
     return [root, { label: "候选人库", href: "/hr/candidates" }, { label: "候选人详情" }];
   }

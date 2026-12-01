@@ -387,18 +387,25 @@ def position_is_selectable(row, business_day, *, context=None):
     )
 
 
-def is_department_manager(actor, department_id):
-    """只确认当前经理对应关系；调用方仍须检查培训操作权限和资料范围。"""
+def is_department_manager(actor, department_id, *, context=None):
+    """只确认当前经理对应关系；调用方仍须检查培训操作权限和资料范围。
+
+    批量调用方可传入一次加载的组织字典，避免每个部门都重复全表加载。
+    """
     if not actor or not actor.is_active:
         return False
-    row = Organization.objects.filter(
-        pk=department_id, deleted_at__isnull=True, organization_type="DEPARTMENT"
-    ).first()
+    if context is not None:
+        row = context["departments"].get(department_id)
+    else:
+        row = Organization.objects.filter(
+            pk=department_id, deleted_at__isnull=True, organization_type="DEPARTMENT"
+        ).first()
     if not row or row.manager_user_id != actor.pk:
         return False
     from modules.iam.services import company_existing_department_valid
 
-    context = {"departments": {r.pk: r for r in Organization.objects.all()}}
+    if context is None:
+        context = {"departments": {r.pk: r for r in Organization.objects.all()}}
     if not company_existing_department_valid(row.pk, row.company_id, context):
         return False
     try:

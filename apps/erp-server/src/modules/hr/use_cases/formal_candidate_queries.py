@@ -5,7 +5,7 @@ import re
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from ninja.errors import HttpError
 
 from modules.integration.services import active_candidate_number_scope_digest, read_candidate_source
@@ -13,7 +13,7 @@ from modules.organization import services as organization_services
 from modules.organization.models import Organization
 
 from ..candidate_fields import canonical_snapshot
-from ..models import OnboardingMaterialIntake
+from ..models import OnboardingMaterialIntake, TrainingCheckout
 from .candidate_profile import (
     detail_groups,
     onboarding_summary,
@@ -60,12 +60,16 @@ def _candidate_query(actor):
         from modules.annotation.services import member_project_ids
 
         person_id, department_cache = scope
-        departments = Organization.objects.filter(
+        departments = list(Organization.objects.filter(
             manager_user_id=actor.pk, organization_type="DEPARTMENT", deleted_at__isnull=True
-        ).values_list("pk", flat=True)
-        department_cache.update(
-            {pk: organization_services.is_department_manager(actor, pk) for pk in departments}
-        )
+        ).values_list("pk", flat=True))
+        # 组织表只加载一次：原来每个候选部门都要在 is_department_manager 里全表重读。
+        loaded = {row.pk: row for row in Organization.objects.all()} if departments else {}
+        organization_context = {"departments": loaded}
+        department_cache.update({
+            pk: organization_services.is_department_manager(actor, pk, context=organization_context)
+            for pk in departments
+        })
         visible = Q(
             training_department_id__in=[pk for pk, allowed in department_cache.items() if allowed]
         )
@@ -85,14 +89,22 @@ def _candidate_query(actor):
 def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
     money = subsidy["money"] if subsidy else None
     details = candidate.details
+    has_matched_checkout = (
+        candidate.has_matched_checkout
+        if hasattr(candidate, "has_matched_checkout")
+        else candidate.training_checkouts.filter(match_state="matched").exists()
+    )
     formal = _is_formal(candidate)
     source = candidate.formal_source if formal else None
     training = details.get("local_training", {})
     first, second = training.get("day_1", {}), training.get("day_2", {})
+    third = training.get("day_3", {})
+    own_second = (training.get("day_2_own") or {}) if "day_2_own" in training else second
     latest = second or first
     first_outcome = first.get("outcome", "passed") if first else None
     first_label = {"passed": "通过", "eliminated": "淘汰"}.get(first_outcome)
     second_outcome = second.get("outcome", "passed") if second else None
+    third_outcome = third.get("outcome", "passed") if third else None
     can_assess = (
         permits_onboarding_action(actor, "hr.change_candidate")
         and _eligible_for_training(candidate)
@@ -147,9 +159,13 @@ def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
         "day_one_passed": first_outcome == "passed",
         "day_one_outcome": first_outcome,
         "day_two_outcome": second_outcome,
-        "training_result": {"passed": "通过", "eliminated": "淘汰", "reserve": "培训储备"}.get(
-            second_outcome or ("eliminated" if first_outcome == "eliminated" else None)
-        ),
+        "day_two_own_outcome": own_second.get("outcome", "passed") if own_second else None,
+        "day_three_outcome": third_outcome,
+        "training_result": {
+            "passed": "通过",
+            "eliminated": "淘汰",
+            "reserve": "培训储备（历史）",
+        }.get(second_outcome or ("eliminated" if first_outcome == "eliminated" else None)),
         "subsidy_days": money["days"] if money else None,
         "subsidy_amount": money["amount"] if money else None,
         "training_subsidy": {**subsidy, "can_retry": subsidy["can_retry"] and can_assess}
@@ -169,7 +185,7 @@ def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
         "can_verify_number": can_verify,
         "can_assign_scope": scope is None
         and (formal or can_assess)
-        and not candidate.training_checkouts.filter(match_state="matched").exists(),
+        and not has_matched_checkout,
         "can_issue_material_link": scope is None
         and number_verified
         and can_assess
@@ -232,6 +248,10 @@ def candidate_page(actor, *, query):
         else:
             rows = rows.filter(**{f"details__{DAY_TWO}__outcome": query.result})
     number_scope_digest = active_candidate_number_scope_digest()
+    matched_checkout = TrainingCheckout.objects.filter(
+        candidate_id=OuterRef("pk"), match_state="matched"
+    )
+    rows = rows.annotate(has_matched_checkout=Exists(matched_checkout))
     page = list(
         rows.order_by("-pk")[(query.page - 1) * query.page_size : query.page * query.page_size]
     )

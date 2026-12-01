@@ -196,7 +196,21 @@ def list_historical_contracts(
             | Q(details__contract_number__icontains=search)
             | Q(details__ledger_correction__contract_number__icontains=search)
         )
-    all_records = list(records.order_by("-pk"))
+    # 合同执行状态和覆盖后的字段要按 Python 规则精确判断，无法完全下推；
+    # 但常见列表没有任何筛选，这时直接让 SQL 计数和分页，不再把整张表捞进内存。
+    if signing_status == "signed":
+        records = records.filter(
+            Q(details__signed_at__isnull=False)
+            | Q(details__ledger_correction__signed_at__isnull=False)
+        )
+    if contract_type.strip():
+        records = records.filter(
+            Q(details__contract_type__icontains=contract_type.strip())
+            | Q(details__ledger_correction__contract_type__icontains=contract_type.strip())
+        )
+    python_filter = bool(execution_state) or bool(contract_type.strip()) or bool(signing_status)
+    ordered = records.order_by("-pk")
+    all_records = list(ordered if python_filter else ordered[offset : offset + 25])
     by_id = visible_people.in_bulk([int(contract.person_ref) for contract in all_records])
     today = timezone.localdate(timezone=ZoneInfo("Asia/Shanghai"))
     export_access = permits_contract_action(actor, "hr.export_employmentcontracts")
@@ -255,8 +269,12 @@ def list_historical_contracts(
                 "can_restore": can_edit and deleted,
             }
         )
-    count = len(items)
-    return {"items": items[offset : offset + 25], "count": count, "can_add": can_add}
+    count = len(items) if python_filter else records.count()
+    return {
+        "items": items[offset : offset + 25] if python_filter else items,
+        "count": count,
+        "can_add": can_add,
+    }
 
 
 def set_historical_contract_deleted(actor, contract_id, *, deleted, reason, expected_revision):

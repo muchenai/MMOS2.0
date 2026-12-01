@@ -21,7 +21,11 @@ def subsidy_fact(details):
             else (
                 "corrected"
                 if latest.get("subsidy_correction_reason")
-                else ("day_two" if second else "day_one")
+                else (
+                    "day_three"
+                    if latest.get("training_day") == 3
+                    else ("day_two" if second else "day_one")
+                )
             )
         )
         return basis, latest
