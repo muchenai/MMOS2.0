@@ -269,6 +269,23 @@ it("opens one structure group's active people from the pie, the bars and the ful
   }), expect.anything()));
 });
 
+it("keeps the department and shows the period for the selected detail type", async () => {
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: /查看全部 3 项/ }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "查看研发明细" }));
+  const drawer = within((await screen.findByText("在职明细")).closest<HTMLElement>('[role="dialog"]')!);
+  const asOf = "部门：研发 · 统计时点 2026-11-25";
+  const period = "部门：研发 · 2026-11-01 至 2026-11-25";
+  expect(drawer.getByText(asOf)).toBeVisible();
+  for (const [label, eventType, scope] of [["离职", "leave", period], ["入职", "hire", period], ["在职", "active", asOf]]) {
+    fireEvent.click(drawer.getByRole("radio", { name: label }));
+    await waitFor(() => expect(peopleDashboardApi.details).toHaveBeenLastCalledWith(expect.objectContaining({
+      event_type: eventType, group_key: "department:1", date_from: "2026-11-01", date_to: "2026-11-25",
+    }), expect.anything()));
+    expect(drawer.getByText(scope)).toBeVisible();
+  }
+});
+
 it.each(["card", "department"])('opens the displayed %s details while new dates and dimension are pending', async entry => {
   mount();
   await screen.findByRole("heading", { name: "部门占比" });

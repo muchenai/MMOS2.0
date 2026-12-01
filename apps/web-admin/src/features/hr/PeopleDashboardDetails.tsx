@@ -4,15 +4,18 @@ import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
 import { peopleDashboardApi, type PeopleDashboardDetailsQuery, type PeopleDashboardQuery } from "./peopleDashboardApi";
 import {
-  attributedName, detailEventLabel, eventLabels, sourceLabel, stateLabel, type EventType,
+  attributedName, detailEventLabel, eventLabels, scopeText, sourceLabel, stateLabel, type EventType,
 } from "./peopleDashboardPresentation";
 
 const pageSize = 20;
 const dateTitles: Record<EventType, string> = { active: "统计日期", hire: "入职日期", leave: "离职日期" };
 const eventOptions = (Object.keys(eventLabels) as EventType[]).map(value => ({ value, label: eventLabels[value] }));
 
-/** `groupKey` narrows the list to one structure-chart group of the query's dimension. */
-export type DetailsRequest = { eventType: EventType; query: PeopleDashboardQuery; scope: string; groupKey?: string };
+export type DetailsRequest = {
+  eventType: EventType;
+  query: PeopleDashboardQuery & { date_from: string; date_to: string };
+  group?: { key: string; label: string };
+};
 
 /** Person-level drill-down for a dashboard card, trend point or structure group, opened on demand. */
 export function PeopleDashboardDetails({ request, onClose }: { request: DetailsRequest; onClose: () => void }) {
@@ -20,9 +23,11 @@ export function PeopleDashboardDetails({ request, onClose }: { request: DetailsR
   const [page, setPage] = useState(1);
   const query = useMemo<PeopleDashboardDetailsQuery>(() => ({
     ...request.query,
-    ...(request.groupKey ? { group_key: request.groupKey } : {}),
+    ...(request.group ? { group_key: request.group.key } : {}),
     event_type: eventType, offset: (page - 1) * pageSize, limit: pageSize,
-  }), [eventType, page, request.groupKey, request.query]);
+  }), [eventType, page, request.group, request.query]);
+  const { date_from, date_to } = request.query;
+  const period = request.group && eventType === "active" ? `统计时点 ${date_to}` : scopeText(date_from, date_to);
   const details = useResource(
     useCallback((signal: AbortSignal) => peopleDashboardApi.details(query, signal), [query]),
     { preserveDataOnReload: true, preserveDataOnError: true, refreshOnPermissionsChanged: true },
@@ -37,7 +42,7 @@ export function PeopleDashboardDetails({ request, onClose }: { request: DetailsR
       <div className="people-dashboard-details-toolbar">
         <Segmented aria-label="明细类型" options={eventOptions} value={eventType}
           onChange={value => { setEventType(value as EventType); setPage(1); }} />
-        <Typography.Text type="secondary">{request.scope}</Typography.Text>
+        <Typography.Text type="secondary">{request.group && `${request.group.label} · `}{period}</Typography.Text>
       </div>
       {details.error && details.data && <Alert type="error" showIcon title="明细刷新失败，显示上次结果" action={<Button onClick={details.reload}>重试</Button>} />}
       {!details.data ? <ResourceState error={details.error} reload={details.reload} /> : <Table
