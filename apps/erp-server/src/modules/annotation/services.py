@@ -24,6 +24,7 @@ from .subproject_queries import (
 )
 from .use_cases.acceptance_billing import billing_requests, complete_zero_request
 from .use_cases.acceptance_eligibility import acceptance_project_options
+from .use_cases.acceptance_tax import correct_acceptance_tax
 from .use_cases.acceptance_v2 import (
     acceptance_retry_billing_v2,
     acceptance_review_v2,
@@ -397,6 +398,7 @@ __all__ = [
     "application_summary",
     "trial_summary",
     "acceptance_review_v2",
+    "correct_acceptance_tax",
     "acceptance_withdraw_v2",
     "acceptance_task_scope",
     "acceptance_retry_billing_v2",
@@ -1627,7 +1629,13 @@ def operating_dashboard_read(actor, **query):
     return dashboard_read(actor, **query)
 
 
-__all__ += ["operating_dashboard_read"]
+def operating_weekly_groups(actor, **query):
+    from .use_cases.operations.weekly_groups import weekly_groups
+
+    return weekly_groups(actor, **query)
+
+
+__all__ += ["operating_dashboard_read", "operating_weekly_groups"]
 
 
 def person_type_permissions(actor):

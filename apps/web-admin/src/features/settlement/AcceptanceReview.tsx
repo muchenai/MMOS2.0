@@ -7,12 +7,14 @@ import { Alert, Button, Form, Input, Modal, Space, Descriptions, Table } from "a
 import { useMutation } from "../projects/useResource";
 import { refreshTodos } from "../todos/api";
 import type { Acceptance } from "./api";
+import { AcceptanceTaxFields } from "./AcceptanceTax";
+import { taxValues, type TaxFields } from "./validation";
 
-export function AcceptanceReview({ batch, canReview = batch.can_review, submittedSnapshot, submitReview, onChanged, onDenied }: { batch: Acceptance; canReview?: boolean; submittedSnapshot?: Record<string, unknown>; submitReview?: (body: { version: number; approve: boolean; reason: string; period_start?: string | null; period_end?: string | null }) => Promise<unknown>; onChanged: () => void; onDenied: (error: Error) => void }) {
+export function AcceptanceReview({ batch, canReview = batch.can_review, submittedSnapshot, submitReview, onChanged, onDenied }: { batch: Acceptance; canReview?: boolean; submittedSnapshot?: Record<string, unknown>; submitReview?: (body: TaxFields & { version: number; approve: boolean; reason: string; period_start?: string | null; period_end?: string | null }) => Promise<unknown>; onChanged: () => void; onDenied: (error: Error) => void }) {
   const [open, setOpen] = useState(false);
-  const [form] = Form.useForm<{ reason: string; period_start: string; period_end: string }>();
+  const [form] = Form.useForm<TaxFields & { reason: string; period_start: string; period_end: string }>();
   const mutation = useMutation(onDenied);
-  const review = (approve: boolean) => {
+  const review = async (approve: boolean) => {
     if (mutation.pending || !submitReview || !canReview || !(approve ? batch.can_approve : batch.can_return)) return;
     const reason = (form.getFieldValue("reason") || "").trim();
     if (!approve && !reason) { form.setFields([{ name: "reason", errors: ["请填写退回原因"] }]); return; }
@@ -20,16 +22,17 @@ export function AcceptanceReview({ batch, canReview = batch.can_review, submitte
     const end = form.getFieldValue("period_end") || "";
     if (start && end && end < start) { form.setFields([{ name: "period_end", errors: ["结束日期不能早于开始日期"] }]); return; }
     const period = start !== (batch.period_start || "") || end !== (batch.period_end || "") ? { period_start: start || null, period_end: end || null } : {};
-    const body = { version: batch.version, approve, reason, ...period };
+    if (approve) { try { await form.validateFields(); } catch { return; } }
+    const body = { version: batch.version, approve, reason, ...period, ...(approve ? taxValues(form.getFieldsValue()) : {}) };
     void mutation.run(() => submitReview(body), () => { setOpen(false); refreshTodos(); onChanged(); });
   };
   if (!canReview || !submitReview) return null;
-  return <><Button type="link" onClick={() => { form.resetFields(); form.setFieldsValue({ period_start: batch.period_start || "", period_end: batch.period_end || "" }); setOpen(true); }}>审核验收</Button>
+  return <><Button type="link" onClick={() => { form.resetFields(); form.setFieldsValue({ ...taxValues(batch), period_start: batch.period_start || "", period_end: batch.period_end || "" }); setOpen(true); }}>审核验收</Button>
     <Modal width="min(1080px, calc(100vw - 32px))" title="审核验收" open={open} footer={null} destroyOnHidden onCancel={() => !mutation.pending && setOpen(false)}>
       <AcceptanceReviewContext batch={batch} snapshot={submittedSnapshot} />
       {(batch.flow_revision ?? 1) >= 7 && <Alert type="info" showIcon title={batch.is_final ? "通过后项目立即结束，财务事项继续处理。" : "通过后项目状态不变。"} />}
       {mutation.error && <Alert showIcon type="error" title={mutation.error.message} />}
-      <Form form={form} layout="vertical" disabled={mutation.pending}><div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div><Form.Item name="reason" label="审核意见"><Input.TextArea {...reasonTextAreaProps} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item></Form>
+      <Form form={form} layout="vertical" disabled={mutation.pending}><div className="review-period"><Form.Item name="period_start" label="审核调整开始日期"><DateInput /></Form.Item><Form.Item name="period_end" label="审核调整结束日期"><DateInput /></Form.Item></div><AcceptanceTaxFields required /><Form.Item name="reason" label="审核意见"><Input.TextArea {...reasonTextAreaProps} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item></Form>
       <Space>{batch.can_approve && <Button type="primary" loading={mutation.pending} disabled={mutation.pending} onClick={() => review(true)}>通过验收</Button>}{batch.can_return && <Button danger loading={mutation.pending} disabled={mutation.pending} onClick={() => review(false)}>退回验收</Button>}</Space>
     </Modal></>;
 }
@@ -47,6 +50,7 @@ export function AcceptanceReviewContext({ batch, snapshot = {} }: { batch: Accep
     { key: "title", label: "批次名称", children: text("title") },
     { key: "number", label: "验收编号", children: text("acceptance_no") },
     { key: "amount", label: "金额（元）", children: text("amount") },
+    { key: "tax", label: "提交时原单税额", children: value("tax_basis") === "EXCLUSIVE" ? "原单不含税" : value("tax_basis") === "INCLUSIVE" ? `${text("tax_amount")} 元` : "待确认" },
     { key: "period", label: "验收周期", children: `${text("period_start")} 至 ${text("period_end")}` },
     { key: "quantity", label: "数据量描述", children: text("quantity_description") },
     { key: "scope", label: "交付范围", children: text("delivery_scope") },

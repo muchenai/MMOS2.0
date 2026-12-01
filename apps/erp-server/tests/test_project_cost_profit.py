@@ -1,5 +1,5 @@
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -17,6 +17,7 @@ from modules.annotation.models import (
     ProjectOutputFact,
     ProjectOutputSyncJob,
     ProjectQuote,
+    ProjectRequirement,
     ProjectTrial,
     ProjectTrialResultRevision,
 )
@@ -172,13 +173,76 @@ def test_all_project_period_reuses_costs_without_legacy_trial_fees(costs):
     assert internal["cost_month"] == "2026-09"
 
 
-def test_custom_day_uses_real_daily_cost_and_existing_weekly_allocation(costs):
+def test_custom_day_uses_output_business_date_value_and_weekly_charge_allocation(costs):
     result = query(costs, date_from=date(2026, 10, 16), date_to=date(2026, 10, 16))
-    assert result["totals"]["value"]["value"] == "32"
+    # Details use the output table's own business date (2.15.0 §4), not the
+    # weekly checked value spread over working days.
+    assert result["totals"]["value"]["value"] == "160"
     assert result["totals"]["cost"]["value"] == "238"
     assert result["components"]["internal_cost"]["value"] == "200"
     assert result["components"]["subsidy"]["value"] == "4"
     assert result["components"]["extra_cost"]["value"] == "2"
+
+
+def test_failed_trial_moves_only_internal_cost_once_and_reverses_on_success(costs):
+    actor, person, project, _, report = costs
+    start = report.week_start
+    project.requirement = ProjectRequirement.objects.create(
+        name="原生试标需求",
+        customer=project.customer,
+        business_type="标注",
+        pricing_method="包时",
+        status="AVAILABLE",
+        is_legacy=False,
+    )
+    project.project_origin = "NATIVE"
+    project.save(update_fields=["project_origin", "requirement"])
+    PositionCostVersion.objects.filter(position=person.position).update(daily_cost=3000)
+    report.refresh_from_db()
+    report.calculation_status = "SUCCEEDED"
+    report.calculation_version = report.desired_version
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    # 旧快照没有逐日内部成本；以同一输入指纹重新读取，不能把新输入混入旧金额。
+    for row in report.result["daily"]:
+        del row["internal_cost_exact"]
+    report.save(update_fields=["result", "calculation_status", "calculation_version"])
+
+    def revision(version, result, reason):
+        ProjectTrialResultRevision.objects.create(
+            trial=project.trial,
+            revision=version,
+            result=result,
+            failure_reason=reason,
+            recorded_by=actor,
+            recorded_at=datetime(2026, 10, 15, 16, 1, tzinfo=UTC),
+        )
+
+    initial = query(costs)
+    assert initial["totals"]["cost"]["value"] == "3062", initial["issues"]
+    revision(2, "FAILURE", " ")
+    before = query(costs)
+    assert before["components"]["company_borne_cost"]["value"] == "0"
+    assert before["totals"]["cost"]["value"] == "3062"
+    assert "trial:failure_reason_missing" in {issue["code"] for issue in before["issues"]}
+    revision(3, "FAILURE", "未达到验收要求")
+    for _ in range(2):
+        failed = query(costs)
+        assert failed["components"]["company_borne_cost"]["value"] == "3000"
+        assert failed["components"]["internal_cost"]["value"] == "0"
+        assert failed["totals"]["cost"]["value"] == "62"  # 外部 32、补贴 20、额外成本 10。
+        assert failed["totals"]["profit"]["value"] == "98"
+        ProjectTrial.objects.filter(pk=project.trial.pk).update(retrospective_content="补交材料")
+    assert (
+        query(costs, date_from=start + timedelta(days=1), date_to=start + timedelta(days=1))[
+            "components"
+        ]["company_borne_cost"]["value"]
+        == "0"
+    )
+    revision(4, "SUCCESS", "")
+    assert query(costs)["totals"]["cost"]["value"] == "3062"
+    report.refresh_from_db()
+    assert report.result["total_cost"] == "3062"
+    assert all("internal_cost_exact" not in day for day in report.result["daily"])
 
 
 def test_blank_manual_charges_are_zero_without_hiding_attendance(costs):
@@ -360,8 +424,17 @@ def test_no_data_returns_unknown_not_zero_and_does_not_write(costs):
     assert not OperatingWeeklyReport.objects.filter(project=project).exists()
 
 
-def test_current_project_period_equals_dashboard_same_scope(costs):
+def test_details_keep_output_value_while_dashboard_uses_submitted_report(costs):
+    """2.15.0 §9 mixed source: the dashboard takes the report, details the output table."""
     from modules.annotation.use_cases.operations.dashboard import summary
+
+    report = costs[4]
+    report.checked_quantity = "20"
+    report.result = json.loads(json.dumps(calculate_report(report), default=str))
+    report.save()
+    output = calculate_report(report, value_basis="output")
+    assert output["output_value"] == "160"
+    assert output["input_fingerprint"] == report.result["input_fingerprint"]
 
     result = query(costs)
     shared = summary(
@@ -371,7 +444,25 @@ def test_current_project_period_equals_dashboard_same_scope(costs):
         custom_end=result["date_to"],
         project_ids=str(costs[2].pk),
     )
-    assert result["totals"] == shared["totals"]
+    assert result["value_basis"] == "output"
+    assert result["totals"]["value"]["value"] == "160"
+    assert result["totals"]["profit"]["value"] == "-102"
+    days = result["daily"]
+    assert [row["day"] for row in days] == [report.week_start + timedelta(days=i) for i in range(7)]
+    assert [row["value"] for row in days] == ["160", *(["0"] * 6)]
+    for key in ("value", "cost", "profit"):
+        assert sum(Decimal(row[key]) for row in days) == Decimal(result["totals"][key]["value"])
+    assert shared["totals"]["value"]["value"] == "200"
+    assert shared["totals"]["profit"]["value"] == "-62"
+    assert all(shared["totals"]["cost"][k] == v for k, v in result["totals"]["cost"].items())
+    assert query(costs)["totals"] == result["totals"]
+    report.refresh_from_db()
+    assert report.result["output_value"] == "200"
+
+
+def test_unknown_value_basis_is_rejected(costs):
+    with pytest.raises(ValueError):
+        calculate_report(costs[4], value_basis="invoice")
 
 
 def test_route_contract_validates_complete_cost_projection(costs):
@@ -478,6 +569,73 @@ def test_failed_sync_without_any_imported_rows_is_not_skipped_as_empty_week(cost
         assert result["components"][key]["value"] is None
         assert result["components"][key]["complete"] is False
         assert "incomplete:output_date_coverage" in result["components"][key]["issues"]
+
+
+@pytest.mark.parametrize(
+    "status,error_code", [("FAILED", "feishu_unavailable"), ("CANCELED", "source_changed")]
+)
+def test_unread_refresh_keeps_last_import_and_names_the_failed_range(costs, status, error_code):
+    costs[4].delete()
+    actor, _, project, config, _ = costs
+    before = query(costs)
+    failed = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=date(2026, 10, 16),
+        date_to=date(2026, 10, 22),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status=status,
+        error_code=error_code,
+    )
+    result = query(costs)
+    for key in ("value", "cost", "profit"):
+        assert result["totals"][key]["value"] == before["totals"][key]["value"] is not None
+        assert result["totals"][key]["complete"] is True
+    codes = [item["code"] for item in result["issues"]]
+    assert "incomplete:output_date_coverage" not in codes
+    assert "stale:output_fact" not in codes
+    issue = next(i for i in result["issues"] if i["code"] == "retained:output_sync_failure")
+    assert issue["message"].startswith("沿用上次成功导入的产出：")
+    assert "2026-10-16" in issue["message"] and "2026-10-22" in issue["message"]
+    assert f"#{failed.pk}" in issue["message"]
+
+
+def test_weekly_result_keeps_amounts_and_lists_the_retained_dates(costs):
+    from modules.annotation.use_cases.operations.dashboard import _entry
+    from modules.annotation.use_cases.operations.periods import DateRange
+
+    actor, _, project, config, report = costs
+    before = report.result
+    failed = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=date(2026, 10, 16),
+        date_to=date(2026, 10, 22),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="FAILED",
+        error_code="retry_exhausted",
+    )
+    result = json.loads(json.dumps(calculate_report(report), default=str))
+    for field in ("output_value", "total_cost", "profit"):
+        assert result[field] == before[field] is not None
+    assert result["issues"] == before["issues"]
+    assert "retained:output_sync_failure" in result["warnings"]
+    # A new snapshot forces a recalculation instead of reusing the old fingerprint.
+    assert result["input_fingerprint"] != before["input_fingerprint"]
+    retained = next(
+        i
+        for i in result["calculation_detail"]["issues"]
+        if i["code"] == "retained:output_sync_failure"
+    )
+    assert retained["dates"] == [str(date(2026, 10, 16) + timedelta(days=i)) for i in range(7)]
+    assert retained["job_id"] == failed.pk
+    report.result = result
+    entry = _entry(report, DateRange(date(2026, 10, 16), date(2026, 10, 22)))
+    assert entry["calculation_state"] == "success"
+    assert "retained:output_sync_failure" in entry["issues"]
+    assert all(entry[key + "_complete"] for key in ("value", "cost", "profit"))
 
 
 def test_partial_attempt_before_first_valid_fact_is_not_outside_lifetime(costs):

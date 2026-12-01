@@ -28,6 +28,7 @@ def explanations(
     custom_end: date | None = None,
     project_ids: str | None = None,
     pm_id: int | None = None,
+    group_ids: str | None = None,
     category: str = "all",
     metric: str | None = None,
     offset: int = 0,
@@ -40,6 +41,7 @@ def explanations(
         custom_end=custom_end,
         project_ids=project_ids,
         pm_id=pm_id,
+        group_ids=group_ids,
         category=category,
         metric=metric,
         offset=offset,
@@ -55,6 +57,7 @@ def summary(
     custom_end: date | None = None,
     project_ids: str | None = None,
     pm_id: int | None = None,
+    group_ids: str | None = None,
 ):
     return services.operating_summary(
         request.auth,
@@ -63,6 +66,7 @@ def summary(
         custom_end=custom_end,
         project_ids=project_ids,
         pm_id=pm_id,
+        group_ids=group_ids,
     )
 
 
@@ -74,6 +78,7 @@ def trend(
     custom_end: date | None = None,
     project_ids: str | None = None,
     pm_id: int | None = None,
+    group_ids: str | None = None,
     granularity: str = "day",
 ):
     return services.operating_trend(
@@ -83,6 +88,7 @@ def trend(
         custom_end=custom_end,
         project_ids=project_ids,
         pm_id=pm_id,
+        group_ids=group_ids,
         granularity=granularity,
     )
 
@@ -95,6 +101,7 @@ def comparison(
     custom_end: date | None = None,
     project_ids: str | None = None,
     pm_id: int | None = None,
+    group_ids: str | None = None,
     mode: str = "default",
     selected_project_ids: str | None = None,
     metric: Literal["amount", "margin"] = "amount",
@@ -106,6 +113,7 @@ def comparison(
         custom_end=custom_end,
         project_ids=project_ids,
         pm_id=pm_id,
+        group_ids=group_ids,
         mode=mode,
         selected_project_ids=selected_project_ids,
         metric=metric,
@@ -120,6 +128,7 @@ def comparison_periods(
     custom_end: date | None = None,
     project_ids: str | None = None,
     pm_id: int | None = None,
+    group_ids: str | None = None,
 ):
     return services.operating_comparison_periods(
         request.auth,
@@ -128,6 +137,7 @@ def comparison_periods(
         custom_end=custom_end,
         project_ids=project_ids,
         pm_id=pm_id,
+        group_ids=group_ids,
     )
 
 
@@ -139,6 +149,7 @@ def dashboard_read(
     custom_end: date | None = None,
     project_ids: str | None = None,
     pm_id: int | None = None,
+    group_ids: str | None = None,
     trend_project_ids: str | None = None,
     include_trend: bool = True,
     granularity: str = "day",
@@ -154,6 +165,7 @@ def dashboard_read(
         custom_end=custom_end,
         project_ids=project_ids,
         pm_id=pm_id,
+        group_ids=group_ids,
         trend_project_ids=trend_project_ids,
         include_trend=include_trend,
         granularity=granularity,

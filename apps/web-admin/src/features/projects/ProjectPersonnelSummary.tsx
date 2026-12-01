@@ -20,7 +20,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
   const [candidateId, setCandidateId] = useState<number>();
   const [selected, setSelected] = useState<Row>();
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/project-personnel', { params: { query }, signal })), [query]), { refreshOnPermissionsChanged: true });
-  return <EntityListPage title="项目人员名册" showHeader={false} filters={<FilterPanel>
+  return <EntityListPage title="项目人员名册" showHeader={false} className="erp-sticky-list" filters={<FilterPanel>
     <Select aria-label="项目筛选" placeholder="全部项目" allowClear showSearch filterOption={false} style={{ width: 200 }} value={query.project_id} onOpenChange={open => { if (open) setProjectsOpen(true); }} onSearch={setProjectSearch} loading={projects.loading} options={(projects.data ?? []).map(project => ({ value: project.project_id, label: project.project_name }))} onChange={project_id => setQuery(value => ({ ...value, project_id, offset: 0 }))} />
     <Input.Search aria-label="搜索项目人员" placeholder="姓名或人员编号" allowClear onSearch={search => setQuery(value => ({ ...value, search, offset: 0 }))} />
     <Select aria-label="人员类别" placeholder="全部类别" allowClear style={{ width: 130 }} options={[{ value: 'INTERNAL', label: '内部人员' }, { value: 'EXTERNAL', label: '外部人员' }]} onChange={value => setQuery(previous => ({ ...previous, member_type: value ?? '', offset: 0 }))} />
@@ -32,7 +32,7 @@ export default function ProjectPersonnelSummary({ navigate }: { navigate: (path:
   </FilterPanel>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <Typography.Paragraph>共 {state.data.people_count} 人，{state.data.count} 条项目关系</Typography.Paragraph>
-      <Table<Row> rowKey={row => `${row.project_id}:${row.key}`} dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, onChange: (page, limit) => setQuery(value => ({ ...value, offset: (page - 1) * limit, limit })) }} columns={[
+      <Table<Row> sticky rowKey={row => `${row.project_id}:${row.key}`} dataSource={state.data.items} scroll={{ x: 1100 }} pagination={{ current: query.offset / query.limit + 1, pageSize: query.limit, total: state.data.count, onChange: (page, limit) => setQuery(value => ({ ...value, offset: (page - 1) * limit, limit })) }} columns={[
         { title: '项目', render: (_, row) => <Button type="link" onClick={() => navigate(`/projects/${row.project_id}/personnel`)}>{row.project_code} {row.project_name}</Button> },
         { title: '姓名 / 人员编号', render: (_, row) => <><Button type="link" onClick={() => setSelected(row)}>{row.name}</Button><br />{row.employee_no}</> },
         { title: '类别', render: (_, row) => row.member_type === 'EXTERNAL' ? '外部' : '内部' },

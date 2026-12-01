@@ -111,13 +111,20 @@ class OperatingCapabilities(Schema):
     current_week_end: date
 
 
+class OperatingPeriodManager(Schema):
+    id: int
+    name: str
+
+
 class OperatingProject(Schema):
+    managers: list[OperatingPeriodManager] | None = None
     amount_permissions: OperatingAmountPermissions = Field(
         default_factory=OperatingAmountPermissions
     )
     id: int
     name: str
     code: str
+    group_id: int | None = None
     pm_id: int | None
     pm_name: str
     can_submit: bool

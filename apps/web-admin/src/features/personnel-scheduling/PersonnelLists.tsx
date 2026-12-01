@@ -112,19 +112,21 @@ export function PersonnelLists(props: Props) {
           showProject={!list && !props.caseId && !props.arrangementId}
           clearShortcut={clearShortcut}
         />
-        <ScheduleTable
-          key={JSON.stringify(query)}
-          revision={props.revision}
-          workspaceReady={props.workspaceReady}
-          query={query}
-          projects={projects}
-          open={props.open}
-          navigate={props.navigate}
-          canReadPerson={props.canReadPerson}
-          onDenied={props.onDenied}
-          setDrag={setDrag}
-          setManagers={setManagers}
-        />
+        <div className="ps-records">
+          <ScheduleTable
+            key={JSON.stringify(query)}
+            revision={props.revision}
+            workspaceReady={props.workspaceReady}
+            query={query}
+            projects={projects}
+            open={props.open}
+            navigate={props.navigate}
+            canReadPerson={props.canReadPerson}
+            onDenied={props.onDenied}
+            setDrag={setDrag}
+            setManagers={setManagers}
+          />
+        </div>
       </Card>
     </div>
   );

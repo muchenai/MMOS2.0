@@ -126,6 +126,26 @@ test("compact data hints support hover, keyboard, scoped details and narrow scre
   expect(state.errors).toEqual([]);
 });
 
+test("period manager and group filters survive the drilldown into weekly totals", async ({ page }) => {
+  const state = await fixture(page);
+  const members = projects.slice(0, 2).map(project => ({ ...project, group_id: 1, managers: [{ id: 99, name: '期间负责人' }] }));
+  await page.route('**/operations/projects?**', route => route.fulfill({ json: { items: members, total: members.length } }));
+  const weeklyQueries: URLSearchParams[] = [];
+  await page.route('**/operations/reports/weekly-groups?**', route => {
+    weeklyQueries.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ json: { total: 1, items: [{ week_start: range.start, week_end: range.end, totals, groups: [] }] } });
+  });
+  await page.goto('/test/browser/operating-workbench.html?tab=dashboard&group=1');
+  await page.getByRole('combobox', { name: '经营项目经理' }).click();
+  await page.locator('.ant-select-dropdown:visible').getByText('期间负责人', { exact: true }).click();
+  await expect.poll(() => state.reads.findLast(url => url.pathname.endsWith('/dashboard/read'))?.searchParams.get('pm_id')).toBe('99');
+  await page.getByRole('button', { name: /^环比：/ }).first().click();
+  await page.getByRole('button', { name: '查看本期周报' }).click();
+  await expect(page.getByRole('tab', { name: '详细周报' })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => Object.fromEntries(weeklyQueries.at(-1) ?? [])).toMatchObject({ ...range, pm_id: '99', group_ids: '1' });
+  expect(state.errors).toEqual([]);
+});
+
 test("comparison drilldown and browser back preserve the dashboard filter scope", async ({ page }, info) => {
   const state = await fixture(page);
   await page.goto("/test/browser/operating-workbench.html");

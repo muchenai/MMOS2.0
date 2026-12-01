@@ -13,6 +13,7 @@ import { safeLink } from "../projects/fieldDefinitions";
 import { handoffFailureMessage } from "./handoffMessage";
 import { settlementApi } from "./api";
 import { companyLabel } from "../projects/customerContactDefinitions";
+import { AcceptanceTaxCorrection } from "./AcceptanceTax";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptanceV2Actions } from "./AcceptanceV2";
 
@@ -32,6 +33,9 @@ export function AcceptanceDetailPage({ id, capabilities, navigate, onBack, onDen
       { key: "creator", label: "创建人", children: row.recorded_by_name?.trim() && row.recorded_by_name !== "姓名未维护" ? row.recorded_by_name : "未知" },
       { key: "title", label: "批次名称", children: row.title }, { key: "type", label: "验收类型", children: row.is_final ? "最终验收" : "阶段验收" }, { key: "status", label: "申请状态", children: <EnumTag domain="acceptance" value={row.status} /> },
       { key: "period", label: "验收周期", children: `${row.period_start || "—"} 至 ${row.period_end || "—"}` }, { key: "amount", label: "验收金额（元）", children: row.amount }, { key: "quantity", label: "数据量", children: row.quantity_description || "—" },
+      { key: "taxBasis", label: "原单是否含税", children: row.tax_basis === "INCLUSIVE" ? "含税" : row.tax_basis === "EXCLUSIVE" ? "不含税" : "待确认" },
+      { key: "taxAmount", label: "本批实际税额（元）", children: row.tax_amount ?? (row.tax_basis === "EXCLUSIVE" ? "不适用" : "待确认") },
+      { key: "taxNet", label: "已确认不含税金额（元）", children: row.net_amount ?? "原单金额（税额待确认）" },
       { key: "scope", label: "交付范围", children: row.delivery_scope }, { key: "remarks", label: "备注", children: row.remarks || "—" },
       { key: "evidence", label: "验收截图", children: row.evidence_file_id ? <FilePreviewLink fileId={row.evidence_file_id} label="查看截图" /> : link(row.evidence_url) },
       { key: "file", label: "验收文件", children: row.acceptance_file_id ? <FilePreviewLink fileId={row.acceptance_file_id} label="查看文件" /> : link(row.acceptance_url) }, { key: "material", label: "交付资料", children: link(row.material_url) },
@@ -41,6 +45,7 @@ export function AcceptanceDetailPage({ id, capabilities, navigate, onBack, onDen
         { key: "receipt", label: "回款状态", children: receiptLabels[row.receipt_status] || "—" },
       ]),
     ]} />
+    <AcceptanceTaxCorrection batch={row} onChanged={state.reload} onDenied={state.deny} />
     {row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={state.reload} onDenied={state.deny} /> : <AcceptanceActions batch={row} onChanged={state.reload} onDenied={state.deny} />}
     {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <section><h2>操作记录</h2><AcceptanceHistory revisions={row.revisions} /></section>}
   </Space>}</CommercialDetail>;

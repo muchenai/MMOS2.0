@@ -242,6 +242,7 @@ class FormalRegistrationInfo(Schema):
 class LocalOnboardingTrainingSchedule(Schema):
     day_one: date | None = None
     day_two: date | None = None
+    day_three: date | None = None
     issue: (
         Literal[
             "arrival_date_missing",
@@ -256,7 +257,9 @@ class LocalOnboardingTrainingSchedule(Schema):
 class TrainingSubsidyBasis(Schema):
     days: str
     amount: float
-    basis: Literal["day_one", "day_two", "corrected", "confirmed_exit", "project_elimination"]
+    basis: Literal[
+        "day_one", "day_two", "day_three", "corrected", "confirmed_exit", "project_elimination"
+    ]
 
 
 class TrainingSubsidyRevision(Schema):
@@ -283,7 +286,9 @@ class TrainingSubsidyView(Schema):
         "downstream_locked",
         "review_required",
     ]
-    basis: Literal["day_one", "day_two", "corrected", "confirmed_exit", "project_elimination"]
+    basis: Literal[
+        "day_one", "day_two", "day_three", "corrected", "confirmed_exit", "project_elimination"
+    ]
     updated_at: datetime | None = None
     can_retry: bool = False
     money: TrainingSubsidyMoney | None = None
@@ -394,6 +399,7 @@ class LocalOnboardingRegistrationResult(Schema):
 class LocalTrainingSchedule(Schema):
     day_one: date | None = None
     day_two: date | None = None
+    day_three: date | None = None
     issue: (
         Literal[
             "arrival_date_missing",
@@ -422,6 +428,8 @@ class LocalTrainingRow(Schema):
     day_one_passed: bool
     day_one_outcome: Literal["passed", "eliminated"] | None
     day_two_outcome: Literal["passed", "eliminated", "reserve"] | None
+    day_two_own_outcome: Literal["passed", "eliminated", "reserve"] | None = None
+    day_three_outcome: Literal["passed", "eliminated"] | None = None
     onboarding_link_issue: (
         Literal["number_missing", "number_unverified", "number_duplicate", "onboarding_conflict"]
         | None
@@ -654,11 +662,19 @@ class LocalTrainingAction(Schema):
         "retry_subsidy",
         "day_one",
         "day_two",
+        "day_three",
         "day_one_eliminated",
         "day_two_eliminated",
-        "day_two_reserve",
+        "day_three_eliminated",
     ]
     subsidy_days: str | None = Field(default=None, max_length=8)
-    reserve_requirement: str | None = Field(default=None, max_length=200)
-    correction_reason: str | None = Field(default=None, max_length=200)
     recruitment_number: str | None = Field(default=None, max_length=128)
+
+
+class LocalTrainingHistoryCorrection(StrictSchema):
+    action: Literal[
+        "day_one_eliminated", "day_two_eliminated", "day_three_eliminated",
+        "day_two_passed", "day_three_passed",
+    ]
+    subsidy_days: str | None = Field(default=None, max_length=8)
+    correction_reason: str = Field(min_length=1, max_length=200)

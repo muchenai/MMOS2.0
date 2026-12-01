@@ -62,6 +62,7 @@ class CandidateNumberReservation(models.Model):
     # A verified stable key can reserve a number before a candidate has entered MMOS.
     source_key = models.CharField(max_length=255, null=True, unique=True)
     person = models.ForeignKey("hr.Person", null=True, on_delete=models.PROTECT, related_name="+")
+    ownership_review = models.JSONField(default=dict, blank=True)
     reserved_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

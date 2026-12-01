@@ -167,6 +167,45 @@ def test_personnel_source_requires_separate_identity_and_attachment_permissions(
     assert "identity-test-token" not in repr(result)
 
 
+def test_scoped_material_permission_includes_contact_fields_but_not_id_number(
+    request, settings, monkeypatch
+):
+    r = request.getfixturevalue("display_roster")
+    for permission in ("hr.view_people", "hr.view_person_material_attachments"):
+        grant_operation(r.person, permission, "departments").departments.add(r.person.organization)
+    values = {
+        "联系地址": "测试联系地址",
+        "紧急联系人": "紧急联系人样本",
+        "紧急联系人关系": "亲属",
+        "紧急联系人电话号码": "100200300",
+        "身份证号": "不得显示的身份证号",
+    }
+    settings.FEISHU_PERSONNEL_SOURCE = {"fields": {name: name for name in values}}
+    monkeypatch.setattr(
+        personnel_source,
+        "read_personnel_record",
+        lambda employee_no, transport=None: {
+            "source_record_id": "rec-contact-profile",
+            "fields": values,
+            "mapped_fields": len(values),
+        },
+    )
+
+    result = personnel_source.refresh_personnel_source(r.actor, r.person.pk)
+    fields = {field["name"]: field for field in result["fields"]}
+
+    for name in values.keys() - {"身份证号"}:
+        assert fields[name]["value"] == values[name]
+        assert fields[name]["redacted"] is False
+    assert fields["身份证号"]["value"] is None
+    assert fields["身份证号"]["redacted"] is True
+
+    grant_operation(r.person, "hr.view_person_sensitive_profile", "all")
+    visible = personnel_source.personnel_source_snapshot(r.actor, r.person.pk)
+    fields = {field["name"]: field for field in visible["fields"]}
+    assert fields["身份证号"]["value"] == "不得显示的身份证号"
+
+
 def test_archived_personnel_versions_survive_source_replacement(
     request, settings, monkeypatch, tmp_path
 ):

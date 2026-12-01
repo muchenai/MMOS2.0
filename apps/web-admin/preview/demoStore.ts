@@ -265,6 +265,21 @@ export class DemoStore {
       if (!m.route.shape || m.route.shape.format === 'binary')
         return { status: 200, type: 'application/pdf', body: demoPdf };
       let data = projectManagerProjection(path, this.read(m, url), this.state.pages);
+      if (path === '/api/v1/annotation-projects/trials') {
+        const customer = url.searchParams.get('customer_id');
+        const manager = url.searchParams.get('pm_id');
+        const status = url.searchParams.get('project_status');
+        if (customer || manager || status) {
+          const projects = arrayOf(this.state.pages[projectMasterPath] ?? fixed[projectMasterPath]) ?? [];
+          const byId = new Map(projects.filter(isRow).map(project => [project.project_id, project]));
+          data = withItems(data, (arrayOf(data) ?? []).filter(isRow).filter(trial => {
+            const project = byId.get(trial.project_id);
+            return (!customer || String(project?.customer_id) === customer)
+              && (!manager || String(project?.pm_id) === manager)
+              && (!status || trial.project_status === status);
+          }));
+        }
+      }
       if (m.route.path === projectMasterPath + '/{project_id}/startup' && isRow(data)) {
         const configPath = projectMasterPath + '/' + m.params.project_id + '/output-config';
         const config = this.read(match('GET', configPath)!, new URL(configPath, url));

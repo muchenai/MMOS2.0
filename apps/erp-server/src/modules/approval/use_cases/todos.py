@@ -1142,6 +1142,8 @@ def review_todo(actor, task_id, data):
                 "reason": data["reason"],
                 "period_start": data["period_start"],
                 "period_end": data["period_end"],
+                "tax_basis": data.get("tax_basis"),
+                "tax_amount": data.get("tax_amount"),
             },
             task_id=task_id,
         )

@@ -26,6 +26,7 @@ export const settlementApi = {
   acceptanceProjects: (query: { search?: string; offset: number; limit: number }, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/acceptances/project-options", { params: { query }, signal })),
   acceptances: (query: ListQuery, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/acceptances", { params: { query }, signal })),
   acceptanceDetail: (acceptance_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/acceptances/{acceptance_id}", { params: { path: { acceptance_id } }, signal })),
+  correctAcceptanceTax: (acceptance_id: number, body: Schema["AcceptanceTaxCorrection"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances/{acceptance_id}/tax-corrections", { params: { path: { acceptance_id } }, body })),
   createAcceptance: (body: Schema["AcceptanceCreate"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances", { body })),
   updateAcceptance: (acceptance_id: number, body: Schema["AcceptanceUpdate"]) => result(erpApi.PATCH("/api/v1/annotation-projects/acceptances/{acceptance_id}", { params: { path: { acceptance_id } }, body })),
   submit: (acceptance_id: number, body: Schema["AcceptanceAction"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances/{acceptance_id}/submit", { params: { path: { acceptance_id } }, body })),

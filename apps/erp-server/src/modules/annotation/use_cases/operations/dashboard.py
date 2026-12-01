@@ -2,7 +2,7 @@
 
 from calendar import monthrange
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
 from zoneinfo import ZoneInfo
@@ -13,8 +13,8 @@ from ninja.errors import HttpError
 
 from modules.annotation.models import OperatingWeeklyReport
 
-from .access import authorization, visible_operating_projects
-from .amount_access import aggregate_amount_permissions, amount_permissions
+from .access import authorization
+from .amount_access import aggregate_amount_permissions, amount_permissions, subtotal_permissions
 from .amount_projection import (
     comparison_projection,
     periods_projection,
@@ -22,8 +22,11 @@ from .amount_projection import (
     trend_projection,
 )
 from .comparisons import compare_amounts
+from .dashboard_scope import allocated_revenue, dashboard_pool, overlaps, select_scope
+from .groups import parse_ids, resolve_projects, select_projects
 from .periods import DateRange, PeriodKind, resolve_operating_periods
-from .sources import amount_text, calculate_report
+from .scoped_totals import scoped_totals
+from .sources import RETAINED_OUTPUT, amount_text, calculate_report
 
 KEYS = ("value", "cost", "profit")
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -40,8 +43,14 @@ def _metric(value, complete, issues, confirmed, *, subtotal=None, missing_projec
     }
 
 
+def _slices(entries):
+    # Keep each report as one business row for counts/rank; sum its actual date
+    # slices so a missing slice does not discard the known part of that report.
+    return (part for row in entries for part in row.get("slices", (row,)))
+
+
 def aggregate_entries(entries):
-    entries = list(entries)
+    entries = list(_slices(entries))
     totals = {}
     for key in KEYS:
         known = [
@@ -86,7 +95,27 @@ def aggregate_entries(entries):
             }
         ),
     )
+    stale_ranges = [span for row in entries for span in row.get("stale_ranges", ())]
+    if stale_ranges:
+        for metric in totals.values():
+            metric["stale_ranges"] = stale_ranges
+        totals["margin"]["issues"].append("calculation:failed")
+    if any(row.get("scope_label") for row in entries):
+        for metric in totals.values():
+            metric["scope_label"] = "筛选范围小计"
     return totals
+
+
+def _company_cost(entries, *, include_project):
+    rows = []
+    for row in _slices(entries):
+        value = row.get("company_borne_cost")
+        complete = row.get("company_borne_cost_complete", False)
+        if include_project:
+            complete = complete and row["cost_complete"]
+            value = value + row["cost"] if complete else None
+        rows.append({**row, "cost": value, "cost_complete": complete})
+    return aggregate_entries(rows)["cost"]
 
 
 def select_comparison(entries, mode):
@@ -140,24 +169,30 @@ def _period(kind="week", selected_date=None, custom_end=None, *, today=None):
     return result
 
 
-def _projects(actor, project_ids=None, pm_id=None, *, auth=None):
-    query = visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
-    if project_ids == "":
-        return []
-    if project_ids is not None:
-        try:
-            ids = [int(item) for item in project_ids.split(",")]
-        except (ValueError, AttributeError):
-            raise HttpError(422, "项目范围不合法") from None
-        if len(ids) != len(set(ids)) or any(value <= 0 for value in ids):
-            raise HttpError(422, "项目范围不合法")
-        selected = query.filter(pk__in=ids)
-        if selected.count() != len(ids):
-            raise HttpError(403, "项目不在当前授权范围内")
-        query = selected
-    if pm_id is not None:
-        query = query.filter(pm_id=pm_id)
-    return list(query.select_related("parent").order_by("pk"))
+def _projects(actor, project_ids=None, pm_id=None, *, group_ids=None, auth=None, periods=None):
+    if periods is None:
+        return resolve_projects(actor, project_ids, pm_id, group_ids=group_ids, auth=auth)
+    from .groups import GROUP_SCOPE_MESSAGE
+
+    ids, groups = parse_ids(project_ids), parse_ids(group_ids, GROUP_SCOPE_MESSAGE)
+    selection = None
+    if ids is not None or groups is not None:
+        selection = Q(pk__in=ids or ()) | Q(pk__in=groups or ()) | Q(parent_id__in=groups or ())
+    pool = dashboard_pool(actor, auth, periods, selection=selection)
+    return select_scope(pool, ids, groups, pm_id)
+
+
+def _windows(period, quick=None):
+    return [
+        p
+        for p in (
+            period.query_range,
+            period.previous_range,
+            period.current_range,
+            *(quick or {}).values(),
+        )
+        if p is not None
+    ]
 
 
 def _fraction(value, exact=None):
@@ -166,63 +201,97 @@ def _fraction(value, exact=None):
     return Fraction(Decimal(value)) if value is not None else None
 
 
-def _entry(report, period, *, last_success=False):
+def _snapshot_state(report, retain_failed):
     from .numeric_policy import BASELINE, includes_legacy_payment_costs, needs_piecework_review
 
+    if not report.pk:
+        # A failed unsubmitted preview has no publishable amounts.
+        if getattr(report, "preview_failed", False):
+            return "failed", False
+        return "success", True
     result = report.result
-    state = (
-        "failed"
-        if getattr(report, "preview_failed", False)
-        else "success"
-        if not report.pk
-        or report.calculation_status == "SUCCEEDED"
-        and report.calculation_version == report.desired_version
-        else "failed"
-        if report.calculation_status == "FAILED"
-        else "pending"
+    compatible = (
+        result.get("baseline_version") == BASELINE
+        and not needs_piecework_review(result)
+        and not includes_legacy_payment_costs(result)
     )
-    if (
-        report.pk
-        and state == "success"
-        and (
-            result.get("baseline_version") != BASELINE
-            or needs_piecework_review(result)
-            or includes_legacy_payment_costs(result)
+    if report.calculation_status == "FAILED":
+        # Failure changes the job state, not the last published result/version.
+        published = (
+            0 < report.calculation_version <= report.desired_version
+            and result.get("input_version", report.calculation_version)
+            == report.calculation_version
+            and result.get("calculation_status", "SUCCEEDED") == "SUCCEEDED"
         )
+        return "failed", retain_failed and compatible and published
+    if (
+        compatible
+        and report.calculation_status == "SUCCEEDED"
+        and report.calculation_version == report.desired_version
     ):
-        state = "pending"
+        return "success", True
+    return "pending", False
+
+
+def _entry(report, period, *, retain_failed=False, last_success=False):
+    result = report.result
+    state, usable = _snapshot_state(report, retain_failed)
+    week_end = report.week_start + timedelta(days=6)
+    start, end = max(period.start, report.week_start), min(period.end, week_end)
+    cutoff = (result.get("source_snapshot") or {}).get("cutoff")
+    stale_cutoff = (
+        isinstance(cutoff, str)
+        and cutoff
+        and cutoff < min(end, _today()).isoformat()
+        # A shown last-success snapshot is already flagged; its old cutoff is expected.
+        and not (last_success or getattr(report, "preview_last_success", False))
+    )
+    if stale_cutoff and state == "success":
+        state, usable = "pending", False
+    computed_at = result.get("computed_at")
+    if not computed_at and getattr(report, "computed_at", None):
+        computed_at = report.computed_at.isoformat()
     entry = {
         "project_id": report.project_id,
         "project_name": report.project.project_name,
         "confirmed": bool(report.pk),
         "issues": list(
             dict.fromkeys(
-                (list(result.get("issues", [])) if state == "success" else [])
+                (
+                    list(result.get("issues", []))
+                    # Non-blocking, but the kept amounts must name the failed refresh.
+                    + [code for code in result.get("warnings", []) if code == RETAINED_OUTPUT]
+                    if usable
+                    else []
+                )
                 + list(getattr(report, "scope_issues", ()))
             )
         ),
         "calculation_state": state,
-        "computed_at": result.get("computed_at"),
+        "snapshot_usable": usable,
+        "computed_at": computed_at,
+        "stale_ranges": [
+            {
+                "project_id": report.project_id,
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "computed_at": computed_at,
+            }
+        ]
+        if state == "failed" and usable
+        else [],
         "report_id": report.pk,
         "submission_required": getattr(report, "submission_required", True),
     }
-    cutoff = result.get("source_snapshot", {}).get("cutoff")
-    required_through = min(period.end, report.week_start + timedelta(days=6), _today()).isoformat()
-    if (
-        cutoff
-        and cutoff < required_through
-        and not (last_success or getattr(report, "preview_last_success", False))
-    ):
-        if state == "success":
-            state = "pending"
-            entry["calculation_state"] = state
+    if stale_cutoff:
         entry["issues"].append("stale:business_date")
     if state != "success":
         entry["issues"].append("calculation:" + state)
-    whole = period.start <= report.week_start and period.end >= report.week_start + timedelta(
-        days=6
-    )
+    whole = start == report.week_start and end == week_end
     for key, field in (("value", "output_value"), ("cost", "total_cost"), ("profit", "profit")):
+        if not usable:
+            entry[key], entry[key + "_complete"] = None, False
+            continue
         if whole:
             metric = result.get("details", {}).get(key, {})
             value = _fraction(result.get(field), metric.get("exact"))
@@ -231,27 +300,98 @@ def _entry(report, period, *, last_success=False):
             days = [
                 row
                 for row in result.get("daily", [])
-                if period.start.isoformat() <= row["day"] <= period.end.isoformat()
+                if start.isoformat() <= row["day"] <= end.isoformat()
             ]
-            expected = (
-                min(period.end, report.week_start + timedelta(days=6))
-                - max(period.start, report.week_start)
-            ).days + 1
+            expected = (end - start).days + 1
             values = [_fraction(row.get(key), row.get(key + "_exact")) for row in days]
-            complete = len(days) == expected and all(value is not None for value in values)
+            complete = len(days) == len({row["day"] for row in days}) == expected and all(
+                value is not None for value in values
+            )
             value = sum(values, Fraction(0)) if complete else None
-            if not complete and state == "success":
+            if not complete:
                 reasons = result.get("details", {}).get("allocation", {}).get("issues", [])
                 entry["issues"].extend(reasons or ["incomplete:daily_" + key])
-        entry[key], entry[key + "_complete"] = (
-            value,
-            (
-                complete
-                and state == "success"
-                and not getattr(report, "source_reconciliation_only", False)
-            ),
+        entry[key] = value
+        entry[key + "_complete"] = complete and not getattr(
+            report, "source_reconciliation_only", False
         )
-    return entry
+    from .trial_costs import adjust_trial_entry
+
+    return adjust_trial_entry(report, period, entry)
+
+
+def _covered_windows(report, windows):
+    """Split only failed reads: daily zeros after the published cutoff are not facts."""
+    if not report.pk or report.calculation_status != "FAILED":
+        for window in windows:
+            yield window, True
+        return
+    cutoff = (report.result.get("source_snapshot") or {}).get("cutoff")
+    try:
+        last = date.fromisoformat(cutoff) if cutoff else None
+    except (TypeError, ValueError):
+        last = None
+    for window in windows:
+        if last is None or last < window.start:
+            yield window, False
+        elif last < window.end:
+            yield DateRange(window.start, last), True
+            yield DateRange(last + timedelta(days=1), window.end), False
+        else:
+            yield window, True
+
+
+def scoped_entry(report, project, period):
+    windows = overlaps(report, project, period)
+    if not windows:
+        return None
+    rows = []
+    for window, covered in _covered_windows(report, windows):
+        row = _entry(report, window, retain_failed=covered)
+        if not covered:
+            row["company_borne_cost"], row["company_borne_cost_complete"] = None, False
+            if "stale:business_date" not in row["issues"]:
+                row["issues"].append("stale:business_date")
+        restricted = getattr(project, "operating_segment_only", False)
+        if restricted:
+            row["scope_label"] = "筛选范围小计"
+        if (
+            restricted
+            and report.pk
+            and row["snapshot_usable"]
+            and (window.end - window.start).days < 6
+        ):
+            value = allocated_revenue(report, window)
+            row["value"] = value
+            row["value_complete"] = value is not None and not report.source_reconciliation_only
+            row["profit_complete"] = row["value_complete"] and row["cost_complete"]
+            row["profit"] = value - row["cost"] if row["profit_complete"] else None
+            if value is None:
+                row["issues"].append("incomplete:manager_value_allocation")
+        if any(
+            s.manager_id is None and s.start <= window.end and s.end >= window.start
+            for s in getattr(project, "operating_segments", ())
+        ):
+            row["issues"].append("unknown:project_manager")
+        rows.append(row)
+    if len(rows) == 1:
+        return rows[0]
+    combined = {
+        **rows[0],
+        "slices": rows,
+        "snapshot_usable": all(row["snapshot_usable"] for row in rows),
+        "calculation_state": next(
+            (row["calculation_state"] for row in rows if row["calculation_state"] != "success"),
+            "success",
+        ),
+        "stale_ranges": [span for row in rows for span in row["stale_ranges"]],
+        "issues": list(dict.fromkeys(code for row in rows for code in row["issues"])),
+    }
+    for key in (*KEYS, "company_borne_cost"):
+        complete = all(row.get(key + "_complete", False) for row in rows)
+        combined[key + "_complete"] = complete
+        combined[key] = sum((row[key] for row in rows), Fraction()) if complete else None
+    return combined
 
 
 def _period_weeks(period):
@@ -352,6 +492,10 @@ class _ReportReads:
                 scope and scope.reconciliation_required and not scope.required
             )
 
+        from .trial_costs import prepare_trial_costs
+
+        prepare_trial_costs(self.reports)
+
     def for_period(self, period):
         return [
             report
@@ -373,17 +517,21 @@ def _period_reports(
         report_reads = _ReportReads(
             projects, [period], calculator=calculator, include_empty=include_empty
         )
-    project_ids = {project.pk for project in projects}
+    by_id = {project.pk: project for project in projects}
     return [
-        report for report in report_reads.for_period(period) if report.project_id in project_ids
+        report
+        for report in report_reads.for_period(period)
+        if report.project_id in by_id and overlaps(report, by_id[report.project_id], period)
     ]
 
 
 def _period_entries(projects, period, *, report_reads=None):
+    by_id = {p.pk: p for p in projects}
     return [
-        _entry(report, period)
+        entry
         for report in _period_reports(projects, period, report_reads=report_reads)
         if not report.source_reconciliation_only
+        and (entry := scoped_entry(report, by_id[report.project_id], period)) is not None
     ]
 
 
@@ -424,29 +572,45 @@ def confirmation_counts(entries):
 
 
 def summary(
-    actor, *, kind="week", selected_date=None, custom_end=None, project_ids=None, pm_id=None
+    actor,
+    *,
+    kind="week",
+    selected_date=None,
+    custom_end=None,
+    project_ids=None,
+    pm_id=None,
+    group_ids=None,
 ):
     period = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
     windows = {key: _period(key).query_range for key in ("day", "week", "month")}
+    projects = _projects(
+        actor,
+        project_ids,
+        pm_id,
+        group_ids=group_ids,
+        auth=auth,
+        periods=[period.query_range, *windows.values()],
+    )
     report_reads = _ReportReads(projects, [period.query_range, *windows.values()])
     return summary_projection(
         _summary(projects, period, windows, report_reads),
-        aggregate_amount_permissions(actor, projects, auth=auth),
+        subtotal_permissions(actor, projects, auth=auth),
     )
 
 
 def _summary(projects, period, windows, report_reads):
     entries = _period_entries(projects, period.query_range, report_reads=report_reads)
     quick = {
-        key: aggregate_entries(_period_entries(projects, window, report_reads=report_reads))
+        key: scoped_totals(_period_entries(projects, window, report_reads=report_reads), projects)
         for key, window in windows.items()
     }
     return {
         "period": asdict(period.query_range),
-        "totals": aggregate_entries(entries),
+        "totals": scoped_totals(entries, projects),
         "quick": quick,
+        "company_borne_cost": scoped_totals(entries, projects, company=False)["cost"],
+        "cost_including_company": scoped_totals(entries, projects, company=True)["cost"],
         "project_count": len({row["project_id"] for row in entries}),
         "source_issue_project_count": len(
             {
@@ -481,13 +645,16 @@ def trend(
     project_ids=None,
     pm_id=None,
     granularity="day",
+    group_ids=None,
 ):
     period = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    projects = _projects(
+        actor, project_ids, pm_id, group_ids=group_ids, auth=auth, periods=[period.query_range]
+    )
     return trend_projection(
         _trend(projects, period, granularity),
-        aggregate_amount_permissions(actor, projects, auth=auth),
+        subtotal_permissions(actor, projects, auth=auth),
     )
 
 
@@ -495,6 +662,7 @@ def _trend(projects, period, granularity, report_reads=None):
     if granularity not in {"day", "week", "month"}:
         raise HttpError(422, "不支持的趋势粒度")
     reports = _period_reports(projects, period.query_range, report_reads=report_reads)
+    by_id = {p.pk: p for p in projects}
     cursor, points = period.query_range.start, []
     while cursor <= period.query_range.end:
         natural_end = (
@@ -505,12 +673,14 @@ def _trend(projects, period, granularity, report_reads=None):
             else cursor.replace(day=monthrange(cursor.year, cursor.month)[1])
         )
         window = DateRange(cursor, min(natural_end, period.query_range.end))
-        totals = aggregate_entries(
-            _entry(report, window)
-            for report in reports
-            if not report.source_reconciliation_only
-            and report.week_start <= window.end
-            and report.week_start + timedelta(days=6) >= window.start
+        totals = scoped_totals(
+            (
+                entry
+                for report in reports
+                if not report.source_reconciliation_only
+                and (entry := scoped_entry(report, by_id[report.project_id], window)) is not None
+            ),
+            projects,
         )
         points.append(
             {
@@ -536,17 +706,21 @@ def comparison(
     mode="default",
     selected_project_ids=None,
     metric="amount",
+    group_ids=None,
 ):
     if metric not in {"amount", "margin"}:
         raise HttpError(422, "不支持的对比指标")
     period = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    projects = _projects(
+        actor, project_ids, pm_id, group_ids=group_ids, auth=auth, periods=[period.query_range]
+    )
     if mode == "custom" and selected_project_ids is not None:
-        chosen = _projects(actor, selected_project_ids, auth=auth)
+        chosen = _projects(actor, selected_project_ids, auth=auth, periods=[period.query_range])
         if not {p.pk for p in chosen} <= {p.pk for p in projects}:
             raise HttpError(422, "自选项目必须在本图顶部授权范围内")
-        projects = chosen
+        chosen_ids = {p.pk for p in chosen}
+        projects = [p for p in projects if p.pk in chosen_ids]
     if mode == "custom" and len(projects) > 10:
         raise HttpError(422, "每张对比图最多选择10个项目")
     return _authorized_comparison(
@@ -564,6 +738,34 @@ def _authorized_comparison(
         if for_margin
         else (mode == "custom" or permissions["profit"])
     )
+    from .group_rankings import rank_groups
+
+    if report_reads is None:
+        report_reads = _ReportReads(projects, [period.query_range])
+    if mode not in {"default", "positive", "negative", "custom"}:
+        raise HttpError(422, "不支持的对比模式")
+    ranks = rank_groups(
+        _period_entries(projects, period.query_range, report_reads=report_reads), projects, mode
+    )
+    if mode != "custom":
+        items = [
+            {
+                "project_id": g["group_id"],
+                "project_name": g["group_name"],
+                "metrics": g["metrics"],
+                "amount_permissions": dict.fromkeys(KEYS, True),
+                **{k: m["value"] for k, m in g["metrics"].items()},
+            }
+            for g in ranks["ranked_groups"]
+        ]
+        return {
+            **ranks,
+            "mode": mode,
+            "items": items,
+            "project_ids": [row["project_id"] for row in items],
+            "ranking_permitted": bool(items) or ranking_allowed,
+            "amount_permissions": permissions,
+        }
     data = (
         _comparison(projects, period, mode, report_reads)
         if ranking_allowed
@@ -574,7 +776,7 @@ def _authorized_comparison(
         }
     )
     return comparison_projection(
-        data,
+        {**data, **ranks},
         {p.pk: amount_permissions(actor, p, auth=auth) for p in projects},
         permissions,
         ranking_permitted=ranking_allowed,
@@ -601,14 +803,23 @@ def _comparison(projects, period, mode, report_reads=None):
 
 
 def comparison_periods(
-    actor, *, kind="week", selected_date=None, custom_end=None, project_ids=None, pm_id=None
+    actor,
+    *,
+    kind="week",
+    selected_date=None,
+    custom_end=None,
+    project_ids=None,
+    pm_id=None,
+    group_ids=None,
 ):
     periods = _period(kind, selected_date, custom_end)
     auth = authorization(actor)
-    projects = _projects(actor, project_ids, pm_id, auth=auth)
+    projects = _projects(
+        actor, project_ids, pm_id, group_ids=group_ids, auth=auth, periods=_windows(periods)
+    )
     return periods_projection(
         _comparison_periods(projects, periods),
-        aggregate_amount_permissions(actor, projects, auth=auth),
+        subtotal_permissions(actor, projects, auth=auth),
     )
 
 
@@ -637,7 +848,10 @@ def _comparison_periods(projects, periods, report_reads=None):
         _period_entries(projects, periods.current_range, report_reads=report_reads),
         _period_entries(projects, periods.previous_range, report_reads=report_reads),
     )
-    current, previous = aggregate_entries(current_rows), aggregate_entries(previous_rows)
+    current, previous = (
+        scoped_totals(current_rows, projects),
+        scoped_totals(previous_rows, projects),
+    )
     metrics = {}
     for key in KEYS:
 
@@ -684,22 +898,9 @@ def _comparison_periods(projects, periods, report_reads=None):
     }
 
 
-def _select_projects(projects, project_ids=None, pm_id=None):
+def _select_projects(projects, project_ids=None, pm_id=None, *, group_ids=None):
     """Select from this request's authorized project pool; never widen a panel."""
-    if project_ids == "":
-        return []
-    if project_ids is not None:
-        try:
-            ids = [int(item) for item in project_ids.split(",")]
-        except (ValueError, AttributeError):
-            raise HttpError(422, "项目范围不合法") from None
-        if len(ids) != len(set(ids)) or any(value <= 0 for value in ids):
-            raise HttpError(422, "项目范围不合法")
-        selected = [project for project in projects if project.pk in ids]
-        if len(selected) != len(ids):
-            raise HttpError(403, "项目不在当前授权范围内")
-        projects = selected
-    return [project for project in projects if pm_id is None or project.pm_id == pm_id]
+    return select_projects(projects, project_ids, pm_id, group_ids=group_ids)
 
 
 def _comparison_projects(authorized, projects, mode, selected_project_ids):
@@ -709,7 +910,8 @@ def _comparison_projects(authorized, projects, mode, selected_project_ids):
         chosen = _select_projects(authorized, selected_project_ids)
         if not {project.pk for project in chosen} <= {project.pk for project in projects}:
             raise HttpError(422, "自选项目必须在本图顶部授权范围内")
-        projects = chosen
+        chosen_ids = {p.pk for p in chosen}
+        projects = [p for p in projects if p.pk in chosen_ids]
     if mode == "custom" and len(projects) > 10:
         raise HttpError(422, "每张对比图最多选择10个项目")
     return projects
@@ -730,6 +932,7 @@ def dashboard_read(
     selected_project_ids=None,
     margin_mode="default",
     margin_selected_project_ids=None,
+    group_ids=None,
 ):
     """One authorized, request-local source batch for every dashboard panel."""
     today = _today()
@@ -738,8 +941,8 @@ def dashboard_read(
     if include_trend and granularity not in {"day", "week", "month"}:
         raise HttpError(422, "不支持的趋势粒度")
     auth = authorization(actor)
-    authorized = _projects(actor, auth=auth)
-    projects = _select_projects(authorized, project_ids, pm_id)
+    authorized = _projects(actor, auth=auth, periods=_windows(period, windows))
+    projects = select_scope(authorized, project_ids, group_ids, pm_id)
     trend_projects = _select_projects(authorized, trend_project_ids) if include_trend else []
     amount_projects = _comparison_projects(authorized, projects, mode, selected_project_ids)
     margin_projects = _comparison_projects(
@@ -769,11 +972,11 @@ def dashboard_read(
     return {
         "summary": summary_projection(
             _summary(projects, period, windows, reads),
-            aggregate_amount_permissions(actor, projects, auth=auth),
+            subtotal_permissions(actor, projects, auth=auth),
         ),
         "trend": trend_projection(
             _trend(trend_projects, period, granularity, reads),
-            aggregate_amount_permissions(actor, trend_projects, auth=auth),
+            subtotal_permissions(actor, trend_projects, auth=auth),
         )
         if include_trend
         else None,
@@ -781,6 +984,6 @@ def dashboard_read(
         "margin_comparison": margin_result,
         "periods": periods_projection(
             _comparison_periods(projects, period, reads),
-            aggregate_amount_permissions(actor, projects, auth=auth),
+            subtotal_permissions(actor, projects, auth=auth),
         ),
     }

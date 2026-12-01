@@ -1,7 +1,7 @@
 import { amountAllowed, marginAllowed, metricPermitted } from '../operations/amountVisibility';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Alert, Button, Collapse, type CollapseProps, DatePicker, Descriptions, Empty, Popover, Segmented, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Empty, Popover, Segmented, Space, Table, Tabs, type TabsProps, Tag, Typography } from 'antd';
 import { AccountBookOutlined, CalendarOutlined, CheckCircleOutlined, ClockCircleOutlined, FileTextOutlined, InfoCircleOutlined, SettingOutlined, TeamOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { erpApi } from '../../shared/api/client';
@@ -133,7 +133,7 @@ function CostFilters({ projectId, navigate }: Props) {
   const [mode, setMode] = useState('all');
   const [range, setRange] = useState<Range>();
   const [draft, setDraft] = useState<Range>();
-  const [expandedPanels, setExpandedPanels] = useState<string[]>([]);
+  const [detailTab, setDetailTab] = useState('settlement');
   const [reportSlot, setReportSlot] = useState<HTMLDivElement | null>(null);
   const monthRange = (month: dayjs.Dayjs) => ({ date_from: month.startOf('month').format('YYYY-MM-DD'), date_to: (month.endOf('month').isAfter(today) ? today : month.endOf('month')).format('YYYY-MM-DD') });
   const apply = (next?: Range) => { setRange(next); };
@@ -150,18 +150,18 @@ function CostFilters({ projectId, navigate }: Props) {
         <Button icon={<SettingOutlined aria-hidden />} onClick={() => navigate(`/projects/${projectId}/pricing`)}>维护经营参数</Button>
       </div>
     </div>
-    <CostResults key={`${projectId}:${JSON.stringify(query)}`} projectId={projectId} query={query} navigate={navigate} expandedPanels={expandedPanels} onExpand={setExpandedPanels} reportSlot={reportSlot} />
+    <CostResults key={`${projectId}:${JSON.stringify(query)}`} projectId={projectId} query={query} navigate={navigate} detailTab={detailTab} onDetailTabChange={setDetailTab} reportSlot={reportSlot} />
   </section>;
 }
 
 type CostResultsProps = Props & {
   query: Partial<Range> & { offset: number; limit: number };
-  expandedPanels: string[];
+  detailTab: string;
   reportSlot: HTMLDivElement | null;
-  onExpand: (keys: string[]) => void;
+  onDetailTabChange: (key: string) => void;
 };
 
-function CostResults({ projectId, query, navigate, expandedPanels, onExpand, reportSlot }: CostResultsProps) {
+function CostResults({ projectId, query, navigate, detailTab, onDetailTabChange, reportSlot }: CostResultsProps) {
   const [syncOpen, setSyncOpen] = useState(false);
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/projects/{project_id}/cost-profit', { params: { path: { project_id: projectId }, query }, signal })), [projectId, query]), { refreshOnPermissionsChanged: true });
   const data = state.data;
@@ -198,25 +198,12 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
     visibleIssues.some(issue => issue.code === 'missing:monthly_cost_label' || issue.code === 'missing:monthly_cost_rate');
   const reportsPath = data.date_from && data.date_to ? reportLink({}, { start: data.date_from, end: data.date_to }, projectId) : null;
   const longPeriod = Boolean(data.date_from && data.date_to && dayjs(data.date_to).diff(dayjs(data.date_from), 'day') > 366);
-  const panels: NonNullable<CollapseProps['items']> = [];
-  if (syncDates && amountAllowed(data, 'value') && metricPermitted(data.totals.value)) {
-    panels.push({
-      key: 'person-value',
-      label: <h3><TeamOutlined aria-hidden />人员产值明细</h3>,
-      children: <ProjectPersonValueDetails loadOther={data.can_view_details && amountAllowed(data, 'cost') ? loadCosts : undefined} load={loadValues} />,
-    });
-  }
-  if (data.can_view_details && amountAllowed(data, 'cost')) {
-    panels.push({
-      key: 'personnel',
-      label: <h3><TeamOutlined aria-hidden />人员成本明细</h3>,
-      children: <section aria-label="人员成本明细"><PersonCostDetails loadOther={syncDates && metricPermitted(data.totals.value) && amountAllowed(data, 'value') ? loadValueRows : undefined} load={loadCosts} /></section>,
-    });
-  }
+  const tabs: NonNullable<TabsProps['items']> = [];
   if (data.approved_settlement?.permitted === true) {
-    panels.push({
+    tabs.push({
       key: 'settlement',
-      label: <h3><AccountBookOutlined aria-hidden />财务结算成本</h3>,
+      label: '财务结算成本',
+      icon: <AccountBookOutlined aria-hidden />,
       children: <section aria-label="项目付款"><Descriptions bordered size="small" items={[
         { key: 'amount', label: '已归集金额', children: operatingAmount(data.approved_settlement.value) },
         { key: 'subtotal', label: '已知小计', children: operatingAmount(data.approved_settlement.subtotal) },
@@ -227,6 +214,22 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
         { key: 'undated', label: '缺日期数', children: data.approved_settlement.undated_count },
         { key: 'undatedAmount', label: '缺日金额', children: operatingAmount(data.approved_settlement.undated_amount) },
       ]} /></section>,
+    });
+  }
+  if (syncDates && amountAllowed(data, 'value') && metricPermitted(data.totals.value)) {
+    tabs.push({
+      key: 'person-value',
+      label: '人员产值明细',
+      icon: <TeamOutlined aria-hidden />,
+      children: <ProjectPersonValueDetails loadOther={data.can_view_details && amountAllowed(data, 'cost') ? loadCosts : undefined} load={loadValues} />,
+    });
+  }
+  if (data.can_view_details && amountAllowed(data, 'cost')) {
+    tabs.push({
+      key: 'personnel',
+      label: '人员成本明细',
+      icon: <TeamOutlined aria-hidden />,
+      children: <section aria-label="人员成本明细"><PersonCostDetails loadOther={syncDates && metricPermitted(data.totals.value) && amountAllowed(data, 'value') ? loadValueRows : undefined} load={loadCosts} /></section>,
     });
   }
   return <>
@@ -245,7 +248,7 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
         <section className="project-cost-trend" aria-label="每日经营趋势">
           <h3>每日经营趋势</h3>
           {syncDates && hasCalculatedData && (['value', 'cost', 'profit'] as const).some(key => metricPermitted(data.totals[key]) && amountAllowed(data, key))
-            ? <ProjectCostTrend projectId={projectId} {...syncDates} summary={data} />
+            ? <ProjectCostTrend summary={data} />
             : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可展示的趋势数据" />}
         </section>
       <div className="project-cost-totals">{Object.entries(labels).map(([key, label]) => {
@@ -259,6 +262,8 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
         return <div key={key} className="project-cost-total" data-metric={key}>
           <Typography.Text type="secondary">{key === 'cost' && partialLabelCost ? '已算成本' : label}{key !== 'margin' ? '（元）' : ''}</Typography.Text>
           <strong data-tone={tone}>{value}</strong>
+          {permitted && key === 'value' && <Typography.Text type="secondary">按本项目产量表</Typography.Text>}
+          {permitted && !metric?.complete && metric?.subtotal != null && <Typography.Text>已知小计：{operatingAmount(metric.subtotal)}</Typography.Text>}
           {permitted && <Quality metric={metric} suppressed={suppressQuality} />}
         </div>;
       })}</div>
@@ -267,7 +272,9 @@ function CostResults({ projectId, query, navigate, expandedPanels, onExpand, rep
     {longPeriod && <Typography.Text type="secondary">跨年范围查看全部已提交周报；未提交周请按月核对。</Typography.Text>}
     {visibleIssues.length > 0 && <Alert type="warning" showIcon title={`${new Set(visibleIssues.map(issue => issue.message)).size} 项经营数据需核对`} description={<><ul>{[...new Set(visibleIssues.map(issue => issue.message))].map(message => <li key={message}>{message}</li>)}</ul>{data.missing_week_count > 0 && <span>{data.missing_week_count} 周缺少产出来源，未按零计入。</span>}</>} />}
     <CostBreakdown data={data} readinessStatus={suppressQuality ? readinessMetricStatus(readiness) : null} />
-    {panels.length > 0 && <Collapse className="project-cost-panels" expandIconPlacement="end" activeKey={expandedPanels} onChange={onExpand} items={panels} />}
+    {tabs.length > 0 && <Tabs className="project-cost-detail-tabs" aria-label="经营明细"
+      activeKey={tabs.some(tab => tab.key === detailTab) ? detailTab : tabs[0].key}
+      onChange={onDetailTabChange} items={tabs} />}
     {!data.can_view_details && <Typography.Text type="secondary">{!amountAllowed(data, 'cost') ? '无人员成本明细查看权限。' : '人员成本明细需成本管理权限。'}</Typography.Text>}
     {syncOpen && syncDates && <ProjectMetricSync projectId={projectId} from={syncDates.from} to={syncDates.to} onClose={() => setSyncOpen(false)} onSaved={() => { setSyncOpen(false); state.reload(); }} onDenied={error => { setSyncOpen(false); state.deny(error); }} />}
   </>;

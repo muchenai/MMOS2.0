@@ -37,6 +37,24 @@ it('uses automatic periods without a date picker and displays the actual range',
   expect(screen.getByLabelText('实际统计范围')).toHaveTextContent('2026-10-30 至 2026-11-05');
 });
 
+it('requests projects for the selected dates and offers managers from every returned page', async () => {
+  window.history.replaceState({}, '', '/workbench?kind=custom&start=2026-10-01&end=2026-10-29');
+  const projectsPath = '/api/v1/annotation-projects/operations/projects';
+  get.mockImplementation(async (path: string, options: { params?: { query: { offset: number } } }) => {
+    if (path !== projectsPath) return ok({ can_view: true, scope: 'all', can_submit: false });
+    const id = options.params?.query.offset === 0 ? 1 : 2;
+    return ok({ total: 2, items: [{ id, name: `项目${id}`, code: `P${id}`, pm_id: 9, pm_name: '现任经理', managers: [{ id, name: `期间经理${id}` }] }] });
+  });
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  await waitFor(() => expect(get).toHaveBeenCalledWith(projectsPath, expect.objectContaining({
+    params: { query: { start: '2026-10-01', end: '2026-10-29', offset: 1, limit: 100 } },
+  })));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '经营项目经理' }));
+  expect(await screen.findByText('期间经理1', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('期间经理2', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('pm')).toBe('2'));
+});
+
 it('keeps the workbench loading frame stable until capabilities arrive', async () => {
   const capabilitiesResponse = {
     can_view: true,
@@ -59,11 +77,17 @@ it('keeps the workbench loading frame stable until capabilities arrive', async (
   expect(await screen.findByRole('tab', { name: '经营看板' })).toBeVisible();
 });
 
-it('keeps the dashboard query in normal flow below the primary tab bar', async () => {
+it('includes the active business filters in the sticky stack below the primary tabs', async () => {
   render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
   const period = await screen.findByRole('combobox', { name: '经营统计周期' });
   expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
-  expect(period.closest('[data-sticky-layer]')).toBeNull();
+  const dashboardFilters = period.closest('.operating-filters');
+  expect(dashboardFilters).toHaveAttribute('data-sticky-layer');
+  fireEvent.click(screen.getByRole('tab', { name: '详细周报' }));
+  await waitFor(() => {
+    expect(dashboardFilters).not.toHaveAttribute('data-sticky-layer');
+    expect(screen.getByRole('combobox', { name: '经营统计周期' }).closest('.operating-filters')).toHaveAttribute('data-sticky-layer');
+  });
 });
 
 it('uses this month after a saved preset URL and preserves project and manager filters', async () => {

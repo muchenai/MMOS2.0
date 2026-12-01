@@ -4,6 +4,8 @@ import re
 from datetime import date, timedelta
 
 from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
 from ...models import OperatingWeeklyReport
@@ -11,14 +13,13 @@ from .access import (
     authorization,
     can_edit,
     current_week,
-    require_project,
-    visible_operating_projects,
 )
 from .amount_access import report_amount_permissions
 from .amount_projection import report_projection
 from .dashboard import _period_reports, _ReportReads
 from .periods import DateRange
 from .recalculation import issue_message
+from .report_manager_scope import ReportManagerScope, partial_week, scoped_week_data
 from .report_queries import DETAIL_METRICS, report_lookups
 from .sources import calculate_report
 from .week_scope import project_week_scope, project_week_scopes
@@ -29,7 +30,23 @@ def _check_week(week_start):
         raise HttpError(422, "业务周必须从周五开始")
 
 
-def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None, report=None):
+def _preview(
+    actor,
+    project,
+    week_start,
+    auth,
+    *,
+    include_rows=False,
+    scope=None,
+    report=None,
+    manager_scope=None,
+):
+    windows = manager_scope.week_windows(project.pk, week_start) if manager_scope else None
+    if windows == []:
+        raise Http404
+    historical = manager_scope is not None and project.pk in manager_scope.historical
+    include_rows = include_rows and not historical
+    partial = partial_week(windows, week_start)
     scope = scope or project_week_scope(project, week_start)
     if report is None:
         report = _period_reports(
@@ -43,6 +60,7 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
         report.result
         if getattr(report, "preview_failed", False)
         or getattr(report, "preview_last_success", False)
+        or partial
         or report.result.get("calculation_detail")
         and not include_rows
         else calculate_report(report, include_calculation_rows=include_rows)
@@ -107,17 +125,31 @@ def _preview(actor, project, week_start, auth, *, include_rows=False, scope=None
             for key, label, section, unit in DETAIL_METRICS
         ],
         "lookups": report_lookups(project, auth, details.get("lookups", {})),
-        "calculation_detail": None if reconciliation_only else result.get("calculation_detail"),
+        "calculation_detail": None
+        if reconciliation_only or historical
+        else result.get("calculation_detail"),
     }
 
-    return report_projection(data, **report_amount_permissions(project, auth))
+    if partial:
+        data.update(scoped_week_data(report, manager_scope, windows), can_create=False)
+    permissions = (
+        manager_scope.permissions(project, auth)
+        if manager_scope
+        else report_amount_permissions(project, auth)
+    )
+    return report_projection(data, **permissions)
 
 
 def operating_week_preview(actor, project_id, week_start):
     _check_week(week_start)
     auth = authorization(actor)
-    project = require_project(actor, project_id, auth=auth, member_actions=("weekly_read",))
-    return _preview(actor, project, week_start, auth, include_rows=True)
+    manager_scope = ReportManagerScope(
+        actor, auth, project_id=project_id, start=week_start, end=week_start + timedelta(days=6)
+    )
+    project = get_object_or_404(manager_scope.projects(), pk=project_id)
+    return _preview(
+        actor, project, week_start, auth, include_rows=True, manager_scope=manager_scope
+    )
 
 
 def _week_search(search):
@@ -142,12 +174,22 @@ def operating_unsubmitted(
     end = end or (searched_dates[-1] if searched_dates else finish)
     if end < start or (end - start).days > 366 or offset < 0 or limit < 1 or limit > 100:
         raise HttpError(422, "未提交周报查询范围不合法")
-    projects = visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
-    if project_id is not None:
-        require_project(actor, project_id, auth=auth, member_actions=("weekly_read",))
-        projects = projects.filter(pk=project_id)
-    if pm_id is not None:
-        projects = projects.filter(pm_id=pm_id)
+    manager_scope = ReportManagerScope(
+        actor, auth, project_id=project_id, start=start, end=end, pm_id=pm_id
+    )
+    projects = manager_scope.projects()
+    # 显式选择不可见的项目应拒绝，已授权项目的经理筛选无匹配则返回空页。
+    if (
+        project_id is not None
+        and not projects.exists()
+        and (
+            pm_id is None
+            or not ReportManagerScope(actor, auth, project_id=project_id, start=start, end=end)
+            .projects()
+            .exists()
+        )
+    ):
+        raise Http404
     if search and not searched_dates:
         projects = projects.filter(
             Q(project_name__icontains=search)
@@ -177,7 +219,9 @@ def operating_unsubmitted(
         (project, week)
         for week in reversed(weeks)
         for project in projects
-        if (project.pk, week) not in existing and scopes[project.pk, week].required
+        if (project.pk, week) not in existing
+        and scopes[project.pk, week].required
+        and manager_scope.week_windows(project.pk, week) != []
     ]
     page = keys[offset : offset + limit]
     page_projects = {project.pk: project for project, _ in page}
@@ -198,6 +242,7 @@ def operating_unsubmitted(
                 auth,
                 scope=scopes[project.pk, week],
                 report=reports[project.pk, week],
+                manager_scope=manager_scope,
             )
             for project, week in page
         ],

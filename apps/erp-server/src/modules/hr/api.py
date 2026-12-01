@@ -47,6 +47,7 @@ from .candidate_sample_schemas import (
     LocalOnboardingSimulationInput,
     LocalRegistrationOption,
     LocalTrainingAction,
+    LocalTrainingHistoryCorrection,
     LocalTrainingRow,
     LocalTrainingScopeInput,
     MaterialIntakeLink,
@@ -1375,9 +1376,10 @@ def record_local_training_action(request, candidate_id: int, payload: LocalTrain
         day, outcome = {
             "day_one": (1, "passed"),
             "day_two": (2, "passed"),
+            "day_three": (3, "passed"),
             "day_one_eliminated": (1, "eliminated"),
             "day_two_eliminated": (2, "eliminated"),
-            "day_two_reserve": (2, "reserve"),
+            "day_three_eliminated": (3, "eliminated"),
         }[payload.action]
         services.record_local_training_pass(
             request.auth,
@@ -1385,7 +1387,31 @@ def record_local_training_action(request, candidate_id: int, payload: LocalTrain
             day=day,
             outcome=outcome,
             subsidy_days=payload.subsidy_days,
-            reserve_requirement=payload.reserve_requirement,
-            correction_reason=payload.correction_reason,
         )
+    return True
+
+
+@router.post(
+    "candidate-samples/training/{candidate_id}/history-corrections",
+    response={200: bool, **ERRORS},
+    operation_id="correctLegacyTrainingHistory",
+)
+def correct_legacy_training_history(
+    request, candidate_id: int, payload: LocalTrainingHistoryCorrection
+):
+    day, outcome = {
+        "day_one_eliminated": (1, "eliminated"),
+        "day_two_eliminated": (2, "eliminated"),
+        "day_three_eliminated": (3, "eliminated"),
+        "day_two_passed": (2, "passed"),
+        "day_three_passed": (3, "passed"),
+    }[payload.action]
+    services.record_local_training_pass(
+        request.auth,
+        candidate_id,
+        day=day,
+        outcome=outcome,
+        subsidy_days=payload.subsidy_days,
+        correction_reason=payload.correction_reason,
+    )
     return True

@@ -9,11 +9,12 @@ export const dashboardApi = {
   read: (query: DashboardReadQuery, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/dashboard/read', { params: { query }, signal })),
   explanations: (query: DashboardQuery & { category: string; metric?: string; offset: number; limit: number }, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/explanations', { params: { query }, signal })),
   capabilities: (signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/capabilities', { signal }), false),
-  projects: async (signal: AbortSignal) => {
-    const first = await result(erpApi.GET('/api/v1/annotation-projects/operations/projects', { params: { query: { offset: 0, limit: 100 } }, signal }));
+  weeklyGroups: (query: NonNullable<paths['/api/v1/annotation-projects/operations/reports/weekly-groups']['get']['parameters']['query']>, signal: AbortSignal) => result(erpApi.GET('/api/v1/annotation-projects/operations/reports/weekly-groups', { params: { query }, signal })),
+  projects: async (signal: AbortSignal, range?: { start: string; end: string }) => {
+    const first = await result(erpApi.GET('/api/v1/annotation-projects/operations/projects', { params: { query: { ...range, offset: 0, limit: 100 } }, signal }));
     const items = [...first.items];
     while (items.length < first.total) {
-      const next = await result(erpApi.GET('/api/v1/annotation-projects/operations/projects', { params: { query: { offset: items.length, limit: 100 } }, signal }));
+      const next = await result(erpApi.GET('/api/v1/annotation-projects/operations/projects', { params: { query: { ...range, offset: items.length, limit: 100 } }, signal }));
       if (!next.items.length) break;
       items.push(...next.items);
     }

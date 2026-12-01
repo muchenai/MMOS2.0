@@ -97,6 +97,12 @@ class Person(models.Model):
                 name="person_employment_status_allowed",
             ),
         ]
+        indexes = [
+            models.Index(
+                fields=["company_id", "organization_id", "status"],
+                name="hr_person_co_org_status_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.employee_no or 'NO-EMPLOYEE-NO'} {self.name}"
@@ -178,6 +184,12 @@ class EmploymentAssignment(models.Model):
             ("view_assignment_history", "查看任职历史"),
             ("change_primary_assignment", "变更主任职"),
             ("import_assignment_history", "依据材料补录历史任职"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["person", "is_primary", "status", "effective_from"],
+                name="hr_assign_person_primary_idx",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(

@@ -74,7 +74,7 @@ def _input(name, source, fields, *, partial=False, key=False):
     from erp_server.business import PositiveId
 
     validators = {}
-    for money in ("amount", "unit_price"):
+    for money in ("amount", "unit_price", "tax_amount"):
         if money in fields:
             validators[money + "_input"] = field_validator(
                 money, mode="before", json_schema_input_type=str | None
@@ -164,6 +164,8 @@ _ACCEPTANCE_FIELDS = (
     "title",
     "delivery_scope",
     "amount",
+    "tax_basis",
+    "tax_amount",
     "material_url",
     "is_final",
     "period_start",
@@ -338,6 +340,8 @@ def write(actor, command_id, params):
                 row = workflow._locked(
                     actor, object_id, data["version"], operation="edit_acceptance"
                 )
+                if data.get("tax_basis") == "EXCLUSIVE":
+                    data.setdefault("tax_amount", None)
                 data = {**{field: getattr(row, field) for field in _ACCEPTANCE_FIELDS}, **data}
             service = getattr(
                 services,

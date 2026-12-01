@@ -39,7 +39,8 @@ from .december_costs import (
 )
 from .periods import DateRange
 from .recalculation import issue_message
-from .sources import calculate_report
+from .sources import RETAINED_OUTPUT, amount_text, calculate_report
+from .trial_costs import COST_UNKNOWN, REASON_MISSING, START_MISSING
 
 
 def _issue(code, contexts=()):
@@ -54,6 +55,9 @@ def _issue(code, contexts=()):
         "incomplete:internal_cost": "内部出勤成本不完整，请核对工时和岗位成本标准",
         "incomplete:external_cost": "外部理论成本不完整，请核对人员类别和费率",
         "incomplete:external_trial_cost": "外部试标理论成本不完整",
+        REASON_MISSING: "失败原因未提交，成本暂留项目",
+        START_MISSING: "项目及试标开始日期缺失，无法确定公司承担范围",
+        COST_UNKNOWN: "试标窗口内的内部成本未核实，公司承担金额待核算",
     }
     message = messages.get(code) or issue_message(code)
     if contexts:
@@ -89,6 +93,15 @@ def _issue_contexts(report, entry):
         )
         if coverage.get("job_id"):
             result["incomplete:output_date_coverage"] += f"，关联任务 #{coverage['job_id']}"
+    if RETAINED_OUTPUT in entry["issues"]:
+        retained = next(
+            (i for i in detail.get("issues", []) if i["code"] == RETAINED_OUTPUT),
+            {},
+        )
+        dates = "、".join(str(day) for day in retained.get("dates", []))
+        result[RETAINED_OUTPUT] = f"{week}，沿用日期：{dates}" if dates else week
+        if retained.get("job_id"):
+            result[RETAINED_OUTPUT] += f"，未读到数据的任务 #{retained['job_id']}"
     if "missing:company_calendar" in entry["issues"]:
         result["missing:company_calendar"] = f"{week}，请在组织管理 → 公司工作日历补齐"
     return result
@@ -180,7 +193,11 @@ def _enrich(report, *, source_reads=None):
     )
     if not current:
         return report
-    fresh = calculate_report(report, include_cost_detail=True, source_reads=source_reads)
+    # Details always show this project's output-table value, even after a
+    # weekly report supplies a checked quantity (2.15.0 §1.2, §4).
+    fresh = calculate_report(
+        report, include_cost_detail=True, source_reads=source_reads, value_basis="output"
+    )
     report = copy(report)
     if (
         not report.result.get("input_fingerprint")
@@ -253,6 +270,7 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             calculate_options={
                 "include_cost_detail": True,
                 "coverage_start": lifetime.start if lifetime else None,
+                "value_basis": "output",
             },
             enrich_saved=True,
         )
@@ -260,7 +278,12 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         else None
     )
     reports = report_reads.reports if report_reads else []
-    entries, rows, pieces = [], [], {key: [] for key in COMPONENTS}
+    daily = {}
+    if period:
+        for offset_days in range((period.end - period.start).days + 1):
+            day = period.start + timedelta(days=offset_days)
+            daily[day] = {"day": day, "value": None, "cost": None, "profit": None}
+    entries, rows, pieces = [], [], {key: [] for key in (*COMPONENTS, "company_borne_cost")}
     missing = 0
     contexts = {}
     pricing_days = []
@@ -331,24 +354,61 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             contexts.setdefault(code, []).append(context)
         entries.append(entry)
         ready = entry["calculation_state"] == "success"
+        if ready:
+            for offset_days in range(7):
+                day = report.week_start + timedelta(days=offset_days)
+                if day in daily:
+                    detail = _entry(report, DateRange(day, day), last_success=bool(previous))
+                    for key in ("value", "cost", "profit"):
+                        if detail[key + "_complete"]:
+                            daily[day][key] = amount_text(detail[key])
         if "missing:project_week_source" in entry["issues"]:
             missing += 1
+        borne = entry["company_borne_cost"]
+        pieces["company_borne_cost"].append(
+            (borne, borne is not None, [] if borne is not None else [COST_UNKNOWN])
+        )
         for key in COMPONENTS:
-            pieces[key].append(_component(report, period, key, ready))
+            value, complete, issues = _component(report, period, key, ready)
+            if key == "internal_cost":
+                if borne is None:
+                    value, complete, issues = None, False, [*issues, COST_UNKNOWN]
+                elif complete:
+                    value -= borne
+            pieces[key].append((value, complete, issues))
         if ready and allowed:
-            rows.extend(
-                row
-                for row in report.result.get("cost_detail", {}).get("rows", [])
-                if period.start.isoformat() <= str(row["work_date"]) <= period.end.isoformat()
-            )
+            window = getattr(report, "trial_cost_window", None)
+            overlap = window.intersection(report, period) if window else None
+            for row in report.result.get("cost_detail", {}).get("rows", []):
+                # Archived last-success rows keep work_date as an ISO string.
+                work_date = str(row["work_date"])
+                if not period.start.isoformat() <= work_date <= period.end.isoformat():
+                    continue
+                if (
+                    overlap
+                    and overlap[0].isoformat() <= work_date <= overlap[1].isoformat()
+                    and row["source_kind"] == "internal"
+                ):
+                    row = {
+                        **row,
+                        "issues": [*row["issues"], "内部人员成本由公司承担，不计入项目成本"],
+                    }
+                rows.append(row)
     rows.sort(key=lambda row: (str(row["work_date"]), row["id"]), reverse=True)
     components = {}
     confirmed = bool(reports) and all(report.pk for report in reports)
     for key, values in pieces.items():
         complete = bool(values) and all(row[1] for row in values)
         value = sum((row[0] for row in values), Fraction(0)) if complete else None
+        known = [row[0] for row in values if row[1]]
         issues = [issue for row in values for issue in row[2]] or ([] if values else ["no_records"])
-        components[key] = _metric(value, complete, issues, confirmed)
+        components[key] = _metric(
+            value,
+            complete,
+            issues,
+            confirmed,
+            subtotal=sum(known, Fraction(0)) if known else None,
+        )
     issues = list(
         dict.fromkeys(
             [issue for row in entries for issue in row["issues"]]
@@ -380,6 +440,8 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
         rows = []
     data = {
         "project_id": project.pk,
+        "value_basis": "output",
+        "daily": list(daily.values()),
         "scope": "all" if date_from is None else "custom",
         "date_from": period.start if period else None,
         "date_to": period.end if period else None,

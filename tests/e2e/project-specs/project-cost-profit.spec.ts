@@ -31,23 +31,17 @@ test('all-history cost panel keeps filters, details and mobile scrolling usable'
   await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url());
     expect(route.request().method()).toBe('GET');
-    if (url.pathname.endsWith('/operations/trend')) {
-      expect(url.searchParams.get('project_ids')).toBe('3');
-      const start = url.searchParams.get('selected_date');
-      await route.fulfill({ json: { project_ids: [3], points: [
-        { start, end: start, metrics: { value: metric('1000'), cost: metric('600'), profit: metric('400') } },
-      ] } });
-      return;
-    }
     expect(url.pathname).toBe('/api/v1/annotation-projects/projects/3/cost-profit');
     requests.push(url);
     const custom = url.searchParams.has('date_from');
     const offset = Number(url.searchParams.get('offset') || 0);
     await route.fulfill({ json: {
       project_id: 3, scope: custom ? 'custom' : 'all',
+      daily: [{ day: url.searchParams.get('date_from') || '2024-01-01', value: '100000', cost: '60000', profit: '40000' }],
       date_from: url.searchParams.get('date_from') || '2024-01-01', date_to: url.searchParams.get('date_to') || '2026-10-28',
       totals: { value: metric('100000'), cost: metric('60000'), profit: metric('40000'), margin: metric('0.4') },
       components: { internal_cost: metric('40000'), external_cost: metric('10000'), external_trial_cost: metric('1000'), subsidy: metric('6000'), extra_cost: metric('4000') },
+      approved_settlement: { ...metric('0.00'), permitted: true, subtotal: '0.00', record_count: 0, pending_count: 0, undated_count: 0, undated_amount: '0.00', period_complete: true },
       can_view_details: true, row_count: 51, offset, limit: 50,
       rows: Array.from({ length: offset ? 1 : 50 }, (_, index) => ({ id: offset + index + 1, work_date: '2026-10-16', employee_no: offset ? 'EMP051' : 'EMP001', person_name: offset ? '末页人员' : '合成员工', position_name: 'AI训练师', source_kind: 'internal', attendance_hours: '8', hourly_cost: '25', cost_month: '2026-09', external_rate: null, amount: '200', trial_cost: '0', source_version: 2, job_id: 4, report_id: 8, week_start: '2026-10-16', issues: [] })),
       missing_week_count: 0, issues: [], computed_at: '2026-10-28T01:00:00Z',
@@ -55,10 +49,12 @@ test('all-history cost panel keeps filters, details and mobile scrolling usable'
   });
   await page.goto('/test/browser/project-cost-profit.html');
   await expect(page.getByText('100,000.00', { exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '财务结算成本' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: '项目付款' })).toBeVisible();
   expect(requests[0].searchParams.has('date_from')).toBe(false);
   await expect(page.getByText(/2024-01-01 至/)).toBeVisible();
   await expect(page.getByRole('img', { name: '每日产值、理论成本与利润趋势' })).toBeVisible();
-  await page.getByRole('button', { name: '人员成本明细' }).click();
+  await page.getByRole('tab', { name: '人员成本明细' }).click();
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const chart = await page.getByRole('region', { name: '每日经营趋势' }).boundingBox();
@@ -108,10 +104,9 @@ test('opens daily value for a person across the selected weeks', async ({ page }
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/cost-profit')) return route.fulfill({ json: {
       project_id: 3, scope: 'custom', date_from: '2026-11-19', date_to: '2026-11-20', computed_at: '2026-11-20T09:00:00Z',
-      totals: { value: metric, cost: metric, profit: metric, margin: metric }, components: {}, can_view_details: true,
+      daily: [], totals: { value: metric, cost: metric, profit: metric, margin: metric }, components: {}, can_view_details: true,
       rows: [{ ...source, id: 51, work_date: '2026-11-19', amount: '10.25', issues: [] }], row_count: 1, offset: 0, limit: 50, missing_week_count: 0, issues: [],
     } });
-    if (url.pathname.endsWith('/trend')) return route.fulfill({ json: { points: [] } });
     if (url.pathname.endsWith('/reports')) return route.fulfill({ json: { items: [], total: 0 } });
     const first = url.pathname.endsWith('/weeks/2026-11-13');
     expect(first || url.pathname.endsWith('/weeks/2026-11-20')).toBe(true);
@@ -120,7 +115,7 @@ test('opens daily value for a person across the selected weeks', async ({ page }
     ] } } });
   });
   await page.goto('/test/browser/project-cost-profit.html');
-  await page.getByRole('button', { name: '人员产值明细' }).click();
+  await page.getByRole('tab', { name: '人员产值明细' }).click();
   const person = page.getByRole('row').filter({ has: page.getByRole('button', { name: '陈宁' }) });
   await expect(person.getByText('40.00')).toBeVisible();
   await person.click();
@@ -135,7 +130,7 @@ test('opens daily value for a person across the selected weeks', async ({ page }
   await dialog.getByRole('tab', { name: '产值明细' }).click();
   await expect(dialog.getByText('12.85')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '人员成本明细' }).click();
+  await page.getByRole('tab', { name: '人员成本明细' }).click();
   await page.getByRole('region', { name: '人员成本明细' }).getByRole('button', { name: '陈宁' }).click();
   const costs = page.getByRole('dialog', { name: '陈宁 · 每日成本' });
   await costs.getByRole('tab', { name: '产值与成本对比' }).click();

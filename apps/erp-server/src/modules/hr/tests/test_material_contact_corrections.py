@@ -342,6 +342,32 @@ def test_attachment_correction_api_accepts_pdf_for_scoped_hr(staff, case_file):
 
 
 @pytest.mark.django_db
+def test_bank_attachment_correction_rejects_png_with_pdf_validation_message(staff, case_file):
+    actor, person = staff
+    grant_operation(person, ATTACHMENT, "department")
+    intake, _, _ = case_file
+    original_paths = dict(intake.attachment_paths)
+    response = login(actor).post(
+        f"/api/v1/hr/onboarding-materials/{intake.pk}/attachment-corrections",
+        data={
+            "field": "bank_file",
+            "expected_version": "0",
+            "reason": "银行卡凭证格式校验",
+            "request_id": str(uuid4()),
+            "file": SimpleUploadedFile(
+                "qa.png", b"\x89PNG\r\n\x1a\ninvalid-image", content_type="image/png"
+            ),
+        },
+    )
+
+    assert response.status_code == 422, response.content
+    assert response.json()["detail"] == "请上传有效 PDF。"
+    intake.refresh_from_db()
+    assert intake.attachment_paths == original_paths
+    assert not intake.attachment_versions.exists()
+
+
+@pytest.mark.django_db
 def test_read_permission_and_out_of_scope_never_grant_correction_or_history(
     settings, staff, case_file
 ):

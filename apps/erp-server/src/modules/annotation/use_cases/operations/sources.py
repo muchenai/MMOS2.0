@@ -6,6 +6,7 @@ current HR role and payroll versions are accessed only through public services.
 
 import hashlib
 import json
+from copy import copy
 from datetime import timedelta
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
@@ -56,6 +57,13 @@ from .december_costs import (
 )
 from .formulas import FormulaResult, weekly_value
 from .numeric_policy import BASELINE, EMPTY_PROJECT_PAYMENT_DIGEST, MissingSourceColumn
+
+# "report": dashboard/weekly reports use the submitted checked quantity when present.
+# "output": project details always use the output-table quantity (2.15.0 §4).
+VALUE_BASES = frozenset({"report", "output"})
+# Non-blocking: a later sync read nothing, so an earlier successful import stays
+# in effect for the named dates (2.15.0 §8).
+RETAINED_OUTPUT = "retained:output_sync_failure"
 
 SOURCE_NUMERIC_COLUMNS = {
     "attendance_hours": "出勤工时",
@@ -178,6 +186,20 @@ def fact_has_current_attempt(fact, latest):
     )
 
 
+def job_read_source(job):
+    """Whether an attempt read the source; only its rows can replace imported facts.
+
+    Row-level failures read the source and keep blocking the affected dates. A
+    whole-read failure, an unfinished or unapproved request and a canceled job
+    read nothing, so the last successful import stays in effect (2.15.0 §8).
+    Facts are written only by the successful read transaction, so none of these
+    attempts leaves partial rows behind.
+    """
+    return job.status in {"SUCCEEDED", "PARTIAL"} or (
+        job.status == "FAILED" and job.error_code == "row_errors"
+    )
+
+
 def _quote(project, source_reads=None):
     rows = (
         source_reads.quotes[project.pk]
@@ -295,14 +317,21 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         jobs=type_jobs,
     )
     rejected_fact_ids = {pk for issue in type_issues for pk in issue["_fact_ids"]}
-    # Later overlapping attempts replace earlier coverage, including failures.
+    # Later overlapping reads replace earlier coverage, including row failures.
+    # Attempts that read nothing never replace an earlier read (2.15.0 §8).
     coverage = set()
     latest_by_day = {}
+    unread_by_day = {}
     for job in jobs:
-        errors = list(job.row_errors.all())
+        read = job_read_source(job)
+        errors = list(job.row_errors.all()) if read else []
         lo, hi = max(start, job.date_from), min(cutoff, job.date_to)
         for offset in range((hi - lo).days + 1):
             day = lo + timedelta(days=offset)
+            if not read:
+                unread_by_day[day] = job
+                continue
+            unread_by_day.pop(day, None)
             latest_by_day[day] = job
             if not job_has_current_locator(job, config) or job_blocks_date(job, errors, day):
                 coverage.discard(day)
@@ -315,10 +344,10 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         required_start + timedelta(days=i)
         for i in range(max(0, (cutoff - required_start).days + 1))
     }
-    # Empty dates need no output and no sync proof. Only actual attempted reads
-    # that failed remain blocking; never confuse an unreadable row with no work.
-    uncovered = (required & latest_by_day.keys()) - coverage
-    uncovered_jobs = {latest_by_day[day].pk for day in uncovered if day in latest_by_day}
+    # Empty dates need no output and no sync proof. Attempted dates without a
+    # successful read stay blocking: a failed refresh never completes a period.
+    uncovered = (required & (latest_by_day.keys() | unread_by_day.keys())) - coverage
+    uncovered_jobs = {(latest_by_day.get(day) or unread_by_day[day]).pk for day in uncovered}
     coverage_context = {
         "count": len(uncovered),
         "dates": sorted(day.isoformat() for day in uncovered),
@@ -329,6 +358,18 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
     warnings = []
     if jobs and jobs[-1].status != "SUCCEEDED":
         (issues if uncovered else warnings).append("incomplete:latest_output_sync")
+    # Dates still shown from an earlier successful read after a later attempt
+    # read nothing: keep the result, but name the failed refresh and its range.
+    retained = sorted(day for day in required & unread_by_day.keys() if day in coverage)
+    retained_jobs = sorted({unread_by_day[day].pk for day in retained})
+    retained_context = {
+        "count": len(retained),
+        "dates": [day.isoformat() for day in retained],
+        "job_ids": retained_jobs,
+        "job_id": retained_jobs[0] if len(retained_jobs) == 1 else None,
+    }
+    if retained:
+        warnings.append(RETAINED_OUTPUT)
     roles = (
         source_reads.roles_for(facts)
         if source_reads is not None
@@ -553,6 +594,7 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
         "latest_job": jobs[-1] if jobs else None,
         "warnings": tuple(warnings),
         "coverage_context": coverage_context,
+        "retained_context": retained_context,
     }
 
 
@@ -564,8 +606,20 @@ def calculate_report(
     include_calculation_rows=False,
     coverage_start=None,
     source_reads=None,
+    value_basis="report",
 ):
-    """Internal deterministic read calculation; never updates report or source facts."""
+    """Internal deterministic read calculation; never updates report or source facts.
+
+    ``value_basis="output"`` ignores the PM-checked quantity, so project details
+    always show the output-table value (2.15.0 §1.2, §4). Costs, manual charges
+    and the first submission month still come from the report, and the input
+    fingerprint excludes the checked quantity, so cache freshness is unchanged.
+    """
+    if value_basis not in VALUE_BASES:
+        raise ValueError(f"unsupported value basis: {value_basis}")
+    if value_basis == "output" and _decimal(report.checked_quantity) is not None:
+        report = copy(report)
+        report.checked_quantity = None
     source = (
         load_report_sources(report, coverage_start=coverage_start)
         if source_reads is None
@@ -667,8 +721,16 @@ def calculate_report(
         issue for issue in allocation.issues + charges.issues if issue not in all_issues
     )
     inputs_by_day = {}
+    internal_by_day = {}
     for item in source["inputs"]:
         inputs_by_day.setdefault(item.day, []).append(item)
+        if item.source_kind != "external":
+            item_cost = result.source_costs[item.source_id]
+            internal_by_day.setdefault(item.day, []).append(
+                item_cost
+                if item.source_kind == "internal"
+                else FormulaResult(None, ("unknown:source_kind",))
+            )
     monthly_pricing = bool(source["snapshot"].get("monthly_cost_labels"))
     people_by_fact = (
         {fact.pk: fact.person_id for fact in source["facts"]} if monthly_pricing else {}
@@ -693,7 +755,15 @@ def calculate_report(
             if known_cost and not charges.issues
             else None
         )
-        value = (share.value if share else Fraction(0)) if not allocation.issues else None
+        allocated_value = (share.value if share else Fraction(0)) if not allocation.issues else None
+        value = allocated_value
+        internal_costs = internal_by_day.get(day, ())
+        internal = (
+            sum((item.value for item in internal_costs), Fraction(0))
+            if not source["issues"]
+            and all(item.value is not None and not item.issues for item in internal_costs)
+            else None
+        )
         if (
             not zero_revenue
             and _decimal(report.checked_quantity) is None
@@ -718,6 +788,8 @@ def calculate_report(
                 if value is not None and cost is not None
                 else None,
                 "value_exact": _exact(value),
+                "operating_allocated_value_exact": _exact(allocated_value),
+                "internal_cost_exact": _exact(internal),
                 "cost_exact": _exact(cost),
                 "profit_exact": _exact(value - cost)
                 if value is not None and cost is not None

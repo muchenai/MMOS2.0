@@ -211,6 +211,12 @@ class Candidate(models.Model):
                 name="hr_candidate_training_single_scope",
             ),
         ]
+        indexes = [
+            models.Index(
+                fields=["status", "training_department_id"], name="hr_cand_status_dept_idx"
+            ),
+            models.Index(fields=["status", "training_project_id"], name="hr_cand_status_proj_idx"),
+        ]
 
     def __str__(self):
         return f"Candidate:{self.pk}"
@@ -237,6 +243,9 @@ class PendingOnboarding(models.Model):
         permissions = [
             ("view_onboarding_cases", "查看入职办理"),
             ("manage_onboarding_cases", "办理入职"),
+        ]
+        indexes = [
+            models.Index(fields=["status", "person"], name="hr_pending_status_person_idx"),
         ]
 
     def __str__(self):

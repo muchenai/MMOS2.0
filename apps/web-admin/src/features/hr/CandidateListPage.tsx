@@ -15,11 +15,11 @@ import { ApiError } from "../projects/api";
 import { candidateSamples, type CandidateSample } from "./candidateSamples";
 
 function trainingStatus(record?: LocalTrainingRow) {
-  if (record?.day_two_outcome === "reserve") return "培训储备";
-  if (record?.day_two_outcome === "eliminated") return "次日淘汰";
-  if (record?.day_one_outcome === "eliminated") return "首日淘汰";
-  if (record?.day_two_outcome === "passed" && !record.onboarding_id) return "两天通过 · 入职待核对";
-  return record?.onboarding_id ? "两天通过" : record?.day_one_passed ? "首日通过" : "待评定";
+  if (record?.day_two_outcome === "reserve") return "培训储备（历史）";
+  if (record?.day_two_outcome === "eliminated") return "旧版培训淘汰（历史）";
+  if (record?.day_one_outcome === "eliminated") return "旧版首日淘汰（历史）";
+  if (record?.day_two_outcome === "passed" && !record.onboarding_id) return "旧版通过 · 入职待核对";
+  return record?.onboarding_id ? "旧版培训通过（历史）" : record?.day_one_passed ? "旧版首日通过（历史）" : "待项目签退";
 }
 
 const candidateFilters = [
@@ -220,12 +220,9 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
     type: "warning" as const,
   } : active?.can_edit && !active.onboarding_id &&
     active.day_one_outcome !== "eliminated" && !active.number_verified ? {
-      title: "招聘编号待核验", description: "培训结果可以先登记，核验招聘编号后即可生成入职清单。",
+      title: "旧版招聘编号待核验", description: "旧版培训记录保留为历史；新培训请先完成 2.14 项目签退匹配。",
       type: "info" as const,
     } : undefined;
-  const canAssess = (record?: LocalTrainingRow) =>
-    record?.can_edit && !record.onboarding_id && !record.day_two_outcome &&
-    record.day_one_outcome !== "eliminated" && !training.error;
   const openAssessment = (row: CandidateSample, record: LocalTrainingRow) => {
     setDirectTraining({ id: record.id, name: row.name === record.source_record_id ? "姓名待核对" : row.name });
   };
@@ -338,8 +335,10 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
           (active.can_verify_number ?? active.can_edit) && active.recruitment_number &&
           (!active.number_verified || active.day_two_outcome === "passed") && <Button disabled={busy || training.loading}
             onClick={() => { setOperationError(""); setNumberReviewOpen(true); }}>核验招聘编号</Button>}
-        {active && canAssess(active) && <Button disabled={busy || training.loading}
-          onClick={() => openAssessment(selected, active)}>去评定</Button>}
+        {active && <Button disabled={busy || training.loading}
+          onClick={() => openAssessment(selected, active)}>
+          {active.can_correct ? "查看并更正历史记录" : "查看培训历史"}
+        </Button>}
         {active?.material_intake_id && <Button onClick={() => setMaterialId(active.material_intake_id ?? undefined)}>
           查看入职资料
         </Button>}
@@ -347,8 +346,6 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
           <Button loading={busy} onClick={() => void issueMaterialsLink(active.id)}>生成入职资料链接</Button>}
         {active?.can_assign_scope && <Button disabled={training.loading}
           onClick={() => setScopeCandidateId(active.id)}>核对培训归属</Button>}
-        {active?.can_correct && !canAssess(active) &&
-          <Button disabled={busy || training.loading} onClick={() => openAssessment(selected, active)}>更正培训结果</Button>}
         {active?.onboarding_id && <a href={`/hr/onboarding/${active.onboarding_id}`}>查看入职清单</a>}
       </Space>
       {materialsLink && active?.id === materialsLink.candidateId && active.can_verify_number && <Alert
