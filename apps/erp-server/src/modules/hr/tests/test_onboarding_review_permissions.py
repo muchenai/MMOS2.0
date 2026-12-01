@@ -62,13 +62,23 @@ def test_granular_hr_workflow_requires_independent_person_status_permission(clie
         response["arrival_date"],
     ) == ("Delivery", "Review project", "Review role", "2026-11-12")
     assert response["can_edit"]
-    for action in ("day_one", "day_two", "day_two_reserve"):
-        response = client.post(
-            f"{training}/{candidate.pk}", {"action": action}, content_type="application/json"
-        )
-        assert response.status_code == 422
+    assert (
+        client.post(
+            f"{training}/{candidate.pk}", {"action": "day_one"}, content_type="application/json"
+        ).status_code
+        == 200
+    )
+    # 首日通过不再自动生成入职案例，历史「培训储备」选项已停止新选。
     candidate.refresh_from_db()
-    assert "local_training" not in candidate.details
+    assert candidate.details["local_training"]["day_1"]["outcome"] == "passed"
+    assert (
+        client.post(
+            f"{training}/{candidate.pk}",
+            {"action": "day_two_reserve"},
+            content_type="application/json",
+        ).status_code
+        == 422
+    )
 
     case = PendingOnboarding.objects.create(
         details={
