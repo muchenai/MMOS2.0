@@ -44,7 +44,14 @@ from .onboarding_material_matching import (
     reconcile_onboarding_material,
 )
 
-LINK_AGE = timedelta(days=7)
+# 入职资料填写页链接长期有效（2026-12-01 需求），不再按 7 天过期。
+# None 表示不写入过期时间；expires_at 为空即视为永久有效。
+LINK_AGE: timedelta | None = None
+
+
+def _unexpired():
+    """有效链接条件：未设过期时间（长期有效），或过期时间尚未到。"""
+    return Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
 
 
 @transaction.atomic
@@ -88,8 +95,8 @@ def record_verified_material_offer_source(
         if not allow_reassignment:
             raise ValueError("Verified onboarding offer already belongs to a different issuer")
         OnboardingMaterialIntake.objects.filter(
-            offer_source=source, submitted_at__isnull=True, expires_at__gt=timezone.now()
-        ).update(expires_at=timezone.now())
+            offer_source=source, submitted_at__isnull=True
+        ).filter(_unexpired()).update(expires_at=timezone.now())
         source.issuer = issuer
         source.save(update_fields=["issuer"])
     if not source.is_active:
@@ -145,8 +152,8 @@ def apply_verified_material_offer_snapshot(prefix, records):
     numbers = set(removed.values_list("recruitment_number", flat=True))
     now = timezone.now()
     OnboardingMaterialIntake.objects.filter(
-        offer_source__in=removed, submitted_at__isnull=True, expires_at__gt=now
-    ).update(expires_at=now)
+        offer_source__in=removed, submitted_at__isnull=True
+    ).filter(_unexpired()).update(expires_at=now)
     deactivated = removed.update(is_active=False)
     for number in numbers:
         reconcile_onboarding_material(number)
@@ -186,7 +193,7 @@ def issue_manual_material_link(actor):
         source.recruitment_number = ""
         source.is_active = True
         source.save(update_fields=["issuer", "recruitment_number", "is_active"])
-    return _issue_material_link(actor, number="", offer_source=source)
+    return _issue_material_link(actor, number="", reusable=True, offer_source=source)
 
 
 @transaction.atomic
@@ -203,19 +210,24 @@ def issue_offer_material_link(actor, source_id):
 
 
 @sensitive_variables()
-def _issue_material_link(actor, *, number, **binding):
+def _issue_material_link(actor, *, number, reusable=False, **binding):
+    """发放一次性链接。
+
+    reusable 用于通用手工入口：它不属于单个办理，可被多人反复提交，
+    因此不能用"已有提交"来锁死。
+    """
     now = timezone.now()
     previous = OnboardingMaterialIntake.objects.filter(**binding)
-    if previous.filter(submitted_at__isnull=False).exists():
+    if not reusable and previous.filter(submitted_at__isnull=False).exists():
         raise HttpError(409, "该办理已提交资料，请由人事核对")
-    previous.filter(submitted_at__isnull=True, expires_at__gt=now).update(expires_at=now)
+    previous.filter(submitted_at__isnull=True).filter(_unexpired()).update(expires_at=now)
     token = token_urlsafe(32)
     intake = OnboardingMaterialIntake.objects.create(
         **binding,
         recruitment_number=number,
         token_digest=sha256(token.encode()).hexdigest(),
         issued_by=actor,
-        expires_at=now + LINK_AGE,
+        expires_at=None if LINK_AGE is None else now + LINK_AGE,
     )
     record_business_operation(
         actor=actor,
@@ -235,18 +247,17 @@ def exchange_material_link(token):
     if len(token) != 43 or not token.isascii():
         return None
     return (
-        OnboardingMaterialIntake.objects.filter(
-            token_digest=sha256(token.encode()).hexdigest(), expires_at__gt=timezone.now()
-        )
+        OnboardingMaterialIntake.objects.filter(token_digest=sha256(token.encode()).hexdigest())
+        .filter(_unexpired())
         .values_list("pk", flat=True)
         .first()
     )
 
 
 def material_intake_for_session(intake_id):
-    return OnboardingMaterialIntake.objects.filter(
-        pk=intake_id, expires_at__gt=timezone.now()
-    ).first()
+    return (
+        OnboardingMaterialIntake.objects.filter(pk=intake_id).filter(_unexpired()).first()
+    )
 
 
 class MaterialIntakeUnavailable(ValueError):
@@ -261,7 +272,8 @@ def submit_material_intake(intake_id, fields, files):
             lock_local_candidate_updates()
             intake = (
                 OnboardingMaterialIntake.objects.select_for_update()
-                .filter(pk=intake_id, expires_at__gt=timezone.now())
+                .filter(pk=intake_id)
+                .filter(_unexpired())
                 .first()
             )
             if intake is None:

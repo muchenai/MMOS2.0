@@ -645,7 +645,7 @@ class MaterialOfferSource(Schema):
 
 class MaterialIntakeLink(Schema):
     path: str
-    expires_at: datetime
+    expires_at: datetime | None
 
 
 class LocalTrainingScopeInput(Schema):

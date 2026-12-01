@@ -202,10 +202,16 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
     (row.name.includes(search) || row.recruitmentNumber.toLowerCase().includes(search.toLowerCase()))
     && candidateFilters.every(([key]) => !filters[key] || row[key] === filters[key]),
   );
+  // 同一招聘编号出现在多条记录时，先由人事核实来源，不允许直接办理。
+  const numberCounts = new Map<string, number>();
+  for (const row of candidates) {
+    const number = row.recruitmentNumber.trim();
+    if (number) numberCounts.set(number, (numberCounts.get(number) ?? 0) + 1);
+  }
+  const repeatedNumbers = new Set([...numberCounts].filter(([, count]) => count > 1).map(([number]) => number));
   const active = selected ? trainingByCandidate.get(selected.id) : undefined;
   const selectedNumber = active ? active.recruitment_number : selected?.recruitmentNumber;
-  const hasRepeatedNumber = Boolean(selected && selectedNumber && candidates.some(row =>
-    row.id !== selected.id && row.recruitmentNumber === selectedNumber));
+  const hasRepeatedNumber = Boolean(selectedNumber && repeatedNumbers.has(selectedNumber.trim()));
   const candidateNotice = selected?.partTime === true ? {
     title: "兼职候选人", description: "该候选人按兼职流程办理，内部员工的培训评定和入职清单不适用。",
     type: "info" as const,
@@ -263,7 +269,11 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
     }
   }
 
-  const isViewOnly = (row: CandidateSample) => row.partTime !== false && Boolean(row.recruitmentNumber);
+  // 兼职、岗位待核对按各自流程只能查看；内部候选人的招聘编号重复时也只给查看，
+  // 避免带着重复编号继续生成入职资料链接或核对培训归属。
+  const isViewOnly = (row: CandidateSample) => row.partTime !== false
+    ? Boolean(row.recruitmentNumber)
+    : Boolean(row.recruitmentNumber.trim()) && repeatedNumbers.has(row.recruitmentNumber.trim());
   const operationColumn = {
     title: "操作", key: "actions", width: 124, fixed: "right" as const,
     render: (_: unknown, row: CandidateSample) => <Button type="link" aria-label={`${isViewOnly(row) ? "查看" : "办理"} ${row.name}`}
@@ -342,13 +352,13 @@ export function CandidateListPage({ canViewExternalPeople = false, canImportCand
         {active?.material_intake_id && <Button onClick={() => setMaterialId(active.material_intake_id ?? undefined)}>
           查看入职资料
         </Button>}
-        {active?.can_verify_number && active.number_verified && !active.material_intake_id &&
+        {active?.can_verify_number && active.number_verified && !active.material_intake_id && !hasRepeatedNumber &&
           <Button loading={busy} onClick={() => void issueMaterialsLink(active.id)}>生成入职资料链接</Button>}
-        {active?.can_assign_scope && <Button disabled={training.loading}
+        {active?.can_assign_scope && !hasRepeatedNumber && <Button disabled={training.loading}
           onClick={() => setScopeCandidateId(active.id)}>核对培训归属</Button>}
         {active?.onboarding_id && <a href={`/hr/onboarding/${active.onboarding_id}`}>查看入职清单</a>}
       </Space>
-      {materialsLink && active?.id === materialsLink.candidateId && active.can_verify_number && <Alert
+      {materialsLink && active?.id === materialsLink.candidateId && active.can_verify_number && !hasRepeatedNumber && <Alert
         type="success" title="入职资料链接"
         description={<Typography.Paragraph copyable={{ text: materialsLink.url }} ellipsis>
           {materialsLink.url}
