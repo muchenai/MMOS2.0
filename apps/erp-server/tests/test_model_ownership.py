@@ -13,7 +13,12 @@ from tests.architecture.ownership_manifest import BASELINE, OWNERSHIP
 # Every frozen original field and migration still must match; unrelated changes fail.
 V1_ADDITIONS = {
     "ContractRenewal": {"discovery_key"},
-    "Candidate": {"source_key", "training_department", "training_project"},
+    "Candidate": {
+        "source_key",
+        "training_department",
+        "training_project",
+        "work_experience_summary",
+    },
     "PendingOnboarding": {
         "person",
         "work_location",
@@ -66,6 +71,7 @@ V1_ADDITIONS = {
         "probation_start_date",
         "first_work_date",
         "special_plans",
+        "work_experience_summary",
     },
     "EmploymentAssignment": {
         "company",
@@ -516,6 +522,18 @@ def test_renewal_discovery_key_matches_additive_migration_contract():
             "Person",
             "0064_personnel_dates_and_plans",
             {"probation_start_date", "first_work_date", "special_plans"},
+        ),
+        (
+            "hr",
+            "Candidate",
+            "0070_work_experience_extraction",
+            {"work_experience_summary"},
+        ),
+        (
+            "hr",
+            "Person",
+            "0070_work_experience_extraction",
+            {"work_experience_summary"},
         ),
         (
             "hr",

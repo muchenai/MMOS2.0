@@ -317,6 +317,7 @@ def candidate_detail(actor, candidate_id, *, refresh_source=False):
             candidate.details, candidate.details.get("local_training", {}).get("schedule")
         ),
         "source": values if source else None,
+        "workExperienceSummary": candidate.work_experience_summary or None,
         "source_read": read,
         "mapping_version": mapping_version,
         "number_verified_at": source.number_verified_at if source else None,

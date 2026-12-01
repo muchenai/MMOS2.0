@@ -421,7 +421,9 @@ def _create_profile(row, actor, facts):
     receipt.save(update_fields=["bound_person", "updated_at"])
     _store(row, state="registered", person=person, receipt=receipt)
     from .formal_onboarding_signing import consume_stored_signature
+    from .work_experience import carry_candidate_work_experience
 
+    carry_candidate_work_experience(facts.candidate, person.pk)
     consume_stored_signature(row)
     return person.pk
 

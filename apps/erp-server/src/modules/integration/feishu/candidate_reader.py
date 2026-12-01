@@ -163,7 +163,10 @@ def _attachments(value):
     for item in value:
         if not isinstance(item, dict) or not _valid_id(item.get("file_token")):
             raise ContractClientError("candidate_source_record_invalid")
-        result.append({key: item.get(key) for key in ("file_token", "name", "type", "size")})
+        entry = {key: item.get(key) for key in ("file_token", "name", "type", "size")}
+        if type(item.get("upload_time")) is int and item["upload_time"] > 0:
+            entry["upload_time"] = item["upload_time"]
+        result.append(entry)
     return result
 
 

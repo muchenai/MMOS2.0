@@ -50,6 +50,7 @@ class Person(models.Model):
     probation_start_date = models.DateField(null=True, blank=True)
     first_work_date = models.DateField(null=True, blank=True)
     special_plans = models.JSONField(default=list, blank=True)
+    work_experience_summary = models.TextField(null=True, blank=True, editable=False)
     status = models.CharField(max_length=32, default="ACTIVE")
     employment_status = models.CharField(
         max_length=18, choices=EmploymentStatus.choices, null=True, blank=True, default=None

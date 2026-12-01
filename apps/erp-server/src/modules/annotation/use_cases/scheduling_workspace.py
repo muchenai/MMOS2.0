@@ -270,6 +270,8 @@ def _public(actor, view, project_id, projects):
         elif any("request" in p["actions"] and p["id"] != plan.project_id for p in targets):
             row["actions"] = ["transfer", "loan"]
         row["classification"] = "FULL_TIME" if view == "fulltime" else "INTERN"
+        if plan.person_id:
+            row["_work_experience_summary"] = plan.person.work_experience_summary
         rows.append(row)
     if view == "intern":
         # A project party may still track its reserved leave. The target never
@@ -793,6 +795,15 @@ def scheduling_rows(
             if view in {"requests", "rests"} and row["kind"] in {"TRANSFER", "LEAVE", "EXTRACT"}:
                 row["output_check"] = _output_check(row["arrangement_id"], projects)
     terms = [v.casefold() for v in re.split(r"[\s,，;；、]+", search) if v]
+    pool_search = bool(terms and view in {"fulltime", "intern"})
+    if view in {"fulltime", "intern"}:
+        for row in rows:
+            summary = row.pop("_work_experience_summary", None)
+            if pool_search and summary:
+                sentences = re.split(r"(?<=[。！？!?])|(?<=\.)\s+|\n+", summary)
+                row["workExperienceMatch"] = next(
+                    (s.strip() for s in sentences if any(t in s.casefold() for t in terms)), None
+                )
     today = schedule_today().isoformat()
 
     def matches(row):
@@ -800,6 +811,7 @@ def scheduling_rows(
         return (
             (
                 not terms
+                or row.get("workExperienceMatch")
                 or any(
                     t in row["name"].casefold() or t in (row["employee_no"] or "").casefold()
                     for t in terms
@@ -823,6 +835,16 @@ def scheduling_rows(
         key=lambda pair: pair[1],
     )
     rows = [r for r in rows if matches(r)]
+    if pool_search:
+        summary_matches = {}
+        for row in rows:
+            if row.get("workExperienceMatch"):
+                summary_matches.setdefault(row["person_id"], row)
+        rows = [
+            row
+            for row in rows
+            if row["person_id"] not in summary_matches or summary_matches[row["person_id"]] is row
+        ]
     if view == "roster" and not project_id:
         unique = {}
         for row in sorted(

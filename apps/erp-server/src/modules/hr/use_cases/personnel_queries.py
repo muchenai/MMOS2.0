@@ -46,6 +46,7 @@ def person_detail(actor, person_id):
     return dict(
         **directory_entries([person])[0],
         job_level=person.job_level,
+        workExperienceSummary=person.work_experience_summary or None,
         created_at=person.created_at,
         dossier=person_dossier(actor, person.pk),
         benefits=person_benefits(actor, person.pk),

@@ -84,6 +84,7 @@ class ScheduleRow(Schema):
     actions: list[str]
     classification: str = ""
     classification_reason: str = ""
+    workExperienceMatch: str | None = None
     relation: str = ""
     starts_on: date | None = None
     ends_on: date | None = None

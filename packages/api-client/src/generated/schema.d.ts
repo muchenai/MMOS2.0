@@ -16259,6 +16259,8 @@ export interface components {
             /** Training Scope Version */
             training_scope_version: string | null;
             training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
+            /** Workexperiencesummary */
+            readonly workExperienceSummary?: string | null;
             /** Work Location */
             work_location: string | null;
         };
@@ -26957,6 +26959,8 @@ export interface components {
             special_plans?: string[];
             /** Status */
             status: string;
+            /** Workexperiencesummary */
+            readonly workExperienceSummary: string | null;
         };
         /** PersonDossier */
         PersonDossier: {
@@ -33113,6 +33117,8 @@ export interface components {
              * @default 0
              */
             version: number;
+            /** Workexperiencematch */
+            workExperienceMatch?: string | null;
         };
         /** ScheduleRows */
         ScheduleRows: {

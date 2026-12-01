@@ -149,6 +149,9 @@ from .use_cases.trial_resource_processing import (
     process_trial_resource_inbox_event,
     recover_trial_resource_inbox_events,
 )
+from .work_experience_provider import ResumeError as ResumeError
+from .work_experience_provider import experience_provider as experience_provider
+from .work_experience_provider import inspect_resume_metadata as inspect_resume_metadata
 
 __all__ = [
     "read_finance_approval_snapshot",
@@ -1612,3 +1615,15 @@ __all__ += [
     "recover_personnel_attachments",
     "backfill_personnel_attachment_archives",
 ]
+
+
+def candidate_resume_source(source, record_id, attachments, fingerprint=""):
+    from .use_cases.work_experience_sources import candidate_resume_source as read
+
+    return read(source, record_id, attachments, fingerprint)
+
+
+def personnel_resume_source(employee_no, fingerprint="", *, transport=None):
+    from .use_cases.work_experience_sources import personnel_resume_source as read
+
+    return read(employee_no, fingerprint, transport=transport)

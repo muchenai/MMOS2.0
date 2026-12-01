@@ -31,7 +31,16 @@ def read_candidate_source(source, record_id, *, transport=None):
         raise ValueError(str(exc).replace("contract_", "candidate_", 1)) from None
 
 
-def read_candidate_attachment(source, record_id, field, key, *, transport=None):
+def read_candidate_attachment(
+    source,
+    record_id,
+    field,
+    key,
+    *,
+    transport=None,
+    max_bytes=100 * 1024 * 1024,
+    expected_field_id=None,
+):
     if field not in {"resume_attachment", "minor_certificate", "written_test"}:
         raise ValueError("candidate_attachment_unavailable")
     result = read_candidate_source(source, record_id, transport=transport)
@@ -42,11 +51,13 @@ def read_candidate_attachment(source, record_id, field, key, *, transport=None):
     if attachment is None:
         raise ValueError("candidate_attachment_unavailable")
     config = current_candidate_sync_config()
-    if config.source != source:
+    if config.source != source or (
+        expected_field_id and config.fields.get(field) != expected_field_id
+    ):
         raise ValueError("candidate_configuration_changed")
     try:
         content = CandidateReader(config.table, transport=transport).download_attachment(
-            attachment["file_token"], config.fields[field], record_id, max_bytes=100 * 1024 * 1024
+            attachment["file_token"], config.fields[field], record_id, max_bytes=max_bytes
         )
     except ContractClientError as exc:
         raise ValueError(str(exc).replace("contract_", "candidate_", 1)) from None
