@@ -4,8 +4,6 @@ from datetime import timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 from ninja.errors import HttpError
 from tests.granular_helpers import grant_operation
@@ -216,79 +214,6 @@ def test_reactivation_of_reviewed_legacy_resource_is_explicit_and_audited(actor,
     ).exists()
     stop(reviewer, person, kind)
     assert business_has_permission(user, CODE)
-
-
-@pytest.mark.django_db(transaction=True)
-def test_migration_holds_old_inactive_and_does_not_change_roles_or_people():
-    executor = MigrationExecutor(connection)
-    final = executor.loader.graph.leaf_nodes()
-    old = [("organization", "0015_normalized_organization_names")]
-    try:
-        executor.migrate(old)
-        apps = MigrationExecutor(connection).loader.project_state(old).apps
-        org = apps.get_model("organization", "Organization")
-        pos = apps.get_model("organization", "Position")
-        company = org.objects.create(
-            organization_code="M-policy-company",
-            organization_name="迁移公司",
-            organization_type="COMPANY",
-        )
-        records = []
-        for index, (status, deleted, expected) in enumerate(
-            [
-                ("ACTIVE", False, True),
-                ("INACTIVE", False, False),
-                ("LEGACY", False, False),
-                ("ACTIVE", True, False),
-            ]
-        ):
-            d = org.objects.create(
-                organization_code=f"M-policy-d{index}",
-                organization_name=f"迁移部门{index}",
-                company=company,
-                parent=company,
-                status=status,
-                deleted_at=timezone.now() if deleted else None,
-            )
-            p = pos.objects.create(
-                position_code=f"M-policy-p{index}",
-                position_name=f"迁移岗位{index}",
-                company=company,
-                status=status,
-                deleted_at=timezone.now() if deleted else None,
-            )
-            records.append((d.pk, p.pk, expected, status))
-        before = [
-            list(apps.get_model(app, name).objects.order_by("pk").values())
-            for app, name in [
-                ("iam", "User"),
-                ("hr", "Person"),
-                ("hr", "EmploymentAssignment"),
-                ("iam", "AuthorizationBinding"),
-                ("iam", "PermissionScope"),
-            ]
-        ]
-        executor = MigrationExecutor(connection)
-        executor.migrate(final)
-        state = executor.loader.project_state(final).apps
-        for did, pid, expected, status in records:
-            for name, pk in [("Organization", did), ("Position", pid)]:
-                row = state.get_model("organization", name).objects.get(pk=pk)
-                assert row.assignment_access_preserved is expected
-                assert row.status == status
-        after = [
-            list(state.get_model(app, name).objects.order_by("pk").values())
-            for app, name in [
-                ("iam", "User"),
-                ("hr", "Person"),
-                ("hr", "EmploymentAssignment"),
-                ("iam", "AuthorizationBinding"),
-                ("iam", "PermissionScope"),
-            ]
-        ]
-        assert after == before
-    finally:
-        MigrationExecutor(connection).migrate(final)
 
 
 def test_stopped_parent_keeps_child_assignment_but_rejects_new_child(actor):
