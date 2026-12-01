@@ -14,8 +14,7 @@ from erp_server.business import validated
 from modules.annotation.project_roles import operator_filter
 from modules.approval import services as approvals
 from modules.audit.services import record_business_operation
-from modules.iam.models import User
-from modules.iam.services import user_display_names
+from modules.iam.services import active_user, user_display_names
 
 from ..models import Project, ProjectOutputConfiguration, ProjectOutputSyncJob
 from ..output_schemas import OutputSyncInput, OutputSyncReview
@@ -39,9 +38,7 @@ def today():
 
 
 def fresh_actor(actor):
-    fresh = User.objects.filter(
-        pk=getattr(actor, "pk", None), is_active=True, is_integration_principal=False
-    ).first()
+    fresh = active_user(getattr(actor, "pk", None), exclude_authorities=False)
     if not fresh:
         raise PermissionDenied
     return fresh

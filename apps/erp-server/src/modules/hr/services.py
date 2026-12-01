@@ -85,6 +85,7 @@ from .use_cases.project_training_periods import (
     training_policy,
 )
 from .use_cases.renewal_discovery import discover_contract_renewals, scan_contract_renewals
+from .use_cases.renewal_policy import record_person_id as renewal_person_id
 from .use_cases.renewal_reminders import refresh_contract_renewal_reminders
 from .use_cases.renewal_tasks import sync_contract_renewal_pm_tasks
 from .use_cases.training_checkout_identity import (
@@ -341,6 +342,7 @@ __all__ = [
     "transfer_contract_renewal_to_hr",
     "refresh_contract_renewal_reminders",
     "sync_contract_renewal_pm_tasks",
+    "renewal_person_id",
     "discover_contract_renewals",
     "scan_contract_renewals",
     "change_primary_assignment",

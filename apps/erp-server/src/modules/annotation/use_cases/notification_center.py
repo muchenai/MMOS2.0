@@ -9,10 +9,17 @@ from ninja.errors import HttpError
 
 from modules.iam.services import authorization_read_scope
 
-from ..models import ProjectNotification, ProjectNotificationRead, ProjectOutputNotice, ReminderRead
+from ..models import (
+    ProjectNotification,
+    ProjectNotificationRead,
+    ProjectOutputNotice,
+    ReminderIncident,
+    ReminderRead,
+)
 from .output_access import output_project_allowed
 from .output_diagnostics import job_error_message
 from .output_notifications import output_notice_rows
+from .output_requests import fresh_actor
 from .personnel_notices import visible_personnel_schedule_notices
 from .project_notifications import _notifications
 from .reminders import _visible
@@ -20,18 +27,26 @@ from .reminders import _visible
 CATEGORIES = {"output_sync": "output", "runtime": "system"}
 
 
-def _sources(actor):
+def _other_sources(actor, *, unread_only=False):
     from modules.hr.services import training_reminder_notifications
 
-    actor, outputs, output_auth = output_notice_rows(actor)
-    actor, incidents, costs = _visible(actor, output_auth=output_auth)
     try:
         projects = _notifications(actor)
     except PermissionDenied:
         projects = ProjectNotification.objects.none().annotate(is_read=Value(False))
-    schedules = visible_personnel_schedule_notices(actor).annotate(
+    schedules = visible_personnel_schedule_notices(actor, unread_only=unread_only).annotate(
         is_read=Case(When(read_at__isnull=False, then=Value(True)), default=Value(False))
     )
+    return {
+        "project": projects,
+        "schedule": schedules,
+        "training": training_reminder_notifications(actor),
+    }
+
+
+def _sources(actor, *, unread_only=False):
+    actor, outputs, output_auth = output_notice_rows(actor)
+    actor, incidents, costs = _visible(actor, output_auth=output_auth)
     # A read of the current job after the occurrence preserves legacy state. A
     # read of an earlier job (or earlier generation) cannot acknowledge a recurrence.
     legacy_read = outputs.filter(
@@ -63,11 +78,9 @@ def _sources(actor):
     return (
         actor,
         {
-            "project": projects,
+            **_other_sources(actor, unread_only=unread_only),
             "output": outputs.filter(covered=False),
             "reminder": incidents,
-            "schedule": schedules,
-            "training": training_reminder_notifications(actor),
         },
         outputs,
         costs,
@@ -76,17 +89,27 @@ def _sources(actor):
 
 
 def _unread(sources):
-    return sum(
+    unread_ids = [
         (rows.filter(resolved_at__isnull=True) if source == "reminder" else rows)
         .filter(is_read=False)
-        .count()
+        .order_by()
+        .values("pk")
         for source, rows in sources.items()
-    )
+    ]
+    return unread_ids[0].union(*unread_ids[1:], all=True).count()
 
 
 @authorization_read_scope
 def notification_center_unread_count(actor):
-    _, sources, _, _, _ = _sources(actor)
+    actor = fresh_actor(actor)
+    # Either an unread historical output or an open incident requires the full
+    # visibility and de-duplication rules. An empty pair cannot contribute.
+    outputs = ProjectOutputNotice.objects.filter(recipient=actor, read_at__isnull=True).values("pk")
+    incidents = ReminderIncident.objects.filter(resolved_at__isnull=True).values("pk")
+    if outputs.order_by().union(incidents.order_by(), all=True).exists():
+        _, sources, _, _, _ = _sources(actor, unread_only=True)
+    else:
+        sources = _other_sources(actor, unread_only=True)
     return {"unread_count": _unread(sources)}
 
 

@@ -1,16 +1,18 @@
 """Company CNY balance and signed, revision-bound opening confirmation.
 
 All cash-effect writers lock structure, then cash book, before source records.
-Read projections batch the full ledger once; row filters never change balances.
+Journal rows use account-wide evidence; display filters never change balances.
 """
 
 import hashlib
 import json
+from datetime import date, time
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
+from django.db.models import Case, Count, F, Q, Sum, When
 from django.utils import timezone
 from ninja.errors import HttpError
 from pydantic import ValidationError
@@ -49,16 +51,16 @@ def advance_cash_book(book):
 
 
 def balance_capabilities(actor, *, context=None):
-    context = context or require_finance_workspace(actor)
     from modules.iam.models import User
 
-    current = User.objects.get(pk=actor.pk)
+    context = require_finance_workspace(actor, context=context)
+    legacy_user = None if context.granular else User.objects.get(pk=actor.pk)
 
     def allowed(code):
         return (
             context.scopes.get("annotation." + code) == "all"
-            if context.granular
-            else current.has_perm("annotation." + code)
+            if legacy_user is None
+            else legacy_user.has_perm("annotation." + code)
         )
 
     access = finance_field_access(actor, "cash_balance", context=context)
@@ -392,104 +394,107 @@ def _account_running_balances(actor, items):
     )
     if not visible:
         return items
-    from datetime import time
-
-    from django.utils import timezone
-
     from ...models.bank_imports import BankImportRow
-    from ..banking.balances import calculate_account
+    from ..banking.balances import unreconciled_import_accounts
 
-    accounts = {row.pk: row for row in BankAccount.objects.all()}
-    rows = list(
-        CashJournalEntry.objects.order_by("business_date", "pk").values(
-            "id",
-            "bank_account_id",
-            "business_date",
-            "income",
-            "expense",
-            "status",
-            "is_opening",
-            "inclusion_state",
-            "version",
-        )
-    )
-    rows_by_account = {}
-    for row in rows:
-        rows_by_account.setdefault(row["bank_account_id"], []).append(
-            {
-                key: row[key]
-                for key in (
-                    "id",
-                    "business_date",
-                    "income",
-                    "expense",
-                    "status",
-                    "is_opening",
-                    "inclusion_state",
-                    "version",
-                )
-            }
-        )
-    from ...models.banking import BankTransferIntent
-    from ..banking.transfers import transfer_ids
-
-    internal = transfer_ids() | set(
-        BankTransferIntent.objects.filter(status="ACTIVE").values_list("entry_id", flat=True)
-    )
-    incomplete = {
-        key
-        for key, account in accounts.items()
-        if calculate_account(account, rows=rows_by_account.get(key, []), internal=internal)[
-            "readiness"
-        ]
-        != "READY"
+    selected = {item["id"]: item for item in items}
+    for item in items:
+        item["balance_status"] = "BEFORE_OPENING"
+    accounts = {
+        account.pk: account
+        for account in BankAccount.objects.filter(
+            pk__in={item["bank_account_id"] for item in items if item["bank_account_id"]},
+            opening_date__isnull=False,
+        ).only("opening_amount", "opening_date", "version")
     }
+    days = [
+        date.fromisoformat(item["business_date"])
+        for item in items
+        if item["bank_account_id"] in accounts
+    ]
+    if not days:
+        return items
+    start, end = min(days), max(days)
+    eligible = CashJournalEntry.objects.filter(
+        bank_account_id__in=accounts,
+        business_date__gte=F("bank_account__opening_date"),
+    )
+    totals = {pk: account.opening_amount or ZERO for pk, account in accounts.items()}
+    pending = unreconciled_import_accounts(accounts.values())
+    pending.update(pk for pk, account in accounts.items() if account.opening_amount is None)
+    # One statement sees a single ledger revision, even when a correction moves an
+    # expense from the prefix into the displayed interval. Keep one group per
+    # window entry; all earlier amounts and later active warnings share a group.
+    in_window = Q(business_date__range=(start, end))
+    posted = Q(status="ACTIVE", inclusion_state="POSTED", is_opening=False)
+    review = Q(inclusion_state="PENDING_REVIEW")
+    active_review = Q(status="ACTIVE") & review
+    activity = (
+        eligible.filter(Q(business_date__lte=end) | active_review)
+        .order_by()
+        .values(
+            "bank_account_id",
+            entry_id=Case(When(in_window, then="pk")),
+            entry_day=Case(When(in_window, then="business_date")),
+        )
+        .annotate(
+            net=Sum(F("income") - F("expense"), filter=posted),
+            reviews=Count("pk", filter=review),
+            active_reviews=Count("pk", filter=active_review),
+        )
+    )
+    rows = []
+    for row in activity:
+        account_id = row["bank_account_id"]
+        if row["active_reviews"]:
+            pending.add(account_id)
+        if row["entry_id"] is None:
+            totals[account_id] += row["net"] or ZERO
+            if row["reviews"]:
+                pending.add(account_id)
+        else:
+            rows.append(row)
     source_times = {
         row["entry_id"]: timezone.localtime(row["transaction_at"]).time().replace(tzinfo=None)
         for row in BankImportRow.objects.filter(
             status__in=["POSTED", "MATCHED"],
             batch__status="CONFIRMED",
-            entry__isnull=False,
+            entry__in=eligible.filter(in_window),
             transaction_at__isnull=False,
         ).values("entry_id", "transaction_at")
     }
-    selected = {item["id"]: item for item in items}
-    totals = {key: row.opening_amount for key, row in accounts.items()}
-    pending = set()
     rows.sort(
-        key=lambda row: (row["business_date"], source_times.get(row["id"], time.min), row["id"])
+        key=lambda row: (
+            row["entry_day"],
+            source_times.get(row["entry_id"], time.min),
+            row["entry_id"],
+        )
     )
     date_only_days = {
-        (row["bank_account_id"], row["business_date"])
+        (row["bank_account_id"], row["entry_day"])
         for row in rows
-        if row["id"] not in source_times and _effective(row)
+        if row["entry_id"] not in source_times and row["net"] is not None
     }
     for row in rows:
-        account = accounts.get(row["bank_account_id"])
-        if not account or not account.opening_date or row["business_date"] < account.opening_date:
-            if row["id"] in selected:
-                selected[row["id"]]["balance_status"] = "BEFORE_OPENING"
-            continue
-        before = totals[account.pk]
-        if _pending(row) or account.pk in incomplete:
-            pending.add(account.pk)
-        if _effective(row):
-            totals[account.pk] += row["income"] - row["expense"]
-        if row["id"] in selected:
-            item = selected[row["id"]]
+        account_id = row["bank_account_id"]
+        before = totals[account_id]
+        if row["reviews"]:
+            pending.add(account_id)
+        if row["net"] is not None:
+            totals[account_id] += row["net"]
+        if row["entry_id"] in selected:
+            item = selected[row["entry_id"]]
             uncertain_time = (
-                row["id"] in source_times and (account.pk, row["business_date"]) in date_only_days
+                row["entry_id"] in source_times and (account_id, row["entry_day"]) in date_only_days
             )
+            known = account_id not in pending and not uncertain_time
+            balance = money(totals[account_id]) if known else None
             item.update(
-                balance_before=None if account.pk in pending or uncertain_time else money(before),
-                balance=None
-                if account.pk in pending or uncertain_time
-                else money(totals[account.pk]),
-                account_balance=None
-                if account.pk in pending or uncertain_time
-                else money(totals[account.pk]),
+                balance_before=money(before) if known else None,
+                balance=balance,
+                account_balance=balance,
                 balance_status="PENDING_REVIEW"
-                if account.pk in pending
+                if account_id in pending
                 else "TIME_UNCERTAIN"
                 if uncertain_time
                 else "READY",

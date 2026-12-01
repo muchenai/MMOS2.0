@@ -226,8 +226,17 @@ def cash_operation_capabilities(scopes, *, granular=True):
 
 
 def require_cash_permission(actor, write=False, *, operation=None):
-    auth = authorization(actor)
-    operations = cash_operation_capabilities(auth["scopes"], granular=auth["granular"])
+    from modules.iam.services import require_finance_workspace
+
+    finance = require_finance_workspace(actor)
+    if finance.granular:
+        scopes = finance.scopes
+    else:
+        scopes = project_authorization_summary(
+            actor,
+            permission_codes=("annotation.view_cash_journal", "annotation.manage_cash_journal"),
+        )["scopes"]
+    operations = cash_operation_capabilities(scopes, granular=finance.granular)
     code = {
         "create": "annotation.create_cash_entry",
         "allocate": "annotation.allocate_cash_entry",

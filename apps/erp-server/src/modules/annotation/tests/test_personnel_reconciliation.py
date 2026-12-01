@@ -1163,6 +1163,27 @@ def test_revisions_keep_project_review_until_threshold_crosses_again(hours_sourc
     assert PersonnelScheduleEvent.objects.filter(action="cross_project_hours").count() == 4
 
 
+def test_badge_skips_case_visibility_for_previously_read_hours_warnings(hours_sources):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.annotation.models import PersonnelOutputCase, PersonnelScheduleNotice
+
+    f, fact = hours_sources
+    publish(create_hours(f, f.source, 7, day=fact.work_date))
+    publish(fact)
+    notice = PersonnelScheduleNotice.objects.get(
+        person=f.receiver_person, event__action="cross_project_hours"
+    )
+    before = services.notification_center_unread_count(f.receiver)["unread_count"]
+    services.notification_center_read(f.receiver, f"schedule:{notice.pk}")
+    with CaptureQueriesContext(connection) as queries:
+        after = services.notification_center_unread_count(f.receiver)["unread_count"]
+    assert before == after + 1
+    assert not any(PersonnelOutputCase._meta.db_table in q["sql"] for q in queries)
+    assert after == services.notification_center_list(f.receiver)["unread_count"]
+
+
 def test_personal_warning_visibility_query_count_is_bounded(hours_sources):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext

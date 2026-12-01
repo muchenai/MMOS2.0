@@ -1,14 +1,18 @@
 """Account-only balances, explicit cutover and revision-bound reconciliations."""
 
+from collections import defaultdict
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from ...bank_schemas import BankReconciliationInput
+from ...models.bank_imports import BankImportBatch
 from ...models.banking import Bank, BankAccount, BankReconciliation
+from ...models.cash_journal import CashJournalEntry
 from ..operations.cash_balance import today
 from ..operations.cash_commands import _validate, command_hash
 from ..operations.cash_queries import _filter_dates
@@ -16,21 +20,78 @@ from .access import access, bank_read_scope, project, require_bank_action, requi
 from .accounts import account_out, audit, lock_banking, page, remember, replay
 
 ZERO = Decimal("0.00")
+LEDGER_FIELDS = (
+    "id",
+    "business_date",
+    "income",
+    "expense",
+    "status",
+    "inclusion_state",
+    "is_opening",
+    "version",
+)
 
 
 def ledger(account):
-    return list(
-        account.cash_entries.order_by("business_date", "pk").values(
-            "id",
-            "business_date",
-            "income",
-            "expense",
-            "status",
-            "inclusion_state",
-            "is_opening",
-            "version",
+    return list(account.cash_entries.order_by("business_date", "pk").values(*LEDGER_FIELDS))
+
+
+def unreconciled_import_accounts(accounts, *, ledgers=None):
+    """Find skipped/conflicted imports without a covering zero-difference reconciliation."""
+    account_versions = {account.pk: account.version for account in accounts}
+    batches = list(
+        BankImportBatch.objects.filter(
+            account_id__in=account_versions,
+            status="CONFIRMED",
+            completeness_pending=True,
         )
+        .values("pk", "account_id", "confirmed_at")
+        .annotate(latest=Max("rows__transaction_at"))
     )
+    if not batches:
+        return set()
+
+    accounts_with_gaps = {batch["account_id"] for batch in batches}
+    # A correction can change the opening amount without changing the ledger digest.
+    # Require the same account version that supplied the displayed opening amount.
+    matching_versions = Q()
+    for account_id in accounts_with_gaps:
+        matching_versions |= Q(account_id=account_id, account_version=account_versions[account_id])
+    checks = defaultdict(list)
+    for account_id, digest, created, as_of in BankReconciliation.objects.filter(
+        matching_versions, difference=0
+    ).values_list("account_id", "ledger_digest", "created_at", "as_of_date"):
+        checks[account_id].append((digest, created, as_of))
+    if not checks:
+        return accounts_with_gaps
+
+    if ledgers is None:
+        # The posted digest covers the whole account in ledger() order, including later rows.
+        ledgers = defaultdict(list)
+        for row in (
+            CashJournalEntry.objects.filter(bank_account_id__in=checks)
+            .order_by("business_date", "pk")
+            .values("bank_account_id", *LEDGER_FIELDS)
+        ):
+            account_id = row.pop("bank_account_id")
+            ledgers[account_id].append(row)
+    digests = {account_id: command_hash(ledgers.get(account_id, [])) for account_id in checks}
+    unresolved = set()
+    for batch in batches:
+        account_id, confirmed = batch["account_id"], batch["confirmed_at"]
+        # A fully skipped file with no valid transaction date is covered from its confirmation day.
+        last = batch["latest"] or confirmed
+        last_date = timezone.localtime(last).date() if last else None
+        if (
+            not last_date
+            or not confirmed
+            or not any(
+                digest == digests[account_id] and created >= confirmed and as_of >= last_date
+                for digest, created, as_of in checks.get(account_id, ())
+            )
+        ):
+            unresolved.add(account_id)
+    return unresolved
 
 
 def calculate_account(
@@ -56,32 +117,9 @@ def calculate_account(
         and r["status"] == "ACTIVE"
         and r["inclusion_state"] == "PENDING_REVIEW"
     ]
-    # A skipped/conflicted source is an incompleteness warning, never a fabricated zero.
-    imports = getattr(account, "bank_import_batches", None)
-    reconciliations = account.reconciliations.filter(
-        difference=0, account_version=account.version, ledger_digest=command_hash(rows)
-    ).order_by("-created_at")
-    incomplete = False
-    if not ignore_incomplete and imports is not None:
-        for batch in imports.filter(status="CONFIRMED", completeness_pending=True):
-            last_date = batch.rows.aggregate(latest=Max("transaction_at"))["latest"]
-            if last_date and hasattr(last_date, "date"):
-                from django.utils import timezone
-
-                last_date = timezone.localtime(last_date).date()
-            elif batch.confirmed_at:
-                from django.utils import timezone
-
-                # Fully excluded invalid-date files can be closed by an explicit
-                # account reconciliation covering the day of that decision.
-                last_date = timezone.localtime(batch.confirmed_at).date()
-            if (
-                not last_date
-                or not reconciliations.filter(
-                    created_at__gte=batch.confirmed_at, as_of_date__gte=last_date
-                ).exists()
-            ):
-                incomplete = True
+    incomplete = not ignore_incomplete and bool(
+        unreconciled_import_accounts([account], ledgers={account.pk: rows})
+    )
 
     def at(day, inclusive=True):
         if (
