@@ -89,7 +89,6 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
   const [visibleKeys, setVisibleKeys] = useState<ProjectColumnKey[]>(() => readProjectColumns(userId));
   const [draftKeys, setDraftKeys] = useState<ProjectColumnKey[]>(visibleKeys);
   const [columnsOpen, setColumnsOpen] = useState(false);
-  const importCapability = useResource(api.historicalImportCapabilities, { refreshOnPermissionsChanged: true });
 
   const updateDraftFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     setDraftFilters((current) => ({ ...current, [key]: Array.isArray(value) && !value.length ? undefined : value }));
@@ -214,7 +213,6 @@ export function ProjectList({ manageAll, navigate, quoting = false, userId, canV
         <Button icon={<FilterOutlined aria-hidden />} aria-label="筛选" aria-expanded={showFilters} onClick={openFilters}>{filterCount ? `筛选（${filterCount}）` : "筛选"}</Button>
         {(filterCount > 0 || search) && <Button onClick={clear}>清除筛选</Button>}
         <Button icon={<SlidersOutlined rotate={90} aria-hidden />} onClick={() => { setDraftKeys(visibleKeys); setColumnsOpen(true); }}>列配置</Button>
-        {importCapability.data?.allowed && <Button onClick={() => navigate("/projects/historical-import")}>历史项目导入</Button>}
         {manageAll && <Button type="primary" onClick={() => navigate("/projects/new")}>创建项目</Button>}
       </>}
 
