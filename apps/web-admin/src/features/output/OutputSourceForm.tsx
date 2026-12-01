@@ -11,6 +11,7 @@ import {
   Select,
   Space,
   Tag,
+  Tabs,
 } from "antd";
 import type { Schema } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
@@ -18,7 +19,6 @@ import { ApiError } from "../projects/api";
 import { outputApi, sourceStatus, type OutputConfig } from "./api";
 import { outputError, outputSourceError } from "./presentation";
 import "./output-source-form.css";
-import { OutputMetricBasis } from "./OutputMetricBasis";
 export type OutputSourceDraft = { getDraft: () => Promise<Schema["OutputConfigurationInput"] | null>; refreshVersion: () => Promise<void> };
 const selectionPrompt = "请选择子表或视图";
 type SourceChoice = { label: string; value: string };
@@ -38,14 +38,22 @@ function sourceFingerprint(values: { kind?: unknown; table_url?: unknown; file_i
     mapping: Object.entries(mapping).sort(([left], [right]) => left.localeCompare(right)),
   });
 }
-export function OutputSourceSummary({ config }: { config: OutputConfig }) {
+export function OutputBasisNote({ config }: { config: OutputConfig }) {
+  return <Descriptions size="small" column={1} items={[{
+    key: "quantity-basis",
+    label: "产量统计口径",
+    children: `${config.quantity_basis === "EFFECTIVE" ? "有效产量" : "产出量"}。人效按同一工作类型的有效产量合计 ÷ 出勤工时合计计算。`,
+  }]} />;
+}
+
+export function OutputSourceSummary({ config, showBasis = true }: { config: OutputConfig; showBasis?: boolean }) {
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
+      {showBasis && <OutputBasisNote config={config} />}
       <Descriptions
         size="small"
         column={1}
         items={[
-          { key: "quantity-basis", label: "产量统计口径", children: config.quantity_basis === "EFFECTIVE" ? "有效产量" : "产出量" },
           {
             key: "status",
             label: "来源状态",
@@ -120,7 +128,8 @@ export function OutputSourceForm({
   onPendingChange,
   draftRef,
   onDirtyChange,
-  disabled = false,
+  disabled: sourceLocked = false,
+  savedConfig,
 }: {
   config: OutputConfig;
   onSaved: () => void;
@@ -129,35 +138,34 @@ export function OutputSourceForm({
   draftRef?: Ref<OutputSourceDraft>;
   onDirtyChange?: (dirty: boolean) => void;
   disabled?: boolean;
+  savedConfig?: OutputConfig;
 }) {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const kind = Form.useWatch("kind", form);
-  const watchedValues = Form.useWatch([], form);
+  const watchedValues = Form.useWatch([], { form, preserve: true });
   const [preview, setPreview] = useState<Schema["OutputMappingPreview"]>();
+  const [tab, setTab] = useState("source");
   const previewPanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (preview) previewPanel.current?.scrollIntoView?.({ block: "nearest" });
-  }, [preview]);
+    if (preview && !savedConfig) previewPanel.current?.scrollIntoView?.({ block: "nearest" });
+  }, [preview, savedConfig]);
   const [mapping, setMapping] = useState<Record<string, string>>(
     config.field_mapping || {},
   );
   const [version, setVersion] = useState(config.version);
   const [confirmed, setConfirmed] = useState(false);
   const [pending, setPending] = useState(false);
-  const [showMatched, setShowMatched] = useState(false);
+  const [fieldTab, setFieldTab] = useState("unmatched");
   const [showColumnDetails, setShowColumnDetails] = useState(false);
   const [error, setError] = useState<Error>();
   const [filename, setFilename] = useState(config.file_name);
   const [{ options, manual }, setSourceChoices] = useState<{ options: SourceChoice[]; manual?: string }>({ options: [] });
   const selected = chosenSource(options, String(watchedValues?.table_url || "").trim(), manual);
   const dirty = Boolean(watchedValues && sourceFingerprint(watchedValues, mapping, selected) !== sourceFingerprint(config, config.field_mapping || {}));
-  const [basisPending, setBasisPending] = useState(false);
-  const [basisDirty, setBasisDirty] = useState(false);
-  useEffect(() => { onDirtyChange?.(dirty || basisDirty); }, [dirty, basisDirty, onDirtyChange]);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   const [resolving, setResolving] = useState(false);
-  const sourceLocked = disabled || basisPending || basisDirty;
-  useEffect(() => { onPendingChange?.(pending || resolving || basisPending); }, [pending, resolving, basisPending, onPendingChange]);
+  useEffect(() => { onPendingChange?.(pending || resolving); }, [pending, resolving, onPendingChange]);
   const generation = useRef(0);
   const lock = useRef(false),
     active = useRef(true);
@@ -302,9 +310,9 @@ export function OutputSourceForm({
       const next = await outputApi.preview(config.project_id, payload(values, resolvedUrl));
       if (active.current && generation.current === requestGeneration) {
         setPreview(next);
-        setShowMatched(next.canonical_columns.every(target =>
-          next.actual_columns.includes(target) || (confirmed && next.actual_columns.includes(mapping[target])),
-        ));
+        setFieldTab("unmatched");
+        setShowColumnDetails(false);
+        if (savedConfig) setTab("preview");
       }
     } catch (cause) {
       if (generation.current === requestGeneration && !(cause && typeof cause === "object" && "errorFields" in cause))
@@ -424,32 +432,15 @@ export function OutputSourceForm({
     ),
   );
   const normalColumns = matchedColumns.filter(target => !mapping[target] || confirmed);
-  const pendingColumns = preview?.canonical_columns.filter(target => !normalColumns.includes(target) && (mapping[target] || preview.suggested_mapping[target])) || [];
+  const unmatchedColumns = preview?.canonical_columns.filter(target => !normalColumns.includes(target)) || [];
+  const pendingColumns = unmatchedColumns.filter(target => mapping[target] || preview?.suggested_mapping[target]);
+  let activeFieldTab = fieldTab;
+  if (!unmatchedColumns.length) activeFieldTab = "matched";
+  else if (!normalColumns.length) activeFieldTab = "unmatched";
   const missingRequiredColumns = preview?.missing_required_columns || [];
   if (!config.can_edit) return <OutputSourceSummary config={config} />;
-  return (
+  const sourceFields = (
     <>
-    <OutputMetricBasis key={`${config.project_id}:${config.metric_version}`} config={config} onPendingChange={setBasisPending} onDirtyChange={setBasisDirty} disabled={disabled || pending || resolving || dirty} onSaved={onSaved} onDenied={onDenied} />
-    <Form
-      form={form}
-      className="output-source-form"
-      layout="vertical"
-      disabled={pending || sourceLocked}
-      onValuesChange={() => {
-        generation.current += 1;
-        setError(undefined);
-        setSourceChoices({ options: [] });
-        setPreview(undefined);
-        setMapping({});
-        setConfirmed(false);
-      }}
-      initialValues={{
-        kind: config.kind || "FEISHU",
-        table_url: config.table_url,
-        file_id: config.file_id,
-        sheet_name: config.sheet_name,
-      }}
-    >
       <Form.Item name="kind" label="来源类型">
         <Select
           options={[
@@ -529,9 +520,10 @@ export function OutputSourceForm({
           : "请核对所选子表或视图，保存后固定绑定。"}</p>
         <p>预览仅校验表头；同步读取完整数据，失败时保留历史记录。</p>
       </details>
-      <Button loading={pending} onClick={() => void inspect()}>
-        预览字段
-      </Button>
+    </>
+  );
+  const previewFields = (
+    <>
       {preview && (
         <div ref={previewPanel} className="output-source-preview" aria-live="polite">
           <Alert showIcon type="info"
@@ -541,8 +533,8 @@ export function OutputSourceForm({
               : "预览仅校验表头，同步时校验完整数据。"}
             style={{ marginBottom: 12 }} />
           <div className="output-source-preview-summary">
-            <div className="output-source-preview-counts"><Tag color="success">已匹配 {normalColumns.length}</Tag><Tag color="processing">待确认 {pendingColumns.length}</Tag><Tag color="warning">缺失 {preview.canonical_columns.length - normalColumns.length - pendingColumns.length}</Tag>{missingRequiredColumns.length > 0 && <Tag color="error">必填缺失 {missingRequiredColumns.length}</Tag>}<Tag>未使用 {skippedColumns.length}</Tag></div>
-            <Button type="link" onClick={() => setShowColumnDetails(value => !value)}>{showColumnDetails ? "收起列名详情" : "查看列名详情"}</Button>
+            <div className="output-source-preview-counts"><Tag color="success">已匹配 {normalColumns.length}</Tag><Tag color="processing">待确认 {pendingColumns.length}</Tag><Tag color="warning">缺失 {unmatchedColumns.length - pendingColumns.length}</Tag>{missingRequiredColumns.length > 0 && <Tag color="error">必填缺失 {missingRequiredColumns.length}</Tag>}<Tag>未使用 {skippedColumns.length}</Tag></div>
+            <Button type="link" aria-expanded={showColumnDetails} onClick={() => setShowColumnDetails(value => !value)}>{showColumnDetails ? "收起列名详情" : "查看列名详情"}</Button>
           {showColumnDetails && <div>
           <p>实际列：{preview.actual_columns.join("、") || "—"}</p>
           <p>已匹配列：{matchedColumns.join("、") || "—"}</p>
@@ -591,61 +583,102 @@ export function OutputSourceForm({
               style={{ marginBottom: 12 }}
             />
           )}
-          <div className="output-source-mapping-scroll">
-          <table className="output-source-mapping" aria-label="字段预览与映射">
-            <thead><tr><th>系统字段</th><th>来源列</th><th>状态</th></tr></thead>
-            <tbody>{[...preview.canonical_columns.filter(target => !normalColumns.includes(target)), ...(showMatched ? normalColumns : [])].map((target) => (
-              <tr key={target}>
-                <th scope="row">
-                  {target}
-                  {preview.suggested_mapping[target] && (
-                    <small style={{ display: "block" }}>
-                      建议：{preview.suggested_mapping[target]}
-                    </small>
-                  )}
-                </th>
-                <td>
-                <Select
-                  aria-label={`字段映射：${target}`}
-                  allowClear
-                  disabled={sourceLocked || pending || preview.actual_columns.includes(target)}
-                  value={mapping[target]}
-                  placeholder={
-                    preview.actual_columns.includes(target)
-                      ? `使用原名列：${target}`
-                      : "不映射，保留缺失值"
-                  }
-                  options={preview.actual_columns
-                    .filter((column) => column !== target)
-                    .map((column) => ({
-                      value: column,
-                      label: column,
-                      disabled:
-                        preview.canonical_columns.includes(column) ||
-                        Object.entries(mapping).some(
-                          ([key, value]) => key !== target && value === column,
-                        ),
-                    }))}
-                  onChange={(value) => {
-                    setMapping((current) => {
-                      const next = { ...current };
-                      if (value) next[target] = value;
-                      else delete next[target];
-                      return next;
-                    });
-                    setConfirmed(false);
-                  }}
-                />
-                </td>
-                <td><Tag color={normalColumns.includes(target) ? "success" : pendingColumns.includes(target) ? "processing" : "warning"}>{normalColumns.includes(target) ? "已匹配" : pendingColumns.includes(target) ? "待确认映射" : "缺失"}</Tag></td>
-              </tr>
-            ))}</tbody>
-          </table>
-          </div>
-          {normalColumns.length > 0 && <Button type="link" onClick={() => setShowMatched(value => !value)}>{showMatched ? "收起" : "展开"}已匹配字段（{normalColumns.length}）</Button>}
+          <Tabs
+            size="small"
+            type="card"
+            aria-label="字段匹配状态"
+            activeKey={activeFieldTab}
+            onChange={setFieldTab}
+            destroyOnHidden
+            items={[
+              { key: "unmatched", name: "未匹配", columns: unmatchedColumns },
+              { key: "matched", name: "已匹配", columns: normalColumns },
+            ].map(({ key, name, columns }) => ({
+              key,
+              label: `${name}（${columns.length}）`,
+              disabled: columns.length === 0,
+              children: columns.length > 0 && (
+                <div className="output-source-mapping-scroll">
+                  <table className="output-source-mapping" aria-label="字段预览与映射">
+                    <thead><tr><th>系统字段</th><th>来源列</th><th>状态</th></tr></thead>
+                    <tbody>{columns.map((target) => (
+                      <tr key={target}>
+                        <th scope="row">
+                          {target}
+                          {preview.suggested_mapping[target] && (
+                            <small style={{ display: "block" }}>
+                              建议：{preview.suggested_mapping[target]}
+                            </small>
+                          )}
+                        </th>
+                        <td>
+                        {preview.actual_columns.includes(target) ? (mapping[target] || target) : <Select
+                          aria-label={`字段映射：${target}`}
+                          allowClear
+                          disabled={sourceLocked || pending}
+                          value={mapping[target]}
+                          placeholder="不映射，保留缺失值"
+                          options={preview.actual_columns
+                            .filter((column) => column !== target)
+                            .map((column) => ({
+                              value: column,
+                              label: column,
+                              disabled:
+                                preview.canonical_columns.includes(column) ||
+                                Object.entries(mapping).some(
+                                  ([key, value]) => key !== target && value === column,
+                                ),
+                            }))}
+                          onChange={(value) => {
+                            setMapping((current) => {
+                              const next = { ...current };
+                              if (value) next[target] = value;
+                              else delete next[target];
+                              return next;
+                            });
+                            setConfirmed(false);
+                          }}
+                        />}
+                        </td>
+                        <td><Tag color={normalColumns.includes(target) ? "success" : pendingColumns.includes(target) ? "processing" : "warning"}>{normalColumns.includes(target) ? "已匹配" : pendingColumns.includes(target) ? "待确认映射" : "缺失"}</Tag></td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              ),
+            }))}
+          />
         </div>
       )}
-      {Object.keys(mapping).length > 0 && (
+    </>
+  );
+  return (
+    <Form
+      form={form}
+      className={savedConfig ? "output-source-form output-source-form--tabs" : "output-source-form"}
+      layout="vertical"
+      disabled={pending || sourceLocked}
+      onValuesChange={() => {
+        generation.current += 1;
+        setError(undefined);
+        setSourceChoices({ options: [] });
+        setPreview(undefined);
+        setMapping({});
+        setConfirmed(false);
+      }}
+      initialValues={{
+        kind: config.kind || "FEISHU",
+        table_url: config.table_url,
+        file_id: config.file_id,
+        sheet_name: config.sheet_name,
+      }}
+    >
+      {savedConfig ? <Tabs activeKey={tab === "preview" && !preview ? "source" : tab} onChange={setTab} items={[
+        { key: "source", label: "来源设置", forceRender: true, children: sourceFields },
+        { key: "preview", label: "字段预览", disabled: !preview, children: previewFields },
+        { key: "saved", label: "已保存配置", children: <OutputSourceSummary config={savedConfig} showBasis={false} /> },
+      ]} /> : <>{sourceFields}{previewFields}</>}
+      {tab !== "saved" && Object.keys(mapping).length > 0 && (
         <Checkbox
           aria-label="确认使用以上字段映射"
           checked={confirmed}
@@ -668,24 +701,28 @@ export function OutputSourceForm({
           }
         />
       )}
-      {!draftRef && <Space style={{ marginTop: 16 }}>
-        <Button type="primary" loading={pending} onClick={() => void save()}>
-          保存产出配置
+      {tab !== "saved" && <div className="output-source-actions">
+        <Button loading={pending} onClick={() => void inspect()}>
+          预览字段
         </Button>
-        {!["UNCONFIGURED", "DISABLED"].includes(config.status) && (
-          <Popconfirm
-            title="停用当前产出来源？"
-            description="历史产出保留，后续任务不再使用此配置。"
-            onConfirm={() => void disable()}
-            disabled={pending || sourceLocked}
-          >
-            <Button danger disabled={pending || sourceLocked}>
-              停用来源
-            </Button>
-          </Popconfirm>
-        )}
-      </Space>}
+        {!draftRef && <>
+          <Button type="primary" loading={pending} onClick={() => void save()}>
+            保存产出配置
+          </Button>
+          {!["UNCONFIGURED", "DISABLED"].includes(config.status) && (
+            <Popconfirm
+              title="停用当前产出来源？"
+              description="历史产出保留，后续任务不再使用此配置。"
+              onConfirm={() => void disable()}
+              disabled={pending || sourceLocked}
+            >
+              <Button danger disabled={pending || sourceLocked}>
+                停用来源
+              </Button>
+            </Popconfirm>
+          )}
+        </>}
+      </div>}
     </Form>
-    </>
   );
 }

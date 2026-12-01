@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Descriptions, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography } from "antd";
-import { DateInput, EntityListPage, ObjectDetailPage, useStickyStack } from "@mmos/ui";
+import { DateInput, EntityListPage, FilterPanel, ObjectDetailPage, useStickyStack } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
@@ -45,7 +45,7 @@ export function BillingArrangementPage({ navigate }: { navigate: (path: string) 
   });
   const root = useRef<HTMLDivElement>(null);
   useStickyStack(root, arrangementTabLayer);
-  return <div ref={root}><Tabs activeKey={active} onChange={key => { const tab = arrangementTabs.find(item => item === key) ?? "candidates"; setActive(tab); updateFinanceQuery({ billing_tab: tab }); }} destroyOnHidden items={[
+  return <div ref={root} className="erp-sticky-list"><Tabs activeKey={active} onChange={key => { const tab = arrangementTabs.find(item => item === key) ?? "candidates"; setActive(tab); updateFinanceQuery({ billing_tab: tab }); }} destroyOnHidden items={[
     { key: "candidates", label: "待安排开票", children: <BillingCandidates allowed navigate={navigate} /> },
     { key: "applications", label: "已提交申请", children: <BillingApplications navigate={navigate} /> },
   ]} /></div>;
@@ -72,10 +72,11 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
     if (attempt.current.content !== content) attempt.current = { content, key: newRequestKey() };
     void mutation.run(() => billingApplicationApi.create({ ...body, idempotency_key: attempt.current.key }), application => { refreshTodos(); navigate(withFinanceReturnTo(`/billing-applications/${application.id}`)); });
   };
-  return <EntityListPage title="待安排开票">
-    <Space wrap><Input.Search aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); setSelected([]); updateFinanceQuery({ candidate_search: value, candidate_page: undefined }); }} /><Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => setPreview(true)}>预览开票申请</Button></Space>
+  return <EntityListPage title="待安排开票" filters={<FilterPanel>
+    <Input.Search aria-label="搜索待安排开票" placeholder="搜索项目或验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); setSelected([]); updateFinanceQuery({ candidate_search: value, candidate_page: undefined }); }} /><Button type="primary" disabled={!state.data || !selected.length || incompatible} onClick={() => setPreview(true)}>预览开票申请</Button>
+  </FilterPanel>}>
     {incompatible && <Alert type="warning" showIcon title="只能合并同一客户的验收批次" />}
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>符合条件 {state.data.count} 个批次 · 已选择 {selected.length} 个</Typography.Paragraph><Table<BillingCandidate> rowKey="acceptance_id" dataSource={state.data.items} pagination={false} scroll={{ x: 1300 }} rowSelection={{ selectedRowKeys: selected.map(row => row.acceptance_id), preserveSelectedRowKeys: true, onChange: (_, rows) => setSelected(rows) }} columns={[
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>符合条件 {state.data.count} 个批次 · 已选择 {selected.length} 个</Typography.Paragraph><Table<BillingCandidate> sticky rowKey="acceptance_id" dataSource={state.data.items} pagination={false} scroll={{ x: 1300 }} rowSelection={{ selectedRowKeys: selected.map(row => row.acceptance_id), preserveSelectedRowKeys: true, onChange: (_, rows) => setSelected(rows) }} columns={[
       { title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` }, { title: "客户", dataIndex: "customer_name" }, { title: "来源主体", render: (_, row) => companyLabel(row.company_snapshot) }, { title: "本次开票金额（元）", dataIndex: "target_amount" },
     ]} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ candidate_page: value }); }} /></>}
     <Modal title="确认 PMO 开票申请" open={preview && !!state.data} onCancel={() => !mutation.pending && setPreview(false)} onOk={submit} okText="确认提交申请" cancelText="取消" confirmLoading={mutation.pending} width={800}>
@@ -95,9 +96,10 @@ export function BillingApplications({ finance = false, navigate, access }: { fin
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("application_search") ?? "");
   const [status, setStatus] = useState<BillingApplicationStatus | undefined>(() => { const value = new URLSearchParams(window.location.search).get("application_status"); return value === "ALL" ? undefined : value && Object.hasOwn(labels, value) ? value as BillingApplicationStatus : finance ? "SUBMITTED" : undefined; });
   const state = useResource(useCallback((signal: AbortSignal) => billingApplicationApi.list(finance, { status: canFilterStatus ? status : undefined, search: canSearch ? search : undefined, offset: (page - 1) * 20, limit: 20 }, signal), [finance, status, search, page, canFilterStatus, canSearch]), { refreshOnPermissionsChanged: true });
-  return <EntityListPage title={finance ? canFilterStatus && status === "SUBMITTED" ? "待开票申请" : "开票申请" : "PMO 开票申请"}>
-    <Space wrap>{canSearch && <Input.Search aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); updateFinanceQuery({ application_search: value, application_page: undefined }); }} />}{canFilterStatus && <Select<BillingApplicationStatus> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ width: 170 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); updateFinanceQuery({ application_status: value ?? "ALL", application_page: undefined }); }} />}{finance && <Button onClick={state.reload}>刷新</Button>}</Space>
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>当前条件共 {state.data.count} 份申请</Typography.Paragraph><Table<BillingApplication> rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1000 }} columns={[
+  return <EntityListPage title={finance ? canFilterStatus && status === "SUBMITTED" ? "待开票申请" : "开票申请" : "PMO 开票申请"} filters={<FilterPanel>
+    {canSearch && <Input.Search aria-label="搜索开票申请" placeholder="搜索客户、项目、验收编号" defaultValue={search} onSearch={value => { setSearch(value); setPage(1); updateFinanceQuery({ application_search: value, application_page: undefined }); }} />}{canFilterStatus && <Select<BillingApplicationStatus> aria-label="开票申请状态" allowClear placeholder="全部状态" value={status} style={{ width: 170 }} options={Object.entries(labels).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); updateFinanceQuery({ application_status: value ?? "ALL", application_page: undefined }); }} />}{finance && <Button onClick={state.reload}>刷新</Button>}
+  </FilterPanel>}>
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>当前条件共 {state.data.count} 份申请</Typography.Paragraph><Table<BillingApplication> sticky={!finance} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1000 }} columns={[
       { title: "申请编号", render: (_, row) => `#${row.id}` }, { title: "客户", dataIndex: "customer_name", render: textValue }, { title: "公司主体", render: (_, row) => applicationCompanyLabel(row) }, { title: "验收批次", render: (_, row) => row.members.length }, { title: "金额（元）", dataIndex: "total_amount", render: textValue }, { title: "状态", render: (_, row) => <Space><Tag>{row.status ? labels[row.status] : "无权查看"}</Tag>{row.needs_reconfirmation && <Tag color="warning">需要重新安排</Tag>}</Space> },
       { title: "操作", render: (_, row) => <Button type="link" onClick={() => go(navigate, withFinanceReturnTo(`${finance ? "/finance" : ""}/billing-applications/${row.id}`))}>查看申请</Button> },
     ]} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setPage(value); updateFinanceQuery({ application_page: value }); }} /></>}

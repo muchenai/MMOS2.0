@@ -5,13 +5,17 @@ import { PageHeader } from "./PageTemplates";
 import { SummaryCards, type SummaryCard } from "../data/SummaryCards";
 import { useStickyStack } from "../layout/useStickyStack";
 
-const toolbar = ":scope > .commercial-work-card > .commercial-toolbar";
+const toolbar = ":scope > .commercial-toolbar, :scope > .commercial-work-card > .commercial-toolbar";
 const statusTabs = ":scope > .commercial-work-card > .commercial-tabs";
 const statusLayers = [statusTabs];
 const listLayers = [toolbar, statusTabs, ":scope > .commercial-work-card > .erp-filter-panel"];
 const tabPanelLayers = [toolbar, statusTabs + " > .ant-tabs-nav"];
 
 type ListCardProps = { label: string; toolbar?: ReactNode; tabs?: TabsProps; children?: ReactNode };
+
+function ListToolbar({ label, children }: { label: string; children: ReactNode }) {
+  return <div role="search" aria-label={`${label}筛选`} className="commercial-toolbar">{children}</div>;
+}
 
 function useListStack(tabs: TabsProps | undefined, pinStatusTabs: boolean, stickyLayers?: readonly string[]) {
   const page = useRef<HTMLElement>(null);
@@ -22,15 +26,16 @@ function useListStack(tabs: TabsProps | undefined, pinStatusTabs: boolean, stick
 
 function ListCard({ label, toolbar, tabs, children }: ListCardProps) {
   return <section className="commercial-work-card" aria-label={`${label}表格区`}>
-    {toolbar && <div role="search" aria-label={`${label}筛选`} className="commercial-toolbar">{toolbar}</div>}
+    {toolbar && <ListToolbar label={label}>{toolbar}</ListToolbar>}
     {tabs && <Tabs {...tabs} className={["commercial-tabs", tabs.className].filter(Boolean).join(" ")} />}
     {children}
   </section>;
 }
 
-export function CommercialListPage({ className, pinStatusTabs = false, stickyLayers, ...content }: ListCardProps & { className?: string; pinStatusTabs?: boolean; stickyLayers?: readonly string[] }) {
+export function CommercialListPage({ className, pinStatusTabs = false, stickyLayers, toolbar, ...content }: ListCardProps & { className?: string; pinStatusTabs?: boolean; stickyLayers?: readonly string[] }) {
   const page = useListStack(content.tabs, pinStatusTabs, stickyLayers);
-  return <section ref={page} id="page-title" tabIndex={-1} aria-label={content.label} className={["erp-workspace commercial-page", className].filter(Boolean).join(" ")}>
+  return <section ref={page} id="page-title" tabIndex={-1} aria-label={content.label} className={["erp-workspace commercial-page erp-sticky-list erp-split-list", className].filter(Boolean).join(" ")}>
+    {toolbar && <ListToolbar label={content.label}>{toolbar}</ListToolbar>}
     <ListCard {...content} />
   </section>;
 }

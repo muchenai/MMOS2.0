@@ -95,15 +95,6 @@
   box-shadow: 0 1px 0 var(--mmos-divider);
 }
 
-.commercial-work-card .commercial-toolbar {
-  top: calc(var(--mmos-header-height, 64px) + 48px);
-}
-.commercial-work-card > .commercial-tabs > .ant-tabs-nav {
-  position: sticky;
-  top: calc(var(--mmos-header-height, 64px) + 104px);
-  z-index: 6;
-  background: var(--mmos-surface);
-}
 .commercial-work-card .ant-table-thead > tr > th {
   position: sticky;
   top: 0;
@@ -127,23 +118,23 @@
     padding: 8px 12px 10px;
     margin: -4px -12px 8px;
   }
-
-  .commercial-work-card .commercial-toolbar { top: calc(var(--mmos-header-height, 64px) + 44px); }
-  .commercial-work-card > .commercial-tabs > .ant-tabs-nav { top: calc(var(--mmos-header-height, 64px) + 92px); }
 }
 .project-list-count { display: block; margin: 0 0 12px; }
-.requirement-list .commercial-work-card > [data-sticky-layer="pinned"] {
+/* useStickyStack measures each visible control row, including wrapped filters and nested tabs. */
+.erp-sticky-list[data-sticky-stack] [data-sticky-layer="pinned"] {
   position: sticky;
   top: var(--mmos-sticky-top);
   z-index: 7;
   background: var(--mmos-surface);
 }
-.requirement-list .commercial-work-card > [data-sticky-layer="flow"],
-.requirement-list .commercial-work-card > .commercial-tabs > .ant-tabs-nav {
+.erp-sticky-list[data-sticky-stack] [data-sticky-layer="flow"] {
   position: relative;
   top: auto;
 }
-.requirement-list .ant-table-sticky-holder {
+.erp-sticky-list .ant-table-wrapper { isolation: isolate; }
+.oa-workspace.erp-sticky-list .erp-detail-header:not([data-sticky-layer]) { position: relative; top: auto; z-index: auto; }
+.erp-sticky-list .erp-table-region { overflow: clip; }
+.erp-sticky-list .ant-table-sticky-holder {
   top: var(--mmos-sticky-table-top, 0px) !important;
 }
 .project-list-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }

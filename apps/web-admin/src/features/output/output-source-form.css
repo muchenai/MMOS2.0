@@ -18,3 +18,30 @@
   .output-source-form .output-source-mapping th:first-child { width: 24%; }
   .output-source-form .output-source-mapping th:last-child { width: 23%; }
 }
+
+.output-source-modal .ant-modal-body,
+.output-source-form--tabs,
+.output-source-form--tabs > .ant-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.output-source-modal .ant-modal-body > :not(.output-source-form--tabs),
+.output-source-form--tabs > :not(.ant-tabs) { flex-shrink: 0; }
+.output-source-form--tabs > .ant-tabs { margin-top: 8px; }
+.output-source-form--tabs .ant-tabs-header { margin-bottom: 12px; }
+.output-source-form--tabs > .ant-tabs > .ant-tabs-body-holder {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.output-source-form--tabs .ant-form-item { margin-bottom: 12px; }
+.output-source-form--tabs .output-source-preview { margin-top: 0; }
+.output-source-form--tabs .output-source-mapping-scroll { max-height: none; overflow: visible; }
+.output-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.output-source-form--tabs .output-source-actions {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mmos-border);
+}
+.output-source-form--tabs .output-source-actions .ant-btn-dangerous { margin-inline-start: auto; }
