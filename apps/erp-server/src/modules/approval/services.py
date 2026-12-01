@@ -27,6 +27,7 @@ __all__ = [
     "current_project_task",
     "current_project_tasks",
     "finish_project_task",
+    "pending_inbox",
     "todos",
     "todo_count",
     "todo_detail",
@@ -227,6 +228,7 @@ def finish_project_task(*, application_id, actor_id, status, at):
 
 from .use_cases.business_tasks import business_task_ids  # noqa: E402
 from .use_cases.todos import (  # noqa: E402
+    pending_inbox,
     project_manager_todos,
     review_todo,
     todo_count,

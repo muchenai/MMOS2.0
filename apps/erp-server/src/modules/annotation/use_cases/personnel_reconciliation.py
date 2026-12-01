@@ -412,6 +412,19 @@ def current_case_observations(cases):
     )
 
 
+def has_unrequested_output(case):
+    """A mixed case stays actionable while any current uncovered day can still be submitted."""
+    expected = (case.reason, case.manager_id, case.using_pm_id)
+    return any(
+        output_coverage(row) == expected
+        and (
+            not case.has_pending_request
+            or not any(pending_output_requests(row, case.manager_id, case.using_pm_id))
+        )
+        for row in case._current_observations
+    )
+
+
 def output_case_state(case, *, pending=True):
     if case.closed_at:
         return "CLOSED"

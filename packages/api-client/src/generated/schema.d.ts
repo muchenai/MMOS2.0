@@ -6021,6 +6021,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/pending-inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending Inbox */
+        get: operations["modules_approval_api_pending_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals/project-manager-todos": {
         parameters: {
             query?: never;
@@ -26400,6 +26417,34 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** PendingInboxItem */
+        PendingInboxItem: {
+            approval: components["schemas"]["TodoOut"] | null;
+            /** Created At */
+            created_at: string | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "APPROVAL" | "PERSONNEL_CONFIRM" | "PERSONNEL_BACKFILL" | "PERSONNEL_RETURN";
+            /** Person Name */
+            person_name: string;
+            /** Project Name */
+            project_name: string;
+            /** Target Url */
+            target_url: string;
+            /** Title */
+            title: string;
+        };
+        /** PendingInboxPage */
+        PendingInboxPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["PendingInboxItem"][];
         };
         /** PeopleDashboardCard */
         PeopleDashboardCard: {
@@ -63140,6 +63185,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecondmentRequestOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_approval_api_pending_inbox: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingInboxPage"];
                 };
             };
             /** @description Unauthorized */

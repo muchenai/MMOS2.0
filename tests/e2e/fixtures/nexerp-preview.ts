@@ -6,6 +6,7 @@ import { previewFinanceResponses } from "./preview/finance";
 import { previewHrResponses } from "./preview/hr";
 import { previewOrganizationSystemResponses } from "./preview/organization-system";
 import { previewTodoResponses } from "./preview/todos";
+import { pendingApproval } from "../../../apps/web-admin/src/test/pendingInboxFixture";
 
 // Synthetic HTTP data shared by browser acceptance and the isolated visual preview.
 // Keep browser tooling and production behavior out of this module.
@@ -27,10 +28,12 @@ const initiationTask = {
   application: { ...applicationFixture, id: 9, status: "SUBMITTED", can_approve: true, can_return: true, review_history: [], routing_mode: "LEGACY", assignment_version: 0, can_reassign: false },
 };
 
+const approvalRows = [quotationTask, initiationTask, { ...quotationTask, id: 6, title: "驾驶场景目标识别与复杂道路多模态数据复核项目（需签单确认）", customer_name: "星行科技", initiator_name: "周然", round: 1 }];
 export const nexerpPreviewResponses: Record<string, unknown> = {
   "/api/v1/iam/session": { authenticated: true, configured: true, user: { id: 1, display_name: "陈宁", employee_no: "SAMPLE001", permissions: [] } },
   "/api/v1/approvals/todos/count": { count: 3 },
-  "/api/v1/approvals/todos": { count: 3, items: [quotationTask, initiationTask, { ...quotationTask, id: 6, title: "驾驶场景目标识别与复杂道路多模态数据复核项目（需签单确认）", customer_name: "星行科技", initiator_name: "周然", round: 1 }] },
+  "/api/v1/approvals/todos": { count: approvalRows.length, items: approvalRows },
+  "/api/v1/approvals/pending-inbox": { count: approvalRows.length, items: approvalRows.map(pendingApproval) },
   "/api/v1/approvals/todos/5": quotationTask,
   "/api/v1/approvals/todos/6": { ...quotationTask, id: 6, quotation: { ...quotationTask.quotation, requires_signing_confirmation: true } },
   "/api/v1/approvals/todos/7": initiationTask,

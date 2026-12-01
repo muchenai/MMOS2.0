@@ -2609,6 +2609,9 @@ from .use_cases.personnel_todos import (  # noqa: E402
 from .use_cases.personnel_todos import (  # noqa: E402
     personnel_schedule_todos as personnel_schedule_todos,  # noqa: E402
 )
+from .use_cases.personnel_todos import (  # noqa: E402
+    scheduling_pending_inbox_items as scheduling_pending_inbox_items,
+)
 from .use_cases.personnel_transfers import (  # noqa: E402
     activate_personnel_transfer as activate_personnel_transfer,
 )
