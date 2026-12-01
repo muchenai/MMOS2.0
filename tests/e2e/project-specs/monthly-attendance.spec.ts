@@ -116,15 +116,28 @@ async function facts(
   expect(response.status()).toBe(200);
   return response.json();
 }
+const refresh = (page: Page) =>
+  page.getByRole("button", { name: /^刷\s*新$/ }).click();
 async function select(page: Page, month: string) {
-  await page.goto("/attendance/projects");
-  await page
-    .getByLabel("出勤项目", { exact: true })
-    .selectOption(String(project.id));
-  await page.getByLabel("统计月", { exact: true }).fill(month);
+  // A project link lands on the 项目出勤 tab; the info line marks the project context as ready.
+  await page.goto(`/attendance/projects/${project.id}/month/${month}`);
   await expect(
-    page.getByRole("button", { name: "提报出勤", exact: true }),
+    page.getByRole("tab", { name: "项目出勤", selected: true }),
   ).toBeVisible();
+  await expect(page.getByLabel("统计月", { exact: true })).toHaveValue(month);
+  await expect(page.locator(".attendance-project-info")).toBeVisible();
+}
+/** The page header holds the only submit entry; a project context preselects 单项目 · 飞书表格导入. */
+async function openSubmit(page: Page, manual = false) {
+  await expect(page.locator(".attendance-project-info")).toBeVisible();
+  await page.getByRole("button", { name: "提报出勤", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "提报出勤", exact: true });
+  await expect(
+    modal.getByRole("radio", { name: "单项目 · 飞书表格导入", exact: true }),
+  ).toBeChecked();
+  if (manual)
+    await modal.getByText("单项目 · 手工填报", { exact: true }).click();
+  return modal;
 }
 async function fillRoster(modal: Locator, invalidSecond = false) {
   for (const [index, name] of [project.pm_name, project.pa_name].entries()) {
@@ -210,11 +223,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
     expect(pmoCaps.can_review).toBe(false);
     const page = await pm.newPage();
     await select(page, "2026-09");
-    await page.getByRole("button", { name: "提报出勤", exact: true }).click();
-    const modal = page.getByRole("dialog", {
-      name: "提报项目出勤",
-      exact: true,
-    });
+    const modal = await openSubmit(page);
     await modal.getByLabel("飞书出勤表格链接").fill(project.table_url);
     const online = await post(page, `${base}/submissions`, () =>
       modal.getByRole("button", { name: "读取并提报", exact: true }).click(),
@@ -231,12 +240,11 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
       ),
     ).toBe(true);
     expect((await facts(pa, "2026-09")).count).toBe(2);
-    await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await refresh(page);
     await expect(
       page.getByRole("tab", { name: "当前有效数据", exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "提报出勤", exact: true }).click();
-    await modal.getByText("手动填写", { exact: true }).click();
+    await openSubmit(page, true);
     await expect(
       modal.getByText(/合成出勤兼职：临时外部兼职不支持提报/),
     ).toBeVisible();
@@ -293,7 +301,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
           ?.row_id,
     ).toBe(true);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await refresh(page);
     const pmRow = page.getByRole("row").filter({
       has: page.getByRole("cell", { name: "SYNTH-PM1", exact: true }),
     });
@@ -316,7 +324,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
     expect(ontimeEdit.approval_status).toBe("NOT_REQUIRED");
     const ontime = await facts(pm, "2026-09");
     clock("2026-10-04T00:00:00+08:00");
-    await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await refresh(page);
     await pmRow.getByRole("button", { name: /^修\s*改$/ }).click();
     await editor.getByLabel("工资天数", { exact: true }).fill("23");
     const late = await post(
@@ -334,8 +342,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
       )?.row_id ===
         ontime.items.find((row) => row.employee_no === "SYNTH-PM1")?.row_id,
     ).toBe(true);
-    await page.getByRole("button", { name: "提报出勤", exact: true }).click();
-    await modal.getByText("手动填写", { exact: true }).click();
+    await openSubmit(page, true);
     await fillRoster(modal);
     const conflict = page.waitForResponse(
       (response) =>
@@ -373,7 +380,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
         ),
       )
       .toBe(true);
-    await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await refresh(page);
     await pmRow.getByRole("button", { name: /^修\s*改$/ }).click();
     await editor.getByLabel("工资天数", { exact: true }).fill("24");
     const approvedFacts = await facts(pm, "2026-09");
@@ -426,19 +433,15 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
     );
     const readPage = await reader.newPage();
     await select(readPage, "2026-09");
+    // Without submit permission there is no submit entry at all.
     await expect(
       readPage.getByRole("button", { name: "提报出勤", exact: true }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     // PA has the same explicit self project scope, and a new month keeps prior facts.
     const september = await facts(pm, "2026-09");
     const paPage = await pa.newPage();
     await select(paPage, "2026-10");
-    await paPage.getByRole("button", { name: "提报出勤", exact: true }).click();
-    const paModal = paPage.getByRole("dialog", {
-      name: "提报项目出勤",
-      exact: true,
-    });
-    await paModal.getByText("手动填写", { exact: true }).click();
+    const paModal = await openSubmit(paPage, true);
     await fillRoster(paModal);
     const october = await post(paPage, `${base}/submissions`, () =>
       paModal
@@ -468,14 +471,7 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
     await expect(
       submitPage.getByRole("tab", { name: "当前有效数据", exact: true }),
     ).toHaveCount(0);
-    await submitPage
-      .getByRole("button", { name: "提报出勤", exact: true })
-      .click();
-    const submitModal = submitPage.getByRole("dialog", {
-      name: "提报项目出勤",
-      exact: true,
-    });
-    await submitModal.getByText("手动填写", { exact: true }).click();
+    const submitModal = await openSubmit(submitPage, true);
     await fillRoster(submitModal);
     const submitOnly = await post(submitPage, `${base}/submissions`, () =>
       submitModal
@@ -507,7 +503,9 @@ test("real browser attendance online/full roster/edit/HR approval/rejection and 
     ).toBe(true);
     clock("2026-11-04T00:00:00+08:00");
     await select(page, "2026-09");
-    await expect(page.getByText(/历史月份仅供查看/)).toBeVisible();
+    await expect(
+      page.getByText("仅本月和上月可提报，历史月份只读。", { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "提报出勤", exact: true }),
     ).toBeDisabled();
@@ -570,11 +568,7 @@ test("sparse attendance edits keep missing facts absent and retain current optio
     );
   };
   const submitOnline = async (page: Page) => {
-    await page.getByRole("button", { name: "提报出勤", exact: true }).click();
-    const modal = page.getByRole("dialog", {
-      name: "提报项目出勤",
-      exact: true,
-    });
+    const modal = await openSubmit(page);
     await modal.getByLabel("飞书出勤表格链接").fill(project.table_url);
     return post(page, `${base}/submissions`, () =>
       modal.getByRole("button", { name: "读取并提报", exact: true }).click(),
@@ -627,7 +621,7 @@ test("sparse attendance edits keep missing facts absent and retain current optio
         (field) => !(field in current.values),
       ),
     ).toBe(true);
-    await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await refresh(page);
     const pmRow = page.getByRole("row").filter({
       has: page.getByRole("cell", { name: "SYNTH-PM1", exact: true }),
     });
@@ -648,7 +642,7 @@ test("sparse attendance edits keep missing facts absent and retain current optio
         ),
     ).toBe(true);
     // Establish nonempty current facts before a later sparse invalid online candidate.
-    await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+    await refresh(page);
     await pmRow.getByRole("button", { name: /^修\s*改$/ }).click();
     await editor.getByLabel("员工类型", { exact: true }).selectOption("线上");
     await editor.getByLabel("工资天数", { exact: true }).fill("20");

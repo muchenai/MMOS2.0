@@ -287,11 +287,11 @@ export function AttendanceDetail({
   return (
     <Space ref={root} className="attendance-submission-detail" orientation="vertical" style={{ width: "100%" }}>
       <DetailPageHeader
-        title="出勤提报详情"
+        title="提报详情"
         back={{ label: "返回出勤提报", onClick: () => navigate("/attendance") }}
         actions={
           <>
-            <Button onClick={state.reload}>刷新状态</Button>
+            <Button onClick={state.reload}>刷新</Button>
             <Button
               onClick={() =>
                 navigate(
@@ -299,7 +299,7 @@ export function AttendanceDetail({
                 )
               }
             >
-              项目工作台
+              项目出勤
             </Button>
           </>
         }

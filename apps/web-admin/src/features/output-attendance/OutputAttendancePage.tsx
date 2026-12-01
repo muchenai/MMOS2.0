@@ -4,6 +4,7 @@ import { PageState, useStickyStack } from "@mmos/ui";
 import type { Capabilities } from "../projects/api";
 import { outputAttendanceAccess } from "./access";
 import { AttendanceTestClockBanner } from "../attendance-test-clock/AttendanceTestClock";
+import { isLegacyWorkspacePath } from "../attendance/paths";
 import "./workspace.css";
 
 const OutputPage = lazy(() => import("../output/OutputPage"));
@@ -32,7 +33,11 @@ export default function OutputAttendancePage({
   useStickyStack(root, access[selected] ? workspaceLayers : undefined);
   if (!access[selected]) return <PageState state="forbidden" />;
 
-  const isList = path === "/output-attendance" || path === "/outputs" || path === "/attendance";
+  // Attendance tabs (records, projects, batches) have no own h1, so the workspace is the focus target.
+  const isList =
+    path === "/output-attendance" ||
+    path === "/outputs" ||
+    isLegacyWorkspacePath(path);
   return (
     <section ref={root} aria-label="产出出勤" className="oa-workspace"
       id={isList ? "page-title" : undefined} tabIndex={isList ? -1 : undefined}>

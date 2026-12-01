@@ -7,6 +7,7 @@ import {
   Input,
   Segmented,
   Space,
+  Typography,
 } from "antd";
 import type { Schema } from "../projects/api";
 import { useMutation } from "../projects/useResource";
@@ -18,16 +19,26 @@ import {
 } from "./AttendanceRosterForm";
 import { normalizeAttendanceValues, rowErrors } from "./presentation";
 import { attendanceApi } from "./api";
+export type SubmitMethod = "ONLINE" | "ROSTER";
+type SubmitFormProps = {
+  roster: Schema["AttendanceRosterOut"];
+  onSaved: (value: Schema["AttendanceSubmissionOut"]) => void;
+  onDenied: (error: Error) => void;
+  /** Fixed by the caller's own method picker; the inner switch is then hidden. */
+  method?: SubmitMethod;
+  /** The caller already shows project and month, so only the PM line is kept. */
+  compactContext?: boolean;
+  onPendingChange?: (pending: boolean) => void;
+};
 function SubmitForm({
   roster,
   onSaved,
   onDenied,
-}: {
-  roster: Schema["AttendanceRosterOut"];
-  onSaved: (value: Schema["AttendanceSubmissionOut"]) => void;
-  onDenied: (error: Error) => void;
-}) {
-  const [method, setMethod] = useState("ONLINE"),
+  method: fixedMethod,
+  compactContext,
+  onPendingChange,
+}: SubmitFormProps) {
+  const [ownMethod, setOwnMethod] = useState<SubmitMethod>("ONLINE"),
     [url, setUrl] = useState(""),
     [validation, setValidation] = useState(""),
     [confirmed, setConfirmed] = useState(false);
@@ -46,6 +57,21 @@ function SubmitForm({
   );
   const [nonce, setNonce] = useState(createIdempotencyKey);
   const mutation = useMutation(onDenied);
+  const method = fixedMethod ?? ownMethod;
+  const [seenMethod, setSeenMethod] = useState(method);
+  if (seenMethod !== method) {
+    // A method switch from the caller is a new request, like the inner switch.
+    setSeenMethod(method);
+    setNonce(createIdempotencyKey());
+    setValidation("");
+    setConfirmed(false);
+  }
+  const pending = mutation.pending;
+  useEffect(() => {
+    if (!onPendingChange) return;
+    onPendingChange(pending);
+    return () => onPendingChange(false);
+  }, [pending, onPendingChange]);
   const invalid = Object.values(values).filter(
     (item) => rowErrors(item, item.role).length,
   ).length;
@@ -107,6 +133,11 @@ function SubmitForm({
   };
   return (
     <Space orientation="vertical" style={{ width: "100%" }}>
+      {compactContext ? (
+        <Typography.Text type="secondary">
+          项目编号 {roster.project_code} · PM {roster.pm_name || "—"}
+        </Typography.Text>
+      ) : (
       <Descriptions
         size="small"
         bordered
@@ -154,22 +185,21 @@ function SubmitForm({
           },
         ]}
       />
-      <Alert
-        type="info"
-        title="截止次月 3 日 23:59:59（上海时间），逾期需 HR 审核。"
-      />
-      <Segmented
-        disabled={mutation.pending}
-        value={method}
-        options={[
-          { value: "ONLINE", label: "从飞书读取" },
-          { value: "ROSTER", label: "手动填写" },
-        ]}
-        onChange={(value) => {
-          setMethod(value);
-          change();
-        }}
-      />
+      )}
+      {!fixedMethod && (
+        <Segmented
+          disabled={mutation.pending}
+          value={method}
+          options={[
+            { value: "ONLINE", label: "飞书表格导入" },
+            { value: "ROSTER", label: "手工填报" },
+          ]}
+          onChange={(value) => {
+            setOwnMethod(value as SubmitMethod);
+            change();
+          }}
+        />
+      )}
       {method === "ONLINE" ? (
         <>
           <label>
@@ -258,7 +288,7 @@ function SubmitForm({
     </Space>
   );
 }
-export function AttendanceSubmit(props: Parameters<typeof SubmitForm>[0]) {
+export function AttendanceSubmit(props: SubmitFormProps) {
   const [revoked, setRevoked] = useState(false);
   useEffect(() => {
     const clear = () => setRevoked(true);

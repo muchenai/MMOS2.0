@@ -183,7 +183,7 @@ function ChangeContent({
     <Space orientation="vertical" className="attendance-change-content" style={{ width: "100%" }}>
       {!inWorkspace && (
         <div className="attendance-change-heading">
-          <h2>{previewing ? "校验与变更预览" : "出勤提报详情"}</h2>
+          <h2>{previewing ? "校验与变更预览" : "提报详情"}</h2>
           <MonthChangeStatus status={change.status} />
         </div>
       )}
@@ -476,13 +476,13 @@ export function MonthChangeDetail({
     >
       {showWorkspaceLink ? (
         <DetailPageHeader
-          title={state.data?.status === "PREVIEW" ? "校验与变更预览" : "出勤提报详情"}
-          back={{ label: "返回 PM 月度表", onClick: () => navigate(`/attendance${window.location.search}`) }}
+          title={state.data?.status === "PREVIEW" ? "校验与变更预览" : "提报详情"}
+          back={{ label: "返回出勤提报", onClick: () => navigate(`/attendance${window.location.search}`) }}
           status={state.data && <MonthChangeStatus status={state.data.status} />}
-          actions={<Button onClick={state.reload}>刷新变更</Button>}
+          actions={<Button onClick={state.reload}>刷新</Button>}
         />
       ) : (
-        <Button onClick={state.reload}>刷新变更</Button>
+        <Button onClick={state.reload}>刷新</Button>
       )}
       {!state.data ? (
         <ResourceState error={state.error} reload={state.reload} />

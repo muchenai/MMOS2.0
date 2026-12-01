@@ -69,6 +69,21 @@
   margin: 0 0 6px;
   align-self: flex-end;
 }
+/* First-level views replace the former 出勤管理 dropdown. */
+.attendance-month-views {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 4px 8px;
+}
+.attendance-month-legacy-link {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding-inline: 0;
+}
+.attendance-month-selectors .ant-picker {
+  width: 190px;
+  max-width: 100%;
+}
 .attendance-month-empty {
   padding: 40px 16px;
   text-align: center;

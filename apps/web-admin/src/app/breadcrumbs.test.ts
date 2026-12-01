@@ -63,9 +63,11 @@ it.each([
   ["/outputs/projects/12/people/hash", ["MMOS", "产出出勤", "项目产出", "人员历史"], "/outputs"],
   ["/outputs/jobs/3", ["MMOS", "产出出勤", "同步任务"], "/outputs"],
   ["/attendance", ["MMOS", "产出出勤"], undefined],
-  ["/attendance/month-changes/3", ["MMOS", "产出出勤", "月度变更详情"], "/attendance"],
+  ["/attendance/month-changes/3", ["MMOS", "产出出勤", "提报详情"], "/attendance"],
   ["/attendance/submissions/3", ["MMOS", "产出出勤", "提报详情"], "/attendance"],
-  ["/attendance/projects/12", ["MMOS", "产出出勤", "项目工作台"], "/attendance"],
+  ["/attendance/projects/12", ["MMOS", "产出出勤", "项目出勤"], "/attendance"],
+  ["/attendance/batches", ["MMOS", "产出出勤", "整表导入批次"], "/attendance"],
+  ["/attendance/batches/7", ["MMOS", "产出出勤", "整表导入批次", "批次详情"], "/attendance"],
 ])("places %s under the combined workspace without a duplicate tab level", (path, labels, parentHref) => {
   const crumbs = buildBreadcrumbs(path as string, "MMOS", [{ key: "/output-attendance", label: "产出出勤" }]);
   expect(crumbs.map(item => item.label)).toEqual(labels);

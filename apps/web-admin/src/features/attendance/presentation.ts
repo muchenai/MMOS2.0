@@ -27,10 +27,10 @@ export const displayValue = (value: unknown) =>
   value === null || value === undefined || value === "" ? "—" : String(value);
 export const sourceLabel = (value: string) =>
   value === "ONLINE"
-    ? "从飞书读取"
+    ? "飞书表格导入"
     : value === "ROW_EDIT"
       ? "单行修改"
-      : "手动填写";
+      : "手工填报";
 const reasons: Record<string, string> = {
   temporary_external_excluded: "临时外部兼职不支持提报",
   ambiguous_external_employment: "外部人员性质未明确",

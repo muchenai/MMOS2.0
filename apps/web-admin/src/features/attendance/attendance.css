@@ -55,6 +55,50 @@
   min-width: 160px;
   max-width: 100%;
 }
+.attendance-toolbar > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+/* Legacy shell: one note, one tab bar with the only submit entry. */
+.attendance-shell-note {
+  margin: 0;
+  padding: 12px 18px 0;
+  color: var(--mmos-muted);
+}
+.attendance-shell-alert {
+  margin: 12px 18px 0;
+}
+.attendance-shell-tabs > .ant-tabs-nav {
+  padding: 0 18px;
+  margin: 0;
+  background: var(--mmos-surface);
+}
+.attendance-project-pane {
+  padding: 14px 18px 18px;
+}
+.attendance-project-info {
+  margin: 0 0 12px;
+}
+.attendance-project-pane > .ant-alert {
+  margin-bottom: 12px;
+}
+.attendance-select-pager {
+  padding: 6px 8px 2px;
+}
+.attendance-batch-history-embedded {
+  margin: 0;
+  padding: 14px 18px 18px;
+}
+.attendance-late-tag {
+  margin-inline-start: 6px;
+}
+/* Carries the Tooltip for a disabled submit button, which itself receives no hover events. */
+.attendance-disabled-action {
+  display: inline-block;
+  cursor: not-allowed;
+}
 .attendance-submission-detail > .ant-space-item > .erp-detail-header,
 .attendance-change-panel > .ant-space-item > .erp-detail-header { margin: 0; }
 .attendance-batch {
