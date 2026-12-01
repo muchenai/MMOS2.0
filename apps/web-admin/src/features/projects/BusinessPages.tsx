@@ -17,7 +17,6 @@ const BillingRequestRecordPage = lazy(() => import("../settlement/BillingRequest
 const InvoiceRecordPage = lazy(() => import("../settlement/FinancialRecordPage").then(module => ({ default: module.InvoiceRecordPage })));
 const ReceiptRecordPage = lazy(() => import("../settlement/FinancialRecordPage").then(module => ({ default: module.ReceiptRecordPage })));
 const ProjectList = lazy(() => import("./ProjectList").then((module) => ({ default: module.ProjectList })));
-const HistoricalProjectImport = lazy(() => import("./HistoricalProjectImport").then(module => ({ default: module.HistoricalProjectImport })));
 const ProjectDetail = lazy(() => import("./ProjectDetail").then((module) => ({ default: module.ProjectDetail })));
 const ProjectPricingSettings = lazy(() => import("../operations/ProjectPricingSettings").then(module => ({ default: module.ProjectPricingSettings })));
 const MasterDataPage = lazy(() => import("./MasterDataPage").then((module) => ({ default: module.MasterDataPage })));
@@ -83,7 +82,6 @@ function BusinessRoute({
     const externalPerson = /^\/external-people\/(\d+)$/.exec(path);
     if (externalPerson) return <ExternalPersonDetail key={path} id={Number(externalPerson[1])} navigate={navigate} manageEnabled={["verify_external_person", "merge_external_people", "split_external_person"].some(code => can("annotation." + code))} />;
   }
-  if (path === "/projects/historical-import") return <HistoricalProjectImport navigate={navigate} />;
   const onboarding = /^\/hr\/onboarding(?:\/(\d+))?$/.exec(path);
   if (onboarding && can("hr.view_onboarding_cases")) {
     return <LocalOnboardingPage key={path} initialId={onboarding[1] ? Number(onboarding[1]) : undefined}

@@ -50,9 +50,9 @@ const items = [{ key: "project-center", label: "项目中心", children: [
   { key: "/trials", label: "试标管理" }, { key: "/applications", label: "立项申请" },
 ] }];
 
-it("places historical import under the project master", () => {
+it("treats the retired project import URL as an unknown page", () => {
   expect(buildBreadcrumbs("/projects/historical-import", "MMOS", items)).toEqual([
-    { label: "MMOS", href: "/" }, { label: "项目主库", href: "/projects" }, { label: "历史项目导入" },
+    { label: "MMOS", href: "/" }, { label: "页面不存在或无权访问" },
   ]);
 });
 
