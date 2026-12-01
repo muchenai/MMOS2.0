@@ -211,7 +211,7 @@ def _case_facts(job):
     source = candidate.formal_source
     number = row.details.get("employee_no")
     reservation = CandidateNumberReservation.objects.filter(
-        employee_no=number, source_key=candidate.source_key
+        employee_no=number, source_key=candidate.source_key, ownership_review={}
     ).first()
     if (
         not number

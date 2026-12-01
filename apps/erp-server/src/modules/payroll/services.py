@@ -81,6 +81,14 @@ __all__ = [
 ]
 
 
+def approved_pay_facts(person_ids, months):
+    """项目分摊使用的核定工资端口。岗位成本不是应发工资，不以零替代缺数。"""
+    return {"status": "NOT_AVAILABLE", "monthly": {}, "daily": {}}
+
+
+__all__ += ["approved_pay_facts"]
+
+
 def position_cost_reminder_company_scope(actor):
     """Return current cost-maintenance ownership for safe reminder routing."""
     from django.core.exceptions import PermissionDenied

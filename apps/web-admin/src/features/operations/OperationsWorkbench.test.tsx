@@ -37,6 +37,24 @@ it('uses automatic periods without a date picker and displays the actual range',
   expect(screen.getByLabelText('实际统计范围')).toHaveTextContent('2026-10-30 至 2026-11-05');
 });
 
+it('requests projects for the selected dates and offers managers from every returned page', async () => {
+  window.history.replaceState({}, '', '/workbench?kind=custom&start=2026-10-01&end=2026-10-29');
+  const projectsPath = '/api/v1/annotation-projects/operations/projects';
+  get.mockImplementation(async (path: string, options: { params?: { query: { offset: number } } }) => {
+    if (path !== projectsPath) return ok({ can_view: true, scope: 'all', can_submit: false });
+    const id = options.params?.query.offset === 0 ? 1 : 2;
+    return ok({ total: 2, items: [{ id, name: `项目${id}`, code: `P${id}`, pm_id: 9, pm_name: '现任经理', managers: [{ id, name: `期间经理${id}` }] }] });
+  });
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  await waitFor(() => expect(get).toHaveBeenCalledWith(projectsPath, expect.objectContaining({
+    params: { query: { start: '2026-10-01', end: '2026-10-29', offset: 1, limit: 100 } },
+  })));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '经营项目经理' }));
+  expect(await screen.findByText('期间经理1', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('期间经理2', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('pm')).toBe('2'));
+});
+
 it('keeps the workbench loading frame stable until capabilities arrive', async () => {
   const capabilitiesResponse = {
     can_view: true,

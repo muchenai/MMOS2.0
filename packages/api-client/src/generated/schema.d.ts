@@ -227,6 +227,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/acceptances/{acceptance_id}/tax-corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acceptance Tax Correction */
+        post: operations["modules_annotation_acceptance_api_acceptance_tax_correction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/acceptances/{acceptance_id}/void": {
         parameters: {
             query?: never;
@@ -3227,6 +3244,23 @@ export interface paths {
         put?: never;
         /** Create Operating Report */
         post: operations["modules_annotation_operations_api_create_operating_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/operations/reports/weekly-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operating Weekly Groups */
+        get: operations["modules_annotation_operations_api_operating_weekly_groups"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11183,6 +11217,10 @@ export interface components {
              * @default
              */
             remarks: string;
+            /** Tax Amount */
+            tax_amount?: number | string | null;
+            /** Tax Basis */
+            tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Title */
             title?: string | null;
             /** Workflow Version */
@@ -11414,6 +11452,11 @@ export interface components {
             can_approve: boolean;
             /** Can Confirm */
             can_confirm: boolean;
+            /**
+             * Can Correct Tax
+             * @default false
+             */
+            can_correct_tax: boolean;
             /** Can Customer Return */
             can_customer_return: boolean;
             /** Can Edit */
@@ -11478,6 +11521,8 @@ export interface components {
             is_final: boolean;
             /** Material Url */
             material_url: string;
+            /** Net Amount */
+            net_amount?: string | null;
             /** Period End */
             period_end?: string | null;
             /** Period Start */
@@ -11529,6 +11574,14 @@ export interface components {
             submitted_at?: string | null;
             /** Submitted By Id */
             submitted_by_id?: number | null;
+            /** Tax Amount */
+            tax_amount?: string | null;
+            /** Tax Basis */
+            tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
+            /** Tax Confirmed At */
+            tax_confirmed_at?: string | null;
+            /** Tax Confirmed By Id */
+            tax_confirmed_by_id?: number | null;
             /** Title */
             title: string;
             /**
@@ -11568,6 +11621,10 @@ export interface components {
              * @default
              */
             reason: string;
+            /** Tax Amount */
+            tax_amount?: number | string | null;
+            /** Tax Basis */
+            tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Version */
             version: number;
         };
@@ -11576,6 +11633,22 @@ export interface components {
          * @enum {string}
          */
         AcceptanceStatus: "DRAFT" | "SUBMITTED" | "INTERNAL_APPROVED" | "NEEDS_CHANGES" | "ACCEPTED" | "VOIDED" | "WITHDRAWN" | "PROCESSING";
+        /** AcceptanceTaxCorrection */
+        AcceptanceTaxCorrection: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Tax Amount */
+            tax_amount?: number | string | null;
+            /**
+             * Tax Basis
+             * @enum {string}
+             */
+            tax_basis: "INCLUSIVE" | "EXCLUSIVE";
+            /** Version */
+            version: number;
+        };
         /** AcceptanceTodoDetail */
         AcceptanceTodoDetail: {
             acceptance: components["schemas"]["AcceptanceOut"];
@@ -11693,6 +11766,10 @@ export interface components {
              * @default
              */
             remarks: string;
+            /** Tax Amount */
+            tax_amount?: number | string | null;
+            /** Tax Basis */
+            tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Title */
             title?: string | null;
             /** Version */
@@ -15320,6 +15397,11 @@ export interface components {
             can_approve: boolean;
             /** Can Confirm */
             can_confirm: boolean;
+            /**
+             * Can Correct Tax
+             * @default false
+             */
+            can_correct_tax: boolean;
             /** Can Customer Return */
             can_customer_return: boolean;
             /** Can Edit */
@@ -15383,6 +15465,8 @@ export interface components {
             is_final: boolean;
             /** Material Url */
             material_url: string;
+            /** Net Amount */
+            net_amount?: string | null;
             /** Outstanding Amount */
             outstanding_amount?: string | null;
             /** Overdue Amount */
@@ -15437,6 +15521,14 @@ export interface components {
             submitted_at?: string | null;
             /** Submitted By Id */
             submitted_by_id?: number | null;
+            /** Tax Amount */
+            tax_amount?: string | null;
+            /** Tax Basis */
+            tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
+            /** Tax Confirmed At */
+            tax_confirmed_at?: string | null;
+            /** Tax Confirmed By Id */
+            tax_confirmed_by_id?: number | null;
             /** Title */
             title: string;
             /**
@@ -15498,6 +15590,11 @@ export interface components {
             can_approve: boolean;
             /** Can Confirm */
             can_confirm: boolean;
+            /**
+             * Can Correct Tax
+             * @default false
+             */
+            can_correct_tax: boolean;
             /** Can Customer Return */
             can_customer_return: boolean;
             /** Can Edit */
@@ -15570,6 +15667,8 @@ export interface components {
             is_final: boolean;
             /** Material Url */
             material_url: string;
+            /** Net Amount */
+            net_amount?: string | null;
             /** Period End */
             period_end?: string | null;
             /** Period Start */
@@ -15623,8 +15722,16 @@ export interface components {
             submitted_by_id?: number | null;
             /** Target Amount */
             target_amount: string;
+            /** Tax Amount */
+            tax_amount?: string | null;
+            /** Tax Basis */
+            tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Tax Classification Code */
             tax_classification_code: string;
+            /** Tax Confirmed At */
+            tax_confirmed_at?: string | null;
+            /** Tax Confirmed By Id */
+            tax_confirmed_by_id?: number | null;
             /** Taxpayer Id */
             taxpayer_id: string;
             /** Title */
@@ -24007,11 +24114,15 @@ export interface components {
             mode: string;
             /** Project Ids */
             project_ids: number[];
+            /** Ranked Groups */
+            ranked_groups?: components["schemas"]["OperatingGroupRank"][];
             /**
              * Ranking Permitted
              * @default true
              */
             ranking_permitted: boolean;
+            /** Unranked */
+            unranked?: components["schemas"]["OperatingGroupRank"][];
         };
         /** OperatingComparisonPeriods */
         OperatingComparisonPeriods: {
@@ -24193,6 +24304,40 @@ export interface components {
             /** Unallocated Amount */
             unallocated_amount: string | null;
         };
+        /** OperatingGroupRank */
+        OperatingGroupRank: {
+            /** Group Code */
+            group_code: string | null;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string | null;
+            /** Includes Unsubmitted */
+            includes_unsubmitted: boolean;
+            /** Members */
+            members: components["schemas"]["OperatingRankMember"][];
+            metrics: components["schemas"]["OperatingTotals"];
+            /** Rank */
+            rank: number | null;
+            /** Reason */
+            reason: ("permission_partial" | "incomplete_amount") | null;
+        };
+        /** OperatingGroupWeek */
+        OperatingGroupWeek: {
+            /** Groups */
+            groups: components["schemas"]["OperatingWeekGroup"][];
+            totals: components["schemas"]["OperatingTotals"];
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+        };
         /** OperatingIssue */
         OperatingIssue: {
             /** Code */
@@ -24242,11 +24387,17 @@ export interface components {
              * @default 0
              */
             missing_project_count: number;
+            /** Permission Scope */
+            permission_scope?: ("FULL" | "PARTIAL") | null;
             /**
              * Permitted
              * @default true
              */
             permitted: boolean;
+            /** Scope Label */
+            scope_label?: string | null;
+            /** Stale Ranges */
+            stale_ranges?: components["schemas"]["OperatingStaleRange"][];
             /** Subtotal */
             subtotal?: string | null;
             /** Value */
@@ -24267,6 +24418,13 @@ export interface components {
             };
             periods: components["schemas"]["OperatingComparisonPeriods"];
             previous: components["schemas"]["OperatingTotals"] | null;
+        };
+        /** OperatingPeriodManager */
+        OperatingPeriodManager: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** OperatingPersonTypeOption */
         OperatingPersonTypeOption: {
@@ -24303,8 +24461,12 @@ export interface components {
             can_submit: boolean;
             /** Code */
             code: string;
+            /** Group Id */
+            group_id?: number | null;
             /** Id */
             id: number;
+            /** Managers */
+            managers?: components["schemas"]["OperatingPeriodManager"][] | null;
             /** Name */
             name: string;
             /** Pm Id */
@@ -24318,6 +24480,16 @@ export interface components {
             items: components["schemas"]["OperatingProject"][];
             /** Total */
             total: number;
+        };
+        /** OperatingRankMember */
+        OperatingRankMember: {
+            /** Includes Unsubmitted */
+            includes_unsubmitted: boolean;
+            metrics: components["schemas"]["OperatingTotals"];
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
         };
         /** OperatingReportCreate */
         OperatingReportCreate: {
@@ -24572,11 +24744,30 @@ export interface components {
             /** Work Stages */
             work_stages: string[];
         };
+        /** OperatingStaleRange */
+        OperatingStaleRange: {
+            /** Computed At */
+            computed_at: string | null;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Project Id */
+            project_id: number;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+        };
         /** OperatingSummaryOut */
         OperatingSummaryOut: {
             amount_permissions?: components["schemas"]["OperatingAmountPermissions"];
+            company_borne_cost?: components["schemas"]["OperatingMetric"] | null;
             /** Computed At */
             computed_at: string | null;
+            cost_including_company?: components["schemas"]["OperatingMetric"] | null;
             /**
              * Incomplete Project Count
              * @default 0
@@ -24739,6 +24930,40 @@ export interface components {
         OperatingUnsubmittedPage: {
             /** Items */
             items: components["schemas"]["OperatingUnsubmittedOut"][];
+            /** Total */
+            total: number;
+        };
+        /** OperatingWeekGroup */
+        OperatingWeekGroup: {
+            /** Group Code */
+            group_code: string | null;
+            /** Group Id */
+            group_id: number;
+            /** Group Name */
+            group_name: string | null;
+            /** Members */
+            members: components["schemas"]["OperatingWeekMember"][];
+            totals: components["schemas"]["OperatingTotals"];
+        };
+        /** OperatingWeekMember */
+        OperatingWeekMember: {
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Report Id */
+            report_id: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "REPORT" | "OUTPUT_PREVIEW";
+            totals: components["schemas"]["OperatingTotals"];
+        };
+        /** OperatingWeeklyGroupsPage */
+        OperatingWeeklyGroupsPage: {
+            /** Items */
+            items: components["schemas"]["OperatingGroupWeek"][];
             /** Total */
             total: number;
         };
@@ -28687,6 +28912,20 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ProjectCostDay */
+        ProjectCostDay: {
+            /** Cost */
+            cost: string | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Profit */
+            profit: string | null;
+            /** Value */
+            value: string | null;
+        };
         /** ProjectCostIssue */
         ProjectCostIssue: {
             /** Code */
@@ -28766,6 +29005,8 @@ export interface components {
              * @default true
              */
             permitted: boolean;
+            /** Subtotal */
+            subtotal?: string | null;
             /** Value */
             value: string | null;
         };
@@ -28784,6 +29025,8 @@ export interface components {
              * Format: date-time
              */
             computed_at: string;
+            /** Daily */
+            daily: components["schemas"]["ProjectCostDay"][];
             /** Date From */
             date_from: string | null;
             /** Date To */
@@ -28814,6 +29057,12 @@ export interface components {
             totals: {
                 [key: string]: components["schemas"]["ProjectCostMetric"];
             };
+            /**
+             * Value Basis
+             * @default output
+             * @constant
+             */
+            value_basis: "output";
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -34982,6 +35231,10 @@ export interface components {
             signing_confirmed_at?: string | null;
             /** Signing File Id */
             signing_file_id?: number | null;
+            /** Tax Amount */
+            tax_amount?: number | string | null;
+            /** Tax Basis */
+            tax_basis?: ("INCLUSIVE" | "EXCLUSIVE") | null;
             /** Version */
             version: number;
         };
@@ -36740,6 +36993,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AcceptanceAction"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_acceptance_tax_correction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                acceptance_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceTaxCorrection"];
             };
         };
         responses: {
@@ -50022,6 +50346,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
                 mode?: string;
                 selected_project_ids?: string | null;
                 metric?: "amount" | "margin";
@@ -50096,6 +50421,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
             };
             header?: never;
             path?: never;
@@ -50167,6 +50493,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
                 trend_project_ids?: string | null;
                 include_trend?: boolean;
                 granularity?: string;
@@ -50245,6 +50572,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
                 category?: string;
                 metric?: string | null;
                 offset?: number;
@@ -50453,6 +50781,8 @@ export interface operations {
                 search?: string;
                 offset?: number;
                 limit?: number;
+                start?: string | null;
+                end?: string | null;
             };
             header?: never;
             path?: never;
@@ -50728,6 +51058,79 @@ export interface operations {
             };
         };
     };
+    modules_annotation_operations_api_operating_weekly_groups: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                pm_id?: number | null;
+                project_ids?: string | null;
+                group_ids?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperatingWeeklyGroupsPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_operations_api_operating_report_detail: {
         parameters: {
             query?: never;
@@ -50945,6 +51348,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
             };
             header?: never;
             path?: never;
@@ -51016,6 +51420,7 @@ export interface operations {
                 custom_end?: string | null;
                 project_ids?: string | null;
                 pm_id?: number | null;
+                group_ids?: string | null;
                 granularity?: string;
             };
             header?: never;

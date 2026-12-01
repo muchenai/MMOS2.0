@@ -31,20 +31,13 @@ test('all-history cost panel keeps filters, details and mobile scrolling usable'
   await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url());
     expect(route.request().method()).toBe('GET');
-    if (url.pathname.endsWith('/operations/trend')) {
-      expect(url.searchParams.get('project_ids')).toBe('3');
-      const start = url.searchParams.get('selected_date');
-      await route.fulfill({ json: { project_ids: [3], points: [
-        { start, end: start, metrics: { value: metric('1000'), cost: metric('600'), profit: metric('400') } },
-      ] } });
-      return;
-    }
     expect(url.pathname).toBe('/api/v1/annotation-projects/projects/3/cost-profit');
     requests.push(url);
     const custom = url.searchParams.has('date_from');
     const offset = Number(url.searchParams.get('offset') || 0);
     await route.fulfill({ json: {
       project_id: 3, scope: custom ? 'custom' : 'all',
+      daily: [{ day: url.searchParams.get('date_from') || '2024-01-01', value: '100000', cost: '60000', profit: '40000' }],
       date_from: url.searchParams.get('date_from') || '2024-01-01', date_to: url.searchParams.get('date_to') || '2026-10-28',
       totals: { value: metric('100000'), cost: metric('60000'), profit: metric('40000'), margin: metric('0.4') },
       components: { internal_cost: metric('40000'), external_cost: metric('10000'), external_trial_cost: metric('1000'), subsidy: metric('6000'), extra_cost: metric('4000') },
@@ -108,10 +101,9 @@ test('opens daily value for a person across the selected weeks', async ({ page }
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/cost-profit')) return route.fulfill({ json: {
       project_id: 3, scope: 'custom', date_from: '2026-11-19', date_to: '2026-11-20', computed_at: '2026-11-20T09:00:00Z',
-      totals: { value: metric, cost: metric, profit: metric, margin: metric }, components: {}, can_view_details: true,
+      daily: [], totals: { value: metric, cost: metric, profit: metric, margin: metric }, components: {}, can_view_details: true,
       rows: [{ ...source, id: 51, work_date: '2026-11-19', amount: '10.25', issues: [] }], row_count: 1, offset: 0, limit: 50, missing_week_count: 0, issues: [],
     } });
-    if (url.pathname.endsWith('/trend')) return route.fulfill({ json: { points: [] } });
     if (url.pathname.endsWith('/reports')) return route.fulfill({ json: { items: [], total: 0 } });
     const first = url.pathname.endsWith('/weeks/2026-11-13');
     expect(first || url.pathname.endsWith('/weeks/2026-11-20')).toBe(true);

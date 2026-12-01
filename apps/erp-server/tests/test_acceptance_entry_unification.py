@@ -43,6 +43,7 @@ def new_payload(pm, project, *, final=False):
         workflow_version=2,
         idempotency_key="full-form-legacy",
         amount="0.00",
+        tax_basis="EXCLUSIVE",
         period_start="2026-11-01",
         period_end="2026-11-10",
         quantity_description="12.5",

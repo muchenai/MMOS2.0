@@ -368,6 +368,7 @@ def issue_message(code):
         "configured_output_source": "已配置的产出表",
         "output_date_coverage": "部分产出未成功导入，请核对同步异常记录",
         "latest_output_sync": "最近产出同步未成功",
+        "output_sync_failure": "后续产出同步未读到来源数据，相关日期待来源恢复后重算",
         "source_mapping": "产出字段映射已失效",
         "calendar": "公司工作日历",
         "output_columns": "产出表字段",
@@ -424,6 +425,7 @@ def issue_message(code):
         "ambiguous": "存在多条匹配：",
         "zero": "当前为零，无法计算对应比例：",
         "unit_conflict": "单位不一致，请核对：",
+        "retained": "沿用上次成功导入的产出：",
     }.get(parts[0], "需核对：") + detail
 
 

@@ -47,18 +47,51 @@ function HistoryEditor({ personId, version, receipt, close, saved, denied }: {
   const [form] = Form.useForm<FormValues>();
   const noPreviousAssignment = Form.useWatch('no_previous_assignment', form);
   const mutation = useMutation(denied);
+  const [preview, setPreview] = useState<InputValues>();
+  const [showSaveError, setShowSaveError] = useState(false);
+
+  const savePreview = () => {
+    if (!preview) return;
+    setShowSaveError(true);
+    void mutation.run(() => result(erpApi.POST('/api/v1/hr/people/{person_id}/historical-assignments', {
+      params: { path: { person_id: personId } }, body: preview,
+    })), saved);
+  };
+
+  const snapshotItems = (phase: 'before' | 'after', snapshot: Snapshot | null | undefined) => fields.map(field => ({
+    key: `${phase}-${field.key}`,
+    label: `${phase === 'before' ? '变动前' : '变动后'}${field.label}`,
+    children: snapshot === null ? '当时未任职' : snapshot?.[field.key]?.name || '待核对',
+  }));
+
   return <Modal open width={760} title={receipt ? '核对历史任职补录' : '补录历史任职'} footer={null}
     onCancel={() => { if (!mutation.pending) close(); }}>
-    <Form form={form} layout="vertical" initialValues={{ ...receipt, no_previous_assignment: receipt?.before === null }} onFinish={formValues => {
+    {preview ? <>
+      <Alert type="info" showIcon style={{ marginBottom: 16 }} title="请核对本次补录内容"
+        description="确认后才会保存。保存时系统还会检查日期、重复来源和任职冲突；缺项或冲突会按规则进入待核对。" />
+      <Descriptions size="small" bordered column={2} items={[
+        { key: 'source', label: '历史审批或来源编号', children: preview.source_reference },
+        { key: 'evidence', label: '可核实材料依据', children: preview.evidence_reference || '未填写' },
+        { key: 'from', label: '任职开始日期', children: preview.effective_from || '未填写' },
+        { key: 'to', label: '任职结束日期', children: preview.effective_to || '未填写' },
+        ...snapshotItems('before', preview.before),
+        ...snapshotItems('after', preview.after),
+        { key: 'reason', label: '补录或更正原因', children: preview.reason, span: 2 },
+      ]} />
+      {showSaveError && mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginTop: 16 }} />}
+      <Space style={{ marginTop: 16 }}>
+        <Button type="primary" loading={mutation.pending} onClick={savePreview}>确认保存补录</Button>
+        <Button disabled={mutation.pending} onClick={() => { setPreview(undefined); setShowSaveError(false); }}>返回修改</Button>
+        <Button disabled={mutation.pending} onClick={close}>取消</Button>
+      </Space>
+    </> : <Form form={form} layout="vertical" initialValues={{ ...receipt, no_previous_assignment: receipt?.before === null }} onFinish={formValues => {
       const { no_previous_assignment, ...values } = formValues;
-      const body: InputValues = {
+      setShowSaveError(false);
+      setPreview({
         ...values, effective_from: values.effective_from || null, effective_to: values.effective_to || null,
         before: no_previous_assignment ? null : values.before,
         expected_assignment_version: version, expected_record_version: receipt?.record_version ?? null,
-      };
-      void mutation.run(() => result(erpApi.POST('/api/v1/hr/people/{person_id}/historical-assignments', {
-        params: { path: { person_id: personId } }, body,
-      })), saved);
+      });
     }}>
       <Form.Item label="历史审批或来源编号" name="source_reference" rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={500} disabled={!!receipt || mutation.pending} />
@@ -86,10 +119,9 @@ function HistoryEditor({ personId, version, receipt, close, saved, denied }: {
       <Form.Item label="补录或更正原因" name="reason" rules={[{ required: true, whitespace: true }]}>
         <Input.TextArea maxLength={1000} disabled={mutation.pending} />
       </Form.Item>
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
-      <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>保存并核对</Button>
+      <Space><Button type="primary" htmlType="submit" loading={mutation.pending}>预览补录内容</Button>
         <Button disabled={mutation.pending} onClick={close}>取消</Button></Space>
-    </Form>
+    </Form>}
   </Modal>;
 }
 

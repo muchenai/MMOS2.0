@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from ninja import Schema
 from pydantic import Field
@@ -15,7 +15,12 @@ Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
 V2Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
 
 
-class AcceptanceInput(StrictSchema):
+class AcceptanceTaxInput(StrictSchema):
+    tax_basis: Literal["INCLUSIVE", "EXCLUSIVE"] | None = None
+    tax_amount: Amount | None = None
+
+
+class AcceptanceInput(AcceptanceTaxInput):
     title: NonEmpty = Field(max_length=200)
     delivery_scope: NonEmpty
     amount: Amount
@@ -53,7 +58,7 @@ class AcceptanceUpdate(AcceptanceInput):
     remarks: str = ""
 
 
-class AcceptanceV2Input(StrictSchema):
+class AcceptanceV2Input(AcceptanceTaxInput):
     title: NonEmpty | None = Field(default=None, max_length=200)
     delivery_scope: NonEmpty | None = None
     amount: V2Amount
@@ -82,7 +87,14 @@ class AcceptanceAction(StrictSchema):
     version: PositiveId
 
 
-class AcceptanceReview(AcceptanceAction):
+class AcceptanceTaxCorrection(AcceptanceTaxInput):
+    version: PositiveId
+    tax_basis: Literal["INCLUSIVE", "EXCLUSIVE"]
+    reason: NonEmpty = Field(max_length=1000)
+    idempotency_key: NonEmpty = Field(max_length=64)
+
+
+class AcceptanceReview(AcceptanceAction, AcceptanceTaxInput):
     approve: bool
     reason: str = Field(default="", max_length=1000)
     period_start: date | None = None
@@ -116,6 +128,12 @@ class AcceptanceEventOut(Schema):
 
 
 class AcceptanceOut(Schema):
+    tax_basis: Literal["INCLUSIVE", "EXCLUSIVE"] | None = None
+    tax_amount: Decimal | None = None
+    tax_confirmed_at: datetime | None = None
+    tax_confirmed_by_id: int | None = None
+    net_amount: Decimal | None = None
+    can_correct_tax: bool = False
     review_todo_id: int | None = None
     company_id: int | None = None
     company_snapshot: dict = Field(default_factory=dict)

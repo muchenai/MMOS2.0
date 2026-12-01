@@ -26,7 +26,7 @@ function ids(list: string | null | undefined) {
 
 function dashboardQueries(input: DashboardReadQuery) {
   const date = { kind: input.kind ?? 'week', selected_date: input.selected_date ?? undefined, custom_end: input.custom_end ?? undefined };
-  const global = { ...date, project_ids: ids(input.project_ids), pm_id: input.pm_id ?? undefined };
+  const global = { ...date, project_ids: ids(input.project_ids), group_ids: ids(input.group_ids), pm_id: input.pm_id ?? undefined };
   const trend = { ...date, project_ids: ids(input.trend_project_ids), granularity: input.granularity ?? 'day' };
   const comparison = { ...global, metric: 'amount', mode: input.mode ?? 'default',
     selected_project_ids: input.mode === 'custom' ? ids(input.selected_project_ids) : undefined } as const;

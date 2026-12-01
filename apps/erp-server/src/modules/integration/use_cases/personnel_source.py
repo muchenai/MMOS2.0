@@ -31,10 +31,6 @@ SOURCE = "FEISHU_PERSONNEL_MASTER"
 SENSITIVE_PROFILE_FIELDS = {
     "联系电话",
     "邮箱",
-    "联系地址",
-    "紧急联系人",
-    "紧急联系人关系",
-    "紧急联系人电话号码",
     "身份证号",
     "生日",
     "民族",
@@ -51,6 +47,12 @@ SENSITIVE_PROFILE_FIELDS = {
     "个人飞书帐号",
     "飞书账号",
     "工作号",
+}
+CONTACT_PROFILE_FIELDS = {
+    "联系地址",
+    "紧急联系人",
+    "紧急联系人关系",
+    "紧急联系人电话号码",
 }
 BANK_FIELDS = {
     "中国银行卡号",
@@ -133,6 +135,8 @@ def _value_visible(name, *, profile, bank, payroll, attachments):
         return bank and (name not in ATTACHMENT_FIELDS or attachments)
     if name in PAYROLL_FIELDS:
         return payroll
+    if name in CONTACT_PROFILE_FIELDS:
+        return profile or attachments
     if name in ATTACHMENT_FIELDS:
         return attachments and (name not in SENSITIVE_PROFILE_FIELDS or profile)
     if name in SENSITIVE_PROFILE_FIELDS:

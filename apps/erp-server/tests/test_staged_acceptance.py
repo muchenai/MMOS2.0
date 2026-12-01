@@ -37,6 +37,7 @@ def setup_batch():
         "title": "第一批",
         "delivery_scope": "样本 1 至 100",
         "amount": "1000.00",
+        "tax_basis": "EXCLUSIVE",
     }
     response = pm.post(BASE, data, content_type="application/json")
     assert response.status_code == 200, response.content
@@ -113,7 +114,8 @@ def test_stage_acceptance_rework_and_customer_confirmation_keep_project_operatin
     assert accepted.status_code == 200, accepted.content
     assert accepted.json()["status"] == "ACCEPTED"
     assert accepted.json()["can_edit"] is False
-    assert len(accepted.json()["revisions"]) == 6
+    assert len(accepted.json()["revisions"]) == 7
+    assert any(event["action"] == "TAX_CONFIRM" for event in accepted.json()["revisions"])
     project.refresh_from_db()
     assert project.status == "OPERATING"
     assert action(pm, accepted.json(), "submit").status_code == 409
@@ -357,7 +359,9 @@ def test_both_modes_keep_amount_version_sequence_submission_and_append_only_hist
     rejected = services.acceptance_review(ctx.other, ctx.batch.pk, review)
     resubmitted = services.acceptance_submit(ctx.actor, ctx.batch.pk, {"version": 3})
     assert (resubmitted["sequence"], resubmitted["submission_number"]) == (1, 2)
-    approved = services.acceptance_review(ctx.other, ctx.batch.pk, {"version": 4, "approve": True})
+    approved = services.acceptance_review(
+        ctx.other, ctx.batch.pk, {"version": 4, "approve": True, "tax_basis": "EXCLUSIVE"}
+    )
     with pytest.raises(HttpError) as error:
         services.acceptance_confirm(ctx.actor, ctx.batch.pk, {"version": 5, "accepted": True})
     assert error.value.status_code == 422
@@ -382,6 +386,7 @@ def test_both_modes_keep_amount_version_sequence_submission_and_append_only_hist
         "SUBMIT",
         "REJECT",
         "SUBMIT",
+        "TAX_CONFIRM",
         "APPROVE",
         "CONFIRM",
     ]
