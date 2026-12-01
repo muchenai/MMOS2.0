@@ -19,6 +19,7 @@ import { AttendanceRowEditor } from "./AttendanceRowEditor";
 import { AttendanceDetail } from "./AttendanceDetail";
 import { LegacyAttendancePage as AttendancePage } from "./AttendancePage";
 import type { Schema } from "../projects/api";
+import { fillDateInput } from "../../test/dateInput";
 const {
   submit,
   reviewRows,
@@ -493,9 +494,7 @@ it("allows reading retained older month but disables new submissions", async () 
       />
     </AppProviders>,
   );
-  fireEvent.change(await screen.findByLabelText("统计月"), {
-    target: { value: "2026-08" },
-  });
+  fillDateInput(await screen.findByLabelText("统计月"), "2026-08");
   await screen.findByText(/历史月份只读/);
   expect(screen.getByRole("button", { name: "提报出勤" })).toBeDisabled();
   await waitFor(() =>
@@ -568,7 +567,7 @@ it("keeps full roster including invalid rows and requires explicit role choices 
       <AttendanceSubmit roster={roster} onSaved={vi.fn()} onDenied={vi.fn()} />
     </AppProviders>,
   );
-  fireEvent.click(screen.getByText("手动填写"));
+  fireEvent.click(screen.getByText("手工填报"));
   expect(screen.getByText(/合成兼职/)).toBeInTheDocument();
   expect(screen.getByLabelText("合成乙 项目角色")).toHaveValue("");
   fireEvent.change(screen.getByLabelText("合成甲 员工类型"), {
@@ -640,8 +639,8 @@ it("clears submitted data on permissions event and ignores stale save completion
 
 it("prefills saved effective attendance without reading the online sheet", () => {
   const initial = { ...roster, can_read: true, items: roster.items.map((item, index) => ({ ...item, effective_values: index === 0 ? { [item.roles[0]]: { wage_days: "21", employee_type: "线下", attendance_days: "20" } } : {} })) };
-  render(<AppProviders><AttendanceSubmit roster={initial} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.click(screen.getByText("手动填写"));
+  render(<AppProviders><AttendanceSubmit roster={initial} method="ROSTER" onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  expect(screen.queryByText("飞书表格导入")).not.toBeInTheDocument();
   expect(screen.getByLabelText("合成甲 工资天数")).toHaveValue("21");
   expect(screen.getByLabelText("合成甲 员工类型")).toHaveValue("线下");
   expect(submit).not.toHaveBeenCalled();
@@ -649,8 +648,7 @@ it("prefills saved effective attendance without reading the online sheet", () =>
 
 it("renders nullable historical effective values while preserving zero and eight days", () => {
   const initial = { ...roster, can_read: true, items: roster.items.map((item, index) => ({ ...item, effective_values: index === 0 ? { [item.roles[0]]: { wage_days: "0", employee_type: "线下", attendance_days: "8", performance_amount: null, extra_amount: null, remarks: null } } : {} })) };
-  render(<AppProviders><AttendanceSubmit roster={initial} onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-  fireEvent.click(screen.getByText("手动填写"));
+  render(<AppProviders><AttendanceSubmit roster={initial} method="ROSTER" onSaved={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   expect(screen.getByLabelText("合成甲 工资天数")).toHaveValue("0");
   expect(screen.getByLabelText("合成甲 出勤天数")).toHaveValue("8");
   expect(screen.getByLabelText("合成甲 额外金额")).toHaveValue("");

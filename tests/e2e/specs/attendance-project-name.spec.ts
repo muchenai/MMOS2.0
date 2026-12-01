@@ -16,8 +16,11 @@ for (const width of [1440, 390]) {
       await route.fulfill({ json });
     });
     await page.goto("/attendance");
-    await page.getByRole("button", { name: "提交出勤" }).click();
-    await page.getByText("人工单项目", { exact: true }).click();
+    await page.getByRole("button", { name: "提报出勤", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "提报出勤", exact: true })
+      .getByText("单项目 · 飞书表格导入", { exact: true })
+      .click();
     await page.getByLabel("提报项目", { exact: true }).click();
     const option = page.locator(".ant-select-item-option-content").filter({ hasText: name });
     await expect(option).toHaveText(name);

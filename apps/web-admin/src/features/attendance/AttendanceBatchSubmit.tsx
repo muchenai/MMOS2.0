@@ -86,9 +86,7 @@ export function AttendanceBatchSubmit({
           { title: "项目结果" },
         ]}
       />
-      <p>
-        确认后按项目生效；逾期需 HR 审核。
-      </p>
+      <p>确认后按项目生效。</p>
       <div className="attendance-batch-source">
         <label>
           提报月份

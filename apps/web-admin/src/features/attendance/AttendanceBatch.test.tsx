@@ -211,7 +211,7 @@ it("retries uncertain confirmation with original version and key and keeps exclu
   );
   expect(handlers.onConfirmed).toHaveBeenCalledTimes(1);
   expect(
-    screen.queryByRole("button", { name: "查看子单" }),
+    screen.queryByRole("button", { name: "查看详情" }),
   ).not.toBeInTheDocument();
 });
 it("requires preview after a multi-role selection and keys choices by source row", async () => {
@@ -307,12 +307,12 @@ it("scope-limited confirmed history never claims overall completion and only lin
       <AttendanceBatchDetail id={3} {...handlers} />
     </AppProviders>,
   );
-  await screen.findByRole("button", { name: "查看子单" });
+  await screen.findByRole("button", { name: "查看详情" });
   expect(screen.getAllByText("部分项目权限受限").length).toBeGreaterThan(0);
   expect(
     screen.queryByText("已提交子单处理完成", { exact: true }),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "查看子单" }));
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
   expect(handlers.navigate).toHaveBeenCalledWith("/attendance/submissions/9");
 });
 it("polls an authorized pending child under a fixed restricted parent and stops after that child finishes", async () => {

@@ -80,10 +80,11 @@ export function MonthHistory({
           title: "操作",
           render: (_, row) => (
             <Button
+              type="link"
               size="small"
               onClick={() => navigate(`/attendance/month-changes/${row.id}${window.location.search}`)}
             >
-              查看变更
+              查看详情
             </Button>
           ),
         },

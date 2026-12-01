@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Button, Table } from "antd";
+import { Alert, Table } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { displayValue } from "../attendance/presentation";
@@ -102,7 +102,6 @@ export function MonthSummary({
           ]}
         />
       )}
-      <Button onClick={state.reload}>刷新汇总</Button>
     </>
   );
 }
