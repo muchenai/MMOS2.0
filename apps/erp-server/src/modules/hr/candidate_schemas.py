@@ -60,6 +60,7 @@ class CandidateSourceRead(Schema):
 
 
 class CandidateDetail(CandidateRow):
+    workExperienceSummary: str | None = Field(default=None, json_schema_extra={"readOnly": True})
     source: dict[str, Any] | None
     mapping_version: int | None
     number_verified_at: datetime | None

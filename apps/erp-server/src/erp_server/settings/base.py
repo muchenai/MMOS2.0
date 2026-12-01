@@ -45,6 +45,18 @@ HR_BANK_ACCOUNT_ACTIVE_KEY = os.getenv("HR_BANK_ACCOUNT_ACTIVE_KEY", "")
 HR_BANK_ACCOUNT_LOOKUP_KEY = os.getenv("HR_BANK_ACCOUNT_LOOKUP_KEY", "")
 DEBUG = env_bool("DJANGO_DEBUG")
 HR_ONBOARDING_ENABLED = env_bool("HR_ONBOARDING_ENABLED")
+WORK_EXPERIENCE_ENABLED = env_bool("WORK_EXPERIENCE_ENABLED")
+WORK_EXPERIENCE_BASE_URL = os.getenv("WORK_EXPERIENCE_BASE_URL", "https://newapi.muchenai.com/v1")
+WORK_EXPERIENCE_API_KEY = os.getenv("WORK_EXPERIENCE_API_KEY", "")
+WORK_EXPERIENCE_MODEL = os.getenv("WORK_EXPERIENCE_MODEL", "gemini-4-hydrogen")
+WORK_EXPERIENCE_TIMEOUT = max(1, min(120, int(os.getenv("WORK_EXPERIENCE_TIMEOUT", "45"))))
+WORK_EXPERIENCE_OCR_URL = os.getenv("WORK_EXPERIENCE_OCR_URL", "")
+WORK_EXPERIENCE_OCR_API_KEY = os.getenv("WORK_EXPERIENCE_OCR_API_KEY", "")
+WORK_EXPERIENCE_OCR_TIMEOUT = max(1, min(180, int(os.getenv("WORK_EXPERIENCE_OCR_TIMEOUT", "90"))))
+WORK_EXPERIENCE_MAX_RETRIES = max(0, min(8, int(os.getenv("WORK_EXPERIENCE_MAX_RETRIES", "3"))))
+WORK_EXPERIENCE_RETRY_SECONDS = max(
+    1, min(3600, int(os.getenv("WORK_EXPERIENCE_RETRY_SECONDS", "60")))
+)
 HR_CONTRACT_RENEWALS_ENABLED = env_bool("HR_CONTRACT_RENEWALS_ENABLED")
 HR_ONBOARDING_SIMULATION_ENABLED = False
 MMOS_ENVIRONMENT = os.getenv("MMOS_ENVIRONMENT", "development")
@@ -683,6 +695,12 @@ if FEISHU_ONBOARDING_OFFER_SOURCE:
     CELERY_BEAT_SCHEDULE["sync-onboarding-offer-sources"] = {
         "task": "modules.integration.tasks.sync_onboarding_offer_sources_task",
         "schedule": 1800.0,
+    }
+
+if WORK_EXPERIENCE_ENABLED:
+    CELERY_BEAT_SCHEDULE["recover-work-experience"] = {
+        "task": "modules.hr.tasks.recover_work_experience_task",
+        "schedule": min(60.0, float(WORK_EXPERIENCE_RETRY_SECONDS)),
     }
 
 CELERY_BEAT_SCHEDULE["recover-personnel-schedules"] = {

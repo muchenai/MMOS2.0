@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Drawer, Space, Table } from 'antd';
+import { Alert, Button, Drawer, Space, Table, Typography } from 'antd';
 import { HolderOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 import { ResourceState } from '../projects/ResourceState';
@@ -12,6 +12,15 @@ import { displayActions, eligibleTarget, targetActions } from './access';
 import { personnelColumn, renderPersonnelIdentity } from './SchedulingRequests';
 import { SchedulingDetail } from './SchedulingDetail';
 import { batchGrants, dragActions, viewColumns } from './viewConfig';
+
+function WorkExperienceMatch({ sentence, search }: { sentence: string; search: string }) {
+  const terms = search.split(/[\s,，;；、]+/).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!terms.length) return null;
+  const alternatives = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return <small className="ps-work-experience-match">{sentence.split(new RegExp(`(${alternatives})`, 'giu')).map((part, index) =>
+    index % 2 ? <strong key={index}>{part}</strong> : part,
+  )}</small>;
+}
 
 export type ScheduleTableProps = {
   revision: number;
@@ -97,7 +106,17 @@ function ListResults({
                   <HolderOutlined aria-hidden="true" />
                 </span>
               )}
-              <div>{renderPersonnelIdentity(row)}</div>
+              <div>
+                {renderPersonnelIdentity(row, false, row.workExperienceMatch && canReadPerson && row.person_id ? (
+                  <Typography.Link href={`/people/${row.person_id}`} onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    navigate(`/people/${row.person_id}`);
+                  }}>{row.name}</Typography.Link>
+                ) : undefined, row.workExperienceMatch && (
+                  <WorkExperienceMatch sentence={row.workExperienceMatch} search={query.search ?? ''} />
+                ))}
+              </div>
             </div>
           ),
         },

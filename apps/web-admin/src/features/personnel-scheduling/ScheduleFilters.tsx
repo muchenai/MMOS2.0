@@ -42,6 +42,7 @@ export function ScheduleFilters({
 }) {
   const [batch, setBatch] = useState<string | null>(null);
   const list = isListView(view);
+  const poolSearch = view === 'intern' || view === 'fulltime';
   const pm = pmTitle(view);
   return (
     <>
@@ -50,8 +51,8 @@ export function ScheduleFilters({
           <div className="ps-search">
             <Input
               allowClear
-              aria-label="搜索姓名或员工编号"
-              placeholder="姓名或员工编号"
+              aria-label={poolSearch ? '搜索姓名、员工编号或工作经历' : '搜索姓名或员工编号'}
+              placeholder={poolSearch ? '姓名、员工编号或工作经历' : '姓名或员工编号'}
               value={filters.search ?? ''}
               onChange={(e) => update({ search: e.target.value })}
             />

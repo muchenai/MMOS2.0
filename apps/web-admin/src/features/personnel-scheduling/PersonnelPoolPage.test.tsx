@@ -57,6 +57,32 @@ it('待分配人员只有调休实习生和已释放全职两个人员池', asyn
   expect(schedulingApi.rows).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'fulltime' }), expect.any(AbortSignal));
 });
 
+it.each([
+  ['intern', '字幕', 'A 公司实习负责短视频字幕审核。'],
+  ['fulltime', '语音转写', '项目实践：负责中文语音转写。'],
+])('%s 搜索时在姓名下方显示命中句并加粗 %s', async (view, keyword, sentence) => {
+  const navigate = vi.fn();
+  window.history.replaceState(null, '', `/project-intern-pool?view=${view}`);
+  vi.mocked(schedulingApi.rows).mockImplementation(async (query) => ({
+    total: query.search ? 1 : 0,
+    items: query.search ? [{ ...releaseRow, workExperienceMatch: query.search.includes(keyword) ? sentence : null }] : [],
+  }));
+  render(<PersonnelPoolPage navigate={navigate} canReadPerson />);
+  const search = await screen.findByRole('textbox', { name: '搜索姓名、员工编号或工作经历' });
+  for (const value of [keyword, `${releaseRow.employee_no},${keyword}`]) {
+    fireEvent.change(search, { target: { value } });
+    const match = await screen.findByText(keyword, { selector: 'strong' });
+    expect(match.parentElement?.textContent).toBe(sentence);
+    expect(schedulingApi.rows).toHaveBeenLastCalledWith(expect.objectContaining({ view, search: value }), expect.any(AbortSignal));
+    expect(screen.getAllByRole('link', { name: releaseRow.name })).toHaveLength(1);
+  }
+  fireEvent.click(screen.getByRole('link', { name: releaseRow.name }));
+  expect(navigate).toHaveBeenCalledWith(`/people/${releaseRow.person_id}`);
+  fireEvent.change(search, { target: { value: releaseRow.employee_no } });
+  expect(await screen.findByText(releaseRow.name, { selector: 'strong' })).toBeVisible();
+  expect(screen.queryByText(keyword)).not.toBeInTheDocument();
+});
+
 it('view=fulltime 直接打开已释放全职', async () => {
   window.history.replaceState(null, '', '/project-intern-pool?view=fulltime');
   render(<PersonnelPoolPage navigate={vi.fn()} />);
@@ -95,7 +121,7 @@ it('从已释放全职详情成功取消预计释放后收起抽屉并保留当�
     </ConfigProvider>,
   );
   fireEvent.click(await screen.findByRole('tab', { name: '已释放全职' }));
-  const search = screen.getByRole('textbox', { name: '搜索姓名或员工编号' });
+  const search = screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' });
   fireEvent.change(search, { target: { value: row.employee_no } });
   fireEvent.click(await screen.findByRole('button', { name: '详情' }));
   await screen.findByText('业务编号');
@@ -103,6 +129,6 @@ it('从已释放全职详情成功取消预计释放后收起抽屉并保留当�
   fireEvent.click(await screen.findByRole('button', { name: '确认办理' }));
   expect(await screen.findByText('甲 · 成功')).toBeVisible();
   expect(await screen.findByText('暂无符合条件的记录')).toBeVisible();
-  expect(screen.getByRole('textbox', { name: '搜索姓名或员工编号' })).toHaveValue(row.employee_no);
+  expect(screen.getByRole('textbox', { name: '搜索姓名、员工编号或工作经历' })).toHaveValue(row.employee_no);
   expect(screen.queryByText('安排详情')).toBeNull();
 });

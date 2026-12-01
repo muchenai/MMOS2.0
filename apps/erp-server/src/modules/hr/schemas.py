@@ -560,6 +560,7 @@ class PeopleDashboardDetailsPage(StrictSchema):
 
 
 class PersonDetail(PersonnelDirectoryEntry):
+    workExperienceSummary: str | None = Field(json_schema_extra={"readOnly": True})
     dossier: PersonDossier | None = None
     benefits: PersonBenefits | None = None
     projects: list[PersonProjectAssociation] = []
