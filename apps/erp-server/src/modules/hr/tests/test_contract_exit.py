@@ -44,6 +44,9 @@ def test_main_contract_detection_uses_category_then_type_then_onboarding_link():
     assert contract_exit.is_main_contract({"contract_category": "MAIN"}) is True
     assert contract_exit.is_main_contract({"contract_category": "AUXILIARY"}) is False
     assert contract_exit.is_main_contract({"contract_type": "保密协议"}) is False
+    # 知识产权、竞业等约定按自身期限继续履行，不随离职终止。
+    assert contract_exit.is_main_contract({"contract_type": "知识产权归属协议"}) is False
+    assert contract_exit.is_main_contract({"contract_type": "竞业限制协议"}) is False
     assert contract_exit.is_main_contract({"contract_type": "劳动合同"}) is True
     assert contract_exit.is_main_contract({"source": "fadada_direct"}) is True
     assert (
