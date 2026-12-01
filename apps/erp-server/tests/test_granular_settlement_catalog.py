@@ -287,6 +287,7 @@ EXPECTED_BUSINESS_CODES = (
         "integration.view_contract_sync",
         "integration.view_finance_approval",
         "payroll.change_position_costs",
+        "payroll.maintain_cost_grade_rates",
         "payroll.create_position_costs",
         "payroll.delete_position_costs",
         "payroll.import_position_costs",
@@ -464,6 +465,7 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "integration.view_finance_approval",
         "payroll.change_position_costs",
         "payroll.create_position_costs",
+        "payroll.maintain_cost_grade_rates",
         "payroll.delete_position_costs",
         "payroll.import_position_costs",
         "payroll.retry_position_cost_recalculation",
@@ -482,9 +484,12 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 656
+    assert len(BUSINESS_CATALOG) == 657
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 654
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 655
+    assert services.business_permission_dependencies("payroll.maintain_cost_grade_rates") == (
+        "payroll.view_position_costs",
+    )
     assert BUSINESS_CATALOG["integration.configure_hr_approvals"].supported_scopes == ("all",)
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (

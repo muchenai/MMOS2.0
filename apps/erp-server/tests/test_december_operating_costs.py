@@ -57,6 +57,26 @@ def test_priced_zero_hours_still_cost_zero():
     assert internal_output_cost(row) == FormulaResult(Fraction(0))
 
 
+def test_saved_cost_lineage_uses_business_month_in_cross_month_week():
+    from types import SimpleNamespace
+
+    from modules.annotation.use_cases.operations.sources import position_cost_lineage
+
+    fact = SimpleNamespace(person_id=23)
+    snapshot = {
+        "monthly_cost_labels": {
+            "23:2027-01": ["L0", None, "363.47"],
+            "23:2027-02": ["QA", None, "406.44"],
+        }
+    }
+    assert position_cost_lineage({"snapshot": snapshot}, fact, "", date(2027, 1, 31)) == [
+        "2027-01-01"
+    ]
+    assert position_cost_lineage({"snapshot": snapshot}, fact, "", date(2027, 2, 1)) == [
+        "2027-02-01"
+    ]
+
+
 @pytest.fixture
 def monthly_project(request, monkeypatch):
     from modules.annotation.models import ProjectOutputFact, ProjectOutputSyncJob
@@ -175,6 +195,7 @@ def test_monthly_recalculation_publishes_new_amount_idempotently_and_retains_las
     from modules.annotation.models import OperatingWeeklyReport, PositionCostRecalculationTarget
     from modules.annotation.use_cases.operations import december_previews, recalculation
     from modules.hr.models import PersonMonthlyCostLabel
+    from modules.payroll.models import MonthlyCostLabelRate
 
     actor, project, second = monthly_project
     week = date(2026, 11, 27)
@@ -192,13 +213,17 @@ def test_monthly_recalculation_publishes_new_amount_idempotently_and_retains_las
     month = date(2026, 12, 1)
     with monkeypatch.context() as patch:
         patch.setattr(timezone, "now", lambda: datetime(2026, 12, 6, 12, tzinfo=UTC))
-        assert not services.invalidate_person_cost_labels(None, month)["affected_project_ids"]
+        # Save a genuine early-December result before correcting the price and label.
+        MonthlyCostLabelRate.objects.filter(month=month, label="L0").update(daily_rate="80")
+        PersonMonthlyCostLabel.objects.filter(month=month, person=second).update(manual_label="L0")
         assert (
             services.recalculate_operating_report(report.pk, report.desired_version) == "SUCCEEDED"
         )
         previous = services.project_cost_profit(actor, project.pk, date_from=month, date_to=month)
         assert previous["totals"]["cost"]["value"] == "120"
         assert previous["pending_cost_label_count"] == 0
+    MonthlyCostLabelRate.objects.filter(month=month, label="L0").update(daily_rate="363.47")
+    PersonMonthlyCostLabel.objects.filter(month=month, person=second).update(manual_label="")
     first = services.invalidate_person_cost_labels(None, month)
     assert first["saved_report_count"] == 1 and first["unsubmitted_week_count"] == 1
     unsubmitted_week = date(2026, 12, 4)
@@ -223,7 +248,7 @@ def test_monthly_recalculation_publishes_new_amount_idempotently_and_retains_las
     assert before_switch["totals"]["cost"]["value"] == "120"
     assert len(before_switch["rows"]) == 2
     assert all(
-        row["hourly_cost"] == "10" and row["cost_label"] is None for row in before_switch["rows"]
+        row["hourly_cost"] == "10" and row["cost_label"] == "L0" for row in before_switch["rows"]
     )
     report.refresh_from_db()
     retained = report.result
@@ -372,3 +397,91 @@ def test_one_person_uses_the_same_label_on_actual_hours_in_two_projects(monthly_
         project.pk,
         other.pk,
     ]
+
+
+@pytest.mark.django_db
+def test_grade_changes_target_effective_work_and_keep_cross_month_week_replay_stable(
+    monthly_project, monkeypatch
+):
+    from modules.annotation import services
+    from modules.annotation.models import (
+        PositionCostRecalculationTarget,
+        ProjectOutputFact,
+        ProjectOutputSyncJob,
+    )
+    from modules.hr.models import PersonMonthlyCostLabel
+    from modules.payroll import services as payroll
+    from modules.payroll.models import MonthlyCostLabelRate
+
+    actor, project, _ = monthly_project
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 2, 7, 8, tzinfo=UTC))
+    january, february = date(2027, 1, 1), date(2027, 2, 1)
+    # The worker keeps the December L0 assignment through January. A confirmed
+    # February QA assignment affects only work from that business month.
+    PersonMonthlyCostLabel.objects.create(person=project.pm, month=february, manual_label="QA")
+    MonthlyCostLabelRate.objects.create(month=january, label="L0", daily_rate=400)
+    MonthlyCostLabelRate.objects.create(month=february, label="QA", daily_rate=160)
+    config = project.projectoutputconfiguration
+    job = ProjectOutputSyncJob.objects.create(
+        project=project,
+        actor=actor,
+        date_from=date(2027, 1, 29),
+        date_to=date(2027, 2, 7),
+        source_version=config.version,
+        logical_source_id=config.logical_source_id,
+        status="SUCCEEDED",
+    )
+    for day, hours in [(date(2027, 1, 31), 4), (february, 8), (date(2027, 2, 6), 8)]:
+        key = f"work-{day}"
+        ProjectOutputFact.objects.create(
+            project=project,
+            person=project.pm,
+            person_key=str(project.pm_id),
+            person_name=project.pm.name,
+            person_type="INTERNAL",
+            last_job=job,
+            logical_source_id=config.logical_source_id,
+            source_version=config.version,
+            source_record_key=key,
+            business_key=key,
+            work_date=day,
+            work_type="标注",
+            attendance_hours=hours,
+            settlement_hours=hours,
+        )
+
+    def report():
+        return services.project_cost_profit(
+            actor, project.pk, date_from=date(2027, 1, 31), date_to=february
+        )
+
+    priced = report()
+    assert Decimal(priced["totals"]["cost"]["value"]) == 360
+    assert sorted(
+        (r["cost_month"], r["cost_label"], Decimal(r["amount"])) for r in priced["rows"]
+    ) == [
+        ("2027-01", "L0", 200),
+        ("2027-02", "QA", 160),
+    ]
+    first = services.invalidate_grade_costs("L0", january, february)
+    assert first["affected_project_ids"] == [project.pk] and first["unsubmitted_week_count"] == 1
+    assert services.invalidate_grade_costs("L3", january, None)["affected_project_ids"] == []
+    assert (
+        services.invalidate_person_cost_labels([project.pm_id], january, until_month=february)[
+            "unsubmitted_week_count"
+        ]
+        == 0
+    )
+    standards = payroll.cost_grade_rates(actor, "2027-02")
+    qa = next(row for row in standards["items"] if row["label"] == "QA")
+    payroll.set_cost_grade_rate(
+        actor, "QA", month="2027-02", daily_rate="184.00", expected_version=qa["version"]
+    )
+    assert set(
+        PositionCostRecalculationTarget.objects.exclude(
+            job__change_id=first["recalculation_id"]
+        ).values_list("week_start", flat=True)
+    ) == {date(2027, 1, 29), date(2027, 2, 5)}
+    assert Decimal(report()["totals"]["cost"]["value"]) == 384
+    # Both calls fingerprint the entire shared week; replaying January does not requeue February.
+    assert services.invalidate_grade_costs("L0", january, february)["unsubmitted_week_count"] == 0

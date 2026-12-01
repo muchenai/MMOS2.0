@@ -17,10 +17,10 @@ from ..models import (
     ProbationConversion,
 )
 from .monthly_cost_labels import (
-    DECEMBER,
-    DELIVERY_LINES,
+    current_label_month,
     empty_monthly_cost_label,
     monthly_cost_labels,
+    pending_label_people,
 )
 from .people import require_people_admin
 
@@ -157,13 +157,9 @@ def people_page(
         "hire_date__lte": hire_to,
     }
     rows = rows.filter(**{field: value for field, value in filters.items() if value is not None})
+    cost_month = current_label_month()
     if cost_label_pending:
-        rows = rows.filter(
-            monthly_cost_labels__month=DECEMBER,
-            monthly_cost_labels__delivery_line__in=DELIVERY_LINES,
-            monthly_cost_labels__source_label="",
-            monthly_cost_labels__manual_label="",
-        )
+        rows = pending_label_people(rows, cost_month)
     if personnel_stage is not None:
         rows = rows.alias(normalized_type=Upper(Trim("employment_type")))
         if personnel_stage == "INTERNSHIP":
@@ -198,8 +194,8 @@ def people_page(
         ).order_by("person_id")[offset : offset + limit]
     )
     items = directory_entries(page)
-    labels = monthly_cost_labels([person.pk for person in page], DECEMBER)
-    empty_label = empty_monthly_cost_label()
+    labels = monthly_cost_labels([person.pk for person in page], cost_month)
+    empty_label = empty_monthly_cost_label(cost_month)
     for entry in items:
         entry["monthly_cost_label"] = labels.get(entry["person_id"], empty_label)
     result = {"count": count, "items": items}

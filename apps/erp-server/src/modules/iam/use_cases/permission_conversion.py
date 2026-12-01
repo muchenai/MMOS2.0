@@ -284,6 +284,7 @@ MANUAL_ONLY_OPERATIONS = (
             "payroll.view_current_position_costs",
             "payroll.create_position_costs",
             "payroll.change_position_costs",
+            "payroll.maintain_cost_grade_rates",
             "payroll.delete_position_costs",
             "payroll.import_position_costs",
             "payroll.retry_position_cost_recalculation",

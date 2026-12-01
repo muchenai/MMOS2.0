@@ -30,7 +30,7 @@ export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['Perso
     { key: 'person-type', label: '人员类型', children: row.person_type ? personTypeLabels[row.person_type] ?? row.person_type : '待核对' },
     { key: 'type', label: '用工类型', children: row.employment_type || '—' },
     { key: 'level', label: '职级', children: row.job_level || '—' },
-    ...(monthlyCostLabel ? [{ key: 'cost-label', label: '12 月成本标签', children: monthlyCostLabel }] : []),
+    ...(monthlyCostLabel ? [{ key: 'cost-label', label: '人员成本级别', children: monthlyCostLabel }] : []),
     { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status} /> },
     { key: 'stage', label: '人员阶段', children: <PersonnelStage value={row.personnel_stage} /> },
     { key: 'contract', label: '入职异常', children: <OnboardingContractStatus value={row.onboarding_contract_status} /> },
