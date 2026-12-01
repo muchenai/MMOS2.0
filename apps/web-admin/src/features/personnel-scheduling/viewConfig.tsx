@@ -7,8 +7,8 @@ import { restColumns } from './InternRestRecords';
 /** 每个视图的标题、列、筛选与可办理动作集中在这里，页面组件只按 view 取用。 */
 export const titles: Record<View, string> = {
   roster: '在项人员',
-  fulltime: '选择待分配人员',
-  intern: '选择待分配人员',
+  fulltime: '选择可用人员',
+  intern: '选择可用人员',
   requests: '长期 / 短期使用申请',
   rests: '调休记录',
   cases: '产出核实与补办',

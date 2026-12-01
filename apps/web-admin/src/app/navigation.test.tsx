@@ -130,7 +130,7 @@ it.each([
   expect(personnel.map(item => [item.key, item.label])).toEqual(
     directory || scheduling ? [["/project-people", "在项人员"]] : [],
   );
-  expect(center?.children?.some(item => item.key === "/project-intern-pool") ?? false).toBe(scheduling);
+  expect(center?.children?.find(item => item.key === "/project-intern-pool")?.label).toBe(scheduling ? "可用人员" : undefined);
 });
 
 it("uses the calendar permission in granular mode and ignores the legacy source grant", () => {

@@ -273,7 +273,7 @@ export function SchedulingActionModal({
               label="预计可用日期"
               name="starts"
               rules={[{ required: true, message: '请选择日期' }]}
-              extra="从这一天起，其他 PM 可在待分配人员中申请使用此人。"
+              extra="从这一天起，其他 PM 可在可用人员中申请使用此人。"
             >
               <DatePicker
                 presets={[

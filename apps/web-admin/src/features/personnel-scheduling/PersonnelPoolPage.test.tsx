@@ -47,7 +47,7 @@ const releaseRow: Row = {
   overdue: false,
 };
 
-it('待分配人员只有调休实习生和已释放全职两个人员池', async () => {
+it('可用人员只有调休实习生和已释放全职两个人员池', async () => {
   render(<PersonnelPoolPage navigate={vi.fn()} />);
   expect(await screen.findByRole('tab', { name: '调休实习生' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['调休实习生', '已释放全职']);
