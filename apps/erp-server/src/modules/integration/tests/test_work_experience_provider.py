@@ -1,7 +1,7 @@
 import base64
 import json
 from io import BytesIO
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 import httpx
 import pytest
@@ -49,10 +49,12 @@ def _pdf(*, text=False, raw_text="Edited captions", mod_date=None):
 
 
 def _docx():
+    # The bytes become a parametrize ID. A fixed entry time keeps the ID identical in every
+    # pytest-xdist worker; the default is the current time.
     output = BytesIO()
     with ZipFile(output, "w") as document:
         document.writestr(
-            "word/document.xml",
+            ZipInfo("word/document.xml", date_time=(2026, 1, 1, 0, 0, 0)),
             '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
             "<w:body><w:p><w:r><w:t>编写审核指引</w:t></w:r></w:p></w:body></w:document>",
         )
