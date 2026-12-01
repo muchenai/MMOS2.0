@@ -752,7 +752,7 @@ class RunnerSafetyTests(unittest.TestCase):
         smoke_spec.loader.exec_module(smoke_runner)
         completed = unittest.mock.Mock(returncode=23)
         with (
-            patch.dict(os.environ, {"NO_COLOR": "1", "FORCE_COLOR": "1"}),
+            patch.dict(os.environ, {"NO_COLOR": "1", "FORCE_COLOR": "1", "E2E_BASE_URL": ""}),
             patch.object(smoke_runner.shutil, "which", return_value="pnpm.cmd"),
             patch.object(smoke_runner.subprocess, "run", return_value=completed) as run,
         ):
@@ -765,6 +765,10 @@ class RunnerSafetyTests(unittest.TestCase):
             call.args[0], ["pnpm.cmd", "exec", "playwright", "test", "--grep", "shell"]
         )
         self.assertEqual(call.kwargs["cwd"], smoke_path.parent)
+        frontend = int(call.kwargs["env"]["SMOKE_FRONTEND_PORT"])
+        backend = int(call.kwargs["env"]["SMOKE_BACKEND_PORT"])
+        self.assertTrue(0 < frontend <= 65535 and 0 < backend <= 65535)
+        self.assertNotEqual(frontend, backend)
         self.assertNotIn("NO_COLOR", call.kwargs["env"])
         self.assertEqual(call.kwargs["env"]["FORCE_COLOR"], "1")
         self.assertEqual(os.environ["NO_COLOR"], "1")

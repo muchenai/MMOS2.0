@@ -216,6 +216,19 @@ body {
   box-shadow: none;
 }
 .erp-table-region .erp-table-region { border: 0; padding: 0; box-shadow: none; background: transparent; }
+.erp-workspace.erp-split-list { gap: 12px; }
+.erp-workspace.erp-split-list > :is(.commercial-toolbar, .erp-filter-panel),
+.erp-control-tabs.ant-tabs > .ant-tabs-nav {
+  min-width: 0;
+  padding-inline: clamp(12px, 2vw, 18px);
+  background: var(--mmos-surface);
+  border: 1px solid var(--mmos-atmosphere-line);
+  border-radius: var(--mmos-radius-card);
+  box-shadow: var(--mmos-atmosphere-surfaceShadow);
+}
+.erp-control-tabs.ant-tabs > .ant-tabs-nav { margin-bottom: 12px; }
+.erp-control-tabs.ant-tabs > .ant-tabs-nav::before { border-bottom: 0; }
+.erp-split-list > .commercial-work-card { overflow: clip; }
 .erp-table-region .ant-table-cell { vertical-align: top; }
 .erp-table-region .ant-table-thead > tr > th {
   position: sticky;

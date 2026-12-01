@@ -147,6 +147,8 @@ jobs:
           pnpm --filter @mmos/api-client typecheck
 
       - name: Validate and build deployment images
+        env:
+          MMOS_RELEASE_REVISION: ${{ github.sha }}
         run: |
           docker compose -f deploy/compose/compose.yaml config --quiet
           docker compose -f deploy/compose/compose.yaml build erp-server nginx

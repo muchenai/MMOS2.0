@@ -25,7 +25,7 @@ const peopleTab: WorkbenchTab = { key: 'people', label: '人事看板', children
 // The finance home tab comes first, yet without a requested tab each account keeps its
 // former landing page: the operations dashboard, else the people dashboard, else the finance home.
 const LANDING_TABS = ['dashboard', 'people', 'finance'];
-const primaryLayers = ['.operating-primary-tabs > .ant-tabs-nav'];
+const primaryLayers = ['.operating-primary-tabs > .ant-tabs-nav', '[role="tabpanel"]:not([aria-hidden="true"]) > .operating-filters'];
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 function locationPeriod(params: URLSearchParams) {
   const savedKind = params.get('kind');
@@ -112,7 +112,7 @@ function OverviewWorkbench({ canViewPeopleDashboard, financeTab }: { canViewPeop
     params.set('tab', tab);
     window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}${window.location.hash}`);
   }, [tab]);
-  return <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={tabs} />;
+  return <Tabs className="operating-primary-tabs erp-control-tabs" activeKey={tab} onChange={setTab} items={tabs} />;
 }
 
 function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab }: { caps: Schema['OperatingCapabilities']; navigate: (url: string) => void; canViewPeopleDashboard: boolean; financeTab?: WorkbenchTab }) {
@@ -175,7 +175,7 @@ function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab 
     {projects.error && <Alert type="error" title={projects.error.message} action={<Button onClick={projects.reload}>重试项目列表</Button>} />}
   </>;
   return <div className="operating-business">
-    <Tabs className="operating-primary-tabs" activeKey={tab} onChange={setTab} items={[
+    <Tabs className="operating-primary-tabs erp-control-tabs" activeKey={tab} onChange={setTab} items={[
       ...(financeTab ? [financeTab] : []),
       { key: 'dashboard', label: '经营看板', children: <>{filters}<OperatingDashboard query={query} projects={choices} isFinance={caps.is_finance} navigate={navigate} /></> },
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} groupId={group} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },

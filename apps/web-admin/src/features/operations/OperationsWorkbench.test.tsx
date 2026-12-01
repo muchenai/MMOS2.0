@@ -77,11 +77,17 @@ it('keeps the workbench loading frame stable until capabilities arrive', async (
   expect(await screen.findByRole('tab', { name: '经营看板' })).toBeVisible();
 });
 
-it('keeps the dashboard query in normal flow below the primary tab bar', async () => {
+it('includes the active business filters in the sticky stack below the primary tabs', async () => {
   render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
   const period = await screen.findByRole('combobox', { name: '经营统计周期' });
   expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
-  expect(period.closest('[data-sticky-layer]')).toBeNull();
+  const dashboardFilters = period.closest('.operating-filters');
+  expect(dashboardFilters).toHaveAttribute('data-sticky-layer');
+  fireEvent.click(screen.getByRole('tab', { name: '详细周报' }));
+  await waitFor(() => {
+    expect(dashboardFilters).not.toHaveAttribute('data-sticky-layer');
+    expect(screen.getByRole('combobox', { name: '经营统计周期' }).closest('.operating-filters')).toHaveAttribute('data-sticky-layer');
+  });
 });
 
 it('uses this month after a saved preset URL and preserves project and manager filters', async () => {
