@@ -1,5 +1,11 @@
 .application-summary {
-  background: var(--mmos-atmosphere-surface);
+  min-width: 0;
+  background: var(--mmos-surface);
+  border-radius: var(--mmos-radius);
+  box-shadow: var(--mmos-atmosphere-surfaceShadow);
+}
+.application-summary.ant-descriptions-bordered .ant-descriptions-view {
+  border-color: var(--mmos-atmosphere-line);
   border-radius: var(--mmos-radius);
   overflow: hidden;
 }
@@ -21,6 +27,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0 24px;
 }
+.application-detail-page .erp-workspace > .application-detail-form { max-width: none; }
 .application-fields-grid > .ant-form-item { min-width: 0; }
 .application-fields-grid .application-role-heading { grid-column: 1 / -1; margin: 0 0 16px; padding-top: 8px; font-size: 14px; }
 .application-detail-form > .ant-btn { margin-top: 6px; }

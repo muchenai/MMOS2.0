@@ -101,6 +101,7 @@
   z-index: 3;
   background: var(--mmos-atmosphere-tableHead, var(--mmos-subtle));
 }
+.acceptance-list-table .ant-table-thead > tr > th.ant-table-cell-fix-start { z-index: 4; }
 .weekly-report-list .ant-table-thead > tr > th,
 .weekly-report-workspace .ant-table-thead > tr > th,
 .cash-overview .ant-table-thead > tr > th,
@@ -132,6 +133,8 @@
   top: auto;
 }
 .erp-sticky-list .ant-table-wrapper { isolation: isolate; }
+[data-table-dragging] { cursor: grabbing; user-select: none; }
+[data-table-dragging] .ant-table-wrapper * { cursor: grabbing; }
 .oa-workspace.erp-sticky-list .erp-detail-header:not([data-sticky-layer]) { position: relative; top: auto; z-index: auto; }
 .erp-sticky-list .erp-table-region { overflow: clip; }
 .erp-sticky-list .ant-table-sticky-holder {
@@ -199,7 +202,19 @@
 }
 
 /* Requirement detail: a compact decision summary and one focused reading surface. */
-.requirement-detail-page > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
+.recruitment-detail.erp-workspace { grid-template-columns: minmax(0, 1fr); }
+.recruitment-detail .requirement-field-list dd { white-space: pre-wrap; }
+:is(.application-detail-page, .requirement-detail-page, .quotation-detail-page) > .erp-workspace { grid-template-columns: minmax(0, 1fr); }
+.recruitment-detail.erp-workspace > .erp-detail-header,
+.pd-hero > .erp-detail-header,
+:is(.application-detail-page, .stage-detail-page, .quotation-detail-page, .requirement-detail-page) > .erp-workspace > .erp-detail-header {
+  margin: 0;
+  width: auto;
+  background: var(--mmos-surface);
+  border: 1px solid var(--mmos-atmosphere-line);
+  border-radius: var(--mmos-radius);
+  box-shadow: var(--mmos-atmosphere-surfaceShadow);
+}
 .requirement-detail-page .erp-page-header { align-items: flex-start; gap: 20px; }
 .requirement-detail-page .erp-page-header h1 { overflow-wrap: anywhere; font-size: 24px; line-height: 1.45; }
 .requirement-detail-page .erp-page-header .ant-typography-secondary { font-size: 13px; }

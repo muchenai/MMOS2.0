@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfigProvider } from "antd";
 import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptanceActions } from "./AcceptanceActions";
@@ -11,16 +12,18 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATC
 const ok = (data: unknown) => ({ data, response: new Response() });
 const batch: Acceptance = { can_correct_tax: false, flow_revision: 1, acceptance_id: 1, project_id: 3, project_code: "P3", project_name: "验收项目", project_status: "ACCEPTING", sequence: 2, title: "音频第二批", delivery_scope: "100条", amount: "120.00", material_url: "", is_final: true, status: "INTERNAL_APPROVED", version: 4, submission_number: 2, evidence_url: "", confirmed_on: null, recorded_by_id: 1, recorded_by_name: "测试人员", evidence_file_name: "", acceptance_file_name: "", created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", can_edit: false, can_submit: false, can_review: false, can_approve: false, can_return: false, can_customer_return: true, can_view_history: true, can_confirm: true, can_void: false, revisions: [], workflow_version: 1, acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false, quantity_description: "", remarks: "", invoice_status: "NOT_APPLICABLE", receipt_status: "NOT_APPLICABLE" };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 0, items: [] })); });
-it.each(["drawer", "page"])("shows Chinese acceptance actions and recorded operators in the %s", async mode => {
+it.each(["modal", "page"])("shows Chinese acceptance actions and recorded operators in the %s", async mode => {
   const detail = { ...batch, revisions: [
     { id: 1, action: "RETURN", reason: "补充资料", recorded_by_name: "王审核", recorded_by_id: 4, recorded_at: "2026-10-16T10:46:00Z", before: {}, after: {} },
     { id: 2, action: "HANDOFF", reason: "", recorded_by_name: "", recorded_by_id: 5, recorded_at: "2026-10-22T02:42:00Z", before: {}, after: {} },
     { id: 3, action: "QUOTATION_AMEND", reason: "修改报价", recorded_by_name: "姓名未维护", recorded_by_id: 6, recorded_at: "2026-10-22T03:42:00Z", before: {}, after: {} },
   ] };
   get.mockImplementation(async (path: string) => ok(path.endsWith("/{acceptance_id}") ? detail : { count: 1, items: [detail], summary: {} }));
-  render(mode === "drawer" ? <AcceptanceTable items={[detail]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} /> : <AcceptancePage navigate={vi.fn()} canCreate={false} />);
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    {mode === "modal" ? <AcceptanceTable items={[detail]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} /> : <AcceptancePage navigate={vi.fn()} canCreate={false} />}
+  </ConfigProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
-  const history = mode === "drawer" ? await screen.findByRole("dialog") : await screen.findByRole("region", { name: "验收详情" });
+  const history = mode === "modal" ? await screen.findByRole("dialog") : await screen.findByRole("region", { name: "验收详情" });
   expect(await within(history).findByRole("columnheader", { name: "操作人" })).toBeVisible();
   expect(within(history).getByText("审核退回")).toBeVisible();
   expect(within(history).getByText("财务交接完成")).toBeVisible();

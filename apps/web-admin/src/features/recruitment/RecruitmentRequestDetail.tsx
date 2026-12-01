@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert, Button, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline, Typography } from "antd";
+import { Alert, Button, Collapse, Descriptions, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Timeline } from "antd";
 import { recruitmentApi, type RecruitmentBatch, type RecruitmentRequest } from "./api";
 import { RecruitmentEditor } from "./RecruitmentEntry";
 import { formFields } from "./fields";
 import { useMutation, useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
+import { safeLink } from "../projects/fieldDefinitions";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { refreshTodos } from "../todos/api";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -28,31 +29,46 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
     if (!command.current || command.current.content !== content) command.current = { content, key: createIdempotencyKey() };
     void mutation.run(() => recruitmentApi.review(id, { version: request.version, decision, reason, idempotency_key: command.current!.key }), () => { setReject(false); changed(); });
   };
-  const summary = <>
-    <Space wrap>
-      <Tag color={statusColors[request.status]}>{statuses[request.status] ?? request.status}</Tag><Typography.Text type="secondary">第 {request.version} 版</Typography.Text>
+  const status = <Tag color={statusColors[request.status]}>{statuses[request.status] ?? request.status}</Tag>;
+  const controls = <Space wrap>
       {request.capabilities.can_review && <><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVED")}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
       {request.capabilities.can_resubmit && <Button onClick={() => setEditing(true)}>修改并重提</Button>}
       {(request.capabilities.can_assign || request.capabilities.can_reassign) && <Button onClick={() => setAssignment(true)}>{request.capabilities.can_reassign ? "更换HR" : "分配HR"}</Button>}
       {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重试回写</Button>}
-    </Space>
+    </Space>;
+  const summary = <>
     {state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重新加载</Button>} />}
     {mutation.error && <Alert type="error" showIcon title={mutation.error.message} action={<Button onClick={state.reload}>刷新状态</Button>} />}
     {request.rejection_reason && <Alert type="warning" showIcon title="驳回原因" description={request.rejection_reason} />}
     {request.end_reason && <Alert type="info" title="结束原因" description={`${valueLabels[request.end_reason] ?? request.end_reason} · ${formatDateTime(request.ended_at)}`} />}
-    <Descriptions column={{ xs: 1, md: 3 }} items={[
-      { key: "applicant", label: "申请人", children: request.applicant_name }, { key: "department", label: "申请部门", children: request.department_name },
-      { key: "ownership", label: "需求归属", children: request.ownership_name }, { key: "position", label: "岗位", children: request.position_name },
-      { key: "hr", label: "对接招聘HR", children: request.hr_name || "待分配" }, { key: "submitted", label: "申请时间", children: formatDateTime(request.submitted_at) },
-      { key: "headcount", label: "需求人数", children: request.headcount }, { key: "deadline", label: "截止日期", children: request.deadline },
-    ]} />
+    <section aria-label="招聘概况" className="requirement-focus">
+      <div className="requirement-focus-heading">
+        <Space wrap>
+          {inDialog && <><strong>{request.position_name}</strong>{status}<span>第 {request.version} 版</span></>}
+          {request.form.capability_direction && <Tag title="能力方向">{request.form.capability_direction}</Tag>}
+          {request.form.priority && <Tag color="blue" title="申请优先级">{request.form.priority}</Tag>}
+        </Space>
+        {inDialog && controls}
+      </div>
+      <dl className="requirement-focus-facts">
+        <div><dt>需求人数</dt><dd className="requirement-focus-headcount">{request.headcount} 人</dd></div>
+        <div><dt>截止入项日期</dt><dd>{request.deadline || "—"}</dd></div>
+        <div><dt>对接招聘HR</dt><dd>{request.hr_name || "待分配"}</dd></div>
+      </dl>
+      <section className="requirement-claim-strip" aria-label="申请信息">
+        <h2>申请信息</h2>
+        <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2, xl: 4 }} items={[
+          { key: "ownership", label: "需求归属", children: request.ownership_name },
+          { key: "applicant", label: "申请人", children: request.applicant_name },
+          { key: "department", label: "申请部门", children: request.department_name },
+          { key: "submitted", label: "申请时间", children: formatDateTime(request.submitted_at) },
+        ]} />
+      </section>
+    </section>
   </>;
   const items = [
+      { key: "form", label: "招聘内容", children: <RecruitmentContent request={request} /> },
       { key: "history", label: "招聘进度", children: request.events.length ? <Timeline items={request.events.map(event => ({ key: event.id, content: <><strong>{actions[event.action] ?? event.action}</strong> · 第 {event.version} 版 · {event.actor_name || "系统"} · {formatDateTime(event.created_at)}<div>{displayValue(event.details)}</div></> }))} /> : <Empty description="暂无进度" /> },
-      { key: "form", label: "提报内容", children: <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
-        { key: "locations", label: "工作地点", children: displaySnapshot(request.snapshot, "work_locations", request.form.work_location_ids) },
-        ...formFields.map(([name, label]) => ({ key: name, label, children: name === "test_reviewer_ids" ? displaySnapshot(request.snapshot, "test_reviewers", request.form[name]) : displayValue(request.form[name]) })),
-      ]} /> },
       { key: "operations", label: "操作记录", children: <Collapse items={[{ key: "versions", label: "历次提交", children: request.revisions?.length ? <Collapse items={request.revisions.map(revision => ({
         key: revision.version,
         label: `第 ${revision.version} 版 · ${formatDateTime(revision.submitted_at)}`,
@@ -67,17 +83,51 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
       ]} /></> },
     ]} /> },
   ];
+  const tabs = <Tabs defaultActiveKey="form" destroyOnHidden={inDialog} items={items.map(item => ({
+    ...item, children: inDialog
+      ? <div className="project-recruitment-dialog__panel">{summary}<div className="requirement-tab-content">{item.children}</div></div>
+      : <div className="requirement-tab-content">{item.children}</div>,
+  }))} />;
   return <section className={inDialog ? "recruitment-detail" : "erp-workspace recruitment-detail"}>
-    {!inDialog && <><DetailPageHeader headingLevel={onBack ? 1 : 2} title={`招聘提报 #${id}`} back={onBack ? { label: "返回列表", onClick: onBack } : undefined} />{summary}</>}
-    <Tabs destroyOnHidden={inDialog} items={inDialog ? items.map(item => ({
-      ...item, children: <div className="project-recruitment-dialog__panel">{summary}{item.children}</div>,
-    })) : items} />
+    {inDialog ? tabs : <>
+      <DetailPageHeader headingLevel={onBack ? 1 : 2} title={request.position_name || "招聘提报"} status={status}
+        description={`招聘提报 #${id} · 第 ${request.version} 版`} actions={controls}
+        back={onBack ? { label: "返回列表", onClick: onBack } : undefined} />
+      {summary}
+      <section className="requirement-detail-content" aria-label="招聘资料">{tabs}</section>
+    </>}
     <Modal title="驳回招聘提报" open={reject} okText="确认驳回" cancelText="取消" confirmLoading={mutation.pending} onCancel={() => setReject(false)} onOk={() => { void form.validateFields().then(values => review("REJECTED", values.reason.trim())).catch(() => undefined); }}>
       <Form form={form} layout="vertical"><Form.Item name="reason" label="驳回原因" rules={[{ required: true, whitespace: true, message: "请填写驳回原因" }]}><Input.TextArea maxLength={1000} rows={4} /></Form.Item></Form>
     </Modal>
     <Modal title="修改并重提" open={editing} width={960} footer={null} destroyOnHidden onCancel={() => setEditing(false)}>{editing && <RecruitmentEditor projectId={projectId} request={request} onSaved={() => { setEditing(false); changed(); }} />}</Modal>
     {assignment && <AssignmentDialog requests={[request]} reassign={request.capabilities.can_reassign} onClose={() => setAssignment(false)} onChanged={changed} />}
   </section>;
+}
+
+function RecruitmentContent({ request }: { request: RecruitmentRequest }) {
+  function fields(keys: readonly (typeof formFields)[number][0][]) {
+    return <dl className="requirement-field-list">{formFields.filter(([key]) => keys.includes(key)).map(([key, label, kind]) => {
+      const value = request.form[key];
+      return <div key={key}><dt>{label}</dt><dd>{key === "test_reviewer_ids"
+        ? displaySnapshot(request.snapshot, "test_reviewers", value)
+        : kind === "url" && typeof value === "string" && safeLink(value)
+          ? <a href={value} target="_blank" rel="noopener noreferrer">查看{label}</a>
+          : displayValue(value)}</dd></div>;
+    })}</dl>;
+  }
+  return <div className="requirement-brief">
+    <section className="requirement-delivery-focus" aria-label="用工安排">
+      <h2>用工安排</h2>
+      <div className="requirement-capability-grid">
+        <div><h3>工作地点</h3><p className="requirement-detail-prose">{displaySnapshot(request.snapshot, "work_locations", request.form.work_location_ids)}</p></div>
+        <div><h3>最早入项时间</h3><p className="requirement-detail-prose">{displayValue(request.form.earliest_entry_date)}</p></div>
+      </div>
+      {fields(["project_overview", "employment_types"])}
+    </section>
+    <section><h2>人员要求</h2>{fields(["age", "currently_employed", "majors", "institution_levels", "keywords", "gender", "job_hopping", "education", "experience"])}</section>
+    <section><h2>入项要求</h2>{fields(["byte_account", "confidentiality", "network_security", "workplace_details", "face_verification", "own_equipment", "remarks"])}</section>
+    <section className="requirement-tools"><h2>笔试安排</h2>{fields(["written_test", "test_answer", "test_reviewer_ids"])}</section>
+  </div>;
 }
 
 function recordValue(value: unknown, key: string): unknown {
@@ -119,7 +169,10 @@ export function AssignmentDialog({ requests, reassign: initialReassign = false, 
   }}>
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
     {batch ? <Table rowKey="id" pagination={false} dataSource={batch.results} columns={[{ title: "提报", dataIndex: "id" }, { title: "结果", render: (_, row) => row.success ? "分配成功" : row.error }]} /> : !options.data ? <ResourceState error={options.error} reload={options.reload} /> : <Form form={form} layout="vertical" disabled={mutation.pending}>
-      <Form.Item name="hr_person_id" label="对接招聘HR" rules={[{ required: true, message: "请选择HR" }]}><Select showSearch optionFilterProp="label" options={options.data.hr_people.map(person => ({ value: person.id, label: person.name }))} /></Form.Item>
+      <Form.Item name="hr_person_id" label="对接招聘HR" rules={[{ required: true, message: "请选择HR" }]}>
+        <Select showSearch optionFilterProp="label" getPopupContainer={trigger => trigger.parentElement ?? document.body}
+          options={options.data.hr_people.map(person => ({ value: person.id, label: person.name }))} />
+      </Form.Item>
       {reassign && <Form.Item name="reason" label="更换原因" rules={[{ required: true, whitespace: true, message: "请填写更换原因" }]}><Input.TextArea maxLength={1000} /></Form.Item>}
     </Form>}
   </Modal>;

@@ -56,3 +56,13 @@
   .billing-detail-guide-controls, .billing-detail-guide-controls .ant-space-item { width: 100%; }
   .billing-detail-guide-controls .ant-select { width: 100% !important; }
 }
+
+.billing-candidates-list > .erp-table-region {
+  padding-block-start: 0;
+  background: var(--mmos-surface);
+}
+.billing-candidates-list .erp-table-region > .erp-filter-panel {
+  padding: 12px 0;
+  margin-block-end: 12px;
+}
+.billing-candidates-table .ant-table-cell { overflow-wrap: anywhere; }
