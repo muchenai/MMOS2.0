@@ -38702,6 +38702,79 @@
         "title": "MonthDaysOut",
         "type": "object"
       },
+      "MonthlyCostLabel": {
+        "additionalProperties": false,
+        "properties": {
+          "delivery_line": {
+            "title": "Delivery Line",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "FEISHU",
+              "MANUAL",
+              "NONE"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "label",
+          "delivery_line",
+          "version",
+          "pending",
+          "source"
+        ],
+        "title": "MonthlyCostLabel",
+        "type": "object"
+      },
+      "MonthlyCostLabelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "minimum": 0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "label": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "label",
+          "expected_version"
+        ],
+        "title": "MonthlyCostLabelInput",
+        "type": "object"
+      },
       "NoticeReadOut": {
         "properties": {
           "ok": {
@@ -40190,6 +40263,17 @@
               }
             ],
             "title": "Cost Effective Month"
+          },
+          "cost_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Label"
           },
           "cost_pricing_method": {
             "anyOf": [
@@ -49751,6 +49835,11 @@
               }
             ]
           },
+          "can_edit_monthly_cost_label": {
+            "default": false,
+            "title": "Can Edit Monthly Cost Label",
+            "type": "boolean"
+          },
           "conversion_date": {
             "anyOf": [
               {
@@ -49908,6 +49997,23 @@
               }
             ],
             "title": "Manager Id"
+          },
+          "monthly_cost_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthlyCostLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "monthly_cost_label_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Monthly Cost Label Options",
+            "type": "array"
           },
           "name": {
             "maxLength": 128,
@@ -52661,6 +52767,16 @@
               }
             ],
             "title": "Manager Id"
+          },
+          "monthly_cost_label": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonthlyCostLabel"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "maxLength": 128,
@@ -55450,6 +55566,17 @@
             ],
             "title": "Attendance Hours"
           },
+          "cost_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Label"
+          },
           "cost_month": {
             "anyOf": [
               {
@@ -55780,6 +55907,17 @@
           },
           "output_readiness": {
             "$ref": "#/components/schemas/ProjectOutputReadinessOut"
+          },
+          "pending_cost_label_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Cost Label Count"
           },
           "project_id": {
             "title": "Project Id",
@@ -131512,6 +131650,16 @@
           },
           {
             "in": "query",
+            "name": "cost_label_pending",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Cost Label Pending",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "hire_from",
             "required": false,
             "schema": {
@@ -133565,6 +133713,103 @@
           }
         ],
         "summary": "Save Historical Assignment",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/people/{person_id}/monthly-cost-label": {
+      "put": {
+        "operationId": "savePersonMonthlyCostLabel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonthlyCostLabelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyCostLabel"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Save Person Monthly Cost Label",
         "tags": [
           "hr"
         ]

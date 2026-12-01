@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -15,7 +16,12 @@ from modules.payroll import services as payroll
 from ..models import Candidate, PendingOnboarding, Person, ProjectTrainingEnrollment
 from .candidate_sample_supplement import lock_local_candidate_updates
 from .candidate_training import _link_with_recovery, _reconcile_after_training
-from .project_training_periods import assessment_project_ids, can_assess_candidate, locked_schedule
+from .project_training_periods import (
+    assessable_candidates,
+    assessment_project_ids,
+    can_assess_candidate,
+    locked_schedule,
+)
 from .training_checkouts import BUSINESS_TZ
 
 
@@ -105,49 +111,61 @@ def project_training_detail(actor, candidate_id):
     }
 
 
-def project_training_personnel(actor, project_id):
-    try:
-        may_assess = project_id in assessment_project_ids(actor)
-    except PermissionDenied:
-        may_assess = False
+def project_training_personnel_states(project_ids):
     enrollments = list(
-        ProjectTrainingEnrollment.objects.filter(project_id=project_id).select_related("candidate")
+        ProjectTrainingEnrollment.objects.filter(project_id__in=project_ids).values_list(
+            "project_id",
+            "candidate_id",
+            "state",
+            "candidate__details__local_training__day_2__onboarding_id",
+        )
     )
-    onboarding_ids = [
-        row.candidate.details.get("local_training", {}).get("day_2", {}).get("onboarding_id")
-        for row in enrollments
-    ]
-    onboardings = {
-        row.pk: row
-        for row in PendingOnboarding.objects.filter(
-            pk__in=[pk for pk in onboarding_ids if type(pk) is int and pk > 0]
-        ).select_related("person")
-    }
-    result = {}
-    for enrollment, onboarding_id in zip(enrollments, onboarding_ids, strict=True):
-        current = enrollment.state in {"training", "passed"}
-        if onboarding_id is not None:
-            onboarding = onboardings.get(onboarding_id)
-            current = current and bool(
-                onboarding
-                and str(onboarding.details.get("local_training_candidate_id"))
-                == str(enrollment.candidate_id)
-                and onboarding.status == "ACTIVE"
-                and (
-                    onboarding.person_id is None
-                    or onboarding.person.status == "ACTIVE"
-                    and onboarding.person.employment_status != Person.EmploymentStatus.LEFT
-                )
+    onboarding_ids = {pk for _, _, _, pk in enrollments if type(pk) is int and pk > 0}
+    active_links = {
+        pk: str(candidate_id)
+        for pk, candidate_id in PendingOnboarding.objects.filter(
+            pk__in=onboarding_ids, status="ACTIVE"
+        )
+        .filter(
+            Q(person_id__isnull=True)
+            | (
+                Q(person__status="ACTIVE")
+                & ~Q(person__employment_status=Person.EmploymentStatus.LEFT)
             )
-        result[enrollment.candidate_id] = {
-            "state": enrollment.state,
-            "can_assess": may_assess
-            and current
-            and enrollment.state == "training"
-            and can_assess_candidate(actor, enrollment.candidate_id, project_id),
-            "current_member": current,
+        )
+        .values_list("pk", "details__local_training_candidate_id")
+    }
+    return {
+        (project_id, candidate_id): {
+            "state": state,
+            "current_member": state in {"training", "passed"}
+            and (onboarding_id is None or active_links.get(onboarding_id) == str(candidate_id)),
         }
-    return result
+        for project_id, candidate_id, state, onboarding_id in enrollments
+    }
+
+
+def assessable_project_training_candidates(actor, candidates):
+    if not candidates:
+        return set()
+    try:
+        allowed = assessment_project_ids(actor)
+    except PermissionDenied:
+        return set()
+    return assessable_candidates(actor, candidates, projects=allowed)
+
+
+def project_training_personnel(actor, project_id):
+    states = project_training_personnel_states([project_id])
+    assessable = assessable_project_training_candidates(
+        actor,
+        [
+            key
+            for key, value in states.items()
+            if value["current_member"] and value["state"] == "training"
+        ],
+    )
+    return {key[1]: {**value, "can_assess": key in assessable} for key, value in states.items()}
 
 
 @transaction.atomic

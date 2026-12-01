@@ -7,7 +7,7 @@ from itertools import groupby
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Prefetch, Q
 from django.utils import timezone
 
 from modules.hr.models import Person
@@ -399,6 +399,43 @@ def current_hours_case_rows(case):
     return {row.pk for row in _hours_projects(rows).get(case.project_id, [])}
 
 
+def current_case_observations(cases):
+    """Batch the current observations of an already authorized case queryset."""
+    return cases.prefetch_related(
+        Prefetch(
+            "observations",
+            queryset=PersonnelOutputObservation.objects.filter(current=True).select_related(
+                "evidence"
+            ),
+            to_attr="_current_observations",
+        )
+    )
+
+
+def output_case_state(case, *, pending=True):
+    if case.closed_at:
+        return "CLOSED"
+    observations = case._current_observations
+    if case.reason == CROSS_PROJECT_HOURS:
+        hours = current_hours_case_rows(case)
+        return "OPEN" if any(row.pk in hours for row in observations) else "CLOSED"
+    expected = (case.reason, case.manager_id, case.using_pm_id)
+    state = "CLOSED"
+    for row in observations:
+        if output_coverage(row) != expected:
+            continue
+        if not pending:
+            return "OPEN"
+        state = "OPEN"
+        if (
+            case.manager_id
+            and case.using_pm_id
+            and any(pending_output_requests(row, case.manager_id, case.using_pm_id))
+        ):
+            return "PENDING_CONFIRMATION"
+    return state
+
+
 def _refresh_hours_cases(person_id, rows, previous):
     from .personnel_notices import system_event
 
@@ -546,29 +583,31 @@ def pending_output_requests(row, owner, pm):
         yield request.pk
 
 
-def _case_result(case):
-    details = []
-    pending_ids = set()
+def case_observation_rows():
+    # Coverage only needs identity, date and reason. Capture the three displayed
+    # evidence fields in that same read without loading the full source snapshot.
+    return (
+        PersonnelOutputObservation.objects.only(
+            "project_id", "person_id", "current", "work_date", "reason", "source_key", "evidence_id"
+        )
+        .annotate(
+            source_version_value=F("evidence__source_version"),
+            source_revision_value=F("evidence__snapshot__revision_id"),
+            attendance_hours_value=F("evidence__snapshot__attendance_hours"),
+        )
+        .order_by("work_date", "pk")
+    )
+
+
+def _case_findings(case):
+    """Evaluate current coverage once for both pagination and the returned evidence."""
+    observations = getattr(case, "_ordered_observations", None)
+    if observations is None:
+        observations = list(case_observation_rows().filter(cases=case))
     hours_case = case.reason == CROSS_PROJECT_HOURS
     hours_rows = current_hours_case_rows(case) if hours_case else set()
-    observations = list(case.observations.select_related("evidence").order_by("work_date", "pk"))
-    # Keep the predecessor within the same authorized project, person and business day.
-    predecessors = {}
-    last = {}
-    for observation in (
-        PersonnelOutputObservation.objects.filter(
-            project_id=case.project_id,
-            person_id=case.person_id,
-            source_key__in={r.source_key for r in observations},
-        )
-        .select_related("evidence")
-        .order_by("pk")
-    ):
-        key = (observation.source_key, observation.work_date)
-        predecessors[observation.pk] = last.get(key)
-        last[key] = observation.evidence
+    findings = []
     for row in observations:
-        previous = predecessors.get(row.pk)
         if hours_case and row.current:
             reason = CROSS_PROJECT_HOURS if row.pk in hours_rows else "RESOLVED"
             owner, pm = None, case.using_pm_id
@@ -579,28 +618,18 @@ def _case_result(case):
             case.manager_id,
             case.using_pm_id,
         )
-        assessment = None if hours_case else _last_assessment(row)
         pending = (
             list(pending_output_requests(row, owner, pm)) if not resolved and pm and owner else []
         )
-        pending_ids.update(pending)
-        details.append(
-            {
-                "assessment_id": assessment.pk if assessment else None,
-                "source_version": row.evidence.source_version,
-                "source_revision_id": row.evidence.snapshot.get("revision_id"),
-                "previous_evidence_id": previous.pk if previous else None,
-                "previous_hours": previous.snapshot.get("attendance_hours") if previous else None,
-                "evidence_id": row.evidence_id,
-                "work_date": row.work_date.isoformat(),
-                "attendance_hours": row.evidence.snapshot["attendance_hours"],
-                "resolved": resolved,
-                "pending": bool(pending),
-                "current_reason": reason or "COVERED",
-            }
-        )
-    open_details = [d for d in details if not d["resolved"]]
-    return {
+        findings.append((row, reason, resolved, pending))
+    return findings
+
+
+def _case_result(case, *, defer_history=False):
+    findings = _case_findings(case)
+    open_rows = [row for row, _, resolved, _ in findings if not resolved]
+    pending_ids = {pk for _, _, _, pending in findings for pk in pending}
+    result = {
         "case_id": case.pk,
         "person_id": case.person_id,
         "project_id": case.project_id,
@@ -609,15 +638,64 @@ def _case_result(case):
         "using_pm_id": case.using_pm_id,
         "starts_on": case.starts_on.isoformat(),
         "ends_on": case.ends_on.isoformat(),
-        "status": "CLOSED"
-        if not open_details
-        else "PENDING_CONFIRMATION"
-        if pending_ids
-        else "OPEN",
-        "evidence_id": (open_details or details)[0]["evidence_id"],
-        "details": details,
+        "status": "CLOSED" if not open_rows else "PENDING_CONFIRMATION" if pending_ids else "OPEN",
+        "evidence_id": (open_rows[0] if open_rows else findings[0][0]).evidence_id,
         "pending_ids": sorted(pending_ids),
+        "_findings": findings,
     }
+    if not defer_history:
+        complete_case_history(result)
+    return result
+
+
+def complete_case_history(result):
+    findings = result.pop("_findings")
+    # Predecessors belong to the same project, identity, source and business day.
+    predecessors = {}
+    last = {}
+    for pk, source, day, evidence_id, hours in (
+        PersonnelOutputObservation.objects.filter(
+            project_id=result["project_id"],
+            person_id=result["person_id"],
+            source_key__in={row.source_key for row, _, _, _ in findings},
+        )
+        .order_by("pk")
+        .values_list(
+            "pk", "source_key", "work_date", "evidence_id", "evidence__snapshot__attendance_hours"
+        )
+    ):
+        key = (source, day)
+        predecessors[pk] = last.get(key)
+        last[key] = (evidence_id, hours)
+    assessments = {}
+    if result["reason"] != CROSS_PROJECT_HOURS:
+        assessments = dict(
+            PersonnelScheduleEvidence.objects.filter(
+                source_system="personnel_output_review",
+                source_key__in=[str(row.pk) for row, _, _, _ in findings],
+            )
+            .order_by("pk")
+            .values_list("source_key", "pk")
+        )
+    details = []
+    for row, reason, resolved, pending in findings:
+        previous = predecessors.get(row.pk)
+        details.append(
+            {
+                "assessment_id": assessments.get(str(row.pk)),
+                "source_version": row.source_version_value,
+                "source_revision_id": row.source_revision_value,
+                "previous_evidence_id": previous[0] if previous else None,
+                "previous_hours": previous[1] if previous else None,
+                "evidence_id": row.evidence_id,
+                "work_date": row.work_date.isoformat(),
+                "attendance_hours": row.attendance_hours_value,
+                "resolved": resolved,
+                "pending": bool(pending),
+                "current_reason": reason or "COVERED",
+            }
+        )
+    result["details"] = details
 
 
 def _visible_output_cases(actor, project_id, **filters):
@@ -650,7 +728,11 @@ def _visible_output_cases(actor, project_id, **filters):
 
 
 def personnel_output_case(actor, *, project_id, case_id):
-    return _case_result(_visible_output_cases(actor, project_id, pk=case_id).get())
+    return _case_result(visible_output_case(actor, project_id=project_id, case_id=case_id))
+
+
+def visible_output_case(actor, *, project_id, case_id):
+    return _visible_output_cases(actor, project_id, pk=case_id).get()
 
 
 def can_read_personnel_output_case(actor, case):

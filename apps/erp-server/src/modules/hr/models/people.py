@@ -109,6 +109,34 @@ class Person(models.Model):
         return f"{self.employee_no or 'NO-EMPLOYEE-NO'} {self.name}"
 
 
+class PersonMonthlyCostLabel(models.Model):
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="monthly_cost_labels")
+    month = models.DateField()
+    source_record_id = models.CharField(max_length=128, blank=True)
+    delivery_line = models.CharField(max_length=128, blank=True)
+    source_label = models.CharField(max_length=128, blank=True)
+    manual_label = models.CharField(max_length=128, blank=True)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        db_table = "hr_person_monthly_cost_label"
+        default_permissions = ()
+        permissions = [("maintain_monthly_cost_label", "维护人员月度成本标签")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "month"], name="hr_person_cost_label_month_uq"
+            ),
+            models.UniqueConstraint(
+                fields=["month", "source_record_id"],
+                condition=~Q(source_record_id=""),
+                name="hr_person_cost_label_record_uq",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.person_id} {self.month:%Y-%m}"
+
+
 class EmploymentAssignment(models.Model):
     assignment_id = models.BigAutoField(primary_key=True)
     company = models.ForeignKey(

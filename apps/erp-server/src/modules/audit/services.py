@@ -359,6 +359,22 @@ BUSINESS_FIELDS = {
     },
     "authorization": {"configuration"},
     "person": {"employee_no", "name", "status"},
+    "person_monthly_cost_label": {
+        "batch_id",
+        "pending",
+        "month",
+        "person_id",
+        "label",
+        "delivery_line",
+        "version",
+        "source",
+        "source_label",
+        "source_record_id",
+        "affected_project_ids",
+        "saved_report_count",
+        "unsubmitted_week_count",
+        "recalculation_id",
+    },
     "department": {
         "organization_name",
         "parent_id",
@@ -753,6 +769,8 @@ BUSINESS_ACTIONS = {
     "authorization.deleted",
     "person.created",
     "person.updated",
+    "person.monthly_cost_label_imported",
+    "person.monthly_cost_label_corrected",
     "department.deleted",
     "position.deleted",
     "department.created",
@@ -913,6 +931,7 @@ def record_business_operation(
 
     before, after = before or {}, after or {}
     if actor is None and (action, object_type) not in {
+        ("person.monthly_cost_label_imported", "person_monthly_cost_label"),
         ("training_checkout.submitted", "training_checkout"),
         ("training_checkout.matched", "training_checkout"),
         ("project_training.writeback", "candidate_training_writeback"),
@@ -1163,6 +1182,18 @@ BUSINESS_FIELDS["position_cost_change"] = {
 }
 BUSINESS_FIELDS["position_cost_change"].add("generation")
 BUSINESS_ACTIONS.update({"position_cost_batch.applied", "position_cost_batch.retried"})
+
+BUSINESS_FIELDS["people_dashboard_read"] = {
+    "endpoint",
+    "preset",
+    "date_from",
+    "date_to",
+    "dimension",
+    "event_type",
+    "offset",
+    "limit",
+}
+BUSINESS_ACTIONS.add("people_dashboard.read_failed")
 
 BUSINESS_FIELDS["finance_approval_record"] = {
     "read_status",

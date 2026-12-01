@@ -19,6 +19,7 @@ READ_OPERATIONS = frozenset(
 WRITE_OPERATIONS = frozenset(
     {
         "hr.edit_person",
+        "hr.maintain_monthly_cost_label",
         "hr.correct_onboarding_material_contacts",
         "hr.correct_onboarding_material_education",
         "hr.correct_onboarding_material_attachments",

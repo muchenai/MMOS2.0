@@ -16,6 +16,12 @@ from ..models import (
     PersonnelChange,
     ProbationConversion,
 )
+from .monthly_cost_labels import (
+    DECEMBER,
+    DELIVERY_LINES,
+    empty_monthly_cost_label,
+    monthly_cost_labels,
+)
 from .people import require_people_admin
 
 ASSIGNMENT_ISSUES = {
@@ -120,6 +126,7 @@ def people_page(
     work_location_id=None,
     employment_type=None,
     include_filter_options=False,
+    cost_label_pending=False,
     hire_from=None,
     hire_to=None,
 ):
@@ -150,6 +157,13 @@ def people_page(
         "hire_date__lte": hire_to,
     }
     rows = rows.filter(**{field: value for field, value in filters.items() if value is not None})
+    if cost_label_pending:
+        rows = rows.filter(
+            monthly_cost_labels__month=DECEMBER,
+            monthly_cost_labels__delivery_line__in=DELIVERY_LINES,
+            monthly_cost_labels__source_label="",
+            monthly_cost_labels__manual_label="",
+        )
     if personnel_stage is not None:
         rows = rows.alias(normalized_type=Upper(Trim("employment_type")))
         if personnel_stage == "INTERNSHIP":
@@ -183,7 +197,12 @@ def people_page(
             "company", "organization", "position", "work_location_ref", "manager"
         ).order_by("person_id")[offset : offset + limit]
     )
-    result = {"count": count, "items": directory_entries(page)}
+    items = directory_entries(page)
+    labels = monthly_cost_labels([person.pk for person in page], DECEMBER)
+    empty_label = empty_monthly_cost_label()
+    for entry in items:
+        entry["monthly_cost_label"] = labels.get(entry["person_id"], empty_label)
+    result = {"count": count, "items": items}
     if include_filter_options:
         result["filter_options"] = _people_filter_options(scoped_rows)
     return result

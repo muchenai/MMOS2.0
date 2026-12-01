@@ -60,16 +60,22 @@ def _candidate_query(actor):
         from modules.annotation.services import member_project_ids
 
         person_id, department_cache = scope
-        departments = list(Organization.objects.filter(
-            manager_user_id=actor.pk, organization_type="DEPARTMENT", deleted_at__isnull=True
-        ).values_list("pk", flat=True))
+        departments = list(
+            Organization.objects.filter(
+                manager_user_id=actor.pk, organization_type="DEPARTMENT", deleted_at__isnull=True
+            ).values_list("pk", flat=True)
+        )
         # 组织表只加载一次：原来每个候选部门都要在 is_department_manager 里全表重读。
         loaded = {row.pk: row for row in Organization.objects.all()} if departments else {}
         organization_context = {"departments": loaded}
-        department_cache.update({
-            pk: organization_services.is_department_manager(actor, pk, context=organization_context)
-            for pk in departments
-        })
+        department_cache.update(
+            {
+                pk: organization_services.is_department_manager(
+                    actor, pk, context=organization_context
+                )
+                for pk in departments
+            }
+        )
         visible = Q(
             training_department_id__in=[pk for pk, allowed in department_cache.items() if allowed]
         )
@@ -183,9 +189,7 @@ def _row(actor, candidate, scope, *, number_scope_digest, subsidy=None):
         and can_assess
         and permits_onboarding_action(actor, CORRECT_TRAINING),
         "can_verify_number": can_verify,
-        "can_assign_scope": scope is None
-        and (formal or can_assess)
-        and not has_matched_checkout,
+        "can_assign_scope": scope is None and (formal or can_assess) and not has_matched_checkout,
         "can_issue_material_link": scope is None
         and number_verified
         and can_assess

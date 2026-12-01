@@ -102,12 +102,11 @@ export function AuthenticatedApp({
     approvalDefinitions: approvalDirectory.error instanceof ApiError && [401, 403].includes(approvalDirectory.error.status)
       ? null : approvalDirectory.data?.items,
   });
-  const navigateToReminder = (destination: string) => {
+  const navigateWithSearch = (destination: string) => {
     const previousPath = window.location.pathname;
     const previousSearch = window.location.search;
     navigate(destination);
-    // A same-route query change does not update path state. Notify mounted
-    // workbench filters only in that case; ordinary route changes render once.
+    // Notify the mounted page when a shortcut or menu click changes only the query.
     if (previousPath === window.location.pathname && previousSearch !== window.location.search)
       window.dispatchEvent(new PopStateEvent("popstate"));
   };
@@ -120,7 +119,7 @@ export function AuthenticatedApp({
       logoSrc="/brand/mmos-2.0-icon.svg"
       wordmarkSrc="/brand/mmos-2.0-logo.svg"
       breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items)}
-      headerActions={<Space size={16}><Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge><ReminderCenter key={user.id} navigate={navigateToReminder} /></Space>}
+      headerActions={<Space size={16}><Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge><ReminderCenter key={user.id} navigate={navigateWithSearch} /></Space>}
       displayName={user.display_name}
       userMenuItems={[
         { key: "/account", label: "个人中心", icon: <UserOutlined aria-hidden /> },
@@ -129,7 +128,7 @@ export function AuthenticatedApp({
       items={items}
       activeKey={activeNavigationKey(path, canGroupFinanceApprovals(capabilities.data ?? EMPTY_CAPABILITIES) || (path.startsWith(projectPaymentPath) && canViewSettlements(capabilities.data ?? EMPTY_CAPABILITIES)))}
       routePath={path}
-      onNavigate={navigate}
+      onNavigate={navigateWithSearch}
       onLogout={() => { if (canLeavePage()) void auth.logout(); }}
       logoutLoading={auth.loggingOut}
     >

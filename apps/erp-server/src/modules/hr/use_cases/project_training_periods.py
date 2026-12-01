@@ -83,17 +83,30 @@ def assessment_project_ids(actor):
     return active
 
 
+def assessable_candidates(actor, candidates, *, projects):
+    requested = {(project, candidate) for project, candidate in candidates if project in projects}
+    project_ids = {project for project, _ in requested}
+    terminal = set(
+        Project.objects.filter(
+            pk__in=project_ids, status__in=TERMINAL_PROJECT_STATUSES
+        ).values_list("pk", flat=True)
+    )
+    assessable = {pair for pair in requested if pair[0] not in terminal}
+    if terminal:
+        handed_off = (
+            _hr_training_handoffs(actor)
+            .filter(
+                project_id__in=terminal, candidate_id__in=[candidate for _, candidate in requested]
+            )
+            .values_list("project_id", "candidate_id")
+        )
+        assessable.update(requested.intersection(handed_off))
+    return assessable
+
+
 def can_assess_candidate(actor, candidate_id, project_id, *, projects=None):
     projects = assessment_project_ids(actor) if projects is None else projects
-    if project_id not in projects:
-        return False
-    if Project.objects.filter(pk=project_id, status__in=TERMINAL_PROJECT_STATUSES).exists():
-        return (
-            _hr_training_handoffs(actor)
-            .filter(candidate_id=candidate_id, project_id=project_id)
-            .exists()
-        )
-    return True
+    return bool(assessable_candidates(actor, [(project_id, candidate_id)], projects=projects))
 
 
 def policy_at(project_id, at):

@@ -88,6 +88,15 @@ def permission_guidance(code, definition, catalog, dependencies):
         conditions.append("利润率还需产值查看权限，避免仅由利润与利润率反推出未授权产值。")
     if code == "annotation.create_cash_entry":
         conditions.append("首次登记必须关联业务，因此还需分配关联权限；不开放整行修改或独立作废。")
+    if code in {
+        "annotation.import_bank_statements",
+        "annotation.post_bank_statements",
+        "annotation.match_bank_statements",
+        "annotation.cancel_bank_imports",
+    }:
+        conditions.append(
+            "入口位于日记账「导入流水」；还需查看财务日记账权限，账户详情导入记录同样受此限制。"
+        )
     if code == "annotation.view_attendance_month_summary":
         required = ["annotation.view_monthly_attendance"]
         conditions.append("需全量出勤读取范围。")

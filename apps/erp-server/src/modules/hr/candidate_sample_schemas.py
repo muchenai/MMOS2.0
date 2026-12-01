@@ -673,8 +673,11 @@ class LocalTrainingAction(Schema):
 
 class LocalTrainingHistoryCorrection(StrictSchema):
     action: Literal[
-        "day_one_eliminated", "day_two_eliminated", "day_three_eliminated",
-        "day_two_passed", "day_three_passed",
+        "day_one_eliminated",
+        "day_two_eliminated",
+        "day_three_eliminated",
+        "day_two_passed",
+        "day_three_passed",
     ]
     subsidy_days: str | None = Field(default=None, max_length=8)
     correction_reason: str = Field(min_length=1, max_length=200)

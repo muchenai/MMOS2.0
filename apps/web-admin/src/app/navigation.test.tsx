@@ -115,6 +115,24 @@ it("nests the project roster under management and places the allocation pool bef
   );
 });
 
+it.each([
+  [false, false], [true, false], [false, true], [true, true],
+])("uses one personnel menu for directory %s and scheduling %s", (directory, scheduling) => {
+  const capabilities: Capabilities = {
+    ...base, permissions_mode: "GRANULAR", can_view_projects: directory,
+    operations: { "annotation.read_personnel_schedule": scheduling },
+  };
+  const items = buildNavigation({ capabilities, canReadAudit: false });
+  const center = items.find(item => item.key === "project-center");
+  const management = center?.children?.find(item => item.key === "project-management");
+  const personnel = management?.children?.filter(item =>
+    item.key === "/project-people" || item.key === "/project-personnel") ?? [];
+  expect(personnel.map(item => [item.key, item.label])).toEqual(
+    directory || scheduling ? [["/project-people", "在项人员"]] : [],
+  );
+  expect(center?.children?.some(item => item.key === "/project-intern-pool") ?? false).toBe(scheduling);
+});
+
 it("uses the calendar permission in granular mode and ignores the legacy source grant", () => {
   const granular = { ...base, permissions_mode: "GRANULAR" as const };
   const menu = (operations: Capabilities["operations"]) =>
@@ -260,7 +278,7 @@ describe("buildNavigation", () => {
       ["/quotations", "报价管理"],
       ["/output-attendance", "产出出勤"],
       ["/acceptances", "验收管理"],
-      ["/project-personnel", "项目人员列表"],
+      ["/project-people", "在项人员"],
     ]);
     const finance = items.find((item) => item.key === "finance-management");
     expect(finance?.label).toBe("财务");

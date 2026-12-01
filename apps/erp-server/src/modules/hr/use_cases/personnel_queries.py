@@ -13,6 +13,12 @@ from ..models import (
     ProbationConversion,
 )
 from .approval_changes import PAST_EFFECTIVE_ERROR, SUPERSEDED_ERROR
+from .monthly_cost_labels import (
+    DECEMBER,
+    empty_monthly_cost_label,
+    monthly_cost_label_edit_options,
+    monthly_cost_labels,
+)
 from .people_queries import directory_entries
 from .person_dossier import person_benefits, person_dossier
 
@@ -43,8 +49,13 @@ def person_detail(actor, person_id):
         ),
         pk=person_id,
     )
+    options = monthly_cost_label_edit_options(actor, person_id)
+    labels = monthly_cost_labels([person_id], DECEMBER)
     return dict(
         **directory_entries([person])[0],
+        monthly_cost_label=labels.get(person_id) or empty_monthly_cost_label(),
+        monthly_cost_label_options=options,
+        can_edit_monthly_cost_label=bool(options),
         job_level=person.job_level,
         workExperienceSummary=person.work_experience_summary or None,
         created_at=person.created_at,

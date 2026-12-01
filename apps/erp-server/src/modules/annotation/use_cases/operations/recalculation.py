@@ -355,6 +355,14 @@ def operating_report_computation(report):
 
 
 def issue_message(code):
+    from .december_costs import LABEL_MISSING, LAST_SUCCESS, RATE_MISSING
+
+    if code == LABEL_MISSING:
+        return "成本标签待补"
+    if code == RATE_MISSING:
+        return "取价待核对"
+    if code == LAST_SUCCESS:
+        return "本次重算失败，显示上次成功结果"
     labels = {
         "approved_quote": "有效报价",
         "configured_output_source": "已配置的产出表",

@@ -68,6 +68,8 @@ class OutputInput:
     person_key: str = ""
     recognized_external_type: bool = False
     external_person_type_name: str | None = None
+    cost_label: str | None = None
+    monthly_cost_issue: str | None = None
 
 
 @dataclass(frozen=True)
@@ -173,6 +175,8 @@ def internal_output_cost(row):
         return FormulaResult(
             days.value * TRAINING_DAY_RATE if days.value is not None else None, days.issues
         )
+    if row.monthly_cost_issue:
+        return FormulaResult(None, (row.monthly_cost_issue,))
     hourly, hours = (
         number(row.hourly_cost, "hourly_cost"),
         number(row.attendance_hours, "attendance_hours"),

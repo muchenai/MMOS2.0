@@ -12,6 +12,7 @@ from modules.hr.services import operating_position_projection
 from modules.organization.models import Position
 
 from ..output_person_types import classify_output_person
+from .december_costs import CUTOVER, DECEMBER, JANUARY
 from .periods import PeriodKind, resolve_operating_periods
 from .sources import (
     fact_has_current_attempt,
@@ -59,6 +60,8 @@ def _position_cost_targets(
             projects |= Q(
                 project_id=project_id, work_date__gte=week, work_date__lt=week + timedelta(days=7)
             )
+    if today >= CUTOVER:
+        dates &= ~Q(work_date__gte=DECEMBER, work_date__lt=JANUARY)
     facts = list(
         ProjectOutputFact.objects.filter(
             projects,
@@ -88,8 +91,22 @@ def _position_cost_targets(
         and classify_output_person(fact, roles[fact.person_id].get("person_type")).kind
         == "internal"
     ]
+    current, blocked = current_cost_facts(facts)
+    keys = {
+        (
+            fact.project_id,
+            resolve_operating_periods(
+                PeriodKind.WEEK, selected_date=fact.work_date, today=today
+            ).query_range.start,
+        )
+        for fact in current
+    }
+    return keys, blocked
+
+
+def current_cost_facts(facts):
     if not facts:
-        return set(), 0
+        return [], 0
     project_ids = {fact.project_id for fact in facts}
     first, last = min(f.work_date for f in facts), max(f.work_date for f in facts)
     jobs = defaultdict(list)
@@ -106,7 +123,7 @@ def _position_cost_targets(
     ):
         if job_read_source(job):
             jobs[job.project_id].append(job)
-    keys, blocked = set(), 0
+    current, blocked = [], 0
     for fact in facts:
         latest = next(
             (
@@ -118,17 +135,15 @@ def _position_cost_targets(
         )
         config = fact.project.projectoutputconfiguration
         if not (
-            fact_has_current_attempt(fact, latest)
+            fact.source_version == config.version
+            and fact_has_current_attempt(fact, latest)
             and job_has_current_locator(latest, config)
             and not job_blocks_date(latest, list(latest.row_errors.all()), fact.work_date)
         ):
             blocked += 1
             continue
-        week = resolve_operating_periods(
-            PeriodKind.WEEK, selected_date=fact.work_date, today=today
-        ).query_range.start
-        keys.add((fact.project_id, week))
-    return keys, blocked
+        current.append(fact)
+    return current, blocked
 
 
 def preview_position_cost_impact(*, position_id, company_id, intervals):
@@ -307,6 +322,8 @@ def position_cost_recalculation_status(*, change_ids):
             report = target.report
             if not target.work_item_reconciled:
                 statuses.append("FAILED" if target.reconciliation_attempts >= 3 else "PENDING")
+            elif report is None and target.preview_status:
+                statuses.append(target.preview_status)
             elif report is None or (
                 report.calculation_status == "SUCCEEDED"
                 and report.calculation_version == report.desired_version
@@ -429,6 +446,14 @@ def recover_position_cost_recalculations(*, limit=100):
                 record_position_cost_mapping_failure(
                     mapping_digest=digest, generation=intent["generation"]
                 )
+    from .december_previews import schedule_december_preview
+
+    for target_id in (
+        PositionCostRecalculationTarget.objects.filter(preview_status="PENDING")
+        .order_by("pk")
+        .values_list("pk", flat=True)[:limit]
+    ):
+        schedule_december_preview(target_id)
     _recover_unsubmitted_targets(limit=limit)
     from modules.annotation.models import PositionCostRecalculation
 
@@ -436,7 +461,7 @@ def recover_position_cost_recalculations(*, limit=100):
     # completion is distinct from completion of its captured report targets.
     job_ids = list(
         PositionCostRecalculation.objects.filter(
-            Q(kind="MAPPING")
+            Q(kind__in=["MAPPING", "MONTHLY_LABEL"])
             | Q(kind="CUTOVER", summary__done=True)
             | Q(kind="COST_CHANGE", status="FAILED"),
             status__in=["PENDING", "RUNNING", "FAILED"],

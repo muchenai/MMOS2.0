@@ -242,6 +242,7 @@ LATER_OPERATION_CODES = frozenset(
         "hr.view_person_sensitive_profile",
         "hr.sync_person_attendance",
         "hr.import_assignment_history",
+        "hr.maintain_monthly_cost_label",
         # Organization maintenance.
         "organization.view_work_locations",
         "organization.create_work_location",
@@ -421,7 +422,7 @@ def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(BASE_BUSINESS_CODES) == 110
     assert "annotation.void_project" not in BUSINESS_CATALOG
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
-    assert len(LATER_OPERATION_CODES) == 90
+    assert len(LATER_OPERATION_CODES) == 91
     # Field-level finance codes are pinned by test_finance_field_permissions.
     assert len(FINANCE_PERMISSION_CODES) == 392
     assert all(
@@ -481,9 +482,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 655
+    assert len(BUSINESS_CATALOG) == 656
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 653
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 654
     assert BUSINESS_CATALOG["integration.configure_hr_approvals"].supported_scopes == ("all",)
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (

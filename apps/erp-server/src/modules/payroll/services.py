@@ -134,3 +134,12 @@ def read_training_subsidies(candidate_ids, *, include_amount):
     from .use_cases.training_subsidy import read_training_subsidies as read
 
     return read(candidate_ids, include_amount=include_amount)
+
+
+from .use_cases.december_cost_rates import (  # noqa: E402
+    december_cost_labels,
+    december_cost_rates,
+    publish_december_cost_rates,
+)
+
+__all__ += ["december_cost_labels", "december_cost_rates", "publish_december_cost_rates"]

@@ -1,11 +1,11 @@
 from datetime import date
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef, Q, Subquery
 
 from modules.iam.services import (
     active_person_id,
-    business_has_permission,
+    business_authorization_summary,
     business_permission_scope,
 )
 
@@ -21,25 +21,24 @@ from ..project_roles import operator_filter
 from .personnel_loans import _authorize_historical_project
 from .personnel_reconciliation import (
     CROSS_PROJECT_HOURS,
+    current_case_observations,
     current_hours_case_rows,
-    output_coverage,
-    pending_output_requests,
+    output_case_state,
 )
 from .personnel_routing import with_live_routes
 from .personnel_scheduling import SchedulingVerificationRequired
 from .personnel_scheduling_access import active_schedule_actor
 from .personnel_scheduling_state import day_start, schedule_today
 
+COORDINATION_PERMISSIONS = (
+    "annotation.view_project",
+    "annotation.read_personnel_schedule",
+    "annotation.confirm_personnel_schedule",
+)
+
 
 def coordination_allowed(actor):
-    return all(
-        business_permission_scope(actor, key) == "all"
-        for key in (
-            "annotation.view_project",
-            "annotation.read_personnel_schedule",
-            "annotation.confirm_personnel_schedule",
-        )
-    )
+    return all(business_permission_scope(actor, key) == "all" for key in COORDINATION_PERMISSIONS)
 
 
 def schedule_target(*, case_id=None, arrangement_id=None, project_id=None, intern=False, view=""):
@@ -50,37 +49,22 @@ def schedule_target(*, case_id=None, arrangement_id=None, project_id=None, inter
     return f"/project-people?{query}" + (f"&project_id={project_id}" if project_id else "")
 
 
-def _case_state(case, *, counts_only):
-    if case.reason == CROSS_PROJECT_HOURS:
-        return "OPEN" if current_hours_case_rows(case) else "CLOSED"
-    expected = (case.reason, case.manager_id, case.using_pm_id)
-    state = "CLOSED"
-    observations = getattr(case, "_current_observations", None)
-    if observations is None:
-        observations = case.observations.filter(current=True).select_related("evidence")
-    for row in observations:
-        if output_coverage(row) != expected:
-            continue
-        if counts_only:
-            return "OPEN"
-        state = "OPEN"
-        if (
-            case.manager_id
-            and case.using_pm_id
-            and any(pending_output_requests(row, case.manager_id, case.using_pm_id))
-        ):
-            return "PENDING_CONFIRMATION"
-    return state
-
-
-def _schedule_todos(actor, *, counts_only, authorization=None):
+def _schedule_todos(actor, *, counts_only, authorization=None, category=None):
     actor = active_schedule_actor(actor)
     # A caller's request snapshot already resolved this user's person link the same way.
     person_id = authorization["person_id"] if authorization is not None else active_person_id(actor)
     if not person_id:
         return
-    yield from _arrangement_todos(actor, person_id, counts_only=counts_only)
-    yield from _return_todos(actor, person_id, counts_only=counts_only)
+    yield from _arrangement_todos(
+        actor,
+        person_id,
+        counts_only=counts_only,
+        include_plans=category != "cases",
+        include_cases=category != "requests",
+        workspace=category == "workspace",
+    )
+    if category not in {"cases", "workspace"}:
+        yield from _return_todos(actor, person_id, counts_only=counts_only)
 
 
 def _return_todos(actor, person_id, *, counts_only):
@@ -97,9 +81,9 @@ def _return_todos(actor, person_id, *, counts_only):
         .order_by("pk")
     )
     # The return grant is a full uncached IAM evaluation; only overdue loans need it.
-    if not loans or not business_has_permission(
-        actor, "annotation.return_personnel_schedule", owner_person_id=person_id
-    ):
+    if not loans or business_authorization_summary(actor)["scopes"].get(
+        "annotation.return_personnel_schedule"
+    ) not in {"self", "all"}:
         return
     for loan in loans:
         if counts_only:
@@ -120,20 +104,28 @@ def _return_todos(actor, person_id, *, counts_only):
         )
 
 
-def _arrangement_todos(actor, person_id, *, counts_only):
+def _arrangement_todos(
+    actor, person_id, *, counts_only, include_cases=True, include_plans=True, workspace=False
+):
     plans = PersonnelArrangement.objects.filter(
         status="PENDING", kind__in=["SECONDMENT", "TRANSFER"]
     )
     cases = PersonnelOutputCase.objects.filter(closed_at__isnull=True)
+    if not include_plans:
+        plans = plans.none()
+    if not include_cases:
+        cases = cases.none()
     if not plans.exists() and not cases.exists():
         return
-    coord = coordination_allowed(actor)
+    scopes = business_authorization_summary(actor)["scopes"]
+    coord = all(scopes.get(key) == "all" for key in COORDINATION_PERMISSIONS)
     projects = Project.objects.filter(operator_filter(person_id))
     backfill = Q(reason="UNCOVERED", using_pm_id__isnull=False, manager_id__isnull=False)
     historical = Q(source__has_key="historical_evidence")
-    can_confirm = business_has_permission(
-        actor, "annotation.confirm_personnel_schedule", owner_person_id=person_id
-    )
+    can_confirm = include_plans and scopes.get("annotation.confirm_personnel_schedule") in {
+        "self",
+        "all",
+    }
     if can_confirm:
         historical_side = Q(source__original_pm_id=person_id) | Q(
             source__original_project_id__in=list(projects.values_list("pk", flat=True))
@@ -154,9 +146,7 @@ def _arrangement_todos(actor, person_id, *, counts_only):
         starts_on__lte=OuterRef("ends_on"),
     ).filter(Q(ends_on__isnull=True) | Q(ends_on__gte=OuterRef("starts_on")))
     allowed_cases = Q(pk__in=[])
-    if business_has_permission(
-        actor, "annotation.recheck_personnel_schedule", owner_person_id=person_id
-    ):
+    if include_cases and scopes.get("annotation.recheck_personnel_schedule") in {"self", "all"}:
         allowed_cases = (
             Q(using_pm_id=person_id)
             | Q(
@@ -167,19 +157,18 @@ def _arrangement_todos(actor, person_id, *, counts_only):
         ) & Exists(periods)
     coordination = ~backfill & ~Q(reason=CROSS_PROJECT_HOURS, using_pm_id__isnull=False)
     cases = cases.filter((coordination if coord else Q(pk__in=[])) | (backfill & allowed_cases))
-    if not counts_only:
-        cases = cases.prefetch_related(
-            Prefetch(
-                "observations",
-                queryset=PersonnelOutputObservation.objects.filter(current=True).select_related(
-                    "evidence"
-                ),
-                to_attr="_current_observations",
+    cases = current_case_observations(cases)
+    if not counts_only and not workspace:
+        cases = cases.annotate(
+            first_observed_at=Subquery(
+                PersonnelOutputObservation.objects.filter(cases=OuterRef("pk"))
+                .order_by("pk")
+                .values("evidence__created_at")[:1]
             )
         )
     plans = list(plans.order_by("pk"))
     created_at_by_request = {}
-    if not counts_only:
+    if not counts_only and not workspace:
         request_item_ids = {
             source.get("request_item_id")
             for plan in plans
@@ -218,6 +207,9 @@ def _arrangement_todos(actor, person_id, *, counts_only):
         if counts_only:
             yield kind
             continue
+        if workspace:
+            yield dict(kind=kind, arrangement_id=plan.pk)
+            continue
         yield dict(
             kind=kind,
             title=title,
@@ -244,10 +236,19 @@ def _arrangement_todos(actor, person_id, *, counts_only):
             kind, title = "PERSONNEL_COORDINATE", "人员产出待核实"
         else:
             continue
-        state = _case_state(case, counts_only=counts_only)
+        if case.reason == CROSS_PROJECT_HOURS:
+            # Coordination follows the live person/day warning even before case links catch up.
+            state = "OPEN" if current_hours_case_rows(case) else "CLOSED"
+        else:
+            state = output_case_state(case, pending=not (counts_only or workspace))
         if state != "CLOSED":
             if counts_only:
                 yield kind
+                continue
+            if workspace:
+                yield dict(
+                    kind=kind, case_id=case.pk, project_id=case.project_id, reason=case.reason
+                )
                 continue
             yield dict(
                 kind=kind,
@@ -257,15 +258,13 @@ def _arrangement_todos(actor, person_id, *, counts_only):
                 person_id=case.person_id,
                 represented_pm_id=case.using_pm_id,
                 status=state,
-                created_at=case.observations.order_by("pk")
-                .values_list("evidence__created_at", flat=True)
-                .first(),
+                created_at=case.first_observed_at,
                 target_url=schedule_target(case_id=case.pk, project_id=case.project_id),
             )
 
 
-def personnel_schedule_todos(actor):
-    return list(_schedule_todos(actor, counts_only=False))
+def personnel_schedule_todos(actor, *, category=None):
+    return list(_schedule_todos(actor, counts_only=False, category=category))
 
 
 def personnel_schedule_todo_counts(actor, *, authorization=None):

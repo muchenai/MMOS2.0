@@ -12,7 +12,7 @@ import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { useMutation, useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { bankingApi, type Bank, type BankAccount } from './api';
-import { BankImportDetail, BankImportHistory, BankImportWizard } from './BankImports';
+import { BankImportDetail, BankImportHistory } from './BankImports';
 import './banking.css';
 
 const accountStates: Record<string, string> = { ACTIVE: '启用', DISABLED: '停用', CLOSED: '已关闭' };
@@ -36,12 +36,11 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
   const [selectedBank, setSelectedBank] = useState<Bank>();
   const [selectedAccount, setSelectedAccount] = useState<BankAccount>();
   const [action, setAction] = useState<'opening' | 'reconcile' | 'history'>();
-  const [importing, setImporting] = useState(false);
   const [sourceBatchId, setSourceBatchId] = useState(() => {
     const id = Number(new URLSearchParams(window.location.search).get('batch'));
     return Number.isSafeInteger(id) && id > 0 ? id : undefined;
   });
-  useEffect(() => { const clear = () => { setTab('banks'); setBankId(undefined); setFlowsOpen(false); setEditor(undefined); setAction(undefined); setImporting(false); setSourceBatchId(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
+  useEffect(() => { const clear = () => { setTab('banks'); setBankId(undefined); setFlowsOpen(false); setEditor(undefined); setAction(undefined); setSourceBatchId(undefined); }; window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear); return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear); }, []);
   const changed = () => { accounts.reload(); banks.reload(); balances.reload(); window.dispatchEvent(new Event('cash-journal:changed')); };
   const rows = (accounts.data?.items ?? []).map(account => ({ ...account, ...balances.data?.items.find(row => row.id === account.id) }));
   const summaryAmount = (key: 'total_balance' | 'period_income' | 'period_expense') => {
@@ -72,7 +71,6 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     <SlottedScrollList title="银行账户" showTitle={false} activeKey={tab} onTabChange={setTab} tabs={tabs}
       actions={<Space>
         {can('manage_banks') && <Button onClick={() => { setSelectedBank(undefined); setEditor('bank'); }}>新增银行</Button>}
-        {can('import_bank_statements') && <Button onClick={() => setImporting(true)}>导入流水</Button>}
         <Button onClick={changed}>刷新</Button>
       </Space>}
       filters={filters}
@@ -106,7 +104,6 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     {editor === 'account' && <AccountEditor account={selectedAccount} banks={banks.data?.items ?? []} onClose={() => setEditor(undefined)} onChanged={() => { setEditor(undefined); changed(); }} />}
     {action && action !== 'history' && <BalanceAction kind={action} account={selectedAccount} onClose={() => setAction(undefined)} onChanged={() => { setAction(undefined); changed(); }} />}
     {action === 'history' && selectedAccount && <AccountHistory canJournal={can('view_cash_journal')} canImport={can('import_bank_statements')} account={selectedAccount} onClose={() => setAction(undefined)} />}
-    {importing && <BankImportWizard onClose={() => setImporting(false)} onChanged={changed} />}
     {can('import_bank_statements') && sourceBatchId != null && <BankImportDetail id={sourceBatchId} onClose={() => setSourceBatchId(undefined)} onChanged={changed} />}
   </>;
 }

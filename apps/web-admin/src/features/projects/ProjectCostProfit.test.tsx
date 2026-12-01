@@ -43,6 +43,22 @@ async function openSettlement() {
   await waitFor(() => expect(screen.getByRole('region', { name: '项目付款' })).toBeVisible());
 }
 
+it('labels a partial cost total and distinguishes pending labels from price review', async () => {
+  const issues = [
+    { code: 'missing:monthly_cost_label', message: '2 人待补标签，成本未算全' },
+    { code: 'missing:monthly_cost_rate', message: '取价待核对' },
+  ];
+  get.mockResolvedValue(ok({ ...data, pending_cost_label_count: 2, issues,
+    totals: { ...data.totals, cost: { ...metric('406.44'), complete: false, issues: issues.map(issue => issue.code) } },
+    rows: [{ ...data.rows[0], cost_label: 'QA' }],
+  }));
+  render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
+  const title = await screen.findByText('已算成本（元）');
+  expect(within(title.parentElement!).getByText('406.44')).toBeVisible();
+  for (const issue of issues) expect(screen.getByText(issue.message)).toBeVisible();
+  expect((await openDailySource()).getByText('QA')).toBeVisible();
+});
+
 it('defaults to all project history and does not send a hidden one-year date cap', async () => {
   render(<ProjectCostProfit projectId={3} navigate={vi.fn()} />);
   await screen.findByText('1,000.00');

@@ -40,7 +40,7 @@ function inScope(selection: ComparisonSelection, candidates: ChartProject[]) {
   return selected.length === selection.selected.length ? selection : { ...selection, selected };
 }
 
-export function OperatingDashboard({ query, projects, isFinance, navigate }: { query: DashboardQuery; projects: ChartProject[]; isFinance: boolean; navigate: (url: string) => void }) {
+export function OperatingDashboard({ active = true, query, projects, isFinance, navigate }: { active?: boolean; query: DashboardQuery; projects: ChartProject[]; isFinance: boolean; navigate: (url: string) => void }) {
   const [trendSelected, setTrendSelected] = useState<number[] | undefined>();
   const [grain, setGrain] = useState('day');
   const [amount, setAmount] = useState<ComparisonSelection>({ mode: 'default' });
@@ -55,7 +55,7 @@ export function OperatingDashboard({ query, projects, isFinance, navigate }: { q
   const selectionAdjusted = (amount.mode === 'custom' && effectiveAmount !== amount) || (margin.mode === 'custom' && effectiveMargin !== margin);
   const state = useDashboardPanels({ ...query, trend_project_ids: trendSelected?.join(','), granularity: grain,
     mode: amount.mode, selected_project_ids: amount.mode === 'custom' ? effectiveAmount.selected?.join(',') : undefined,
-    margin_mode: margin.mode, margin_selected_project_ids: margin.mode === 'custom' ? effectiveMargin.selected?.join(',') : undefined });
+    margin_mode: margin.mode, margin_selected_project_ids: margin.mode === 'custom' ? effectiveMargin.selected?.join(',') : undefined }, active);
   const [drill, setDrill] = useState(false);
   const [explanation, setExplanation] = useState<{ category: string; metric?: string; query?: DashboardQuery }>();
   const data = state.data;
