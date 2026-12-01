@@ -62,19 +62,21 @@ def test_granular_hr_workflow_requires_independent_person_status_permission(clie
         response["arrival_date"],
     ) == ("Delivery", "Review project", "Review role", "2026-11-12")
     assert response["can_edit"]
-    assert (
-        client.post(
-            f"{training}/{candidate.pk}", {"action": "day_one"}, content_type="application/json"
-        ).status_code
-        == 200
+    for action in ("day_one", "day_two", "day_two_reserve"):
+        response = client.post(
+            f"{training}/{candidate.pk}", {"action": action}, content_type="application/json"
+        )
+        assert response.status_code == 422
+    candidate.refresh_from_db()
+    assert "local_training" not in candidate.details
+
+    case = PendingOnboarding.objects.create(
+        details={
+            "local_training_candidate_id": candidate.pk,
+            "recruitment_number": "DEMO-REVIEW",
+            "local_contract_status": "unsigned",
+        }
     )
-    assert (
-        client.post(
-            f"{training}/{candidate.pk}", {"action": "day_two"}, content_type="application/json"
-        ).status_code
-        == 200
-    )
-    case = PendingOnboarding.objects.get()
     onboarding = f"/api/v1/hr/onboarding-samples/{case.pk}"
 
     def post(path, **payload):

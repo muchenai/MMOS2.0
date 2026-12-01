@@ -8,7 +8,8 @@ export function candidateTrainingPhase(row: TrainingRecord) {
     return row.project_training.state === "training" ? row.project_training.overdue ? "逾期未评定" : "项目培训中" : "评定结果";
   }
   if (row.has_onboarding || row.onboarding_id || row.day_two_outcome || row.day_one_outcome === "eliminated") return "评定结果";
-  return row.day_one_passed ? "次日评定" : "首日评定";
+  if (row.day_one_passed || row.day_one_outcome === "passed") return "次日评定";
+  return "首日评定";
 }
 
 const issues: Record<string, string> = {

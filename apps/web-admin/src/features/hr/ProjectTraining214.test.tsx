@@ -47,7 +47,10 @@ it("supports immediate project pass without first-day and next-day actions", asy
   const saved = vi.fn();
   page(<ProjectTrainingPanel row={row} saved={saved} />);
   expect(screen.getByText("5 个工作日")).toBeVisible();
+  expect(screen.getByText("可在培训周期内提前评定")).toBeVisible();
+  expect(screen.getByText(/通过即衔接入职，不必等到周期结束/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "首日通过" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "培训储备" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "评定通过" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(

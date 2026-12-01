@@ -7,7 +7,7 @@ import { CandidateListPage } from "./CandidateListPage";
 import { LocalCandidateTraining } from "./LocalCandidateTraining";
 
 vi.mock("./api", () => ({
-  hrApi: { localTrainingCandidates: vi.fn().mockResolvedValue([]), candidateSampleConfirmations: vi.fn(), confirmCandidateSamples: vi.fn(), supplementCandidateCopy: vi.fn(), recordLocalTrainingAction: vi.fn() },
+  hrApi: { localTrainingCandidates: vi.fn().mockResolvedValue([]), candidateSampleConfirmations: vi.fn(), confirmCandidateSamples: vi.fn(), supplementCandidateCopy: vi.fn(), recordLocalTrainingAction: vi.fn(), correctLegacyTrainingHistory: vi.fn() },
 }));
 
 vi.mock("antd", async importOriginal => {
@@ -25,6 +25,7 @@ vi.mock("antd", async importOriginal => {
 });
 
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.mocked(hrApi.candidateSampleConfirmations).mockResolvedValue({ confirmed_ids: [] });
 });
 
@@ -142,6 +143,47 @@ it("explains the part-time route and links to the external people list when allo
   expect(dialog.queryByRole("button", { name: "去评定" })).not.toBeInTheDocument();
 });
 
+it("assesses the third day independently with a three-day subsidy", async () => {
+  vi.mocked(hrApi.localTrainingCandidates).mockResolvedValueOnce([{
+    id: 76, source_record_id: "76", recruitment_number: "TRAIN-76", number_verified: false,
+    day_one_passed: false, day_one_outcome: null, day_two_outcome: null,
+    day_three_outcome: null, subsidy_days: null, subsidy_amount: null,
+    reserve_requirement: null, onboarding_id: null,
+    can_edit: true, can_create_onboarding: true, can_correct: false,
+  }]);
+  vi.mocked(hrApi.recordLocalTrainingAction).mockResolvedValue(true);
+  render(<LocalCandidateTraining candidateId={76} candidateName="第三天人员" close={vi.fn()} />);
+
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "第三天评定" }));
+  fireEvent.click(await screen.findByText("不通过（淘汰）"));
+  const heading = await screen.findByText("第三天不通过 · 核定补贴");
+  const dialog = within(heading.closest<HTMLElement>("[role=dialog]")!);
+  fireEvent.change(dialog.getByLabelText("实际补贴天数"), { target: { value: "2.5" } });
+  fireEvent.click(dialog.getByRole("button", { name: "保存评定" }));
+  await waitFor(() => expect(hrApi.recordLocalTrainingAction).toHaveBeenCalledWith(76, {
+    action: "day_three_eliminated", subsidy_days: "2.5",
+  }));
+});
+
+it("asks for confirmation before recording a passed assessment", async () => {
+  vi.mocked(hrApi.localTrainingCandidates).mockResolvedValueOnce([{
+    id: 78, source_record_id: "78", recruitment_number: "TRAIN-78", number_verified: true,
+    day_one_passed: false, day_one_outcome: null, day_two_outcome: null,
+    subsidy_days: null, subsidy_amount: null, reserve_requirement: null, onboarding_id: null,
+    can_edit: true, can_create_onboarding: true, can_correct: false,
+  }]);
+  vi.mocked(hrApi.recordLocalTrainingAction).mockResolvedValue(true);
+  render(<LocalCandidateTraining candidateId={78} candidateName="确认人员" close={vi.fn()} />);
+
+  fireEvent.mouseDown(await screen.findByRole("combobox", { name: "第一天评定" }));
+  fireEvent.click(await screen.findByText("通过"));
+  const heading = await screen.findByText("确认第一天评定通过");
+  const dialog = within(heading.closest<HTMLElement>("[role=dialog]")!);
+  expect(hrApi.recordLocalTrainingAction).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "确认通过" }));
+  await waitFor(() => expect(hrApi.recordLocalTrainingAction).toHaveBeenCalledWith(78, { action: "day_one" }));
+});
+
 it("requires a reason and warns before correcting a passed assessment", async () => {
   vi.mocked(hrApi.localTrainingCandidates).mockResolvedValueOnce([{
     id: 73,
@@ -164,22 +206,22 @@ it("requires a reason and warns before correcting a passed assessment", async ()
   }]);
   vi.mocked(hrApi.recordLocalTrainingAction).mockResolvedValue(true);
   render(<LocalCandidateTraining candidateId={73} candidateName="评定人员" close={vi.fn()} />);
-  expect(await screen.findByText("2026-11-09")).toBeInTheDocument();
+  expect((await screen.findAllByText("2026-11-09")).length).toBeGreaterThan(0);
   expect(screen.getByText("最近评定时间")).toBeInTheDocument();
   expect(screen.getByText("培训通过日期")).toBeInTheDocument();
-  fireEvent.click(await screen.findByRole("button", { name: "更正为淘汰" }));
-  const correction = within((await screen.findByText("更正培训结果")).closest<HTMLElement>("[role=dialog]")!);
+  fireEvent.click(await screen.findByRole("button", { name: "更正历史结果为淘汰" }));
+  const correction = within((await screen.findByText("更正历史培训结果")).closest<HTMLElement>("[role=dialog]")!);
   expect(correction.getByText("保存后，尚未建档的入职清单将终止。")).toBeInTheDocument();
   fireEvent.change(correction.getByLabelText("实际补贴天数"), { target: { value: "0.8" } });
   expect(correction.getByRole("button", { name: "保存更正" })).toBeDisabled();
   fireEvent.change(correction.getByLabelText("更正原因"), { target: { value: "复核评定" } });
   fireEvent.click(correction.getByRole("button", { name: "保存更正" }));
-  await waitFor(() => expect(hrApi.recordLocalTrainingAction).toHaveBeenCalledWith(73, {
+  await waitFor(() => expect(hrApi.correctLegacyTrainingHistory).toHaveBeenCalledWith(73, {
     action: "day_two_eliminated", subsidy_days: "0.8", correction_reason: "复核评定",
   }));
 });
 
-it("saves next-day training without a verified number and shows the pending checklist", async () => {
+it("keeps legacy first-day results visible in the day-by-day assessment", async () => {
   const initial = {
     id: 74, source_record_id: "74", recruitment_number: null, number_verified: false,
     day_one_passed: true, day_one_outcome: "passed" as const, day_two_outcome: null,
@@ -187,17 +229,17 @@ it("saves next-day training without a verified number and shows the pending chec
     can_edit: true, can_create_onboarding: true, can_correct: false,
   };
   vi.mocked(hrApi.localTrainingCandidates)
-    .mockResolvedValueOnce([initial])
-    .mockResolvedValueOnce([{
-      ...initial, day_two_outcome: "passed", onboarding_link_issue: "number_missing",
-    }]);
-  vi.mocked(hrApi.recordLocalTrainingAction).mockResolvedValueOnce(true);
+    .mockResolvedValueOnce([initial]);
   render(<ConfigProvider theme={{ token: { motion: false } }}>
     <LocalCandidateTraining candidateId={74} candidateName="评定人员" close={vi.fn()} />
   </ConfigProvider>);
 
-  fireEvent.click(await screen.findByRole("button", { name: "次日通过" }));
-  await waitFor(() => expect(screen.getByText("培训结果已保存，入职清单待生成")).toBeVisible());
-  expect(screen.getByText("请回候选人详情补录招聘编号，核验后生成入职清单。")).toBeVisible();
-  expect(hrApi.recordLocalTrainingAction).toHaveBeenCalledWith(74, { action: "day_two" });
+  await waitFor(() => expect(screen.getByText("逐日培训评定")).toBeVisible());
+  const dialog = within(screen.getAllByRole("dialog").at(-1)!);
+  expect(dialog.getByText("按每天的实际结果选择通过或不通过")).toBeVisible();
+  expect(dialog.getByRole("combobox", { name: "第一天评定" })).toBeInTheDocument();
+  expect(dialog.getByRole("combobox", { name: "第二天评定" })).toBeInTheDocument();
+  expect(dialog.getByText("第一天通过")).toBeVisible();
+  expect(dialog.queryByRole("button", { name: /首日通过|次日通过|培训储备$/ })).not.toBeInTheDocument();
+  expect(hrApi.recordLocalTrainingAction).not.toHaveBeenCalled();
 });

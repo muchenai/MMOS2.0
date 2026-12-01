@@ -83,14 +83,15 @@ def test_hr_correction_to_second_day_pass_preserves_payable_and_links_only_once(
     )
     assess = services.record_local_training_pass
     assess(actor, candidate.pk, day=1)
-    assess(
-        actor,
-        candidate.pk,
-        day=2,
-        outcome=old_result,
-        subsidy_days="1",
-        reserve_requirement="待分配",
-    )
+    if old_result == "reserve":
+        candidate.refresh_from_db()
+        candidate.details["local_training"]["day_2"] = {
+            "outcome": "reserve",
+            "reserve_requirement": "待分配",
+        }
+        candidate.save(update_fields=["details", "updated_at"])
+    else:
+        assess(actor, candidate.pk, day=2, outcome=old_result, subsidy_days="1")
     original_payable = list(TrainingSubsidyPayable.objects.values("id", "amount", "revisions"))
     result = assess(
         actor, candidate.pk, day=2, outcome="passed", correction_reason="核实原评定应为通过"

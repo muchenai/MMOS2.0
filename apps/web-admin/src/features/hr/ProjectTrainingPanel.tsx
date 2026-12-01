@@ -84,6 +84,13 @@ export function ProjectTrainingPanel({
                 : "项目培训中"
         }
       />
+      {training.state === "training" && (
+        <Alert
+          type="info"
+          title="可在培训周期内提前评定"
+          description="通过即衔接入职，不必等到周期结束；评定通过或淘汰均为本次培训的最终结果。"
+        />
+      )}
       <Descriptions
         column={2}
         items={[

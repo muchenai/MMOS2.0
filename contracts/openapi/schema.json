@@ -15736,6 +15736,21 @@
             "title": "Day One Passed",
             "type": "boolean"
           },
+          "day_three_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "eliminated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Three Outcome"
+          },
           "day_two_outcome": {
             "anyOf": [
               {
@@ -15751,6 +15766,22 @@
               }
             ],
             "title": "Day Two Outcome"
+          },
+          "day_two_own_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "eliminated",
+                  "reserve"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Two Own Outcome"
           },
           "department": {
             "anyOf": [
@@ -16875,6 +16906,21 @@
             "title": "Day One Passed",
             "type": "boolean"
           },
+          "day_three_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "eliminated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Three Outcome"
+          },
           "day_two_outcome": {
             "anyOf": [
               {
@@ -16890,6 +16936,22 @@
               }
             ],
             "title": "Day Two Outcome"
+          },
+          "day_two_own_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "eliminated",
+                  "reserve"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Two Own Outcome"
           },
           "department": {
             "anyOf": [
@@ -37110,6 +37172,18 @@
             ],
             "title": "Day One"
           },
+          "day_three": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Three"
+          },
           "day_two": {
             "anyOf": [
               {
@@ -37207,24 +37281,13 @@
               "retry_subsidy",
               "day_one",
               "day_two",
+              "day_three",
               "day_one_eliminated",
               "day_two_eliminated",
-              "day_two_reserve"
+              "day_three_eliminated"
             ],
             "title": "Action",
             "type": "string"
-          },
-          "correction_reason": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Correction Reason"
           },
           "recruitment_number": {
             "anyOf": [
@@ -37237,18 +37300,6 @@
               }
             ],
             "title": "Recruitment Number"
-          },
-          "reserve_requirement": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reserve Requirement"
           },
           "subsidy_days": {
             "anyOf": [
@@ -37267,6 +37318,46 @@
           "action"
         ],
         "title": "LocalTrainingAction",
+        "type": "object"
+      },
+      "LocalTrainingHistoryCorrection": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "day_one_eliminated",
+              "day_two_eliminated",
+              "day_three_eliminated",
+              "day_two_passed",
+              "day_three_passed"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "correction_reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Correction Reason",
+            "type": "string"
+          },
+          "subsidy_days": {
+            "anyOf": [
+              {
+                "maxLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsidy Days"
+          }
+        },
+        "required": [
+          "action",
+          "correction_reason"
+        ],
+        "title": "LocalTrainingHistoryCorrection",
         "type": "object"
       },
       "LocalTrainingRow": {
@@ -37348,6 +37439,21 @@
             "title": "Day One Passed",
             "type": "boolean"
           },
+          "day_three_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "eliminated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Three Outcome"
+          },
           "day_two_outcome": {
             "anyOf": [
               {
@@ -37363,6 +37469,22 @@
               }
             ],
             "title": "Day Two Outcome"
+          },
+          "day_two_own_outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "eliminated",
+                  "reserve"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Two Own Outcome"
           },
           "department": {
             "anyOf": [
@@ -37612,6 +37734,18 @@
               }
             ],
             "title": "Day One"
+          },
+          "day_three": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Three"
           },
           "day_two": {
             "anyOf": [
@@ -74543,6 +74677,7 @@
             "enum": [
               "day_one",
               "day_two",
+              "day_three",
               "corrected",
               "confirmed_exit",
               "project_elimination"
@@ -74639,6 +74774,7 @@
             "enum": [
               "day_one",
               "day_two",
+              "day_three",
               "corrected",
               "confirmed_exit",
               "project_elimination"
@@ -123227,6 +123363,104 @@
           }
         ],
         "summary": "Record Local Training Action",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/candidate-samples/training/{candidate_id}/history-corrections": {
+      "post": {
+        "operationId": "correctLegacyTrainingHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalTrainingHistoryCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response",
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Correct Legacy Training History",
         "tags": [
           "hr"
         ]

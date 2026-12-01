@@ -148,7 +148,9 @@ def detail_groups(candidate, row, snapshot, *, attachments, salary, onboarding):
     ]
     phase = (
         "评定结果"
-        if row["day_two_outcome"] or row["day_one_outcome"] == "eliminated"
+        if row["day_two_outcome"]
+        or row.get("day_three_outcome")
+        or row["day_one_outcome"] == "eliminated"
         else ("次日评定" if row["day_one_passed"] else "首日评定")
     )
     if row.get("training_flow") == "project_v1":

@@ -100,8 +100,18 @@ def test_legacy_training_handoff_recovers_and_closes_on_final_assessment(setting
     assert recover_training_handoffs() == 1
     handoff.refresh_from_db()
     assert handoff.state == "OPEN"
+    candidate.refresh_from_db()
+    candidate.details["local_training"] = {
+        **candidate.details["local_training"],
+        "day_2": {"outcome": "reserve", "reserve_requirement": "等待下一培训安排"},
+    }
+    candidate.save(update_fields=["details", "updated_at"])
     services.record_local_training_pass(
-        actor, candidate.pk, day=2, outcome="reserve", reserve_requirement="等待下一培训安排"
+        actor,
+        candidate.pk,
+        day=2,
+        outcome="passed",
+        correction_reason="复核历史记录后更正为通过",
     )
     handoff.refresh_from_db()
     assert handoff.state == "RESOLVED"

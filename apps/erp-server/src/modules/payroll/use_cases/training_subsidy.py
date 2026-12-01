@@ -40,11 +40,14 @@ def _facts(days, basis):
 
 @transaction.atomic
 def record_training_subsidy(candidate_id, *, basis, days, actor_id, reason="", maximum=2):
-    if basis not in {"day_one", "day_two", "corrected", "confirmed_exit", "project_elimination"}:
+    if basis not in {
+        "day_one", "day_two", "day_three", "corrected", "confirmed_exit", "project_elimination"
+    }:
         raise ValueError("Unsupported training subsidy basis")
+    extended = basis in {"project_elimination", "day_three"}
     days = training_days(
         days,
-        maximum=maximum if basis == "project_elimination" else 2,
+        maximum=maximum if extended else 2,
         decimal_places=8 if basis == "project_elimination" else 1,
     )
     if days is None or (basis == "confirmed_exit" and days != Decimal(2)):
