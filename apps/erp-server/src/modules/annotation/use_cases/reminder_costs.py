@@ -10,7 +10,7 @@ from modules.hr.services import operating_position_projection
 from modules.payroll.services import resolve_position_cost
 
 from ..models import ProjectOutputFact, ProjectOutputSyncJob, ReminderIncident
-from .operations.december_costs import CUTOVER, DECEMBER, JANUARY
+from .operations.monthly_pricing import GRADE_START
 from .output_person_types import classify_output_person
 from .output_trial_scope import trial_output_filter
 
@@ -18,8 +18,7 @@ from .output_trial_scope import trial_output_filter
 def _current_facts(now):
     today = timezone.localdate(now, timezone=ZoneInfo("Asia/Shanghai"))
     applicable_dates = Q(work_date__range=(today - timedelta(days=89), today))
-    if today >= CUTOVER:
-        applicable_dates &= ~Q(work_date__gte=DECEMBER, work_date__lt=JANUARY)
+    applicable_dates &= Q(work_date__lt=GRADE_START)
     latest = ProjectOutputSyncJob.objects.filter(
         project_id=OuterRef("project_id"),
         logical_source_id=OuterRef("logical_source_id"),

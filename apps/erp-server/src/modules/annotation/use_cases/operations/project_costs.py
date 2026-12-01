@@ -27,11 +27,9 @@ from .approved_settlement import approved_settlement_projection
 from .cost_detail import COMPONENTS, archived_cost_detail
 from .cost_visibility import cost_visibility_decision
 from .dashboard import _entry, _fraction, _metric, _ReportReads, _today, aggregate_entries
-from .december_costs import (
+from .monthly_pricing import (
     ARCHIVE_MISSING,
-    CUTOVER,
-    DECEMBER,
-    JANUARY,
+    GRADE_START,
     LABEL_MISSING,
     LAST_SUCCESS,
     RATE_MISSING,
@@ -271,11 +269,8 @@ def project_cost_profit(actor, project_id, *, date_from=None, date_to=None, offs
             and report.calculation_status == "FAILED"
             and report.calculation_version
             and report.result
-            and _today() >= CUTOVER
-            and period.end >= DECEMBER
-            and period.start < JANUARY
-            and report.week_start < JANUARY
-            and report.week_start + timedelta(days=6) >= DECEMBER
+            and period.end >= GRADE_START
+            and report.week_start + timedelta(days=6) >= GRADE_START
         )
         if previous:
             # Read the previously published snapshot without mixing in new operands.

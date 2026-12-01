@@ -1162,6 +1162,8 @@ BUSINESS_FIELDS["position_cost_change"] = {
 }
 BUSINESS_FIELDS["position_cost_change"].add("generation")
 BUSINESS_ACTIONS.update({"position_cost_batch.applied", "position_cost_batch.retried"})
+BUSINESS_FIELDS["monthly_cost_label_rate"] = {"change_id", "label", "effective_month", "version"}
+BUSINESS_ACTIONS.add("payroll.cost_grade_rate_changed")
 
 BUSINESS_FIELDS["people_dashboard_read"] = {
     "endpoint",

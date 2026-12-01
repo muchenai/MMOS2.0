@@ -1,5 +1,6 @@
 """薪资计算、复核和结果的用例、事务与跨模块公开服务。"""
 
+from .use_cases.cost_grade_rates import cost_grade_rates, monthly_cost_rates, set_cost_grade_rate
 from .use_cases.position_cost_commands import (
     apply_position_cost_batch,
     fail_position_cost_finalization,
@@ -43,6 +44,9 @@ from .use_cases.position_costs import (
 )
 
 __all__ = [
+    "cost_grade_rates",
+    "monthly_cost_rates",
+    "set_cost_grade_rate",
     "import_position_cost_csv",
     "parse_position_cost_csv",
     "resolve_position_cost",

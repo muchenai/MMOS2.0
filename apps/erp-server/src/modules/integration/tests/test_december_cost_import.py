@@ -92,10 +92,10 @@ def test_complete_rate_publication_and_failed_batch_retains_last_success():
         return_value=(SOURCE, rows),
     ):
         good = services.capture_december_cost_source("rates", persist=True)["batch_id"]
-    with patch("modules.annotation.services.invalidate_person_cost_labels") as invalidate:
+    with patch("modules.annotation.services.invalidate_grade_costs") as invalidate:
         services.apply_december_cost_batch(good)
         assert december_cost_rates()["L7"] == Decimal("1123.45")
-        invalidate.assert_called_once_with(None, MONTH)
+        invalidate.assert_called_once_with("L7", MONTH, None)
         assert standards.values_list("reference_salary_lower", "reference_salary_upper").get(
             label="L7"
         ) == (16201, 22500)

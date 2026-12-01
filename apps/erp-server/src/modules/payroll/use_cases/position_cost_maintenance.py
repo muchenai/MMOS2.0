@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Context, Decimal
 from zoneinfo import ZoneInfo
 
@@ -9,6 +9,7 @@ from ninja.errors import HttpError
 from modules.iam.services import user_display_names
 
 from ..models import PositionCostChange, PositionCostVersion
+from .december_cost_rates import DECEMBER
 from .position_cost_access import authorize, authorized_positions, cost_actor, summary_positions
 from .position_cost_commands import position_cost_change_dto
 from .position_cost_projection import cost_order, cost_response, require_cost_input
@@ -195,12 +196,15 @@ def list_position_costs(
     _pagination(offset, limit)
     _, company_id, positions = authorized_positions(actor, position_id=position_id)
     if month is None and mode == "current":
-        month = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m")
+        today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        month = min(today, DECEMBER - timedelta(days=1)).strftime("%Y-%m")
     try:
         selected = date.fromisoformat(month + "-01") if month else None
     except ValueError as exc:
         raise HttpError(422, "生效月份无效") from exc
-    rows = PositionCostVersion.objects.filter(deleted_at__isnull=True)
+    if selected and selected >= DECEMBER:
+        raise HttpError(422, "请在分级成本标准中查看该月份")
+    rows = PositionCostVersion.objects.filter(deleted_at__isnull=True, effective_month__lt=DECEMBER)
     if company_id is not None or position_id is not None:
         rows = rows.filter(position_id__in=positions.values("pk"))
     if mode == "current":
@@ -284,6 +288,8 @@ def create_position_cost(actor, *, position_name, effective_month, daily_cost):
         ).model_dump()
     except ValidationError:
         raise HttpError(422, "职位成本操作格式无效") from None
+    if date.fromisoformat(effective_month + "-01") >= DECEMBER:
+        raise HttpError(422, "请在分级成本标准中维护该月份")
     existing = PositionCostVersion.objects.filter(
         position=position, effective_month=effective_month + "-01", deleted_at__isnull=True
     ).first()

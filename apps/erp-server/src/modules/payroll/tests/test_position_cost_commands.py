@@ -428,8 +428,8 @@ def test_mixed_modes_restore_evolving_batch_timeline(roster):
         daily_cost="100",
     )
     commands = [
-        command(position, value="180"),
-        command(position, "2026-11", value="200", mode="MONTH_ONLY"),
+        command(position, "2026-09", value="180"),
+        command(position, "2026-10", value="200", mode="MONTH_ONLY"),
     ]
     result = apply(actor, commands)
     assert result["groups"][0]["status"] == "APPLIED"
@@ -438,16 +438,16 @@ def test_mixed_modes_restore_evolving_batch_timeline(roster):
             "effective_month", "daily_cost"
         )
     )
-    assert rows[date(2026, 12, 1)] == Decimal("180")
+    assert rows[date(2026, 11, 1)] == Decimal("180")
 
 
 @pytest.mark.parametrize(
     ("months", "expected"),
     [
-        (("2026-10", "2026-11", "2026-12"), {date(2027, 1, 1): Decimal("100")}),
+        (("2026-08", "2026-09", "2026-10"), {date(2026, 11, 1): Decimal("100")}),
         (
-            ("2026-10", "2026-12"),
-            {date(2026, 11, 1): Decimal("100"), date(2027, 1, 1): Decimal("100")},
+            ("2026-08", "2026-10"),
+            {date(2026, 9, 1): Decimal("100"), date(2026, 11, 1): Decimal("100")},
         ),
     ],
 )
@@ -511,22 +511,33 @@ def test_month_only_and_delete_later_boundary_remain_allowed(roster):
     later = PositionCostVersion.objects.create(
         position=position,
         position_name=position.position_name,
-        effective_month=date(2026, 12, 1),
+        effective_month=date(2026, 11, 1),
         daily_cost="200",
     )
     result = apply(
         actor,
         [
-            command(position, mode="MONTH_ONLY"),
-            command(position, "2026-12", operation="DELETE", version=1),
+            command(position, "2026-09", mode="MONTH_ONLY"),
+            command(position, "2026-11", operation="DELETE", version=1),
         ],
     )
     assert result["groups"][0]["status"] == "APPLIED"
     later.refresh_from_db()
     assert later.deleted_at is not None
     assert PositionCostVersion.objects.get(
-        position=position, effective_month=date(2026, 11, 1), deleted_at__isnull=True
+        position=position, effective_month=date(2026, 10, 1), deleted_at__isnull=True
     ).daily_cost == Decimal("100")
+
+
+def test_grade_cutover_closes_legacy_writes_and_implicit_restoration(roster):
+    actor, _, _, position = roster
+    preview = services.preview_position_cost_batch(actor, [command(position, "2026-12")])
+    assert preview["groups"][0]["error"] == "USE_GRADE_COST_STANDARD"
+    result = apply(actor, [command(position, "2026-11", mode="MONTH_ONLY")])
+    assert result["groups"][0]["status"] == "APPLIED"
+    change = services.get_position_cost_change(result["groups"][0]["change_id"])
+    assert change["intervals"] == [{"start": "2026-11-01", "end": "2026-12-01"}]
+    assert not PositionCostVersion.objects.filter(effective_month__gte=date(2026, 12, 1)).exists()
 
 
 @pytest.mark.parametrize("filter_key", ["search", "position_name"])

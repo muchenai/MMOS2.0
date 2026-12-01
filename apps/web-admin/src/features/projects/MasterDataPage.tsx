@@ -543,7 +543,7 @@ function LoadedMasterDataPage({
                   { title: "转正日期", dataIndex: "conversionDate", render: (value: string | null | undefined) => value ?? '—' },
                 ] : []),
                 { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", render: (value: string | null | undefined) => value ?? "未分配" },
-                ...(standardPeople ? [{ title: "12 月成本标签", render: (_: unknown, row: Row) => row.monthlyCostLabel?.label || (row.monthlyCostLabel?.pending ? "待补标签" : "—") }] : []),
+                ...(standardPeople ? [{ title: "人员成本级别", render: (_: unknown, row: Row) => row.monthlyCostLabel?.label || (row.monthlyCostLabel?.pending ? "待补标签" : "—") }] : []),
                 { title: "工作地点", dataIndex: "workLocationName", render: (value: string | null | undefined) => value ?? "未指定" },
                 { title: "直属经理", dataIndex: "managerName", render: (value: string | null | undefined) => value ?? "—" },
                 ...(!standardPeople ? [

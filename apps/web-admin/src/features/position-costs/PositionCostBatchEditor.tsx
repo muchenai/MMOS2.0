@@ -115,6 +115,10 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
     const token = revision.current;
     try {
       const months = period === 'quarter' ? quarterMonths(month) : [month];
+      if (months.some(value => value > '2026-11')) {
+        setError('历史岗位标准仅维护至 2026 年 11 月');
+        return;
+      }
       if (positions.length * months.length > 300) {
         setError('每次最多维护 300 个岗位月份，请拆分批次。');
         return;
@@ -338,6 +342,7 @@ export function PositionCostBatchEditor({ caps, onClose, onSaved, onDenied }: {
                 options={[{ label: '单月', value: 'month' }, { label: '季度', value: 'quarter' }]} />
               <DatePicker id="batch-month" aria-label="月份或季度" disabled={busy}
                 picker={period === 'quarter' ? 'quarter' : 'month'}
+                maxDate={dayjs(period === 'quarter' ? '2026-09-30' : '2026-11-30')}
                 value={month ? dayjs(`${month}-01`) : null}
                 onChange={value => { invalidate(); setMonth(value?.format('YYYY-MM')); }} />
               {month && <div className="cost-batch-period" aria-label="实际月份范围">{periodLabel}</div>}

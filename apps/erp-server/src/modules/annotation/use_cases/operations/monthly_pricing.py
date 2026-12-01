@@ -1,11 +1,10 @@
-"""December 2026 personnel pricing based on the business date of each fact."""
+"""Ordinary internal work uses the person's grade and applicable business-month rate."""
 
+from collections import defaultdict
 from datetime import date
 from fractions import Fraction
 
-DECEMBER = date(2026, 12, 1)
-CUTOVER = date(2026, 12, 7)
-JANUARY = date(2027, 1, 1)
+GRADE_START = date(2026, 12, 1)
 LABEL_MISSING = "missing:monthly_cost_label"
 RATE_MISSING = "missing:monthly_cost_rate"
 LAST_SUCCESS = "calculation:last_success"
@@ -13,21 +12,24 @@ ARCHIVE_MISSING = "calculation:last_success_no_detail"
 MONTHLY_COST_ISSUES = {LABEL_MISSING, RATE_MISSING, LAST_SUCCESS, ARCHIVE_MISSING}
 
 
-def is_december(day):
-    return DECEMBER <= day < JANUARY
-
-
-def read_december_pricing(facts):
+def read_monthly_pricing(facts):
     from modules.hr.services import monthly_cost_labels
-    from modules.payroll.services import december_cost_rates
+    from modules.payroll.services import monthly_cost_rates
 
-    people = sorted(
-        {fact.person_id for fact in facts if fact.person_id and is_december(fact.work_date)}
-    )
-    assignments = {}
-    for offset in range(0, len(people), 5000):
-        assignments.update(monthly_cost_labels(people[offset : offset + 5000], DECEMBER))
-    return assignments, december_cost_rates()
+    by_month = defaultdict(set)
+    for fact in facts:
+        if fact.work_date >= GRADE_START:
+            people = by_month[fact.work_date.replace(day=1)]
+            if fact.person_id:
+                people.add(fact.person_id)
+    pricing = {}
+    for month, people in sorted(by_month.items()):
+        ids = sorted(people)
+        assignments = {}
+        for offset in range(0, len(ids), 5000):
+            assignments.update(monthly_cost_labels(ids[offset : offset + 5000], month))
+        pricing[month] = assignments, monthly_cost_rates(month)
+    return pricing
 
 
 def daily_pricing_evidence(rows, costs, people_by_fact, manual, *, source_issues, charge_issues):
