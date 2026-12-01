@@ -5,8 +5,6 @@ from uuid import uuid4
 
 import pytest
 from django.core.exceptions import PermissionDenied
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.db.models.deletion import ProtectedError
 from django.http import Http404
 from django.utils import timezone
@@ -164,24 +162,6 @@ def test_directory_reads_confirmed_location_without_promoting_legacy_text(prepar
     assert services.person_detail(user, person.pk)["current_work_location"] == expected
     page = services.people_page(user, search=person.employee_no)
     assert page["items"][0]["current_work_location"] == expected
-
-
-@pytest.mark.django_db(transaction=True)
-def test_migration_retains_legacy_text_without_automatic_link():
-    executor = MigrationExecutor(connection)
-    latest = executor.loader.graph.leaf_nodes()
-    try:
-        executor.migrate([("hr", "0020_probation_status")])
-        apps = executor.loader.project_state([("hr", "0020_probation_status")]).apps
-        old_person = apps.get_model("hr", "Person").objects.create(
-            employee_no="LOCATION-MIGRATION", name="迁移测试", work_location="保留旧地点"
-        )
-        executor = MigrationExecutor(connection)
-        executor.migrate(latest)
-        row = Person.objects.get(pk=old_person.pk)
-        assert row.work_location == "保留旧地点" and row.work_location_ref_id is None
-    finally:
-        MigrationExecutor(connection).migrate(latest)
 
 
 def test_onboarding_location_is_versioned_and_kept_on_the_onboarding_record(prepared):

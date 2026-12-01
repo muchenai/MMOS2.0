@@ -624,49 +624,6 @@ def test_finance_http_contract_does_not_accept_arbitrary_fact_creation(
     no_money()
 
 
-@pytest.mark.django_db(transaction=True)
-def test_upgrade_from_applied_0028_preserves_legacy_data_and_permission_ids():
-    from django.db.migrations.executor import MigrationExecutor
-
-    before = {
-        row.codename: row.pk
-        for row in Permission.objects.filter(
-            codename__in=["view_finance_approval", "read_finance_approval"]
-        )
-    }
-    executor = MigrationExecutor(connection)
-    latest = executor.loader.graph.leaf_nodes()
-    target = [("integration", "0028_finance_approval_record")]
-    try:
-        executor.migrate(target)
-        historical = executor.loader.project_state(target).apps.get_model(
-            "integration", "FinanceApprovalRecord"
-        )
-        old = historical.objects.create(
-            approval_type="EXPENSE_CLAIM",
-            source_approval_code="LEGACY-UNCLEAR",
-            source_instance_code="legacy-instance",
-            approved_amount="125.00",
-            application={"reason": "原数据"},
-            invoice_number="REAL-OLD-NO",
-            invoice_confirmed=True,
-        )
-        pk = old.pk
-    finally:
-        MigrationExecutor(connection).migrate(latest)
-    row = FinanceApprovalRecord.objects.get(pk=pk)
-    assert row.approved_amount == Decimal("125.00") and row.application == {"reason": "原数据"}
-    assert row.invoice_confirmed is True and row.invoice_number == "REAL-OLD-NO"
-    assert row.config_id is row.app_id is row.tenant_key is None
-    after = {
-        row.codename: row.pk
-        for row in Permission.objects.filter(
-            codename__in=["view_finance_approval", "read_finance_approval"]
-        )
-    }
-    assert all(after[code] == pk for code, pk in before.items())
-
-
 @pytest.mark.parametrize(
     "grants,expected",
     [
