@@ -61,6 +61,7 @@ def test_output_dedup_keeps_read_but_new_generation_is_unread(sync_fixture, sett
     services.reconcile_reminders()
     page = services.notification_center_list(f.actor)
     assert page["count"] == page["unread_count"] == 1
+    assert services.notification_center_unread_count(f.actor) == {"unread_count": 1}
     assert not page["items"][0]["is_read"]
     services.notification_center_read(f.actor, page["items"][0]["id"])
     newer.refresh_from_db()
@@ -79,6 +80,7 @@ def test_reviewer_notice_survives_inaccessible_incident(sync_fixture, settings):
     notice.save(update_fields=["recipient"])
     page = services.notification_center_list(reviewer)
     assert page["count"] == page["unread_count"] == 1
+    assert services.notification_center_unread_count(reviewer) == {"unread_count": 1}
     assert page["items"][0]["id"] == f"output:{notice.pk}"
     assert page["items"][0]["target_url"] == ""
     assert not page["items"][0]["is_anomaly"]
@@ -90,6 +92,75 @@ def test_reviewer_notice_survives_inaccessible_incident(sync_fixture, settings):
     assert services.notification_center_list(reviewer)["count"] == 0
     with pytest.raises(HttpError):
         services.notification_center_read(reviewer, f"output:{notice.pk}")
+
+
+def test_unread_total_counts_all_authorized_sources_in_one_statement(sync_fixture, settings):
+    from django.contrib.auth.models import Permission
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.annotation.models import PersonnelScheduleEvent, PersonnelScheduleNotice
+    from modules.annotation.use_cases.notification_center import _sources, _unread
+    from modules.approval.services import open_business_task
+    from modules.hr.models import ProjectTrainingReminder
+    from modules.iam.read_scope import read_scope
+
+    f = sync_fixture
+    settings.HR_ONBOARDING_ENABLED = True
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    for code in (
+        "annotation.view_project",
+        "annotation.view_project_output",
+        "annotation.view_project_notifications",
+        "hr.assess_onboarding_candidates",
+    ):
+        grant_operation(f.person, code, "all")
+    f.actor.user_permissions.add(
+        Permission.objects.get(content_type__app_label="audit", codename="view_all_audit_events")
+    )
+    type(f.project).objects.filter(pk=f.project.pk).update(
+        is_legacy=False, project_origin="HISTORICAL_IMPORT", status="OPERATING", flow_revision=7
+    )
+    notice = failure(f, settings)
+    ProjectNotification.objects.create(project=f.project, actor=f.actor, event="QUOTE_READY")
+    stamp = timezone.now()
+    ReminderIncident.objects.create(
+        key="unread-runtime", kind="runtime", first_occurred_at=stamp, last_occurred_at=stamp
+    )
+    reminder = ProjectTrainingReminder.objects.create(project=f.project, deadline_on=stamp.date())
+    reminder.task = open_business_task(
+        approval_type="HR_PROJECT_TRAINING",
+        object_type="project_training_reminder",
+        object_id=reminder.pk,
+        initiator_id=None,
+        round=1,
+        snapshot={},
+    )
+    reminder.save(update_fields=["task"])
+    event = PersonnelScheduleEvent.objects.create(
+        event_key="unread-total-transfer", action="transfer_activated"
+    )
+    PersonnelScheduleNotice.objects.create(
+        pk=notice.pk,
+        event=event,
+        person=f.person,
+        title="长期使用已生效",
+        target_url="/project-people",
+    )
+    with read_scope():
+        _, sources, _, _, _ = _sources(f.actor)
+        counts = {
+            key: rows.filter(
+                is_read=False, **({"resolved_at__isnull": True} if key == "reminder" else {})
+            ).count()
+            for key, rows in sources.items()
+        }
+        assert counts == {"project": 1, "output": 1, "reminder": 1, "schedule": 1, "training": 1}
+        with CaptureQueriesContext(connection) as queries:
+            assert _unread(sources) == sum(counts.values())
+        assert len(queries) == 1
+    assert services.notification_center_unread_count(f.actor) == {"unread_count": 5}
+    assert services.notification_center_list(f.actor, status="unread")["count"] == 5
 
 
 def test_stable_union_pagination_and_resolved_count(output_fixture):
@@ -162,6 +233,36 @@ def test_read_all_never_acknowledges_hidden_sources(sync_fixture, settings):
         assert error.value.status_code == 404
 
 
+def test_badge_skips_output_and_incident_permissions_without_unread_candidates(output_fixture):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.annotation.models import PersonnelScheduleEvent, PersonnelScheduleNotice
+
+    f = output_fixture
+    BusinessPermissionCutover.objects.update_or_create(pk=1, defaults={"mode": "GRANULAR"})
+    grant_operation(f.person, "annotation.view_project_output", "all")
+    stamp = timezone.now()
+    ReminderIncident.objects.create(
+        key="closed-output",
+        kind="output_sync",
+        project=f.project,
+        first_occurred_at=stamp,
+        last_occurred_at=stamp,
+        resolved_at=stamp,
+    )
+    event = PersonnelScheduleEvent.objects.create(
+        event_key="active-schedule", action="transfer_activated"
+    )
+    PersonnelScheduleNotice.objects.create(
+        event=event, person=f.person, title="长期使用已生效", target_url="/project-people"
+    )
+    assert services.notification_center_list(f.actor)["unread_count"] == 1
+    with CaptureQueriesContext(connection) as queries:
+        assert services.notification_center_unread_count(f.actor) == {"unread_count": 1}
+    assert not any("annotation_reminder_read" in q["sql"] for q in queries)
+
+
 @pytest.mark.parametrize("field", ["is_active", "is_integration_principal"])
 def test_unified_endpoints_reload_actor_authorization(sync_fixture, settings, field):
     from django.core.exceptions import PermissionDenied
@@ -180,6 +281,45 @@ def test_unified_endpoints_reload_actor_authorization(sync_fixture, settings, fi
     ):
         with pytest.raises(PermissionDenied):
             call()
+
+
+def test_badge_reuses_fresh_actor_identity_and_rejects_inactive_empty_inbox(output_fixture):
+    from django.core.exceptions import PermissionDenied
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from modules.annotation.use_cases.output_requests import fresh_actor
+    from modules.iam.models import IntegrationAuthorityGrant
+    from modules.iam.read_scope import read_scope
+    from modules.organization.models import Organization
+
+    actor = output_fixture.actor
+    IntegrationAuthorityGrant.objects.create(
+        principal=actor,
+        app_id="notice-test",
+        tenant_key="tenant",
+        company=Organization.objects.create(
+            organization_code="notice-company",
+            organization_name="Test",
+            organization_type="COMPANY",
+        ),
+        operation="RESIGNATION",
+        valid_until=timezone.now() + timedelta(days=1),
+    )
+    with pytest.raises(PermissionDenied):
+        fresh_actor(actor.pk)
+    with read_scope():
+        with CaptureQueriesContext(connection) as queries:
+            first, second = fresh_actor(actor), fresh_actor(actor)
+        assert first.pk == second.pk and first is not second
+        assert len(queries) == 1
+        # Existing output eligibility is broader than interactive inbox eligibility.
+        with pytest.raises(PermissionDenied):
+            services.notification_center_unread_count(actor)
+        IntegrationAuthorityGrant.objects.filter(principal=actor).delete()
+        get_user_model().objects.filter(pk=actor.pk).update(is_active=False)
+        with pytest.raises(PermissionDenied):
+            services.notification_center_unread_count(actor)
 
 
 def test_output_notice_links_to_detailed_reason(sync_fixture, settings):

@@ -119,9 +119,11 @@ def _hours_recipient_allowed(user, person_id, case):
     return eligible and can_read_personnel_output_case(user, case)
 
 
-def visible_personnel_schedule_notices(actor):
+def visible_personnel_schedule_notices(actor, *, unread_only=False):
     person_id = active_person_id(actor)
     rows = PersonnelScheduleNotice.objects.filter(person_id=person_id)
+    if unread_only:
+        rows = rows.filter(read_at__isnull=True)
     warnings = list(
         rows.filter(event__action=CROSS_PROJECT_HOURS_ACTION)
         .exclude(status="CANCELLED")
