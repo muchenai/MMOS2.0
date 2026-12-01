@@ -14,7 +14,7 @@ const recordViews = ['requests', 'rests', 'cases', 'history'];
 function recordRedirect(search: string) {
   const params = new URLSearchParams(search);
   if (Number(params.get('arrangement_id'))) {
-    // 待分配人员中的安排深链原本都打开调休记录（产出核实深链除外）。
+    // 可用人员中的安排深链原本都打开调休记录（产出核实深链除外）。
     if (params.get('view') !== 'cases') params.set('view', 'rests');
   } else if (!Number(params.get('case_id')) && !recordViews.includes(params.get('view') ?? '')) {
     return null;
@@ -29,7 +29,7 @@ function PoolRedirect({ to, navigate }: { to: string; navigate: Navigate }) {
   return <PageState state="loading" />;
 }
 
-/** 待分配人员：只有人员池，分调休实习生和已释放全职两类。 */
+/** 可用人员：只有人员池，分调休实习生和已释放全职两类。 */
 export default function PersonnelPoolPage(props: Props) {
   const search = useLocationSearch();
   const to = recordRedirect(search);
