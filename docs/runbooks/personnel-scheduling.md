@@ -29,7 +29,7 @@
 1. 在“项目中心 → 产出收集”明确项目、子表/视图或上传文件，预览列名、身份、确认状态、日期与出勤工时单位，保存后记录来源版本。按业务日抽取有效、未确认、缺失、重复、更正和撤回样本。以本次人员调配实际消费的字段及样本复核。[来源配置](output-source-onboarding.md) · [同步与核实删除](output-collection.md)
 2. 业务日按 Asia/Shanghai。只有唯一人员绑定、有效来源、状态为“已确认”且工时为正，才计入有效出勤。3 小时保持 3 小时。零、空、负数、未确认及未经核实的缺行均不能触发自动恢复。按同一来源和修订复检，保留原版及更正链。多项目同日合计超过 8 小时提醒双方各自复核原项目，保留各项目原工时。
 3. 取有权威来源的全职和两类实习人员样本。以人员管理期间和项目 PM 期间两份证据定位业务日责任人。普通确认重查当前原 PM 或该项目有权 PA，历史补办按当时 PM 核实，后任不因接任取得历史同意权。PA 代办记录本人及所代表 PM，操作成功后知会 PM。
-4. LEAVING 停止新增安排，生效前再验生命周期。允许撤销、归还及有证据的历史补办。普通目标排除已完成最终验收的项目，判定无需开票完成。历史补办保留当时实际项目，即使当前已结束，也不得重开当前在项关系。
+4. LEAVING 停止新增安排，生效前再验生命周期。允许撤销、归还及有证据的历史补办。普通目标排除终态（含交付完成）及已完成最终验收的项目，判定无需开票完成。左侧项目栏和已释放全职的目标项目栏只列未结束项目；用已结束项目核对其不在栏内，其遗留人员仍在“全部项目”中由原 PM 或该项目 PA 办理，项目结束不自动释放人员。历史补办保留当时实际项目，即使当前已结束，也不得重开当前在项关系。
 5. 已生效换项及实习恢复的详情单独显示生效业务日出勤核实。可见范围无有效出勤时标“待核实”，实际项目与计划不同时显示可见项目与差异。不据此认定缺勤、撤销安排、改写工时或新增催办。
 6. 获取记录业务日的初始名单、有效工时和调休半开区间供核算核对。借调结束日属于借调期，提取恢复日不属于调休期。已提交或已生效的出勤行按原编号人工核对，已结算差异由核算责任人复核。真实薪资及结算验证需核算方提供样本及签认。[月度出勤](monthly-attendance.md)
 
@@ -73,7 +73,7 @@
 | 10 | PA 范围、原 PM 变更、历史处理及只读 | 通过 | `pa_cannot_confirm_for_another_project_of_the_same_pm`、`original_pm_change_rechecks_replay_and_activation`、`historical_cancel_uses_verifiable_requesting_side`；IAB 未授权直达及人事/PMO 只读。 |
 | 11 | 5h+3h 支援、缺流程补办 | 通过 | `same_day_loan_return_preserves_original_ownership_and_hours` 验证原管理及两个项目工时，`historical_submission_stays_open_until_reviewed` 验证无覆盖事项。 |
 | 12 | 双项目 4+4、8+8、重复同步 | 通过 | `cross_project_hours_are_reviewed_by_each_side` 覆盖 4+4、8+8、5+4 与单项目 9 小时。双项目合计超 8 小时仅各自提醒复核。IAB 可见本人项目 5 小时证据。 |
-| 13 | 到期未接收、原项目结束、原 PM 与协调提醒 | 通过 | `release_due_without_live_project_notifies_original_and_coordinator` 验证无活跃项目时两侧提醒，维持预释放，不自动调休或另挂项目。 |
+| 13 | 到期未接收、原项目结束、原 PM 与协调提醒 | 通过 | `release_due_without_live_project_notifies_original_and_coordinator` 验证无活跃项目时两侧提醒，维持预释放，不自动调休或另挂项目。`ended_projects_keep_leftover_people_for_the_original_pm`（2026-12-01）验证项目结束后接口标为已结束，原 PM 在全部项目中仍可看到并办理遗留人员；页面单测“项目栏只列未结束项目，已结束项目上的遗留人员仍在全部项目中由原 PM 办理”核对栏内不列出且代表原项目 PM 办理。 |
 | 14 | 当天/未来调休及核算区间 | 通过 | IAB 当天入池，`future_rest_keeps_projects_until_due_and_snapshots_former_pm` 对比到期前后所有成员，`attendance_projection_references_submitted_and_effective_rows_without_writing` 检查核算输入投影。 |
 | 15 | 公共池直提、未来独占、结束项目拒领 | 通过 | IAB 公共池直接提取与恢复；`claim_blocks_pool_immediately_and_resumes_only_on_due_date`、`ended_target_claim_failure_preserves_pool_for_another_pm` 验证未来独占与结束项目失败后其他有效项目仍可领。 |
 | 16 | 调休含首不含恢复日，同日办理为零日 | 通过 | `claim_blocks_pool_immediately_and_resumes_only_on_due_date` 核对 ends_before；`same_day_roster_rest_and_resume_preserves_period_without_rest_days` 验证零日。 |
@@ -106,7 +106,7 @@
 | 43 | 本人已发布仅撤回、已申请保留、内部调配 | 通过 | `same_pm_transfer_requires_withdrawing_own_release`、`withdraw_keeps_application_and_rejection_requires_reason`，页面“从已释放全职详情成功取消预计释放后收起抽屉并保留当前查询”（2026-11-28 随待分配人员页拆分改名）。 |
 | 44 | 拖已选组或未选人仅预填、取消及权限一致 | 通过 | 2026-11-19 在 IAB 原生拖动 QA-003/004 已选组至乙项目，表单预填两人及目标；改选 QA-004/005 后拖未选 QA-003，仅预填 QA-003。两次均取消，未办理。修复项目文字阻挡原生落点及拖动提示换行引起目标位移；组件用例同时验证取消零提交及目标权限。见下方拖动截图。 |
 | 45 | 表单按方式展示、截止日与非法输入 | 通过 | IAB 核对普通换项和借调必填日期；QA-025 切为正式换项后隐藏借调截止日，提交后核实截止为 11 月 19 日，归还日为空。[补办正式换项](evidence/personnel-scheduling/backfill-transfer-no-return.jpg) 组件单测验证核实截止只取所选出勤最晚日，补办换项请求省略归还日。仅选 19 日而开始于 20 日、同时选择 18 日和 20 日而开始于 19 日，均提示开始日期不能晚于任一所选出勤日期，保留表单和勾选且没有提交请求。`historical_transfer_payload_verifies_selected_days_without_loan_end` 通过真实 HTTP 校验证据区间。 |
-| 46 | 状态可操作范围、结束项目历史补办 | 通过 | `pending_requester_cancellation_is_idempotent_and_ends_confirmation`、`changed_plan_invalidates_old_task_and_cancel_releases_pool`、`historical_submission_stays_open_until_reviewed` 和 `final_acceptance_blocks_activation_even_without_invoicing`；IAB 提前归还终态可查。 |
+| 46 | 状态可操作范围、结束项目历史补办 | 通过 | `pending_requester_cancellation_is_idempotent_and_ends_confirmation`、`changed_plan_invalidates_old_task_and_cancel_releases_pool`、`historical_submission_stays_open_until_reviewed` 和 `final_acceptance_blocks_activation_even_without_invoicing`；IAB 提前归还终态可查。2026-12-01 补充：`workspace_marks_only_unfinished_projects_as_current` 覆盖五种终态及已最终验收项目不列为未结束、不作为目标；`ended_target_refuses_transfer_request` 验证关闭与交付完成项目作为长期使用目标返回 `PROJECT_INELIGIBLE`；页面单测核对链接选中的已结束项目标注“已结束”，记录页项目筛选单列“已结束项目”分组且仍可查历史。 |
 | 47 | 双击幂等、部分成功、旧版本校验 | 通过 | 页面单测“办理前列出跨页人员，双击只发送一次并分别展示每人结果”；`batch_retry_and_individual_rollback`、`stale_arrangement_returns_observed_version_on_replay`。 |
 | 48 | 双待办定位、部分及全部关闭、不可重审 | 通过 | IAB 确认入口和补办入口，提交后移除重复办理动作；`partial_backfill_preserves_case_id_and_uncovered_detail`、`backfill_only_offers_verified_projects_and_stops_after_request`。 |
 | 49 | 详情返回、双日期、更正明细、撤权及失败显示 | 通过 | IAB 第 2 页详情改期保留查询、查看证据版及无权阻断。前端单测“逐行区分未提交、待确认、已替代和已解决并显示更正依据”，历史双日期见条 35。 |

@@ -9,6 +9,7 @@ const target: Project = {
   pm_name: 'PM',
   actions: ['request', 'change', 'extract'],
   eligible_target: true,
+  current: true,
 };
 const member: Pick<Row, 'kind' | 'project_id' | 'manager_id'> = {
   kind: 'PERSON',

@@ -31,13 +31,15 @@ export function ProjectSidebar({
     drag.length > 0 &&
     drag.every((r) => displayActions(r.actions, view).includes(dragAction)) &&
     eligibleTarget(p, dragAction, drag);
-  const hasDragTarget = dragAction && projects.some((p) => eligibleTarget(p, dragAction, []));
+  // 需求 10.1 左侧只列未结束项目；经链接选中的已结束项目保留并标注，避免当前筛选无处可见。
+  const listed = projects.filter((p) => p.current || p.id === scope);
+  const hasDragTarget = dragAction && listed.some((p) => eligibleTarget(p, dragAction, []));
   const heading = pool ? '目标项目' : '当前身份项目';
   return (
     <aside className="ps-projects" aria-label={heading}>
       <div className="ps-project-heading">
         <h3>{heading}</h3>
-        <p>当前身份可查看的项目</p>
+        <p>当前身份可查看的未结束项目</p>
         {hasDragTarget && <p>拖入人员后填写办理日期</p>}
       </div>
       <Button type={scope === undefined ? 'primary' : 'text'} aria-pressed={scope === undefined} onClick={() => select()}>
@@ -52,7 +54,7 @@ export function ProjectSidebar({
           已设预计释放
         </Button>
       )}
-      {projects.map((p) => (
+      {listed.map((p) => (
         <Button
           key={p.id}
           className="ps-project-button"
@@ -72,6 +74,7 @@ export function ProjectSidebar({
           <span className="ps-project-meta">
             {p.project_code || '编号待核实'}
             {p.pm_name && ` · PM ${p.pm_name}`}
+            {!p.current && ' · 已结束'}
           </span>
         </Button>
       ))}

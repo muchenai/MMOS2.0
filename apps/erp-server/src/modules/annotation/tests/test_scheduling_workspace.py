@@ -2,16 +2,21 @@ from datetime import timedelta
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 from tests.granular_helpers import grant_operation
 
 from modules.annotation import services
 from modules.annotation.models import (
+    AcceptanceBatch,
     PersonnelArrangement,
     PersonnelManagementPeriod,
     PersonnelScheduleEvidence,
+    Project,
     ProjectOutputFact,
     SchedulingProjectManagerPeriod,
 )
+from modules.annotation.project_status import TERMINAL_PROJECT_STATUSES
+from modules.annotation.use_cases.personnel_scheduling_state import WORK_PROJECT_STATUSES
 from modules.iam.models import FeishuIdentity
 
 from .test_intern_rests import claim, plan, resume, start
@@ -120,12 +125,12 @@ def test_request_rows_use_only_saved_original_pm(roster, has_snapshot):
 
 
 def test_ineligible_target_and_partial_publish_use_real_state(roster):
-    from modules.annotation.models import Project
-
     Project.objects.filter(pk=roster.extra.pk).update(status="CANCELLED")
     client = authenticated_client(roster.original)
     projects = client.get(ROOT + "workspace").json()["projects"]
-    assert not next(p for p in projects if p["id"] == roster.extra.pk)["eligible_target"]
+    # 已取消项目仍随授权返回，供遗留人员和历史使用，但不再算未结束项目或调入目标。
+    extra = next(p for p in projects if p["id"] == roster.extra.pk)
+    assert (extra["current"], extra["eligible_target"]) == (False, False)
     row = {
         "person_id": roster.worker.pk,
         "project_id": roster.source.pk,
@@ -141,6 +146,77 @@ def test_ineligible_target_and_partial_publish_use_real_state(roster):
         ("SUCCEEDED", ""),
         ("FAILED", "FORBIDDEN"),
     ]
+
+
+def test_work_project_statuses_exclude_every_terminal_status():
+    # 交付完成等终态若混入可接收状态，已结束项目会重新成为调入、借调或提取目标。
+    assert not WORK_PROJECT_STATUSES & TERMINAL_PROJECT_STATUSES
+
+
+@pytest.mark.parametrize(
+    ("status", "final_accepted", "expected"),
+    [
+        ("CLOSED", False, (False, False)),
+        ("DELIVERY_COMPLETED", False, (False, False)),
+        ("ENDED", False, (False, False)),
+        ("VOIDED", False, (False, False)),
+        ("CANCELLED", False, (False, False)),
+        # 最终验收通过即视为已结束，即使状态还停在验收中或结算中。
+        ("ACCEPTING", True, (False, False)),
+        ("SETTLING", True, (False, False)),
+        ("OPERATING", False, (True, True)),
+        # 未结束但不可接收新安排的项目仍列出，只是不能作为目标。
+        ("PAUSED", False, (True, False)),
+    ],
+)
+def test_workspace_marks_only_unfinished_projects_as_current(
+    roster, status, final_accepted, expected
+):
+    Project.objects.filter(pk=roster.extra.pk).update(status=status)
+    if final_accepted:
+        AcceptanceBatch.objects.create(
+            project=roster.extra,
+            sequence=1,
+            title="最终验收",
+            delivery_scope="最终",
+            amount=1,
+            recorded_by=roster.original,
+            is_final=True,
+            status="ACCEPTED",
+            workflow_version=2,
+            effective_at=timezone.now(),
+        )
+    projects = authenticated_client(roster.original).get(ROOT + "workspace").json()["projects"]
+    extra = next(p for p in projects if p["id"] == roster.extra.pk)
+    assert (extra["current"], extra["eligible_target"]) == expected
+
+
+def test_ended_projects_keep_leftover_people_for_the_original_pm(roster):
+    client = authenticated_client(roster.original)
+
+    def worker_rows(**query):
+        items = client.get(ROOT + "rows", {"view": "roster", **query}).json()["items"]
+        return [r for r in items if r["person_id"] == roster.worker.pk]
+
+    (before,) = worker_rows(project_id=roster.extra.pk)
+    assert before["actions"]
+    ended = {roster.source.pk, roster.extra.pk}
+    Project.objects.filter(pk__in=ended).update(status="CLOSED")
+    projects = client.get(ROOT + "workspace").json()["projects"]
+    assert {p["id"] for p in projects if not p["current"]} >= ended
+    # 项目结束不自动释放人员：原 PM 仍能在“全部项目”和已结束项目里看到并办理遗留人员。
+    (after,) = worker_rows(project_id=roster.extra.pk)
+    assert after["actions"] == before["actions"]
+    (merged,) = worker_rows()
+    assert merged["project_id"] in ended
+    assert merged["actions"]
+
+
+@pytest.mark.parametrize("status", ["CLOSED", "DELIVERY_COMPLETED"])
+def test_ended_target_refuses_transfer_request(roster, status):
+    Project.objects.filter(pk=roster.target.pk).update(status=status)
+    result = request(roster, release(roster))
+    assert (result["status"], result["error_code"]) == ("FAILED", "PROJECT_INELIGIBLE")
 
 
 def test_release_notice_detail_has_scoped_audit_and_foreign_project_refuses(roster):
