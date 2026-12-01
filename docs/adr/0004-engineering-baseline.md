@@ -17,6 +17,7 @@
 - OpenAPI快照由Django Ninja导出，TypeScript类型和客户端由仓库脚本生成；CI检查快照是否陈旧。
 - Django和Celery复用同一ERP镜像，Celery使用非root用户运行。
 - GitHub Actions执行前后端检查、干净数据库迁移、契约检查、镜像构建和Playwright冒烟测试。
+  2026-12-01 拆分 Job，各事件的验证范围、Runner 标签和汇总检查见 [CI 运行手册](../runbooks/ci-pipeline.md)。
 
 ## Consequences
 
