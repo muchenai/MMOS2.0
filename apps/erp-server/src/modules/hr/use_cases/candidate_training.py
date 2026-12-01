@@ -80,9 +80,8 @@ def _training_scope_filter(actor, scope, *, write=False):
     loaded = {row.pk: row for row in Organization.objects.all()}
     managed = [
         department_id
-        for department_id in set(departments) | {
-            row.pk for row in loaded.values() if row.manager_user_id == actor.pk
-        }
+        for department_id in set(departments)
+        | {row.pk for row in loaded.values() if row.manager_user_id == actor.pk}
         if departments.get(department_id)
         or organization_services.is_department_manager(
             actor, department_id, context={"departments": loaded}
