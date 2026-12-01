@@ -92,9 +92,6 @@ export const api = {
     result(erpApi.PUT("/api/v1/annotation-projects/projects/{project_id}/member-permissions", { params: { path: { project_id } }, body })),
   projectMemberFinancialSummary: (project_id: number, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-financial-summary", { params: { path: { project_id } }, signal })),
-  historicalImportCapabilities: (signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/historical-project-import/capabilities", { signal }), false),
-  previewHistoricalImport: (body: Schema["HistoricalProjectImportPreviewInput"]) => result(erpApi.POST("/api/v1/annotation-projects/historical-project-import/preview", { body })),
-  confirmHistoricalImport: (body: Schema["HistoricalProjectImportConfirmInput"]) => result(erpApi.POST("/api/v1/annotation-projects/historical-project-import/confirm", { body })),
   subprojectFieldOptions: (kind: "people" | "customers", query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/subprojects/field-options/{kind}", { params: { path: { kind }, query }, signal })),
   pmoRequirements: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/requirements", { params: { query }, signal })),
   pmoPmOptions: (query: Query, signal: AbortSignal) => result(erpApi.GET("/api/v1/annotation-projects/applications/pmo/pm-options", { params: { query }, signal })),

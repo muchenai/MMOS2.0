@@ -18,13 +18,6 @@ from .delivery_api import router as delivery_router
 from .execution_recruitment_api import router as execution_recruitment_router
 from .expense_loan_offset_api import router as expense_loan_offset_router
 from .external_people_api import router as external_people_router
-from .historical_import_schemas import (
-    HistoricalProjectImportCapabilities,
-    HistoricalProjectImportConfirmInput,
-    HistoricalProjectImportConfirmOut,
-    HistoricalProjectImportPreviewInput,
-    HistoricalProjectImportPreviewOut,
-)
 from .maintenance_api import router as maintenance_router
 from .models import TrialStatus
 from .notification_api import router as notification_router
@@ -133,28 +126,6 @@ router.add_router("", execution_recruitment_router)
 router.add_router("", external_people_router)
 router.add_router("", subproject_router)
 router.add_router("", startup_router)
-
-
-@router.get(
-    "historical-project-import/capabilities",
-    response={200: HistoricalProjectImportCapabilities, **ERRORS},
-)
-def historical_import_capabilities(request):
-    return services.historical_project_import_capabilities(request.auth)
-
-
-@router.post(
-    "historical-project-import/preview", response={200: HistoricalProjectImportPreviewOut, **ERRORS}
-)
-def historical_import_preview(request, payload: HistoricalProjectImportPreviewInput):
-    return services.historical_project_import_preview(request.auth, payload.model_dump())
-
-
-@router.post(
-    "historical-project-import/confirm", response={200: HistoricalProjectImportConfirmOut, **ERRORS}
-)
-def historical_import_confirm(request, payload: HistoricalProjectImportConfirmInput):
-    return services.historical_project_import_confirm(request.auth, payload.model_dump())
 
 
 @router.get("capabilities", response={200: Capabilities, **ERRORS})
