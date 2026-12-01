@@ -71,7 +71,7 @@ test('three synchronization entries retain context and show one accepted-task me
     await page.getByRole('button', { name: entry === 'metrics' ? '手动同步产出' : '同步产出', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '同步产出', exact: true });
     await expect(dialog.getByText('SYNTH-7 · 合成产出项目', { exact: true })).toBeVisible();
-    await expect(dialog.getByLabel('开始日期', { exact: true })).toHaveValue('2026-11-01');
+    await expect(dialog.getByLabel('开始日期', { exact: true })).toHaveValue(entry === 'metrics' ? '2026-10-28' : '2026-11-01');
     await expect(dialog.getByLabel('结束日期', { exact: true })).toHaveValue(entry === 'metrics' ? '2026-11-11' : entry === 'detail' ? '2026-11-12' : '2026-11-03');
     await dialog.getByLabel('结束日期', { exact: true }).fill('2026-11-12');
     await dialog.getByRole('button', { name: '开始同步', exact: true }).click();
