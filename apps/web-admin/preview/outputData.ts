@@ -393,6 +393,7 @@ export function outputBillingEntries(projectId: number) {
 export function projectCosts(projectId: number, q: URLSearchParams) {
   const records = selected(projectId,q);
   let internal = 0, external = 0, value = 0;
+  const days = new Map<string, { value: number; cost: number }>();
   const rows = records.map(r => {
     const hours = Number(r.normalized_fields['出勤工时']);
     const quantity = Number(r.effective_quantity);
@@ -402,6 +403,10 @@ export function projectCosts(projectId: number, q: URLSearchParams) {
     if (outsourced) external += amount;
     else internal += amount;
     value += billing.value / 100;
+    const day = days.get(r.work_date) ?? { value: 0, cost: 0 };
+    day.value += billing.value / 100;
+    day.cost += amount;
+    days.set(r.work_date, day);
     return { id:r.id, employee_no:r.employee_no, person_name:r.person_name, position_name:r.work_type,
       work_date:r.work_date, cost_month:r.work_date.slice(0,7), source_kind:r.person_category,
       amount:amount.toFixed(2), attendance_hours:String(hours), output_quantity:String(quantity),
@@ -413,7 +418,9 @@ export function projectCosts(projectId: number, q: URLSearchParams) {
   });
   const money = (v:number|null) => ({ value:v===null ? null : v.toFixed(2), complete:v!==null, permitted:true, confirmed:true, issues:[] });
   const cost=internal+external;
-  return { project_id:projectId, rows, row_count:rows.length, offset:Number(q.get('offset')||0), limit:Number(q.get('limit')||20),
+  const daily = [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({
+    day, value: v.value.toFixed(2), cost: v.cost.toFixed(2), profit: (v.value - v.cost).toFixed(2) }));
+  return { project_id:projectId, daily, rows, row_count:rows.length, offset:Number(q.get('offset')||0), limit:Number(q.get('limit')||20),
     can_view_details:true, amount_permissions:{cost:true,value:true,profit:true}, approved_settlement:{...money(0), subtotal:'0.00', record_count:0, pending_count:0, undated_count:0, undated_amount:'0.00', period_complete:true, currency:'CNY'},
     scope:q.has('date_from')?'custom':'all', date_from:q.get('date_from')??records.at(-1)?.work_date??null,
     date_to:q.get('date_to')??records[0]?.work_date??null, computed_at:today+'T18:00:00+08:00',missing_week_count:0,issues:[],
