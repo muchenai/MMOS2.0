@@ -68112,6 +68112,10 @@
             "title": "Actions",
             "type": "array"
           },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
           "eligible_target": {
             "title": "Eligible Target",
             "type": "boolean"
@@ -68157,7 +68161,8 @@
           "pm_id",
           "pm_name",
           "actions",
-          "eligible_target"
+          "eligible_target",
+          "current"
         ],
         "title": "ScheduleProject",
         "type": "object"

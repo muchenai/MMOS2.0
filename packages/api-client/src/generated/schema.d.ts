@@ -33407,6 +33407,8 @@ export interface components {
         ScheduleProject: {
             /** Actions */
             actions: string[];
+            /** Current */
+            current: boolean;
             /** Eligible Target */
             eligible_target: boolean;
             /** Id */

@@ -83,8 +83,8 @@ it('拖已选组和未选人员仅预填目标项目，只开放所选人员可�
   }));
   vi.spyOn(schedulingApi, 'workspace').mockResolvedValue({
     projects: [
-      { id: 2, name: '接收项目', project_code: 'P-02', pm_id: 3, pm_name: 'PM乙', actions: ['request'], eligible_target: true },
-      { id: 3, name: '另一目标', project_code: 'P-03', pm_id: 4, pm_name: 'PM丙', actions: ['request'], eligible_target: true },
+      { id: 2, name: '接收项目', project_code: 'P-02', pm_id: 3, pm_name: 'PM乙', actions: ['request'], eligible_target: true, current: true },
+      { id: 3, name: '另一目标', project_code: 'P-03', pm_id: 4, pm_name: 'PM丙', actions: ['request'], eligible_target: true, current: true },
     ],
     fulltime: 3, can_handle_assigned: true, interns: 0, confirm: 0, reviews: 0,
   });
@@ -131,7 +131,7 @@ function renderPick() {
     recorded_at: '', reason: '', overdue: false, starts_on: '2026-11-30',
   };
   const projects: Project[] = [
-    { id: 2, name: '接收项目', project_code: 'P-02', pm_id: 3, pm_name: 'PM乙', actions: ['request'], eligible_target: true },
+    { id: 2, name: '接收项目', project_code: 'P-02', pm_id: 3, pm_name: 'PM乙', actions: ['request'], eligible_target: true, current: true },
   ];
   const action = vi.spyOn(schedulingApi, 'action').mockResolvedValue([
     { person_id: 11, status: 'SUCCEEDED', version: 3, error_code: '' },

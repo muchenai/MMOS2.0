@@ -27,6 +27,7 @@ from ..models import (
 )
 from ..models.personnel_scheduling import EXECUTED_SECONDMENT_STATUSES
 from ..project_roles import is_project_operator, operator_filter
+from ..project_status import TERMINAL_PROJECT_STATUSES
 from .intern_rests import available_intern_rests
 from .personnel_loans import (
     _historical_origin,
@@ -97,6 +98,9 @@ def _projects(actor, *, project_id=None):
             project_code=p.project_code,
             pm_id=p.pm_id,
             pm_name=p.pm.name if p.pm else "",
+            # 需求 10.1 左侧只列未结束项目：终态或最终验收已通过都算已结束。
+            # 已结束项目仍返回，供“全部项目”里遗留人员的办理、上下文和历史查询使用。
+            current=p.status not in TERMINAL_PROJECT_STATUSES and not p.has_final,
             eligible_target=p.status in WORK_PROJECT_STATUSES and not p.has_final,
             actions=grants if p.pm_id and is_project_operator(p, person_id) else [],
         )
