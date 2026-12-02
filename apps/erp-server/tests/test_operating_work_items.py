@@ -1,15 +1,23 @@
 from datetime import UTC, date, datetime
+from uuid import uuid4
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.utils import timezone
 
 from modules.annotation import services
-from modules.annotation.models import OperatingWeeklyReport, ProjectWorkItem
+from modules.annotation.models import (
+    AttendanceMonth,
+    AttendanceMonthChange,
+    AttendanceMonthRow,
+    OperatingWeeklyReport,
+    ProjectWorkItem,
+)
 from modules.annotation.use_cases.operations.work_items import (
     operating_issues,
     sync_operating_work_item,
 )
-from modules.approval.services import todo_count
+from modules.approval.services import open_business_task, todo_count
 from test_operating_weekly_reports import add_actual_week_source, payload
 from test_operating_weekly_reports import setup as weekly_setup
 
@@ -105,49 +113,55 @@ def test_supervision_is_denied_to_pm_and_does_not_grant_approval_actions(setup):
     assert approval.project_manager_todos(pmo) == {"count": 0, "items": []}
 
 
+def pending_attendance_task(initiator, project):
+    month = AttendanceMonth.objects.create(owner_pm=project.pm, month=date(2026, 9, 1))
+    change = AttendanceMonthChange.objects.create(
+        month=month,
+        actor=initiator,
+        submitted_at=timezone.now(),
+        idempotency_key=uuid4(),
+        late=True,
+        status="PENDING_REVIEW",
+        valid_count=1,
+    )
+    AttendanceMonthRow.objects.create(change=change, ordinal=1, project=project, person=project.pm)
+    return open_business_task(
+        approval_type="PM_MONTH_ATTENDANCE",
+        object_type="attendance_month_change",
+        object_id=change.pk,
+        initiator_id=initiator.pk,
+        round=1,
+        snapshot={
+            "month_id": month.pk,
+            "owner_pm_id": month.owner_pm_id,
+            "month": str(month.month),
+        },
+    )
+
+
 def test_supervision_reads_actual_manager_approval_queue_without_enabling_review(setup):
-    from uuid import uuid4
-
     from django.contrib.auth.models import Permission
-    from django.utils import timezone
 
-    from modules.annotation.models import MonthlyAttendanceSubmission
     from modules.approval import services as approvals
     from test_operating_weekly_reports import http_client
 
-    pm, person, other, _, pmo, project, _ = setup
+    pm, person, other, _, pmo, _, foreign = setup
     pm.user_permissions.add(
         Permission.objects.get(
             content_type__app_label="annotation", codename="review_monthly_attendance"
         )
     )
-    submission = MonthlyAttendanceSubmission.objects.create(
-        project=project,
-        month=date(2026, 9, 1),
-        actor=other,
-        submitted_at=timezone.now(),
-        source_kind="MANUAL",
-        intent={},
-        idempotency_key=uuid4(),
-        approval_status="PENDING_REVIEW",
-    )
-    approvals.open_business_task(
-        approval_type="PROJECT_MONTHLY_ATTENDANCE",
-        object_type="monthly_attendance_submission",
-        object_id=submission.pk,
-        initiator_id=other.pk,
-        round=1,
-        snapshot={"project_id": project.pk, "project_name": project.project_name},
-    )
+    foreign.role_assignments.create(role="PA", person=person)
+    task = pending_attendance_task(other, foreign)
     own = approvals.todos(pm)
     assert own["count"] == 1
+    assert own["items"][0]["id"] == task.pk
     supervised = approvals.project_manager_todos(pmo, pm_id=person.pk)
     assert supervised["count"] == 1
     assert supervised["items"][0]["can_review"] is False
     assert approvals.todos(pmo)["count"] == 0
-    task_id = own["items"][0]["id"]
     response = http_client(pmo).post(
-        f"/api/v1/approvals/todos/{task_id}/review",
+        f"/api/v1/approvals/todos/{task.pk}/review",
         {
             "version": 1,
             "decision": "APPROVE",

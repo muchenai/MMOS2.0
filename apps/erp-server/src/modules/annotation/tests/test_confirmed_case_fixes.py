@@ -1,15 +1,15 @@
-from dataclasses import replace
+from datetime import datetime
+from uuid import uuid4
 
 import pytest
+from tests.granular_helpers import create_ready_actor
+from tests.test_attendance231_changes import month_case as _month_case
 
 from modules.annotation import models, services
+from modules.approval.models import ApprovalAction
 from modules.integration import services as integration
 
-from .test_attendance_batches import batch_fixture as _batch_fixture
-from .test_monthly_attendance import attendance_fixture as _attendance_fixture
-
-batch_fixture = _batch_fixture
-attendance_fixture = _attendance_fixture
+month_case = _month_case
 
 
 def test_disabled_source_keeps_saved_binding(output_fixture):
@@ -29,81 +29,53 @@ def test_disabled_source_keeps_saved_binding(output_fixture):
 
 
 @pytest.mark.parametrize("kind", ["empty", "unknown", "duplicate"])
-def test_zero_valid_batch_is_failed(batch_fixture, kind):
-    f = batch_fixture
-    rows = (
-        ()
-        if kind == "empty"
-        else ((f.raw(employee="UNKNOWN"),) if kind == "unknown" else (f.raw(), f.raw(source_row=9)))
+def test_invalid_month_source_never_replaces_effective_attendance(month_case, kind):
+    f = month_case
+    f.confirm(f.submit())
+    if kind == "empty":
+        f.raw.clear()
+    elif kind == "unknown":
+        f.raw[0].update(employee_no="UNKNOWN", name="源表人员")
+    else:
+        f.raw.append(dict(f.raw[0]))
+    failed = f.submit()
+    assert (failed["status"], failed["error_code"]) == ("FAILED", "no_valid_rows")
+    assert models.AttendanceMonthEffective.objects.get().values["attendance_days"] == "5"
+    if kind == "unknown":
+        row = failed["rows"][0]
+        assert row["person_id"] is None and "unidentified_person" in row["errors"]
+        assert row["raw_values"]["name"] == "源表人员"
+
+
+def test_rejected_month_records_reason_but_does_not_publish(month_case, settings):
+    f = month_case
+    f.clock[0] = datetime(2026, 11, 4, tzinfo=f.clock[0].tzinfo)
+    pending = f.confirm(f.submit())
+    reviewer, _ = create_ready_actor(settings, suffix="month-rejection-audit")
+    reviewer.is_superuser = True
+    reviewer.save(update_fields=["is_superuser"])
+    returned = services.review_attendance_month_change(
+        reviewer,
+        pending["id"],
+        {
+            "decision": "RETURN",
+            "version": pending["version"],
+            "reason": "请核对出勤天数",
+            "idempotency_key": str(uuid4()),
+        },
     )
-    f.source[0] = replace(f.source[0], rows=rows)
-    b = f.create()
-    assert b["read_status"] == "FAILED"
-    assert b["error_code"] == "no_valid_rows"
-    assert not models.EffectiveMonthlyAttendance.objects.exists()
-
-
-def test_missing_headers_preserve_specific_columns(batch_fixture, monkeypatch):
-    f = batch_fixture
-
-    def failed(*args):
-        raise integration.ProjectTableSourceError("invalid_headers", missing_columns=["备注"])
-
-    monkeypatch.setattr(integration, "read_attendance_sheet_source", failed)
-    b = f.create()
-    assert b["read_status"] == "FAILED"
-    assert models.AttendanceBatch.objects.get(pk=b["id"]).missing_columns == ["备注"]
-
-
-def test_roster_contains_current_effective_values(attendance_fixture):
-    f = attendance_fixture
-    f.submit_effective("2026-09", "E1", "ANNOTATOR", "21")
-    roster = services.monthly_attendance_roster(f.actor, f.project.pk, "2026-09")
-    item = next(i for i in roster["items"] if i["employee_no"] == "E1")
-    assert item["effective_values"]["ANNOTATOR"]["wage_days"] == "21"
-
-
-def test_reread_keeps_old_preview_and_fetches_latest(batch_fixture):
-    f = batch_fixture
-    before = f.create()
-    f.source[0] = replace(f.source[0], rows=(f.raw(**{"工资天数": "19"}),), revision="803")
-    new = services.preview_attendance_batch(
-        f.actor, before["id"], {"version": before["version"], "refresh_source": True}
+    assert returned["status"] == "REJECTED"
+    assert returned["review_reason"] == "请核对出勤天数"
+    assert (
+        ApprovalAction.objects.get(
+            instance__approval_type="PM_MONTH_ATTENDANCE",
+            instance__object_id=pending["id"],
+            actor=reviewer,
+            decision="RETURN",
+        ).reason
+        == "请核对出勤天数"
     )
-    assert new["id"] != before["id"]
-    assert new["read_status"] == "QUEUED"
-    assert models.AttendanceBatch.objects.get(pk=before["id"]).read_status == "SUPERSEDED"
-    services.read_attendance_batch(new["id"])
-    row = models.AttendanceBatchRow.objects.get(batch_id=new["id"])
-    assert row.candidate["values"]["wage_days"] == "19"
-    assert models.AttendanceBatchRow.objects.filter(batch_id=before["id"]).count() == 2
-    assert not models.EffectiveMonthlyAttendance.objects.exists()
-
-
-def test_unmatched_name_is_not_projected_as_erp_name(batch_fixture):
-    f = batch_fixture
-    f.source[0] = replace(f.source[0], rows=(f.raw(employee="UNKNOWN"),))
-    b = f.create()
-    detail = services.attendance_batch_rows(f.actor, b["id"], {})
-    assert detail["items"][0]["name"] == ""
-    assert detail["items"][0]["source_name"] == "UNKNOWN"
-
-
-def test_return_audit_keeps_reason(attendance_fixture):
-    from datetime import datetime
-
-    from modules.audit.models import BusinessOperation
-
-    from .test_attendance_reviews import review, reviewer
-
-    f = attendance_fixture
-    f.clock[0] = datetime(2026, 10, 4, tzinfo=f.clock[0].tzinfo)
-    submission = f.submit()
-    review(reviewer(), submission, "RETURN", "请核对出勤天数")
-    audit = BusinessOperation.objects.filter(
-        action="monthly_attendance.review", object_id=submission["id"]
-    ).latest("pk")
-    assert audit.reason == "请核对出勤天数"
+    assert not models.AttendanceMonthEffective.objects.exists()
 
 
 def test_missing_column_adapter_reports_original_name():

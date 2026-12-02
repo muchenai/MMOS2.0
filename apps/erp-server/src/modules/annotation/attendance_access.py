@@ -3,7 +3,7 @@
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 
-from modules.annotation.project_roles import is_project_operator, operator_filter
+from modules.annotation.project_roles import is_project_operator
 from modules.iam.models import User
 from modules.iam.services import (
     active_person_id,
@@ -43,19 +43,9 @@ def allowed(project, scopes, person, code):
     return scope == "all" or scope == "self" and own or scope == "all_except_self" and not own
 
 
-def attendance_self_filter(scopes, person, code, prefix=""):
-    return operator_filter(person, prefix)
-
-
-def attendance_project(actor, project_id, *, submit=False, lock=False, roster=False):
+def attendance_project(actor, project_id):
     fresh, scopes, person = authorization(actor)
-    project = get_object_or_404(
-        Project.objects.select_for_update() if lock else Project.objects, pk=project_id
-    )
-    code = SUBMIT if submit else VIEW
-    permitted = allowed(project, scopes, person, code)
-    if roster:
-        permitted = permitted or allowed(project, scopes, person, SUBMIT)
-    if not permitted:
+    project = get_object_or_404(Project, pk=project_id)
+    if not allowed(project, scopes, person, VIEW):
         raise PermissionDenied
     return fresh, project

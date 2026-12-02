@@ -6,12 +6,8 @@ from django.utils import timezone
 from tests.test_attendance231_changes import month_case as _month_case
 
 from modules.annotation import attendance_queries
-from modules.annotation.tests.test_monthly_attendance import (
-    attendance_fixture as _attendance_fixture,
-)
 
 month_case = _month_case
-attendance_fixture = _attendance_fixture
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -102,20 +98,19 @@ def test_queued_month_read_uses_captured_business_roster_after_clock_reset(month
     assert f.confirm(preview)["status"] == "APPLIED"
 
 
-def test_legacy_submission_preserves_real_time_and_uses_business_cutoff(
-    attendance_fixture, monkeypatch
-):
-    from modules.annotation.models import MonthlyAttendanceSubmission
-    from modules.annotation.use_cases import monthly_attendance
+@pytest.mark.parametrize(
+    "business_at,late",
+    [
+        (datetime(2027, 1, 3, 23, 59, 59, tzinfo=SHANGHAI), False),
+        (datetime(2027, 1, 4, tzinfo=SHANGHAI), True),
+    ],
+)
+def test_december_deadline_rolls_into_next_year(business_at, late):
+    from datetime import date
 
-    f = attendance_fixture
-    business_at = datetime(2026, 10, 4, tzinfo=SHANGHAI)
-    monkeypatch.setattr(monthly_attendance, "attendance_now", lambda **_: business_at)
-    result = f.submit()
-    record = MonthlyAttendanceSubmission.objects.get(pk=result["id"])
-    assert record.late is True
-    assert record.submitted_at == f.clock[0]
-    assert record.business_submitted_at == business_at
+    from modules.annotation.attendance_clock import is_late
+
+    assert is_late(date(2026, 12, 1), business_at) is late
 
 
 def test_local_fill_and_edit_capture_business_time_but_publish_with_real_time(

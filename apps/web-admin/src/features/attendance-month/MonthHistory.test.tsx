@@ -13,6 +13,13 @@ async function show() {
  return view;
 }
 async function advance(ms: number) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
+it("labels migrated effective records separately from manual submissions", async () => {
+  const row = result("APPLIED").items[0];
+  api.history.mockResolvedValue({ total: 2, items: [{ ...row, kind: "MIGRATION" }, { ...row, id: 2, kind: "ROSTER" }] });
+  await show();
+  expect(screen.getByRole("row", { name: /历史迁入/ })).toBeVisible();
+  expect(screen.getByRole("row", { name: /手工填报/ })).toBeVisible();
+});
 it("does not poll submissions awaiting review", async () => {
  api.history.mockResolvedValue(result("PENDING_REVIEW")); await show();
  await advance(6000); expect(api.history).toHaveBeenCalledTimes(1);

@@ -12,8 +12,8 @@ from ninja.errors import HttpError
 from modules.integration import services as integration
 
 from ..attendance_month_access import require_month_access
+from ..attendance_values import FIELDS, raw_value
 from ..models import AttendanceMonthChange
-from .monthly_attendance import FIELDS, _raw_value
 
 
 def enqueue_change(change_id):
@@ -44,7 +44,7 @@ def enqueue_change(change_id):
 
 
 def read_change(change_id):
-    from .attendance_month_changes import _audit, _change_lock, _save_preview, require_ready
+    from .attendance_month_changes import _audit, _change_lock, _save_preview
 
     now, token = timezone.now(), str(uuid4())
     with transaction.atomic():
@@ -57,18 +57,18 @@ def read_change(change_id):
         ):
             return {"id": change.pk, "status": change.status}
         try:
-            require_ready()
             require_month_access(change.actor, change.month, submit=True)
         except (PermissionDenied, HttpError):
             change.status = "FAILED"
-            change.error_code = "authorization_or_readiness_changed"
+            change.error_code = "authorization_revoked"
             change.finished_at = now
             change.save()
             return {"id": change.pk, "status": change.status}
         if change.attempt >= 3:
             change.status = "FAILED"
             change.error_code = "retry_exhausted"
-            change.save(update_fields=["status", "error_code"])
+            change.finished_at = now
+            change.save(update_fields=["status", "error_code", "finished_at"])
             return {"id": change.pk, "status": change.status}
         change.status = "RUNNING"
         change.attempt += 1
@@ -101,7 +101,7 @@ def read_change(change_id):
         ):
             raise ValueError("invalid_source_rows")
         source_rows = [
-            (r.source_row, _raw_value({FIELDS[k]: v for k, v in r.values.items() if k in FIELDS}))
+            (r.source_row, raw_value({FIELDS[k]: v for k, v in r.values.items() if k in FIELDS}))
             for r in snapshot.rows
         ]
     except Exception as exc:
@@ -126,10 +126,9 @@ def read_change(change_id):
         ):
             return {"id": change.pk, "status": change.status}
         try:
-            require_ready()
             require_month_access(change.actor, change.month, submit=True)
         except (PermissionDenied, HttpError):
-            error = "authorization_or_readiness_changed"
+            error = "authorization_revoked"
         if error:
             transient = error == "source_read_failed" and change.attempt < 3
             change.status = "QUEUED" if transient else "FAILED"
@@ -184,6 +183,7 @@ def recover_attendance_month_changes(*, limit=100):
             if change.attempt >= 3 or change.dispatch_attempt >= 6:
                 change.status = "FAILED"
                 change.error_code = "retry_exhausted"
+                change.finished_at = now
             else:
                 change.status = "QUEUED"
                 change.dispatch_status = "READY"

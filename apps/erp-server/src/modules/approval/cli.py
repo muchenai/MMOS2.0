@@ -38,7 +38,6 @@ class CliTodo(Schema):
     acceptance_id: int | None = None
     amendment_id: int | None = None
     output_request_id: int | None = None
-    attendance_submission_id: int | None = None
     attendance_month_change_id: int | None = None
     project_id: int | None = None
     customer_name: str = ""
@@ -79,26 +78,6 @@ class CliSnapshot(Schema):
     pricing_method: str | None = None
     unit_price: Decimal | None = None
     currency: str | None = None
-
-
-class CliAttendance(Schema):
-    id: int
-    project_id: int
-    month: str
-    version: int
-    approval_status: str
-    read_status: str
-    can_view_submission: bool
-    valid_count: int
-    error_count: int
-    row_count: int
-    actor_id: int
-    actor_name: str
-    submitted_at: datetime
-    review_reason: str
-    reviewer_id: int | None
-    reviewer_name: str
-    reviewed_at: datetime | None
 
 
 class CliAttendanceMonth(Schema):
@@ -163,7 +142,6 @@ class CliTodoDetail(CliTodo):
     application: CliApplicationOut | None = None
     quotation: CliQuotationOut | None = None
     acceptance: CliAcceptanceOut | None = None
-    attendance_request: CliAttendance | None = None
     attendance_month_change: CliAttendanceMonth | None = None
     output_request: CliOutputJob | None = None
     amendment: CliAmendment | None = None
@@ -215,7 +193,6 @@ def cli_read(actor, command_id, params):
             "PROJECT_ACCEPTANCE",
             "PROJECT_QUOTATION_AMENDMENT",
             "PROJECT_OUTPUT_BACKFILL",
-            "PROJECT_MONTHLY_ATTENDANCE",
             "PM_MONTH_ATTENDANCE",
         }
         if data["type"] not in known:

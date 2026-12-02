@@ -2,11 +2,11 @@ import { ProjectOutputOverview } from './ProjectOutputOverview';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Table } from "antd";
 import { outputApi, type FactQuery, type MetricPersonScope, type OutputFact } from "../output/api";
-import { attendanceApi } from "../attendance/api";
+import { erpApi } from "../../shared/api/client";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
-import { ApiError, type Schema } from "./api";
+import { ApiError, result, type Schema } from "./api";
 import { aggregateOutputDays, aggregatePersonOutput, type PersonOutputSummary } from "./projectPersonOutput";
 import { DailyOutputViews, PersonOutputTable } from "./ProjectPersonOutputTables";
 import { personCategoryTag } from "./personCategoryTag";
@@ -94,7 +94,12 @@ export function ProjectAttendanceRows({ projectId, month, scope, refreshToken }:
   projectId: number; month: string; scope: MetricPersonScope; refreshToken: number;
 }) {
   const [page, setPage] = useState(1);
-  const state = useMetricRows(useCallback((signal: AbortSignal) => attendanceApi.effective(projectId, month, (page - 1) * 20, signal, scope), [projectId, month, page, scope]), refreshToken);
+  const state = useMetricRows(useCallback((signal: AbortSignal) => result(
+    erpApi.GET("/api/v1/annotation-projects/attendance/projects/{project_id}/effective", {
+      params: { path: { project_id: projectId }, query: { month, person_scope: scope, offset: (page - 1) * 20, limit: 20 } },
+      signal,
+    }),
+  ), [projectId, month, page, scope]), refreshToken);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <>{state.error && <StaleMetricsNotice reload={state.reload} />}<Table size="small" rowKey="id" scroll={{ x: 700 }} dataSource={state.data.items} pagination={{ current: page, pageSize: 20, total: state.data.count, showSizeChanger: false, onChange: setPage }} columns={[
     { title: "月份", render: () => month }, { title: "姓名", dataIndex: "name" },

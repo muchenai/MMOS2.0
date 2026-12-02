@@ -1,6 +1,6 @@
 """Attendance business time only. Never replace Django's application-wide clock."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -17,6 +17,15 @@ from .attendance_clock_schemas import AttendanceTestClockInput, AttendanceTestCl
 from .models import AttendanceTestClock
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
+
+
+def is_late(month, submitted_at):
+    next_month = (
+        month.replace(year=month.year + 1, month=1)
+        if month.month == 12
+        else month.replace(month=month.month + 1)
+    )
+    return submitted_at >= datetime(next_month.year, next_month.month, 4, tzinfo=SHANGHAI)
 
 
 def test_clock_enabled():

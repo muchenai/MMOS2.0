@@ -4,11 +4,10 @@ import { PageState, useStickyStack } from "@mmos/ui";
 import type { Capabilities } from "../projects/api";
 import { outputAttendanceAccess } from "./access";
 import { AttendanceTestClockBanner } from "../attendance-test-clock/AttendanceTestClock";
-import { isLegacyWorkspacePath } from "../attendance/paths";
 import "./workspace.css";
 
 const OutputPage = lazy(() => import("../output/OutputPage"));
-const AttendancePage = lazy(() => import("../attendance/AttendancePage"));
+const AttendanceMonthPage = lazy(() => import("../attendance-month/AttendanceMonthPage"));
 const workspaceLayers = [":scope > .ant-tabs > .ant-tabs-nav"];
 
 export default function OutputAttendancePage({
@@ -33,11 +32,7 @@ export default function OutputAttendancePage({
   useStickyStack(root, access[selected] ? workspaceLayers : undefined);
   if (!access[selected]) return <PageState state="forbidden" />;
 
-  // Attendance tabs (records, projects, batches) have no own h1, so the workspace is the focus target.
-  const isList =
-    path === "/output-attendance" ||
-    path === "/outputs" ||
-    isLegacyWorkspacePath(path);
+  const isList = path === "/output-attendance" || path === "/outputs" || path === "/attendance";
   return (
     <section ref={root} aria-label="产出出勤" className={isList ? "oa-workspace erp-sticky-list" : "oa-workspace"}
       id={isList ? "page-title" : undefined} tabIndex={isList ? -1 : undefined}>
@@ -74,11 +69,8 @@ export default function OutputAttendancePage({
                   label: "出勤提报",
                   children: (
                     <Suspense fallback={<PageState state="loading" />}>
-                      <AttendancePage
-                        path={
-                          path === "/output-attendance" ? "/attendance" : path
-                        }
-                        capabilities={capabilities}
+                      <AttendanceMonthPage
+                        path={path === "/output-attendance" ? "/attendance" : path}
                         navigate={navigate}
                       />
                     </Suspense>

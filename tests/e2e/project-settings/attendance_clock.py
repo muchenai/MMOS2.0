@@ -26,14 +26,14 @@ class AttendanceClock:
     def __getattr__(self, name):
         return getattr(self.original, name)
 
-    def now(self):
+    def now(self, *, real_now=None):
         payload = json.loads(
-            owned_path("PROJECT_E2E_ATTENDANCE_CLOCK", "attendance-clock.json").read_text(
-                encoding="utf-8"
-            )
+            owned_path(
+                "PROJECT_E2E_ATTENDANCE_CLOCK", "attendance-clock.json"
+            ).read_text(encoding="utf-8")
         )
         if not payload.get("now"):
-            return self.original.now()
+            return real_now if real_now is not None else self.original.now()
         value = datetime.fromisoformat(payload["now"])
         if value.tzinfo is None:
             raise RuntimeError("Attendance business clock requires explicit timezone")
@@ -47,16 +47,14 @@ def install():
 
     proxy = AttendanceClock(timezone)
     proxy.now()  # Validate ownership before replacing any module reference.
-    # Load the public service entry point before patching individual use cases.
+    # Load the domain's public entry point first, just as the normal API does.
     importlib.import_module("modules.annotation.services")
+    # Only override the business-time dependency. Task leases, actual submission
+    # timestamps, Django sessions and the public test-clock status use real time.
     for name in (
         "attendance_queries",
-        "attendance_roster",
-        "use_cases.monthly_attendance",
-        "use_cases.attendance_edits",
-        "use_cases.attendance_reviews",
-        "use_cases.attendance_batches",
-        "use_cases.attendance_batch_read",
+        "attendance_month_queries",
+        "use_cases.attendance_month_changes",
     ):
         module = importlib.import_module("modules.annotation." + name)
-        module.timezone = proxy
+        module.attendance_now = proxy.now

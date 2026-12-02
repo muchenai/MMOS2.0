@@ -11,8 +11,6 @@ from django.utils import timezone
 
 from modules.annotation.attendance_access import attendance_project
 from modules.annotation.models import (
-    EffectiveMonthlyAttendance,
-    MonthlyAttendanceRow,
     PersonnelArrangement,
     PersonnelScheduleEvidence,
     PersonnelScheduleItem,
@@ -47,6 +45,7 @@ from .personnel_scheduling_state import (
     secondment_conflicts,
 )
 from .personnel_transfers import _verified_work, _work_from_prior_transfer
+from .project_attendance_evidence import rest_attendance_evidence
 
 LEAVE = "LEAVE"
 EXTRACT = "EXTRACT"
@@ -698,9 +697,7 @@ def personnel_rest_intervals(actor, *, project_id, person_id, month):
         status__in=(*CURRENT_REST, "RESTORED"),
         starts_on__lte=through,
     ).filter(Q(restored_on__isnull=True) | Q(restored_on__gt=month_start))
-    person_key = f"person:{person_id}"
-    submitted = None
-    effective = None
+    attendance_evidence = None
     intervals = []
     for leave in rests.order_by("starts_on", "pk"):
         if leave.restored_on is not None and leave.restored_on <= leave.starts_on:
@@ -720,23 +717,9 @@ def personnel_rest_intervals(actor, *, project_id, person_id, month):
             projects.add(claim.project_id)
         if project_id not in projects:
             continue
-        if submitted is None:
-            submitted = list(
-                MonthlyAttendanceRow.objects.filter(
-                    person_key=person_key,
-                    submission__project_id=project_id,
-                    submission__month=month_start,
-                    submission__read_status__in=["SUCCEEDED", "PARTIAL"],
-                )
-                .order_by("pk")
-                .values_list("pk", flat=True)
-            )
-            effective = list(
-                EffectiveMonthlyAttendance.objects.filter(
-                    person_key=person_key, project_id=project_id, month=month_start
-                )
-                .order_by("row_id")
-                .values_list("row_id", flat=True)
+        if attendance_evidence is None:
+            attendance_evidence = rest_attendance_evidence(
+                actor, project_id, person_id, month_start
             )
         affected_end = (
             min(through, leave.restored_on - date.resolution) if leave.restored_on else through
@@ -757,9 +740,7 @@ def personnel_rest_intervals(actor, *, project_id, person_id, month):
                 "entry_evidence_id": entry.pk,
                 "restoration_evidence_id": leave.restoration_evidence_id,
                 "settlement_status": "UNVERIFIED",
-                "submitted_row_ids": submitted,
-                "effective_row_ids": effective,
-                "review_required": bool(submitted or effective),
+                **attendance_evidence,
             }
         )
     return intervals

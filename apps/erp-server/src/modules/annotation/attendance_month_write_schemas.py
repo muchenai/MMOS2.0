@@ -8,9 +8,12 @@ from pydantic import Field
 from erp_server.business import StrictSchema
 
 
-class AttendanceMonthCreateInput(StrictSchema):
+class AttendanceMonthEnsureInput(StrictSchema):
     owner_pm_id: int = Field(gt=0)
     month: str = Field(pattern=r"^\d{4}-\d{2}$")
+
+
+class AttendanceMonthCreateInput(AttendanceMonthEnsureInput):
     source_url: str = Field(min_length=1, max_length=2048)
     idempotency_key: UUID
 

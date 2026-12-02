@@ -64,16 +64,22 @@ it.each([
   ["/outputs/jobs/3", ["MMOS", "产出出勤", "同步任务"], "/outputs"],
   ["/attendance", ["MMOS", "产出出勤"], undefined],
   ["/attendance/month-changes/3", ["MMOS", "产出出勤", "提报详情"], "/attendance"],
-  ["/attendance/submissions/3", ["MMOS", "产出出勤", "提报详情"], "/attendance"],
-  ["/attendance/projects/12", ["MMOS", "产出出勤", "项目出勤"], "/attendance"],
-  ["/attendance/batches", ["MMOS", "产出出勤", "整表导入批次"], "/attendance"],
-  ["/attendance/batches/7", ["MMOS", "产出出勤", "整表导入批次", "批次详情"], "/attendance"],
+  ["/attendance/submissions/3", ["MMOS", "产出出勤"], undefined],
+  ["/attendance/projects/12/month/2026-10", ["MMOS", "产出出勤"], undefined],
+  ["/attendance/batches", ["MMOS", "产出出勤"], undefined],
+  ["/attendance/batches/7", ["MMOS", "产出出勤"], undefined],
 ])("places %s under the combined workspace without a duplicate tab level", (path, labels, parentHref) => {
   const crumbs = buildBreadcrumbs(path as string, "MMOS", [{ key: "/output-attendance", label: "产出出勤" }]);
   expect(crumbs.map(item => item.label)).toEqual(labels);
   expect(crumbs[1].href).toBe(parentHref);
   expect(crumbs.at(-1)?.href).toBeUndefined();
   if ((path as string).includes("/people/")) expect(crumbs[2].href).toBe("/outputs/projects/12");
+});
+
+it("preserves the selected PM, month and filters in the month change breadcrumb", () => {
+  const query = "?owner=4&month=2026-10&tab=history&history_page=2";
+  const crumbs = buildBreadcrumbs("/attendance/month-changes/7", "MMOS", [{ key: "/output-attendance", label: "产出出勤" }], query);
+  expect(crumbs[1].href).toBe(`/attendance${query}`);
 });
 
 it.each(["/applications/subprojects/new", "/applications/subprojects/new/parent/12", "/applications/pmo/subprojects/new"])("labels child creation %s under existing applications", path => {

@@ -1,4 +1,4 @@
-import { monthQuery, monthQueryId, setMonthQuery, clearMonthDetailFilters } from "./navigation";
+import { monthQuery, monthQueryId, setMonthQuery, clearMonthDetailFilters, validAttendanceMonth } from "./navigation";
 import { useCallback, useRef, useEffect, useState } from "react";
 import {
   Alert,
@@ -16,7 +16,7 @@ import { DatePicker, DetailPageHeader, useStickyStack } from "@mmos/ui";
 import type { Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
-import { displayValue } from "../attendance/presentation";
+import { displayValue } from "./presentation";
 import { monthApi } from "./api";
 import { MonthSource } from "./MonthSource";
 import { MonthEffectiveTable } from "./MonthEffectiveTable";
@@ -27,7 +27,6 @@ import { MonthScopeConfiguration } from "./MonthScopeConfiguration";
 import { MonthDuplicates } from "./MonthDuplicates";
 import { MonthTabs } from "./MonthTabs";
 import "../output-attendance/workspace.css";
-import "../attendance/attendance.css";
 import "./attendance-month.css";
 import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 
@@ -45,7 +44,6 @@ function SelectedMonth({
   navigate,
   submitting,
   closeSubmit,
-  onLegacy,
 }: {
   ownerId: number;
   ownerName: string;
@@ -55,7 +53,6 @@ function SelectedMonth({
   /** Opened by the page header's single 提报出勤 entry. */
   submitting: boolean;
   closeSubmit: () => void;
-  onLegacy?: () => void;
 }) {
   const state = useResource(
     useCallback(
@@ -71,7 +68,6 @@ function SelectedMonth({
   const [method, setMethod] = useState("source");
   const [submitPending, setSubmitPending] = useState(false);
   const editable =
-    capabilities.ready &&
     capabilities.can_submit &&
     capabilities.selectable_months.includes(month);
   useEffect(() => { setMonthQuery({owner: ownerId, month}); }, [ownerId, month]);
@@ -141,24 +137,11 @@ function SelectedMonth({
             <strong>暂无有效出勤</strong>
           </div>
         ))}
-      {activeTab === "history" && (
-        <>
-          {record ? (
-            <MonthHistory monthId={record.id} navigate={navigate} />
-          ) : (
-            <div className="attendance-month-empty">本月尚无提报记录</div>
-          )}
-          {onLegacy && capabilities.can_read && (
-            <Button
-              type="link"
-              className="attendance-month-legacy-link"
-              onClick={onLegacy}
-            >
-              查看切换前的旧版提报记录（只读）→
-            </Button>
-          )}
-        </>
-      )}
+      {activeTab === "history" && (record ? (
+        <MonthHistory monthId={record.id} navigate={navigate} />
+      ) : (
+        <div className="attendance-month-empty">本月尚无提报记录</div>
+      ))}
       {activeTab === "owner-summary" && capabilities.can_read && (
         <MonthSummary month={month} ownerId={ownerId} />
       )}
@@ -223,17 +206,18 @@ function SelectedMonth({
 export function AttendanceMonthWorkspace({
   capabilities,
   navigate,
-  onLegacy,
 }: {
   capabilities: Schema["AttendanceMonthCapabilities"];
   navigate: (path: string) => void;
-  onLegacy?: () => void;
 }) {
   const canOpenMonth = capabilities.can_read || capabilities.can_submit;
   const root = useRef<HTMLDivElement>(null);
   useStickyStack(root, monthLayers);
-  const [month, setMonth] = useState(monthQuery("month") || capabilities.selectable_months[0] || "");
-  const [chosenOwner, setChosenOwner] = useState<number | undefined>(monthQueryId("owner") || capabilities.default_owner_pm_id || undefined);
+  const [month, setMonth] = useState(() => validAttendanceMonth(monthQuery("month")) || capabilities.selectable_months[0] || "");
+  const [linkedProject, setLinkedProject] = useState(() => monthQuery("target_type") === "PROJECT" ? monthQueryId("target_id") : undefined);
+  const [chosenOwner, setChosenOwner] = useState<number | undefined>(() =>
+    monthQueryId("owner") ?? (linkedProject ? undefined : capabilities.default_owner_pm_id ?? undefined),
+  );
   // The view lives in the URL so a refresh or a shared link reopens it.
   const [section, setSection] = useState(monthQuery("view") || "month");
   const [submitting, setSubmitting] = useState(false);
@@ -261,20 +245,16 @@ export function AttendanceMonthWorkspace({
     ),
     { refreshOnPermissionsChanged: true },
   );
-  const ownerId = owners.data?.month === month && owners.data?.items.some((item) => item.id === chosenOwner)
-    ? chosenOwner
-    : undefined;
-  const ownerName =
-    owners.data?.items.find((item) => item.id === ownerId)?.name || "";
+  const allowedOwners = owners.data?.month === month ? owners.data.items : [];
+  const owner = linkedProject && chosenOwner === undefined && allowedOwners.length === 1
+    ? allowedOwners[0]
+    : allowedOwners.find((item) => item.id === chosenOwner);
+  const ownerId = owner?.id;
+  const ownerName = owner?.name ?? "";
   const onMonthView = active?.key === "month";
-  // The button stays visible when only the month or readiness blocks it, so the reason can be read.
-  const blocked = !capabilities.ready
-    ? "迁移预检未完成，当前只读"
-    : !capabilities.selectable_months.includes(month)
-      ? `该月份不可提报（可提报：${capabilities.selectable_months.join("、") || "无"}）`
-      : !ownerId
-        ? "请先选择归属 PM"
-        : "";
+  const blocked = !capabilities.selectable_months.includes(month)
+    ? `该月份不可提报（可提报：${capabilities.selectable_months.join("、") || "无"}）`
+    : !ownerId ? "请先选择归属 PM" : "";
   const refresh = () => {
     setRevision((current) => current + 1);
     owners.reload();
@@ -328,15 +308,6 @@ export function AttendanceMonthWorkspace({
           }}
         />
       )}
-      {!capabilities.ready && (
-        <Alert
-          type="warning"
-          title={
-            capabilities.readiness_message ||
-            "请先完成迁移预检，处理归属、冲突及在途审批。"
-          }
-        />
-      )}
       {active?.key !== "scope" && (
         <div className="attendance-month-selectors">
           <label>
@@ -352,6 +323,7 @@ export function AttendanceMonthWorkspace({
                 const next = value.format("YYYY-MM");
                 setMonth(next);
                 setMonthQuery({month: next});
+                setLinkedProject(undefined);
                 clearMonthDetailFilters();
               }}
             />
@@ -371,7 +343,18 @@ export function AttendanceMonthWorkspace({
                   })) || []
                 }
                 placeholder="选择已授权 PM"
-                onChange={(value) => { setChosenOwner(value); setMonthQuery({owner: value}); clearMonthDetailFilters(); }}
+                onChange={(value) => {
+                  if (ownerId !== undefined) {
+                    if (linkedProject && monthQuery("target_type") === "PROJECT" && monthQueryId("target_id") === linkedProject) {
+                      setMonthQuery({ search: undefined, page: undefined, history_page: undefined });
+                    } else {
+                      setLinkedProject(undefined);
+                      clearMonthDetailFilters();
+                    }
+                  }
+                  setChosenOwner(value);
+                  setMonthQuery({owner: value});
+                }}
               />}
             </label>
           )}
@@ -392,7 +375,6 @@ export function AttendanceMonthWorkspace({
             navigate={navigate}
             submitting={submitting}
             closeSubmit={() => setSubmitting(false)}
-            onLegacy={onLegacy}
           />
         ) : (
           <Alert
@@ -405,17 +387,10 @@ export function AttendanceMonthWorkspace({
       )}
       {active?.key === "duplicates" &&
         capabilities.can_reconcile_duplicates && (
-          <MonthDuplicates
-            key={`${month}:${revision}`}
-            month={month}
-            writable={capabilities.ready}
-          />
+          <MonthDuplicates key={`${month}:${revision}`} month={month} />
         )}
       {active?.key === "scope" && capabilities.can_manage_scope && (
-        <MonthScopeConfiguration
-          key={revision}
-          writable={capabilities.ready}
-        />
+        <MonthScopeConfiguration key={revision} />
       )}
     </Card>
   );

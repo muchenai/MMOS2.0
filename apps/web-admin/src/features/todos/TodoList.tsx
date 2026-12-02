@@ -20,7 +20,7 @@ const types: Record<string, string> = {
   RECRUITMENT_REQUEST: "招聘提报审批",
   PROJECT_INITIATION: "立项审核", PROJECT_SUBPROJECT: "子项目立项审核",
   PROJECT_QUOTATION: "报价审核", PROJECT_QUOTATION_AMENDMENT: "报价修改审核",
-  PROJECT_ACCEPTANCE: "验收审核", PROJECT_MONTHLY_ATTENDANCE: "项目出勤审核",
+  PROJECT_ACCEPTANCE: "验收审核",
   PROJECT_OUTPUT_BACKFILL: "产出补采审核",
   PM_MONTH_ATTENDANCE: "月度出勤审批",
   HR_CONTRACT_RENEWAL: "续签确认",

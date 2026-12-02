@@ -15,7 +15,6 @@ from modules.integration import services as integration
 
 @pytest.fixture
 def month_case(db, settings, monkeypatch):
-    settings.ATTENDANCE_MONTH_ENABLED = True
     clock = [datetime(2026, 11, 3, 23, 59, 59, tzinfo=ZoneInfo("Asia/Shanghai"))]
     monkeypatch.setattr(changes.timezone, "now", lambda: clock[0])
     actor, owner = create_ready_actor(settings, suffix="month-lifecycle")
@@ -55,7 +54,7 @@ def month_case(db, settings, monkeypatch):
     ]
 
     def read(_locator):
-        from modules.annotation.use_cases.monthly_attendance import FIELDS
+        from modules.annotation.attendance_values import FIELDS
 
         reverse = {v: k for k, v in FIELDS.items()}
         return integration.ProjectTableSnapshot(
@@ -109,6 +108,82 @@ def month_case(db, settings, monkeypatch):
         raw=raw,
         submit=submit,
         confirm=confirm,
+    )
+
+
+def test_ten_column_sheet_preserves_wage_days_only_when_previously_recorded(
+    month_case, monkeypatch
+):
+    from modules.integration.attendance_headers import parse_attendance_values
+    from modules.integration.dto.project_tables import ATTENDANCE_SOURCE_COLUMNS
+
+    f = month_case
+    cells = [
+        f.person.employee_no,
+        f.person.name,
+        "线上",
+        "4",
+        "",
+        f.owner.name,
+        f.project.project_code,
+        f.project.project_name,
+        "",
+        "",
+    ]
+
+    def read_template(_locator):
+        headers, rows = parse_attendance_values([[], [], list(ATTENDANCE_SOURCE_COLUMNS), cells])
+        return integration.ProjectTableSnapshot(
+            headers, rows, True, "SOURCE", (), revision="1", content_digest="a" * 64
+        )
+
+    monkeypatch.setattr(integration, "read_attendance_sheet_source", read_template)
+    preview = f.submit()
+    assert preview["status"] == "PREVIEW" and preview["error_count"] == 0
+    assert "wage_days" not in preview["rows"][0]["raw_values"]
+    f.confirm(preview)
+    effective = models.AttendanceMonthEffective.objects.get()
+    assert effective.values.get("wage_days") is None and effective.values["attendance_days"] == "4"
+
+    changes.edit_attendance_month_effective(
+        f.actor,
+        effective.pk,
+        {
+            "version": effective.version,
+            "idempotency_key": str(uuid4()),
+            "values": {"wage_days": "3"},
+        },
+    )
+    cells[3] = "6"
+    f.confirm(f.submit())
+    effective.refresh_from_db()
+    assert effective.values["attendance_days"] == "6" and effective.values["wage_days"] == "3"
+    assert "wage_days" not in effective.row.raw_values
+
+
+@pytest.mark.parametrize("entry", ["worker", "recovery"])
+def test_exhausted_month_reads_record_time_of_final_failure(month_case, entry):
+    from modules.annotation.use_cases import attendance_month_jobs as jobs
+
+    f = month_case
+    month = models.AttendanceMonth.objects.create(owner_pm=f.owner, month="2026-10-01")
+    change = models.AttendanceMonthChange.objects.create(
+        month=month,
+        actor=f.actor,
+        submitted_at=f.clock[0],
+        idempotency_key=uuid4(),
+        attempt=3 if entry == "worker" else 0,
+        dispatch_attempt=6 if entry == "recovery" else 0,
+    )
+    if entry == "worker":
+        jobs.read_change(change.pk)
+    else:
+        assert jobs.recover_attendance_month_changes() == 0
+    change.refresh_from_db()
+    assert (change.status, change.error_code, change.finished_at) == (
+        "FAILED",
+        "retry_exhausted",
+        f.clock[0],
     )
 
 
@@ -194,22 +269,6 @@ def test_online_inflight_prevents_same_month_duplicate(month_case):
     f.submit()
     with pytest.raises(HttpError) as exc:
         f.submit()
-    assert exc.value.status_code == 409
-
-
-def test_legacy_submission_write_blocked_after_activation(month_case):
-    from modules.annotation.use_cases.monthly_attendance import submit_monthly_attendance
-
-    with pytest.raises(HttpError) as exc:
-        submit_monthly_attendance(
-            month_case.actor,
-            {
-                "project_id": month_case.project.pk,
-                "month": "2026-10",
-                "source_url": "https://example.feishu.cn/sheets/doc?sheet=tab",
-                "idempotency_key": str(uuid4()),
-            },
-        )
     assert exc.value.status_code == 409
 
 
@@ -336,6 +395,92 @@ def test_review_only_hr_todo_and_detail_use_frozen_change(month_case, settings):
     assert detail["attendance_month_change"]["can_review"]
 
 
+def test_review_rechecks_grant_prevents_self_approval_and_replays_only_same_intent(
+    month_case, settings
+):
+    from django.contrib.auth.models import Permission
+    from django.core.exceptions import PermissionDenied
+
+    f = month_case
+    f.clock[0] = datetime(2026, 11, 4, tzinfo=f.clock[0].tzinfo)
+    pending = f.confirm(f.submit())
+    reviewer, _ = create_ready_actor(settings, suffix="month-review-intent")
+    payload = dict(version=pending["version"], decision="APPROVE", idempotency_key=str(uuid4()))
+
+    def review(actor, **changes_to_payload):
+        return changes.review_attendance_month_change(
+            actor, pending["id"], payload | changes_to_payload
+        )
+
+    with pytest.raises(PermissionDenied):
+        review(f.actor)
+    with pytest.raises(PermissionDenied):
+        review(reviewer)
+    assert not models.AttendanceMonthEffective.objects.exists()
+    grant = Permission.objects.get(
+        codename="review_monthly_attendance", content_type__model="attendancemonth"
+    )
+    reviewer.user_permissions.add(grant)
+    with pytest.raises(HttpError) as reason:
+        review(reviewer, decision="RETURN", reason=" ")
+    assert reason.value.status_code == 422
+    first = review(reviewer)
+    assert first["status"] == "APPLIED" and review(reviewer) == first
+    assert models.AttendanceMonthEffective.objects.count() == 1
+    with pytest.raises(HttpError) as conflict:
+        review(reviewer, idempotency_key=str(uuid4()))
+    assert conflict.value.status_code == 409
+    reviewer.user_permissions.remove(grant)
+    with pytest.raises(PermissionDenied):
+        review(reviewer)
+
+
+def test_submitter_only_sees_whole_sheet_link_while_authorized_to_read_its_rows(month_case):
+    from tests.granular_helpers import activate_granular_permissions, grant_operation
+
+    f = month_case
+    activate_granular_permissions()
+    f.actor.is_superuser = False
+    f.actor.save(update_fields=["is_superuser"])
+    grant_operation(f.owner, "annotation.submit_monthly_attendance", "self")
+    preview = f.submit()
+    assert preview["can_confirm"] and preview["rows"][0]["values"] is None
+    assert preview["source_url"] == ""
+    grant_operation(f.owner, "annotation.view_monthly_attendance", "self")
+    readable = changes.attendance_month_change_detail(f.actor, preview["id"])
+    assert readable["source_url"] and readable["rows"][0]["values"]["attendance_days"] == "5"
+
+
+def test_sheet_reused_by_another_pm_hides_live_link_but_keeps_frozen_detail(month_case, settings):
+    from tests.granular_helpers import activate_granular_permissions, grant_operation
+
+    f = month_case
+    activate_granular_permissions()
+    f.actor.is_superuser = False
+    f.actor.save(update_fields=["is_superuser"])
+    for code in ("submit_monthly_attendance", "view_monthly_attendance"):
+        grant_operation(f.owner, f"annotation.{code}", "self")
+    first = f.confirm(f.submit())
+    assert first["source_url"]
+    other_actor, other_owner = create_ready_actor(settings, suffix="reused-sheet")
+    other_month = models.AttendanceMonth.objects.create(owner_pm=other_owner, month="2026-10-01")
+    original = models.AttendanceMonthChange.objects.get(pk=first["id"])
+    models.AttendanceMonthChange.objects.create(
+        month=other_month,
+        actor=other_actor,
+        kind="ONLINE",
+        submitted_at=original.submitted_at,
+        idempotency_key=uuid4(),
+        source_snapshot={
+            "url": first["source_url"] + "&view=other",
+            "locator": original.source_snapshot["locator"],
+        },
+    )
+    history = changes.attendance_month_change_detail(f.actor, original.pk)
+    assert history["source_url"] == ""
+    assert history["rows"] == first["rows"]
+
+
 def test_unreadable_preview_does_not_disclose_other_pm_month(month_case, settings):
     from django.core.exceptions import PermissionDenied
 
@@ -444,6 +589,29 @@ def test_review_detail_query_count_does_not_scale_with_project_rows(month_case, 
         result = changes.attendance_month_change_detail(reviewer, preview["id"])
     assert len(result["rows"]) == 21
     assert len(many) <= len(one) + 1
+
+
+def test_month_collection_dispatches_get_and_post_through_the_installed_router(month_case):
+    from tests.granular_helpers import activate_granular_permissions, grant_operation
+    from tests.test_person_link_api import session_client
+
+    f = month_case
+    activate_granular_permissions()
+    f.actor.is_superuser = False
+    f.actor.save(update_fields=["is_superuser"])
+    grant_operation(f.owner, "annotation.view_monthly_attendance", "self")
+    client = session_client(f.actor)
+    path = "/api/v1/annotation-projects/attendance/months"
+    query = {"month": "2026-10", "owner_pm_id": f.owner.pk}
+    assert client.get(path, query).json() == {"items": [], "total": 0}
+    assert client.post(path, query, content_type="application/json").status_code == 403
+    grant_operation(f.owner, "annotation.submit_monthly_attendance", "self")
+    created = client.post(path, query, content_type="application/json")
+    assert created.status_code == 200
+    repeat = client.post(path, query, content_type="application/json")
+    assert repeat.json()["id"] == created.json()["id"]
+    listed = client.get(path, query).json()
+    assert listed["total"] == 1 and listed["items"][0]["id"] == created.json()["id"]
 
 
 def test_write_http_contract_preserves_preview_and_cancel_shapes(month_case):
@@ -647,6 +815,39 @@ def test_worker_read_errors_have_finite_attempts(month_case, monkeypatch):
     changes.read_attendance_month_change(result["id"])
     change = models.AttendanceMonthChange.objects.get(pk=result["id"])
     assert change.status == "FAILED" and change.attempt == 3
+    assert change.error_code == "source_read_failed"
+    assert not models.AttendanceMonthEffective.objects.exists()
+
+
+@pytest.mark.parametrize("during_read", [False, True])
+def test_worker_checks_current_submitter_before_and_after_external_read(
+    month_case, monkeypatch, during_read
+):
+    from modules.iam.models import User
+
+    f = month_case
+    queued = changes.create_attendance_month_change(
+        f.actor,
+        {
+            "owner_pm_id": f.owner.pk,
+            "month": "2026-10",
+            "source_url": "https://example.feishu.cn/sheets/doc?sheet=tab",
+            "idempotency_key": str(uuid4()),
+        },
+    )
+    source = integration.read_attendance_sheet_source
+
+    def read(locator):
+        assert during_read, "The source must not be read for a revoked submitter"
+        User.objects.filter(pk=f.actor.pk).update(is_active=False)
+        return source(locator)
+
+    monkeypatch.setattr(integration, "read_attendance_sheet_source", read)
+    if not during_read:
+        User.objects.filter(pk=f.actor.pk).update(is_active=False)
+    assert changes.read_attendance_month_change(queued["id"])["status"] == "FAILED"
+    change = models.AttendanceMonthChange.objects.get(pk=queued["id"])
+    assert change.error_code == "authorization_revoked" and not change.rows.exists()
     assert not models.AttendanceMonthEffective.objects.exists()
 
 

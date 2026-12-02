@@ -1,3 +1,28 @@
+export const attendanceFields = [
+  ["employee_type", "员工类型"],
+  ["wage_days", "工资天数"],
+  ["attendance_days", "出勤天数"],
+  ["performance_amount", "提成绩效"],
+  ["extra_amount", "额外金额"],
+  ["remarks", "备注"],
+] as const;
+export type AttendanceValues = Record<(typeof attendanceFields)[number][0], string>;
+
+export function normalizeAttendanceValues(values?: Record<string, unknown> | null): AttendanceValues {
+  return Object.fromEntries(attendanceFields.map(([field]) => [field, String(values?.[field] ?? "")])) as AttendanceValues;
+}
+
+export const displayValue = (value: unknown) =>
+  value === null || value === undefined || value === "" ? "—" : String(value);
+
+const changeKinds: Record<string, string> = {
+  ONLINE: "飞书表格导入",
+  ROSTER: "手工填报",
+  ROW_EDIT: "单条修改",
+  MIGRATION: "历史迁入",
+};
+export const monthChangeKind = (value: string) => changeKinds[value] ?? "—";
+
 export const monthStatus = (value: string) =>
   (
     ({
@@ -23,6 +48,10 @@ const reasons: Record<string, string> = {
   duplicate_employee: "同一对象同一员工重复，本组全部记录作为异常保留",
   unidentified_person: "员工编号无法在对象人员名单中唯一识别",
   person_ineligible: "此人员不符合当前提报条件",
+  ambiguous_external_employment: "外部人员性质未明确",
+  ambiguous_external_identity: "外部身份不唯一",
+  missing_employee_no: "缺少工号",
+  no_project_role: "缺少项目角色",
   temporary_external_excluded: "临时外部兼职不支持提报",
   unverified_external_identity: "外部身份未核实",
   invalid_employee_type: "员工类型须为线上或线下",

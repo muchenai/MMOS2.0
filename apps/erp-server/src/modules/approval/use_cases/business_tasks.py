@@ -7,24 +7,25 @@ from modules.iam.models import User
 
 from ..models import ApprovalAction, ApprovalInstance, ApprovalTask
 
+FIXED_BUSINESS_OBJECTS = {
+    "RECRUITMENT_REQUEST": "recruitment_request",
+    "PROJECT_INITIATION": "project_initiation_request",
+    "PROJECT_QUOTATION": "project_quote",
+    "PROJECT_QUOTATION_AMENDMENT": "quotation_amendment",
+    "PROJECT_ACCEPTANCE": "acceptance_batch",
+    "PROJECT_OUTPUT_BACKFILL": "project_output_sync_job",
+    "PM_MONTH_ATTENDANCE": "attendance_month_change",
+    "HR_CONTRACT_RENEWAL": "contract_renewal",
+    "HR_PROJECT_TRAINING": "project_training_reminder",
+    "HR_ONBOARDING_FOLLOWUP": "onboarding_anomaly_dispatch",
+}
+
 
 def _type(approval_type, object_type=None):
-    allowed = {
-        "RECRUITMENT_REQUEST": "recruitment_request",
-        "PROJECT_INITIATION": "project_initiation_request",
-        "PROJECT_QUOTATION": "project_quote",
-        "PROJECT_QUOTATION_AMENDMENT": "quotation_amendment",
-        "PROJECT_ACCEPTANCE": "acceptance_batch",
-        "PROJECT_OUTPUT_BACKFILL": "project_output_sync_job",
-        "PROJECT_MONTHLY_ATTENDANCE": "monthly_attendance_submission",
-        "PM_MONTH_ATTENDANCE": "attendance_month_change",
-        "HR_CONTRACT_RENEWAL": "contract_renewal",
-        "HR_PROJECT_TRAINING": "project_training_reminder",
-        "HR_ONBOARDING_FOLLOWUP": "onboarding_anomaly_dispatch",
-    }
-    if approval_type not in allowed or (object_type and object_type != allowed[approval_type]):
+    expected = FIXED_BUSINESS_OBJECTS.get(approval_type)
+    if expected is None or (object_type is not None and object_type != expected):
         raise ValueError("Unsupported fixed approval type")
-    return allowed[approval_type]
+    return expected
 
 
 @transaction.atomic

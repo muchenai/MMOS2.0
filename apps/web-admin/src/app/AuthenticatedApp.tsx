@@ -118,7 +118,7 @@ export function AuthenticatedApp({
       title={PRODUCT_NAME}
       logoSrc="/brand/mmos-2.0-icon.svg"
       wordmarkSrc="/brand/mmos-2.0-logo.svg"
-      breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items)}
+      breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search)}
       headerActions={<Space size={16}><Badge count={todos.data?.count ?? 0}><Button onClick={() => { todos.reload(); navigate("/todos"); }} aria-label={`待办${todos.data ? `，${todos.data.count} 项待处理` : ""}`}>待办</Button></Badge><ReminderCenter key={user.id} navigate={navigateWithSearch} /></Space>}
       displayName={user.display_name}
       userMenuItems={[

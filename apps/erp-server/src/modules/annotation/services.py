@@ -1,19 +1,6 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
-from .attendance_batch_queries import (
-    attendance_batch_detail,
-    attendance_batch_rows,
-    list_attendance_batches,
-)
-from .attendance_queries import (
-    effective_project_attendance,
-    monthly_attendance_capabilities,
-    monthly_attendance_detail,
-    monthly_attendance_history,
-    monthly_attendance_projects,
-    monthly_attendance_rows,
-)
-from .attendance_roster import monthly_attendance_roster
+from .attendance_queries import effective_project_attendance
 from .cli import cli_operations as cli_operations
 from .cli import cli_read as cli_read
 from .project_flow_preflight import project_flow_rev7_preflight
@@ -55,23 +42,6 @@ from .use_cases.applications import (
     save_application,
     submit_application,
     withdraw_application,
-)
-from .use_cases.attendance_batch_read import (
-    enqueue_attendance_batch,
-    read_attendance_batch,
-    recover_attendance_batches,
-)
-from .use_cases.attendance_batches import (
-    confirm_attendance_batch,
-    create_attendance_batch,
-    preview_attendance_batch,
-)
-from .use_cases.attendance_edits import submit_attendance_row_edit
-from .use_cases.attendance_reviews import (
-    attendance_review_request_detail,
-    attendance_review_request_rows,
-    monthly_attendance_task_scope,
-    review_monthly_attendance,
 )
 from .use_cases.banking.access import require_bank_action
 from .use_cases.banking.accounts import (
@@ -132,12 +102,6 @@ from .use_cases.external_people import (
     verify_external_person,
 )
 from .use_cases.file_access import project_file_access
-from .use_cases.monthly_attendance import (
-    enqueue_monthly_attendance,
-    read_monthly_attendance,
-    recover_monthly_attendance,
-    submit_monthly_attendance,
-)
 from .use_cases.operations.access import capabilities as operating_capabilities
 from .use_cases.operations.cash_adjustments import (
     cash_correct_entry,
@@ -854,26 +818,7 @@ def recover_output_notifications(*, stale_seconds=300, limit=100):
     return execute(stale_seconds=stale_seconds, limit=limit)
 
 
-__all__ += [
-    "effective_project_attendance",
-    "monthly_attendance_capabilities",
-    "monthly_attendance_detail",
-    "monthly_attendance_history",
-    "monthly_attendance_projects",
-    "monthly_attendance_roster",
-    "read_monthly_attendance",
-    "recover_monthly_attendance",
-    "submit_monthly_attendance",
-]
-
-__all__ += ["monthly_attendance_rows", "enqueue_monthly_attendance"]
-__all__ += [
-    "submit_attendance_row_edit",
-    "review_monthly_attendance",
-    "monthly_attendance_task_scope",
-    "attendance_review_request_detail",
-    "attendance_review_request_rows",
-]
+__all__ += ["effective_project_attendance"]
 
 
 __all__ += [
@@ -904,13 +849,7 @@ def preview_output_source(actor, project_id, data):
     return execute(actor, project_id, data)
 
 
-def monthly_attendance_submissions(actor, query):
-    from .attendance_queries import monthly_attendance_submissions as execute
-
-    return execute(actor, query)
-
-
-__all__ += ["output_workspace", "preview_output_source", "monthly_attendance_submissions"]
+__all__ += ["output_workspace", "preview_output_source"]
 
 
 def confirm_quotation_signing(actor, quote_id, data):
@@ -937,17 +876,6 @@ def create_group_invoice(actor, data):
 
 
 __all__ += ["create_group_invoice", "create_billing_application_invoice"]
-__all__ += [
-    "create_attendance_batch",
-    "read_attendance_batch",
-    "preview_attendance_batch",
-    "confirm_attendance_batch",
-    "list_attendance_batches",
-    "attendance_batch_detail",
-    "attendance_batch_rows",
-    "enqueue_attendance_batch",
-    "recover_attendance_batches",
-]
 
 
 def record_project_maintenance(actor, project_id, data):
@@ -1980,26 +1908,6 @@ def read_attendance_month_change(*args, **kwargs):
 
 def recover_attendance_month_changes(*args, **kwargs):
     from .use_cases.attendance_month_jobs import recover_attendance_month_changes as execute
-
-    return execute(*args, **kwargs)
-
-
-def attendance_month_migration_readiness(*args, **kwargs):
-    from .use_cases.attendance_month_migration import (
-        attendance_month_migration_readiness as execute,
-    )
-
-    return execute(*args, **kwargs)
-
-
-def preflight_attendance_month_legacy(*args, **kwargs):
-    from .use_cases.attendance_month_migration import preflight_attendance_month_legacy as execute
-
-    return execute(*args, **kwargs)
-
-
-def import_attendance_month_legacy(*args, **kwargs):
-    from .use_cases.attendance_month_migration import import_attendance_month_legacy as execute
 
     return execute(*args, **kwargs)
 

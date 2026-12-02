@@ -353,37 +353,38 @@ def test_quotation_source_tolerates_missing_requirement_without_fabricating_evid
 
 
 def test_historical_import_does_not_grant_attendance_project_selection(ownership, historical):
-    query = {"search": "SOURCE-ORIGINAL-001"}
-    assert services.monthly_attendance_projects(ownership.actor, query)["items"] == []
-    assert services.monthly_attendance_projects(ownership.other, query)["items"] == []
+    query = {"owner_pm_id": ownership.person.pk, "month": "2026-11"}
+    for actor in (ownership.actor, ownership.other):
+        with pytest.raises(PermissionDenied):
+            services.attendance_month_targets(actor, query)
 
-    grant_operation(ownership.person, "annotation.view_monthly_attendance", "self")
-    grant_operation(ownership.person, "annotation.submit_monthly_attendance", "self")
+    for person in (ownership.person, ownership.other_person):
+        grant_operation(person, "annotation.view_monthly_attendance", "self")
+        grant_operation(person, "annotation.submit_monthly_attendance", "self")
 
-    assert services.monthly_attendance_projects(ownership.actor, query)["items"] == [
+    assert services.attendance_month_targets(ownership.actor, query)["items"] == [
         {
-            "project_id": historical.pk,
-            "project_code": "SOURCE-ORIGINAL-001",
-            "project_name": "历史导入项目",
-            "can_submit": True,
-            "can_read": True,
+            "target_type": "PROJECT",
+            "target_id": historical.pk,
+            "code": "SOURCE-ORIGINAL-001",
+            "name": "历史导入项目",
         }
     ]
-    assert services.monthly_attendance_projects(ownership.other, query)["items"] == []
+    assert services.attendance_month_targets(ownership.other, query)["items"] == []
 
 
-def test_attendance_batch_preview_matches_historical_source_code_with_real_permissions(
+def test_month_preview_matches_historical_source_code_with_real_permissions(
     ownership, historical, monkeypatch
 ):
     from ninja.testing import TestClient
 
-    from modules.annotation.attendance_api import router
-    from modules.annotation.models import EffectiveMonthlyAttendance, MonthlyAttendanceSubmission
+    from modules.annotation.attendance_month_api import router
+    from modules.annotation.models import AttendanceMonthEffective
     from modules.integration import services as integration
 
     for code in ("view_monthly_attendance", "submit_monthly_attendance"):
         grant_operation(ownership.person, "annotation." + code, "self")
-    month = services.monthly_attendance_capabilities(ownership.actor)["selectable_months"][0]
+    month = services.attendance_month_capabilities(ownership.actor)["selectable_months"][0]
     locator = integration.ProjectTableLocator("SHEETS", "history-attendance", "tab")
 
     def source(project_name):
@@ -398,6 +399,7 @@ def test_attendance_batch_preview_matches_historical_source_code_with_real_permi
                         "员工类型（线上/线下）": "线上",
                         "工资天数": "1",
                         "出勤总天数": "1",
+                        "项目负责人": ownership.person.name,
                         "项目编号": "SOURCE-ORIGINAL-001",
                         "项目名称": project_name,
                     },
@@ -417,46 +419,41 @@ def test_attendance_batch_preview_matches_historical_source_code_with_real_permi
 
     def payload():
         return {
+            "owner_pm_id": ownership.person.pk,
             "month": month,
             "source_url": "https://tenant.feishu.cn/sheets/history-attendance?sheet=tab",
             "idempotency_key": str(uuid4()),
         }
 
     with pytest.raises(PermissionDenied):
-        services.create_attendance_batch(ownership.other, payload())
+        services.create_attendance_month_change(ownership.other, payload())
 
-    # ATT-074 (fd8cd8da): the source code still locates the historical project, but a
-    # source name other than its current name is a row error and is skipped.
-    stale = services.create_attendance_batch(ownership.actor, payload())
-    assert services.read_attendance_batch(stale["id"]) == {
-        "id": stale["id"],
-        "read_status": "FAILED",
-        "error_code": "no_valid_rows",
-    }
-    detail = services.attendance_batch_detail(ownership.actor, stale["id"])
-    assert detail["valid_count"] == 0 and detail["error_count"] == 1
-    assert detail["projects"][0]["project_id"] == historical.pk
-    assert detail["projects"][0]["source_project_names"] == ["源表旧名称"]
-    assert detail["projects"][0]["name_mismatch"] is True
-    rows = services.attendance_batch_rows(ownership.actor, stale["id"], {})["items"]
-    assert [row["errors"] for row in rows] == [["project_mismatch:project_name"]]
+    def read_change():
+        change = services.create_attendance_month_change(ownership.actor, payload())
+        services.read_attendance_month_change(change["id"])
+        return services.attendance_month_change_detail(ownership.actor, change["id"])
 
-    current[0] = source("历史导入项目")
-    batch = services.create_attendance_batch(ownership.actor, payload())
-    assert services.read_attendance_batch(batch["id"])["read_status"] == "SUCCEEDED"
+    # 找到历史编号后仍要核对项目名称；不能把旧名称静默改成 ERP 名称。
+    stale = read_change()
+    assert stale["status"] == "FAILED" and stale["error_code"] == "no_valid_rows"
+    assert (stale["valid_count"], stale["error_count"]) == (0, 1)
+    assert stale["rows"][0]["errors"] == ["project_name_mismatch"]
+    assert stale["rows"][0]["raw_values"]["project_name"] == "源表旧名称"
 
+    current[0] = source(historical.project_name)
+    change = read_change()
     response = TestClient(router).post(
-        f"/attendance/batches/{batch['id']}/preview",
-        json={"version": batch["version"]},
+        f"/attendance/month-changes/{change['id']}/preview",
+        json={"version": change["version"]},
         auth=ownership.actor,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.content
     preview = response.json()
-    assert preview["valid_count"] == 1 and preview["error_count"] == 0
-    assert preview["projects"][0]["project_id"] == historical.pk
-    assert preview["projects"][0]["project_code"] == "SOURCE-ORIGINAL-001"
-    assert preview["projects"][0]["source_project_names"] == ["历史导入项目"]
-    assert preview["projects"][0]["name_mismatch"] is False
-    assert not MonthlyAttendanceSubmission.objects.exists()
-    assert not EffectiveMonthlyAttendance.objects.exists()
+    assert preview["status"] == "PREVIEW"
+    assert (preview["valid_count"], preview["error_count"]) == (1, 0)
+    row = preview["rows"][0]
+    assert (row["target_kind"], row["target_id"]) == ("PROJECT", historical.pk)
+    assert row["raw_values"]["project_code"] == historical.project_code
+    assert row["target_name"] == historical.project_name
+    assert not AttendanceMonthEffective.objects.exists()

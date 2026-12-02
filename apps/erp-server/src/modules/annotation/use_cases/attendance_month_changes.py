@@ -3,9 +3,7 @@
 from dataclasses import asdict
 from datetime import timedelta
 from functools import wraps
-from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -20,7 +18,7 @@ from modules.hr.models import Person
 from modules.integration import services as integration
 
 from ..attendance_access import REVIEW, SUBMIT, allowed
-from ..attendance_clock import attendance_now
+from ..attendance_clock import SHANGHAI, attendance_now, is_late
 from ..attendance_month_access import authorized_targets, month_authorization, require_month_access
 from ..attendance_month_write_schemas import (
     AttendanceMonthConfirmInput,
@@ -32,6 +30,7 @@ from ..attendance_month_write_schemas import (
     AttendanceMonthVersionInput,
 )
 from ..attendance_queries import month_date
+from ..attendance_values import EDITABLE
 from ..models import (
     AttendanceMonth,
     AttendanceMonthChange,
@@ -40,7 +39,7 @@ from ..models import (
     Project,
 )
 from .attendance_month_validation import effective_key, prepare_rows, target_key
-from .monthly_attendance import EDITABLE, _late
+from .project_attendance_evidence import attendance_sheet_reused
 
 ACTIVE = ("QUEUED", "RUNNING", "PREVIEW", "PENDING_REVIEW")
 APPROVAL_TYPE = "PM_MONTH_ATTENDANCE"
@@ -57,15 +56,6 @@ def atomic_command(function):
             raise HttpError(409, "出勤版本或幂等键发生并发冲突，请刷新") from None
 
     return execute
-
-
-def require_ready():
-    from .attendance_month_migration import attendance_month_migration_readiness
-
-    if not getattr(settings, "ATTENDANCE_MONTH_ENABLED", False):
-        raise HttpError(409, "PM 月度出勤尚未启用")
-    if not attendance_month_migration_readiness()["ready"]:
-        raise HttpError(409, "历史出勤迁移预检未通过，请先处理历史记录与在途提交")
 
 
 def _audit(actor, change, action):
@@ -142,7 +132,7 @@ def _replay(actor, intent):
 
 
 def _assert_month(month, at):
-    current = at.astimezone(ZoneInfo("Asia/Shanghai")).date().replace(day=1)
+    current = at.astimezone(SHANGHAI).date().replace(day=1)
     previous = (current - timedelta(days=1)).replace(day=1)
     if month not in (current, previous):
         raise HttpError(422, "只能提交当前月或上个月")
@@ -179,7 +169,6 @@ def _assert_no_conflict(month, keys=None, *, excluding=None):
 
 
 def ensure_attendance_month(actor, data):
-    require_ready()
     month = month_date(data["month"])
     _assert_month(month, attendance_now())
     _, owner, targets = authorized_targets(actor, data["owner_pm_id"], month, submit=True)
@@ -225,7 +214,6 @@ def create_attendance_month_change(actor, data):
     submitted_at = timezone.now()
     business_at = attendance_now(real_now=submitted_at)
     payload = validated(AttendanceMonthCreateInput, data)
-    require_ready()
     _, owner, targets = authorized_targets(
         actor, payload["owner_pm_id"], payload["month"], submit=True
     )
@@ -261,7 +249,7 @@ def create_attendance_month_change(actor, data):
                 actor=actor,
                 submitted_at=submitted_at,
                 business_submitted_at=business_at,
-                late=_late(month, business_at),
+                late=is_late(month, business_at),
                 intent=intent,
                 idempotency_key=payload["idempotency_key"],
                 source_snapshot={"url": payload["source_url"], "locator": asdict(locator)},
@@ -297,7 +285,6 @@ def _save_preview(change, source_rows):
 
 @atomic_command
 def preview_attendance_month_change(actor, change_id, data):
-    require_ready()
     payload = validated(AttendanceMonthVersionInput, data)
     change = _change_lock(change_id)
     require_month_access(actor, change.month, submit=True)
@@ -412,7 +399,6 @@ def _publish_or_review(change, at):
 
 @atomic_command
 def confirm_attendance_month_change(actor, change_id, data):
-    require_ready()
     payload = validated(AttendanceMonthConfirmInput, data)
     change = _change_lock(change_id)
     _, _, actor_targets = require_month_access(actor, change.month, submit=True)
@@ -496,7 +482,6 @@ def _review_allowed(actor, change):
 
 @atomic_command
 def review_attendance_month_change(actor, change_id, data, *, task_id=None):
-    require_ready()
     payload = validated(AttendanceMonthReviewInput, data)
     change = _change_lock(change_id)
     if not _review_allowed(actor, change):
@@ -627,6 +612,9 @@ def attendance_month_change_detail(actor, change_id):
     _, review_scopes, review_person = month_authorization(actor)
     visible = []
     hidden = False
+    source_readable = (
+        change.kind == "ONLINE" and bool(rows) and (change.actor_id == actor.pk or can_review)
+    )
     for row in rows:
         key = target_key(row)
         review_readable = can_review and (
@@ -635,6 +623,7 @@ def attendance_month_change_detail(actor, change_id):
             or (row.department_id and review_scopes.get(REVIEW) == "all_except_self")
         )
         readable = review_readable or key in read_targets
+        source_readable = source_readable and readable
         if not readable and not (
             key in submit_targets or change.actor_id == actor.pk and row.errors
         ):
@@ -690,7 +679,10 @@ def attendance_month_change_detail(actor, change_id):
                     "values": e.values if key in read_targets else None,
                 }
             )
-    writable = bool(getattr(settings, "ATTENDANCE_MONTH_ENABLED", False) and submit_targets)
+    writable = bool(submit_targets)
+    source_url = change.source_snapshot.get("url", "") if source_readable else ""
+    if source_url and attendance_sheet_reused(change):
+        source_url = ""
     return {
         "id": change.pk,
         "month_id": change.month_id,
@@ -705,9 +697,7 @@ def attendance_month_change_detail(actor, change_id):
         "submitted_at": change.submitted_at,
         "late": change.late,
         "version": change.version,
-        "source_url": change.source_snapshot.get("url", "")
-        if not hidden and (change.actor_id == actor.pk or can_review)
-        else "",
+        "source_url": source_url,
         "preview_token": change.preview_snapshot.get("token", "") if writable else "",
         "valid_count": sum(not r["errors"] for r in visible),
         "error_count": sum(bool(r["errors"]) for r in visible),
@@ -801,7 +791,7 @@ def _local_change(actor, month, raw_rows, payload, *, kind, at, business_at, ext
         actor=actor,
         submitted_at=at,
         business_submitted_at=business_at,
-        late=_late(month.month, business_at),
+        late=is_late(month.month, business_at),
         kind=kind,
         status="PREVIEW",
         intent=intent,
@@ -831,7 +821,6 @@ def _local_change(actor, month, raw_rows, payload, *, kind, at, business_at, ext
 def fill_attendance_month(actor, month_id, data):
     at = timezone.now()
     business_at = attendance_now(real_now=at)
-    require_ready()
     payload = validated(AttendanceMonthFillInput, data)
     month = _month_lock(month_id)
     _, _, targets = require_month_access(actor, month, submit=True)
@@ -887,7 +876,6 @@ def fill_attendance_month(actor, month_id, data):
 def edit_attendance_month_effective(actor, effective_id, data):
     at = timezone.now()
     business_at = attendance_now(real_now=at)
-    require_ready()
     payload = validated(AttendanceMonthEditInput, data)
     identity = get_object_or_404(AttendanceMonthEffective.objects.only("month_id"), pk=effective_id)
     month = _month_lock(identity.month_id)
@@ -943,7 +931,6 @@ def enqueue_attendance_month_change(change_id):
 
 @atomic_command
 def retry_attendance_month_change(actor, change_id, data):
-    require_ready()
     payload = validated(AttendanceMonthRetryInput, data)
     change = _change_lock(change_id)
     require_month_access(actor, change.month, submit=True)

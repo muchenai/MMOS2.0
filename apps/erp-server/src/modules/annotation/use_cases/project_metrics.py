@@ -4,12 +4,10 @@ from calendar import monthrange
 from decimal import Decimal, localcontext
 from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from ..attendance_access import VIEW, allowed, authorization
 from ..attendance_queries import month_date
 from ..models import (
     ProjectOutputConfiguration,
@@ -22,11 +20,7 @@ from .output_access import output_project_allowed, output_sync_allowed
 from .output_effective_quantity import apply_effective_quantities
 from .output_person_types import source_field_value
 from .output_trial_scope import trial_output_filter
-from .project_metric_attendance import (
-    legacy_metric_attendance,
-    modern_metric_attendance,
-    summarize_attendance,
-)
+from .project_metric_attendance import modern_metric_attendance, summarize_attendance
 from .project_metric_numbers import (
     contributing_rows,
     fact_issues,
@@ -368,16 +362,9 @@ def project_metrics(
             can_sync=output_sync_allowed(actor, project),
             active_job=active,
         )
-    modern = getattr(settings, "ATTENDANCE_MONTH_ENABLED", False)
     try:
-        if modern:
-            attendance = modern_metric_attendance(actor, project.pk, attendance_start, person_scope)
-        else:
-            _, scopes, person = authorization(actor)
-            if not allowed(project, scopes, person, VIEW):
-                return result
-            attendance = legacy_metric_attendance(project.pk, attendance_start, person_scope)
-        result["attendance"] = summarize_attendance(attendance, modern=modern)
+        rows = modern_metric_attendance(actor, project.pk, attendance_start, person_scope)
     except PermissionDenied:
-        pass
+        return result
+    result["attendance"] = summarize_attendance(rows)
     return result

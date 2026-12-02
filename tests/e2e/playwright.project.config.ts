@@ -53,8 +53,8 @@ export default defineConfig({
   testDir: "./project-specs",
   // Singleton approval policies live only in the routing partition owned by the runner.
   testMatch: sevenBugsAcceptance ? ["seven-confirmed-bugs.spec.ts"] : contractsAcceptance ? ["contracts.spec.ts"] : financeApprovalAcceptance ? ["finance-approvals.spec.ts"] : operatingLive ? ["operating-live.spec.ts"] : revision === "7" ? ["revision7-flow.spec.ts"] : partition === "quotation-policy" ? ["pmo-quotation-policy.spec.ts"] : partition === "routing" ? ["approval-routing.spec.ts"] : partition === "workflow" ? ["project-workflow.spec.ts"] : financeCashAcceptance ? ["finance-cash.spec.ts"] : process.env.PROJECT_E2E_MODE === "LEGACY"
-    ? ["position-costs.spec.ts", "attendance-batch.spec.ts", "customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-workflow.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "staged-settlement.spec.ts", "quotation-workflow.spec.ts", "invoice-confirmation-no-income.spec.ts"]
-    : ["position-costs.spec.ts", "attendance-batch.spec.ts", "customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts", "retained-permissions.spec.ts", "quotation-workflow.spec.ts", "quotation-amendments.spec.ts", "acceptance-v2.spec.ts", "staged-settlement.spec.ts", "granular-settlement.spec.ts", "invoice-confirmation-no-income.spec.ts"],
+    ? ["position-costs.spec.ts", "customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-workflow.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "staged-settlement.spec.ts", "quotation-workflow.spec.ts", "invoice-confirmation-no-income.spec.ts"]
+    : ["position-costs.spec.ts", "customer-delete.spec.ts", "pmo-initiation.spec.ts", "project-groups.spec.ts", "subproject-initiation.spec.ts", "monthly-attendance.spec.ts", "output-source.spec.ts", "output-collection.spec.ts", "output-attendance-workspace.spec.ts", "project-detail-layout.spec.ts", "application-entry.spec.ts", "application-withdrawal.spec.ts", "requirement-unpublish.spec.ts", "requirement-sections.spec.ts", "trial-failure-review.spec.ts", "pmo-todos.spec.ts", "permission-management.spec.ts", "granular-permissions.spec.ts", "retained-permissions.spec.ts", "quotation-workflow.spec.ts", "quotation-amendments.spec.ts", "acceptance-v2.spec.ts", "staged-settlement.spec.ts", "granular-settlement.spec.ts", "invoice-confirmation-no-income.spec.ts"],
   testIgnore: partition === "remaining" ? [process.env.PROJECT_E2E_MODE === "LEGACY" ? "**/project-workflow.spec.ts" : "**/approval-routing.spec.ts"] : [],
   fullyParallel: false,
   workers: 1,
@@ -72,7 +72,8 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `uv run python manage.py runserver 127.0.0.1:${backendPort} --noreload`,
+      // Use the interpreter that migrated and seeded this runner's database.
+      command: `python manage.py runserver 127.0.0.1:${backendPort} --noreload`,
       cwd: "../../apps/erp-server",
       url: `${backendUrl}/health/live`,
       reuseExistingServer: false,

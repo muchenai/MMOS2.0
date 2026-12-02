@@ -26,7 +26,7 @@ describe("application paths", () => {
   });
 });
 
-it.each(['/outputs/projects/12', '/outputs/projects/12/people/hash', '/outputs/jobs/3', '/attendance', '/attendance/submissions/3', '/output-attendance'])('keeps the combined menu active for %s', path => {
+it.each(['/outputs/projects/12', '/outputs/projects/12/people/hash', '/outputs/jobs/3', '/attendance', '/attendance/month-changes/3', '/attendance/submissions/3', '/output-attendance'])('keeps the combined menu active for %s', path => {
   expect(activeNavigationKey(path)).toBe('/output-attendance');
 });
 

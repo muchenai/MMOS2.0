@@ -6,11 +6,9 @@ from django.db.models import F, Q
 
 from modules.hr.models import Person
 
-from .attendance_access import SUBMIT, VIEW, allowed, attendance_project, authorization
-from .attendance_clock import attendance_now
-from .attendance_queries import SHANGHAI, month_date
-from .models import EffectiveMonthlyAttendance, ProjectMember
-from .project_roles import assignment_people, role_owners
+from .attendance_clock import SHANGHAI
+from .models import ProjectMember
+from .project_roles import role_owners
 
 
 def roster_snapshot(project, submitted_at, month=None):
@@ -116,34 +114,3 @@ def roster_snapshot(project, submitted_at, month=None):
             for item in items:
                 item.update(eligible=False, reason="ambiguous_external_identity")
     return list(result.values())
-
-
-def current_owner_names(project):
-    """Current ownership metadata is not proof of a historical wage role."""
-    names = {p.pk: p.name for p in Person.objects.filter(pk=project.pm_id)}
-    return dict(pm_name=names.get(project.pm_id, ""), pa_name=assignment_people(project)["pa_name"])
-
-
-def monthly_attendance_roster(actor, project_id, month=None):
-    _, project = attendance_project(actor, project_id, roster=True)
-    _, scopes, person = authorization(actor)
-    now = attendance_now()
-    selected_month = month_date(month) if month else now.astimezone(SHANGHAI).date().replace(day=1)
-    items = roster_snapshot(project, now, selected_month)
-    current = {}
-    if allowed(project, scopes, person, VIEW):
-        for row in EffectiveMonthlyAttendance.objects.filter(project=project, month=selected_month):
-            current.setdefault(row.person_key, {})[row.role] = row.values
-    for item in items:
-        item["effective_values"] = current.get(item["person_key"], {})
-
-    return dict(
-        month=selected_month.strftime("%Y-%m"),
-        **current_owner_names(project),
-        project_id=project.pk,
-        project_code=project.project_code,
-        project_name=project.project_name,
-        items=items,
-        can_submit=allowed(project, scopes, person, SUBMIT),
-        can_read=allowed(project, scopes, person, VIEW),
-    )

@@ -54856,18 +54856,6 @@
                 "default": null,
                 "title": "Attendance Month Change Id"
               },
-              "attendance_submission_id": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Attendance Submission Id"
-              },
               "can_review": {
                 "title": "Can Review",
                 "type": "boolean"
@@ -57703,115 +57691,6 @@
               }
             },
             "title": "CliApplicationWithdrawal",
-            "type": "object"
-          },
-          "CliAttendance": {
-            "properties": {
-              "actor_id": {
-                "title": "Actor Id",
-                "type": "integer"
-              },
-              "actor_name": {
-                "title": "Actor Name",
-                "type": "string"
-              },
-              "approval_status": {
-                "title": "Approval Status",
-                "type": "string"
-              },
-              "can_view_submission": {
-                "title": "Can View Submission",
-                "type": "boolean"
-              },
-              "error_count": {
-                "title": "Error Count",
-                "type": "integer"
-              },
-              "id": {
-                "title": "Id",
-                "type": "integer"
-              },
-              "month": {
-                "title": "Month",
-                "type": "string"
-              },
-              "project_id": {
-                "title": "Project Id",
-                "type": "integer"
-              },
-              "read_status": {
-                "title": "Read Status",
-                "type": "string"
-              },
-              "review_reason": {
-                "title": "Review Reason",
-                "type": "string"
-              },
-              "reviewed_at": {
-                "anyOf": [
-                  {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Reviewed At"
-              },
-              "reviewer_id": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Reviewer Id"
-              },
-              "reviewer_name": {
-                "title": "Reviewer Name",
-                "type": "string"
-              },
-              "row_count": {
-                "title": "Row Count",
-                "type": "integer"
-              },
-              "submitted_at": {
-                "format": "date-time",
-                "title": "Submitted At",
-                "type": "string"
-              },
-              "valid_count": {
-                "title": "Valid Count",
-                "type": "integer"
-              },
-              "version": {
-                "title": "Version",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "id",
-              "project_id",
-              "month",
-              "version",
-              "approval_status",
-              "read_status",
-              "can_view_submission",
-              "valid_count",
-              "error_count",
-              "row_count",
-              "actor_id",
-              "actor_name",
-              "submitted_at",
-              "review_reason",
-              "reviewer_id",
-              "reviewer_name",
-              "reviewed_at"
-            ],
-            "title": "CliAttendance",
             "type": "object"
           },
           "CliAttendanceMonth": {
@@ -60818,29 +60697,6 @@
             ],
             "default": null,
             "title": "Attendance Month Change Id"
-          },
-          "attendance_request": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/CliAttendance"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "attendance_submission_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Attendance Submission Id"
           },
           "can_review": {
             "title": "Can Review",
