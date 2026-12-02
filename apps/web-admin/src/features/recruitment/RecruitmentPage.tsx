@@ -64,25 +64,25 @@ function RecruitmentList({ navigate }: { navigate: (path: string) => void }) {
           setSelected([]);
         }}
       />
-      <Select aria-label="回写状态" placeholder="全部回写状态" allowClear value={deliveryStatus} options={Object.entries(deliveries).map(([value, label]) => ({ value, label }))} style={{ width: 160 }} onChange={value => { setDeliveryStatus(value); setPage(1); setSelected([]); }} />
+      <Select aria-label="飞书同步状态" placeholder="全部同步状态" allowClear value={deliveryStatus} options={Object.entries(deliveries).map(([value, label]) => ({ value, label }))} style={{ width: 160 }} onChange={value => { setDeliveryStatus(value); setPage(1); setSelected([]); }} />
       {options.data?.capabilities.can_assign && <Button disabled={!selected.length} onClick={() => setAssignOpen(true)}>批量分配HR{selected.length ? `（${selected.length}）` : ""}</Button>}
     </Space>
     {state.error && state.data && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重新加载</Button>} />}
     {options.error && <Alert type="error" title={options.error.message} action={<Button onClick={options.reload}>重新加载目录</Button>} />}
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<RecruitmentRequest> sticky rowKey="id" dataSource={state.data.items} scroll={{ x: 1000 }}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<RecruitmentRequest> sticky rowKey="id" dataSource={state.data.items} scroll={{ x: 1460 }}
       rowSelection={options.data?.capabilities.can_assign ? { selectedRowKeys: selected.map(row => row.id), onChange: (_, rows) => setSelected(rows), getCheckboxProps: row => ({ disabled: !row.capabilities.can_assign }) } : undefined}
       pagination={{ current: page, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: value => { setPage(value); setSelected([]); } }}
       columns={[
-        { title: "提报编号", render: (_, row) => <Button type="link" onClick={() => navigate(`/recruitment-requests/${row.id}`)}>#{row.id}</Button> },
-        { title: "需求归属", dataIndex: "ownership_name" }, { title: "岗位", dataIndex: "position_name" },
-        { title: "人数", dataIndex: "headcount" }, { title: "申请人", dataIndex: "applicant_name" },
-        { title: "申请部门", dataIndex: "department_name" }, { title: "申请时间", dataIndex: "submitted_at", render: formatDateTime },
-        { title: "优先级", render: (_, row) => row.form.priority },
-        { title: "业务状态", dataIndex: "status", render: value => <Tag color={statusColors[value]}>{statuses[value] ?? value}</Tag> },
-        { title: "对接HR", dataIndex: "hr_name", render: value => value || "待分配" },
-        { title: "截止入项时间", dataIndex: "deadline" },
-        { title: "操作", render: (_, row) => <Space><Button type="link" onClick={() => navigate(`/recruitment-requests/${row.id}`)}>{row.capabilities.can_review ? "审批" : row.capabilities.can_resubmit ? "修改重提" : "查看"}</Button>{row.capabilities.can_assign && <Button onClick={() => { setSelected([row]); setAssignOpen(true); }}>分配HR</Button>}</Space> },
-        { title: "回写进度", render: (_, row) => row.deliveries.length ? deliveries[row.deliveries.at(-1)!.status] ?? row.deliveries.at(-1)!.status : "待触发" },
+        { title: "提报编号", width: 92, render: (_, row) => <Button type="link" onClick={() => navigate(`/recruitment-requests/${row.id}`)}>#{row.id}</Button> },
+        { title: "需求归属", dataIndex: "ownership_name", width: 120 }, { title: "岗位", dataIndex: "position_name", width: 130 },
+        { title: "人数", dataIndex: "headcount", width: 68 }, { title: "申请人", dataIndex: "applicant_name", width: 90 },
+        { title: "申请部门", dataIndex: "department_name", width: 120 }, { title: "申请时间", dataIndex: "submitted_at", width: 148, render: formatDateTime },
+        { title: "优先级", width: 96, render: (_, row) => row.form.priority },
+        { title: "业务状态", dataIndex: "status", width: 96, render: value => <Tag color={statusColors[value]}>{statuses[value] ?? value}</Tag> },
+        { title: "对接HR", dataIndex: "hr_name", width: 96, render: value => value || "待分配" },
+        { title: "截止入项时间", dataIndex: "deadline", width: 120 },
+        { title: "飞书同步状态", width: 112, render: (_, row) => row.deliveries.length ? deliveries[row.deliveries.at(-1)!.status] ?? row.deliveries.at(-1)!.status : "未同步" },
+        { title: "操作", width: 156, render: (_, row) => <Space size={4} wrap={false}><Button type="link" style={{ paddingInline: 4 }} onClick={() => navigate(`/recruitment-requests/${row.id}`)}>{row.capabilities.can_review ? "审批" : row.capabilities.can_resubmit ? "修改重提" : "查看"}</Button>{row.capabilities.can_assign && <Button size="small" onClick={() => { setSelected([row]); setAssignOpen(true); }}>分配HR</Button>}</Space> },
       ]} />}
     {assignOpen && <AssignmentDialog requests={selected} onClose={() => setAssignOpen(false)} onChanged={() => { state.reload(); setSelected([]); }} />}
   </Card>;

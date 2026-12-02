@@ -182,3 +182,16 @@ it("submits a replacement attachment with the displayed version", async () => {
     field: "identity_file", expected_version: 2, reason: "已核对附件",
   }), file));
 });
+
+it("deduplicates identical blocked_reason alerts across the four profile correction sections", async () => {
+  const blocked = { ...access, has_history: false, blocked_reason: "资料已建档，请通过飞书人员信息变更审批办理。", fields: [] };
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
+    ...detail,
+    contact_correction: blocked,
+    education_correction: blocked,
+    personal_correction: blocked,
+    bank_correction: blocked,
+  });
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  expect(await screen.findAllByText("资料已建档，请通过飞书人员信息变更审批办理。")).toHaveLength(1);
+});
