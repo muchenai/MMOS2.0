@@ -11,7 +11,7 @@ import { pendingApproval } from "../../../apps/web-admin/src/test/pendingInboxFi
 // Synthetic HTTP data shared by browser acceptance and the isolated visual preview.
 // Keep browser tooling and production behavior out of this module.
 const quotationTask = {
-  id: 5, type: "PROJECT_QUOTATION", title: "多语种客服语音质量评估与精细化标注项目", project_id: 12, quote_id: 21,
+  id: 5, type: "PROJECT_QUOTATION", title: "多语种客服语音质量评估与精细化标注项目", project_id: 12, quote_id: 21, application_id: 21,
   customer_name: "远川智能科技有限公司", initiator_name: "林清", initiator_department_name: "数据交付一部", status: "PENDING", round: 2,
   initiator_id: 2, created_at: "2026-10-14T02:30:00Z", handled_at: null, can_review: true,
   submitted_snapshot: { project_name: "多语种客服语音质量评估与精细化标注项目", customer_name: "远川智能科技有限公司", task_type: "语音标注", security_level: "L2",
@@ -21,7 +21,7 @@ const quotationTask = {
   quotation: { ...quotationFixture, project_code: "MC2026100012", project_name: "多语种客服语音质量评估", customer_name: "远川智能科技有限公司", pm_name: "林清" },
 };
 const initiationTask = {
-  ...quotationTask, id: 7, type: "PROJECT_INITIATION", title: "智能座舱多轮对话数据建设与质量复核", quote_id: undefined,
+  ...quotationTask, id: 7, type: "PROJECT_INITIATION", title: "智能座舱多轮对话数据建设与质量复核", quote_id: null,
   routing_mode: "LEGACY", assignment_version: 0, can_reassign: false, application_id: 9,
   quotation: undefined, round: 1, initiator_name: "沈晓", initiator_department_name: "交付二部", customer_name: "行知汽车",
   submitted_snapshot: { project_type: "ORDINARY", project_name: "智能座舱多轮对话数据建设与质量复核", customer_name: "行知汽车", task_type: "语音标注", start_date: "2026-11-01", pm_name: "沈晓", pa: "林清、陈宁", qa_lead: "周然", purpose: "完成座舱多轮对话样本建设，重点复核上下文一致性与任务完成率。", risk_level: "中" },
