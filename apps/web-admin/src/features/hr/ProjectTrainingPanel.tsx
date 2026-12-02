@@ -23,24 +23,43 @@ function dayLabel(day: number): string {
   return day >= 1 && day <= CN_DAYS.length ? `第${CN_DAYS[day - 1]}天` : `第 ${day} 天`;
 }
 
-type DaySelectValue = "training" | "passed" | "eliminated" | "closed";
+type DaySelectValue = "completed" | "upcoming" | "passed" | "eliminated" | "closed";
 
-function daySelectOptions(value: DaySelectValue) {
-  if (value === "closed") {
-    return [{ value: "closed", label: "已结束", disabled: true }];
-  }
-  return [
-    { value: "training", label: "培训中", disabled: true },
-    { value: "passed", label: "通过" },
-    { value: "eliminated", label: "不通过（淘汰）" },
-  ];
+const DAY_LABELS: Record<DaySelectValue, string> = {
+  completed: "已完成",
+  upcoming: "未开始",
+  passed: "培训通过",
+  eliminated: "培训淘汰",
+  closed: "已结束",
+};
+
+const ASSESS_OPTIONS: { value: "passed" | "eliminated"; label: string }[] = [
+  { value: "passed", label: "培训通过" },
+  { value: "eliminated", label: "培训淘汰" },
+];
+
+function businessToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${byType.year}-${byType.month}-${byType.day}`;
 }
 
-function DayTag({ value }: { value: DaySelectValue }) {
-  if (value === "passed") return <Tag color="success">通过</Tag>;
-  if (value === "eliminated") return <Tag color="error">淘汰</Tag>;
-  if (value === "closed") return <Tag color="default">已结束</Tag>;
-  return <Tag color="processing">培训中</Tag>;
+function daySelectOptions(value: DaySelectValue | undefined) {
+  if (value === "closed" || value === "upcoming" || value === "passed" || value === "eliminated") {
+    return [{ value, label: DAY_LABELS[value], disabled: true }];
+  }
+  return ASSESS_OPTIONS;
+}
+
+function DayTag({ value }: { value: DaySelectValue | undefined }) {
+  if (value === "passed") return <Tag color="success">培训通过</Tag>;
+  if (value === "eliminated") return <Tag color="error">培训淘汰</Tag>;
+  return null;
 }
 
 export function ProjectTrainingAssessmentDialog({
@@ -77,6 +96,7 @@ export function ProjectTrainingPanel({
   saved,
 }: {
   row: Pick<CandidateDetail, "id" | "project_training" | "first_day_status" | "onboarding_id"> & {
+    configured_training_days?: number | null;
     onboarding_link_issue?: string | null;
     can_retry_training_link?: boolean;
   };
@@ -91,13 +111,14 @@ export function ProjectTrainingPanel({
     if (row.first_day_status === "岗前培训中放弃") {
       return <Alert type="info" title="已主动放弃培训" />;
     }
-    const previewDays = [1, 2, 3];
+    const previewCount = Math.min(Math.max(row.configured_training_days ?? 3, 1), MAX_RENDERED_DAYS);
+    const previewDays = Array.from({ length: previewCount }, (_, index) => index + 1);
     return (
       <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
         <Alert
           type="info"
           title="等待本人签退及候选人关联"
-          description="新人扫码签退并匹配本候选人后，将按项目培训周期（默认 3 个工作日）开放逐日评定下拉。"
+          description={`新人扫码签退并匹配本候选人后，将按项目培训周期（当前 ${previewCount} 个工作日）开放逐日评定下拉。`}
         />
         <div>
           <Typography.Text strong>逐日培训评定（签退后开放）</Typography.Text>
@@ -157,17 +178,29 @@ export function ProjectTrainingPanel({
     );
   };
 
+  const today = businessToday();
   const dayCount = Math.min(Math.max(training.locked_days, 1), MAX_RENDERED_DAYS);
   const days = Array.from({ length: dayCount }, (_, index) => {
     const day = index + 1;
-    let value: DaySelectValue = "training";
+    const date = training.schedule_dates?.[index] ?? null;
+    let value: DaySelectValue | undefined;
     if (training.state !== "training") {
-      value = training.assessed_day === day ? training.state : "closed";
+      if (training.assessed_day === day) {
+        value = training.state;
+      } else if (training.assessed_day && day < training.assessed_day) {
+        value = "completed";
+      } else {
+        value = "closed";
+      }
+    } else if (date && date > today) {
+      value = "upcoming";
+    } else if (date && date < today) {
+      value = "completed";
     }
     return {
       day,
       label: dayLabel(day),
-      date: training.schedule_dates?.[index] ?? null,
+      date,
       value,
     };
   });
@@ -250,7 +283,7 @@ export function ProjectTrainingPanel({
             逐日培训评定
           </Typography.Title>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            任一天选“通过”立即进入入职清单；选“不通过（淘汰）”需核定补贴天数（0 至{" "}
+            已过日期系统自动判定为“已完成”；任一天选“培训通过”立即进入入职清单，选“培训淘汰”需核定补贴天数（0 至{" "}
             {training.locked_days} 天）。
           </Typography.Text>
         </Space>
@@ -263,7 +296,7 @@ export function ProjectTrainingPanel({
           }}
         >
           {days.map(({ day, label, date, value }, index) => {
-            const active = training.state === "training";
+            const active = training.state === "training" && value !== "upcoming";
             return (
               <div
                 key={day}
@@ -291,6 +324,12 @@ export function ProjectTrainingPanel({
                   aria-label={`${label}评定`}
                   disabled={!training.can_assess || mutation.pending || !active}
                   value={value}
+                  placeholder="请选择评定"
+                  labelRender={(item) =>
+                    typeof item.value === "string" && item.value in DAY_LABELS
+                      ? DAY_LABELS[item.value as DaySelectValue]
+                      : item.label
+                  }
                   onChange={(next) => onDayChange(day, next)}
                   options={daySelectOptions(value)}
                   style={{ width: 156 }}

@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from "react";
+import { QrcodeOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
-  Collapse,
   DatePicker,
   Form,
   Input,
@@ -25,21 +25,40 @@ import { CandidateProfileValue } from "./CandidateProfileGroups";
 
 export function TrainingCheckoutCode() {
   const code = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
   const link = new URL("/training-checkout", window.location.origin).href;
   return (
-    <Collapse
-      items={[
-        {
-          key: "code",
-          label: "培训签退二维码",
-          children: (
-            <Space wrap align="start">
+    <>
+      <Button
+        icon={<QrcodeOutlined />}
+        onClick={() => {
+          setStatus("");
+          setOpen(true);
+        }}
+      >
+        培训签退二维码
+      </Button>
+      {open && (
+        <Modal
+          open
+          centered
+          width={440}
+          title="新人培训签退二维码"
+          footer={null}
+          onCancel={() => setOpen(false)}
+        >
+          <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+            <Typography.Text type="secondary">
+              新人首日基础培训结束后，使用本人飞书扫码或打开链接提交签退。
+            </Typography.Text>
+            <Space wrap align="center" size="large">
               <div ref={code}>
-                <QRCode value={link} size={160} />
+                <QRCode value={link} size={172} />
               </div>
               <Space orientation="vertical">
                 <Button
+                  type="primary"
                   onClick={() => {
                     const canvas = code.current?.querySelector("canvas");
                     if (!canvas) return;
@@ -66,10 +85,10 @@ export function TrainingCheckoutCode() {
                 {status && <Typography.Text role="status">{status}</Typography.Text>}
               </Space>
             </Space>
-          ),
-        },
-      ]}
-    />
+          </Space>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -103,6 +122,7 @@ export function CandidateArrivals({
       {state.error && <Alert type="error" title={state.error.message} />}
       <Table
         rowKey="id"
+        sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
         scroll={{ x: 800 }}
@@ -187,6 +207,7 @@ export function CandidateCheckouts({ navigate }: { navigate?: (path: string) => 
       {mutation.error && !resolving && <Alert type="error" title={mutation.error.message} />}
       <Table
         rowKey="id"
+        sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
         scroll={{ x: 1100 }}

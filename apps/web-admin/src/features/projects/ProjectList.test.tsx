@@ -10,17 +10,14 @@ vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get } }));
 beforeEach(() => { get.mockReset(); localStorage.clear(); });
 
 it("keeps permitted master list actions visible with the project search", async () => {
-  get.mockImplementation(async (path: string) => ({
-    data: path.endsWith("/capabilities") ? { allowed: true } : { count: 0, items: [] },
-    response: new Response(),
-  }));
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
   const navigate = vi.fn();
   render(<ProjectList manageAll navigate={navigate} userId={7} />);
   await screen.findByText("暂无项目");
   expect(screen.queryByRole("heading", { name: "项目主库" })).not.toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "历史项目导入" }));
-  expect(navigate).toHaveBeenLastCalledWith("/projects/historical-import");
+  expect(screen.queryByRole("button", { name: "历史项目导入" })).not.toBeInTheDocument();
+  expect(get.mock.calls.map(([path]) => path)).not.toContain("/api/v1/annotation-projects/historical-project-import/capabilities");
   fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
   expect(navigate).toHaveBeenLastCalledWith("/projects/new");
 });

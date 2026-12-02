@@ -27,6 +27,7 @@ from .project_training_schemas import (
     TrainingCheckoutSession,
     TrainingPolicy,
     TrainingPolicyInput,
+    TrainingPolicyListOut,
 )
 
 router = Router(tags=["project-training"])
@@ -80,6 +81,11 @@ def resolve_training_checkout(request, checkout_id: UUID, payload: CheckoutResol
 @router.get("candidate-arrivals", response={200: ArrivalCandidatePage, **ERRORS})
 def candidate_arrivals(request, day: date, unsigned: bool = False):
     return services.arrival_candidate_page(request.auth, day=day, unsigned=unsigned)
+
+
+@router.get("project-training-policies", response={200: TrainingPolicyListOut, **ERRORS})
+def training_policies(request, search: str = ""):
+    return services.training_policies(request.auth, search=search)
 
 
 @router.get("project-training-policies/{project_id}", response={200: TrainingPolicy, **ERRORS})

@@ -855,3 +855,41 @@ def test_project_training_returns_workday_schedule_and_records_assessed_day(trai
             f.pm, candidate.pk, outcome="passed", expected_version=1, day=1
         )
     assert conflict.value.status_code == 409
+
+
+@pytest.mark.django_db
+def test_training_policies_list_and_candidate_configured_days(
+    training_setup, settings, django_user_model
+):
+    f = training_setup
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    candidate = f.candidate()
+
+    with pytest.raises(PermissionDenied):
+        services.training_policies(f.pm)
+
+    initial = services.training_policies(f.hr)
+    entry = next(item for item in initial["items"] if item["project_id"] == f.project.pk)
+    assert entry["days"] == 3 and entry["version"] == 0
+    assert services.candidate_detail(f.hr, candidate.pk)["configured_training_days"] == 3
+
+    services.save_training_policy(f.hr, f.project.pk, days=6, expected_version=0)
+
+    updated = services.training_policies(f.hr, search=f.project.project_code)
+    assert len(updated["items"]) == 1
+    assert updated["items"][0]["days"] == 6
+    assert updated["items"][0]["version"] == 1
+    assert services.candidate_detail(f.hr, candidate.pk)["configured_training_days"] == 6
+
+    f.hr.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="hr",
+            codename__in=["change_candidate", "issue_onboarding_material_links"],
+        )
+    )
+    hr_fresh = django_user_model.objects.get(pk=f.hr.pk)
+    f.submit()
+    services.assess_project_training(
+        f.pm, candidate.pk, outcome="passed", expected_version=1, day=1
+    )
+    assert services.candidate_detail(hr_fresh, candidate.pk)["can_issue_material_link"] is True

@@ -118,6 +118,7 @@ from .schemas import (
     PersonnelChangeQuery,
     PersonnelChangeReleaseInput,
     PersonnelChangesPage,
+    PersonnelSourceBatchSyncOut,
     PersonOut,
     PersonUpdateInput,
     RenewalActionResult,
@@ -245,6 +246,16 @@ def get_person_monthly_cost_label(request, person_id: int, month: date):
 )
 def save_person_monthly_cost_label(request, person_id: int, payload: MonthlyCostLabelInput):
     return services.save_person_monthly_cost_label(request.auth, person_id, **payload.model_dump())
+
+
+@router.post(
+    "people/feishu-source/sync",
+    response={200: PersonnelSourceBatchSyncOut, **ERRORS},
+    operation_id="syncPeopleFeishuSources",
+)
+@sensitive_variables()
+def sync_people_feishu_sources(request):
+    return services.sync_all_personnel_sources(request.auth)
 
 
 @router.get("people/{person_id}", response={200: PersonDetail, **ERRORS})

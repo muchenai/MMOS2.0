@@ -103,10 +103,8 @@ def dashboard_field_sources() -> dict[str, FieldSource | str]:
         "employment_type_current": "hr.Person.employment_type",
         "employment_type": FieldSource("feishu.fldoawCl3d/employment_type", "NEEDS_CONFIRMATION"),
         "employment_type_history": "hr.EmploymentAssignment.employment_type",
-        "hire_date": FieldSource("hr.Person.hire_date", "NEEDS_CONFIRMATION"),
-        "training_day_one": FieldSource(
-            "hr.candidate_samples.training_schedule.day_one", "NEEDS_CONFIRMATION"
-        ),
+        "hire_date": FieldSource("hr.Person.hire_date", "VERIFIED"),
+        "training_day_one": FieldSource("hr.ProjectTrainingEnrollment.started_on", "VERIFIED"),
         "last_working_date": "hr.Resignation.last_working_date",
         "approval_effective_at": "hr.PersonnelChange.effective_at",
         "source_version": "hr.PersonnelChange.result_version",
@@ -607,9 +605,12 @@ def _build_facts(sources: DashboardSources, date_from: date, date_to: date, toda
                 source_type="PERSON",
                 source_id=person.pk,
             )
+        verified_hire_date = _verified_hire_date(person)
         excluded_from_active = (
-            person.employment_status == Person.EmploymentStatus.LEFT and last_working_date is None
-        ) or (last_working_date is not None and last_working_date < date_to)
+            (person.employment_status == Person.EmploymentStatus.LEFT and last_working_date is None)
+            or (last_working_date is not None and last_working_date < date_to)
+            or (verified_hire_date is not None and verified_hire_date > date_to)
+        )
         if not excluded_from_active:
             assignment = assignment_on(person, date_to)
             values, attribution = _attributed_values(assignment, person, date_to, today)

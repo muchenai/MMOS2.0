@@ -17,6 +17,17 @@ class TrainingPolicy(Schema):
     can_configure: bool
 
 
+class TrainingPolicyItem(TrainingPolicy):
+    project_code: str
+    project_name: str
+    project_status: str
+    updated_at: datetime | None = None
+
+
+class TrainingPolicyListOut(Schema):
+    items: list[TrainingPolicyItem]
+
+
 class TrainingPolicyInput(StrictSchema):
     days: StrictInt = Field(ge=1, le=2**63 - 1)
     expected_version: int = Field(ge=0)
