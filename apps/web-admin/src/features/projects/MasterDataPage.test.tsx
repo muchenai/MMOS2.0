@@ -72,7 +72,7 @@ it('shows December labels and only flags eligible people as pending', async () =
   ] }, response: new Response() });
   render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: 'GRANULAR', operations: { 'hr.view_people': true } }} /></AppProviders>);
   const personRow = (name: string) => within(screen.getByText(name).closest('tr')!);
-  expect(await screen.findByRole('columnheader', { name: '12 月成本标签' })).toBeVisible();
+  expect(await screen.findByRole('columnheader', { name: '人员成本级别' })).toBeVisible();
   expect(personRow('交付丙').getByText('L3')).toBeVisible();
   expect(personRow('交付乙').getByText('待补标签')).toBeVisible();
   expect(personRow('职能甲').queryByText('待补标签')).toBeNull();
@@ -409,7 +409,7 @@ it("shows the standard personnel columns and sends the selected employment filte
   expect(within(row).getByText("试用期")).toBeInTheDocument();
   expect(within(row).getByText("待核对")).toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map(header => header.textContent)).toEqual([
-    "员工编号", "员工姓名", "员工类型", "所属部门", "岗位", "12 月成本标签", "工作地点", "直属经理",
+    "员工编号", "员工姓名", "员工类型", "所属部门", "岗位", "人员成本级别", "工作地点", "直属经理",
     "在职状态", "人员阶段", "入职日期", "在岗时长", "入职异常", "操作",
   ]);
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "筛选在职状态" }));

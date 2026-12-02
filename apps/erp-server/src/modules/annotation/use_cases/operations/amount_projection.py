@@ -3,7 +3,7 @@
 from copy import deepcopy
 
 from .amount_access import permits_metric
-from .december_costs import MONTHLY_COST_ISSUES
+from .monthly_pricing import MONTHLY_COST_ISSUES
 
 
 def redact_monthly_cost_issues(data):

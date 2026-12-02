@@ -1,4 +1,4 @@
-"""Publish unsubmitted December calculations without creating a submitted weekly report."""
+"""Publish unsubmitted grade-based calculations without creating a submitted weekly report."""
 
 import logging
 from datetime import timedelta
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from django.db import InterfaceError, OperationalError, transaction
 
 from ...models import PositionCostRecalculationTarget, Project
-from .december_costs import CUTOVER, DECEMBER, JANUARY, LAST_SUCCESS
+from .monthly_pricing import GRADE_START, LAST_SUCCESS
 from .sources import calculate_report
 
 logger = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ def schedule_december_preview(target_id):
     try:
         recalculate_december_preview_task.delay(target_id)
     except Exception:
-        logger.warning("December preview dispatch pending target=%s", target_id)
+        logger.warning("Grade cost preview dispatch pending target=%s", target_id)
 
 
 @transaction.atomic
@@ -67,7 +67,7 @@ def recalculate_december_preview(target_id):
                 include_cost_detail=True,
                 include_calculation_rows=True,
             )
-            # A source can be retired after discovery, leaving only non-December details.
+            # A retired source can leave only rows predating grade-based pricing.
             for line in result["cost_detail"]["rows"]:
                 line["work_date"] = str(line["work_date"])
                 line["week_start"] = str(line["week_start"])
@@ -77,7 +77,7 @@ def recalculate_december_preview(target_id):
     except (OperationalError, InterfaceError):
         raise
     except Exception:
-        logger.warning("December preview calculation failed target=%s", target_id)
+        logger.warning("Grade cost preview calculation failed target=%s", target_id)
         target.preview_status = "FAILED"
         target.save(update_fields=["preview_status"])
     return target.preview_status
@@ -87,9 +87,9 @@ def failed_preview_results(previews, today):
     keys = {
         (r.project_id, r.week_start)
         for r in previews
-        if r.week_start < JANUARY and r.week_start + timedelta(days=6) >= DECEMBER
+        if r.week_start + timedelta(days=6) >= GRADE_START
     }
-    if today < CUTOVER or not keys:
+    if today < GRADE_START or not keys:
         return {}
     targets = (
         PositionCostRecalculationTarget.objects.filter(

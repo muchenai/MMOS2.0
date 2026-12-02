@@ -17,10 +17,10 @@ from ..models import (
     ProbationConversion,
 )
 from .monthly_cost_labels import (
-    DECEMBER,
-    DELIVERY_LINES,
+    current_label_month,
     empty_monthly_cost_label,
     monthly_cost_labels,
+    pending_label_people,
 )
 from .people import require_people_admin
 
@@ -157,13 +157,9 @@ def people_page(
         "hire_date__lte": hire_to,
     }
     rows = rows.filter(**{field: value for field, value in filters.items() if value is not None})
+    cost_month = current_label_month()
     if cost_label_pending:
-        rows = rows.filter(
-            monthly_cost_labels__month=DECEMBER,
-            monthly_cost_labels__delivery_line__in=DELIVERY_LINES,
-            monthly_cost_labels__source_label="",
-            monthly_cost_labels__manual_label="",
-        )
+        rows = pending_label_people(rows, cost_month)
     if personnel_stage is not None:
         rows = rows.alias(normalized_type=Upper(Trim("employment_type")))
         if personnel_stage == "INTERNSHIP":
@@ -197,7 +193,7 @@ def people_page(
             "company", "organization", "position", "work_location_ref", "manager"
         ).order_by("person_id")[offset : offset + limit]
     )
-    result = {"count": count, "items": directory_entries(page)}
+    result = {"count": count, "items": directory_entries(page, cost_month=cost_month)}
     if include_filter_options:
         result["filter_options"] = _people_filter_options(scoped_rows)
     return result
@@ -250,12 +246,13 @@ def people_projection(actor, person_ids):
     )
 
 
-def directory_entries(page):
+def directory_entries(page, *, cost_month=None):
     from modules.iam.services import company_assignment_qualifications
 
     person_ids = [person.pk for person in page]
-    labels = monthly_cost_labels(person_ids, DECEMBER)
-    empty_label = empty_monthly_cost_label()
+    cost_month = cost_month or current_label_month()
+    labels = monthly_cost_labels(person_ids, cost_month)
+    empty_label = empty_monthly_cost_label(cost_month)
     onboarding_contract_statuses = _onboarding_contract_statuses(page)
     on_duty_days = _on_duty_days(page)
     statuses = company_assignment_qualifications(

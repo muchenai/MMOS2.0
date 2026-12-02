@@ -4,6 +4,10 @@ import type { paths } from '@mmos/api-client';
 import { result, type Schema } from '../projects/api';
 
 export const positionCostApi = {
+  gradeRates: (month: string | undefined, signal: AbortSignal) => result(erpApi.GET('/api/v1/payroll/cost-grade-rates', { params: { query: { month } }, signal })),
+  saveGradeRate: (label: string, month: string, dailyRate: string, version: string) => result(erpApi.PUT('/api/v1/payroll/cost-grade-rates/{label}', {
+    params: { path: { label } }, body: { month, daily_rate: dailyRate, expected_version: version },
+  })),
   summary: (query: Schema['PositionCostSummaryQuery'], signal: AbortSignal) => financialResponse(result(erpApi.GET('/api/v1/payroll/position-costs/summary/current', { params: { query }, signal })), "position_cost"),
   list: (query: NonNullable<paths['/api/v1/payroll/position-costs']['get']['parameters']['query']>, signal: AbortSignal) => financialResponse(result(erpApi.GET('/api/v1/payroll/position-costs', { params: { query }, signal })), "position_cost"),
   options: (query: Schema['PositionCostOptionsQuery'], signal: AbortSignal) => financialResponse(result(erpApi.GET('/api/v1/payroll/position-costs/options', { params: { query }, signal })), "position_cost"),

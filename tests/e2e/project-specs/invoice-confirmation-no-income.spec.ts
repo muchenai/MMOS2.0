@@ -134,7 +134,7 @@ test("a PM cannot see or request the finance inbox category", async ({ browser }
     let financeRequests = 0;
     page.on("request", request => { if (new URL(request.url()).searchParams.get("category") === "INVOICE_PENDING") financeRequests++; });
     await page.goto("/todos?todo_category=INVOICE");
-    await expect(page.getByRole("heading", { name: "待办中心", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "审批待办", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tab", { name: "待开票", exact: true })).toHaveCount(0);
     expect(financeRequests).toBe(0);
     const response = await pm.request.get(`${base}project-work-items?category=INVOICE_PENDING`);

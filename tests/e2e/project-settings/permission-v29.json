@@ -212,6 +212,7 @@
     "hr.correct_onboarding_material_personal",
     "hr.correct_onboarding_training",
     "hr.import_assignment_history",
+    "hr.maintain_monthly_cost_label",
     "hr.provision_onboarding_accounts",
     "hr.retry_recruitment_request",
     "hr.review_recruitment_request",
@@ -654,6 +655,7 @@
     "payroll.create_position_costs",
     "payroll.delete_position_costs",
     "payroll.import_position_costs",
+    "payroll.maintain_cost_grade_rates",
     "payroll.retry_position_cost_recalculation",
     "payroll.view_current_position_costs",
     "payroll.view_position_costs"

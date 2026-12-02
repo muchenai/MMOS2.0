@@ -95,7 +95,7 @@ it('拖已选组和未选人员仅预填目标项目，只开放所选人员可�
   const rowFor = (name: string) => screen.getByText(name, {exact: true}).closest('tr')!;
   await screen.findByText('甲');
   // 全职池合并长期、短期为一个入口。
-  expect(within(rowFor('甲')).getByRole('button', { name: '提到我的项目' })).toBeVisible();
+  expect(within(rowFor('甲')).getByRole('button', { name: '发起调配' })).toBeVisible();
   expect(within(rowFor('甲')).queryByRole('button', { name: /长期使用|短期使用|调整项目/ })).toBeNull();
   for (const name of ['甲','乙']) fireEvent.click(within(rowFor(name)).getByRole('checkbox'));
   for (const [name, n] of [['甲', 2],['丙', 1]] as const) {
@@ -147,9 +147,9 @@ function pickDate(label: string, value: string) {
   fireEvent.blur(input);
 }
 
-it('提到我的项目须选择使用方式，短期使用必填计划使用至并映射为 loan', async () => {
+it('发起调配须选择使用方式，短期使用必填计划使用至并映射为 loan', async () => {
   const action = renderPick();
-  expect(screen.getByRole('dialog', { name: '提到我的项目' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: '发起调配' })).toBeInTheDocument();
   expect(screen.getByRole('radio', { name: '长期使用' })).not.toBeChecked();
   expect(screen.getByRole('radio', { name: '短期使用' })).not.toBeChecked();
   pickDate('开始 / 生效日期', '2026-12-01');
@@ -172,7 +172,7 @@ it('提到我的项目须选择使用方式，短期使用必填计划使用至�
   })]);
 });
 
-it('提到我的项目选择长期使用时映射为 transfer，不发送截止日期', async () => {
+it('发起调配选择长期使用时映射为 transfer，不发送截止日期', async () => {
   const action = renderPick();
   fireEvent.click(screen.getByRole('radio', { name: '长期使用' }));
   expect(await screen.findByText('审批通过并生效后，此人的管理 PM 变更为目标项目 PM。')).toBeInTheDocument();

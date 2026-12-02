@@ -715,6 +715,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("hr.view_recruitment_requests",)
     if permission_code == "hr.maintain_monthly_cost_label":
         return ("hr.view_people",)
+    if permission_code == "payroll.maintain_cost_grade_rates":
+        return ("payroll.view_position_costs",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":
@@ -917,6 +919,7 @@ POSITION_COST_DEFINITIONS = (
     ("view_current_position_costs", "查看当月职位成本摘要", "view_current"),
     ("create_position_costs", "新增职位成本", "create"),
     ("change_position_costs", "修改职位成本", "change"),
+    ("maintain_cost_grade_rates", "维护全局分级成本标准", "maintain_grade_rates"),
     ("delete_position_costs", "删除职位成本", "delete"),
     ("import_position_costs", "导入职位成本", "import"),
     ("retry_position_cost_recalculation", "重试职位成本重算", "retry"),

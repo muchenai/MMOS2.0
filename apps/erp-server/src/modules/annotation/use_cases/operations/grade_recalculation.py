@@ -1,10 +1,10 @@
-"""Reprice only actual internal December work, including unsubmitted project weeks."""
+"""Reprice affected project weeks of actual grade-priced internal work."""
 
 from collections import defaultdict
 from datetime import timedelta
 from uuid import uuid4
 
-from django.db import transaction
+from django.db import connection, transaction
 
 from modules.hr.services import operating_position_projection
 
@@ -17,8 +17,8 @@ from ...models import (
 )
 from ..output_person_types import classify_output_person
 from .dashboard import _today
-from .december_costs import CUTOVER, DECEMBER, JANUARY, read_december_pricing
 from .december_previews import schedule_december_preview
+from .monthly_pricing import GRADE_START, read_monthly_pricing
 from .position_cost_impact import current_cost_facts
 from .recalculation import schedule_operating_report_recalculation
 from .sources import _hash
@@ -27,9 +27,11 @@ from .work_items import reconcile_unsubmitted_position_cost_week, sync_operating
 
 
 @transaction.atomic
-def invalidate_person_cost_labels(person_ids, month):
-    if month != DECEMBER:
-        raise ValueError("Only December 2026 label costs are supported")
+def invalidate_costs(start_month, until_month, *, person_ids=None, grade=None):
+    if start_month < GRADE_START or start_month.day != 1:
+        raise ValueError("Invalid grade pricing month")
+    if until_month is not None and (until_month.day != 1 or until_month <= start_month):
+        raise ValueError("Invalid grade pricing end month")
     summary = {
         "affected_project_ids": [],
         "recalculation_id": None,
@@ -37,25 +39,37 @@ def invalidate_person_cost_labels(person_ids, month):
         "unsubmitted_week_count": 0,
     }
     today = _today()
-    if today < CUTOVER:
+    if today < start_month:
         return summary
     people = None if person_ids is None else set(person_ids)
+    # HR imports can invalidate several intervals inside one transaction. Keep project
+    # row locking in one serialization order across both label and rate changes.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [2512028, 0])
     facts = ProjectOutputFact.objects.filter(
         current_source_detail_filter(),
-        work_date__gte=DECEMBER,
-        work_date__lt=JANUARY,
+        work_date__gte=GRADE_START,
         work_date__lte=today,
         project__is_legacy=False,
     ).exclude(work_type="培训")
-    affected = facts if people is None else facts.filter(person_id__in=people)
+    affected = facts.filter(work_date__gte=start_month)
+    if until_month is not None:
+        affected = affected.filter(work_date__lt=until_month)
+    if people is not None:
+        affected = affected.filter(person_id__in=people)
     project_ids = list(
         Project.objects.select_for_update()
         .filter(pk__in=affected.values("project_id"))
         .order_by("pk")
         .values_list("pk", flat=True)
     )
+    # Include the adjacent month's rows in a boundary week: the fingerprint
+    # represents the entire project week, irrespective of which edit triggered it.
+    first_week = start_month - timedelta(days=(start_month.weekday() - 4) % 7)
+    last = min(today, until_month - timedelta(days=1)) if until_month else today
+    last_day = last + timedelta(days=(3 - last.weekday()) % 7)
     all_facts = list(
-        facts.filter(project_id__in=project_ids)
+        facts.filter(project_id__in=project_ids, work_date__range=(first_week, last_day))
         .select_related("project__projectoutputconfiguration")
         .order_by("pk")
     )
@@ -71,20 +85,25 @@ def invalidate_person_cost_labels(person_ids, month):
             == "internal"
         ]
     )
+    prices = read_monthly_pricing(current)
     groups = defaultdict(list)
+    affected_keys = set()
     for fact in current:
         week = fact.work_date - timedelta(days=(fact.work_date.weekday() - 4) % 7)
-        groups[(fact.project_id, week)].append(fact)
-    groups = {
-        key: rows
-        for key, rows in groups.items()
-        if people is None or any(fact.person_id in people for fact in rows)
-    }
+        key = fact.project_id, week
+        groups[key].append(fact)
+        if not start_month <= fact.work_date <= last or (
+            people is not None and fact.person_id not in people
+        ):
+            continue
+        assignments, _ = prices[fact.work_date.replace(day=1)]
+        if grade is None or assignments.get(fact.person_id, {}).get("label") == grade:
+            affected_keys.add(key)
+    groups = {key: groups[key] for key in sorted(affected_keys)}
     project_ids = sorted({project_id for project_id, _ in groups})
     summary["affected_project_ids"] = project_ids
     if not groups:
         return summary
-    labels, rates = read_december_pricing(f for rows in groups.values() for f in rows)
     weeks = {week for _, week in groups}
     latest = {
         (target.project_id, target.week_start): target
@@ -101,6 +120,7 @@ def invalidate_person_cost_labels(person_ids, month):
     for (project_id, week), rows in groups.items():
         operands = []
         for fact in rows:
+            labels, rates = prices[fact.work_date.replace(day=1)]
             label = labels.get(fact.person_id, {})
             name = label.get("label") or None
             operands.append(

@@ -21,6 +21,26 @@ class PositionCostQuery(Schema):
     limit: int = Field(20, ge=1, le=100)
 
 
+class CostGradeRate(Schema):
+    label: str
+    daily_rate: str | None
+    hourly_rate: str | None
+    effective_month: str | None
+    version: str
+
+
+class CostGradeRates(Schema):
+    month: str
+    can_edit: bool
+    items: list[CostGradeRate]
+
+
+class CostGradeRateUpdate(StrictSchema):
+    month: StrictStr = Field(pattern=r"^[0-9]{4}-[0-9]{2}$")
+    daily_rate: StrictStr = Field(pattern=r"^[0-9]{1,10}(\.[0-9]{1,2})?$")
+    expected_version: StrictStr = Field(min_length=1, max_length=32)
+
+
 class PositionCostRow(Schema):
     field_access: FinanceFieldAccessMap
     id: int

@@ -24,5 +24,4 @@ export const schedulingApi = {
     result(erpApi.GET(`${root}/rows`, { params: { query }, signal }), false).catch(readFailure),
   action: (action: string, body: Command) =>
     result(erpApi.POST(`${root}/actions/{action}`, { params: { path: { action } }, body })),
-  counts: (signal: AbortSignal) => result(erpApi.GET(`${root}/todo-counts`, { signal })),
 };

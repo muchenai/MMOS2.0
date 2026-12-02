@@ -623,6 +623,52 @@ def todos(actor, *, tab="PENDING", offset=0, limit=50):
 
 
 @authorization_read_scope
+def pending_inbox(actor, *, offset=0, limit=50):
+    from datetime import UTC, datetime
+
+    from modules.annotation.services import scheduling_pending_inbox_items
+
+    authorization = _read_authorization(actor)
+    approvals = _todo_query(actor, "PENDING", authorization).order_by("-created_at", "-pk")
+    scheduling = {item["key"]: item for item in scheduling_pending_inbox_items(actor)}
+    count = approvals.count() + len(scheduling)
+    if offset >= count:
+        return {"count": count, "items": []}
+
+    # Even if all scheduling items rank first, these approvals precede the requested page.
+    skip = max(0, offset - len(scheduling))
+    ranked = [
+        (created, pk, f"APPROVAL:{pk}")
+        for pk, created in approvals.values_list("pk", "created_at")[skip : offset + limit]
+    ]
+    earliest = datetime.min.replace(tzinfo=UTC)
+    ranked.extend((item["created_at"] or earliest, 0, key) for key, item in scheduling.items())
+    ranked.sort(reverse=True)
+    page = ranked[offset - skip : offset - skip + limit]
+    tasks = approvals.in_bulk([pk for _, pk, _ in page if pk])
+    items = []
+    for _, pk, key in page:
+        if not pk:
+            items.append({**scheduling[key], "approval": None})
+        elif pk in tasks:
+            # Hydrate through the same visible PENDING query if an item changed mid-read.
+            approval = _todo_result(actor, tasks[pk], can_review=True, authorization=authorization)
+            items.append(
+                {
+                    "key": key,
+                    "kind": "APPROVAL",
+                    "title": approval["title"],
+                    "created_at": approval["created_at"],
+                    "target_url": f"/todos/{pk}",
+                    "approval": approval,
+                    "project_name": "",
+                    "person_name": "",
+                }
+            )
+    return {"count": count, "items": items}
+
+
+@authorization_read_scope
 def todo_count(actor):
     from modules.annotation.services import (
         operating_issue_count,
