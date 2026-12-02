@@ -285,7 +285,11 @@ def authorization_state(actor):
 
 
 def evaluation_context(now, person_id=None, *, person_ids=None):
-    from .lifecycle_access import access_ended_person_ids, access_ended_user_ids
+    from .lifecycle_access import (
+        access_ended_person_ids,
+        access_ended_user_ids,
+        resignation_pending_person_ids,
+    )
 
     person_filter = {"person_id": person_id} if person_id is not None else {}
     user_filter = {"user__userpersonlink__person_id": person_id} if person_id is not None else {}
@@ -305,7 +309,10 @@ def evaluation_context(now, person_id=None, *, person_ids=None):
         positions={p.pk: p for p in Position.objects.all()},
         people={
             p.pk: p
-            for p in Person.objects.annotate(access_ended=Q(pk__in=access_ended_person_ids(now)))
+            for p in Person.objects.annotate(
+                access_ended=Q(pk__in=access_ended_person_ids(now)),
+                resignation_pending=Q(pk__in=resignation_pending_person_ids(now)),
+            )
         },
         assignments=assignments,
         links={
@@ -342,8 +349,11 @@ def evaluation_context(now, person_id=None, *, person_ids=None):
             .prefetch_related("departments", "people")
         ),
     )
-    # Both facts are projected in existing SQL reads, never one lookup per person.
+    # These facts are projected in existing SQL reads, never one lookup per person.
     context["access_ended"] = {p.pk for p in context["people"].values() if p.access_ended}
+    context["resignation_pending"] = {
+        p.pk for p in context["people"].values() if p.resignation_pending
+    }
     context["access_ended_users"] = {
         link.user_id
         for link in context["links"].values()
@@ -392,7 +402,8 @@ def ancestors(department_id, context):
 def current_assignment(person, context):
     from .company_qualification import qualify
 
-    return qualify(person, context)[1]
+    # Existing rights: a LEAVING person keeps them until the verified access cutoff.
+    return qualify(person, context, allow_leaving=True)[1]
 
 
 def active(row, now):

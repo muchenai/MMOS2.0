@@ -48,13 +48,20 @@ export function SubmittedMaterialDialog({ intakeId, close, onSaved }: {
       <Space wrap>{state.data.attachments.map(field => <Button key={field} href={
         "/api/v1/hr/onboarding-materials/" + intakeId + "/attachments/" + field + "/"
       }>{attachmentLabels[field]}</Button>)}</Space>
-      {(["contact", "education", "personal", "bank"] as const).map(category => {
-        const access = state.data?.[`${category}_correction`];
-        if (!access) return null;
-        return <MaterialCorrection key={category + "-" + intakeId + "-" + access.version}
-          category={category} intakeId={intakeId} access={access} deny={state.deny}
-          reload={reload} onSaved={() => savedCategory(profileLabels[category])} />;
-      })}
+      {(() => {
+        const shownReasons = new Set<string>();
+        return (["contact", "education", "personal", "bank"] as const).map(category => {
+          const access = state.data?.[`${category}_correction`];
+          if (!access) return null;
+          const reason = access.blocked_reason?.trim();
+          const hideBlockedReason = Boolean(reason && shownReasons.has(reason));
+          if (reason) shownReasons.add(reason);
+          return <MaterialCorrection key={category + "-" + intakeId + "-" + access.version}
+            category={category} intakeId={intakeId} access={access} deny={state.deny}
+            hideBlockedReason={hideBlockedReason}
+            reload={reload} onSaved={() => savedCategory(profileLabels[category])} />;
+        });
+      })()}
       {state.data.attachment_correction?.fields.map(field => <MaterialAttachmentCorrection
         key={field.key + "-" + field.version} intakeId={intakeId} field={field}
         blockedReason={state.data?.attachment_correction?.blocked_reason ?? ""}

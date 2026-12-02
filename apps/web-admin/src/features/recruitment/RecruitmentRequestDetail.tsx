@@ -34,7 +34,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
       {request.capabilities.can_review && <><Button type="primary" loading={mutation.pending} onClick={() => review("APPROVED")}>审批通过</Button><Button danger disabled={mutation.pending} onClick={() => setReject(true)}>驳回</Button></>}
       {request.capabilities.can_resubmit && <Button onClick={() => setEditing(true)}>修改并重提</Button>}
       {(request.capabilities.can_assign || request.capabilities.can_reassign) && <Button onClick={() => setAssignment(true)}>{request.capabilities.can_reassign ? "更换HR" : "分配HR"}</Button>}
-      {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重试回写</Button>}
+      {request.capabilities.can_retry && <Button loading={mutation.pending} onClick={() => void mutation.run(() => recruitmentApi.retry(id), changed)}>重新同步飞书</Button>}
     </Space>;
   const summary = <>
     {state.error && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重新加载</Button>} />}
@@ -77,7 +77,7 @@ export function RecruitmentRequestDetail({ id, projectId, onChanged, onBack, inD
           ...formFields.filter(([name]) => name !== "test_reviewer_ids").map(([name, label]) => ({ key: name, label, children: displayValue(recordValue(revision.snapshot.form, name)) })),
         ]} />,
       }))} /> : <Empty description="暂无提交记录" /> },
-      { key: "delivery", label: "回写记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" pagination={false} dataSource={request.deliveries} columns={[
+      { key: "delivery", label: "飞书同步记录", children: <><Descriptions items={[{ key: "external", label: "飞书需求编号", children: request.external_number || "—" }, { key: "record", label: "飞书记录ID", children: request.external_record_id || "—" }]} /><Table rowKey="id" pagination={false} dataSource={request.deliveries} columns={[
         { title: "操作", dataIndex: "operation" }, { title: "版本", dataIndex: "version" }, { title: "进度", dataIndex: "status", render: value => deliveries[value] ?? value },
         { title: "说明", dataIndex: "error_message" }, { title: "外部记录", dataIndex: "record_id" },
       ]} /></> },
@@ -134,7 +134,7 @@ function recordValue(value: unknown, key: string): unknown {
   return value !== null && typeof value === "object" ? Reflect.get(value, key) : undefined;
 }
 
-const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "回写任务", previous_status: "结束前状态", name: "名称", id: "编号" };
+const detailLabels: Record<string, string> = { decision: "审批结果", reason: "原因", before: "原HR", after: "新HR", delivery_id: "同步任务", previous_status: "结束前状态", name: "名称", id: "编号" };
 const valueLabels: Record<string, string> = { APPROVED: "通过", REJECTED: "驳回", DEADLINE: "截止日期到期", FINAL_ACCEPTANCE_INVOICED: "最终验收通过且开票完成", LEGACY_SOURCE_COMPLETED: "原记录已完成", LEGACY_REVIEWED_ENDED: "历史迁移已确认结束" };
 
 function displayValue(value: unknown): string {
