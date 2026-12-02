@@ -817,3 +817,38 @@ def test_recruitment_reminder_excludes_declines_and_keeps_unmatched_candidates(
         label in sent[0]["text"]
         for label in ("姓名", "需求项目", "项目负责人", "招聘联络人", "应聘岗位")
     )
+
+
+@pytest.mark.django_db
+def test_project_training_returns_workday_schedule_and_records_assessed_day(training_setup):
+    f = training_setup
+    candidate = f.candidate()
+    f.submit()
+    detail = services.project_training_detail(f.pm, candidate.pk)["project_training"]
+    assert detail["locked_days"] == 3
+    assert detail["assessed_day"] is None
+    # Friday 2026-11-27, Saturday/Sunday rest, Monday 11-30, Tuesday 12-01.
+    assert detail["schedule_dates"] == [date(2026, 11, 27), date(2026, 11, 30), date(2026, 12, 1)]
+
+    with pytest.raises(HttpError) as out_of_range:
+        services.assess_project_training(
+            f.pm, candidate.pk, outcome="passed", expected_version=1, day=4
+        )
+    assert out_of_range.value.status_code == 422
+
+    passed = services.assess_project_training(
+        f.pm, candidate.pk, outcome="passed", expected_version=1, day=2
+    )
+    assert passed["state"] == "passed"
+    assert passed["assessed_day"] == 2
+
+    # Same day and outcome remain idempotent; different day conflicts.
+    replay = services.assess_project_training(
+        f.pm, candidate.pk, outcome="passed", expected_version=1, day=2
+    )
+    assert replay["assessed_day"] == 2
+    with pytest.raises(HttpError) as conflict:
+        services.assess_project_training(
+            f.pm, candidate.pk, outcome="passed", expected_version=1, day=1
+        )
+    assert conflict.value.status_code == 409

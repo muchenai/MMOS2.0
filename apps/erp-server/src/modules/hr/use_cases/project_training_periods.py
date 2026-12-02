@@ -189,3 +189,29 @@ def locked_schedule(project_id, submitted_at):
                 return {**result, "calendar_issue": "calendar_incomplete"}
             cursor += timedelta(days=1)
     return {**result, "calendar_issue": "calendar_incomplete"}
+
+
+def training_workday_dates(company_id, started_on, locked_days, *, limit=31):
+    """Return the confirmed company-calendar workday dates for day 1..N (capped for UI display)."""
+    if (
+        company_id is None
+        or started_on is None
+        or not isinstance(locked_days, int)
+        or locked_days < 1
+    ):
+        return []
+    target = min(locked_days, limit)
+    collected = []
+    cursor = started_on
+    while cursor <= date.max and len(collected) < target:
+        through = min(date.max, cursor + timedelta(days=min(90, (date.max - cursor).days)))
+        days = organization.company_calendar_projection(company_id, cursor, through)["days"]
+        while cursor <= through and len(collected) < target:
+            if cursor not in days:
+                return collected
+            if days[cursor]:
+                collected.append(cursor)
+            if cursor == date.max:
+                return collected
+            cursor += timedelta(days=1)
+    return collected

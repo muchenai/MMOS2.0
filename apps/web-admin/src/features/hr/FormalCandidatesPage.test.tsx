@@ -155,15 +155,18 @@ it("opens only the selected row and uses the 2.14 project assessment for new tra
   let dialog = await dialogForTitle("候选甲");
   expect(within(dialog).getByText("3 个工作日")).toBeVisible();
   expect(within(dialog).getByText("可在培训周期内提前评定")).toBeVisible();
-  expect(within(dialog).getByRole("button", { name: "评定通过" })).toBeEnabled();
-  expect(within(dialog).getByRole("button", { name: "评定淘汰" })).toBeEnabled();
+  for (const label of ["第一天评定", "第二天评定", "第三天评定"]) {
+    expect(within(dialog).getByRole("combobox", { name: label })).toBeEnabled();
+  }
   expect(within(dialog).queryByRole("button", { name: /首日|次日|培训储备/ })).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: /close|关闭/i }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: "办理 候选乙" }));
   dialog = await dialogForTitle("候选乙");
   expect(within(dialog).getByText("招聘编号 RC-43")).toBeVisible();
-  for (const action of ["评定通过", "评定淘汰"]) expect(within(dialog).getByRole("button", { name: action })).toBeEnabled();
+  for (const label of ["第一天评定", "第二天评定", "第三天评定"]) {
+    expect(within(dialog).getByRole("combobox", { name: label })).toBeEnabled();
+  }
   expect(within(dialog).queryByRole("button", { name: /首日|次日|培训储备/ })).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: /close|关闭/i }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
