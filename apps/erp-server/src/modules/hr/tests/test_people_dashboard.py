@@ -210,18 +210,18 @@ def test_field_sources_keep_business_mapping_explicit():
     assert sources["employee_no"] == "hr.Person.employee_no"
     assert sources["department_history"] == "hr.EmploymentAssignment.department_name_snapshot"
     assert sources["last_working_date"] == "hr.Resignation.last_working_date"
-    assert sources["hire_date"].status == "NEEDS_CONFIRMATION"
+    assert sources["hire_date"].status == "VERIFIED"
+    assert sources["training_day_one"].status == "VERIFIED"
+    assert sources["training_day_one"].source == "hr.ProjectTrainingEnrollment.started_on"
     assert sources["employment_type"].status == "NEEDS_CONFIRMATION"
-    assert sources["training_day_one"].source == "hr.candidate_samples.training_schedule.day_one"
     assert dashboard_source_status() == "NEEDS_CONFIRMATION"
 
 
 @pytest.mark.parametrize("unverified_field", ["hire_date", "training_day_one"])
 def test_hire_requires_both_verified_date_sources(monkeypatch, unverified_field):
     sources = dashboard_field_sources()
-    for key in ("hire_date", "training_day_one", "employment_type"):
-        if key != unverified_field:
-            sources[key] = FieldSource(sources[key].source)
+    sources["employment_type"] = FieldSource(sources["employment_type"].source)
+    sources[unverified_field] = FieldSource(sources[unverified_field].source, "NEEDS_CONFIRMATION")
     monkeypatch.setattr(dashboard, "dashboard_field_sources", lambda: sources)
     day = date(2026, 11, 10)
     active = fact(person_id=1, event_type="ACTIVE", business_date=day)
@@ -237,13 +237,11 @@ def test_hire_requires_both_verified_date_sources(monkeypatch, unverified_field)
 def test_verified_hire_survives_unrelated_source_and_person_issues(
     roster, monkeypatch, manager_status, expected_status
 ):
-    sources = dashboard_field_sources()
-    for key in ("hire_date", "training_day_one"):
-        sources[key] = FieldSource(sources[key].source)
     if manager_status is None:
         # 单独覆盖缺状态员工，不叠加员工类型待核实条件。
+        sources = dashboard_field_sources()
         sources["employment_type"] = FieldSource(sources["employment_type"].source)
-    monkeypatch.setattr(dashboard, "dashboard_field_sources", lambda: sources)
+        monkeypatch.setattr(dashboard, "dashboard_field_sources", lambda: sources)
     today = _today()
     _set_status(roster.person, "EMPLOYED", hire_date=today)
     _employ(roster, roster.person, roster.first, start=today)
@@ -253,14 +251,16 @@ def test_verified_hire_survives_unrelated_source_and_person_issues(
     details = _details(roster.actor, preset="today", event_type="hire")
 
     assert result.source_status == expected_status
+    assert result.source_field_status["hire_date"] == "VERIFIED"
+    assert result.source_field_status["training_day_one"] == "VERIFIED"
     if manager_status is None:
         assert _issue(result, "employment_status_missing").objects[0].person_id == roster.manager.pk
     else:
         assert result.source_field_status["employment_type"] == "NEEDS_CONFIRMATION"
     assert (result.cards["hire"].people_count, result.cards["hire"].event_count) == (1, 1)
     assert [point.hire_people for point in result.trend] == [1]
-    assert [(row.person_id, row.business_date) for row in details.items] == [
-        (roster.person.pk, today)
+    assert [(row.person_id, row.business_date, row.on_duty_days) for row in details.items] == [
+        (roster.person.pk, today, 1)
     ]
 
 
@@ -301,10 +301,48 @@ def test_trend_does_not_count_events_before_custom_period_start():
     ]
 
 
-def test_unverified_hire_date_does_not_create_on_duty_days():
+def test_unverified_hire_date_does_not_create_on_duty_days(monkeypatch):
+    sources = dashboard_field_sources()
+    sources["hire_date"] = FieldSource(sources["hire_date"].source, "NEEDS_CONFIRMATION")
+    monkeypatch.setattr(dashboard, "dashboard_field_sources", lambda: sources)
     person = type("Person", (), {"hire_date": date(2026, 11, 1)})()
 
     assert _cycle_start(person, None, date(2026, 11, 10)) is None
+
+
+def test_verified_hire_date_sets_on_duty_days_and_excludes_pre_hire_active(roster):
+    today = _today()
+    hired_on = today - timedelta(days=4)
+    _set_status(roster.person, "EMPLOYED", hire_date=hired_on)
+    _employ(roster, roster.person, roster.first, start=hired_on)
+    # 待入职人员即使已建档写入 hire_date，在签署转在职前也不计入看板在职或入职。
+    _set_status(roster.manager, "PENDING_ONBOARDING", hire_date=hired_on)
+
+    current = services.people_dashboard(
+        roster.actor,
+        PeopleDashboardQuery(preset="custom", date_from=hired_on, date_to=today),
+    )
+    active_details = _details(
+        roster.actor, preset="custom", date_from=hired_on, date_to=today, event_type="active"
+    )
+    before_hire = services.people_dashboard(
+        roster.actor,
+        PeopleDashboardQuery(
+            preset="custom",
+            date_from=hired_on - timedelta(days=5),
+            date_to=hired_on - timedelta(days=1),
+        ),
+    )
+
+    assert (current.cards["active"].people_count, current.cards["hire"].people_count) == (1, 1)
+    assert [(row.person_id, row.on_duty_days) for row in active_details.items] == [
+        (roster.person.pk, 5)
+    ]
+    assert (before_hire.cards["active"].people_count, before_hire.cards["hire"].people_count) == (
+        0,
+        0,
+    )
+    assert not any(issue.code == "assignment_history_missing" for issue in before_hire.issues)
 
 
 def test_missing_assignment_today_uses_current_person_department(roster):
