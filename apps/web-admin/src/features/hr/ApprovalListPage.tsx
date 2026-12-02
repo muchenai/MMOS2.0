@@ -42,7 +42,7 @@ export function ApprovalTable({ data, navigate, page = 1, onPage, sticky = false
       tableLayout="fixed"
       dataSource={data.items}
       locale={{ emptyText: '暂无符合条件的审批记录' }}
-      scroll={{ x: 1440 }}
+      scroll={{ x: showForm ? 1760 : 1460 }}
       pagination={{ current: page, pageSize: 20, total: data.count, showSizeChanger: false, onChange: onPage }}
       onRow={row => clickableRow(() => navigate(approvalPath(row.instance_code)))}
       columns={[
@@ -79,13 +79,30 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   const remember = !!filterSlot && !embedded && personId === undefined;
   const query: ApprovalQuery = remember ? savedQuery : localQuery;
   const setQuery = remember ? setSavedQuery : setLocalQuery;
-  const [search, setSearch] = useState(query.q ?? '');
+  const searchScopeKey = `${approvalType ?? 'all'}:${query.q ?? ''}`;
+  const [searchDraft, setSearchDraft] = useState<{ key: string; value: string }>();
+  const search = searchDraft?.key === searchScopeKey ? searchDraft.value : (query.q ?? '');
   const attendance = approvalType === 'LEAVE' || approvalType === 'OVERTIME';
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true });
   const sync = useMutation(state.deny);
   const update = (patch: Partial<ApprovalQuery>) => setQuery((value: ApprovalQuery) => ({ ...value, offset: 0, ...patch }));
   const filters = <div className="hr-approval-filters"><FilterPanel>
-    <Input.Search aria-label="搜索审批" placeholder="审批编号、工号或姓名" maxLength={128} value={search} onChange={event => setSearch(event.target.value)} onSearch={q => update({ q })} />
+    <Input.Search
+      allowClear
+      aria-label="搜索审批"
+      placeholder="审批编号、工号或姓名"
+      maxLength={128}
+      value={search}
+      onChange={event => {
+        const value = event.target.value;
+        setSearchDraft({ key: searchScopeKey, value });
+        if (!value && query.q) update({ q: '' });
+      }}
+      onSearch={q => {
+        setSearchDraft(undefined);
+        update({ q });
+      }}
+    />
     {!approvalType && <Select aria-label="审批类型" placeholder="审批类型" value={localQuery.approval_type} allowClear style={{ minWidth: 140 }} options={typeOptions.map(value => ({ value, label: enumLabel('hrApprovalType', value) }))} onChange={approval_type => update({ approval_type })} />}
     <Select aria-label="飞书审批状态" placeholder="飞书审批状态" value={query.feishu_status} allowClear style={{ minWidth: 150 }} options={feishuOptions.map(value => ({ value, label: enumLabel('feishuApproval', value) }))} onChange={feishu_status => update({ feishu_status })} />
     <Select aria-label="ERP同步状态" placeholder="ERP同步状态" value={query.erp_status} allowClear style={{ minWidth: 150 }} options={erpOptions.map(value => ({ value, label: enumLabel('hrExecution', value) }))} onChange={erp_status => update({ erp_status })} />
