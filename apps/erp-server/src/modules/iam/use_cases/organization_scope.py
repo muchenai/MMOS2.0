@@ -155,9 +155,9 @@ def business_object_scope(actor, permission_code):
     与财务侧授权上下文共用同一份请求级摘要：同一个 actor 的多个权限码只读解析一次
     授权图，read_scope 内任何写 SQL 都会让缓存失效，因此写路径仍拿到结构变更后的范围。
     """
-    from .business_authorization import business_authorization_summary, business_permissions_enabled
+    from .business_authorization import business_authorization_summary
 
-    if permission_code not in OBJECT_OPERATIONS or not business_permissions_enabled():
+    if permission_code not in OBJECT_OPERATIONS:
         raise PermissionDenied
     summary = business_authorization_summary(actor)
     scope = summary["object_scopes"].get(permission_code)

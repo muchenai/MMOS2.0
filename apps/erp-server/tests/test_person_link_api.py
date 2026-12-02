@@ -1,12 +1,13 @@
 """Session HTTP boundary exercises real scoped services and durable evidence."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.test import Client
 from django.utils import timezone
 
 from granular_helpers import create_ready_actor, grant_operation
+from modules.hr.models import PersonMonthlyCostLabel
 from modules.iam.models import FeishuIdentity, PermissionScope
 from modules.integration import services
 from modules.integration.models import FeishuPersonMapping, PersonIdentityLinkBatch
@@ -107,9 +108,14 @@ def test_people_without_employee_number_remain_readable(http, case, view):
 
 
 def test_link_people_preserves_hr_directory_projection(http, case):
-    response = http.get(ROOT + "/people")
+    PersonMonthlyCostLabel.objects.create(
+        person=case.person, month=date(2026, 12, 1), manual_label="L0"
+    )
+    response = http.get(ROOT + "/people", {"q": case.person.employee_no})
     assert response.status_code == 200
-    ordinary = http.get("/api/v1/hr/people").json()["items"][0]
+    ordinary = http.get("/api/v1/hr/people", {"search": case.person.employee_no}).json()["items"][0]
+    assert ordinary["person_id"] == case.person.pk
+    assert ordinary["monthly_cost_label"]["label"] == "L0"
     assert response.json()["items"][0]["person"] == ordinary
 
 
