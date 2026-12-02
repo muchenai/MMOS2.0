@@ -115,6 +115,7 @@ export function ProjectTrainingPolicySettings() {
         <Table<PolicyItem>
           rowKey="project_id"
           loading={state.loading}
+          scroll={{ x: 960 }}
           dataSource={state.data.items}
           pagination={{ pageSize: 20, showSizeChanger: true }}
           columns={[

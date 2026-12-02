@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Button, Descriptions, Flex, Modal, Table, Typography, type TableColumnsType } from "antd";
 import { executionLabels } from "../contracts/contractExecution";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ResourceState } from "../projects/ResourceState";
 import { useResource } from "../projects/useResource";
 import { hrApi, onboardingContractPdfPath, type HistoricalContractRow, type LocalOnboardingContractRow } from "./api";
@@ -62,7 +63,7 @@ function ContractDetailModal({ row, onClose }: { row?: HistoricalContractRow | L
       ...(row.execution?.termination_effective_on ? [
         { key: "termination", label: "终止生效日期", children: row.execution.termination_effective_on },
       ] : []),
-      { key: "signed", label: "签署时间", children: row.signed_at ?? "待核对" },
+      { key: "signed", label: "签署时间", children: row.signed_at ? formatDateTime(row.signed_at) : "待核对" },
       ...( "contract_type" in row ? [
         { key: "revision", label: "记录版本", children: row.revision },
         { key: "original", label: "原件状态", children: row.has_original ? "已归档" : "暂无原件" },

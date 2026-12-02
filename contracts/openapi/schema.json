@@ -16082,6 +16082,17 @@
             ],
             "title": "Training Department Id"
           },
+          "training_department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Department Name"
+          },
           "training_flow": {
             "default": "legacy",
             "title": "Training Flow",
@@ -16109,6 +16120,17 @@
               }
             ],
             "title": "Training Project Id"
+          },
+          "training_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Project Name"
           },
           "training_result": {
             "anyOf": [
@@ -17230,6 +17252,17 @@
             ],
             "title": "Training Department Id"
           },
+          "training_department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Department Name"
+          },
           "training_flow": {
             "default": "legacy",
             "title": "Training Flow",
@@ -17257,6 +17290,17 @@
               }
             ],
             "title": "Training Project Id"
+          },
+          "training_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Project Name"
           },
           "training_result": {
             "anyOf": [
@@ -33905,6 +33949,16 @@
             "title": "Already Recorded",
             "type": "boolean"
           },
+          "source_evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoricalPersonSourceEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "source_ready": {
             "title": "Source Ready",
             "type": "boolean"
@@ -33915,6 +33969,49 @@
           "source_ready"
         ],
         "title": "HistoricalPersonCheck",
+        "type": "object"
+      },
+      "HistoricalPersonCompanyOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "HistoricalPersonCompanyOption",
+        "type": "object"
+      },
+      "HistoricalPersonDepartmentOption": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "company_id"
+        ],
+        "title": "HistoricalPersonDepartmentOption",
         "type": "object"
       },
       "HistoricalPersonInput": {
@@ -33998,6 +34095,74 @@
         "title": "HistoricalPersonInput",
         "type": "object"
       },
+      "HistoricalPersonOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalPersonCompanyOption"
+            },
+            "title": "Companies",
+            "type": "array"
+          },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalPersonDepartmentOption"
+            },
+            "title": "Departments",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalPersonPositionOption"
+            },
+            "title": "Positions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "companies",
+          "departments",
+          "positions"
+        ],
+        "title": "HistoricalPersonOptions",
+        "type": "object"
+      },
+      "HistoricalPersonPositionOption": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "company_id"
+        ],
+        "title": "HistoricalPersonPositionOption",
+        "type": "object"
+      },
       "HistoricalPersonPreview": {
         "additionalProperties": false,
         "properties": {
@@ -34044,6 +34209,141 @@
           "assignment_id"
         ],
         "title": "HistoricalPersonResult",
+        "type": "object"
+      },
+      "HistoricalPersonSourceEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "account_evidence_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Evidence Reference"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Name"
+          },
+          "employment_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Status"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
+          "hire_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hire Date"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "position_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Name"
+          },
+          "source_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Reference"
+          },
+          "status": {
+            "enum": [
+              "verified",
+              "not_found",
+              "ambiguous",
+              "inactive_in_source",
+              "account_missing",
+              "account_mismatch",
+              "account_unverified",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HistoricalPersonSourceEvidence",
         "type": "object"
       },
       "HistoricalPersonSubmit": {
@@ -37477,6 +37777,17 @@
             ],
             "title": "Training Department Id"
           },
+          "training_department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Department Name"
+          },
           "training_passed_date": {
             "anyOf": [
               {
@@ -37499,6 +37810,17 @@
               }
             ],
             "title": "Training Project Id"
+          },
+          "training_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Project Name"
           },
           "training_schedule": {
             "anyOf": [
@@ -127318,6 +127640,83 @@
           }
         ],
         "summary": "Apply Historical Person",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/historical-people/options": {
+      "get": {
+        "operationId": "modules_hr_api_historical_person_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricalPersonOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Historical Person Options",
         "tags": [
           "hr"
         ]

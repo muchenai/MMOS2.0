@@ -99,6 +99,7 @@ from .schemas import (
     ContractRenewalTransferInput,
     HistoricalPersonCheck,
     HistoricalPersonInput,
+    HistoricalPersonOptions,
     HistoricalPersonPreview,
     HistoricalPersonResult,
     HistoricalPersonSubmit,
@@ -426,6 +427,11 @@ def historical_person_check(
     request, employee_no: Annotated[str, Field(pattern=r"^MCE[0-9]+$", max_length=64)]
 ):
     return services.historical_person_check(request.auth, employee_no)
+
+
+@router.get("historical-people/options", response={200: HistoricalPersonOptions, **ERRORS})
+def historical_person_options(request):
+    return services.historical_person_options(request.auth)
 
 
 @router.post("historical-people/preview", response={200: HistoricalPersonPreview, **ERRORS})

@@ -86,7 +86,15 @@ export function ProjectTrainingAssessmentDialog({
       onCancel={close}
     >
       {candidate.error && <Alert type="error" title={candidate.error.message} />}
-      {candidate.data && <ProjectTrainingPanel row={candidate.data} saved={saved} />}
+      {candidate.data && (
+        <ProjectTrainingPanel
+          row={candidate.data}
+          saved={() => {
+            candidate.reload();
+            saved();
+          }}
+        />
+      )}
     </Modal>
   );
 }
@@ -399,7 +407,9 @@ export function ProjectTrainingPanel({
       {row.onboarding_id && (
         <Button href={`/hr/onboarding/${row.onboarding_id}`}>查看入职清单</Button>
       )}
-      {mutation.error && <Alert type="error" title={mutation.error.message} />}
+      {mutation.error && confirmingDay === undefined && eliminatingDay === undefined && (
+        <Alert type="error" title={mutation.error.message} />
+      )}
       {confirmingDay !== undefined && (
         <Modal
           open
@@ -417,6 +427,9 @@ export function ProjectTrainingPanel({
             title="通过后将立即进入入职清单并同步至飞书候选人库。"
             description={`请确认${dayLabel(confirmingDay)}实际培训结果为通过；评定后本次培训即结束。`}
           />
+          {mutation.error && (
+            <Alert type="error" title={mutation.error.message} style={{ marginTop: 12 }} />
+          )}
         </Modal>
       )}
       {eliminatingDay !== undefined && (
@@ -450,6 +463,9 @@ export function ProjectTrainingPanel({
                 style={{ width: "100%" }}
               />
             </Form.Item>
+            {mutation.error && (
+              <Alert type="error" title={mutation.error.message} style={{ marginBottom: 12 }} />
+            )}
             <Button type="primary" danger htmlType="submit" loading={mutation.pending}>
               确认淘汰
             </Button>

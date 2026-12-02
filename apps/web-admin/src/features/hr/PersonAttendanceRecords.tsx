@@ -13,6 +13,22 @@ const readModeLabels: Record<string, string> = {
   REREAD: "历史月份重读",
 };
 
+const attendanceSourceLabels: Record<string, string> = {
+  FEISHU_PERSONAL_ATTENDANCE: "飞书个人考勤",
+  attendance_month: "月度考勤快照",
+};
+
+function formatDailyValues(value: unknown): string {
+  if (!value || typeof value !== "object") return value ? String(value) : "—";
+  const entries = Object.entries(value as Record<string, unknown>).filter(
+    ([, item]) => item !== null && item !== undefined && item !== "",
+  );
+  if (!entries.length) return "—";
+  return entries
+    .map(([key, item]) => `${key}: ${typeof item === "object" ? JSON.stringify(item) : String(item)}`)
+    .join("；");
+}
+
 function PersonalApprovals({
   personId,
   kind,
@@ -219,7 +235,11 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                           ? `${monthly.total_days}${monthly.raw_total_days && monthly.raw_total_days !== monthly.total_days ? `（原值 ${monthly.raw_total_days}）` : ""}`
                           : "未汇总",
                       },
-                      { key: "source", label: "资料来源", children: monthly.source },
+                      {
+                        key: "source",
+                        label: "资料来源",
+                        children: attendanceSourceLabels[monthly.source] ?? monthly.source,
+                      },
                       {
                         key: "read",
                         label: "最近读取时间",
@@ -233,6 +253,7 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                   rowKey="date"
                   loading={state.loading}
                   dataSource={state.data?.daily ?? []}
+                  scroll={{ x: 640 }}
                   pagination={false}
                   locale={{
                     emptyText:
@@ -243,20 +264,21 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                           : "所选时段暂无打卡记录",
                   }}
                   columns={[
-                    { title: "日期", dataIndex: "date" },
-                    { title: "状态", dataIndex: "status" },
+                    { title: "日期", dataIndex: "date", width: 120 },
+                    { title: "状态", dataIndex: "status", width: 140, render: (value) => value || "—" },
                     {
                       title: "明细",
                       dataIndex: "values",
-                      render: (value) => JSON.stringify(value),
+                      render: formatDailyValues,
                     },
                   ]}
                 />
                 {monthly?.history?.length ? (
                   <Table
                     aria-label="出勤读取历史"
-                    rowKey={(row) => `${row.version ?? ""}-${row.read_at}`}
+                    rowKey={(row, index) => `${row.version ?? index}-${row.read_at ?? "none"}`}
                     dataSource={monthly.history}
+                    scroll={{ x: 760 }}
                     pagination={false}
                     expandable={{
                       rowExpandable: (row) => Boolean(row.daily?.length),
@@ -268,12 +290,17 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                           pagination={false}
                           dataSource={row.daily ?? []}
                           columns={[
-                            { title: "日期", dataIndex: "date" },
-                            { title: "状态", dataIndex: "status" },
+                            { title: "日期", dataIndex: "date", width: 120 },
+                            {
+                              title: "状态",
+                              dataIndex: "status",
+                              width: 140,
+                              render: (value) => value || "—",
+                            },
                             {
                               title: "明细",
                               dataIndex: "values",
-                              render: (value) => JSON.stringify(value),
+                              render: formatDailyValues,
                             },
                           ]}
                         />
@@ -312,7 +339,11 @@ export function PersonAttendanceRecords({ personId }: { personId: number }) {
                         key: "daily_count",
                         render: (_, row) => (row.daily?.length ? `${row.daily.length} 天` : "—"),
                       },
-                      { title: "来源", dataIndex: "source" },
+                      {
+                        title: "来源",
+                        dataIndex: "source",
+                        render: (value: string) => attendanceSourceLabels[value] ?? value,
+                      },
                     ]}
                   />
                 ) : null}

@@ -477,6 +477,16 @@ it("checks a historical employee number without creating a personnel record", as
 
 it("previews a historical record before submitting the confirmed data", async () => {
   post.mockClear();
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path.includes("historical-people/options")
+      ? {
+          companies: [{ id: 1, name: "测试公司" }],
+          departments: [{ id: 2, name: "测试部门", company_id: 1 }],
+          positions: [{ id: 3, name: "测试岗位", company_id: 1, department_id: 2 }],
+        }
+      : { count: 0, items: [] },
+    response: new Response(),
+  }));
   post.mockImplementation((path: string) => Promise.resolve({
     data: path.endsWith("/preview")
       ? { company: "测试公司", department: "测试部门", position: "测试岗位", preview_token: "checked" }
@@ -484,16 +494,21 @@ it("previews a historical record before submitting the confirmed data", async ()
     response: new Response(),
   }));
   const onImported = vi.fn();
-  render(<AppProviders><HistoricalPersonImport employeeNo="MCE00000125" onImported={onImported} /></AppProviders>);
-  const fields = {
-    "已核验姓名": "历史测试人员", "原用工类型编码": "FULL_TIME",
-    "公司 ID": "1", "部门 ID": "2", "岗位 ID": "3",
-    "原入职日期": "2020-01-01", "当前任职的原生效日期": "2021-03-05",
-    "历史来源记录编号": "archive-125", "企业账号核对记录编号": "account-125",
-  };
-  for (const [label, value] of Object.entries(fields)) {
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  }
+  render(<AppProviders><HistoricalPersonImport employeeNo="MCE00000125" evidence={{
+    status: "verified",
+    issue: null,
+    source_reference: "archive-125",
+    account_evidence_reference: "account-125",
+    name: "历史测试人员",
+    hire_date: "2020-01-01",
+    employment_type: "FULL_TIME",
+    employment_status: "在职",
+    company_name: "测试公司",
+    department_name: "测试部门",
+    position_name: "测试岗位",
+  }} onImported={onImported} /></AppProviders>);
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/hr/historical-people/options", expect.any(Object)));
+  fireEvent.change(screen.getByLabelText("当前任职的原生效日期"), { target: { value: "2021-03-05" } });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: "预览补录" }));
   expect(await screen.findByText("测试公司 / 测试部门 / 测试岗位")).toBeInTheDocument();

@@ -7167,6 +7167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/historical-people/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historical Person Options */
+        get: operations["modules_hr_api_historical_person_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/historical-people/preview": {
         parameters: {
             query?: never;
@@ -16425,6 +16442,8 @@ export interface components {
             subsidy_days: string | null;
             /** Training Department Id */
             training_department_id?: number | null;
+            /** Training Department Name */
+            training_department_name?: string | null;
             /**
              * Training Flow
              * @default legacy
@@ -16434,6 +16453,8 @@ export interface components {
             training_passed_date?: string | null;
             /** Training Project Id */
             training_project_id?: number | null;
+            /** Training Project Name */
+            training_project_name?: string | null;
             /** Training Result */
             training_result?: string | null;
             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
@@ -16786,6 +16807,8 @@ export interface components {
             subsidy_days: string | null;
             /** Training Department Id */
             training_department_id?: number | null;
+            /** Training Department Name */
+            training_department_name?: string | null;
             /**
              * Training Flow
              * @default legacy
@@ -16795,6 +16818,8 @@ export interface components {
             training_passed_date?: string | null;
             /** Training Project Id */
             training_project_id?: number | null;
+            /** Training Project Name */
+            training_project_name?: string | null;
             /** Training Result */
             training_result?: string | null;
             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
@@ -21903,8 +21928,25 @@ export interface components {
         HistoricalPersonCheck: {
             /** Already Recorded */
             already_recorded: boolean;
+            source_evidence?: components["schemas"]["HistoricalPersonSourceEvidence"] | null;
             /** Source Ready */
             source_ready: boolean;
+        };
+        /** HistoricalPersonCompanyOption */
+        HistoricalPersonCompanyOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** HistoricalPersonDepartmentOption */
+        HistoricalPersonDepartmentOption: {
+            /** Company Id */
+            company_id: number;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** HistoricalPersonInput */
         HistoricalPersonInput: {
@@ -21940,6 +21982,26 @@ export interface components {
             /** Source Reference */
             source_reference: string;
         };
+        /** HistoricalPersonOptions */
+        HistoricalPersonOptions: {
+            /** Companies */
+            companies: components["schemas"]["HistoricalPersonCompanyOption"][];
+            /** Departments */
+            departments: components["schemas"]["HistoricalPersonDepartmentOption"][];
+            /** Positions */
+            positions: components["schemas"]["HistoricalPersonPositionOption"][];
+        };
+        /** HistoricalPersonPositionOption */
+        HistoricalPersonPositionOption: {
+            /** Company Id */
+            company_id: number;
+            /** Department Id */
+            department_id?: number | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** HistoricalPersonPreview */
         HistoricalPersonPreview: {
             /** Company */
@@ -21957,6 +22019,34 @@ export interface components {
             assignment_id: number;
             /** Person Id */
             person_id: number;
+        };
+        /** HistoricalPersonSourceEvidence */
+        HistoricalPersonSourceEvidence: {
+            /** Account Evidence Reference */
+            account_evidence_reference?: string | null;
+            /** Company Name */
+            company_name?: string | null;
+            /** Department Name */
+            department_name?: string | null;
+            /** Employment Status */
+            employment_status?: string | null;
+            /** Employment Type */
+            employment_type?: string | null;
+            /** Hire Date */
+            hire_date?: string | null;
+            /** Issue */
+            issue?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Position Name */
+            position_name?: string | null;
+            /** Source Reference */
+            source_reference?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified" | "not_found" | "ambiguous" | "inactive_in_source" | "account_missing" | "account_mismatch" | "account_unverified" | "unavailable";
         };
         /** HistoricalPersonSubmit */
         HistoricalPersonSubmit: {
@@ -22972,10 +23062,14 @@ export interface components {
             subsidy_days: string | null;
             /** Training Department Id */
             training_department_id?: number | null;
+            /** Training Department Name */
+            training_department_name?: string | null;
             /** Training Passed Date */
             training_passed_date?: string | null;
             /** Training Project Id */
             training_project_id?: number | null;
+            /** Training Project Name */
+            training_project_name?: string | null;
             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
             training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
         };
@@ -68875,6 +68969,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoricalPersonResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_hr_api_historical_person_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalPersonOptions"];
                 };
             };
             /** @description Unauthorized */

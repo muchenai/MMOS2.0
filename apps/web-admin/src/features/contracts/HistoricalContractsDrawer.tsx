@@ -43,7 +43,7 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
   }
   const exportableIds = (state.data?.items ?? []).filter(row => row.can_download_original).map(row => row.id);
   const selectedForExport = selectedIds.filter(id => exportableIds.includes(id));
-  return <Drawer open title="历史合同" size="large" onClose={close}
+  return <Drawer open title="历史合同" size="large" onClose={close} destroyOnHidden
     extra={<Space>
       {selectedForExport.length > 0 && <Button loading={exporting.pending}
         disabled={selectedForExport.length > 30} onClick={() => void exporting.run(
@@ -57,7 +57,7 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
       <Checkbox checked={includeDeleted} onChange={event => { setPage(1); setIncludeDeleted(event.target.checked); }}>
         显示已删除
       </Checkbox>
-      <Input aria-label="合同类型" placeholder="合同类型" value={contractType}
+      <Input aria-label="合同类型" placeholder="合同类型" allowClear value={contractType}
         onChange={event => { setPage(1); setContractType(event.target.value); }} />
       <Select aria-label="签署状态" placeholder="签署状态" allowClear value={signingStatus}
         onChange={value => { setPage(1); setSigningStatus(value); }} style={{ width: 130 }}
@@ -68,7 +68,7 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
     </Space>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : <>
       {exporting.error && <Alert type="error" title={exporting.error.message} />}
-      <Table rowKey="id" size="small" pagination={false} loading={state.loading}
+      <Table rowKey="id" size="small" pagination={false} loading={state.loading} scroll={{ x: 980 }}
         rowSelection={exportableIds.length ? {
           selectedRowKeys: selectedForExport,
           onChange: keys => setSelectedIds(keys.map(Number)),

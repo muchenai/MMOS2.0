@@ -13,6 +13,20 @@ import { formDetailRows } from './approvalFormDetail';
 import { canReadChanges } from './permissions';
 import { approvalCategoryPath, HR_APPROVAL_ROOT } from './approvalSections';
 
+const metadataErrorLabels: Record<string, string> = {
+  approval_subject_unmatched: '飞书身份与人员主库关联待核对',
+  approval_subject_missing: '来源业务人员身份待核对',
+  approval_subject_ambiguous: '来源包含多名业务人员，归属待核对',
+};
+
+const transportLabels: Record<string, string> = {
+  HTTP_SIGNED: 'HTTP 回调',
+  SDK_WEBSOCKET: '飞书长连接',
+  POLL_RECOVERY: '定时补拉',
+  HISTORY_BACKFILL: '历史补读',
+  MANUAL_SYNC: '手动同步',
+};
+
 function RetryExecution({ instanceCode, reload, deny }: { instanceCode: string; reload: () => void; deny: (error: Error) => void }) {
   const mutation = useMutation(deny);
   return <Space vertical>
@@ -42,7 +56,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       {row.erp_status === 'OBSERVED' && <p className="ant-typography-secondary">仅观察，未变更人事资料。</p>}
       {row.instance_code.startsWith('LOCAL-TEST-') && <Alert type="info" showIcon title="本地测试数据" description="该记录仅用于本地只读验收，不代表真实飞书审批。" />}
       {row.erp_status === 'PROCESSED' && <p className="ant-typography-secondary">事件已处理；是否生效请查看人事异动结果。</p>}
-      {row.metadata_status !== 'READ' && <Alert type={row.metadata_status === 'FAILED' ? 'warning' : 'info'} showIcon title={row.metadata_status === 'FAILED' ? '审批展示资料读取失败' : '审批展示资料待读取'} description={row.metadata_error_code || '审批编号、人员和生效信息尚未完整读取。'} />}
+      {row.metadata_status !== 'READ' && <Alert type={row.metadata_status === 'FAILED' ? 'warning' : 'info'} showIcon title={row.metadata_status === 'FAILED' ? '审批展示资料读取失败' : '审批展示资料待读取'} description={(row.metadata_error_code && metadataErrorLabels[row.metadata_error_code]) || row.metadata_error_code || '审批编号、人员和生效信息尚未完整读取。'} />}
       {!row.person_id && <Alert type="info" showIcon title="审批记录尚未匹配人员"
         description="系统不会按姓名自动绑定人员，请在人事主库中按现有工号或姓名核对。"
         action={<Button type="link" onClick={() => {
@@ -71,7 +85,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
       <Table bordered rowKey="id" dataSource={row.timeline} pagination={false} scroll={{ x: 760 }} columns={[
          { title: '飞书审批状态', dataIndex: 'feishu_status', render: value => <EnumTag domain="feishuApproval" value={value} /> },
         { title: 'ERP接收处理状态', dataIndex: 'erp_status', render: value => <EnumTag domain="hrExecution" value={value} /> },
-        { title: '事件时间', dataIndex: 'occurred_at', render: formatDateTime }, { title: '接收时间', dataIndex: 'received_at', render: formatDateTime }, { title: '接收方式', dataIndex: 'transport' },
+        { title: '事件时间', dataIndex: 'occurred_at', render: formatDateTime }, { title: '接收时间', dataIndex: 'received_at', render: formatDateTime }, { title: '接收方式', dataIndex: 'transport', render: (value: string | null) => (value && transportLabels[value]) || value || '—' },
       ]} />
     </>}
   </ObjectDetailPage></div>;

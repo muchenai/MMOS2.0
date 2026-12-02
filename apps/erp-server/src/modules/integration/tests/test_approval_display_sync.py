@@ -125,3 +125,118 @@ def test_poll_recreates_current_observation_after_config_version_change(
     )
     assert result["created"] == 1
     assert IntegrationInboxEvent.objects.filter(instance_code="instance-1").count() == 2
+
+
+def test_execution_error_messages_surface_specific_reasons():
+    from modules.integration.use_cases.approval_display import _execution_error
+
+    assert _execution_error("") is None
+    assert "目标部门或职位尚未配置映射" in _execution_error("approval_target_mapping_required")
+    assert "不支持自动写回" in _execution_error("approval_transfer_kind_unsupported")
+    assert "身份映射" in _execution_error("approval_identity_conflict")
+    assert "任职或状态与审批内容冲突" in _execution_error("approval_business_conflict")
+    assert "更晚的生效任职记录" in _execution_error("superseded_by_later_assignment")
+    assert "请检查读取权限" in _execution_error("unknown_custom_code")
+
+
+def test_sync_hr_approvals_flushes_pending_display_reads(monkeypatch):
+    from modules.integration.use_cases import approval_display_access, approval_display_metadata
+
+    queued = []
+    monkeypatch.setattr(approval_display_access, "approval_read_scopes", lambda actor: (None, None))
+    monkeypatch.setattr(
+        approval_display_sync,
+        "sync_hr_approval_instances",
+        lambda: {"discovered": 1, "created": 0, "enriched": 0, "failed": 0, "read_only": True},
+    )
+    monkeypatch.setattr(
+        approval_display_metadata,
+        "queue_approval_display_reads",
+        lambda *, limit=50: queued.append(limit) or 3,
+    )
+
+    result = approval_display_sync.sync_hr_approvals(actor=object())
+    assert result["discovered"] == 1
+    assert queued == [50]
+
+
+def test_confirmed_poll_preserves_read_display_projection_when_status_unchanged(
+    approval_config, monkeypatch
+):
+    from django.db import transaction
+
+    from modules.integration.models import ApprovalDisplayMetadata, ApprovalExecutionJob
+    from modules.integration.use_cases import approval_execution, approval_observation
+
+    dispatched = []
+    monkeypatch.setattr(
+        approval_observation, "_dispatch_display_enrichment", lambda pk: dispatched.append(pk)
+    )
+    now = datetime(2026, 12, 2, 14, 0, tzinfo=UTC)
+    first_event = IntegrationInboxEvent.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        external_event_id="evt-1",
+        instance_code="inst-pending-1",
+        approval_code=OUTING_CODE,
+        approval_status="PENDING",
+        event_id="feishu-api-poll:evt-1",
+        event_key="evt-1",
+        provider="FEISHU_APPROVAL_V1",
+        transport="API_POLL",
+        status="OBSERVED",
+        event_type="approval_instance",
+        correlation_key="corr-1",
+        event_version=100,
+        payload_hash="hash-1",
+        verified_at=now,
+        occurred_at=now,
+    )
+    second_event = IntegrationInboxEvent.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        app_id=approval_config.app_id,
+        tenant=approval_config.tenant,
+        external_event_id="evt-2",
+        instance_code="inst-pending-1",
+        approval_code=OUTING_CODE,
+        approval_status="PENDING",
+        event_id="feishu-api-poll:evt-2",
+        event_key="evt-2",
+        provider="FEISHU_APPROVAL_V1",
+        transport="API_POLL",
+        status="OBSERVED",
+        event_type="approval_instance",
+        correlation_key="corr-1",
+        event_version=200,
+        payload_hash="hash-2",
+        verified_at=now,
+        occurred_at=now,
+    )
+    projection = ApprovalDisplayMetadata.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        instance_code="inst-pending-1",
+        approval_code=OUTING_CODE,
+        source_event=first_event,
+        source_event_version=100,
+        status="READ",
+        serial_number="202612020128",
+        read_at=now,
+    )
+    fake_job = ApprovalExecutionJob(
+        config=approval_config,
+        instance_code="inst-pending-1",
+        approval_code=OUTING_CODE,
+    )
+    with transaction.atomic():
+        approval_execution._sync_display_projection_for_confirmed_event(fake_job, second_event)
+
+    projection.refresh_from_db()
+    assert projection.source_event_id == second_event.pk
+    assert projection.source_event_version == 200
+    assert projection.status == "READ"
+    assert projection.serial_number == "202612020128"
+    assert dispatched == []

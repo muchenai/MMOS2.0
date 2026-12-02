@@ -447,7 +447,9 @@ class LocalTrainingRow(Schema):
     can_assign_scope: bool | None = None
     material_intake_id: int | None = None
     training_project_id: int | None = None
+    training_project_name: str | None = None
     training_department_id: int | None = None
+    training_department_name: str | None = None
 
 
 ContactFieldKey = Literal[

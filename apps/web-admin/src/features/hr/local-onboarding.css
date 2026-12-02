@@ -112,6 +112,50 @@
   margin-inline-end: 0;
 }
 
+.onboarding-anomaly-list {
+  display: grid;
+  gap: 8px;
+}
+
+.onboarding-anomaly-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--ant-color-border-secondary, #e6edf7);
+  border-radius: 8px;
+  background: var(--ant-color-fill-quaternary, #f9fbfe);
+}
+
+.onboarding-anomaly-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.onboarding-anomaly-card__header .ant-tag {
+  margin-inline-end: 0;
+}
+
+.onboarding-anomaly-card__actions {
+  flex-shrink: 0;
+}
+
+.onboarding-anomaly-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+  color: var(--ant-color-text-secondary, rgba(0, 0, 0, 0.65));
+}
+
+.onboarding-anomaly-card__reason {
+  font-size: 12px;
+  line-height: 1.5;
+  padding-top: 2px;
+}
+
 @media (max-width: 480px) {
   .onboarding-dialog__check {
     grid-template-columns: minmax(0, 1fr);

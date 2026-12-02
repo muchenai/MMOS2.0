@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
-import { Alert, Button, Input, Pagination, Select, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Input, Pagination, Popover, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError } from "../projects/api";
@@ -123,6 +123,28 @@ function MaterialReview() {
   </>;
 }
 
+function MissingFieldsCell({ fields, complete }: { fields?: string[] | null; complete: boolean }) {
+  if (!fields?.length) return <>{complete ? "—" : "待核对"}</>;
+  if (fields.length <= 2) return <span>{fields.join("、")}</span>;
+  return (
+    <Popover
+      title={`共缺 ${fields.length} 项资料`}
+      content={
+        <div style={{ maxWidth: 340, display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {fields.map(item => (
+            <Tag key={item} color="orange" style={{ marginInlineEnd: 0 }}>{item}</Tag>
+          ))}
+        </div>
+      }
+    >
+      <Space size={6} style={{ cursor: "pointer" }}>
+        <Tag color="orange" style={{ marginInlineEnd: 0 }}>缺 {fields.length} 项</Tag>
+        <Typography.Text ellipsis style={{ maxWidth: 165 }}>{fields.slice(0, 2).join("、")} 等</Typography.Text>
+      </Space>
+    </Popover>
+  );
+}
+
 function MaterialReviewRows({ state, status, page, onPageChange }: {
   state: ReturnType<typeof useResource<MaterialSubmissions>>;
   status: ReviewStatus;
@@ -142,30 +164,45 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1600 }}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1680 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
-        { title: "资料编号", dataIndex: "id" },
-        { title: "姓名", dataIndex: "name", render: value => value || "待核对" },
-        { title: "联系方式", dataIndex: "phone", render: value => value || "待核对" },
-        { title: "Offer 来源", dataIndex: "source_key", render: value => value || "—" },
-        { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "待核对" },
-        { title: "员工编号", dataIndex: "employee_no", render: value => value || "待关联" },
-        { title: "企业账号关联", dataIndex: "enterprise_account_linked", render: value => value === true ? "已关联" : "待核验" },
-        { title: "提交时间", dataIndex: "submitted_at", render: formatDateTime },
-        { title: "本人资料", render: (_, row) => row.material_check ? materialCheckLabels[row.material_check.state] : "—" },
-        { title: "具体缺项", render: (_, row) => row.material_check?.missing_fields?.length
-          ? row.material_check.missing_fields.join("、")
-          : row.material_check?.state === "COMPLETE" ? "—" : "待核对" },
-        { title: "关联状态", render: (_, row) => statuses[row.match_status] },
-        { title: "关联异常", render: (_, row) => <Space orientation="vertical" size={0}>
+        { title: "资料编号", dataIndex: "id", width: 84 },
+        { title: "姓名", dataIndex: "name", width: 112, ellipsis: true, render: value => value || "待核对" },
+        { title: "联系方式", dataIndex: "phone", width: 126, render: value => value || "待核对" },
+        { title: "Offer 来源", dataIndex: "source_key", width: 120, ellipsis: true, render: value => value || "—" },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 156, ellipsis: true, render: value => value || "待核对" },
+        { title: "员工编号", dataIndex: "employee_no", width: 146, ellipsis: true, render: value => value || "待关联" },
+        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 110, render: value => value === true ? "已关联" : "待核验" },
+        { title: "提交时间", dataIndex: "submitted_at", width: 146, render: formatDateTime },
+        {
+          title: "本人资料",
+          width: 108,
+          render: (_, row) => row.material_check ? (
+            <Tag color={row.material_check.state === "COMPLETE" ? "green" : "orange"} style={{ marginInlineEnd: 0 }}>
+              {materialCheckLabels[row.material_check.state]}
+            </Tag>
+          ) : "—",
+        },
+        {
+          title: "具体缺项",
+          width: 248,
+          render: (_, row) => (
+            <MissingFieldsCell
+              fields={row.material_check?.missing_fields}
+              complete={row.material_check?.state === "COMPLETE"}
+            />
+          ),
+        },
+        { title: "关联状态", width: 92, render: (_, row) => statuses[row.match_status] },
+        { title: "关联异常", width: 160, render: (_, row) => <Space orientation="vertical" size={0}>
           <span>{materialMatchIssues[row.match_issue] ?? "—"}</span>
           {row.has_registered_binding && row.match_issue && <Typography.Text type="secondary">原建档关联已保留</Typography.Text>}
         </Space> },
-        { title: "操作", render: (_, row) => <Space wrap>
-          <Button type="link" onClick={() => setSelected(row.id)}>查看资料</Button>
-          {row.match_status !== "MATCHED" && <Button type="link" loading={retry.pending.has(row.id)}
+        { title: "操作", width: 148, fixed: "right", render: (_, row) => <Space size={4} wrap>
+          <Button type="link" style={{ paddingInline: 4 }} onClick={() => setSelected(row.id)}>查看资料</Button>
+          {row.match_status !== "MATCHED" && <Button type="link" style={{ paddingInline: 4 }} loading={retry.pending.has(row.id)}
             onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
         </Space> },
       ]} />
