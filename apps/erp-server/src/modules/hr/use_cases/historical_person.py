@@ -12,7 +12,9 @@ from ninja.errors import HttpError
 from modules.audit.models import BusinessOperation
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam
-from modules.organization.services import lock_structure_mutation
+from modules.integration.use_cases import historical_person_source
+from modules.organization.models import Organization, Position
+from modules.organization.services import lock_structure_mutation, position_is_selectable
 
 from ..models import Person
 from .assignment_validation import target_resources
@@ -44,13 +46,110 @@ def _authorize(actor, department_id):
 
 
 def historical_person_source_ready():
-    """旧主库及账号核对记录尚无可信的本地查询入口。"""
-    return False
+    """仅当飞书人员主库（108项映射）及人事飞书应用凭据就绪时放行历史补录。"""
+    return historical_person_source.historical_person_source_configured()
 
 
 def _require_verified_history():
     if not historical_person_source_ready():
         raise HttpError(409, "历史来源尚未接通，只能核对工号，暂不能正式补录")
+
+
+def _verify_source_evidence(payload):
+    _require_verified_history()
+    if not historical_person_source.historical_person_source_configured():
+        # 允许单测显式 monkeypatch historical_person_source_ready 时独立验证事务与幂等逻辑。
+        return None
+    evidence = historical_person_source.lookup_historical_person_source(payload.employee_no)
+    if evidence.get("status") != "verified":
+        raise HttpError(409, evidence.get("issue") or "历史来源核验未通过，暂不能补录")
+    if (
+        payload.source_reference != evidence.get("source_reference")
+        or payload.account_evidence_reference != evidence.get("account_evidence_reference")
+    ):
+        raise HttpError(409, "历史来源编号或企业账号核对编号与飞书核验结果不一致，请重新核对")
+    if evidence.get("name") and payload.name.strip() != evidence["name"].strip():
+        raise HttpError(409, f"姓名与飞书人员主库记录（{evidence['name']}）不一致，请先核对")
+    return evidence
+
+
+def historical_person_options(actor):
+    if not iam.business_permissions_enabled():
+        raise PermissionDenied
+    context = iam.business_authorization_summary(actor, granular=True)
+    read = context["read_scopes"].get("hr.view_people")
+    assign = context["object_scopes"].get("hr.change_primary_assignment")
+    if (
+        context["scopes"]["hr.create_person"] != "all"
+        or not read
+        or not read.allow_all
+        or read.deny_all
+        or read.deny_departments
+        or read.deny_people
+        or not assign
+    ):
+        raise PermissionDenied
+
+    today = timezone.localdate()
+    companies = list(
+        Organization.objects.filter(
+            organization_type="COMPANY",
+            status="ACTIVE",
+            parent__isnull=True,
+            company__isnull=True,
+        ).order_by("organization_id")
+    )
+    company_ids = {company.pk for company in companies}
+    all_depts = {
+        dept.pk: dept
+        for dept in Organization.objects.filter(
+            organization_type="DEPARTMENT",
+            company_id__in=company_ids,
+        ).order_by("organization_id")
+    }
+
+    def _active_department_chain(dept):
+        seen = set()
+        node = dept
+        while node is not None and node.pk not in company_ids:
+            if node.pk in seen or node.status != "ACTIVE" or node.parent_id is None:
+                return False
+            seen.add(node.pk)
+            if node.parent_id in company_ids:
+                return node.company_id == node.parent_id
+            node = all_depts.get(node.parent_id)
+        return False
+
+    departments = [
+        dept
+        for dept in all_depts.values()
+        if _active_department_chain(dept) and assign.department_allowed(dept.pk)
+    ]
+    allowed_dept_ids = {dept.pk for dept in departments}
+    positions = [
+        pos
+        for pos in Position.objects.filter(status="ACTIVE", company_id__in=company_ids).order_by(
+            "position_id"
+        )
+        if pos.department_id is None
+        or (pos.department_id in allowed_dept_ids and position_is_selectable(pos, today))
+    ]
+    return {
+        "companies": [{"id": c.pk, "name": c.organization_name} for c in companies],
+        "departments": [
+            {"id": d.pk, "name": d.organization_name, "company_id": d.company_id}
+            for d in departments
+        ],
+        "positions": [
+            {
+                "id": p.pk,
+                "name": p.position_name,
+                "company_id": p.company_id,
+                "department_id": p.department_id,
+            }
+            for p in positions
+        ],
+    }
 
 
 def _digest(payload):
@@ -96,7 +195,7 @@ def _receipt(actor, payload, *, digest=None):
 @transaction.atomic
 def preview_historical_person(actor, payload):
     _authorize(actor, payload.department_id)
-    _require_verified_history()
+    _verify_source_evidence(payload)
     _receipt(actor, payload)
     company, department, position = _resources(payload)
     return {
@@ -111,7 +210,7 @@ def preview_historical_person(actor, payload):
 def apply_historical_person(actor, payload):
     lock_structure_mutation()
     _authorize(actor, payload.department_id)
-    _require_verified_history()
+    evidence = _verify_source_evidence(payload)
     digest = _digest(payload)
     try:
         confirmed = signing.loads(payload.preview_token, salt=SALT)
@@ -146,6 +245,7 @@ def apply_historical_person(actor, payload):
         date=payload.assignment_date,
         reason="已核验的历史人员补录",
     )
+    historical_person_source.link_verified_feishu_mapping(person, evidence)
     record_business_operation(
         actor=actor,
         action=ACTION,

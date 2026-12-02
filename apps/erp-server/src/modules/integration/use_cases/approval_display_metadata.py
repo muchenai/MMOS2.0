@@ -302,7 +302,7 @@ def enrich_approval_display(event_id, *, client=None, _payload=None, _expected_r
         return None
 
 
-def queue_approval_display_reads(*, limit=20):
+def queue_approval_display_reads(*, limit=50):
     """A bounded scheduler/command entry; never called by the receiver or user GET."""
     from ..tasks import enrich_approval_display_task
 

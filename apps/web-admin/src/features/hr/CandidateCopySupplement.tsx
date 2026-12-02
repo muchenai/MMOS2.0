@@ -3,7 +3,7 @@ import { Alert, Button, DatePicker, Form, Input, Modal, Table } from "antd";
 import type { Dayjs } from "dayjs";
 import { hrApi, type CandidateCopyInput, type CandidateCopyResult } from "./api";
 
-type CopyForm = { json: string; arrival: [Dayjs, Dayjs] };
+type CopyForm = { json: string; arrival?: [Dayjs | null, Dayjs | null] | null };
 const outcomes = { internal: "可导入", external: "兼职分流", review: "待核对", skip: "跳过" };
 const links = {
   ready: "已核验", missing: "缺少招聘编号", duplicate: "招聘编号重复",
@@ -60,6 +60,12 @@ export function CandidateCopySupplement({ close, onApplied }: { close: () => voi
   }
 
   function preview({ json, arrival }: CopyForm) {
+    const start = arrival?.[0];
+    const end = arrival?.[1];
+    if (!start || !end) {
+      setError("请选择完整的到岗日期区间。");
+      return;
+    }
     try {
       const records: unknown = JSON.parse(json);
       if (!Array.isArray(records) || records.length < 1 || records.length > 200) {
@@ -69,8 +75,8 @@ export function CandidateCopySupplement({ close, onApplied }: { close: () => voi
       void submit({
         records,
         apply: false,
-        arrival_from: arrival[0].format("YYYY-MM-DD"),
-        arrival_through: arrival[1].format("YYYY-MM-DD"),
+        arrival_from: start.format("YYYY-MM-DD"),
+        arrival_through: end.format("YYYY-MM-DD"),
       });
     } catch {
       setError("请输入包含 1 至 200 条脱敏记录的 JSON 数组。");

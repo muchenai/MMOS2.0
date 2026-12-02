@@ -296,6 +296,8 @@ export const api = {
     result(erpApi.POST("/api/v1/hr/historical-people", { body })),
   checkHistoricalPerson: (employee_no: string) =>
     result(erpApi.GET("/api/v1/hr/historical-person-check", { params: { query: { employee_no } } }), false),
+  historicalPersonOptions: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/hr/historical-people/options", { signal }), false),
   savePerson: (body: Schema["PersonInput"], person_id?: number) =>
     person_id
       ? result(

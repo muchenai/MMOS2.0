@@ -57,27 +57,34 @@ function WorkLocationsContent({ capabilities }: { capabilities: Capabilities }) 
   // 权限撤销或读取被拒绝时关闭表单，恢复权限后也不复活旧编辑内容。
   if (editor && (!state.data || !(editor.row ? canEdit : canCreate))) setEditor(undefined);
   // 搜索只过滤已获授权的列表，不改变服务器的数据访问范围。
-  const items = state.data?.items.filter(row => row.name.includes(search.trim()) || row.code.includes(search.trim())) ?? [];
+  const term = search.trim().toLowerCase();
+  const items = state.data?.items.filter(row => !term || row.name.toLowerCase().includes(term) || row.code.toLowerCase().includes(term)) ?? [];
   return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
     <Space wrap>
-      <Input.Search aria-label="搜索工作地点" placeholder="地点名称或编号" onSearch={setSearch} />
+      <Input.Search
+        allowClear
+        aria-label="搜索工作地点"
+        placeholder="地点名称或编号"
+        onChange={event => { if (!event.target.value) setSearch(''); }}
+        onSearch={setSearch}
+      />
       <Button aria-label="刷新列表" loading={state.loading} onClick={state.reload}>刷新列表</Button>
       {canCreate && <Button type="primary" disabled={state.loading || !!state.error} onClick={() => setEditor({})}>新增地点</Button>}
     </Space>
     {state.error && state.data && <Alert type="error" title="地点更新失败，保留上次读取结果" action={<Button onClick={state.reload}>重试</Button>} />}
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<Location>
-      rowKey="id" dataSource={items} scroll={{ x: 900 }} pagination={{ pageSize: 10 }} columns={[
-        { title: '编号', dataIndex: 'code' },
-        { title: '工作地点', dataIndex: 'name' },
-        { title: '地址', dataIndex: 'address' },
-        { title: '状态', dataIndex: 'status', render: statusLabel },
-        { title: '有效性', dataIndex: 'validity_mode', render: modeLabel },
-        { title: '启用时间', dataIndex: 'valid_from', render: value => value ?? '—' },
-        { title: '截止日期', dataIndex: 'valid_until', render: value => value ?? '—' },
-        { title: '来源编号', dataIndex: 'source_code', render: value => value || '—' },
-        { title: '变更后工作地点', dataIndex: 'source_changed_location', render: value => value || '—' },
-        { title: '当前可选', dataIndex: 'selectable', render: value => <Tag color={value ? 'green' : 'default'}>{value ? '可选' : '不可选'}</Tag> },
-        { title: '操作', render: (_, row) => <Space>
+      rowKey="id" dataSource={items} scroll={{ x: 1320 }} pagination={{ pageSize: 10 }} columns={[
+        { title: '编号', dataIndex: 'code', width: 120 },
+        { title: '工作地点', dataIndex: 'name', width: 140 },
+        { title: '地址', dataIndex: 'address', width: 200 },
+        { title: '状态', dataIndex: 'status', width: 88, render: statusLabel },
+        { title: '有效性', dataIndex: 'validity_mode', width: 100, render: modeLabel },
+        { title: '启用时间', dataIndex: 'valid_from', width: 112, render: value => value ?? '—' },
+        { title: '截止日期', dataIndex: 'valid_until', width: 112, render: value => value ?? '—' },
+        { title: '来源编号', dataIndex: 'source_code', width: 120, render: value => value || '—' },
+        { title: '变更后工作地点', dataIndex: 'source_changed_location', width: 140, render: value => value || '—' },
+        { title: '当前可选', dataIndex: 'selectable', width: 92, render: value => <Tag color={value ? 'green' : 'default'}>{value ? '可选' : '不可选'}</Tag> },
+        { title: '操作', width: 140, render: (_, row) => <Space>
           {canEdit && <Button disabled={state.loading || !!state.error} onClick={() => setEditor({ row })}>编辑</Button>}
           {canDelete && <Button danger disabled={state.loading || !!state.error} onClick={() => { setDeleting(row); }}>删除</Button>}
         </Space> },

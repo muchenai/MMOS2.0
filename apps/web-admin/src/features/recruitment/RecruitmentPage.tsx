@@ -44,7 +44,7 @@ function RecruitmentList({ navigate }: { navigate: (path: string) => void }) {
     const query = { search, status, hr_person_id: hr, delivery_status: deliveryStatus, offset, limit: 20 };
     return from && to ? loadRecruitmentPeriod(query, from, to, signal) : recruitmentApi.list(query, signal);
   }, [search, status, hr, deliveryStatus, offset, from, to]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true });
-  return <Card ref={list} className="erp-sticky-list" title="招聘提报" extra={options.data?.capabilities.can_submit && <RecruitmentEntry source="RECRUITMENT" />}>
+  return <Card ref={list} className="erp-sticky-list" title="招聘提报" extra={options.data?.capabilities.can_submit && <RecruitmentEntry source="RECRUITMENT" onSaved={() => { setPage(1); state.reload(); }} />}>
     <Space wrap role="search" aria-label="招聘提报筛选" className="recruitment-list-filters" style={{ width: "100%", paddingBlock: "8px 12px" }}>
       <Input.Search aria-label="搜索招聘提报" placeholder="搜索项目、岗位或申请人" allowClear onSearch={value => { setSearch(value); setPage(1); setSelected([]); }} style={{ width: 280 }} />
       <Select aria-label="业务状态" placeholder="全部状态" allowClear value={status} options={Object.entries(statuses).map(([value, label]) => ({ value, label }))} style={{ width: 150 }} onChange={value => { setStatus(value); setPage(1); setSelected([]); }} />

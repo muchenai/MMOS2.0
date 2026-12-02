@@ -17,6 +17,7 @@ from ..feishu.approval_field_mapping import MAPPINGS
 from ..feishu.apps import approval_app
 from ..feishu.oauth_client import FeishuError
 from ..models import (
+    ApprovalDisplayMetadata,
     ApprovalExecutionCommand,
     ApprovalExecutionJob,
     ApprovalExecutionPolicy,
@@ -249,6 +250,35 @@ def _finish(job, state, error="", *, retry=False):
         current.save()
 
 
+def _sync_display_projection_for_confirmed_event(job, event):
+    """Carry forward already-read display metadata across unchanged status polls."""
+    from .approval_observation import _dispatch_display_enrichment
+
+    projection = (
+        ApprovalDisplayMetadata.objects.select_for_update(of=("self",))
+        .select_related("source_event")
+        .filter(
+            config_id=job.config_id,
+            instance_code=job.instance_code,
+            approval_code=job.approval_code,
+        )
+        .first()
+    )
+    if (
+        projection is not None
+        and projection.status == "READ"
+        and projection.config_version == job.config.version
+        and projection.source_event is not None
+        and projection.source_event.approval_status == event.approval_status
+        and (projection.lease_until is None or projection.lease_until <= timezone.now())
+    ):
+        projection.source_event = event
+        projection.source_event_version = event.event_version
+        projection.save(update_fields=["source_event", "source_event_version", "updated_at"])
+        return
+    transaction.on_commit(lambda pk=event.pk: _dispatch_display_enrichment(pk), robust=True)
+
+
 def _confirm(job, detail):
     from .approval_execution_policy import _digest
 
@@ -330,6 +360,7 @@ def _confirm(job, detail):
         )
         current.confirmed_event = event
         current.save()
+        _sync_display_projection_for_confirmed_event(current, event)
         return event
 
 

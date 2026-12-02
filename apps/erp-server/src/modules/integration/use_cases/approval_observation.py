@@ -43,6 +43,22 @@ def _dispatch_execution_observation(event_id):
         logger.warning("hr_approval_observation_queue_unavailable")
 
 
+def _dispatch_display_enrichment(event_id):
+    from ..tasks import enrich_approval_display_task as task
+
+    try:
+        with task.app.connection_for_write(connect_timeout=0.5) as broker:
+            broker.transport_options = {
+                **broker.transport_options,
+                "socket_connect_timeout": 0.5,
+                "socket_timeout": 0.5,
+                "retry_on_timeout": False,
+            }
+            task.apply_async(args=[event_id], connection=broker, retry=False)
+    except Exception:
+        logger.warning("hr_approval_display_queue_unavailable")
+
+
 def _config(*, lock=False):
     if (
         not settings.FEISHU_APPROVAL_WEBSOCKET_ENABLED
@@ -119,6 +135,8 @@ def observe_approval_event(body: bytes):
             from ..services import request_attendance_event_read
 
             request_attendance_event_read(row.pk)
+        elif created:
+            transaction.on_commit(lambda: _dispatch_display_enrichment(row.pk), robust=True)
         if created and (
             event.approval_code in OUTING_CODES or profile and event.approval_code == profile.code
         ):

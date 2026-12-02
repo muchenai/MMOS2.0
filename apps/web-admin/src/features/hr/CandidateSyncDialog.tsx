@@ -6,7 +6,7 @@ import { hrApi, type CandidateSyncInput, type CandidateSyncJob } from "./api";
 import { candidateIssue, formatSourceTime } from "./candidateSourceLabels";
 
 export type CandidateSyncPermissions = { view: boolean; sync: boolean; supplement: boolean };
-type SupplementValues = { name?: string; arrival?: [Dayjs, Dayjs] };
+type SupplementValues = { name?: string; arrival?: [Dayjs | null, Dayjs | null] | null };
 const kindLabels = { regular: "常规新增", refresh: "已知记录刷新", supplement: "人事补采", arrival: "到岗区间同步" };
 const stateLabels = { PENDING: "待执行", RUNNING: "处理中", PARTIAL: "部分完成", FAILED: "失败", SUCCEEDED: "完成" };
 const outcomeLabels: Record<string, string> = {
@@ -76,14 +76,20 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
 
   function supplement({ name, arrival }: SupplementValues) {
     const normalized = name?.trim();
-    if (!normalized && !arrival) {
+    const start = arrival?.[0];
+    const end = arrival?.[1];
+    if ((start && !end) || (!start && end)) {
+      setError("请选择完整的报到日期区间。");
+      return;
+    }
+    if (!normalized && (!start || !end)) {
       setError("请填写姓名或完整的报到日期区间。");
       return;
     }
     submit({
       kind: "supplement", name: normalized || undefined,
-      arrival_from: arrival?.[0].format("YYYY-MM-DD"),
-      arrival_through: arrival?.[1].format("YYYY-MM-DD"),
+      arrival_from: start?.format("YYYY-MM-DD"),
+      arrival_through: end?.format("YYYY-MM-DD"),
     });
   }
 
@@ -102,7 +108,15 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
         title={error || mutation.error?.message || job.error?.message || history.error?.message} />}
       {accepted && (!state || inProgress(state)) && <Alert type="info" title="任务已受理，正在等待处理结果" />}
       {permissions.sync && <Space wrap>
-        <Form<{ arrival: [Dayjs, Dayjs] }> layout="inline" onFinish={({ arrival }) => submit({ kind: "arrival", arrival_from: arrival[0].format("YYYY-MM-DD"), arrival_through: arrival[1].format("YYYY-MM-DD") })}>
+        <Form<{ arrival?: [Dayjs | null, Dayjs | null] | null }> layout="inline" onFinish={({ arrival }) => {
+          const start = arrival?.[0];
+          const end = arrival?.[1];
+          if (!start || !end) {
+            setError("请选择完整的日期区间。");
+            return;
+          }
+          submit({ kind: "arrival", arrival_from: start.format("YYYY-MM-DD"), arrival_through: end.format("YYYY-MM-DD") });
+        }}>
           <Form.Item name="arrival" label="人员到岗日期" rules={[{ required: true, message: "请选择完整日期区间" }]}><DatePicker.RangePicker /></Form.Item>
           <Button type="primary" htmlType="submit" loading={mutation.pending}>手动同步</Button>
         </Form>

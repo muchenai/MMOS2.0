@@ -33,6 +33,7 @@ from ..models import (
     IntegrationInboxEvent,
     approval_execution_types,
 )
+from .approval_display import EXECUTION_ERRORS
 
 OPERATION = "integration.configure_hr_approvals"
 
@@ -493,7 +494,10 @@ def approval_execution_jobs(actor, config_id, *, q="", offset=0, limit=20):
                 ),
                 state=job.state,
                 execution_error=(
-                    "核验未完成，请检查飞书读取权限、身份映射与执行授权后重新核验。"
+                    EXECUTION_ERRORS.get(
+                        job.error_code,
+                        "核验未完成，请检查飞书读取权限、身份映射与执行授权后重新核验。",
+                    )
                     if job.error_code
                     else None
                 ),

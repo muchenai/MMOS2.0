@@ -175,7 +175,16 @@ export function FormalCandidatesPage({ syncPermissions, navigate }: {
         } },
         { title: "应聘岗位", dataIndex: "role", width: 150, ellipsis: true, render: textOrDash },
         { title: "工作地点", dataIndex: "work_location", width: 128, ellipsis: true, render: textOrDash },
-        { title: "需求项目", dataIndex: "project", width: 170, ellipsis: true, render: textOrDash },
+        { title: "需求项目", dataIndex: "project", width: 190, render: (value, row) => {
+          const confirmed = row.training_project_name || row.training_department_name;
+          if (confirmed && confirmed !== value) {
+            return <Space orientation="vertical" size={0}>
+              <span>{confirmed}</span>
+              {value && <Typography.Text type="secondary" style={{ fontSize: 12 }}>来源：{textOrDash(value)}</Typography.Text>}
+            </Space>;
+          }
+          return textOrDash(confirmed ?? value);
+        } },
         { title: "招聘联络人", dataIndex: "recruiter", width: 108, render: textOrDash },
         { title: "第一天状态", dataIndex: "first_day_status", width: 112, render: value => value ?? "待评定" },
         { title: "培训结果评定", key: "training", width: 126, render: (_, row) => trainingResult(row) },
@@ -224,6 +233,11 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
         { key: "employee", label: "当前员工编号", children: candidate.employee_no ?? "待核验或发号" },
         { key: "effective", label: "当前第一天状态", children: candidate.first_day_status ?? "待评定" },
         { key: "result", label: "当前培训结果", children: trainingResult(candidate) },
+        ...(candidate.training_project_name || candidate.training_department_name ? [{
+          key: "scope",
+          label: "当前培训归属",
+          children: candidate.training_project_name || candidate.training_department_name,
+        }] : []),
       ]} />
       {candidate.source_issues.length > 0 && <div style={{ background: "#fff7e6", border: "1px solid #ffd591", borderRadius: 8, padding: "10px 12px" }}>
         <Typography.Text style={{ fontSize: 12, color: "#ad4e00" }}>待核对事项（{candidate.source_issues.length}）</Typography.Text>
