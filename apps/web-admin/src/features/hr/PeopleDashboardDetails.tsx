@@ -52,11 +52,11 @@ export function PeopleDashboardDetails({ request, onClose }: { request: DetailsR
         rowKey={row => `${row.event_type}-${row.person_id}-${row.business_date}-${row.source_id ?? "none"}`}
         dataSource={details.data.items}
         pagination={false}
-        scroll={{ x: 1060 }}
+        scroll={{ x: 1088 }}
         tableLayout="fixed"
         locale={{ emptyText: `当前期间没有${eventLabels[eventType]}记录` }}
         columns={[
-          { title: "员工编号", dataIndex: "employee_no", width: 92, render: (value: string | null) => value ?? "—" },
+          { title: "员工编号", dataIndex: "employee_no", width: 120, className: "people-dashboard-employee-no", render: (value: string | null) => value ?? "—" },
           { title: "姓名", dataIndex: "name", width: 88, ellipsis: { showTitle: true } },
           { title: "类型", dataIndex: "event_type", width: 64, render: detailEventLabel },
           { title: dateTitles[eventType], dataIndex: "business_date", width: 104 },

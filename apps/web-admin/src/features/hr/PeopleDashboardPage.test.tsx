@@ -96,7 +96,7 @@ it("shows the period, headline cards and a folded data notice without loading de
 it.each([
   ["hire_date", "入职日期来源待核实，暂不统计入职人数和人次。"],
   ["training_day_one", "培训首日来源待核实，暂不统计入职人数和人次。"],
-  ["employment_type", "员工类型来源待核实，相关分组标记为待核实。"],
+  ["employment_type", "员工类型按档案现有取值归类，来源尚未与飞书逐值核实。"],
 ])("explains only the affected source for %s", async (field, expected) => {
   vi.mocked(peopleDashboardApi.read).mockResolvedValue({
     ...summary, source_status: "PARTIAL", issues: [],
@@ -217,6 +217,76 @@ it("reports a reversed date range instead of querying or collapsing it", async (
     preset: "custom", date_from: "2026-10-01", date_to: "2026-10-15",
   }), expect.anything()));
   expect(screen.queryByText("结束日期不能早于开始日期")).not.toBeInTheDocument();
+});
+
+async function selectPreset(label: string) {
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "统计期间" }));
+  fireEvent.click(await screen.findByText(label, { selector: ".ant-select-item-option-content" }));
+}
+
+it("三种图表的提示都脱离裁切容器", async () => {
+  mount();
+  await screen.findByRole("img", { name: "部门占比" });
+  for (const title of ["部门占比", "部门人数对比", "入离职趋势"]) {
+    expect(chart.option[title]).toMatchObject({ tooltip: { appendTo: "body", confine: true } });
+  }
+});
+
+it("慢请求下先预览本年，切全部不猜起点，迟到响应不覆盖当前期间", async () => {
+  mount();
+  await screen.findByRole("img", { name: "入离职趋势" });
+  let finishYear!: () => void;
+  let finishAll!: () => void;
+  const respond = (from: string) => ({ ...summary, period: { ...summary.period, date_from: from } }) as never;
+  vi.mocked(peopleDashboardApi.read)
+    .mockImplementationOnce(() => new Promise(done => { finishYear = () => done(respond("2026-01-01")); }))
+    .mockImplementationOnce(() => new Promise(done => { finishAll = () => done(respond("2019-03-04")); }));
+  const start = screen.getByRole("textbox", { name: "开始日期" });
+  await selectPreset("本年");
+  await waitFor(() => expect(start).toHaveValue("2026-01-01"));
+  expect(screen.getByText(/正在加载…/)).toHaveAttribute("role", "status");
+  expect(within(screen.getByRole("region", { name: "入离职趋势" })).getByText(/按日/)).toBeVisible();
+  await selectPreset("全部");
+  expect(start).toBeDisabled();
+  expect(start).toHaveAttribute("placeholder", "计算中…");
+  expect(screen.getByRole("textbox", { name: "结束日期" })).toHaveValue("2026-11-25");
+  await act(async () => finishAll());
+  await act(async () => finishYear());
+  expect(start).toBeEnabled();
+  await waitFor(() => expect(start).toHaveValue("2019-03-04"));
+  expect(screen.queryByText(/正在加载…/)).not.toBeInTheDocument();
+});
+
+it("期间刷新失败时日期框回到屏幕上数据对应的区间", async () => {
+  mount();
+  await screen.findByRole("img", { name: "入离职趋势" });
+  vi.mocked(peopleDashboardApi.read).mockRejectedValueOnce(new Error("刷新失败"));
+  await selectPreset("本周");
+  await screen.findByText("看板刷新失败，显示上次结果");
+  expect(screen.getByRole("textbox", { name: "开始日期" })).toHaveValue("2026-11-01");
+});
+
+it.each(["员工类型占比", "员工类型人数对比"])("%s 使用相同分类、人数、颜色和下钻键", async title => {
+  mount();
+  await screen.findByRole("img", { name: "部门占比" });
+  vi.mocked(peopleDashboardApi.read).mockResolvedValueOnce({ ...summary, dimension: "employment_type",
+    source_field_status: { ...summary.source_field_status, employment_type: "NEEDS_CONFIRMATION" },
+    structure: [
+      { key: "employment_type:type:FULL_TIME", label: "全职", people_count: 2, ratio: 0.5, state: "HISTORY_UNVERIFIED" },
+      { key: "employment_type:unfilled", label: "未填写", people_count: 1, ratio: 0.25, state: "UNFILLED" },
+      { key: "employment_type:raw:实习-弃用", label: "实习-弃用", people_count: 1, ratio: 0.25, state: "HISTORY_UNVERIFIED" },
+    ] } as never);
+  fireEvent.click(screen.getByText("员工类型"));
+  await screen.findByRole("img", { name: title });
+  expect(screen.getByText("按档案现有取值归类，员工类型来源待核实")).toBeVisible();
+  const labels = ["全职", "未填写", "实习-弃用（历史待核实）"];
+  const marks = [2, 1, 1].map((value, i) => ({ value, itemStyle: { color: i === 0 ? hireColor : unverifiedColor } }));
+  expect(chart.option["员工类型占比"]).toMatchObject({ series: [{ data: marks.map((mark, i) => ({ ...mark, name: labels[i] })) }] });
+  expect(chart.option["员工类型人数对比"]).toMatchObject({ xAxis: { data: labels }, series: [{ data: marks }] });
+  act(() => chart.select[title]?.("全职", 0));
+  await waitFor(() => expect(peopleDashboardApi.details).toHaveBeenCalledWith(expect.objectContaining({
+    dimension: "employment_type", group_key: "employment_type:type:FULL_TIME", event_type: "active",
+  }), expect.anything()));
 });
 
 it("keeps unverified groups out of the ranked slices and lists every group on demand", async () => {

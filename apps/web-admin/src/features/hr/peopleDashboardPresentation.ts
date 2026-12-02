@@ -52,6 +52,17 @@ export function issueObjectText(item: IssueObject) {
   return item.detail ? `${who}：${item.detail}` : who;
 }
 
+export function presetRange(preset: PeopleDashboardQuery["preset"], until: string): [string, string] | undefined {
+  const end = dayjs(until);
+  switch (preset) {
+    case "today": return [until, until];
+    case "week": return [end.subtract((end.day() + 6) % 7, "day").format("YYYY-MM-DD"), until];
+    case "month": return [end.startOf("month").format("YYYY-MM-DD"), until];
+    case "year": return [end.startOf("year").format("YYYY-MM-DD"), until];
+    default: return undefined;
+  }
+}
+
 /** Daily points for a month or less, weekly up to about half a year, monthly beyond. */
 export function granularityFor(preset: PeopleDashboardQuery["preset"], range?: [string, string]): Granularity {
   if (preset === "today" || preset === "week" || preset === "month") return "day";
@@ -65,6 +76,27 @@ export const scopeText = (from: string, to: string) => from === to ? from : `${f
 
 export function periodLabel(start: string, granularity: Granularity) {
   return granularity === "month" ? dayjs(start).format("YYYY-MM") : dayjs(start).format("MM-DD");
+}
+
+const groupLabel = (group: Group) => group.state === "VALID" || group.label === stateLabel(group.state)
+  ? group.label : `${group.label}（${stateLabel(group.state)}）`;
+
+const employmentColors: Record<string, string> = {
+  FULL_TIME: seriesColors[0], INTERN: seriesColors[1], STUDENT_INTERN: seriesColors[2],
+  FORMER_INTERN: seriesColors[3], PART_TIME_LABOR: seriesColors[4],
+};
+
+/** 员工类型逐项显示；颜色只区分档案分类，不代表来源已核实。 */
+export function employmentStructure(groups: readonly Group[]) {
+  const prefix = "employment_type:type:";
+  const bars = [...groups].sort((a, b) => b.people_count - a.people_count).map(group => {
+    const known = group.key.startsWith(prefix);
+    return { ...group, label: known ? group.label : groupLabel(group),
+      color: known ? employmentColors[group.key.slice(prefix.length)] ?? otherColor : unverifiedColor };
+  });
+  const slices: StructureSlice[] = bars;
+  return { bars, slices, pending: bars.filter(group => !group.key.startsWith(prefix)),
+    total: bars.reduce((sum, group) => sum + group.people_count, 0) };
 }
 
 export type StructureSlice = { key: string; label: string; people_count: number; ratio: number; color: string; note?: string };
@@ -88,9 +120,10 @@ export function foldStructure(groups: readonly Group[], top = 5) {
     key: "pending", label: "待核实/未填写", color: unverifiedColor,
     people_count: pending.reduce((sum, group) => sum + group.people_count, 0),
     ratio: pending.reduce((sum, group) => sum + group.ratio, 0),
-    note: pending.map(group => `${group.label}（${stateLabel(group.state)}）`).join("、"),
+    note: pending.map(groupLabel).join("、"),
   });
   // The bar chart lists every group: verified ones first, then the pending ones in gray.
-  const bars = [...valid, ...pending];
+  const bars = [...valid, ...pending].map(group => ({ ...group, label: groupLabel(group),
+    color: group.state === "VALID" ? hireColor : unverifiedColor }));
   return { slices, valid, pending, bars, total: groups.reduce((sum, group) => sum + group.people_count, 0) };
 }
