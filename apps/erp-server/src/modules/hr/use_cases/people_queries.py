@@ -145,7 +145,9 @@ def people_page(
         raise HttpError(422, "入职日期起点不能晚于终点")
     # 先按权限限定可见人员，再筛选和计数，分页总数才与列表一致。
     scoped_rows = rows
-    rows = rows.filter(Q(name__icontains=search) | Q(employee_no__icontains=search))
+    term = (search or "").strip()
+    if term:
+        rows = rows.filter(Q(name__icontains=term) | Q(employee_no__icontains=term))
     filters = {
         "organization_id": department_id,
         "position_id": position_id,

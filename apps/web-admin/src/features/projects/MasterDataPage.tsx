@@ -451,10 +451,15 @@ function LoadedMasterDataPage({
       {kind === "customers" && !customerRead ? <Alert type="info" title="可新增客户，当前未授权查看客户列表。" /> : <>
       {ledgerSlot(slots?.filters, <FilterPanel>
         <Input.Search
+          allowClear
           aria-label={`搜索${title}`}
           placeholder={kind === "customers" ? "搜索客户编号、名称、全称或税号" : `搜索${title}编号或名称`}
           value={searchInput}
-          onChange={event => setSearchInput(event.target.value)}
+          onChange={event => {
+            const value = event.target.value;
+            setSearchInput(value);
+            if (!value && search) onSearch("");
+          }}
           onSearch={onSearch}
         />
         {identityMode && (['login_state', 'hr_state'] as const).map(field => <Select key={field} aria-label={field === 'login_state' ? '通讯录关联状态' : '审批关联状态'} value={linkFilters[field]} onChange={value => onLinkFilters({ ...linkFilters, [field]: value })} style={{ minWidth: 160 }} options={[{ value: '', label: field === 'login_state' ? '全部通讯录关联状态' : '全部审批关联状态' }, ...Object.entries(linkLabels).map(([value, label]) => ({ value, label }))]} />)}
@@ -515,7 +520,7 @@ function LoadedMasterDataPage({
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        scroll={{ x: kind === "customers" ? 1500 : 1280 }}
+        scroll={{ x: kind === "customers" ? 1500 : 1760 }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={framedCustomers ? false : {
           current: page,

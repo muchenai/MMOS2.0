@@ -95,19 +95,19 @@ export function OnboardingContracts({ navigate, canReadHistory = false }: { navi
     {exporting.error && <Alert type="error" title={exporting.error.message} />}
     {selectedForExport.length > 30 && <Alert type="warning" title="每次可导出最多 30 份合同。" />}
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> :
-      <AntTable<LocalOnboardingContractRow> sticky scroll={{ x: 820 }} rowKey="onboarding_id" loading={state.loading} dataSource={rows ?? []}
+      <AntTable<LocalOnboardingContractRow> sticky scroll={{ x: 960 }} rowKey="onboarding_id" loading={state.loading} dataSource={rows ?? []}
         rowSelection={canExport ? {
           selectedRowKeys: selectedForExport,
           onChange: keys => setExportSelection(keys.map(Number)),
           getCheckboxProps: row => ({ disabled: !row.can_export_original }),
         } : undefined}
         locale={{ emptyText: query || status || executionStatus ? "没有符合条件的入职合同" : "暂无入职合同" }} columns={[
-          { title: "姓名", dataIndex: "person_name", render: value => value || "—" },
-          { title: "招聘编号", dataIndex: "recruitment_number", render: value => value || "—" },
-          { title: "发起状态", render: (_, row) => launchLabels[row.launch_status] },
-          { title: "签署状态", render: (_, row) => signingLabels[row.contract_status] },
-          { title: "执行状态", render: (_, row) => row.execution ? executionLabels[row.execution.state] : "—" },
-          { title: "原件归档", render: (_, row) => archiveLabel(row) },
+          { title: "姓名", dataIndex: "person_name", width: 120, render: value => value || "—" },
+          { title: "招聘编号", dataIndex: "recruitment_number", width: 160, render: value => value || "—" },
+          { title: "发起状态", width: 120, render: (_, row) => launchLabels[row.launch_status] },
+          { title: "签署状态", width: 110, render: (_, row) => signingLabels[row.contract_status] },
+          { title: "执行状态", width: 120, render: (_, row) => row.execution ? executionLabels[row.execution.state] : "—" },
+          { title: "原件归档", width: 120, render: (_, row) => archiveLabel(row) },
           { title: "操作", width: 112, render: (_, row) =>
             <Button type="link" onClick={() => setDetailId(row.onboarding_id)}>查看详情</Button> },
         ]} />}

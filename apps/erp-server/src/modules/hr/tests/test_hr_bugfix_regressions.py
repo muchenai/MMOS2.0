@@ -82,3 +82,17 @@ def test_first_day_pending_filter_includes_project_v1_candidates_without_status(
     page = services.candidate_page(actor, query=CandidatePageQuery(first_day="pending"))
     ids = {item["id"] for item in page["items"]}
     assert ids == {c_none.pk, c_empty.pk, c_waiting.pk}
+
+
+def test_people_page_strips_whitespace_in_search(django_user_model):
+    from modules.hr.models import Person
+
+    actor = django_user_model.objects.create_user(username="hr_people_search", is_staff=True)
+    actor.user_permissions.add(
+        *Permission.objects.filter(content_type__app_label="hr", codename="manage_people")
+    )
+    person = Person.objects.create(employee_no="MCE000999", name="张去空格")
+    result = services.people_page(actor, search="  MCE000999  ")
+    assert [item["person_id"] for item in result["items"]] == [person.pk]
+    result_by_name = services.people_page(actor, search=" 张去空格 ")
+    assert [item["person_id"] for item in result_by_name["items"]] == [person.pk]
