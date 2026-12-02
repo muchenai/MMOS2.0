@@ -4,6 +4,7 @@ import type { Schema } from '../projects/api';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { OnboardingContractStatus, PersonnelStage } from './PersonnelStatus';
+import { employmentTypeLabel } from './employmentTypeLabels';
 import { personnelSourceValue } from './personnelSourceValues';
 
 const personTypeLabels: Record<string, string> = {
@@ -28,7 +29,7 @@ export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['Perso
     { key: 'special-plans', label: '特殊计划', children: row.special_plans?.length ? row.special_plans.map(plan => <Tag key={plan}>{plan}</Tag>) : '暂无已确认计划' },
     { key: 'on-duty', label: '在岗时长', children: row.on_duty_days == null ? '待核实' : `${row.on_duty_days} 天` },
     { key: 'person-type', label: '人员类型', children: row.person_type ? personTypeLabels[row.person_type] ?? row.person_type : '待核对' },
-    { key: 'type', label: '用工类型', children: row.employment_type || '—' },
+    { key: 'type', label: '用工类型', children: employmentTypeLabel(row.employment_type) || '—' },
     { key: 'level', label: '职级', children: row.job_level || '—' },
     ...(monthlyCostLabel ? [{ key: 'cost-label', label: '人员成本级别', children: monthlyCostLabel }] : []),
     { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status} /> },

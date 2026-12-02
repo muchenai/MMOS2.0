@@ -3,6 +3,7 @@ import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, S
 import type { Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { employmentTypeLabel } from './employmentTypeLabels';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
 import { hrApi, type ContractRenewalDiscoveryResult, type ContractRenewalPage, type ContractRenewalQuery } from './api';
@@ -256,7 +257,7 @@ function RenewalDetailDrawer({ renewalId, onClose, canManage, canViewOriginal }:
         description={row.discovery_issues.map(issue => <div key={issue}>{issue}</div>)} style={{ marginBottom: 16 }} />}
       <Descriptions bordered column={1} size="small" title="人员信息" items={[
         { key: 'person', label: '人员', children: `${row.person_name || '待核对'} · ${row.employee_no || '暂无工号'}` },
-        { key: 'type', label: '员工类型', children: row.employee_type || '待核对' },
+        { key: 'type', label: '员工类型', children: employmentTypeLabel(row.employee_type) || '待核对' },
         { key: 'department', label: '部门', children: row.department_name || '待核对' },
         { key: 'position', label: '岗位', children: row.position_name || '待核对' },
         { key: 'manager', label: '归属PM', children: row.manager_name || '待核对' },

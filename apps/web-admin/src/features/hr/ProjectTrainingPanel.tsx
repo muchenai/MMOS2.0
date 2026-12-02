@@ -262,15 +262,15 @@ export function ProjectTrainingPanel({
             : []),
           {
             key: "writeback",
-            label: "候选人库回写",
+            label: "飞书同步状态",
             children:
               (
                 {
-                  pending: "待回写",
-                  running: "回写中",
+                  pending: "待同步",
+                  running: "同步中",
                   blocked: "配置待核对",
-                  failed: "回写失败",
-                  succeeded: "已回写",
+                  failed: "同步失败",
+                  succeeded: "已同步飞书",
                   superseded: "已由后续结论替代",
                 } as Record<string, string>
               )[training.writeback_state ?? ""] ?? "待处理",
@@ -372,7 +372,7 @@ export function ProjectTrainingPanel({
           loading={mutation.pending}
           onClick={() => void mutation.run(() => projectTrainingApi.retryWriteback(row.id), saved)}
         >
-          重试候选人库回写
+          重新同步到飞书
         </Button>
       )}
       {row.onboarding_link_issue && (
@@ -414,7 +414,7 @@ export function ProjectTrainingPanel({
           <Alert
             type="info"
             showIcon
-            title="通过后将立即进入入职清单并回写候选人库。"
+            title="通过后将立即进入入职清单并同步至飞书候选人库。"
             description={`请确认${dayLabel(confirmingDay)}实际培训结果为通过；评定后本次培训即结束。`}
           />
         </Modal>
