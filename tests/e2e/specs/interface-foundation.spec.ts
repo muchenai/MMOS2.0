@@ -29,7 +29,7 @@ for (const [path, title, imageName] of [
   if (path === "/projects") {
     await expect(page.getByRole("searchbox", { name: "搜索项目" })).toBeVisible();
   } else {
-    await expect(page.getByRole("heading", { name: title, exact: true })).toHaveCSS("font-size", "24px");
+    await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toHaveCSS("font-size", path === "/requirements/new" ? "22px" : "18px");
   }
   await expect(page.locator(".erp-sidebar")).toHaveCSS("background-image", /linear-gradient/);
   await expect(page.locator(".erp-sidebar")).toHaveCSS("background-color", "rgb(247, 250, 255)");
@@ -41,13 +41,13 @@ for (const [path, title, imageName] of [
     await page.getByRole("button", { name: /取消/ }).click();
   }
   if (path === "/requirements/new") {
-    await page.getByRole("textbox", { name: "原始需求文字" }).fill("项目名称：客服语音标注；业务类型：语音标注");
-    await page.getByRole("button", { name: "识别并填充" }).click();
+    await page.getByRole("textbox", { name: "需求原文" }).fill("项目名称：客服语音标注；业务类型：语音标注");
+    await page.getByRole("button", { name: "识别填充" }).click();
     await expect(page.getByRole("textbox", { name: /需求名称$/ })).toHaveValue("客服语音标注");
   }
   await page.screenshot({ path: testInfo.outputPath(`${imageName}-desktop.png`), fullPage: true, animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
-  if (path === "/requirements/new") expect((await page.getByRole("textbox", { name: "原始需求文字" }).boundingBox())!.height).toBeLessThanOrEqual(280);
+  if (path === "/requirements/new") expect((await page.getByRole("textbox", { name: "需求原文" }).boundingBox())!.height).toBeLessThanOrEqual(280);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath(`${imageName}-mobile.png`), fullPage: true, animations: "disabled" });
   expect(writes).toEqual([]);
