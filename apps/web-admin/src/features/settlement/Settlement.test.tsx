@@ -24,7 +24,7 @@ it.each(["modal", "page"])("shows Chinese acceptance actions and recorded operat
   </ConfigProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
   const history = mode === "modal" ? await screen.findByRole("dialog") : await screen.findByRole("region", { name: "验收详情" });
-  expect(await within(history).findByRole("columnheader", { name: "操作人" })).toBeVisible();
+  await waitFor(() => expect(within(history).getByRole("columnheader", { name: "操作人" })).toBeVisible());
   expect(within(history).getByText("审核退回")).toBeVisible();
   expect(within(history).getByText("财务交接完成")).toBeVisible();
   expect(within(history).getByText("报价变更")).toBeVisible();
