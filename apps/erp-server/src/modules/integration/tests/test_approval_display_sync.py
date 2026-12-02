@@ -125,3 +125,15 @@ def test_poll_recreates_current_observation_after_config_version_change(
     )
     assert result["created"] == 1
     assert IntegrationInboxEvent.objects.filter(instance_code="instance-1").count() == 2
+
+
+def test_execution_error_messages_surface_specific_reasons():
+    from modules.integration.use_cases.approval_display import _execution_error
+
+    assert _execution_error("") is None
+    assert "目标部门或职位尚未配置映射" in _execution_error("approval_target_mapping_required")
+    assert "不支持自动写回" in _execution_error("approval_transfer_kind_unsupported")
+    assert "身份映射" in _execution_error("approval_identity_conflict")
+    assert "任职或状态与审批内容冲突" in _execution_error("approval_business_conflict")
+    assert "更晚的生效任职记录" in _execution_error("superseded_by_later_assignment")
+    assert "请检查读取权限" in _execution_error("unknown_custom_code")

@@ -38,13 +38,53 @@ EXECUTION_ERRORS = {
     "approval_creation_time_changed": "审批发起时间发生变化，需要人工核实",
     "approval_creation_time_invalid": "审批发起时间异常，需要人工核实",
     "past_effective_date": "首次核验时生效日期已过，需要人工核实",
+    "superseded_by_later_assignment": "已有更晚的生效任职记录，该迟到审批已保留待人工核实",
     "assignment_version_changed": "人员任职已变更，需要人工核实",
     "approval_authority_denied": "执行授权已失效，请检查权限后重新核验",
     "approval_processing_blocked": "核验重试已停止，请检查配置后重新核验",
     "approval_retry_exhausted": "核验重试次数已用尽，请检查配置后重新核验",
     "approval_read_unavailable": "飞书读取暂不可用，请稍后重新核验",
+    "approval_read_not_configured": "飞书审批读取凭证未配置，请检查集成配置",
+    "approval_detail_invalid": "飞书审批详情格式异常，需要人工核实",
+    "approval_detail_not_current": "飞书审批状态正在同步更新，请稍后重新核验",
     "approval_revoked_after_effect": "生效后审批已撤销，需要人工补偿",
     "approval_no_longer_approved": "审批已取消或撤销，计划已停止",
+    "approval_not_approved": "审批尚未处于已通过状态，暂不执行写回",
+    "approval_transfer_kind_unsupported": (
+        "当前申请类型不支持自动写回（仅支持调岗或工作地点变更），需要人工核实"
+    ),
+    "approval_target_mapping_required": (
+        "目标部门或职位尚未配置映射，请先在飞书同步中心完成映射后重新核验"
+    ),
+    "approval_target_invalid": "审批单中的目标部门或职位无效或已停用，需要人工核实",
+    "approval_work_location_mapping_required": (
+        "目标工作地点尚未配置映射，请先在飞书同步中心完成映射后重新核验"
+    ),
+    "approval_work_location_target_invalid": "审批单中的目标工作地点无效，需要人工核实",
+    "approval_work_location_authority_required": (
+        "缺少工作地点变更执行授权，请检查执行授权后重新核验"
+    ),
+    "approval_subject_mapping_required": "该审批类型尚未配置人员定位规则，需要人工核实",
+    "approval_subject_invalid": "审批表单中未识别到有效员工信息，需要人工核实",
+    "approval_identity_conflict": (
+        "员工飞书身份映射缺失或与人员主库工号、公司不一致，请检查身份映射"
+    ),
+    "approval_contact_unavailable": "飞书通讯录读取失败，请检查通讯录权限后重新核验",
+    "approval_date_invalid": "审批表单缺少有效生效日期或日期格式异常，需要人工核实",
+    "approval_mapping_required": "该审批类型尚未配置字段映射，需要人工核实",
+    "approval_business_conflict": "人员当前任职或状态与审批内容冲突，需要人工核实",
+    "approval_execution_queue_unavailable": "异步核验队列暂不可用，请稍后重试",
+    "approval_execution_unconfirmed": "审批终态核验未确认，请稍后重新核验",
+    "approval_execution_failed": "审批核验执行异常，请稍后重新核验",
+    "personal_info_approval_time_invalid": "个人信息变更审批通过时间异常，需要人工核实",
+    "personal_info_approval_not_current": "个人信息变更审批状态正在更新，请稍后重新核验",
+    "personal_info_change_types_invalid": "个人信息变更类型不合法，需要人工核实",
+    "personal_info_selected_fields_missing": "个人信息变更未填写有效变更字段，需要人工核实",
+    "personal_info_field_invalid": "个人信息变更字段格式异常，需要人工核实",
+    "personal_info_bank_fields_missing": "银行信息变更缺少必填字段，需要人工核实",
+    "personal_info_bank_fields_invalid": "银行信息变更字段格式异常，需要人工核实",
+    "personal_info_graduation_invalid": "毕业时间格式异常，需要人工核实",
+    "personal_info_attachment_invalid": "个人信息变更附件异常，需要人工核实",
 }
 
 
