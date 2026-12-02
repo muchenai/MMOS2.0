@@ -27,6 +27,7 @@ def cost_basis_projection(row):
     if field in {"attendance_hours", "output_quantity"}:
         quantity = number(getattr(row, field), field).value
     return {
+        "cost_label": row.cost_label,
         "output_quantity": amount_text(number(row.output_quantity, "output_quantity").value),
         "cost_pricing_method": method,
         "cost_quantity_field": field,

@@ -23,6 +23,8 @@ const balanceLabels: Record<string, string> = { OPENING_UNCONFIRMED: "期初未�
 const inclusionLabels: Record<string, string> = { POSTED: "已记账", PENDING_REVIEW: "待核对", EXCLUDED: "不计入", REVERSED: "已冲销" };
 const balanceFallback = (entry: CashEntry) => balanceLabels[entry.balance_status ?? ""] ?? "待核对";
 const statusLabels: Record<string, string> = { linked: "已关联", partial: "部分关联", unlinked: "未关联", pending_check: "关联待核对", not_applicable: "—" };
+const sharedStatusColors: Record<string, string | undefined> = { pending_check: "orange" };
+const journalStatusColors: Record<string, string | undefined> = { ...sharedStatusColors, linked: "green", partial: "warning", unlinked: "red" };
 function renderJournalAmount(_: unknown, entry: CashEntry) {
   const canReadIncome = canReadField(entry.field_access, "income");
   const canReadExpense = canReadField(entry.field_access, "expense");
@@ -38,11 +40,11 @@ function renderJournalAmount(_: unknown, entry: CashEntry) {
   return income === 0n && expense === 0n ? "0.00" : "—";
 }
 
-export function CashRecords({ query, canManage, readOnly = false, combinedAmounts = false, onChanged, approvalContext, sticky, pager }: {
+export function CashRecords({ query, canManage, readOnly = false, journalView = false, onChanged, approvalContext, sticky, pager }: {
   query: CashEntriesQuery; canManage: boolean; onChanged?: () => void; approvalContext?: { id: number; label: string }; sticky?: boolean;
   /** Browsing context (bank account pages): entry actions are handled in the journal, not here. */
   readOnly?: boolean;
-  combinedAmounts?: boolean;
+  journalView?: boolean;
   /** Footer slot of a viewport-locked frame; the frame then owns the scrolling and the pager. */
   pager?: RefObject<HTMLDivElement | null>;
 }) {
@@ -66,7 +68,8 @@ export function CashRecords({ query, canManage, readOnly = false, combinedAmount
   const state = useCashResource(useCallback((signal) => cashApi.entries({ ...query, offset: (page - 1) * 20, limit: 20 }, signal), [query, page]), `${key}:${page}`);
   const changed = () => { state.reload(); onChanged?.(); window.dispatchEvent(new Event("cash-journal:changed")); };
   const failure = state.error && <Alert type="error" showIcon title={state.error.message} description={state.data ? "保留上次成功读取的记录，可重试获取最新结果。" : undefined} action={<Button onClick={state.reload}>重试</Button>} />;
-  const amountColumns: TableColumnsType<CashEntry> = combinedAmounts
+  const statusColors = journalView ? journalStatusColors : sharedStatusColors;
+  const amountColumns: TableColumnsType<CashEntry> = journalView
     ? [{ key: "journalAmount", title: "收支（元）", align: "right", render: renderJournalAmount }]
     : [{ title: "收入（元）", dataIndex: "income", align: "right" }, { title: "支出（元）", dataIndex: "expense", align: "right" }];
   const records = !state.data && !state.error ? <Spin aria-label="正在读取日记账" /> : state.data && <Table<CashEntry> className="cash-records-table" sticky={sticky} onRow={row => clickableRow(() => openDetail(row.id))} rowKey="id" size="small" pagination={false} dataSource={state.data.items} scroll={{ x: 1500 }} columns={[
@@ -83,7 +86,7 @@ export function CashRecords({ query, canManage, readOnly = false, combinedAmount
       { title: "已关联（元）", dataIndex: "allocated_amount", align: "right", render: (value: string | undefined) => value ?? "—" },
       { title: "未关联（元）", dataIndex: "unallocated_amount", align: "right", render: (value: string | undefined) => value ?? "—" },
       ...(query.category ? [{ title: "所选分类分配金额", dataIndex: "selected_category_amount", align: "right" as const }] : []),
-      { title: "关联情况", dataIndex: "allocation_status", render: (value: string) => <Tag color={value === "pending_check" ? "orange" : undefined}>{statusLabels[value] ?? value}</Tag> },
+      { title: "关联情况", dataIndex: "allocation_status", render: (value: string) => <Tag color={statusColors[value]}>{statusLabels[value] ?? value}</Tag> },
       { title: "状态", render: (_: unknown, entry: CashEntry) => entry.status === "VOIDED" ? "已作废" : entry.is_opening ? "期初" : "有效" },
       { title: "登记时间", dataIndex: "created_at", render: formatDateTime, width: 170 },
       { title: "操作", width: 100, render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },

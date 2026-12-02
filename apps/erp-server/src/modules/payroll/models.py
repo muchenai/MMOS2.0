@@ -325,3 +325,25 @@ class TrainingSubsidyPayable(models.Model):
 
     def __str__(self):
         return f"TrainingSubsidyPayable:{self.pk}"
+
+
+class MonthlyCostLabelRate(models.Model):
+    month = models.DateField()
+    label = models.CharField(max_length=32)
+    daily_rate = models.DecimalField(max_digits=12, decimal_places=2)
+    reference_salary_lower = models.PositiveIntegerField(null=True, blank=True)
+    reference_salary_upper = models.PositiveIntegerField(null=True, blank=True)
+    source_record_id = models.CharField(max_length=128, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["month", "label"], name="payroll_month_label_rate_uq"),
+            models.CheckConstraint(
+                condition=models.Q(daily_rate__gt=0), name="payroll_label_rate_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.month:%Y-%m} {self.label}"

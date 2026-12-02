@@ -1,6 +1,8 @@
 from django.db import transaction
 from django.db.models import Q
 
+from modules.iam.services import authorization_read_scope
+
 from ..models import ApprovalTask
 
 _SUPERVISION_MANAGER_CHUNK = 50
@@ -620,6 +622,7 @@ def todos(actor, *, tab="PENDING", offset=0, limit=50):
     }
 
 
+@authorization_read_scope
 def todo_count(actor):
     from modules.annotation.services import (
         operating_issue_count,

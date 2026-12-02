@@ -29,6 +29,11 @@ const dimensions = [
   { label: "员工类型", value: "employment_type" },
   { label: "岗位", value: "position" },
 ];
+const sourceNotices = {
+  hire_date: "入职日期来源待核实，暂不统计入职人数和人次。",
+  training_day_one: "培训首日来源待核实，暂不统计入职人数和人次。",
+  employment_type: "员工类型来源待核实，相关分组标记为待核实。",
+};
 const granularityText = { day: "按日", week: "按周", month: "按月" } as const;
 const cardMeta: { key: EventType; title: string; icon: ReactNode }[] = [
   { key: "active", title: "在职人数", icon: <TeamOutlined /> },
@@ -158,11 +163,19 @@ export function PeopleDashboardPage() {
       objects: issue.objects.map(issueObjectText),
       unlisted: issue.objects.length ? Math.max(issue.count - issue.objects.length, 0) : 0,
     })),
-    ...(data.source_status !== "AVAILABLE" ? [{ key: "source", text: "部分来源字段待核实：入职日期和员工类型按已确认来源统计，待核实来源不计入有效入职。", objects: [], unlisted: 0 }] : []),
+    ...Object.entries(sourceNotices)
+      .filter(([field]) => data.source_field_status[field] === "NEEDS_CONFIRMATION")
+      .map(([key, text]) => ({ key, text, objects: [], unlisted: 0 })),
   ] : [];
+  const displayedQuery = data && {
+    preset: "custom" as const,
+    date_from: data.period.date_from,
+    date_to: data.period.date_to,
+    dimension: data.dimension,
+  };
   const openCard = (eventType: EventType) => {
-    if (!period) return;
-    setDetailsRequest({ eventType, query, scope: scopeText(period.date_from, period.date_to) });
+    if (!displayedQuery) return;
+    setDetailsRequest({ eventType, query: displayedQuery, scope: scopeText(displayedQuery.date_from, displayedQuery.date_to) });
   };
   const openTrendPoint = (index: number, seriesName?: string) => {
     const point = data?.trend[index];
@@ -178,13 +191,13 @@ export function PeopleDashboardPage() {
   };
   // Group keys belong to the dimension the shown structure was computed for.
   const openGroup = (group: StructureGroup) => {
-    if (!data) return;
+    if (!displayedQuery) return;
     setStructureOpen(false);
     setDetailsRequest({
       eventType: "active",
-      query: { ...query, dimension: data.dimension },
+      query: displayedQuery,
       groupKey: group.key,
-      scope: `${dimensionLabel}：${group.label} · 统计时点 ${data.period.date_to}`,
+      scope: `${dimensionLabel}：${group.label} · 统计时点 ${displayedQuery.date_to}`,
     });
   };
   // Folded slices hold several groups, so they open the full list to pick one from.
@@ -217,7 +230,7 @@ export function PeopleDashboardPage() {
       {!data ? <ResourceState error={state.error} reload={state.reload} /> : <>
         {state.error && <Alert type="error" showIcon title="看板刷新失败，显示上次结果" action={<Button onClick={state.reload}>重试</Button>} />}
         {notices.length > 0 && <Alert type="warning" showIcon className="people-dashboard-notice"
-          title={`数据有 ${notices.length} 项待核实，相关记录未计入有效统计`}
+          title={`数据有 ${notices.length} 项待核实`}
           description={noticesOpen ? <ul>{notices.map(item => (
             <li key={item.key}>
               {item.text}

@@ -391,6 +391,13 @@ BUSINESS_CATALOG = {
         ("department", "department_tree", "departments", "all"),
         "integrated",
     ),
+    "hr.maintain_monthly_cost_label": PermissionDefinition(
+        "维护人员月度成本标签",
+        "person",
+        "maintain_monthly_cost_label",
+        ("self", "department", "department_tree", "departments", "people", "all"),
+        "integrated",
+    ),
     "hr.edit_person": PermissionDefinition(
         "编辑人员资料",
         "person",
@@ -686,6 +693,15 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 )
 
 
+# Statement import is reached from the cash journal and changes journal entries.
+BANK_JOURNAL_BOUND_CODES = (
+    "annotation.import_bank_statements",
+    "annotation.post_bank_statements",
+    "annotation.match_bank_statements",
+    "annotation.cancel_bank_imports",
+)
+
+
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
     if permission_code in FINANCE_PERMISSION_CODES:
@@ -697,6 +713,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         "hr.retry_recruitment_request",
     }:
         return ("hr.view_recruitment_requests",)
+    if permission_code == "hr.maintain_monthly_cost_label":
+        return ("hr.view_people",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":
@@ -709,6 +727,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("annotation.view_customer_contacts",)
     if permission_code == "annotation.manage_customer_visits":
         return ("annotation.view_customer_visits",)
+    if permission_code in BANK_JOURNAL_BOUND_CODES:
+        return ("annotation.view_cash_journal",)
     return SETTLEMENT_READ_DEPENDENCIES.get(permission_code, ())
 
 

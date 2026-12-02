@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import date
 
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Case, Exists, OuterRef, Prefetch, Q, When
 from ninja.errors import HttpError
 
 from modules.audit.services import business_operations_for_object
@@ -13,8 +13,7 @@ from modules.hr.models import Person
 from modules.iam.services import (
     active_person_id,
     authorization_read_scope,
-    business_has_permission,
-    business_permission_scope,
+    business_authorization_summary,
 )
 
 from ..models import (
@@ -33,7 +32,13 @@ from .personnel_loans import (
     _historical_origin,
     authorize_historical_cancel,
 )
-from .personnel_reconciliation import _case_result, personnel_output_case, personnel_output_reviews
+from .personnel_reconciliation import (
+    _case_result,
+    case_observation_rows,
+    complete_case_history,
+    personnel_output_case,
+    personnel_output_reviews,
+)
 from .personnel_releases import available_personnel_releases
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_access import ACTIONS, active_schedule_actor
@@ -52,13 +57,18 @@ from .personnel_todos import personnel_schedule_todos
 from .scheduling_history import actor_name, history_rows
 
 
-def _projects(actor):
+def _projects(actor, *, project_id=None):
     actor = active_schedule_actor(actor)
     person_id = active_person_id(actor)
-    scope = business_permission_scope(actor, "annotation.read_personnel_schedule")
+    scopes = business_authorization_summary(actor)["scopes"]
+    scope = scopes.get("annotation.read_personnel_schedule", "none")
     if scope == "none":
         raise PermissionDenied
-    projects = Project.objects.select_related("pm").prefetch_related("role_assignments")
+    projects = (
+        Project.objects.select_related("pm")
+        .only("pk", "project_code", "project_name", "status", "pm__name")
+        .prefetch_related("role_assignments")
+    )
     projects = projects.annotate(
         has_final=Exists(
             AcceptanceBatch.objects.filter(
@@ -66,6 +76,8 @@ def _projects(actor):
             )
         )
     )
+    if project_id:
+        projects = projects.filter(pk=project_id)
     operator = operator_filter(person_id)
     if scope == "self":
         projects = projects.filter(operator)
@@ -76,9 +88,7 @@ def _projects(actor):
         for a in ACTIONS
         if a != "read"
         and person_id
-        and business_has_permission(
-            actor, f"annotation.{a}_personnel_schedule", owner_person_id=person_id
-        )
+        and scopes.get(f"annotation.{a}_personnel_schedule") in {"all", "self"}
     ]
     return {
         p.pk: dict(
@@ -98,14 +108,14 @@ def _plans():
     return PersonnelArrangement.objects.select_related("person", "manager", "project")
 
 
-def _base(person, project, manager, kind, status, key, **extra):
+def _base(person, project_id, project_name, manager, kind, status, key, **extra):
     return dict(
         key=key,
         person_id=person.pk if person else None,
         name=person.name if person else "身份待核实",
         employee_no=(person.employee_no or "") if person else "",
-        project_id=project.pk,
-        project_name=project.project_name,
+        project_id=project_id,
+        project_name=project_name,
         manager_id=manager.pk if manager else None,
         manager_name=manager.name if manager else "",
         kind=kind,
@@ -118,7 +128,8 @@ def _base(person, project, manager, kind, status, key, **extra):
 def _plan_row(plan):
     return _base(
         plan.person,
-        plan.project,
+        plan.project_id,
+        plan.project.project_name,
         plan.manager,
         plan.kind,
         plan.status,
@@ -343,18 +354,22 @@ def _roster(projects, project_ids):
             unresolved[period.person_id] = "MANAGEMENT_PERIOD_UNVERIFIED"
     releases = {
         p.person_id: p
-        for p in _plans().filter(person_id__in=ids, kind="RELEASE", status="PUBLISHED")
+        for p in PersonnelArrangement.objects.filter(
+            person_id__in=ids, kind="RELEASE", status="PUBLISHED"
+        ).only("person_id", "project_id", "version", "starts_on")
     }
-    models = Project.objects.in_bulk(project_ids)
     people = defaultdict(list)
     projects_by_person = defaultdict(list)
     for pid, person_ids in members.items():
         for person_id in person_ids:
             projects_by_person[person_id].append(pid)
-    for person in Person.objects.filter(pk__in=ids).order_by("employee_no", "pk"):
+    for person in (
+        Person.objects.filter(pk__in=ids)
+        .only("name", "employee_no", "employment_type", "status", "employment_status")
+        .order_by("employee_no", "pk")
+    ):
         for pid in projects_by_person[person.pk]:
             people[pid].append(person)
-    rows = []
     for pid in project_ids:
         project = projects[pid]
         for person in people[pid]:
@@ -377,7 +392,8 @@ def _roster(projects, project_ids):
             loan = loans[pid].get(person.pk)
             row = _base(
                 person,
-                models[pid],
+                pid,
+                project["name"],
                 period.manager if period else None,
                 "PERSON",
                 status,
@@ -414,8 +430,7 @@ def _roster(projects, project_ids):
                     )
                 elif employed and classification == "INTERN" and "leave" in rights:
                     row["actions"] = ["rest"]
-            rows.append(row)
-    return rows
+            yield row
 
 
 def _can_cancel_history(actor, plan):
@@ -426,7 +441,18 @@ def _can_cancel_history(actor, plan):
     return True
 
 
-def _requests(actor, projects, todos, ids, *, rest=False, arrangement_id=None, project_filter=None):
+def _requests(
+    actor,
+    projects,
+    todos,
+    ids,
+    *,
+    rest=False,
+    arrangement_id=None,
+    project_filter=None,
+    todo=None,
+    select_all=False,
+):
     tasks = {t["arrangement_id"]: t for t in todos if t.get("arrangement_id")}
     visible = Q(project_id__in=ids) | Q(pk__in=tasks)
     if not rest:
@@ -442,21 +468,29 @@ def _requests(actor, projects, todos, ids, *, rest=False, arrangement_id=None, p
     plans = _plans().filter(visible, kind__in=[*kinds, "RELEASE"] if arrangement_id else kinds)
     if arrangement_id:
         plans = plans.filter(pk=arrangement_id)
-    rows = []
-    original_pms = []
-    for plan in plans.order_by("-pk"):
+    pending = {
+        task["arrangement_id"]: _REQUEST_TODOS[task["kind"]]
+        for task in todos
+        if task["kind"] in _REQUEST_TODOS
+    }
+    if todo:
+        plans = plans.filter(pk__in=[pk for pk, kind in pending.items() if kind == todo])
+    order = [Case(When(pk__in=pending, then=0), default=1)] if pending and not rest else []
+    for plan in plans.order_by(*order, "-pk"):
         row = _plan_row(plan)
-        historical_cancel = (
-            row["historical"]
-            and plan.status in {"PENDING", "CONFIRMED"}
-            and _can_cancel_history(actor, plan)
-        )
-        if (
+        needs_history_access = (
             plan.project_id not in ids
             and plan.pk not in tasks
             and (plan.status == "PENDING" or plan.source.get("original_project_id") not in ids)
-            and not historical_cancel
-        ):
+        )
+        historical_cancel = False
+        if row["historical"] and plan.status in {"PENDING", "CONFIRMED"}:
+            if needs_history_access or select_all:
+                historical_cancel = _can_cancel_history(actor, plan)
+            elif plan.kind in {"TRANSFER", "SECONDMENT"}:
+                # Visibility is already proven. Recheck the cancel action only on returned rows.
+                row["_history_cancel"] = plan
+        if needs_history_access and not historical_cancel:
             continue
         rights = projects.get(plan.project_id, {}).get("actions", [])
         if plan.kind == "RELEASE" and plan.status == "PUBLISHED" and "release" in rights:
@@ -465,7 +499,7 @@ def _requests(actor, projects, todos, ids, *, rest=False, arrangement_id=None, p
         if plan.kind in {"TRANSFER", "SECONDMENT"}:
             original_pm_id = plan.source.get("original_pm_id")
             if type(original_pm_id) is int:
-                original_pms.append((row, original_pm_id))
+                row["_original_pm_id"] = original_pm_id
             if plan.status in {"PENDING", "CONFIRMED"} and (
                 historical_cancel if row["historical"] else "change" in rights
             ):
@@ -485,37 +519,56 @@ def _requests(actor, projects, todos, ids, *, rest=False, arrangement_id=None, p
                 row["actions"].append("cancel_rest")
             elif plan.kind == "EXTRACT" and "change" in rights:
                 row["actions"].append("cancel_claim")
-        rows.append(row)
+        yield row
+
+
+def _case_rows(results, tasks):
+    people = Person.objects.only("name", "employee_no").in_bulk(
+        {pk for result in results for pk in (result["person_id"], result["using_pm_id"]) if pk}
+    )
     names = dict(
-        Person.objects.filter(pk__in={pm_id for _, pm_id in original_pms}).values_list("pk", "name")
+        Project.objects.filter(pk__in={r["project_id"] for r in results}).values_list(
+            "pk", "project_name"
+        )
     )
-    for row, pm_id in original_pms:
-        row["original_pm_name"] = names.get(pm_id)
-    return rows
+    for result in results:
+        row = _base(
+            people.get(result["person_id"]),
+            result["project_id"],
+            names[result["project_id"]],
+            people.get(result["using_pm_id"]),
+            "CASE",
+            result["status"],
+            f"c:{result['case_id']}",
+            case_id=result["case_id"],
+            starts_on=result["starts_on"],
+            ends_on=result["ends_on"],
+            reason=result["reason"],
+            _review=result,
+        )
+        if result["reason"] == "UNCOVERED" and result["case_id"] in tasks:
+            if "_findings" in result:
+                uncovered = any(
+                    not resolved and not pending for _, _, resolved, pending in result["_findings"]
+                )
+            else:
+                uncovered = any(not d["resolved"] and not d["pending"] for d in result["details"])
+            if uncovered:
+                row["actions"] = ["backfill"]
+        yield row
 
 
-def _case_row(result, tasks):
-    people = Person.objects.in_bulk([v for v in [result["person_id"], result["using_pm_id"]] if v])
-    row = _base(
-        people.get(result["person_id"]),
-        Project.objects.get(pk=result["project_id"]),
-        people.get(result["using_pm_id"]),
-        "CASE",
-        result["status"],
-        f"c:{result['case_id']}",
-        case_id=result["case_id"],
-        starts_on=result["starts_on"],
-        ends_on=result["ends_on"],
-        reason=result["reason"],
-        details=result["details"],
-    )
-    uncovered = {
-        date.fromisoformat(d["work_date"])
-        for d in result["details"]
-        if not d["resolved"] and not d["pending"]
-    }
-    if result["reason"] == "UNCOVERED" and uncovered and result["case_id"] in tasks:
-        row["actions"] = ["backfill"]
+def _complete_case_row(row):
+    result = row.pop("_review")
+    if "_findings" in result:
+        complete_case_history(result)
+    row["details"] = result["details"]
+    if row["actions"]:
+        uncovered = {
+            date.fromisoformat(d["work_date"])
+            for d in result["details"]
+            if not d["resolved"] and not d["pending"]
+        }
         choices = []
         works = PersonnelArrangement.objects.filter(
             person_id=result["person_id"],
@@ -532,15 +585,21 @@ def _case_row(result, tasks):
                 choices.append(dict(id=pid, name=name))
                 break
         row["origin_choices"] = choices
-    return row
 
 
 def _reviews(actor, project_ids, tasks):
     by_project = defaultdict(list)
-    for case in PersonnelOutputCase.objects.filter(
-        project_id__in=project_ids, closed_at__isnull=True
-    ).order_by("starts_on", "pk"):
-        result = _case_result(case)
+    cases = (
+        PersonnelOutputCase.objects.filter(project_id__in=project_ids, closed_at__isnull=True)
+        .prefetch_related(
+            Prefetch(
+                "observations", queryset=case_observation_rows(), to_attr="_ordered_observations"
+            )
+        )
+        .order_by("starts_on", "pk")
+    )
+    for case in cases:
+        result = _case_result(case, defer_history=True)
         if result["status"] != "CLOSED":
             by_project[case.project_id].append(result)
     reviews = [row for pid in project_ids for row in by_project[pid]]
@@ -552,25 +611,62 @@ def _reviews(actor, project_ids, tasks):
     return reviews
 
 
+def _workspace_review_count(actor, projects, tasks):
+    from .personnel_reconciliation import (
+        CROSS_PROJECT_HOURS,
+        current_case_observations,
+        output_case_state,
+        visible_output_case,
+    )
+
+    known_open = set()
+    assigned_elsewhere = 0
+    for task in tasks:
+        if "case_id" not in task:
+            continue
+        if task["project_id"] not in projects:
+            # A former PM must still pass the historical project and per-day evidence checks.
+            visible_output_case(actor, project_id=task["project_id"], case_id=task["case_id"])
+            assigned_elsewhere += 1
+        elif task["reason"] != CROSS_PROJECT_HOURS:
+            known_open.add(task["case_id"])
+
+    remaining = PersonnelOutputCase.objects.filter(
+        project_id__in=projects, closed_at__isnull=True
+    ).exclude(pk__in=known_open)
+    return (
+        len(known_open)
+        + assigned_elsewhere
+        + sum(
+            output_case_state(case, pending=False) != "CLOSED"
+            for case in current_case_observations(remaining)
+        )
+    )
+
+
 @authorization_read_scope
 def scheduling_workspace(actor):
     projects = _projects(actor)
-    tasks = personnel_schedule_todos(actor)
+    tasks = personnel_schedule_todos(actor, category="workspace")
     assigned = [t["arrangement_id"] for t in tasks if t.get("arrangement_id")]
     pending = PersonnelArrangement.objects.filter(
         Q(project_id__in=projects) | Q(pk__in=assigned),
         kind__in=["TRANSFER", "SECONDMENT"],
         status="PENDING",
     )
+    read_project = next(iter(projects), None)
     return dict(
         projects=list(projects.values()),
         can_handle_assigned=any(
             t["kind"] in {"PERSONNEL_CONFIRM", "PERSONNEL_BACKFILL"} for t in tasks
         ),
-        fulltime=len(_public(actor, "fulltime", None, projects)),
-        interns=sum(r["status"] == "ACTIVE" for r in _public(actor, "intern", None, projects)),
+        fulltime=len(available_personnel_releases(actor, project_id=read_project))
+        if projects
+        else 0,
+        # Only active public leaves count. The tracking rows added by _public are already claimed.
+        interns=len(available_intern_rests(actor, project_id=read_project)) if projects else 0,
         confirm=pending.count(),
-        reviews=len(_reviews(actor, projects, tasks)),
+        reviews=_workspace_review_count(actor, projects, tasks),
     )
 
 
@@ -662,16 +758,6 @@ def _audit_timeline(actor, row):
 _REQUEST_TODOS = {"PERSONNEL_CONFIRM": "confirm", "PERSONNEL_RETURN": "return"}
 
 
-def _todo_first(rows, tasks, todo):
-    """按待办类型筛选申请记录；不筛选时待我处理的记录排在最前，其余保持原顺序。"""
-    pending = {
-        t["arrangement_id"]: _REQUEST_TODOS[t["kind"]] for t in tasks if t["kind"] in _REQUEST_TODOS
-    }
-    if todo:
-        rows = [r for r in rows if pending.get(r.get("arrangement_id")) == todo]
-    return sorted(rows, key=lambda r: r.get("arrangement_id") not in pending)
-
-
 @authorization_read_scope
 def scheduling_rows(
     actor,
@@ -696,9 +782,16 @@ def scheduling_rows(
 ):
     if todo and view != "requests":
         raise HttpError(422, "待我处理筛选仅适用于申请记录")
-    projects = _projects(actor)
+    projects = _projects(actor, project_id=project_id if view == "roster" else None)
     ids = [project_id] if project_id else list(projects)
-    tasks = personnel_schedule_todos(actor) if view in {"requests", "cases", "rests"} else []
+    tasks = []
+    if view == "cases" and arrangement_id:
+        tasks = personnel_schedule_todos(actor)
+    elif view in {"requests", "cases"}:
+        tasks = personnel_schedule_todos(actor, category=view)
+    elif view == "rests" and arrangement_id:
+        # A deep link can address an arrangement owned by a different project.
+        tasks = personnel_schedule_todos(actor, category="requests")
     if project_id:
         tasks = [t for t in tasks if t["project_id"] == project_id]
     if view == "history":
@@ -759,7 +852,7 @@ def scheduling_rows(
             results = _reviews(actor, ids, tasks)
     if view == "cases":
         relevant = {t["case_id"] for t in tasks if t["kind"] == "PERSONNEL_BACKFILL"}
-        rows = [_case_row(r, relevant) for r in results]
+        rows = _case_rows(results, relevant)
     elif view in {"requests", "rests"}:
         rows = _requests(
             actor,
@@ -769,9 +862,9 @@ def scheduling_rows(
             rest=view == "rests",
             arrangement_id=arrangement_id,
             project_filter=project_id,
+            todo=todo,
+            select_all=select_all,
         )
-        if view == "requests":
-            rows = _todo_first(rows, tasks, todo)
     elif view in {"fulltime", "intern"}:
         rows = _public(actor, view, project_id, projects)
     elif view == "roster":
@@ -787,13 +880,6 @@ def scheduling_rows(
         ]
         if not rows:
             raise HttpError(404, "安排已失效")
-        for row in rows:
-            if row.get("arrangement_id") and (
-                row["project_id"] in projects or row.get("action_project_id")
-            ):
-                row["timeline"] = _audit_timeline(actor, row)
-            if view in {"requests", "rests"} and row["kind"] in {"TRANSFER", "LEAVE", "EXTRACT"}:
-                row["output_check"] = _output_check(row["arrangement_id"], projects)
     terms = [v.casefold() for v in re.split(r"[\s,，;；、]+", search) if v]
     pool_search = bool(terms and view in {"fulltime", "intern"})
     if view in {"fulltime", "intern"}:
@@ -830,40 +916,77 @@ def scheduling_rows(
             )
         )
 
-    managers = sorted(
-        {(r["manager_id"], r["manager_name"]) for r in rows if r["manager_id"]},
-        key=lambda pair: pair[1],
-    )
-    rows = [r for r in rows if matches(r)]
+    # A work-experience hit lists each pool person once, at their first matching row.
+    summary_hits = {}
     if pool_search:
-        summary_matches = {}
         for row in rows:
-            if row.get("workExperienceMatch"):
-                summary_matches.setdefault(row["person_id"], row)
-        rows = [
-            row
-            for row in rows
-            if row["person_id"] not in summary_matches or summary_matches[row["person_id"]] is row
-        ]
-    if view == "roster" and not project_id:
-        unique = {}
-        for row in sorted(
-            rows,
-            key=lambda r: (
-                not bool(r["actions"]),
-                not bool(r.get("arrangement_id")),
-                r["project_id"],
-            ),
-        ):
-            unique.setdefault(row["person_id"], row)
-        rows = sorted(unique.values(), key=lambda r: (r["employee_no"], r["person_id"]))
-    if select_all:
-        rows = [r for r in rows if r["actions"]]
-    items = rows if select_all else rows[offset : offset + limit]
+            if row.get("workExperienceMatch") and matches(row):
+                summary_hits.setdefault(row["person_id"], row)
+    managers = set()
+    unique = {}
+    items = []
+    total = 0
+    for row in rows:
+        if row["manager_id"]:
+            managers.add((row["manager_id"], row["manager_name"]))
+        if not matches(row):
+            continue
+        if summary_hits.get(row["person_id"], row) is not row:
+            continue
+        if view == "roster" and not project_id:
+            priority = (
+                not bool(row["actions"]),
+                not bool(row.get("arrangement_id")),
+                row["project_id"],
+            )
+            previous = unique.get(row["person_id"])
+            if previous is None or priority < previous[0]:
+                unique[row["person_id"]] = (priority, row)
+            continue
+        if select_all:
+            if not row["actions"]:
+                continue
+            items.append(row)
+        elif offset <= total < offset + limit:
+            items.append(row)
+        total += 1
+    if unique:
+        ordered = sorted(
+            (row for _, row in unique.values() if not select_all or row["actions"]),
+            key=lambda r: (r["employee_no"], r["person_id"]),
+        )
+        total = len(ordered)
+        items = ordered if select_all else ordered[offset : offset + limit]
+    if arrangement_id or row_key:
+        for row in items:
+            if row.get("arrangement_id") and (
+                row["project_id"] in projects or row.get("action_project_id")
+            ):
+                row["timeline"] = _audit_timeline(actor, row)
+            if view in {"requests", "rests"} and row["kind"] in {"TRANSFER", "LEAVE", "EXTRACT"}:
+                row["output_check"] = _output_check(row["arrangement_id"], projects)
+    if view == "requests":
+        names = dict(
+            Person.objects.filter(
+                pk__in={row["_original_pm_id"] for row in items if "_original_pm_id" in row}
+            ).values_list("pk", "name")
+        )
+        for row in items:
+            plan = row.pop("_history_cancel", None)
+            if plan and _can_cancel_history(actor, plan):
+                action = "cancel_transfer" if plan.kind == "TRANSFER" else "cancel_loan"
+                row["actions"].insert(0, action)
+            if "_original_pm_id" in row:
+                row["original_pm_name"] = names.get(row.pop("_original_pm_id"))
+    if view == "cases":
+        for row in items:
+            _complete_case_row(row)
     if view in {"intern", "rests"}:
         _add_rest_summaries([r for r in items if r["kind"] in {"LEAVE", "EXTRACT"}], projects)
     return dict(
-        total=len(rows),
+        total=total,
         items=items,
-        managers=[dict(id=pk, name=name) for pk, name in managers],
+        managers=[
+            dict(id=pk, name=name) for pk, name in sorted(managers, key=lambda pair: pair[1])
+        ],
     )

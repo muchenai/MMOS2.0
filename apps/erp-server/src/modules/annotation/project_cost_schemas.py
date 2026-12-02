@@ -49,6 +49,7 @@ class ProjectCostLine(Schema):
     source_kind: str
     attendance_hours: str | None
     hourly_cost: str | None
+    cost_label: str | None = None
     cost_month: str | None
     external_rate: str | None
     output_quantity: str | None = None
@@ -104,6 +105,7 @@ class ProjectCostProfitOut(Schema):
     row_count: int
     offset: int
     limit: int
+    pending_cost_label_count: int | None = None
     missing_week_count: int
     issues: list[ProjectCostIssue]
     computed_at: datetime

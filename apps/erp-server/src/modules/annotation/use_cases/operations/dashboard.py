@@ -5,7 +5,6 @@ from dataclasses import asdict
 from datetime import date, timedelta
 from decimal import Decimal
 from fractions import Fraction
-from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from django.db.models import Q
@@ -206,6 +205,9 @@ def _snapshot_state(report, retain_failed):
     from .numeric_policy import BASELINE, includes_legacy_payment_costs, needs_piecework_review
 
     if not report.pk:
+        # A failed unsubmitted preview has no publishable amounts.
+        if getattr(report, "preview_failed", False):
+            return "failed", False
         return "success", True
     result = report.result
     compatible = (
@@ -231,13 +233,19 @@ def _snapshot_state(report, retain_failed):
     return "pending", False
 
 
-def _entry(report, period, *, retain_failed=False):
+def _entry(report, period, *, retain_failed=False, last_success=False):
     result = report.result
     state, usable = _snapshot_state(report, retain_failed)
     week_end = report.week_start + timedelta(days=6)
     start, end = max(period.start, report.week_start), min(period.end, week_end)
     cutoff = (result.get("source_snapshot") or {}).get("cutoff")
-    stale_cutoff = isinstance(cutoff, str) and cutoff and cutoff < min(end, _today()).isoformat()
+    stale_cutoff = (
+        isinstance(cutoff, str)
+        and cutoff
+        and cutoff < min(end, _today()).isoformat()
+        # A shown last-success snapshot is already flagged; its old cutoff is expected.
+        and not (last_success or getattr(report, "preview_last_success", False))
+    )
     if stale_cutoff and state == "success":
         state, usable = "pending", False
     computed_at = result.get("computed_at")
@@ -408,6 +416,7 @@ class _ReportReads:
         calculate_options=None,
         enrich_saved=False,
     ):
+        from .december_previews import failed_preview_results, unsubmitted_report
         from .source_reads import ReportSourceReads
         from .week_scope import project_week_scopes
 
@@ -441,21 +450,13 @@ class _ReportReads:
             candidates &= report_keys
         existing = {(report.project_id, report.week_start) for report in self.reports}
         previews = [
-            SimpleNamespace(
-                pk=None,
-                project_id=project_id,
-                project=by_id[project_id],
-                week_start=start,
-                first_submitted_at=None,
-                checked_quantity=None,
-                subsidy=None,
-                extra_cost=None,
-                version=0,
-                desired_version=0,
-            )
+            unsubmitted_report(by_id[project_id], start)
             for project_id, start in sorted(candidates - existing)
         ]
-        source_reports = previews + (
+        failed = (
+            failed_preview_results(previews, _today()) if previews and calculator is None else {}
+        )
+        source_reports = [r for r in previews if (r.project_id, r.week_start) not in failed] + (
             [
                 report
                 for report in self.reports
@@ -469,6 +470,12 @@ class _ReportReads:
             ReportSourceReads(source_reports) if source_reports and calculator is None else None
         )
         for report in previews:
+            saved = failed.get((report.project_id, report.week_start))
+            if saved is not None:
+                report.result = saved
+                report.preview_last_success = "calculation:last_success" in saved["issues"]
+                report.preview_failed = not report.preview_last_success
+                continue
             report.result = (
                 calculator(report)
                 if calculator is not None
@@ -946,7 +953,9 @@ def dashboard_read(
         ranges.extend([period.current_range, period.previous_range])
     selected_ids = {project.pk for project in projects + trend_projects}
     source_projects = [project for project in authorized if project.pk in selected_ids]
-    reads = _ReportReads(source_projects, ranges)
+    reads = _ReportReads(
+        source_projects, ranges, calculate_options={"include_calculation_detail": False}
+    )
     comparison_result = _authorized_comparison(
         actor, amount_projects, period, mode, reads, auth=auth
     )

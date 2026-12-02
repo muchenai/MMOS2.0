@@ -1,4 +1,5 @@
 import { Descriptions, Tag, Typography } from 'antd';
+import type { ReactNode } from 'react';
 import type { Schema } from '../projects/api';
 import { EnumTag } from '../../shared/presentation/EnumTag';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -9,7 +10,7 @@ const personTypeLabels: Record<string, string> = {
   EMPLOYEE: '员工', INTERNAL: '内部人员', EXTERNAL: '外部人员',
 };
 
-export function PersonBasicPanel({ row }: { row: Schema['PersonDetail'] }) {
+export function PersonBasicPanel({ row, monthlyCostLabel }: { row: Schema['PersonDetail']; monthlyCostLabel?: ReactNode }) {
   const dossier = row.dossier;
   const source = row.feishu_source;
   const companyAccountValues = [...new Set(['工作号', '飞书账号'].map(name => personnelSourceValue(source, name)).filter(Boolean))];
@@ -29,6 +30,7 @@ export function PersonBasicPanel({ row }: { row: Schema['PersonDetail'] }) {
     { key: 'person-type', label: '人员类型', children: row.person_type ? personTypeLabels[row.person_type] ?? row.person_type : '待核对' },
     { key: 'type', label: '用工类型', children: row.employment_type || '—' },
     { key: 'level', label: '职级', children: row.job_level || '—' },
+    ...(monthlyCostLabel ? [{ key: 'cost-label', label: '12 月成本标签', children: monthlyCostLabel }] : []),
     { key: 'probation', label: '试用阶段', children: <EnumTag domain="probation" value={row.probation_status} /> },
     { key: 'stage', label: '人员阶段', children: <PersonnelStage value={row.personnel_stage} /> },
     { key: 'contract', label: '入职异常', children: <OnboardingContractStatus value={row.onboarding_contract_status} /> },

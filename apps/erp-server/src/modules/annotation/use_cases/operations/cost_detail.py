@@ -11,6 +11,55 @@ from .formulas import FormulaResult
 COMPONENTS = ("internal_cost", "external_cost", "external_trial_cost", "subsidy", "extra_cost")
 
 
+def archived_cost_detail(report):
+    """Recover only operands retained in a pre-cutover publication."""
+    result = report.result
+    facts = result.get("source_snapshot", {}).get("facts", [])
+    versions = {fact[0]: fact[1] for fact in facts}
+    published = result.get("calculation_detail", {}).get("rows", [])
+    components = {
+        key: result["details"][key] for key in COMPONENTS if key in result.get("details", {})
+    }
+    archive = {"components": components, "daily": [], "rows": []}
+    if not published or {row["source_id"] for row in published} != versions.keys():
+        return archive, False
+    for row in published:
+        line = {
+            key: row.get(key)
+            for key in (
+                "employee_no",
+                "person_name",
+                "position_name",
+                "source_kind",
+                "attendance_hours",
+                "hourly_cost",
+                "external_rate",
+                "output_quantity",
+                "cost_pricing_method",
+                "cost_quantity_field",
+                "cost_quantity",
+                "cost_quantity_unit",
+                "cost_unit_price",
+                "additional_trial_cost",
+                "job_id",
+            )
+        }
+        line.update(
+            id=row["source_id"],
+            work_date=row["date"],
+            cost_month=row.get("cost_effective_month"),
+            cost_label=None,
+            amount=row.get("cost"),
+            trial_cost=row.get("cost") if is_trial_work(row.get("work_type")) else None,
+            issues=[issue["code"] for issue in row.get("issues", [])],
+            source_version=versions[row["source_id"]],
+            report_id=report.pk,
+            week_start=report.week_start,
+        )
+        archive["rows"].append(line)
+    return archive, True
+
+
 def project_cost_detail(report, source, calculated, metrics, charges):
     from .sources import _decimal, _exact, amount_text, position_cost_lineage
 

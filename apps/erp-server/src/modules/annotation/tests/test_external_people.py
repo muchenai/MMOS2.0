@@ -142,6 +142,38 @@ def test_project_summary_counts_people_and_associations_separately(registry):
     assert services.project_personnel_summary(f.actor, special_plan="无此计划")["count"] == 0
 
 
+def test_roster_reads_output_work_types_and_dates_from_the_same_revision(registry):
+    from django.db import connection
+
+    f = registry
+    link = models.ProjectOutputParticipation.objects.get(project=f.project)
+    update_after_read = False
+    updated = False
+
+    def update_between_selects(execute, sql, params, many, context):
+        nonlocal update_after_read, updated
+        if sql.lstrip().startswith("SELECT"):
+            if update_after_read:
+                update_after_read = False
+                updated = True
+                models.ProjectOutputParticipation.objects.filter(pk=link.pk).update(
+                    work_types=[*link.work_types, "new work"],
+                    last_work_date=link.last_work_date + timedelta(days=1),
+                    relation_review_state="PENDING_REVIEW",
+                )
+            elif not updated and '"project_output_participation"."work_types"' in sql:
+                update_after_read = True
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(update_between_selects):
+        rows = services.project_personnel(f.actor, f.project.pk)
+    assert updated
+    row = next(row for row in rows if row["external_subject_id"] == link.external_subject_id)
+    assert row["work_types"] == sorted(link.work_types)
+    assert row["last_work_date"] == link.last_work_date
+    assert row["relation_review_state"] == link.relation_review_state
+
+
 @pytest.mark.parametrize("days_old", [0, 16])
 def test_conflict_resolution_needs_recent_accepted_output_to_activate_other_project(
     registry, days_old

@@ -28,7 +28,6 @@ const RecruitmentPage = lazy(() => import("../features/recruitment/RecruitmentPa
 const BankingPage = lazy(() => import('../features/banking/BankingPage'));
 const ProjectPeoplePage = lazy(() => import('../features/personnel-scheduling/ProjectPeoplePage'));
 const PersonnelPoolPage = lazy(() => import('../features/personnel-scheduling/PersonnelPoolPage'));
-const ProjectPersonnelSummary = lazy(() => import('../features/projects/ProjectPersonnelSummary'));
 
 const SystemStatusPage = lazy(() => import("../features/system-status/SystemStatusPage").then(module => ({ default: module.SystemStatusPage })));
 
@@ -75,9 +74,8 @@ function ProjectPaymentRedirect({ to, navigate }: { to: string; navigate: AppRou
   return <PageState state="loading" />;
 }
 
-// The finance home became the workbench's 财务首页 tab; the workbench decides whether this account may open it.
-function FinanceHomeRedirect({ navigate }: { navigate: AppRoutesProps['navigate'] }) {
-  useEffect(() => { navigate('/?tab=finance', { replace: true }); }, [navigate]);
+function PageRedirect({ to, navigate }: { to: string; navigate: AppRoutesProps['navigate'] }) {
+  useEffect(() => { navigate(to, { replace: true }); }, [to, navigate]);
   return <PageState state="loading" />;
 }
 
@@ -91,17 +89,18 @@ export function AppRoutes({
   navigate,
 }: AppRoutesProps): ReactNode {
   if (path === '/project-personnel') {
-    if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return capabilities.can_view_projects
-      ? <ProjectPersonnelSummary key={user.id} navigate={navigate} /> : <PageState state="forbidden" />;
+    return <PageRedirect to="/project-people?view=directory" navigate={navigate} />;
   }
   if (path === '/project-people' || path === '/project-intern-pool') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    if (!canReadScheduling(capabilities)) return <PageState state="forbidden"/>;
+    const canReadSchedule = canReadScheduling(capabilities);
+    const canViewDirectory = capabilities.can_view_projects;
     const canReadPerson = hasBusinessAccess(capabilities, 'hr.view_people');
-    return path === '/project-intern-pool'
-      ? <PersonnelPoolPage key={user.id} navigate={navigate} canReadPerson={canReadPerson} />
-      : <ProjectPeoplePage key={user.id} navigate={navigate} canReadPerson={canReadPerson} />;
+    if (path === '/project-intern-pool') return canReadSchedule
+      ? <PersonnelPoolPage key={user.id} navigate={navigate} canReadPerson={canReadPerson} /> : <PageState state="forbidden" />;
+    return canReadSchedule || canViewDirectory
+      ? <ProjectPeoplePage key={user.id} navigate={navigate} canReadPerson={canReadPerson} canReadSchedule={canReadSchedule} canViewDirectory={canViewDirectory} />
+      : <PageState state="forbidden" />;
   }
   const legacyPayment = legacyProjectPaymentPath(path);
   if (legacyPayment || path === projectPaymentPath || path.startsWith(projectPaymentPath + '/') || path === '/finance/approvals') {
@@ -113,7 +112,7 @@ export function AppRoutes({
     }
     if (legacyPayment) return <PageState state="forbidden" />;
   }
-  if (path === '/finance') return <FinanceHomeRedirect navigate={navigate} />;
+  if (path === '/finance') return <PageRedirect to="/?tab=finance" navigate={navigate} />;
   if (path === '/finance/banking') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
     return financeAllowed(capabilities) && capabilities.operations?.['annotation.view_bank_accounts'] === true ? <BankingPage key={`banking:${user.id}`} capabilities={capabilities} /> : <PageState state="forbidden" />;

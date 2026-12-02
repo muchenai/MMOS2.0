@@ -1120,6 +1120,20 @@ def invalidate_operating_sources(
     return execute(project_id, date_from=date_from, date_to=date_to, week_starts=week_starts)
 
 
+def recalculate_december_preview(target_id):
+    from .use_cases.operations.december_previews import recalculate_december_preview as execute
+
+    return execute(target_id)
+
+
+def invalidate_person_cost_labels(person_ids, month):
+    from .use_cases.operations.december_recalculation import (
+        invalidate_person_cost_labels as execute,
+    )
+
+    return execute(person_ids, month)
+
+
 def invalidate_operating_calendar(company_id, day):
     from .use_cases.operations.recalculation import invalidate_operating_calendar as execute
 
@@ -1576,6 +1590,7 @@ __all__ += [
     "position_cost_recalculation_status",
     "retry_position_cost_recalculation",
     "recover_position_cost_recalculations",
+    "invalidate_person_cost_labels",
     "invalidate_position_cost_mapping",
     "invalidate_legacy_position_cost_snapshots",
     "retry_position_cost_identity_job",

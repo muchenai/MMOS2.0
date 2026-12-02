@@ -31,6 +31,7 @@ from .onboarding_handoffs import OnboardingHandoff
 from .people import (
     EmploymentAssignment,
     Person,
+    PersonMonthlyCostLabel,
 )
 from .personal_information import PersonInformationChange
 from .project_training import (
@@ -124,6 +125,7 @@ __all__ = [
     "InternInsurance",
     "Person",
     "PersonInformationChange",
+    "PersonMonthlyCostLabel",
     "EmploymentAssignment",
     "PersonBankAccount",
     "PersonBankAccountSource",

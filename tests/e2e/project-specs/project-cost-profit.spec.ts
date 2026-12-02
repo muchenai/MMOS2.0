@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/test';
 
+test('shows the known December cost when a functional employee has no price', async ({ page }) => {
+  await page.route('**/api/v1/**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/operations/trend')) {
+      return route.fulfill({ json: { points: [] } });
+    }
+    const unknown = { value: null, complete: false, confirmed: true, issues: [] };
+    const partial = { ...unknown, value: '406.44', issues: ['missing:monthly_cost_rate'] };
+    await route.fulfill({ json: {
+      project_id: 3, scope: 'all', date_from: '2026-12-01', date_to: '2026-12-08',
+      totals: { value: unknown, cost: partial, profit: unknown, margin: unknown },
+      components: {}, can_view_details: false, rows: [], row_count: 0, pending_cost_label_count: 0,
+      missing_week_count: 0, issues: [{ code: 'missing:monthly_cost_rate', message: '取价待核对' }],
+      computed_at: '2026-12-08T09:00:00Z',
+    } });
+  });
+  await page.goto('/test/browser/project-cost-profit.html');
+  const cost = page.locator('[data-metric="cost"]');
+  await expect(cost).toContainText('已算成本（元）');
+  await expect(cost).toContainText('406.44');
+  await expect(page.getByText('取价待核对', { exact: true })).toBeVisible();
+  await expect(page.getByText(/人待补标签/)).toHaveCount(0);
+});
+
 test('all-history cost panel keeps filters, details and mobile scrolling usable', async ({ page }, info) => {
   const requests: URL[] = [];
   const errors: string[] = [];
