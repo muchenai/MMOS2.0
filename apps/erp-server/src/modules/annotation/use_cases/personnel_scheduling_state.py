@@ -40,13 +40,13 @@ OUTPUT_EVIDENCE_SOURCE = "project_output"
 REST_EVIDENCE_SOURCE = "personnel_rest"
 # 办理当时读取的人员主库员工类型；只由本模块生成，不接受调用方传入。
 EMPLOYMENT_TYPE_EVIDENCE_SOURCE = "hr_employment_type"
+# 可接收新安排的项目状态，必须与 TERMINAL_PROJECT_STATUSES 不相交（交付完成也是终态）。
 WORK_PROJECT_STATUSES = {
     ProjectStatus.ESTABLISHED,
     ProjectStatus.WAITING_START,
     ProjectStatus.OPERATING,
     ProjectStatus.STAGE_DELIVERED,
     ProjectStatus.FINAL_DELIVERED,
-    ProjectStatus.DELIVERY_COMPLETED,
     ProjectStatus.ACCEPTING,
     ProjectStatus.SETTLING,
 }

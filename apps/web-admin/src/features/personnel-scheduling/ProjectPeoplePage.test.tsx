@@ -89,7 +89,7 @@ function publishedRows() {
   }));
   vi.mocked(schedulingApi.workspace).mockResolvedValue({
     projects: [
-      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', actions: ['release'], eligible_target: true },
+      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', actions: ['release'], eligible_target: true, current: true },
     ],
     fulltime: 2,
     can_handle_assigned: false,
@@ -231,7 +231,7 @@ it('调休深链打开调休记录页签，关闭详情回到该页签列表', a
 it('项目栏显示编号及所属 PM，预计释放快捷筛选和项目筛选互斥', async () => {
   publishedRows();
   vi.mocked(schedulingApi.workspace).mockResolvedValue({
-    projects: [{ id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', project_code: 'PRJ-007', actions: ['release'], eligible_target: true }],
+    projects: [{ id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', project_code: 'PRJ-007', actions: ['release'], eligible_target: true, current: true }],
     fulltime: 2, can_handle_assigned: false, interns: 0, confirm: 0, reviews: 0,
   });
   render(<ProjectPeoplePage {...schedulingProps} />);
@@ -270,6 +270,77 @@ it('项目栏显示编号及所属 PM，预计释放快捷筛选和项目筛选�
   fireEvent.click(screen.getByRole('tab', { name: '调休记录' }));
   expect(screen.queryByRole('button', { name: '已设预计释放' })).toBeNull();
   expect(screen.getByText('调休 / 提取开始日期', { selector: '.ps-filter-title' })).toBeVisible();
+});
+
+function withEndedProject() {
+  vi.mocked(schedulingApi.workspace).mockResolvedValue({
+    projects: [
+      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', project_code: 'PRJ-007', actions: ['release'], eligible_target: true, current: true },
+      // 已结束项目仍随授权返回，供遗留人员办理和查历史。
+      { id: 8, name: '已结项目', pm_id: 9, pm_name: '经理甲', project_code: 'PRJ-008', actions: ['release'], eligible_target: false, current: false },
+    ],
+    fulltime: 1, can_handle_assigned: false, interns: 0, confirm: 0, reviews: 0,
+  });
+}
+
+it('项目栏只列未结束项目，已结束项目上的遗留人员仍在全部项目中由原 PM 办理', async () => {
+  const [base] = publishedRows();
+  withEndedProject();
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [{ ...base, project_id: 8, project_name: '已结项目' }],
+    total: 1,
+  });
+  vi.mocked(schedulingApi.action).mockResolvedValue([
+    { person_id: 1, status: 'SUCCEEDED', version: 4, error_code: '' },
+  ]);
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectPeoplePage {...schedulingProps} />
+    </ConfigProvider>,
+  );
+  const sidebar = within(await screen.findByRole('complementary', { name: '当前身份项目' }));
+  expect(await sidebar.findByRole('button', { name: /项目七.*PRJ-007/ })).toBeVisible();
+  expect(sidebar.queryByRole('button', { name: /已结项目/ })).toBeNull();
+  expect(sidebar.getByText('当前身份可查看的未结束项目')).toBeVisible();
+  fireEvent.click(within(await screen.findByRole('row', { name: /甲.*A0/ })).getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: '批量取消预计释放' }));
+  await waitFor(() => expect(screen.getByText('甲 · A0 · 已结项目')).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  expect(await screen.findByText('甲 · 成功')).toBeVisible();
+  expect(vi.mocked(schedulingApi.rows).mock.calls.every(([query]) => query.project_id === undefined)).toBe(true);
+  // 办理上下文仍从完整项目列表取已结束项目的 PM。
+  expect(vi.mocked(schedulingApi.action).mock.calls[0][1].rows).toEqual([
+    expect.objectContaining({ person_id: 1, project_id: 8, represented_pm_id: 9, arrangement_id: 11 }),
+  ]);
+});
+
+it('链接选中的已结束项目留在项目栏并标注已结束，切回全部项目后不再列出', async () => {
+  withEndedProject();
+  window.history.replaceState(null, '', '/project-people?project_id=8');
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  const ended = await screen.findByRole('button', { name: /已结项目.*PRJ-008.*已结束/ });
+  expect(ended).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: /项目七.*PRJ-007/ })).not.toHaveTextContent('已结束');
+  await waitFor(() => expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].project_id).toBe(8));
+  fireEvent.click(screen.getByRole('button', { name: '全部项目' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: /已结项目/ })).toBeNull());
+  expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0].project_id).toBeUndefined();
+});
+
+it('记录页项目筛选把已结束项目单独分组，仍可选中查历史', async () => {
+  withEndedProject();
+  render(<ProjectPeoplePage {...schedulingProps} />);
+  fireEvent.click(await screen.findByRole('tab', { name: '申请记录' }));
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: '项目筛选' }));
+  expect(await screen.findByText('已结束项目', { selector: '.ant-select-item-group' })).toBeInTheDocument();
+  const option = (name: string) =>
+    screen.getByText(name, { selector: '.ant-select-item-option-content' }).closest('.ant-select-item-option');
+  expect(option('项目七')).not.toHaveClass('ant-select-item-option-grouped');
+  expect(option('已结项目')).toHaveClass('ant-select-item-option-grouped');
+  fireEvent.click(screen.getByText('已结项目', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() =>
+    expect(vi.mocked(schedulingApi.rows).mock.lastCall?.[0]).toMatchObject({ view: 'requests', project_id: 8 }),
+  );
 });
 
 it('全选查询范围的对象后修改搜索会清空勾选', async () => {
@@ -381,8 +452,8 @@ it('批量修改安排需要所有选中人员共用一个符合条件的目标�
   ];
   vi.mocked(schedulingApi.workspace).mockResolvedValue({
     projects: [
-      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', actions: ['change'], eligible_target: true },
-      { id: 8, name: '项目八', pm_id: 10, pm_name: '经理乙', actions: ['change'], eligible_target: true },
+      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', actions: ['change'], eligible_target: true, current: true },
+      { id: 8, name: '项目八', pm_id: 10, pm_name: '经理乙', actions: ['change'], eligible_target: true, current: true },
     ],
     fulltime: 0, can_handle_assigned: true, interns: 0, confirm: 0, reviews: 0,
   });

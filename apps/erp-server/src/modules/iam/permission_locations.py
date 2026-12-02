@@ -133,7 +133,7 @@ MENU_PAGES = (
     ),
     MenuPage(
         "intern_pool",
-        ("项目中心", "待分配人员"),
+        ("项目中心", "可用人员"),
         "/project-intern-pool",
         entry=(("annotation.read_personnel_schedule",),),
     ),

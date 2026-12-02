@@ -42,8 +42,8 @@ export function AttendanceBatchDetailPage({
   return (
     <section className="erp-workspace attendance-batch-detail-page">
       <DetailPageHeader
-        title="整表批次详情"
-        back={{ label: "返回整表批次", onClick: () => navigate("/attendance/batches") }}
+        title="整表导入批次详情"
+        back={{ label: "返回出勤提报", onClick: () => navigate("/attendance/batches") }}
       />
       <AttendanceBatchDetail
         id={id}
@@ -454,11 +454,13 @@ function BatchDetailContent({
               render: (_, child) =>
                 child.can_view_submission ? (
                   <Button
+                    type="link"
+                    size="small"
                     onClick={() =>
                       navigate(`/attendance/submissions/${child.id}`)
                     }
                   >
-                    查看子单
+                    查看详情
                   </Button>
                 ) : (
                   "无读取权限"

@@ -197,9 +197,6 @@ def _authorize(actor, *, write=False, lock=False, operation=None):
     current = rows.first()
     if current is None:
         raise PermissionDenied
-    from modules.iam.services import require_finance_workspace
-
-    require_finance_workspace(current)
     require_cash_permission(current, write=write, operation=operation)
     return current
 
@@ -273,7 +270,7 @@ def entry_snapshot(entry, *, include_source=None):
 
 
 def serialize_entry(entry, *, history=False, actor=None):
-    snapshot = entry_snapshot(entry)
+    snapshot = entry_snapshot(entry, include_source=True)
     amount = entry.income or entry.expense
     allocated, status = allocation_totals(snapshot, amount)
     result = {
@@ -329,9 +326,11 @@ def serialize_entry(entry, *, history=False, actor=None):
     return result
 
 
-def _rows(*, include_related=True):
-    from django.db.models import OuterRef, Prefetch, Q, Subquery, Sum
+def _rows(*, include_source=True):
+    from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery, Sum
+    from django.db.models.functions import Coalesce
 
+    from ...models.banking import BankTransfer, BankTransferIntent
     from ...models.cash_journal import CashJournalAllocation, CashJournalEntry
 
     returned_splits = (
@@ -346,9 +345,17 @@ def _rows(*, include_related=True):
         .annotate(total=Sum("amount"))
         .values("total")
     )
+    transfers = BankTransfer.objects.filter(status="ACTIVE")
     rows = (
         CashJournalEntry.objects.select_related("created_by", "bank_account")
         .annotate(
+            cash_transfer_id=Coalesce(
+                Subquery(transfers.filter(outgoing_entry_id=OuterRef("pk")).values("pk")[:1]),
+                Subquery(transfers.filter(incoming_entry_id=OuterRef("pk")).values("pk")[:1]),
+            ),
+            cash_transfer_intent=Exists(
+                BankTransferIntent.objects.filter(entry_id=OuterRef("pk"), status="ACTIVE")
+            ),
             cash_returned_allocated=Subquery(returned_splits),
             cash_returned_income=Sum(
                 "returns__income",
@@ -367,34 +374,9 @@ def _rows(*, include_related=True):
             queryset=CashJournalAllocation.objects.filter(is_active=True).order_by("id"),
         )
     ]
-    if include_related:
-        prefetch.extend(
-            [
-                "bank_import_rows",
-                "outgoing_bank_transfers",
-                "incoming_bank_transfers",
-                "bank_transfer_intents",
-            ]
-        )
+    if include_source:
+        prefetch.append("bank_import_rows")
     return rows.prefetch_related(*prefetch)
-
-
-def _overview_rows():
-    from django.db.models import Exists, OuterRef, Q, Subquery
-
-    from ...models.banking import BankTransfer, BankTransferIntent
-
-    return _rows(include_related=False).annotate(
-        cash_transfer_id=Subquery(
-            BankTransfer.objects.filter(
-                Q(outgoing_entry_id=OuterRef("pk")) | Q(incoming_entry_id=OuterRef("pk")),
-                status="ACTIVE",
-            ).values("pk")[:1]
-        ),
-        cash_transfer_intent=Exists(
-            BankTransferIntent.objects.filter(entry_id=OuterRef("pk"), status="ACTIVE")
-        ),
-    )
 
 
 def returned_unallocated_cash(entry):
@@ -553,7 +535,7 @@ def cash_overview(actor, *, date_from=None, date_to=None, payer=None, grain="day
     if overview_fields:
         require_search(actor, "cash_overview", overview_fields)
     start, end = _filter_dates(date_from, date_to)
-    rows = _overview_rows()
+    rows = _rows(include_source=False)
     if start:
         rows = rows.filter(business_date__gte=start)
     if end:
@@ -600,7 +582,7 @@ def cash_summary(actor):
         pending = CashJournalEntry.objects.filter(inclusion_state="PENDING_REVIEW").count()
     income = expense = None
     if readable(UNALLOCATED_FIELDS):
-        entries = {entry.pk: entry for entry in _overview_rows()}
+        entries = {entry.pk: entry for entry in _rows(include_source=False)}
         selected, _exclusions = _select([entry_snapshot(entry) for entry in entries.values()])
         totals = {"income": ZERO, "expense": ZERO}
         for record, _business_date, incoming, outgoing, _categories, _status in selected:

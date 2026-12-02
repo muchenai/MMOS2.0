@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
@@ -35,10 +36,13 @@ const caps = {
     "annotation.submit_monthly_attendance": true,
   },
 };
+function openSubmit(method?: string) {
+  fireEvent.click(screen.getByRole("button", { name: "提报出勤" }));
+  if (method) fireEvent.click(screen.getByRole("radio", { name: method }));
+}
 it("removes the single-project write form when its month closes on focus", async () => {
   render(<AppProviders><AttendancePage capabilities={caps} /></AppProviders>);
-  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
-  fireEvent.click(await screen.findByText("单项目提报", { exact: true }));
+  openSubmit("单项目 · 飞书表格导入");
   fireEvent.mouseDown(await screen.findByLabelText("提报项目"));
   fireEvent.click(await screen.findByText("项目甲", { selector: ".ant-select-item-option-content" }));
   await screen.findByLabelText("飞书出勤表格链接");
@@ -136,8 +140,7 @@ it("opens reusable submit form for submit-only accounts without ever fetching gl
       />
     </AppProviders>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
-  fireEvent.click(await screen.findByText("单项目提报", { exact: true }));
+  openSubmit("单项目 · 飞书表格导入");
   const select = await screen.findByLabelText("提报项目");
   fireEvent.mouseDown(select);
   fireEvent.click(
@@ -167,8 +170,7 @@ it("closes protected submit form and ignores late roster after permission events
       <AttendancePage capabilities={caps} />
     </AppProviders>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
-  fireEvent.click(await screen.findByText("单项目提报", { exact: true }));
+  openSubmit("单项目 · 飞书表格导入");
   fireEvent.mouseDown(await screen.findByLabelText("提报项目"));
   fireEvent.click(
     await screen.findByText("项目甲", {
@@ -191,7 +193,8 @@ it("opens whole-sheet submission without forcing project selection", async () =>
       <AttendancePage capabilities={caps} />
     </AppProviders>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  openSubmit();
+  expect(screen.getByRole("radio", { name: "多项目整表导入（飞书）" })).toBeChecked();
   await screen.findByLabelText("提报月份");
   expect(
     screen.queryByRole("combobox", { name: "提报项目" }),
@@ -206,7 +209,7 @@ it("does not display raw denial details when a batch mutation closes the dialog"
       <AttendancePage capabilities={caps} />
     </AppProviders>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+  openSubmit();
   fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), {
     target: { value: "https://synthetic.feishu.cn/sheets/doc?sheet=sheet" },
   });
@@ -258,7 +261,7 @@ it("keeps batch navigation separate from attendance history", async () => {
         <AttendancePage capabilities={caps} navigate={navigate} />
       </AppProviders>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "提交出勤" }));
+    openSubmit();
     fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), {
       target: { value: created.source.url },
     });
@@ -268,7 +271,7 @@ it("keeps batch navigation separate from attendance history", async () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole("button", { name: "整表批次" }));
+    fireEvent.click(screen.getByRole("tab", { name: "整表导入批次" }));
     expect(navigate).toHaveBeenCalledWith("/attendance/batches");
     expect(api.confirmBatch).not.toHaveBeenCalled();
     expect(todoChanged).not.toHaveBeenCalled();
@@ -300,8 +303,58 @@ it("lists batches on the independent batch page", async () => {
     </AppProviders>,
   );
   await screen.findByText("2026-10");
-  fireEvent.click(screen.getByRole("button", { name: "查看批次" }));
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
   expect(navigate).toHaveBeenCalledWith("/attendance/batches/9");
+});
+
+it("offers one submit entry with every method on a single level", async () => {
+  render(<AppProviders><AttendancePage capabilities={caps} /></AppProviders>);
+  await screen.findByText("部分有效");
+  expect(screen.getAllByRole("button", { name: "提报出勤" })).toHaveLength(1);
+  openSubmit();
+  const dialog = await screen.findByRole("dialog");
+  expect(
+    within(dialog)
+      .getAllByRole("radio")
+      .map((item) => item.closest("label")?.textContent),
+  ).toEqual(["多项目整表导入（飞书）", "单项目 · 飞书表格导入", "单项目 · 手工填报"]);
+  fireEvent.click(within(dialog).getByRole("radio", { name: "单项目 · 手工填报" }));
+  fireEvent.mouseDown(await within(dialog).findByLabelText("提报项目"));
+  fireEvent.click(await screen.findByText("项目甲", { selector: ".ant-select-item-option-content" }));
+  await within(dialog).findByText("项目编号 P12 · PM 王PM");
+  // No second-level method switch, no repeated read-only project fields.
+  expect(within(dialog).queryByText("飞书表格导入")).not.toBeInTheDocument();
+  expect(within(dialog).queryByLabelText("飞书出勤表格链接")).not.toBeInTheDocument();
+  expect(within(dialog).queryByLabelText("提报项目编号")).not.toBeInTheDocument();
+});
+
+it("lands an old project link on the project tab and prefills submission from it", async () => {
+  render(
+    <AppProviders>
+      <AttendancePage path="/attendance/projects/12/month/2026-10" capabilities={caps} />
+    </AppProviders>,
+  );
+  expect(screen.getByRole("tab", { name: "项目出勤", selected: true })).toBeInTheDocument();
+  await screen.findByText("P12 · 项目甲 · PM 王PM · PA —");
+  expect(api.roster).toHaveBeenCalledWith(12, "2026-10", expect.any(AbortSignal));
+  expect(api.workspace).not.toHaveBeenCalled();
+  openSubmit();
+  expect(screen.getByRole("radio", { name: "单项目 · 飞书表格导入" })).toBeChecked();
+  expect(await screen.findByLabelText("飞书出勤表格链接")).toBeInTheDocument();
+  expect(screen.getByLabelText("提报月份")).toHaveValue("2026-10");
+});
+
+it("keeps submit visible but disabled with its reason for a read-only month", async () => {
+  render(
+    <AppProviders>
+      <AttendancePage path="/attendance/projects/12/month/2026-01" capabilities={caps} />
+    </AppProviders>,
+  );
+  await screen.findByText("仅本月和上月可提报，历史月份只读。");
+  const button = screen.getByRole("button", { name: "提报出勤" });
+  await waitFor(() => expect(button).toBeDisabled());
+  fireEvent.mouseEnter(button.closest(".attendance-disabled-action")!);
+  expect(await screen.findByText("历史月份只读：仅本月和上月可提报")).toBeInTheDocument();
 });
 
 it("routes the legacy attendance batch path to the independent page", async () => {
@@ -325,4 +378,6 @@ it("routes the legacy attendance batch path to the independent page", async () =
     </AppProviders>,
   );
   expect(await screen.findByText("2026-10")).toBeVisible();
+  expect(screen.getByRole("tab", { name: "整表导入批次", selected: true })).toBeInTheDocument();
+  expect(api.workspace).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ConfigProvider } from 'antd';
 import PersonnelPoolPage from './PersonnelPoolPage';
@@ -11,7 +11,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/project-intern-pool');
   vi.mocked(schedulingApi.workspace).mockResolvedValue({
     projects: [
-      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', actions: ['release'], eligible_target: true },
+      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', actions: ['release'], eligible_target: true, current: true },
     ],
     fulltime: 1,
     can_handle_assigned: false,
@@ -47,7 +47,7 @@ const releaseRow: Row = {
   overdue: false,
 };
 
-it('待分配人员只有调休实习生和已释放全职两个人员池', async () => {
+it('可用人员只有调休实习生和已释放全职两个人员池', async () => {
   render(<PersonnelPoolPage navigate={vi.fn()} />);
   expect(await screen.findByRole('tab', { name: '调休实习生' })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['调休实习生', '已释放全职']);
@@ -87,6 +87,25 @@ it('view=fulltime 直接打开已释放全职', async () => {
   window.history.replaceState(null, '', '/project-intern-pool?view=fulltime');
   render(<PersonnelPoolPage navigate={vi.fn()} />);
   expect(await screen.findByRole('tab', { name: '已释放全职' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('目标项目栏不列已结束项目', async () => {
+  vi.mocked(schedulingApi.workspace).mockResolvedValue({
+    projects: [
+      { id: 7, name: '项目七', pm_id: 9, pm_name: '经理甲', actions: ['release'], eligible_target: true, current: true },
+      { id: 8, name: '已结项目', pm_id: 9, pm_name: '经理甲', actions: ['release'], eligible_target: false, current: false },
+    ],
+    fulltime: 1,
+    can_handle_assigned: false,
+    interns: 0,
+    confirm: 0,
+    reviews: 0,
+  });
+  window.history.replaceState(null, '', '/project-intern-pool?view=fulltime');
+  render(<PersonnelPoolPage navigate={vi.fn()} />);
+  const sidebar = within(await screen.findByRole('complementary', { name: '目标项目' }));
+  expect(await sidebar.findByRole('button', { name: /项目七/ })).toBeVisible();
+  expect(sidebar.queryByRole('button', { name: /已结项目/ })).toBeNull();
 });
 
 it.each([

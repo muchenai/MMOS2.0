@@ -422,6 +422,7 @@ function polish(obj: unknown, model: string, index: number): unknown {
         pm_name: p.pm_name,
         pm_id: i === 1 ? 8 : 7,
         eligible_target: true,
+        current: true,
         actions: ['request', 'extract', 'change'],
       })),
     };

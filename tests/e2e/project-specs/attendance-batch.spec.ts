@@ -126,8 +126,11 @@ async function action(
   return response.json();
 }
 async function parse(page: Page) {
-  await page.getByRole("button", { name: "提交出勤", exact: true }).click();
-  const modal = page.getByRole("dialog", { name: "提交出勤", exact: true });
+  await page.getByRole("button", { name: "提报出勤", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "提报出勤", exact: true });
+  await expect(
+    modal.getByRole("radio", { name: "多项目整表导入（飞书）", exact: true }),
+  ).toBeChecked();
   await expect(modal.getByLabel("提报项目", { exact: true })).toHaveCount(0);
   await modal.getByLabel("提报月份", { exact: true }).click();
   await page
@@ -261,14 +264,15 @@ test("whole-sheet two-project frozen confirmation, duplicate preservation, indep
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page
-      .getByRole("button", { name: "整表批次", exact: true })
+      .getByRole("tab", { name: "整表导入批次", exact: true })
       .click();
+    await expect(page).toHaveURL(/\/attendance\/batches$/);
     await page
-      .getByRole("button", { name: "查看批次", exact: true })
+      .getByRole("button", { name: "查看详情", exact: true })
       .first()
       .click();
     await expect(page.getByRole("heading", {
-      name: "整表批次详情",
+      name: "整表导入批次详情",
       exact: true,
     })).toBeVisible();
     await expect(
@@ -278,10 +282,13 @@ test("whole-sheet two-project frozen confirmation, duplicate preservation, indep
       page.getByRole("button", { name: "确认提交有效行", exact: true }),
     ).toHaveCount(0);
     await page
-      .getByRole("button", { name: "返回整表批次", exact: true })
-      .click();
-    await page
       .getByRole("button", { name: "返回出勤提报", exact: true })
+      .click();
+    await expect(
+      page.getByRole("tab", { name: "整表导入批次", selected: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("tab", { name: "提报记录", exact: true })
       .click();
     const payload = JSON.parse(original);
     payload.sheet.values.push([...payload.sheet.values[3]]);

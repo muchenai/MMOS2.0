@@ -67,7 +67,7 @@ export function buildNavigation({
       label: "项目管理",
       children: management,
     });
-  if (canReadPersonnelSchedule) projectItems.push({ key: "/project-intern-pool", label: "待分配人员" });
+  if (canReadPersonnelSchedule) projectItems.push({ key: "/project-intern-pool", label: "可用人员" });
   if (canViewOutputPersonTypes(capabilities) || canOpenIncentiveSettings(capabilities) || ['integration.configure_project_groups', 'approval.configure_project_approval', 'hr.configure_project_training'].some(code => capabilities.operations?.[code] === true)) {
     projectItems.push({ key: '/project-group-settings', label: '项目配置' });
   }

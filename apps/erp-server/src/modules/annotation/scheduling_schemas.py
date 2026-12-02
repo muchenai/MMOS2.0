@@ -15,6 +15,8 @@ class ScheduleProject(Schema):
     pm_name: str
     actions: list[str]
     eligible_target: bool
+    # 未结束项目：非终态且没有已通过的最终验收。左侧项目列表只列这些项目。
+    current: bool
 
 
 class ScheduleWorkspace(Schema):

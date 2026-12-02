@@ -12,7 +12,7 @@ import { peopleDashboardApi, type PeopleDashboardQuery } from "./peopleDashboard
 import { PeopleDashboardDetails, type DetailsRequest } from "./PeopleDashboardDetails";
 import {
   employmentStructure, eventLabels, foldStructure, granularityFor, hireColor, issueObjectText, leaveColor, percent, periodLabel,
-  presetRange, stateLabel, type EventType,
+  presetRange, scopeText, stateLabel, type EventType,
 } from "./peopleDashboardPresentation";
 import "./people-dashboard.css";
 
@@ -48,7 +48,6 @@ const shanghaiDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai
 type Preset = PeopleDashboardQuery["preset"];
 type StructureGroup = { key: string; label: string };
 const day = (value: Dayjs) => value.format("YYYY-MM-DD");
-const scopeText = (from: string, to: string) => from === to ? from : `${from} 至 ${to}`;
 
 export function PeopleDashboardPage() {
   const [preset, setPreset] = useState<Preset>("month");
@@ -187,7 +186,7 @@ export function PeopleDashboardPage() {
   };
   const openCard = (eventType: EventType) => {
     if (!displayedQuery) return;
-    setDetailsRequest({ eventType, query: displayedQuery, scope: scopeText(displayedQuery.date_from, displayedQuery.date_to) });
+    setDetailsRequest({ eventType, query: displayedQuery });
   };
   const openTrendPoint = (index: number, seriesName?: string) => {
     const point = data?.trend[index];
@@ -198,7 +197,6 @@ export function PeopleDashboardPage() {
     setDetailsRequest({
       eventType: seriesName === "离职" ? "leave" : "hire",
       query: { ...displayedQuery, preset: "custom", date_from: next[0], date_to: next[1] },
-      scope: scopeText(next[0], next[1]),
     });
   };
   // Group keys belong to the dimension the shown structure was computed for.
@@ -208,8 +206,7 @@ export function PeopleDashboardPage() {
     setDetailsRequest({
       eventType: "active",
       query: displayedQuery,
-      groupKey: group.key,
-      scope: `${dimensionLabel}：${group.label} · 统计时点 ${displayedQuery.date_to}`,
+      group: { key: group.key, label: `${dimensionLabel}：${group.label}` },
     });
   };
   // Folded slices hold several groups, so they open the full list to pick one from.

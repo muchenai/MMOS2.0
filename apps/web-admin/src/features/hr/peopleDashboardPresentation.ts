@@ -72,6 +72,8 @@ export function granularityFor(preset: PeopleDashboardQuery["preset"], range?: [
   return days <= 31 ? "day" : days <= 183 ? "week" : "month";
 }
 
+export const scopeText = (from: string, to: string) => from === to ? from : `${from} 至 ${to}`;
+
 export function periodLabel(start: string, granularity: Granularity) {
   return granularity === "month" ? dayjs(start).format("YYYY-MM") : dayjs(start).format("MM-DD");
 }

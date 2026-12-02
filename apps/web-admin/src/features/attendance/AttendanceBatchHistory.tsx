@@ -7,10 +7,16 @@ import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { attendanceApi } from "./api";
 import { batchStatus } from "./presentation";
+import { useRevisionReload } from "./useRevisionReload";
 export function AttendanceBatchListPage({
   navigate,
+  embedded = false,
+  revision = 0,
 }: {
   navigate: (path: string) => void;
+  /** Rendered as a tab of the attendance shell, which owns the title and refresh. */
+  embedded?: boolean;
+  revision?: number;
 }) {
   const [page, setPage] = useState(1);
   const state = useResource(
@@ -21,17 +27,29 @@ export function AttendanceBatchListPage({
     { refreshOnPermissionsChanged: true },
   );
   const reload = state.reload;
+  useRevisionReload(revision, reload);
   useEffect(() => {
     const clear = () => reload();
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
     return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, clear);
   }, [reload]);
   return (
-    <section className="attendance-batch-history erp-workspace">
-      <DetailPageHeader
-        title="整表批次"
-        back={{ label: "返回出勤提报", onClick: () => navigate("/attendance") }}
-      />
+    <section
+      className={
+        embedded
+          ? "attendance-batch-history attendance-batch-history-embedded"
+          : "attendance-batch-history erp-workspace"
+      }
+    >
+      {!embedded && (
+        <DetailPageHeader
+          title="整表导入批次"
+          back={{
+            label: "返回出勤提报",
+            onClick: () => navigate("/attendance"),
+          }}
+        />
+      )}
       {!state.data ? (
         <ResourceState error={state.error} reload={reload} />
       ) : (
@@ -41,7 +59,7 @@ export function AttendanceBatchListPage({
           rowKey="id"
           dataSource={state.data.items}
           scroll={{ x: 850 }}
-          locale={{ emptyText: "暂无整表批次" }}
+          locale={{ emptyText: "暂无整表导入批次" }}
           pagination={{
             current: page,
             pageSize: 20,
@@ -67,8 +85,12 @@ export function AttendanceBatchListPage({
             {
               title: "操作",
               render: (_, row) => (
-                <Button onClick={() => navigate(`/attendance/batches/${row.id}`)}>
-                  查看批次
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => navigate(`/attendance/batches/${row.id}`)}
+                >
+                  查看详情
                 </Button>
               ),
             },

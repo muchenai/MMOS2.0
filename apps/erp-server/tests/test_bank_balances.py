@@ -3,6 +3,8 @@
 from datetime import datetime
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from tests.test_bank_accounts import actor as actor
 from tests.test_bank_accounts import opened
@@ -13,6 +15,187 @@ from modules.annotation.models.banking import BankAccount
 from modules.annotation.models.cash_journal import CashJournalEntry
 
 pytestmark = pytest.mark.django_db
+
+
+def test_granular_balance_capabilities_reuse_only_current_actor_context(settings):
+    from django.core.exceptions import PermissionDenied
+
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.annotation.use_cases.operations.cash_balance import balance_capabilities
+    from modules.iam.services import require_finance_workspace
+
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="granular-balance")
+    other, _ = create_ready_actor(settings, suffix="other-balance")
+    grant_operation(person, "iam.access_finance")
+    view_grant = grant_operation(person, "annotation.view_cash_balance")
+    context = require_finance_workspace(actor)
+    with CaptureQueriesContext(connection) as queries:
+        assert balance_capabilities(actor, context=context)["can_view_balance"]
+    assert len(queries) == 0
+    with pytest.raises(PermissionDenied):
+        balance_capabilities(other, context=context)
+    view_grant.delete()
+    assert not balance_capabilities(actor)["can_view_balance"]
+
+
+def test_legacy_balance_capabilities_observe_revocation_on_reused_actor(settings):
+    from django.contrib.auth.models import Permission
+
+    from granular_helpers import create_ready_actor
+    from modules.annotation.use_cases.operations.cash_balance import balance_capabilities
+
+    actor, _ = create_ready_actor(settings, suffix="legacy-balance")
+    view = Permission.objects.get(
+        content_type__app_label="annotation", codename="view_cash_balance"
+    )
+    actor.user_permissions.add(view)
+    assert actor.has_perm("annotation.view_cash_balance")
+    assert balance_capabilities(actor)["can_view_balance"]
+    actor.user_permissions.remove(view)
+    assert not balance_capabilities(actor)["can_view_balance"]
+
+
+def test_paginated_running_balances_use_only_relevant_accounts_and_batch_import_checks(actor):
+    from datetime import date
+
+    from modules.annotation.models.banking import Bank, BankReconciliation
+    from modules.annotation.use_cases.banking.balances import ledger
+    from modules.annotation.use_cases.operations.cash_commands import command_hash
+
+    bank = Bank.objects.create(name="余额分页")
+
+    def seed(index, day):
+        account = BankAccount.objects.create(
+            bank=bank,
+            name=str(index),
+            account_number=str(index),
+            holder_name="测试",
+            opening_date=date(2026, 1, 1),
+            opening_amount=100,
+        )
+        for suffix, business_date, amount in (("prior", date(2026, 2, 1), 7), ("page", day, 15)):
+            CashJournalEntry.objects.create(
+                bank_account=account,
+                business_date=business_date,
+                income=amount,
+                expense=0,
+                created_by=actor,
+                idempotency_key=f"page-{index}-{suffix}",
+                request_hash="test",
+                inclusion_state="POSTED",
+            )
+        return account
+
+    day = date(2026, 10, 15)
+    first = seed(1, day)
+
+    def read_page():
+        with CaptureQueriesContext(connection) as queries:
+            result = services.cash_entries(actor, date_from=day, date_to=day, limit=20)
+        return result["items"], len(queries)
+
+    rows, baseline = read_page()
+    assert [(r["balance_before"], r["balance"]) for r in rows] == [("107.00", "122.00")]
+    for index in range(2, 7):
+        seed(index, date(2026, 3, 1))
+    rows, unrelated = read_page()
+    assert unrelated == baseline, (baseline, unrelated)
+    assert rows[0]["bank_account_id"] == first.pk
+
+    def gap(account, index):
+        return BankImportBatch.objects.create(
+            account=account,
+            file_hash=f"gap-{index}",
+            source_path="test",
+            original_name="test",
+            format="CMB",
+            status="CONFIRMED",
+            completeness_pending=True,
+            created_by=actor,
+            confirmed_by=actor,
+            confirmed_at=timezone.now(),
+        )
+
+    gap(first, 1)
+    rows, one_gap = read_page()
+    assert rows[0]["balance_status"] == "PENDING_REVIEW" and rows[0]["balance"] is None
+    for index in range(7, 12):
+        account = seed(index, day)
+        gap(account, index)
+        gap(account, index + 20)
+    rows, many_gaps = read_page()
+    assert len(rows) == 6 and all(r["balance_status"] == "PENDING_REVIEW" for r in rows)
+    assert many_gaps == one_gap, (one_gap, many_gaps)
+    print(
+        f"journal page queries: base={baseline}, unrelated={unrelated}, gaps={one_gap}/{many_gaps}"
+    )
+
+    BankReconciliation.objects.create(
+        account=first,
+        account_version=first.version,
+        ledger_digest=command_hash(ledger(first)),
+        as_of_date=timezone.localdate(),
+        difference=0,
+        actual_balance=122,
+        system_balance=122,
+        actor=actor,
+        reason="覆盖批次",
+        evidence_reference="test",
+    )
+    rows, _ = read_page()
+    assert [row["balance"] for row in rows if row["bank_account_id"] == first.pk] == ["122.00"]
+    assert all(row["balance"] is None for row in rows if row["bank_account_id"] != first.pk)
+    CashJournalEntry.objects.filter(bank_account=first, business_date__lt=day).update(version=2)
+    rows, _ = read_page()
+    assert all(row["balance_status"] == "PENDING_REVIEW" for row in rows)
+
+
+def test_new_reconciliation_cannot_validate_an_earlier_opening_amount(actor):
+    from modules.annotation.use_cases.banking.balances import calculate_account
+
+    row = opened(actor)
+    old = BankAccount.objects.get(pk=row["id"])
+    BankImportBatch.objects.create(
+        account=old,
+        file_hash="gap-opening-version",
+        source_path="test",
+        original_name="test",
+        format="CMB",
+        status="CONFIRMED",
+        completeness_pending=True,
+        created_by=actor,
+        confirmed_by=actor,
+        confirmed_at=timezone.now(),
+    )
+    assert calculate_account(old)["current_balance"] is None
+    services.bank_account_opening(
+        actor,
+        old.pk,
+        dict(
+            version=old.version,
+            opening_date=old.opening_date,
+            opening_amount="200.00",
+            reason="Correct opening",
+            evidence_reference="statement",
+            idempotency_key="new-opening",
+        ),
+    )
+    new = BankAccount.objects.get(pk=old.pk)
+    services.bank_reconcile(
+        actor,
+        new.pk,
+        dict(
+            version=new.version,
+            as_of_date=timezone.localdate(),
+            actual_balance="200.00",
+            reason="Current statement",
+            evidence_reference="statement",
+            idempotency_key="new-reconciliation",
+        ),
+    )
+    assert calculate_account(new)["current_balance"] == "200.00"
+    assert calculate_account(old)["current_balance"] is None
 
 
 def test_running_balance_uses_transaction_times_across_reverse_imports(actor):
@@ -69,6 +252,28 @@ def test_running_balance_uses_transaction_times_across_reverse_imports(actor):
     balances = {i["id"]: i["account_balance"] for i in result["items"]}
     assert balances == {entries[0].pk: "135.00", entries[1].pk: "115.00", entries[2].pk: "105.00"}
     assert result["items"][0]["bank_import_batch_id"] == batch.pk
+    middle = services.cash_entries(actor, offset=1, limit=1)["items"][0]
+    assert (middle["id"], middle["balance_before"], middle["balance"]) == (
+        entries[1].pk,
+        "105.00",
+        "115.00",
+    )
+    manual = CashJournalEntry.objects.create(
+        bank_account=bank,
+        business_date="2026-01-02",
+        income=1,
+        created_by=actor,
+        idempotency_key="date-only",
+        request_hash="test",
+        inclusion_state="POSTED",
+    )
+    timed = services.cash_entry(actor, entries[1].pk)
+    assert (timed["balance_status"], timed["balance"]) == ("TIME_UNCERTAIN", None)
+    manual.business_date = "2026-01-05"
+    manual.inclusion_state = "PENDING_REVIEW"
+    manual.save()
+    timed = services.cash_entry(actor, entries[1].pk)
+    assert (timed["balance_status"], timed["balance"]) == ("PENDING_REVIEW", None)
 
 
 def test_cash_options_keep_legacy_cash_read_without_bank_management(actor):
@@ -143,17 +348,19 @@ def test_bank_balance_read_does_not_wait_for_cash_mutation(actor):
         try:
             with transaction.atomic():
                 lock_banking()
+                BankAccount.objects.filter(pk=row["id"]).update(opening_amount="120.00")
                 locked.set()
                 assert release.wait(10)
-                BankAccount.objects.filter(pk=row["id"]).update(opening_amount="120.00")
         finally:
             close_old_connections()
 
     def reader():
         close_old_connections()
         try:
-            reader_started.set()
-            return services.bank_balances(actor)
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute("SET LOCAL lock_timeout = '300ms'")
+                reader_started.set()
+                return services.bank_balances(actor)
         finally:
             close_old_connections()
 
@@ -162,7 +369,10 @@ def test_bank_balance_read_does_not_wait_for_cash_mutation(actor):
         assert locked.wait(10)
         snapshot = executor.submit(reader)
         assert reader_started.wait(10)
-        snapshot_result = snapshot.result(timeout=0.3)
-        release.set()
+        try:
+            snapshot_result = snapshot.result(timeout=5)
+            assert not mutation.done()
+            assert snapshot_result["total_balance"] == "100.00"
+        finally:
+            release.set()
         mutation.result(timeout=10)
-        assert snapshot_result["total_balance"] == "100.00"

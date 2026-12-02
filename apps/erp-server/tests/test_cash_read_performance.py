@@ -28,6 +28,46 @@ def test_cash_journal_list_does_not_lock_cash_book(finance_user):
     assert not any("FOR UPDATE" in query["sql"].upper() for query in queries.captured_queries)
 
 
+def test_journal_projects_transfer_legs_in_page_query(finance_user):
+    from modules.annotation.models import BankTransfer
+
+    outgoing = legacy(finance_user, key="transfer-out")
+    incoming = legacy(finance_user, key="transfer-in", income=100, expense=0)
+    transfer = BankTransfer.objects.create(
+        outgoing_entry=outgoing, incoming_entry=incoming, actor=finance_user
+    )
+    with CaptureQueriesContext(connection) as queries:
+        page = services.cash_entries(finance_user)
+    assert [(row["transfer_id"], row["transfer_status"]) for row in page["items"]] == [
+        (transfer.pk, "PAIRED"),
+        (transfer.pk, "PAIRED"),
+    ]
+    transfer_reads = [
+        query["sql"] for query in queries if 'FROM "annotation_banktransfer' in query["sql"]
+    ]
+    assert transfer_reads
+    assert all('FROM "annotation_cashjournalentry"' in sql for sql in transfer_reads)
+
+
+def test_cash_read_uses_finance_grants_without_project_memberships(settings, mocker):
+    from django.core.exceptions import PermissionDenied
+
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.annotation.use_cases import member_permissions
+
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="cash-reader")
+    grant_operation(person, "iam.access_finance")
+    view = grant_operation(person, "annotation.view_cash_journal")
+    memberships = mocker.spy(member_permissions, "member_permissions_by_project")
+
+    assert services.cash_entries(actor)["items"] == []
+    view.delete()
+    with pytest.raises(PermissionDenied):
+        services.cash_entries(actor)
+    memberships.assert_not_called()
+
+
 def test_cash_journal_detail_does_not_lock_cash_book(finance_user):
     entry = legacy(finance_user, key="read-performance-detail")
 

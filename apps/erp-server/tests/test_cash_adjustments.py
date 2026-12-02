@@ -90,6 +90,67 @@ def test_correction_preserves_fact(finance):
     assert services.cash_balance(finance)["current_balance"] == "1000.00"
 
 
+@pytest.mark.django_db(transaction=True)
+def test_running_balance_does_not_double_count_a_concurrent_dated_replacement(finance):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import close_old_connections, connection
+
+    opening(finance)
+    original = services.cash_create_entry(finance, miscellaneous())
+    for day in ("2026-01-03", "2026-01-05"):
+        services.cash_create_entry(
+            finance,
+            {
+                **miscellaneous(),
+                "business_date": day,
+                "payer": "visible",
+                "expense": "1.00",
+                "idempotency_key": day,
+            },
+        )
+
+    def correct():
+        close_old_connections()
+        try:
+            actor = type(finance).objects.get(pk=finance.pk)
+            services.cash_correct_entry(
+                actor,
+                original["id"],
+                dict(
+                    version=original["version"],
+                    reason="incorrect date",
+                    evidence_reference="bank",
+                    idempotency_key="move-date",
+                    replacement={
+                        **miscellaneous(),
+                        "business_date": "2026-01-04",
+                        "idempotency_key": "new-date",
+                    },
+                ),
+            )
+        finally:
+            connection.close()
+
+    corrected = False
+    with ThreadPoolExecutor(max_workers=1) as executor:
+
+        def correct_after_aggregate(execute, sql, params, many, context):
+            nonlocal corrected
+            result = execute(sql, params, many, context)
+            if not corrected and 'AS "net"' in sql and "GROUP BY" in sql:
+                corrected = True
+                executor.submit(correct).result(timeout=20)
+            return result
+
+        with connection.execute_wrapper(correct_after_aggregate):
+            page = services.cash_entries(finance, payer="visible")
+    assert corrected
+    closing = next(row for row in page["items"] if row["business_date"] == "2026-01-05")
+    # Moving the same expense inside the window cannot change the last day's balance.
+    assert closing["balance"] == "948.00"
+
+
 def test_reconcile_does_not_write_cash(finance):
     opening(finance)
     count = CashJournalEntry.objects.count()

@@ -475,64 +475,84 @@ def _amendment_tasks(actor, tab, authorization):
 def _renewal_tasks(actor, tab, authorization):
     """Return renewal confirmation tasks for the current employee/PM identity."""
     from modules.hr.models import ContractRenewal, Person
+    from modules.hr.services import renewal_confirmer_id, renewal_person_id
 
     person_id = authorization.get("person_id")
     if not person_id:
         return ApprovalTask.objects.none()
-    if not ApprovalTask.objects.filter(instance__approval_type="HR_CONTRACT_RENEWAL").exists():
-        return ApprovalTask.objects.none()
-    if tab == "PENDING":
-        renewal_tasks = Q(pk__in=[])
-        for renewal in ContractRenewal.objects.filter(details__stage="待PM确认").only(
-            "pk", "details"
-        ):
-            details = renewal.details if isinstance(renewal.details, dict) else {}
-            try:
-                person_refs = {
-                    int(details[key]) for key in ("person_id", "personId") if key in details
-                }
-            except (TypeError, ValueError):
-                continue
-            if len(person_refs) != 1 or any(
-                isinstance(details.get(key), bool) for key in ("person_id", "personId")
-            ):
-                continue
-            candidate_id = person_refs.pop()
-            from modules.hr.services import renewal_confirmer_id
-
-            candidate = Person.objects.filter(pk=candidate_id).first()
-            if candidate and renewal_confirmer_id(renewal, candidate) == person_id:
-                round_no = (
-                    details.get("round_no")
-                    or details.get("round")
-                    or details.get("current_round")
-                    or 1
-                )
-                employee_decision = details.get("employee_decision") or details.get(
-                    "employee_opinion"
-                )
-                discovery = details.get("discovery") or {}
-                if (
-                    renewal.status != "ACTIVE"
-                    or discovery.get("state") not in {None, "eligible"}
-                    or discovery.get("issues")
-                    or employee_decision != "同意续签"
-                    or details.get("employee_decision_round", round_no) != round_no
-                ):
-                    continue
-                renewal_tasks |= Q(instance__object_id=renewal.pk, round=round_no)
-        return (
-            ApprovalTask.objects.filter(
-                instance__approval_type="HR_CONTRACT_RENEWAL",
-                status="PENDING",
-            )
-            .filter(renewal_tasks)
-            .exclude(initiator=actor)
-        )
     rows = ApprovalTask.objects.filter(instance__approval_type="HR_CONTRACT_RENEWAL")
     if tab == "HANDLED":
         return rows.filter(handled_by=actor).exclude(status="PENDING")
-    return rows.filter(initiator=actor)
+    if tab != "PENDING":
+        return rows.filter(initiator=actor)
+
+    pending = rows.filter(status="PENDING").exclude(initiator=actor)
+    renewals = ContractRenewal.objects.filter(
+        pk__in=pending.values("instance__object_id"), status="ACTIVE", details__stage="待PM确认"
+    ).only("details")
+    by_employee = {}
+    for renewal in renewals:
+        details = renewal.details
+        round_no = (
+            details.get("round_no") or details.get("round") or details.get("current_round") or 1
+        )
+        employee_decision = details.get("employee_decision") or details.get("employee_opinion")
+        discovery = details.get("discovery") or {}
+        if (
+            employee_decision != "同意续签"
+            or details.get("employee_decision_round", round_no) != round_no
+            or not isinstance(discovery, dict)
+            or discovery.get("state") not in (None, "eligible")
+            or discovery.get("issues")
+            or not isinstance(details.get("assigned_confirmer") or {}, dict)
+        ):
+            continue
+        try:
+            employee_id = renewal_person_id(details)
+            task_round = int(round_no)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if employee_id is not None:
+            by_employee.setdefault(employee_id, []).append((renewal, task_round))
+
+    by_round = {}
+    employees = Person.objects.only("manager_id").in_bulk(by_employee)
+    for employee_id, employee in employees.items():
+        for renewal, task_round in by_employee[employee_id]:
+            if renewal_confirmer_id(renewal, employee) == person_id:
+                by_round.setdefault(task_round, []).append(renewal.pk)
+
+    eligible = Q(pk__in=[])
+    for task_round, renewal_ids in by_round.items():
+        eligible |= Q(round=task_round, instance__object_id__in=renewal_ids)
+    return pending.filter(eligible)
+
+
+def _pending_approval_count(actor, authorization):
+    from django.conf import settings
+
+    # Legacy visibility may reject the reader even when no pending task exists.
+    if not authorization["granular"] or not actor.is_active:
+        return _todo_query(actor, "PENDING", authorization).count()
+
+    task_types = set(
+        ApprovalTask.objects.filter(status="PENDING")
+        .order_by()
+        .values_list("instance__approval_type", flat=True)
+        .distinct()
+    )
+    # Enabled training validates the actor and routes via the reminder's task FK.
+    if settings.HR_ONBOARDING_ENABLED:
+        task_types.add("HR_PROJECT_TRAINING")
+    if not task_types:
+        return 0
+    return _todo_query(
+        actor,
+        "PENDING",
+        authorization,
+        include_initiation="PROJECT_INITIATION" in task_types,
+        task_types=task_types,
+    ).count()
 
 
 def _todo_result(actor, task, *, can_review, authorization=None):
@@ -680,7 +700,7 @@ def todo_count(actor):
     authorization = _read_authorization(actor)
     return {
         "count": (
-            _todo_query(actor, "PENDING", authorization).count()
+            _pending_approval_count(actor, authorization)
             + operating_issue_count(actor, authorization=authorization)
             + pending_startup_count(actor, authorization=authorization)
             + sum(personnel_schedule_todo_counts(actor, authorization=authorization).values())

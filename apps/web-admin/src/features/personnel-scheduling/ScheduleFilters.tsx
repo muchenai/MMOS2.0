@@ -5,6 +5,14 @@ import dayjs from 'dayjs';
 import type { Project, Query, View } from './api';
 import { choices, dateTitles, isListView, pmTitle, statusOptions, statusTitle } from './viewConfig';
 
+/** 普通选项只列未结束项目；已结束项目单独成组，仅用于查历史记录。 */
+function projectOptions(projects: Project[]) {
+  const option = (p: Project) => ({ value: p.id, label: p.name });
+  const current = projects.filter((p) => p.current).map(option);
+  const ended = projects.filter((p) => !p.current).map(option);
+  return ended.length ? [...current, { label: '已结束项目', options: ended }] : current;
+}
+
 function FilterField({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
     <div className={wide ? 'ps-filter ps-filter-wide' : 'ps-filter'}>
@@ -132,7 +140,7 @@ export function ScheduleFilters({
               allowClear
               placeholder="全部项目"
               aria-label="项目筛选"
-              options={projects.map((p) => ({ value: p.id, label: p.name }))}
+              options={projectOptions(projects)}
               value={project}
               onChange={selectProject}
             />

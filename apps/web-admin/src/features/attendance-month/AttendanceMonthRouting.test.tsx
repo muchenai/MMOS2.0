@@ -43,9 +43,10 @@ it("blocks new write tabs behind migration readiness", async () => {
   await screen.findByText("请处理旧记录归属冲突");
   expect(screen.queryByText("在线整表")).not.toBeInTheDocument();
   expect(screen.queryByText("按对象填补")).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "提交出勤" }),
-  ).not.toBeInTheDocument();
+  const button = screen.getByRole("button", { name: "提报出勤" });
+  expect(button).toBeDisabled();
+  fireEvent.mouseEnter(button.closest(".attendance-disabled-action")!);
+  expect(await screen.findByText("迁移预检未完成，当前只读")).toBeInTheDocument();
 });
 it("keeps direct old submission links read only after cutover", async () => {
   render(
@@ -62,9 +63,10 @@ it("keeps direct old submission links read only after cutover", async () => {
 it("revalidates editable months after focus without resetting the selected month", async () => {
   api.capabilities.mockResolvedValue({ ...caps, ready: true });
   render(<AppProviders><AttendancePage capabilities={EMPTY_CAPABILITIES} /></AppProviders>);
-  expect(await screen.findByRole("button", { name: "提报出勤" })).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("button", { name: "提报出勤" })).toBeEnabled());
   api.capabilities.mockResolvedValue({ ...caps, ready: true, selectable_months: ["2026-12"] });
   fireEvent(window, new Event("focus"));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "提报出勤" })).not.toBeInTheDocument());
+  // The closed month stays selected for reading; only the submit entry is disabled.
+  await waitFor(() => expect(screen.getByRole("button", { name: "提报出勤" })).toBeDisabled());
   expect(screen.getByLabelText("出勤月份")).toHaveValue("2026-11");
 });
