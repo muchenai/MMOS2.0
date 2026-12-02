@@ -16082,6 +16082,17 @@
             ],
             "title": "Training Department Id"
           },
+          "training_department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Department Name"
+          },
           "training_flow": {
             "default": "legacy",
             "title": "Training Flow",
@@ -16109,6 +16120,17 @@
               }
             ],
             "title": "Training Project Id"
+          },
+          "training_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Project Name"
           },
           "training_result": {
             "anyOf": [
@@ -17230,6 +17252,17 @@
             ],
             "title": "Training Department Id"
           },
+          "training_department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Department Name"
+          },
           "training_flow": {
             "default": "legacy",
             "title": "Training Flow",
@@ -17257,6 +17290,17 @@
               }
             ],
             "title": "Training Project Id"
+          },
+          "training_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Project Name"
           },
           "training_result": {
             "anyOf": [
@@ -37733,6 +37777,17 @@
             ],
             "title": "Training Department Id"
           },
+          "training_department_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Department Name"
+          },
           "training_passed_date": {
             "anyOf": [
               {
@@ -37755,6 +37810,17 @@
               }
             ],
             "title": "Training Project Id"
+          },
+          "training_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Project Name"
           },
           "training_schedule": {
             "anyOf": [

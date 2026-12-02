@@ -16408,6 +16408,8 @@ export interface components {
             subsidy_days: string | null;
             /** Training Department Id */
             training_department_id?: number | null;
+            /** Training Department Name */
+            training_department_name?: string | null;
             /**
              * Training Flow
              * @default legacy
@@ -16417,6 +16419,8 @@ export interface components {
             training_passed_date?: string | null;
             /** Training Project Id */
             training_project_id?: number | null;
+            /** Training Project Name */
+            training_project_name?: string | null;
             /** Training Result */
             training_result?: string | null;
             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
@@ -16769,6 +16773,8 @@ export interface components {
             subsidy_days: string | null;
             /** Training Department Id */
             training_department_id?: number | null;
+            /** Training Department Name */
+            training_department_name?: string | null;
             /**
              * Training Flow
              * @default legacy
@@ -16778,6 +16784,8 @@ export interface components {
             training_passed_date?: string | null;
             /** Training Project Id */
             training_project_id?: number | null;
+            /** Training Project Name */
+            training_project_name?: string | null;
             /** Training Result */
             training_result?: string | null;
             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
@@ -23020,10 +23028,14 @@ export interface components {
             subsidy_days: string | null;
             /** Training Department Id */
             training_department_id?: number | null;
+            /** Training Department Name */
+            training_department_name?: string | null;
             /** Training Passed Date */
             training_passed_date?: string | null;
             /** Training Project Id */
             training_project_id?: number | null;
+            /** Training Project Name */
+            training_project_name?: string | null;
             training_schedule?: components["schemas"]["LocalTrainingSchedule"] | null;
             training_subsidy?: components["schemas"]["TrainingSubsidyView"] | null;
         };

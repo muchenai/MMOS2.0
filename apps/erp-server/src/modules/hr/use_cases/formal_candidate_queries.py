@@ -206,7 +206,15 @@ def _row(
         "has_onboarding": bool(second.get("onboarding_id")),
         "material_intake_id": getattr(candidate, "material_intake_id", None),
         "training_project_id": candidate.training_project_id,
+        "training_project_name": (
+            candidate.training_project.project_name if candidate.training_project else None
+        ),
         "training_department_id": candidate.training_department_id,
+        "training_department_name": (
+            candidate.training_department.organization_name
+            if candidate.training_department
+            else None
+        ),
         "source_issues": source_issues,
         "last_source_read_at": source.last_success_at if source else None,
     }
