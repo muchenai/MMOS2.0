@@ -79,26 +79,3 @@ class SecondmentRequestOut(StrictSchema):
     resolved_at: datetime | None
     version: int
     created_at: datetime
-
-
-class TrialRecruitmentInput(StrictSchema):
-    headcount: int = Field(gt=0, le=10000)
-    requirement_text: NonEmpty = Field(max_length=4000)
-    idempotency_key: NonEmpty = Field(max_length=128)
-
-
-class TrialRecruitmentOut(StrictSchema):
-    demand_id: int
-    demand_type: str
-    project_id: int
-    trial_id: int
-    application_id: int
-    headcount: int
-    requirement_text: str
-    status: str
-    dispatch_status: str
-    can_retry: bool
-    error_code: str
-    confirmed_count: int
-    version: int
-    created_at: datetime
