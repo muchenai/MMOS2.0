@@ -18,6 +18,7 @@ import { useMutation } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
 import { OnboardingContractStatus, PersonnelStage } from "../hr/PersonnelStatus";
 import { HistoricalPersonCheck } from "../hr/HistoricalPersonCheck";
+import { hrApi } from "../hr/api";
 import { canReadPersonDetail } from "../hr/permissions";
 import { canPreviewLinks, canReadLinks } from '../person-links/permissions';
 import { LINK_ACCESS_LOST, personLinksApi, type LinkPerson, type LinkSchema } from '../person-links/api';
@@ -380,6 +381,8 @@ function LoadedMasterDataPage({
   const [selected, setSelected] = useState<number[]>([]);
   const [preview, setPreview] = useState(false);
   const [historicalCheck, setHistoricalCheck] = useState(false);
+  const sourceSync = useMutation(state.deny);
+  const [sourceSyncResult, setSourceSyncResult] = useState<Schema["PersonnelSourceBatchSyncOut"]>();
   const standardPeople = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !identityMode;
   const title = kind === "people" ? "人员" : "客户";
   const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
@@ -397,6 +400,10 @@ function LoadedMasterDataPage({
   // Customers use the viewport-locked frame; people keep the page-scrolling list.
   const framedCustomers = kind === "customers" && customerRead;
   const actions = <Space>
+    {kind === "people" && can("view_people") && <Button loading={sourceSync.pending} onClick={() => void sourceSync.run(
+      () => hrApi.syncPeopleFeishuSources(),
+      summary => { setSourceSyncResult(summary); state.reload(); },
+    )}>同步飞书人员来源</Button>}
     {canCheckHistorical && <Button onClick={() => setHistoricalCheck(true)}>历史人员补录预检</Button>}
     {(kind === "customers" ? customerCan("create_customer") : legacyPeopleWrite && can("create_person")) && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
       新建{title}
@@ -410,6 +417,9 @@ function LoadedMasterDataPage({
       title={kind === "people" ? "人员主库" : "客户管理"}
       actions={actions}
     >
+      {sourceSync.error && <Alert type="error" showIcon title={sourceSync.error.message} />}
+      {sourceSyncResult && <Alert type="success" showIcon closable onClose={() => setSourceSyncResult(undefined)}
+        title={`飞书人员来源同步完成：已同步 ${sourceSyncResult.synced} 人（飞书共 ${sourceSyncResult.source_records} 条，未匹配 ${sourceSyncResult.unmatched} 人${sourceSyncResult.ambiguous ? `，工号重复待核对 ${sourceSyncResult.ambiguous} 人` : ""}）`} />}
       {canCheckHistorical && historicalCheck && <HistoricalPersonCheck onClose={() => setHistoricalCheck(false)} onImported={id => { setHistoricalCheck(false); state.reload(); if (navigate && canReadPersonDetail(capabilities)) navigate(`/people/${id}`); }} />}
       {identityMode && <><Alert type="info" title="仅显示同时具备人员、集成读取权限的人员。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
       {identityMode && preview && <PersonLinkPreview personIds={selected} people={state.data.items.flatMap(row => row.identity && selected.includes(row.id) ? [row.identity] : [])} capabilities={capabilities} onClose={() => setPreview(false)} onApplied={state.reload} />}

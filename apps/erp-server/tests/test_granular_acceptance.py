@@ -850,3 +850,56 @@ def make_pmo_reviewer(person):
     initialize_pmo_policy(department_id=person.organization_id, role_id=role.pk, actor=admin)
     role.permissions.clear()
     PermissionScope.objects.filter(binding__role=role).delete()
+
+
+@pytest.mark.parametrize("code", ["approve_acceptance", "return_acceptance"])
+def test_legacy_review_rows_need_a_pmo_reviewer(settings, code):
+    """Review candidate rows follow the same reviewer rule as operation_allowed."""
+    from modules.annotation.use_cases.project_read_authorization import ProjectReadAuthorization
+    from modules.annotation.use_cases.settlement_access import operation_rows
+    from modules.iam.models import BusinessPermissionCutover
+
+    ctx = create_settlement_context(settings)
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    for key in ("change_project", "manage_all_projects"):
+        grant_operation(ctx.person, "annotation." + key)
+
+    def rows(permission_code):
+        batches = AcceptanceBatch.objects.all()
+        snapshot = ProjectReadAuthorization(ctx.actor)
+        return (
+            list(operation_rows(ctx.actor, batches, permission_code, "project__pm_id")),
+            list(
+                operation_rows(
+                    ctx.actor, batches, permission_code, "project__pm_id", authorization=snapshot
+                )
+            ),
+        )
+
+    # Management grants alone still confirm, but leave nothing to review.
+    assert rows("annotation.confirm_acceptance") == ([ctx.batch], [ctx.batch])
+    assert rows("annotation." + code) == ([], [])
+    make_pmo_reviewer(ctx.person)
+    assert rows("annotation." + code) == ([ctx.batch], [ctx.batch])
+
+
+def test_legacy_group_candidates_need_a_pmo_reviewer(settings):
+    """The group candidate service lists nothing to review for a non-reviewer."""
+    from modules.iam.models import BusinessPermissionCutover
+
+    ctx = create_settlement_context(settings)
+    BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
+    for key in ("change_project", "manage_all_projects"):
+        grant_operation(ctx.person, "annotation." + key)
+    type(ctx.project).objects.filter(pk=ctx.project.pk).update(flow_revision=7)
+    AcceptanceBatch.objects.filter(pk=ctx.batch.pk).update(
+        workflow_version=2, status="SUBMITTED", submitted_by=ctx.other
+    )
+
+    def candidates():
+        result = services.acceptance_group_candidates(ctx.actor)
+        return result["count"], [row["acceptance_id"] for row in result["items"]]
+
+    assert candidates() == (0, [])
+    make_pmo_reviewer(ctx.person)
+    assert candidates() == (1, [ctx.batch.pk])

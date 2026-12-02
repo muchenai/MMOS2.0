@@ -3,26 +3,47 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectTrainingPanel } from "./ProjectTrainingPanel";
+import { ProjectTrainingPolicySettings } from "./ProjectTrainingPolicySettings";
 import { TrainingCheckoutPage } from "./TrainingCheckoutPage";
 import { PersonAttendanceRecords } from "./PersonAttendanceRecords";
 import type { Schema } from "../projects/api";
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post } }));
+const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PUT: put } }));
 const ok = <T,>(data: T) => ({ data, response: new Response(null, { status: 200 }) });
+function shanghaiDateOffset(days: number): string {
+  const target = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(target);
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${byType.year}-${byType.month}-${byType.day}`;
+}
+
+const scheduleDates = [
+  shanghaiDateOffset(-3),
+  shanghaiDateOffset(-2),
+  shanghaiDateOffset(-1),
+  shanghaiDateOffset(0),
+  shanghaiDateOffset(1),
+];
+
 const training: Schema["ProjectTrainingOut"] = {
   id: 1,
   version: 1,
   project_id: 2,
   state: "training",
   locked_days: 5,
-  started_on: "2026-11-27",
-  deadline_on: "2026-12-03",
+  started_on: scheduleDates[0],
+  deadline_on: scheduleDates[4],
   calendar_issue: "",
   overdue: false,
   assessed_at: null,
   assessed_day: null,
-  schedule_dates: ["2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"],
+  schedule_dates: scheduleDates,
   can_assess: true,
   subsidy_days: null,
   subsidy_amount: null,
@@ -45,7 +66,7 @@ beforeEach(() => {
   post.mockResolvedValue(ok({ ...training, state: "eliminated" }));
 });
 
-it("supports dynamic per-day assessment dropdowns for the locked period", async () => {
+it("supports dynamic per-day assessment dropdowns with auto-completed past days and disabled future days", async () => {
   const saved = vi.fn();
   page(<ProjectTrainingPanel row={row} saved={saved} />);
   expect(screen.getByText("5 个工作日")).toBeVisible();
@@ -53,12 +74,16 @@ it("supports dynamic per-day assessment dropdowns for the locked period", async 
   expect(screen.getByText(/通过即衔接入职，不必等到周期结束/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "首日通过" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "培训储备" })).not.toBeInTheDocument();
+  expect(screen.queryByText("培训中")).not.toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "第一天评定" })).toBeEnabled();
-  expect(screen.getByRole("combobox", { name: "第五天评定" })).toBeEnabled();
-  expect(screen.getByText("2026-11-30")).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "第四天评定" })).toBeEnabled();
+  expect(screen.getByRole("combobox", { name: "第五天评定" })).toBeDisabled();
+  expect(screen.getAllByText("已完成").length).toBe(3);
+  expect(screen.getByText("未开始")).toBeVisible();
+  expect(screen.getByText(scheduleDates[1])).toBeVisible();
 
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "第二天评定" }));
-  fireEvent.click(await screen.findByText("通过"));
+  fireEvent.click(await screen.findByText("培训通过"));
   expect(await screen.findByText("确认第二天评定通过")).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button", { name: "确认通过" }));
   await waitFor(() =>
@@ -76,7 +101,7 @@ it("supports dynamic per-day assessment dropdowns for the locked period", async 
 it("requires subsidy input on elimination and preserves an explicit zero", async () => {
   page(<ProjectTrainingPanel row={row} saved={vi.fn()} />);
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "第一天评定" }));
-  fireEvent.click(await screen.findByText("不通过（淘汰）"));
+  fireEvent.click(await screen.findByText("培训淘汰"));
   fireEvent.click(await screen.findByRole("button", { name: "确认淘汰" }));
   expect(await screen.findByText("请核定补贴天数")).toBeVisible();
   expect(post).not.toHaveBeenCalled();
@@ -227,3 +252,55 @@ it.each([false, true])(
     );
   },
 );
+
+it("renders configured project training days in pre-checkout preview and saves policy in settings", async () => {
+  page(
+    <ProjectTrainingPanel
+      row={{
+        id: 9,
+        project_training: null,
+        configured_training_days: 5,
+        first_day_status: "培训中",
+        onboarding_id: null,
+      }}
+      saved={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/当前 5 个工作日/)).toBeVisible();
+  expect(screen.getByText("第五天")).toBeVisible();
+
+  get.mockResolvedValue(
+    ok({
+      items: [
+        {
+          project_id: 2,
+          project_code: "TEST-HR",
+          project_name: "测试项目",
+          project_status: "OPERATING",
+          days: 3,
+          version: 0,
+          updated_at: null,
+          can_configure: true,
+        },
+      ],
+    }),
+  );
+  put.mockResolvedValue(
+    ok({ project_id: 2, days: 6, version: 1, can_configure: true }),
+  );
+
+  page(<ProjectTrainingPolicySettings />);
+  const input = await screen.findByLabelText("测试项目培训工作日天数");
+  fireEvent.change(input, { target: { value: "6" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存 测试项目 培训周期" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/api/v1/hr/project-training-policies/{project_id}",
+      expect.objectContaining({
+        params: { path: { project_id: 2 } },
+        body: { days: 6, expected_version: 0 },
+      }),
+    ),
+  );
+  expect(await screen.findByText(/已将「测试项目」的培训周期更新为 6 个工作日/)).toBeVisible();
+});

@@ -192,3 +192,79 @@ def test_read_personnel_record_uses_employee_number_filter(settings, monkeypatch
         "fields": {"员工编号": "MCE0001"},
         "mapped_fields": len(FIELDS),
     }
+
+
+@pytest.mark.django_db
+def test_sync_all_personnel_sources_batches_and_handles_conflicts(settings, monkeypatch):
+    from django.contrib.auth import get_user_model
+
+    from modules.hr.models import Person
+    from modules.integration.models import FeishuPersonnelSourceSnapshot
+    from modules.integration.use_cases.personnel_source import sync_all_personnel_sources
+
+    monkeypatch.setattr(personnel_source_preflight, "EXPECTED_MAPPED_FIELD_COUNT", len(FIELDS))
+    settings.FEISHU_HR_APP_ID = "sample-hr"
+    settings.FEISHU_HR_APP_SECRET = "sample-secret"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["tenant"]
+    settings.FEISHU_PERSONNEL_SOURCE = {
+        **SOURCE,
+        "fields": {field["field_name"]: field["field_id"] for field in FIELDS},
+    }
+
+    p_exact = Person.objects.create(name="张一", employee_no="MCE0001")
+    p_ambiguous = Person.objects.create(name="张二", employee_no="MCE0002")
+    p_unmatched = Person.objects.create(name="张三", employee_no="MCE0003")
+    admin = get_user_model().objects.create_superuser("hr_batch_sync", "hr@example.test", "pass")
+
+    def read(request):
+        if request.url.path.endswith("/tenant_access_token/internal"):
+            return httpx.Response(200, json={"code": 0, "tenant_access_token": "token"})
+        if request.url.path.endswith("/tenant/query"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"tenant": {"tenant_key": "tenant"}}}
+            )
+        if request.url.path.endswith("/fields"):
+            return httpx.Response(
+                200, json={"code": 0, "data": {"items": FIELDS, "has_more": False}}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {
+                    "items": [
+                        {
+                            "record_id": "rec1",
+                            "fields": {"员工编号": "MCE0001", "招聘编号": "RC-1"},
+                        },
+                        {"record_id": "rec2a", "fields": {"员工编号": "MCE0002"}},
+                        {"record_id": "rec2b", "fields": {"员工编号": "MCE0002"}},
+                    ],
+                    "has_more": False,
+                },
+            },
+        )
+
+    summary = sync_all_personnel_sources(admin, transport=httpx.MockTransport(read))
+    assert summary["state"] == "completed"
+    assert summary["total_people"] == 3
+    assert summary["source_records"] == 3
+    assert summary["synced"] == 1
+    assert summary["ambiguous"] == 1
+    assert summary["unmatched"] == 1
+
+    snap_exact = FeishuPersonnelSourceSnapshot.objects.get(person=p_exact)
+    assert snap_exact.state == FeishuPersonnelSourceSnapshot.State.AVAILABLE
+    assert snap_exact.source_record_id == "rec1"
+    assert snap_exact.snapshot["招聘编号"] == "RC-1"
+
+    snap_amb = FeishuPersonnelSourceSnapshot.objects.get(person=p_ambiguous)
+    assert snap_amb.state == FeishuPersonnelSourceSnapshot.State.FAILED
+    assert snap_amb.failure_reason == "personnel_record_ambiguous"
+
+    assert not FeishuPersonnelSourceSnapshot.objects.filter(person=p_unmatched).exists()
+
+    # Scheduled beat call (actor=None) is idempotent on repeat runs.
+    repeat = sync_all_personnel_sources(None, transport=httpx.MockTransport(read))
+    assert repeat["state"] == "completed"
+    assert repeat["synced"] == 1

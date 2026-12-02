@@ -58,6 +58,8 @@ _RECEIPT_WRITES = {
     "reverse_settlement_receipt",
     "reverse_settlement_allocation",
 }
+# 44107a86: legacy acceptance review also needs a current PMO reviewer.
+_REVIEW_CODES = frozenset({"annotation.approve_acceptance", "annotation.return_acceptance"})
 
 
 def _legacy_codes(permission_code):
@@ -85,10 +87,7 @@ def legacy_operation_allowed(actor, project, permission_code: str) -> bool:
     codes = _legacy_codes(permission_code)
     return (
         bool(codes)
-        and (
-            permission_code not in {"annotation.approve_acceptance", "annotation.return_acceptance"}
-            or project_reviewer_eligible(actor)
-        )
+        and (permission_code not in _REVIEW_CODES or project_reviewer_eligible(actor))
         and all(
             project_has_permission(actor, code, owner_person_id=project.pm_id) for code in codes
         )
@@ -157,8 +156,7 @@ def operation_allowed(actor, project, permission_code: str, *, authorization=Non
             bool(codes)
             and (
                 authorization.granular
-                or permission_code
-                not in {"annotation.approve_acceptance", "annotation.return_acceptance"}
+                or permission_code not in _REVIEW_CODES
                 or authorization.reviewer_eligible
             )
             and all(
@@ -217,6 +215,13 @@ def operation_rows(
                 )
             elif scope == "all_except_self" and authorization.person_id:
                 rows = rows.exclude(**{owner_field: authorization.person_id})
+        if (
+            not authorization.granular
+            and permission_code in _REVIEW_CODES
+            and not authorization.reviewer_eligible
+        ):
+            # Same rule as operation_allowed: a non-reviewer has nothing to review.
+            return rows.none()
         return rows
     if business_permissions_enabled():
         for code in (permission_code, *business_permission_dependencies(permission_code)):
@@ -239,4 +244,7 @@ def operation_rows(
             rows = rows.filter(**{owner_field: person_id}) if person_id else rows.none()
         elif scope == "all_except_self" and person_id:
             rows = rows.exclude(**{owner_field: person_id})
+    if permission_code in _REVIEW_CODES and not project_reviewer_eligible(actor):
+        # Same rule as legacy_operation_allowed: a non-reviewer has nothing to review.
+        return rows.none()
     return rows

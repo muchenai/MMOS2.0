@@ -1124,8 +1124,15 @@ BUSINESS_FIELDS["feishu_personnel_source"] = {
     "last_attempt_at",
     "last_success_at",
     "failure_reason",
+    "total_people",
+    "source_records",
+    "synced",
+    "unmatched",
+    "ambiguous",
 }
-BUSINESS_ACTIONS.add("feishu_personnel_source.refreshed")
+BUSINESS_ACTIONS.update(
+    {"feishu_personnel_source.refreshed", "feishu_personnel_source.batch_synced"}
+)
 BUSINESS_ACTIONS.update({"person_information.applied", "person_information.review_required"})
 BUSINESS_FIELDS["person_information_change"] = {
     "person_id",

@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -115,6 +116,60 @@ def policy_at(project_id, at):
         .order_by("-effective_at", "-version")
         .first()
     )
+
+
+def current_policy_revisions(project_ids, *, at=None):
+    ids = {project_id for project_id in project_ids if project_id}
+    if not ids:
+        return {}
+    now = at or timezone.now()
+    latest = {}
+    rows = ProjectTrainingPolicyRevision.objects.filter(
+        project_id__in=ids, effective_at__lte=now
+    ).order_by("project_id", "-effective_at", "-version")
+    for row in rows:
+        if row.project_id not in latest:
+            latest[row.project_id] = row
+    return latest
+
+
+def current_policy_days_map(project_ids, *, at=None):
+    revisions = current_policy_revisions(project_ids, at=at)
+    return {
+        project_id: (revisions[project_id].days if project_id in revisions else 3)
+        for project_id in project_ids
+        if project_id
+    }
+
+
+def training_policies(actor, *, search=""):
+    if not training_permission(actor, "hr.configure_project_training"):
+        raise PermissionDenied
+    projects = Project.objects.exclude(status__in=TERMINAL_PROJECT_STATUSES).order_by("-pk")
+    term = (search or "").strip()
+    if term:
+        projects = projects.filter(
+            Q(project_name__icontains=term) | Q(project_code__icontains=term)
+        )
+    project_rows = list(projects[:200])
+    revisions = current_policy_revisions([project.pk for project in project_rows])
+    return {
+        "items": [
+            {
+                "project_id": project.pk,
+                "project_code": project.project_code,
+                "project_name": project.project_name,
+                "project_status": project.status,
+                "days": revisions[project.pk].days if project.pk in revisions else 3,
+                "version": revisions[project.pk].version if project.pk in revisions else 0,
+                "updated_at": (
+                    revisions[project.pk].effective_at if project.pk in revisions else None
+                ),
+                "can_configure": True,
+            }
+            for project in project_rows
+        ]
+    }
 
 
 def training_policy(actor, project_id):

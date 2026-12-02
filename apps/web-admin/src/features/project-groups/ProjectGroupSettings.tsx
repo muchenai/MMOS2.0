@@ -14,12 +14,14 @@ import { OutputPersonTypeSettings } from '../output-person-types/OutputPersonTyp
 import { canManageOutputPersonTypes, canViewOutputPersonTypes } from '../output-person-types/access';
 import { canOpenIncentiveSettings } from '../project-incentives/access';
 import { IncentiveSyncSettings } from '../project-incentives/IncentiveSyncSettings';
+import { ProjectTrainingPolicySettings } from '../hr/ProjectTrainingPolicySettings';
 
 export default function ProjectGroupSettings({ capabilities }: { capabilities: Capabilities }) {
   const group = capabilities.operations?.['integration.configure_project_groups'] === true;
   const configure = capabilities.operations?.['approval.configure_project_approval'] === true;
   const viewTypes = canViewOutputPersonTypes(capabilities);
   const incentive = canOpenIncentiveSettings(capabilities);
+  const trainingPolicy = capabilities.operations?.['hr.configure_project_training'] === true;
   const [selected, setSelected] = useState('approval');
   const items = [
     ...(configure ? [{ key: 'approval', label: '立项审批', children: <ApprovalRoutingSettings /> }] : []),
@@ -27,9 +29,10 @@ export default function ProjectGroupSettings({ capabilities }: { capabilities: C
     ...(group ? [{ key: 'groups', label: '自动建群', children: <ConfigurationPage /> }] : []),
     ...(viewTypes ? [{ key: 'output-types', label: '产出人员类型', children: <OutputPersonTypeSettings allowManage={canManageOutputPersonTypes(capabilities)} /> }] : []),
     ...(incentive ? [{ key: 'incentives', label: '激励审批同步', children: <IncentiveSyncSettings capabilities={capabilities} /> }] : []),
+    ...(trainingPolicy ? [{ key: 'training-policies', label: '项目培训周期', children: <ProjectTrainingPolicySettings /> }] : []),
   ];
   const activeKey = items.some(item => item.key === selected) ? selected : items[0]?.key;
-  if (!group && !configure && !viewTypes && !incentive) return <PageState state="forbidden" />;
+  if (!group && !configure && !viewTypes && !incentive && !trainingPolicy) return <PageState state="forbidden" />;
   return <div className="project-group-settings">
     <h1 id="page-title" tabIndex={-1}>项目配置</h1>
 
