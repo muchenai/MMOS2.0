@@ -305,7 +305,40 @@ function RenewalDetailDrawer({ renewalId, onClose, onChanged, canManage, canView
         { key: 'assignee', label: '待处理人', children: row.assignee_name || (row.assignee_kind === 'HR' ? '人事' : '待指定') },
         { key: 'contract', label: '合同归属/签署单位', children: [row.contract_affiliation, row.signing_company].filter(Boolean).join(' / ') || '待核对' },
       ]} />
-      <Descriptions bordered column={1} size="small" title="签约资料" style={{ marginTop: 16 }} items={(row.signing_fields ?? []).map(field => ({ key: field.key, label: field.label, children: field.redacted ? '当前无字段查看权限' : field.value || '待来源补齐' }))} />
+      {(() => {
+        const allFields = row.signing_fields ?? [];
+        const materialFields = allFields.filter(field => !field.key.startsWith('source.'));
+        const sourceFields = allFields.filter(field => field.key.startsWith('source.'));
+        const renderField = (field: typeof allFields[number]) => ({
+          key: field.key,
+          label: field.label,
+          children: field.redacted
+            ? <Typography.Text type="secondary">当前无字段查看权限</Typography.Text>
+            : field.value || <Typography.Text type="secondary">待来源补齐</Typography.Text>,
+        });
+        return <>
+          {materialFields.length > 0 && (
+            <Descriptions
+              bordered
+              column={{ xs: 1, sm: 2 }}
+              size="small"
+              title="签约资料 · 入职资料表"
+              style={{ marginTop: 16 }}
+              items={materialFields.map(renderField)}
+            />
+          )}
+          {sourceFields.length > 0 && (
+            <Descriptions
+              bordered
+              column={{ xs: 1, sm: 2 }}
+              size="small"
+              title="签约资料 · 飞书人员主库"
+              style={{ marginTop: 16 }}
+              items={sourceFields.map(renderField)}
+            />
+          )}
+        </>;
+      })()}
       <Descriptions bordered column={1} size="small" title="确认记录" style={{ marginTop: 16 }} items={[
         { key: 'round', label: '当前轮次', children: `第 ${row.round_no} 轮` },
         { key: 'employee-decision', label: '员工意见', children: row.employee_decision || '待核对' },
