@@ -1,7 +1,5 @@
 """Shared candidate and onboarding authorization for API and navigation."""
 
-import re
-
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
@@ -9,6 +7,7 @@ from ninja.errors import HttpError
 
 from modules.iam import services as iam
 
+from ..material_intake_form import material_attachment_path_valid
 from ..models import Person
 
 BUSINESS_ACTIONS = {
@@ -31,6 +30,11 @@ LEGACY_HR_FALLBACK = frozenset(BUSINESS_ACTIONS) - {
 def permits_onboarding_action(actor, permission):
     if not actor or not actor.is_active:
         return False
+    if permission in {"hr.view_candidate", "hr.change_candidate"}:
+        from modules.annotation.services import member_project_ids
+
+        if member_project_ids(actor, "training_assess"):
+            return True
     if iam.business_permissions_enabled() and permission in BUSINESS_ACTIONS:
         return iam.business_permission_scope(actor, BUSINESS_ACTIONS[permission]) == "all"
     return actor.has_perm(permission) or (
@@ -127,11 +131,7 @@ def readable_material_attachments(actor, intake):
     fields = []
     for field in ("identity_file", "education_file", "bank_file"):
         path = paths.get(field)
-        pattern = (
-            rf"hr/onboarding-materials/{intake.pk}/"
-            rf"(?:corrections/{field}/)?[0-9a-f]{{32}}\.(?:pdf|png|jpg)"
-        )
-        if isinstance(path, str) and re.fullmatch(pattern, path):
+        if material_attachment_path_valid(intake.pk, field, path):
             try:
                 exists = default_storage.exists(path)
             except OSError:

@@ -5,6 +5,7 @@ import { AppProviders } from "../../app/AppProviders";
 import { ProjectDetailOverview } from "../../features/projects/detail/ProjectDetailOverview";
 import type { Project } from "../../features/projects/api";
 import RecruitmentPage from "../../features/recruitment/RecruitmentPage";
+import "../../app/styles.css";
 export function Harness() {
   const [path, setPath] = useState("/recruitment-requests/4");
   if (new URLSearchParams(window.location.search).has("project")) return <AppProviders><main style={{ padding: 16, minWidth: 0 }}><ProjectDetailOverview

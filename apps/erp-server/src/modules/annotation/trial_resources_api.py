@@ -8,8 +8,6 @@ from .dto import (
     RecommendationRequestOut,
     SecondmentRequestInput,
     SecondmentRequestOut,
-    TrialRecruitmentInput,
-    TrialRecruitmentOut,
 )
 
 router = Router(tags=["annotation-trial-resources"])
@@ -29,11 +27,3 @@ def create_recommendation_request(request, trial_id: int, payload: Recommendatio
 )
 def create_secondment_request(request, trial_id: int, payload: SecondmentRequestInput):
     return services.create_secondment_request(request.auth, trial_id, payload.model_dump())
-
-
-@router.post(
-    "trials/{trial_id}/recruitment-demands",
-    response={200: TrialRecruitmentOut, **ERRORS},
-)
-def create_trial_recruitment_request(request, trial_id: int, payload: TrialRecruitmentInput):
-    return services.create_trial_recruitment_request(request.auth, trial_id, payload.model_dump())

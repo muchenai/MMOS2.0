@@ -36,6 +36,7 @@ async function intercept(page: Page) {
     if (path.endsWith('/iam/session')) data = { authenticated: true, configured: true, sso_enabled: true, user: { id: 1, display_name: '合成测试管理员', employee_no: 'SYNTH-HR', permissions: [] } };
     else if (path.endsWith('/capabilities')) data = capabilities;
     else if (path === '/api/v1/approvals/todos/count') data = { count: 0 };
+    else if (route.request().method() === 'GET' && path === '/api/v1/annotation-projects/notifications/unread-count') data = { unread_count: 0 };
     else if (path === root + '/people') data = { items: control.people, count: control.people.length };
     else if (path.match(/\/person-links\/people\/\d+$/)) data = control.people.find(p => p.person_id === Number(path.split('/').at(-1)));
     else if (path.endsWith('/history')) data = { count: 0, items: [] };
@@ -62,9 +63,13 @@ async function intercept(page: Page) {
   });
   return control;
 }
-async function openSingle(page: Page) {
+async function openIdentityTab(page: Page) {
   await page.goto('/people/12');
+  await page.getByRole('tab', { name: '身份与登录', exact: true }).click();
   await expect(page.getByText('人事审批身份', { exact: true })).toBeVisible();
+}
+async function openSingle(page: Page) {
+  await openIdentityTab(page);
   await page.getByRole('button', { name: '核验关联', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('仅关联身份，不开通登录')).toBeVisible();
 }
@@ -91,8 +96,7 @@ for (const width of [1440, 390]) {
     test('shows independent statuses, long names and nullable employee number; traps native keyboard', async ({ page }, testInfo) => {
       const control = await intercept(page);
       control.people[0] = person(12, null);
-      await page.goto('/people/12');
-      await expect(page.getByText('人事审批身份', { exact: true })).toBeVisible();
+      await openIdentityTab(page);
       const identity = page.getByRole('region', { name: '飞书身份关联' });
       for (const label of ['未关联', '已关联', '未开通']) await expect(identity.getByText(label, { exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`identity-${width}.png`), animations: 'disabled' });
@@ -189,8 +193,7 @@ for (const width of [1440, 390]) {
     test('read-only permission exposes no technical identity and no linking actions', async ({ page }) => {
       const control = await intercept(page);
       control.people[0] = { ...person(), can_preview: false, can_confirm: false, login_access: 'RESTRICTED' };
-      await page.goto('/people/12');
-      await expect(page.getByText('人事审批身份', { exact: true })).toBeVisible();
+      await openIdentityTab(page);
       await expect(page.getByText('无权查看', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: '核验关联', exact: true })).toHaveCount(0);
       await expect(page.getByText('技术信息', { exact: true })).toHaveCount(0);

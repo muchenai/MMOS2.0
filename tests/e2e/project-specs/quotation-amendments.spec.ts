@@ -187,7 +187,7 @@ test("historical explicitly authorized PM amendments preserve original facts thr
     expect(originalReceipt.amount).toBe("100.00"); expect(originalReceipt.unallocated_amount).toBe("0.00");
     const originalInvoice = (await read(pmo, `${base}settlement/invoices?project_id=${id}`)).items.find((r: { id: number }) => r.id === invoice.id);
     expect(originalInvoice.amount).toBe("100.00"); expect(originalInvoice.status).toBe("REVERSED");
-    await review.goto(`/projects/${destination.id}/finance`); await review.getByRole("tab", { name: "收款台账", exact: true }).click();
+    await review.goto(`/projects/${destination.id}/finance`); await review.getByRole("tab", { name: "回款", exact: true }).click();
     await expect(review.getByText("内部转预收", { exact: true })).toBeVisible();
     await review.getByText("内部转预收", { exact: true }).scrollIntoViewIfNeeded();
     await screenshot(review, "internal-transfer-mobile", true);

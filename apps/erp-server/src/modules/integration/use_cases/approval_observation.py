@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from ..feishu.apps import approval_app
+from ..feishu.attendance_forms import LEAVE_CODE, OVERTIME_CODE
 from ..feishu.event_verifier import (
     VerificationError,
     approval_observation_codes,
@@ -114,6 +115,10 @@ def observe_approval_event(body: bytes):
         if not created and (row.provider != PROVIDER or row.payload_hash != event.payload_hash):
             raise VerificationError("approval_observation_conflict")
         profile = pilot_profile()
+        if created and event.approval_code in {LEAVE_CODE, OVERTIME_CODE}:
+            from ..services import request_attendance_event_read
+
+            request_attendance_event_read(row.pk)
         if created and (
             event.approval_code in OUTING_CODES or profile and event.approval_code == profile.code
         ):
@@ -123,6 +128,7 @@ def observe_approval_event(body: bytes):
         if (
             created
             and event.approval_code not in OUTING_CODES
+            and event.approval_code not in {LEAVE_CODE, OVERTIME_CODE}
             and (profile is None or event.approval_code != profile.code)
             and settings.FEISHU_APPROVAL_EXECUTION_ENABLED
         ):

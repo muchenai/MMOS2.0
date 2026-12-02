@@ -1,27 +1,30 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfigProvider } from "antd";
 import { fillDateInput } from "../../test/dateInput";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AcceptanceActions } from "./AcceptanceActions";
 import { AcceptancePage, AcceptanceTable } from "./AcceptancePage";
 import { InvoiceLedger } from "./FinanceLedgers";
-import { FinanceEditor, ReverseButton } from "./FinanceEditor";
+import { ReverseButton } from "./ReverseButton";
 import type { Acceptance } from "./api";
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: vi.fn() } }));
 const ok = (data: unknown) => ({ data, response: new Response() });
-const batch: Acceptance = { flow_revision: 1, acceptance_id: 1, project_id: 3, project_code: "P3", project_name: "验收项目", project_status: "ACCEPTING", sequence: 2, title: "音频第二批", delivery_scope: "100条", amount: "120.00", material_url: "", is_final: true, status: "INTERNAL_APPROVED", version: 4, submission_number: 2, evidence_url: "", confirmed_on: null, recorded_by_id: 1, recorded_by_name: "测试人员", evidence_file_name: "", acceptance_file_name: "", created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", can_edit: false, can_submit: false, can_review: false, can_approve: false, can_return: false, can_customer_return: true, can_view_history: true, can_confirm: true, can_void: false, revisions: [], workflow_version: 1, acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false, quantity_description: "", remarks: "", invoice_status: "NOT_APPLICABLE", receipt_status: "NOT_APPLICABLE" };
+const batch: Acceptance = { can_correct_tax: false, flow_revision: 1, acceptance_id: 1, project_id: 3, project_code: "P3", project_name: "验收项目", project_status: "ACCEPTING", sequence: 2, title: "音频第二批", delivery_scope: "100条", amount: "120.00", material_url: "", is_final: true, status: "INTERNAL_APPROVED", version: 4, submission_number: 2, evidence_url: "", confirmed_on: null, recorded_by_id: 1, recorded_by_name: "测试人员", evidence_file_name: "", acceptance_file_name: "", created_at: "2026-09-30T00:00:00Z", updated_at: "2026-09-30T00:00:00Z", can_edit: false, can_submit: false, can_review: false, can_approve: false, can_return: false, can_customer_return: true, can_view_history: true, can_confirm: true, can_void: false, revisions: [], workflow_version: 1, acceptance_url: "", billing_error_code: "", can_retry_billing: false, can_withdraw: false, quantity_description: "", remarks: "", invoice_status: "NOT_APPLICABLE", receipt_status: "NOT_APPLICABLE" };
 beforeEach(() => { vi.clearAllMocks(); get.mockResolvedValue(ok({ count: 0, items: [] })); });
-it.each(["drawer", "page"])("shows Chinese acceptance actions and recorded operators in the %s", async mode => {
+it.each(["modal", "page"])("shows Chinese acceptance actions and recorded operators in the %s", async mode => {
   const detail = { ...batch, revisions: [
     { id: 1, action: "RETURN", reason: "补充资料", recorded_by_name: "王审核", recorded_by_id: 4, recorded_at: "2026-10-16T10:46:00Z", before: {}, after: {} },
     { id: 2, action: "HANDOFF", reason: "", recorded_by_name: "", recorded_by_id: 5, recorded_at: "2026-10-22T02:42:00Z", before: {}, after: {} },
     { id: 3, action: "QUOTATION_AMEND", reason: "修改报价", recorded_by_name: "姓名未维护", recorded_by_id: 6, recorded_at: "2026-10-22T03:42:00Z", before: {}, after: {} },
   ] };
   get.mockImplementation(async (path: string) => ok(path.endsWith("/{acceptance_id}") ? detail : { count: 1, items: [detail], summary: {} }));
-  render(mode === "drawer" ? <AcceptanceTable items={[detail]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} /> : <AcceptancePage navigate={vi.fn()} canCreate={false} />);
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    {mode === "modal" ? <AcceptanceTable items={[detail]} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} /> : <AcceptancePage navigate={vi.fn()} canCreate={false} />}
+  </ConfigProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
-  const history = mode === "drawer" ? await screen.findByRole("dialog") : await screen.findByRole("region", { name: "验收详情" });
-  expect(await within(history).findByRole("columnheader", { name: "操作人" })).toBeVisible();
+  const history = mode === "modal" ? await screen.findByRole("dialog") : await screen.findByRole("region", { name: "验收详情" });
+  await waitFor(() => expect(within(history).getByRole("columnheader", { name: "操作人" })).toBeVisible());
   expect(within(history).getByText("审核退回")).toBeVisible();
   expect(within(history).getByText("财务交接完成")).toBeVisible();
   expect(within(history).getByText("报价变更")).toBeVisible();
@@ -50,7 +53,7 @@ it("keeps permission-filtered financial status in the new full-page acceptance d
   const screenDetail = screen.getByRole("region", { name: "验收详情" });
   expect(await within(screenDetail).findByText("交接失败，请重试")).toBeInTheDocument();
   expect(within(screenDetail).getByText("无权查看")).toBeInTheDocument();
-  expect(within(screenDetail).getByText("部分到账")).toBeInTheDocument();
+  expect(within(screenDetail).getByText("部分回款")).toBeInTheDocument();
   expect(within(screenDetail).queryByText("客户确认日期")).not.toBeInTheDocument();
 });
 
@@ -89,7 +92,7 @@ it("reloads acceptance records after submit", async () => {
   await waitFor(() => expect(get.mock.calls.filter(([path]) => path.endsWith("/acceptances"))).toHaveLength(2));
 });
 it("does not expose invoice writes to read-only finance users", async () => {
-  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "历史开票" })); await screen.findByRole("columnheader", { name: "发票号码" });
+  render(<InvoiceLedger canManage={false} />); fireEvent.click(screen.getByRole("tab", { name: "发票" })); await screen.findByRole("columnheader", { name: "发票号码" });
   expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
 });
 it("requires reversal reason and sends version with evidence", async () => {
@@ -99,11 +102,4 @@ it("requires reversal reason and sends version with evidence", async () => {
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "号码录入错误" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
   fireEvent.click(screen.getByText("确认冲销")); await waitFor(() => expect(changed).toHaveBeenCalledOnce());
-});
-
-it("does not offer the old independent advance-allocation command", () => {
-  const receipt = { source_kind: "BANK_RECEIPT", id: 6, project_id: 3, project_name: "项目", currency: "CNY" as const, amount: "100.00", status: "POSTED", version: 2, evidence_url: "https://example.com", reason: "", reversal_evidence_url: "", can_reverse: true, reference: "R-1", received_on: "2026-09-30", unallocated_amount: "100.00", can_allocate: true, allocations: [] };
-  render(<FinanceEditor kind="receipt" receipt={receipt} onChanged={vi.fn()} onDenied={vi.fn()} />);
-  expect(screen.queryByRole("button", { name: "分配预收款" })).not.toBeInTheDocument();
-  expect(post).not.toHaveBeenCalled();
 });

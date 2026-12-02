@@ -84,6 +84,7 @@ class ScheduleRow(Schema):
     actions: list[str]
     classification: str = ""
     classification_reason: str = ""
+    workExperienceMatch: str | None = None
     relation: str = ""
     starts_on: date | None = None
     ends_on: date | None = None
@@ -93,6 +94,8 @@ class ScheduleRow(Schema):
     action_project_id: int | None = None
     action_pm_id: int | None = None
     historical: bool = False
+    # 短期使用已过计划截止日、尚未归还；到期不自动结束，须借入方归还。
+    overdue: bool = False
     original_pm_name: str | None = None
     details: list[ScheduleEvidenceDetail] = Field(default_factory=list)
     actor_name: str = ""
@@ -145,3 +148,5 @@ class ScheduleCounts(Schema):
     confirm: int
     backfill: int
     coordination: int
+    # 已到期待归还的短期使用（借调）。
+    returns: int = 0

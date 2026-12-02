@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import OperationsWorkbench from './OperationsWorkbench';
+import { EMPTY_CAPABILITIES } from '../projects/permissions';
 
 vi.mock('./OperatingDashboard', () => ({ OperatingDashboard: ({ navigate }: { navigate: (url: string) => void }) => <><button onClick={() => navigate('/workbench?tab=reports')}>same-path</button><button onClick={() => navigate('/workbench/reports/1')}>cross-path</button></> }));
 vi.mock('./CashOverview', () => ({ CashOverview: () => null }));
 vi.mock('../hr/PeopleDashboardPage', () => ({ PeopleDashboardPage: () => <div>people-dashboard-content</div> }));
+vi.mock('../finance-home/FinanceHomePage', () => ({ FinanceHomePage: ({ navigate }: { navigate: (url: string) => void }) => <div>finance-home-content<button onClick={() => navigate('/workbench/cash')}>finance-card</button></div> }));
+const financeCapabilities = { ...EMPTY_CAPABILITIES, finance_access: true };
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../shared/api/client', () => ({ erpApi: { GET: get } }));
 function deferred<T>() {
@@ -34,6 +37,24 @@ it('uses automatic periods without a date picker and displays the actual range',
   expect(screen.getByLabelText('实际统计范围')).toHaveTextContent('2026-10-30 至 2026-11-05');
 });
 
+it('requests projects for the selected dates and offers managers from every returned page', async () => {
+  window.history.replaceState({}, '', '/workbench?kind=custom&start=2026-10-01&end=2026-10-29');
+  const projectsPath = '/api/v1/annotation-projects/operations/projects';
+  get.mockImplementation(async (path: string, options: { params?: { query: { offset: number } } }) => {
+    if (path !== projectsPath) return ok({ can_view: true, scope: 'all', can_submit: false });
+    const id = options.params?.query.offset === 0 ? 1 : 2;
+    return ok({ total: 2, items: [{ id, name: `项目${id}`, code: `P${id}`, pm_id: 9, pm_name: '现任经理', managers: [{ id, name: `期间经理${id}` }] }] });
+  });
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  await waitFor(() => expect(get).toHaveBeenCalledWith(projectsPath, expect.objectContaining({
+    params: { query: { start: '2026-10-01', end: '2026-10-29', offset: 1, limit: 100 } },
+  })));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '经营项目经理' }));
+  expect(await screen.findByText('期间经理1', { selector: '.ant-select-item-option-content' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('期间经理2', { selector: '.ant-select-item-option-content' }));
+  await waitFor(() => expect(new URLSearchParams(window.location.search).get('pm')).toBe('2'));
+});
+
 it('keeps the workbench loading frame stable until capabilities arrive', async () => {
   const capabilitiesResponse = {
     can_view: true,
@@ -56,11 +77,17 @@ it('keeps the workbench loading frame stable until capabilities arrive', async (
   expect(await screen.findByRole('tab', { name: '经营看板' })).toBeVisible();
 });
 
-it('keeps the dashboard query in normal flow below the primary tab bar', async () => {
+it('includes the active business filters in the sticky stack below the primary tabs', async () => {
   render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
   const period = await screen.findByRole('combobox', { name: '经营统计周期' });
   expect(screen.getByRole('tablist')).toHaveAttribute('data-sticky-layer');
-  expect(period.closest('[data-sticky-layer]')).toBeNull();
+  const dashboardFilters = period.closest('.operating-filters');
+  expect(dashboardFilters).toHaveAttribute('data-sticky-layer');
+  fireEvent.click(screen.getByRole('tab', { name: '详细周报' }));
+  await waitFor(() => {
+    expect(dashboardFilters).not.toHaveAttribute('data-sticky-layer');
+    expect(screen.getByRole('combobox', { name: '经营统计周期' }).closest('.operating-filters')).toHaveAttribute('data-sticky-layer');
+  });
 });
 
 it('uses this month after a saved preset URL and preserves project and manager filters', async () => {
@@ -86,23 +113,87 @@ it('shows a range only for custom and resets its anchor when switching to day', 
   expect(screen.queryByPlaceholderText('结束日期')).not.toBeInTheDocument();
 });
 
-it('adds the people dashboard tab after finance overview only with HR dashboard access', async () => {
+const tabNames = () => screen.getAllByRole('tab').map(tab => tab.textContent);
+const tabParam = () => new URLSearchParams(window.location.search).get('tab');
+
+it('puts the finance home tab first yet keeps combined accounts on the operations dashboard', async () => {
   get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
     ? { can_view: true, can_view_cash: true, finance_access: true, scope: 'self', can_submit: false }
     : { total: 0, items: [] }));
-  const { unmount } = render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewPeopleDashboard />);
+  const navigate = vi.fn();
+  const { unmount } = render(<OperationsWorkbench path="/workbench" navigate={navigate} capabilities={financeCapabilities} canViewPeopleDashboard canViewFinanceHome />);
   await screen.findByRole('tab', { name: '经营看板' });
-  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['经营看板', '详细周报', '财务概览', '人事看板']);
+  expect(tabNames()).toEqual(['财务首页', '经营看板', '详细周报', '人事看板']);
+  expect(screen.getByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
+  // Inactive tabs stay unrendered, so the dashboard landing issues no finance reads.
+  expect(screen.queryByText('finance-home-content')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '财务首页' }));
+  expect(await screen.findByText('finance-home-content')).toBeVisible();
+  await waitFor(() => expect(tabParam()).toBe('finance'));
+  fireEvent.click(screen.getByRole('button', { name: 'finance-card' }));
+  expect(navigate).toHaveBeenCalledWith('/workbench/cash');
   fireEvent.click(screen.getByRole('tab', { name: '人事看板' }));
   expect(await screen.findByText('people-dashboard-content')).toBeVisible();
-  await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBe('people'));
+  await waitFor(() => expect(tabParam()).toBe('people'));
   unmount();
 
   window.history.replaceState({}, '', '/workbench?tab=people');
-  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewPeopleDashboard={false} />);
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} capabilities={financeCapabilities} canViewPeopleDashboard={false} canViewFinanceHome={false} />);
   await screen.findByRole('tab', { name: '经营看板' });
-  expect(screen.queryByRole('tab', { name: '人事看板' })).not.toBeInTheDocument();
+  expect(tabNames()).toEqual(['经营看板', '详细周报']);
   expect(screen.getByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('opens finance-only accounts on the finance home tab and forbids the workbench without it', async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
+    ? { can_view: false, can_view_cash: true, can_view_bank_accounts: true, finance_access: true, scope: 'self', can_submit: false }
+    : { total: 0, items: [] }));
+  const navigate = vi.fn();
+  const { unmount } = render(<OperationsWorkbench path="/" navigate={navigate} capabilities={financeCapabilities} canViewFinanceHome />);
+  expect(await screen.findByText('finance-home-content')).toBeVisible();
+  expect(tabNames()).toEqual(['财务首页']);
+  await waitFor(() => expect(tabParam()).toBe('finance'));
+  expect(navigate).not.toHaveBeenCalled();
+  unmount();
+
+  // Balance-only or ledger-less finance capabilities do not open an empty finance tab.
+  render(<OperationsWorkbench path="/" navigate={vi.fn()} capabilities={financeCapabilities} canViewFinanceHome={false} />);
+  expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeVisible();
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+});
+
+it('lands accounts without operating reports on the people tab beside the finance home tab', async () => {
+  get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
+    ? { can_view: false, can_view_cash: true, finance_access: true, scope: 'self', can_submit: false }
+    : { total: 0, items: [] }));
+  render(<OperationsWorkbench path="/" navigate={vi.fn()} capabilities={financeCapabilities} canViewPeopleDashboard canViewFinanceHome />);
+  expect(await screen.findByText('people-dashboard-content')).toBeVisible();
+  expect(tabNames()).toEqual(['财务首页', '人事看板']);
+  expect(screen.getByRole('tab', { name: '人事看板' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(screen.getByRole('tab', { name: '财务首页' }));
+  expect(await screen.findByText('finance-home-content')).toBeVisible();
+  await waitFor(() => expect(tabParam()).toBe('finance'));
+});
+
+it.each(['finance', 'cash'])('waits for global capabilities before resolving ?tab=%s', async requested => {
+  window.history.replaceState({}, '', `/workbench?tab=${requested}`);
+  const { rerender, unmount } = render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewFinanceHome={null} />);
+  await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/operations/capabilities', expect.anything()));
+  await act(async () => {});
+  expect(screen.getByRole('region', { name: '工作台正在加载' })).toBeVisible();
+  expect(tabParam()).toBe(requested);
+  rerender(<OperationsWorkbench path="/workbench" navigate={vi.fn()} capabilities={financeCapabilities} canViewFinanceHome />);
+  expect(await screen.findByText('finance-home-content')).toBeVisible();
+  expect(screen.getByRole('tab', { name: '财务首页' })).toHaveAttribute('aria-selected', 'true');
+  // The former finance tab key is rewritten to the finance home tab.
+  await waitFor(() => expect(tabParam()).toBe('finance'));
+  unmount();
+
+  // Without the finance home the link falls back to the account's landing tab.
+  window.history.replaceState({}, '', `/workbench?tab=${requested}`);
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} canViewFinanceHome={false} />);
+  expect(await screen.findByRole('tab', { name: '经营看板' })).toHaveAttribute('aria-selected', 'true');
+  await waitFor(() => expect(tabParam()).toBe('dashboard'));
 });
 
 it('opens the workbench for HR-only users with just the people dashboard tab', async () => {

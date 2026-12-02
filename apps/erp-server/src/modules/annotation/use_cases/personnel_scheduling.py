@@ -8,7 +8,6 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 
 from modules.annotation.models import PersonnelScheduleItem, PersonnelScheduleRequest
-from modules.annotation.models.personnel_scheduling import EFFECTIVE_SECONDMENT_STATUSES
 from modules.hr.models import Person
 from modules.iam.models import User
 
@@ -165,10 +164,10 @@ def _validation_code(exc):
 @transaction.atomic
 def confirm_personnel_arrangement(arrangement_id, version):
     """Internal transition primitive; callers must authorize the actor before invoking."""
-    from django.db.models import Q
-
     from modules.annotation.models import PersonnelArrangement
     from modules.hr.models import Person
+
+    from .personnel_scheduling_state import secondment_conflicts
 
     person_id = PersonnelArrangement.objects.values_list("person_id", flat=True).get(
         pk=arrangement_id
@@ -182,13 +181,10 @@ def confirm_personnel_arrangement(arrangement_id, version):
     if arrangement.kind == "SECONDMENT":
         if arrangement.ends_on is None or arrangement.ends_on < arrangement.starts_on:
             raise ValueError("invalid dates")
-        conflicts = PersonnelArrangement.objects.filter(
-            person_id=person_id,
-            kind="SECONDMENT",
-            status__in=EFFECTIVE_SECONDMENT_STATUSES,
-            starts_on__lte=arrangement.ends_on,
-        ).filter(Q(ends_on__isnull=True) | Q(ends_on__gte=arrangement.starts_on))
-        if conflicts.exists():
+        # 计划区间重叠，或此人仍有未归还的当前借调，都不能再确认。
+        if secondment_conflicts(
+            person_id, arrangement.starts_on, arrangement.ends_on, exclude=arrangement.pk
+        ):
             raise ValueError("overlap")
     arrangement.status = "CONFIRMED"
     arrangement.version += 1

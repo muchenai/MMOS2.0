@@ -21,9 +21,12 @@ from .personnel_reconciliation import CROSS_PROJECT_HOURS, process_personnel_obs
 from .personnel_routing import live_route
 from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequired
 from .personnel_scheduling_state import (
+    LIVE_SECONDMENT,
+    UNRETURNED_SECONDMENT_STATUSES,
     active_memberships,
     arrangement_snapshot,
     covering_day,
+    is_overdue_loan,
     lock_schedule_projects,
     require_work_project,
     schedule_today,
@@ -34,10 +37,13 @@ from .personnel_transfers import activate_personnel_transfer
 def discover_personnel_jobs():
     today = schedule_today()
     due = PersonnelArrangement.objects.filter(starts_on__lte=today)
+    expired_loans = due.filter(kind="SECONDMENT", status="ACTIVE", ends_on__lt=today)
     rules = [
         ("transfer", due.filter(kind="TRANSFER", status="CONFIRMED")),
         ("start_loan", due.filter(kind="SECONDMENT", status="CONFIRMED")),
-        ("end_loan", due.filter(kind="SECONDMENT", status="ACTIVE", ends_on__lt=today)),
+        # 只有历史补办的借调按截止日自动结束；当前借调到期后提醒借入方归还。
+        ("end_loan", expired_loans.filter(source__has_key="historical_evidence")),
+        ("overdue_loan", expired_loans.filter(LIVE_SECONDMENT)),
         ("start_rest", due.filter(kind="LEAVE", status="CONFIRMED")),
         ("resume_rest", due.filter(kind="EXTRACT", status="CONFIRMED")),
         ("release", due.filter(kind="RELEASE", status="PUBLISHED")),
@@ -77,13 +83,13 @@ def _release(pk, version):
         return {"status": "STALE"}
     if plan.starts_on > schedule_today():
         return {"status": "NOT_DUE"}
+    # 当前借调归还前一直占用此人，计划截止日已过也一样；历史补办的借调仍按截止日。
     if (
         PersonnelArrangement.objects.filter(person_id=plan.person_id)
         .filter(
             Q(kind="TRANSFER", status="CONFIRMED")
-            | Q(
-                kind="SECONDMENT", status__in=["CONFIRMED", "ACTIVE"], ends_on__gte=schedule_today()
-            )
+            | Q(kind="SECONDMENT", status__in=UNRETURNED_SECONDMENT_STATUSES)
+            & (LIVE_SECONDMENT | Q(ends_on__gte=schedule_today()))
         )
         .exists()
     ):
@@ -111,6 +117,28 @@ def _release(pk, version):
     return {"status": "COMPLETE"}
 
 
+def _overdue_loan(pk, version):
+    """Remind the borrowing side once per loan version; the loan stays held until returned."""
+    plan = PersonnelArrangement.objects.filter(pk=pk, kind="SECONDMENT").first()
+    if plan is None:
+        return {"status": "STALE"}
+    Person.objects.select_for_update(no_key=True).get(pk=plan.person_id)
+    plan = PersonnelArrangement.objects.select_for_update().get(pk=pk)
+    if plan.version != version or plan.status != "ACTIVE" or "historical_evidence" in plan.source:
+        return {"status": "STALE"}
+    if not is_overdue_loan(plan):
+        return {"status": "NOT_DUE"}
+    data = {
+        **arrangement_snapshot(plan),
+        **{
+            name: plan.source.get(name)
+            for name in ("original_pm_id", "original_project_id", "planned_ends_on")
+        },
+    }
+    system_event(f"loan_overdue:{pk}:{version}", "loan_overdue", data, plan.manager_id)
+    return {"status": "COMPLETE"}
+
+
 def _observation(pk, version):
     if not PersonnelOutputObservation.objects.filter(
         pk=pk, processing_version=version, processed=False
@@ -126,6 +154,7 @@ def run_personnel_job(operation, subject_id, version):
         "transfer": activate_personnel_transfer,
         "start_loan": start_personnel_loan,
         "end_loan": expire_personnel_loan,
+        "overdue_loan": _overdue_loan,
         "start_rest": start_intern_rest,
         "resume_rest": resume_intern_rest,
         "observation": _observation,

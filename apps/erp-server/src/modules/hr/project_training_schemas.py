@@ -1,0 +1,147 @@
+"""Contracts shared by candidate, public checkout and project task entry points."""
+
+from datetime import date, datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from ninja import Schema
+from pydantic import Field, StrictInt
+
+from erp_server.business import PositiveId, StrictSchema
+
+
+class TrainingPolicy(Schema):
+    project_id: int
+    days: int
+    version: int
+    can_configure: bool
+
+
+class TrainingPolicyInput(StrictSchema):
+    days: StrictInt = Field(ge=1, le=2**63 - 1)
+    expected_version: int = Field(ge=0)
+
+
+class ProjectTrainingOut(Schema):
+    id: int
+    version: int
+    project_id: int
+    state: Literal["training", "passed", "eliminated"]
+    locked_days: int
+    started_on: date
+    deadline_on: date | None
+    calendar_issue: str
+    overdue: bool
+    assessed_at: datetime | None
+    assessed_day: int | None = None
+    schedule_dates: list[date] = Field(default_factory=list)
+    can_assess: bool
+    subsidy_days: str | None
+    subsidy_amount: str | None
+    writeback_state: str | None
+    writeback_error: str
+    can_retry_writeback: bool
+    can_repair_schedule: bool
+
+
+class ProjectTrainingDetail(Schema):
+    id: int
+    name: str | None
+    first_day_status: str | None
+    project_training: ProjectTrainingOut
+    onboarding_id: int | None
+    onboarding_link_issue: str | None
+    can_retry_training_link: bool
+
+
+class ProjectTrainingAssessment(StrictSchema):
+    outcome: Literal["passed", "eliminated"]
+    expected_version: PositiveId
+    subsidy_days: str | None = Field(default=None, max_length=40)
+    day: PositiveId | None = None
+
+
+class TrainingCheckoutInput(StrictSchema):
+    name: str = Field(min_length=1, max_length=128)
+    phone: str = Field(min_length=1, max_length=64)
+    training_location: str = Field(min_length=1, max_length=64)
+    intention: Literal["participate", "decline"]
+    decline_reason: str = Field(default="", max_length=2000)
+    language: str = Field(default="", max_length=64)
+
+
+class PersonalTrainingCheckout(Schema):
+    id: UUID
+    name: str
+    phone: str
+    training_location: str
+    intention: Literal["participate", "decline"]
+    decline_reason: str
+    language: str
+    submitted_at: datetime
+    match_state: Literal["pending", "matched"]
+    match_issue: str
+
+
+class TrainingCheckoutRow(PersonalTrainingCheckout):
+    writeback_state: str | None = None
+    can_retry_writeback: bool = False
+    version: int
+    candidate_id: int | None
+    project: str | None
+    work_location: str | None
+    group_link: Any = None
+
+
+class TrainingCheckoutPage(Schema):
+    total: int
+    can_resolve: bool
+    items: list[TrainingCheckoutRow]
+
+
+class TrainingCheckoutSession(Schema):
+    authenticated: bool
+    configured: bool
+    locations: list[str]
+    languages: list[str]
+    submission: PersonalTrainingCheckout | None
+
+
+class CheckoutResolveInput(StrictSchema):
+    candidate_id: PositiveId
+    expected_version: PositiveId
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class ArrivalCandidate(Schema):
+    id: int
+    name: str | None
+    project: str | None
+    project_owner: Any = None
+    recruiter: str | None
+    role: str | None
+    arrival_date: date | None
+    first_day_status: str | None
+
+
+class ArrivalCandidatePage(Schema):
+    day: date
+    total: int
+    items: list[ArrivalCandidate]
+
+
+class TrainingReminderPerson(Schema):
+    candidate_id: int
+    name: str | None
+    locked_days: int
+    version: int
+
+
+class TrainingReminderDetail(Schema):
+    id: int
+    project_id: int
+    project_name: str
+    deadline_on: date
+    overdue: bool
+    remaining_count: int
+    items: list[TrainingReminderPerson]

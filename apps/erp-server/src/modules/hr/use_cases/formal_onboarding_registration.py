@@ -214,7 +214,10 @@ def _source_facts(row, result):
         result.blockers.append("recruitment_number")
     if candidate and mce and mce == candidate.details.get("employee_no"):
         result.reservation = CandidateNumberReservation.objects.filter(
-            source_key=candidate.source_key, employee_no=mce, sequence=mce_sequence(mce)
+            source_key=candidate.source_key,
+            employee_no=mce,
+            sequence=mce_sequence(mce),
+            ownership_review={},
         ).first()
     if (
         result.reservation is None
@@ -380,15 +383,22 @@ def _store(row, *, state, blockers=(), person=None, receipt=None):
 
 
 def _create_profile(row, actor, facts):
+    from .personnel_summary import confirmed_candidate_dates, special_plan_labels
+
     targets = facts.targets
     department = targets["department"]
+    training_start = confirmed_candidate_dates(facts.candidate)
     person = Person.objects.create(
         employee_no=facts.reservation.employee_no,
         name=facts.candidate.formal_source.snapshot["name"].strip(),
         person_type="INTERNAL",
         company_id=department.company_id,
         work_location_ref=targets["work_location"],
-        # The source has no verified hire date or employment type for this form.
+        hire_date=training_start,
+        probation_start_date=training_start,
+        first_work_date=training_start,
+        special_plans=special_plan_labels(facts.candidate.details.get("training_plan")) or [],
+        # Employment type still requires its own verified business source.
         employment_type="",
         employment_status=Person.EmploymentStatus.PENDING_ONBOARDING,
     )
@@ -411,7 +421,9 @@ def _create_profile(row, actor, facts):
     receipt.save(update_fields=["bound_person", "updated_at"])
     _store(row, state="registered", person=person, receipt=receipt)
     from .formal_onboarding_signing import consume_stored_signature
+    from .work_experience import carry_candidate_work_experience
 
+    carry_candidate_work_experience(facts.candidate, person.pk)
     consume_stored_signature(row)
     return person.pk
 

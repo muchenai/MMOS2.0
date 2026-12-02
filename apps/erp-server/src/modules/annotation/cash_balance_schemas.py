@@ -7,7 +7,7 @@ from typing import Annotated
 from ninja import Schema
 from pydantic import BeforeValidator, ConfigDict, Field, StringConstraints
 
-from modules.iam.finance_schemas import FinanceFieldAccessMap
+from modules.iam.types import FinanceFieldAccessMap
 
 from .cash_schemas import cash_money
 

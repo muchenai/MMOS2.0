@@ -393,10 +393,11 @@ def dispatch_source_operating_work_items(project_id=None):
 
 
 def operating_issue_projects(actor, *, auth=None):
-    from .access import authorization, capabilities, visible_operating_projects
+    from .access import authorization, operating_flags, visible_operating_projects
 
     auth = auth or authorization(actor)
-    caps = capabilities(actor, auth=auth)
+    # Only operating flags decide this queue; the finance workspace evaluation is not needed.
+    caps = operating_flags(actor, auth=auth)
     projects = visible_operating_projects(actor, auth=auth)
     if (
         not caps["can_view"]

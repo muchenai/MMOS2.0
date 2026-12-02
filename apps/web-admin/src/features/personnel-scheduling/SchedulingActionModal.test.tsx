@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SchedulingActionModal } from './SchedulingActionModal';
-import PersonnelSchedulingPage from './PersonnelSchedulingPage';
+import PersonnelPoolPage from './PersonnelPoolPage';
 import { SchedulingDetail } from './SchedulingDetail';
-import { schedulingApi, type Row } from './api';
+import { schedulingApi, type Project, type Row } from './api';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -12,7 +12,7 @@ function renderBackfill(workDates: string[]) {
     key: 'case:1', name: '甲', employee_no: 'A1', project_name: '目标', project_id: 7,
     person_id: 11, manager_id: 9, manager_name: '乙', actions: ['backfill'],
     version: 1, kind: 'CASE', status: 'OPEN', classification: 'FULL_TIME', classification_reason: '', relation: '',
-    actor_name: '', authorizer_name: '', historical: true, recorded_at: '', reason: '',
+    actor_name: '', authorizer_name: '', historical: true, recorded_at: '', reason: '', overdue: false,
     starts_on: '2026-11-18', ends_on: '2026-11-23',
     origin_choices: [{ id: 1, name: '原项目' }],
     details: workDates.map((workDate, index) => ({
@@ -73,12 +73,13 @@ it.each([
   expect(deny).not.toHaveBeenCalled();
 });
 
-it('拖已选组和未选人员仅预填目标项目，取消后没有提交', async () => {
+it('拖已选组和未选人员仅预填目标项目，只开放所选人员可用的使用方式，取消后没有提交', async () => {
+  window.history.replaceState(null, '', '/project-intern-pool');
   const rows: Row[] = ['甲', '乙', '丙'].map((name, i) => ({
     key: 'release:' + i, name, employee_no: 'D' + i, project_name: '原项目', project_id: 7,
     person_id: i + 1, manager_id: 9, manager_name: '原PM', actions: ['transfer'],
     version: 1, kind: 'RELEASE', status: 'PUBLISHED', classification: 'FULL_TIME', classification_reason: '', relation: '',
-    actor_name: '', authorizer_name: '', historical: false, recorded_at: '', reason: '',
+    actor_name: '', authorizer_name: '', historical: false, recorded_at: '', reason: '', overdue: false,
   }));
   vi.spyOn(schedulingApi, 'workspace').mockResolvedValue({
     projects: [
@@ -89,10 +90,13 @@ it('拖已选组和未选人员仅预填目标项目，取消后没有提交', a
   });
   vi.spyOn(schedulingApi, 'rows').mockResolvedValue({ items: rows, total: 3 });
   const action = vi.spyOn(schedulingApi, 'action').mockResolvedValue([]);
-  render(<PersonnelSchedulingPage pool navigate={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('tab', { name: '全职员工' }));
+  render(<PersonnelPoolPage navigate={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('tab', { name: '已释放全职' }));
   const rowFor = (name: string) => screen.getByText(name, {exact: true}).closest('tr')!;
   await screen.findByText('甲');
+  // 全职池合并长期、短期为一个入口。
+  expect(within(rowFor('甲')).getByRole('button', { name: '提到我的项目' })).toBeVisible();
+  expect(within(rowFor('甲')).queryByRole('button', { name: /长期使用|短期使用|调整项目/ })).toBeNull();
   for (const name of ['甲','乙']) fireEvent.click(within(rowFor(name)).getByRole('checkbox'));
   for (const [name, n] of [['甲', 2],['丙', 1]] as const) {
     const handle = within(rowFor(name)).getByLabelText(`拖动${name}`);
@@ -107,6 +111,9 @@ it('拖已选组和未选人员仅预填目标项目，取消后没有提交', a
     expect(within(modal).getByText('本次办理 '+n+' 人')).toBeInTheDocument();
     expect(within(modal).getByText('接收项目')).toBeInTheDocument();
     expect(within(modal).getByLabelText('开始 / 生效日期')).toBeRequired();
+    expect(within(modal).getByRole('radio', { name: '长期使用' })).toBeChecked();
+    expect(within(modal).getByRole('radio', { name: '短期使用' })).toBeDisabled();
+    expect(within(modal).getByText('跨 PM 需原 PM 或其项目 PA 审批；PA 办理后会通知原 PM。')).toBeInTheDocument();
     expect(within(modal).getByText(new RegExp('^'+name+' ·'))).toBeInTheDocument();
     if (n === 2) expect(within(modal).getByText(/^乙 ·/)).toBeInTheDocument();
     fireEvent.click(within(modal).getByRole('button', {name: /取消|Cancel/}));
@@ -115,12 +122,77 @@ it('拖已选组和未选人员仅预填目标项目，取消后没有提交', a
   expect(action).not.toHaveBeenCalled();
 });
 
+function renderPick() {
+  const row: Row = {
+    key: 'r:31', name: '丁', employee_no: 'E1', project_name: '原项目', project_id: 7,
+    person_id: 11, manager_id: 9, manager_name: '原PM', actions: ['transfer', 'loan'],
+    arrangement_id: 31, version: 2, kind: 'RELEASE', status: 'PUBLISHED', classification: 'FULL_TIME',
+    classification_reason: '', relation: 'OWN', actor_name: '', authorizer_name: '', historical: false,
+    recorded_at: '', reason: '', overdue: false, starts_on: '2026-11-30',
+  };
+  const projects: Project[] = [
+    { id: 2, name: '接收项目', project_code: 'P-02', pm_id: 3, pm_name: 'PM乙', actions: ['request'], eligible_target: true },
+  ];
+  const action = vi.spyOn(schedulingApi, 'action').mockResolvedValue([
+    { person_id: 11, status: 'SUCCEEDED', version: 3, error_code: '' },
+  ]);
+  render(<SchedulingActionModal operation={{ action: 'pick', rows: [row], target: 2 }} projects={projects}
+    close={vi.fn()} saved={vi.fn()} deny={vi.fn()} />);
+  return action;
+}
+function pickDate(label: string, value: string) {
+  const input = screen.getByLabelText(label);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(input);
+}
+
+it('提到我的项目须选择使用方式，短期使用必填计划使用至并映射为 loan', async () => {
+  const action = renderPick();
+  expect(screen.getByRole('dialog', { name: '提到我的项目' })).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: '长期使用' })).not.toBeChecked();
+  expect(screen.getByRole('radio', { name: '短期使用' })).not.toBeChecked();
+  pickDate('开始 / 生效日期', '2026-12-01');
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  expect(await screen.findByText('请选择使用方式')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: '短期使用' }));
+  expect(await screen.findByText(/短期使用到期不会自动结束，须由你或本项目 PA 主动归还/)).toBeInTheDocument();
+  expect(screen.getByLabelText('计划使用至（含当日）')).toBeRequired();
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  expect(await screen.findByText('请选择截止日期')).toBeInTheDocument();
+  expect(action).not.toHaveBeenCalled();
+  pickDate('计划使用至（含当日）', '2026-12-15');
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+  const [kind, body] = action.mock.calls[0];
+  expect(kind).toBe('loan');
+  expect(body.rows).toEqual([expect.objectContaining({
+    person_id: 11, project_id: 2, represented_pm_id: 3, original_project_id: 7, release_id: 31,
+    arrangement_id: 31, version: 2, starts_on: '2026-12-01', ends_on: '2026-12-15',
+  })]);
+});
+
+it('提到我的项目选择长期使用时映射为 transfer，不发送截止日期', async () => {
+  const action = renderPick();
+  fireEvent.click(screen.getByRole('radio', { name: '长期使用' }));
+  expect(await screen.findByText('审批通过并生效后，此人的管理 PM 变更为目标项目 PM。')).toBeInTheDocument();
+  expect(screen.queryByLabelText('计划使用至（含当日）')).toBeNull();
+  pickDate('开始 / 生效日期', '2026-12-01');
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+  const [kind, body] = action.mock.calls[0];
+  expect(kind).toBe('transfer');
+  const sent = JSON.parse(JSON.stringify(body.rows[0]));
+  expect(sent).not.toHaveProperty('ends_on');
+  expect(sent).toMatchObject({ project_id: 2, represented_pm_id: 3, original_project_id: 7, release_id: 31, starts_on: '2026-12-01' });
+});
+
 it('已生效安排独立显示待核实及业务日', async () => {
   vi.spyOn(schedulingApi, 'rows').mockResolvedValue({ total: 1, items: [{
     key: 'a:4', version: 3, name: '甲', employee_no: 'D1', project_name: '目标项目',
     person_id: 3, project_id: 2, manager_id: 5, manager_name: 'PM乙', actions: [],
     kind: 'TRANSFER', status: 'ACTIVE', classification: '', classification_reason: '', relation: '',
-    actor_name: '', authorizer_name: '', historical: false, recorded_at: '', reason: '',
+    actor_name: '', authorizer_name: '', historical: false, recorded_at: '', reason: '', overdue: false,
     output_check: { status: 'NEEDS_VERIFICATION', work_date: '2026-11-19', projects: [] },
   }]});
   render(<SchedulingDetail query={{view:'requests',project_id:2}} rowKey="a:4"

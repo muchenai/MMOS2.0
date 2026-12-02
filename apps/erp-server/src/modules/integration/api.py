@@ -53,6 +53,18 @@ from .use_cases.fadada_callback import CallbackRejected
 logger = logging.getLogger("modules.integration.fadada")
 
 router = Router(tags=["integration"])
+
+
+@router.post("feishu/renewal/card", auth=None, response={200: dict, 400: dict, 409: dict})
+def renewal_card(request):
+    try:
+        return services.receive_renewal_card(request.body, request.headers)
+    except VerificationError:
+        return 400, {"code": "renewal_card_unverified"}
+    except HttpError as error:
+        return 409, {"toast": {"type": "error", "content": error.message}}
+
+
 router.add_router("runtime-status", runtime_status_router)
 router.add_router("contract-sources", contract_router)
 router.add_router("candidate-sync-jobs", candidate_sync_router)

@@ -53,7 +53,7 @@ it("does not turn unavailable receipt facts into zero or display amounts without
   fireEvent.click(screen.getByRole("tab", { name: "回款信息" }));
   expect(screen.getByText("当前账号无权查看回款明细。")).toBeInTheDocument();
   expect(screen.queryByText("部分回款")).not.toBeInTheDocument();
-  expect(screen.queryByRole("columnheader", { name: "已收（CNY）" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "已收（元）" })).not.toBeInTheDocument();
 });
 
 

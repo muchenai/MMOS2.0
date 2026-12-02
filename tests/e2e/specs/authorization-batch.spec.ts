@@ -32,16 +32,23 @@ test("batch people and role propagation use one reviewed write each", async ({ p
   await dialog.getByRole("checkbox", { name: "查看项目", exact: true }).check();
   await dialog.getByLabel("变更原因", { exact: true }).fill("批量分配职责");
   await dialog.getByRole("button", { name: "预览影响", exact: true }).click();
-  await expect(dialog.getByText("影响预览：2 人 · 配置版本 1")).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "影响预览：2 人", exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath("batch-preview.png"), fullPage: true });
   await dialog.getByRole("button", { name: "确认保存配置", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(writes[1].body).toMatchObject({ person_ids: [1, 2], person_id: null, preview_token: "reviewed" });
   await page.getByRole("tab", { name: "角色管理", exact: true }).click();
   await page.getByRole("button", { name: /^编\s*辑$/ }).click();
-  dialog = page.getByRole("dialog");
-  await dialog.getByRole("checkbox", { name: "编辑项目", exact: true }).check();
-  await expect(dialog.getByRole("checkbox", { name: "同步新增权限到已有授权", exact: true })).toBeChecked();
+  dialog = page.getByRole("dialog", { name: "角色配置", exact: true });
+  await dialog.getByRole("button", { name: "添加权限", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "添加角色权限", exact: true });
+  await picker.getByRole("checkbox", { name: "编辑项目", exact: true }).check();
+  await picker.getByRole("button", { name: "加入待保存配置", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  // Propagating a new role permission to existing grants is an explicit opt-in.
+  const sync = dialog.getByRole("checkbox", { name: "同步新增权限到已有授权", exact: true });
+  await expect(sync).not.toBeChecked();
+  await sync.check();
   await dialog.getByRole("combobox", { name: "编辑项目同步数据范围", exact: true }).click();
   await page.locator(".ant-select-dropdown:visible").getByText("本人 / 本人负责", { exact: true }).click();
   await dialog.getByLabel("变更原因", { exact: true }).fill("扩展职责");

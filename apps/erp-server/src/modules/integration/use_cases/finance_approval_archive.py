@@ -63,9 +63,11 @@ def _enqueue(record_id, attachment_id, generation, *, verify_source=False):
 
 
 def _import(record_id, attachment_id, generation):
-    from modules.annotation.tasks import import_part_time_attachment_task
+    from modules.annotation import services as annotation_services
 
-    import_part_time_attachment_task.delay(record_id, attachment_id, generation=generation)
+    annotation_services.request_part_time_attachment_import(
+        record_id, attachment_id, generation=generation
+    )
 
 
 def queue_part_time_attachments(record_id, *, generation, verify_source=False):

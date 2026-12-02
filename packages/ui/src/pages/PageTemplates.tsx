@@ -68,14 +68,15 @@ export function EntityListPage({
   filters,
   summary,
   variant,
+  className,
   showHeader = true,
   stickyLayers = listLayers,
   children,
-}: PageProps & { filters?: ReactNode; summary?: ReactNode; variant?: "commercial"; showHeader?: boolean; stickyLayers?: readonly string[] }) {
+}: PageProps & { filters?: ReactNode; summary?: ReactNode; variant?: "commercial"; className?: string; showHeader?: boolean; stickyLayers?: readonly string[] }) {
   const root = useRef<HTMLElement>(null);
   useStickyStack(root, stickyLayers);
   return (
-    <section ref={root} id={showHeader ? undefined : "page-title"} tabIndex={showHeader ? undefined : -1} aria-label={showHeader ? undefined : title} className={`erp-workspace${variant === "commercial" ? " commercial-page commercial-entity-list" : ""}`}>
+    <section ref={root} id={showHeader ? undefined : "page-title"} tabIndex={showHeader ? undefined : -1} aria-label={showHeader ? undefined : title} className={["erp-workspace", variant === "commercial" && "commercial-page commercial-entity-list", className].filter(Boolean).join(" ")}>
       {showHeader && <PageHeader title={title} description={description} actions={actions} />}
       {summary}
       {filters}
@@ -93,9 +94,11 @@ export function ScrollableListPage({
   activeKey,
   onTabChange,
   actions,
+  summary,
   filters,
   footer,
   children,
+  summaryTarget,
   filtersTarget,
   footerTarget,
 }: {
@@ -105,17 +108,21 @@ export function ScrollableListPage({
   activeKey?: string;
   onTabChange?: (key: string) => void;
   actions?: ReactNode;
+  /** Totals for the active tab; they sit above the filters because the filters only narrow the table. */
+  summary?: ReactNode;
   filters?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
+  summaryTarget?: React.RefObject<HTMLDivElement | null>;
   filtersTarget?: React.RefObject<HTMLDivElement | null>;
   footerTarget?: React.RefObject<HTMLDivElement | null>;
 }) {
   const hasHeading = Boolean(tabs) || showTitle || Boolean(actions);
+  const hasSummary = Boolean(summary) || summaryTarget !== undefined;
   const hasFilters = Boolean(filters) || filtersTarget !== undefined;
   return (
     <section id="page-title" tabIndex={-1} className="erp-scroll-list" aria-label={title}>
-      {(hasHeading || hasFilters) && (
+      {(hasHeading || hasSummary || hasFilters) && (
         <div className="erp-scroll-list-chrome">
           {tabs ? (
             <div className="erp-scroll-list-tabs-row">
@@ -133,6 +140,7 @@ export function ScrollableListPage({
               {actions && <Space className="erp-scroll-list-actions">{actions}</Space>}
             </div>
           ) : null}
+          {hasSummary && <div ref={summaryTarget} className="erp-scroll-list-summary">{summary}</div>}
           {hasFilters && <div ref={filtersTarget} className="erp-scroll-list-filters">{filters}</div>}
         </div>
       )}

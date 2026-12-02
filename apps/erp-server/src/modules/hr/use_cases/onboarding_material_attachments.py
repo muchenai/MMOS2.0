@@ -1,35 +1,46 @@
 """Versioned HR replacement of unregistered onboarding attachments."""
 
 from contextlib import suppress
+from hashlib import sha256
+from json import dumps
 from pathlib import PurePosixPath
 from uuid import UUID, uuid4
 
 from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
 from django.db import transaction
+from django.db.models import Max
 from django.views.decorators.debug import sensitive_variables
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 
-from ..material_intake_form import MATERIAL_UPLOAD_FIELDS, MaterialIntakeForm, saved_material_check
+from ..material_intake_form import (
+    MATERIAL_UPLOAD_FIELDS,
+    MaterialIntakeForm,
+    material_attachment_path_valid,
+    saved_material_check,
+)
 from ..models import OnboardingMaterialAttachmentVersion, OnboardingMaterialCorrection
 from .candidate_training import lock_local_candidate_updates
 from .onboarding_access import permits_material_review
 from .onboarding_material_corrections import (
     ATTACHMENT,
     _block_reason,
+    _in_correction_scope,
     _intake,
+    _source_candidate,
 )
 
 
 def _validate_file(field, uploaded):
     if field not in MATERIAL_UPLOAD_FIELDS:
         raise HttpError(422, "不支持的资料附件类型")
-    form = MaterialIntakeForm()
-    form._check_upload(field, uploaded)
-    if form.errors:
-        message = next(iter(form.errors.get(field, ["附件不符合资料表单要求"])))
+    form = MaterialIntakeForm(data={}, files={field: uploaded})
+    form.fields[field].required = False
+    form.is_valid()
+    if form.errors.get(field):
+        message = form.errors[field][0]
         raise HttpError(422, str(message))
     suffix = PurePosixPath(uploaded.name or "").suffix.lower()
     if suffix not in MATERIAL_UPLOAD_FIELDS[field]:
@@ -51,7 +62,8 @@ def correct_material_attachment(
 ):
     if not permits_material_review(actor):
         raise PermissionDenied
-    if expected_version < 0 or not reason.strip():
+    reason = reason.strip()
+    if expected_version < 0 or not 1 <= len(reason) <= 300:
         raise HttpError(422, "请填写有效的版本号和更正原因")
     suffix = _validate_file(field, uploaded)
     lock_local_candidate_updates()
@@ -59,13 +71,26 @@ def correct_material_attachment(
     blocked = _block_reason(intake, candidate, lock=True)
     if blocked:
         raise HttpError(409, blocked)
-    previous = OnboardingMaterialCorrection.objects.filter(
-        intake=intake, category=ATTACHMENT, request_id=request_id
-    ).first()
+    digest = sha256()
+    for chunk in uploaded.chunks():
+        digest.update(chunk)
+    uploaded.seek(0)
+    request_hash = sha256(
+        dumps([field, expected_version, reason, digest.hexdigest()], ensure_ascii=False).encode()
+    ).hexdigest()
+    previous = intake.contact_corrections.filter(request_id=request_id).first()
     if previous:
         after = previous.after if isinstance(previous.after, dict) else {}
+        legacy_request = f"attachment:{field}:{expected_version + 1}"
+        if (
+            previous.category != ATTACHMENT
+            or previous.actor_id != actor.pk
+            or previous.request_hash not in {legacy_request, request_hash}
+            or previous.reason != reason
+        ):
+            raise HttpError(409, "该请求编号已用于其他更正，请重新读取资料")
         return {
-            "field": after.get("field", field),
+            "field": field,
             "version": int(after.get("attachment_version", 0)),
             "material_check": previous.material_check,
         }
@@ -81,6 +106,8 @@ def correct_material_attachment(
         uploaded,
     )
     try:
+        if not material_attachment_path_valid(intake.pk, field, saved_path):
+            raise HttpError(409, "无法建立有效的附件版本")
         next_version = current_version + 1
         paths[field] = saved_path
         intake.attachment_paths = paths
@@ -103,7 +130,7 @@ def correct_material_attachment(
             category=ATTACHMENT,
             version=intake.contact_version,
             request_id=request_id,
-            request_hash=f"attachment:{field}:{next_version}",
+            request_hash=request_hash,
             actor=actor,
             reason=reason.strip(),
             before={"field": field, "path": old_path, "attachment_version": current_version},
@@ -129,7 +156,25 @@ def correct_material_attachment(
         raise
 
 
-def attachment_history(actor, intake_id: int, *, field: str):
+def attachment_correction_access(actor, intake):
+    candidate = _source_candidate(intake)
+    if not _in_correction_scope(actor, intake, candidate, ATTACHMENT):
+        return None
+    versions = {
+        row["field"]: row["latest"]
+        for row in intake.attachment_versions.order_by()
+        .values("field")
+        .annotate(latest=Max("version"))
+    }
+    return {
+        "blocked_reason": _block_reason(intake, candidate),
+        "fields": [
+            {"key": field, "version": versions.get(field, 0)} for field in MATERIAL_UPLOAD_FIELDS
+        ],
+    }
+
+
+def attachment_history(actor, intake_id: int, *, field: str, offset=0):
     if field not in MATERIAL_UPLOAD_FIELDS:
         raise HttpError(422, "不支持的资料附件类型")
     intake, _ = _intake(actor, intake_id, ATTACHMENT)
@@ -147,6 +192,6 @@ def attachment_history(actor, intake_id: int, *, field: str):
                 "actor_name": row.actor.get_full_name() or row.actor.get_username(),
                 "changes": [{"label": field, "before": None, "after": "已替换"}],
             }
-            for row in rows
+            for row in rows[offset : offset + 20]
         ],
     }

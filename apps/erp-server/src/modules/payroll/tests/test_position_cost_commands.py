@@ -8,6 +8,8 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from ninja.errors import HttpError
 from tests.granular_helpers import (
     activate_granular_permissions,
@@ -349,6 +351,48 @@ def test_full_options_expose_codes_for_same_name_positions(roster, client):
     items = {item["id"]: item["position_code"] for item in response.json()["items"]}
     assert items[position.pk] == position.position_code
     assert items[peer.pk] == "distinguishable-peer"
+
+
+def test_options_and_history_name_the_company_and_operator(roster, client):
+    actor, person, company, position = roster
+    apply(actor, [command(position)])
+    login(client, actor)
+    options = client.get("/api/v1/payroll/position-costs/options")
+    assert options.status_code == 200
+    names = {item["id"]: item["company_name"] for item in options.json()["items"]}
+    assert names[position.pk] == company.organization_name
+    history = client.get("/api/v1/payroll/position-costs/changes")
+    assert history.status_code == 200
+    row = history.json()["items"][0]
+    assert (row["actor_id"], row["actor_name"]) == (actor.pk, person.name)
+
+
+def test_hidden_operator_field_hides_both_operator_id_and_name(roster):
+    actor, person, _, position = roster
+    apply(actor, [command(position)])
+    grant_operation(person, "iam.fin_position_cost_actor_name_view", effect="deny")
+    row = services.list_position_cost_changes(actor)["items"][0]
+    assert row["field_access"]["actor_name"]["read"] != "full"
+    assert (row["actor_id"], row["actor_name"]) == (None, None)
+
+
+def test_history_page_reads_operator_names_in_bounded_queries(roster):
+    actor, _, company, position = roster
+    peers = [
+        Position.objects.create(
+            position_code=f"history-{index}", position_name=f"history {index}", company=company
+        )
+        for index in range(5)
+    ]
+    apply(actor, [command(item) for item in (position, *peers)])
+    services.list_position_cost_changes(actor, limit=1)  # Warm per-process caches first.
+    counts = []
+    for limit in (1, 6):
+        with CaptureQueriesContext(connection) as queries:
+            page = services.list_position_cost_changes(actor, limit=limit)
+        assert len(page["items"]) == limit
+        counts.append(len(queries))
+    assert counts[0] == counts[1]
 
 
 def test_noninteractive_principal_and_legacy_ordinary_rejected(roster):

@@ -1,0 +1,520 @@
+{
+  "date": "2026-11-28",
+  "root": "C:\\MMOS2.0",
+  "branch": "hr-candidate",
+  "head": "2afdc1349811f3f80cde60d220e22ff715de595f",
+  "role": "full_stack_developer_5_development_self_check",
+  "baseline_delivery": "docs/project-progress-evidence/2026-11-27-214-delivery-2afdc134.json",
+  "sources": [
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.0 产品说明：定位、现状与规划.md",
+      "sha256": "337cfe483ebf2e3904d8ab3939d0159d5e23e55bb629eeac89abffd39ecbb509"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.10.0 人员合同与飞书出勤记录及人事调整开发交付文档.md",
+      "sha256": "da73df094c38e45490f3088e4101d3a6e1f89a227cfe7a3728781ad41a6efc66"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.11.0 人员续签管理开发交付文档.md",
+      "sha256": "902ca7b2684c1df1f416f2f61f7fb53a13bcbc76e8f88223424dd02669e366e3"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.14.0 新人培训与候选人库开发交付文档.md",
+      "sha256": "3016b1426e76bbe8e15a9865c6ee115f523f99f037e1d3e075f02c695e8304b1"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.8.0 人事基础管理相关模块开发交付文档.md",
+      "sha256": "754b83410c2a25f8c6f61a7e1d65d224bcf02ece5c42d1dbe005ba639903d733"
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Desktop\\开发文档\\MMOS 2.8.1 人事基础管理开发变更说明.md",
+      "sha256": "0192ed3ab35ff1d89a8e6c87980d47a917382da2e3dd559612dc36eaf9819054"
+    }
+  ],
+  "files": [
+    {
+      "path": ".env.example",
+      "sha256": "c136be697db4ee6f8c30c08b45d436baf5342567e00ee35e9ce22d01ef08cdfd"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "fa3c470e830a1ab834cb6cfade61eb285788aaa852ea3c1ff20cf77d3b2554ed"
+    },
+    {
+      "path": "apps/erp-server/src/erp_server/project_member_catalog.py",
+      "sha256": "c6a57837f43978e2af9383306f8a2f7ac9f9cc4841619272a647a269c3e6c6b5"
+    },
+    {
+      "path": "apps/erp-server/src/erp_server/settings/base.py",
+      "sha256": "bb3419ef104db90b682ac85ce86e35c062a303a3d3ef89a72b48981387651ca6"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/migrations/0160_project_training_214.py",
+      "sha256": "a5693bf499a8e60f16bd5438b91ba4a7f8ab017efc10d2f8b46c90ff50543c6c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/personnel_schemas.py",
+      "sha256": "c0039307560465d9bd531c2c310f1dad359f3b3da0eef9b386a2724ca4198f03"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/use_cases/notification_center.py",
+      "sha256": "61a06c8f56683d003ad391056d35e4d0a7754dec422f093d7780aba8619ef2a8"
+    },
+    {
+      "path": "apps/erp-server/src/modules/annotation/use_cases/project_personnel.py",
+      "sha256": "62c071eefe26f0f9ad8fbd191cb106493e3ae7e62a4dc56e810b762abcae0eea"
+    },
+    {
+      "path": "apps/erp-server/src/modules/approval/api.py",
+      "sha256": "6d80605db36a4be24f479508d341d0967fbac552d38a014fc8bf88cbf4a75551"
+    },
+    {
+      "path": "apps/erp-server/src/modules/approval/use_cases/business_tasks.py",
+      "sha256": "1f890e6f2a880540678bb0170e089394ae2bd54016e0749b284f38afcae971c8"
+    },
+    {
+      "path": "apps/erp-server/src/modules/approval/use_cases/todos.py",
+      "sha256": "d359d315bc47df387884a6ab97cb83d801b6dfad849f62343d98f89122a35efc"
+    },
+    {
+      "path": "apps/erp-server/src/modules/audit/services.py",
+      "sha256": "d7245a2eddb165f9a760d91d0d5aceecd6fb5505ad71bba8f8feb5769f8b6657"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/api.py",
+      "sha256": "849d040f4ad2a293d81cd37a24c63d4d224c06e5e70de20bbe912f5f93ee96fc"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/attendance_records_api.py",
+      "sha256": "2007ec44c2127a7507c2dedf756437c9cdfa76af6e957d0a7bf221bf245b37e0"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_fields.py",
+      "sha256": "9c89fb427439491da0d89441ab30f9ce56e409ed22976059ed5fa23c95418540"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_sample_schemas.py",
+      "sha256": "152df0e07b709d0f3f29b64cf25dc2eaa67bde9dab9162bd24bd8063d0acc413"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/candidate_schemas.py",
+      "sha256": "58d46fd2ce9300cdda4ec041b58ab697dbbbe98f25347c91be135bc1a4f377f7"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/migrations/0058_project_training_214.py",
+      "sha256": "03ae80b7ac2725c4930b659d20243b88b408fb93fa0d0515dcdee540e052684f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/models/__init__.py",
+      "sha256": "6b2fae882aee103ac7e4fb5c966c285da30055a967ed202c358f74c32da8911c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/models/project_training.py",
+      "sha256": "d0204c238d03f464b34c3247e7a0da3a9406e9f4e5b8b8abf14ec04a4e143ff3"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/project_training_api.py",
+      "sha256": "010d136e87f3d1b112790e8224c08dd9f8473f717ba1aa02e011a42f53244465"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/project_training_schemas.py",
+      "sha256": "d838cf6357009de0aafd5b056817133e0a4b4b38f57f67490c9a0613a599ff98"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/services.py",
+      "sha256": "327852d09048846f20aaf2a06a757ac6bfbd5459b968aae2f20d19a9aff6aecf"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tasks.py",
+      "sha256": "6239e85509b5a9dbf90ef746ca9e49d027e596a29bda14a643eb592aa089a7a0"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_candidate_profiles.py",
+      "sha256": "1de577248d1c5fd94f3248a0f738fd51656aec086a3a9793872ac785307feb47"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_candidate_training.py",
+      "sha256": "bb9ab577a8fa9779af9617916726e0189113825207a50cd8e95d728b556bb44d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/tests/test_project_training_214.py",
+      "sha256": "5bcf0b28b16d505c493086ff9dde734159b62841254fcdda0e7aa464d4607c4d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/attendance_records.py",
+      "sha256": "1dbfd5911884eddcafd7188b2704579936b1e10d12eee89d79eb00c3544a7bfe"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/candidate_profile.py",
+      "sha256": "c14ac3db42045f27b8413a2c26941815cd6dd6e6d5c5cfbdf400cd12a4ef8e4e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/candidate_training.py",
+      "sha256": "8ccc94dcf3c015ac2e20ed1344cd6011916b106177ec9acdb85701441ece2d9d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_candidate_intake.py",
+      "sha256": "94284887c42e8ffaa763478fe029c72825f9cfcacc592d6558ebfbc70abc409d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/formal_candidate_queries.py",
+      "sha256": "7684c22683d35b84f6bc48a4ea84cbf4fca53698a29e5a264d6805cc2a9269d7"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/local_onboarding_account.py",
+      "sha256": "28628b6a2456b38de96961c913483e4dcd1241d5db132236c9ca74d8031c28dc"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/onboarding_access.py",
+      "sha256": "6a5f31406e29071e31b1b18c736f81ab414e41060529b4513da9dcf2b78a460e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/project_training_periods.py",
+      "sha256": "cf2ba9f7fd1ae27cd2de19a0a7c4c651b3ab1ddd845eb649fc1ac940b32c7fea"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/project_training.py",
+      "sha256": "562f1d4b105348688a660ad2b7bb27f1bc8a1d74ab93fff0ad524d1caa0a7b92"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/training_checkout_identity.py",
+      "sha256": "1252fca4d78c17d2134ec815a0af0fa8701b1ad7f296ae2697a96fae773e998f"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/training_checkouts.py",
+      "sha256": "1858b57f161849dfe5878665be5195d7587a2d0f6cad573a53c9606ebc19f284"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/training_effects.py",
+      "sha256": "bd79dbd67385e0a2eef8726111748296b59998980757a14c883fcd2c961dd6e8"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/training_reminders.py",
+      "sha256": "db96083c39409df9558673c68bc2bb02ff426b5550ccfbbb7112ae5f77100f57"
+    },
+    {
+      "path": "apps/erp-server/src/modules/hr/use_cases/training_subsidy.py",
+      "sha256": "784d6c0b466a250a5be4fc4e855d42140c5c41e579a290d0dc12d763d44d51c1"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/api.py",
+      "sha256": "fa0aebe3f9bb6b8c0de9bc3e6d6f5663da87ea10b53c338995b04c1c70222b0e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/iam/permission_catalog.py",
+      "sha256": "ac7f504ed733f2e9f848d973c1bc668cb6ab0c07970c5920838dd27b00517499"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/candidate_sync_api.py",
+      "sha256": "3c2b4b2b0747cf4b3665ec1ff6e78e1dd1aa01b0f1e49ca25265abb579254fe5"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/dto/approval_display.py",
+      "sha256": "334068efff4bfd357a54451eea63a69cd546a7eb5c93507293e4fbb96f89d189"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/bot_client.py",
+      "sha256": "733d40f2a00927e56a61cb49173fd4d856515ff05d5400089db34b2265582d86"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/candidate_reader.py",
+      "sha256": "3da40437a084119c052dcef4fb1bc9364f83d25e11cdc459200c14ce8f8d2726"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/contract_client.py",
+      "sha256": "9842d6a156a7bc7ac35da3cc091a0d21f1bcdcd4c85b2578e938bc1994e0d84c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/feishu/oauth_client.py",
+      "sha256": "fbf95f0ca139df97c24fea016ef88b2613da846b8c22342256a8fa919165db95"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/management/commands/backfill_feishu_attendance_approvals.py",
+      "sha256": "9df973a0dcd90b4984da5ae7117056e6fe1db775f009a0c19a5defe4235b662d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/migrations/0053_project_training_214.py",
+      "sha256": "d33c7e3cdc9b2dc291e50de2580fb6683e0e3e173ee74c23d59959d04815df3e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/migrations/0054_attendance_approval_reads_214.py",
+      "sha256": "f2c75e307479f67f52b993a99f5e1b6c528d427d76069cc39ad3186d49147aee"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/migrations/0055_candidate_arrival_refresh_214.py",
+      "sha256": "ff4b33fcbcf1d4ca6d47020e751238e9c4b6825d16a985f43d22c660627c4c1d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/migrations/0056_candidate_refresh_receipt_214.py",
+      "sha256": "ca270185496ae9820420a1c02d82d4d77c82bfda0874f02ad1660121a6efe31d"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/models/__init__.py",
+      "sha256": "472008711c79a63afeafc22a199a7051b08fd26d30347fb96131f9ef01613336"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/models/attendance_approval_reads.py",
+      "sha256": "c25717d437d560535492d3d9c2c6838320c352f447e5520b1f3015986b6c1451"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/models/candidate_sync.py",
+      "sha256": "5ec165f58f3e75abaaa19ba5d160d45f1e09f95cf92e1156622c8f42b62c2cd0"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/services.py",
+      "sha256": "c5f6a94afd11f4e5e9e4b58d57e45191508209bd9d4ea0824e2b1a6f2e959886"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tasks.py",
+      "sha256": "a83f794d0503ff8359ab74463e9f7f7c820dac0b2bb0a5788f28ba66d4991665"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tests/test_attendance_approval_reads_214.py",
+      "sha256": "649c99d47e0af58823095445eacf469b1ae33b88ac7653339c5e641f5ceec9eb"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tests/test_candidate_source.py",
+      "sha256": "7770d587100678980fcd252c2121656f0f313accb3af3dab24f4c91ebed07374"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tests/test_candidate_sync.py",
+      "sha256": "8b86e2a3688aeac440996e50ddd3fc77c10304c74c3d12ae3ea37d95bb631f92"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/tests/test_training_integration_214.py",
+      "sha256": "9a46f8785836c1afb935e9dc61fd7b090b3351e9d0aab2a750e82c6f57523b7a"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/approval_display_metadata.py",
+      "sha256": "bec37838576cbfdb691b7c1649fd3ee4fa5e3836dcaab678837a4a410edf52ac"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/approval_display_sync.py",
+      "sha256": "c98f42422fdb86bdadc3bdbbc46f86a1169dbe25dbdf0f4148d56ec41f626a13"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/approval_display.py",
+      "sha256": "80b4d4919a1d0472d7a051348db346f7164252d7715c400c68e791a3fa405715"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/approval_observation.py",
+      "sha256": "b6b2aeb7e0efe84dbbc500dae5b4809caeed4f620a867a384cd3791298c6da2e"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/attendance_approval_reads.py",
+      "sha256": "9c9530c43755dd97cd9b0687cfc519c9dbbd1935d7d2525a45b13b50d2cf0d35"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/candidate_source.py",
+      "sha256": "0b92004dcac1b8383ac26e4b43fff1a4be6088b779aeb45aacaf35a59314423b"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/candidate_sync_config.py",
+      "sha256": "efc670c31b301ea147ea41881b3d73537791927602ec1fa1616d6381637f8bc7"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/candidate_sync.py",
+      "sha256": "28ad75f99d6b9e5680822893eb4e54bd2d297f1c2317daa4857186aaff85f4af"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/training_notifications.py",
+      "sha256": "3d5fc5533c2e9e798e9055ffb5c1e9c914b945968da57765840f5581e21a3335"
+    },
+    {
+      "path": "apps/erp-server/src/modules/integration/use_cases/training_source.py",
+      "sha256": "ab1985369837a1828b20953af28caeb652a34363f4c00bc5a39eb2c9d292e5f5"
+    },
+    {
+      "path": "apps/erp-server/src/modules/payroll/migrations/0012_project_training_214.py",
+      "sha256": "0f6bd4ded7bf8ac52c62236a2555ce186653b8f117d5e2aaaca014d708409a29"
+    },
+    {
+      "path": "apps/erp-server/src/modules/payroll/models.py",
+      "sha256": "22221fa839fe5a60b82cafcf7b6807e33c0a733fab7f178c3381cdab8b859cb5"
+    },
+    {
+      "path": "apps/erp-server/src/modules/payroll/services.py",
+      "sha256": "c0046df7c999b93fb5507efccab733fb1106afa8e9220869ca56219db6c5bd6c"
+    },
+    {
+      "path": "apps/erp-server/src/modules/payroll/use_cases/training_subsidy.py",
+      "sha256": "34c756594315c9872b306970932832302f5ba5a958cbdc674fc14fb1813872af"
+    },
+    {
+      "path": "apps/erp-server/tests/test_attendance_records_214.py",
+      "sha256": "911e92af31bfc7114495b73789798b200d5d29b3c261799587a0774b6f2e8e7e"
+    },
+    {
+      "path": "apps/web-admin/src/app/App.tsx",
+      "sha256": "dd849bb35ff27c41ed812c6fe961e5b111d3a5766f1c66c14f8f00365dad40b2"
+    },
+    {
+      "path": "apps/web-admin/src/app/AppRoutes.tsx",
+      "sha256": "30d3cf0bea2e30a45af210d7d1883cde0805a00355842dd003210aff3f17ca3a"
+    },
+    {
+      "path": "apps/web-admin/src/app/breadcrumbs.ts",
+      "sha256": "1adc19996a7ab4dd6044b55afab61b6777c7eb1012faf903300d0a48dd9b720b"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/api.ts",
+      "sha256": "697477c99e834fb7a690494bc94f59d2d0b68bb8228a9b0aa77b5a176a244001"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/ApprovalListPage.tsx",
+      "sha256": "233f54ca98e81aaebc66af99238da58c5786edb467e3eea7e9d8ecd941fc4072"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateActivities.tsx",
+      "sha256": "56a76f1f81946b05624238ec5d066bcbe36054b6c36c9f667a162a87f90db99e"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateDetailPage.test.tsx",
+      "sha256": "15a5bd6f1bf0fa679c9fa688a752c085154acf22dcec13f5c01dbadee68f0a7e"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateDetailPage.tsx",
+      "sha256": "6cdd93fce05289eac341179a393746095fe43719aa7aa7f833ef3a64ec2b6487"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateProfileGroups.tsx",
+      "sha256": "053910d806faf642138eeeede4b104300e8aae78511c0b0b7751b2789f1dec66"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/candidateSourceLabels.ts",
+      "sha256": "bd496d4302e14d1e46d78f8a32303bf927ede23744872d4b6c00958b5407ba93"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/CandidateSyncDialog.tsx",
+      "sha256": "aa1dd3ee8301a43f5480d8c0ba12a30123be521f87dd80fe90f17911ac98570c"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/FormalCandidatesPage.test.tsx",
+      "sha256": "51a7b31eb9fc0e80d77c6da7a875aef126e56277ee3c76c60c03ad26ffb880d0"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/FormalCandidatesPage.tsx",
+      "sha256": "78d66a63eeb3fcb6f79b97ae891d197cd32fdf979951824b6400c428c99e1b06"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/HrPages.test.tsx",
+      "sha256": "6640417e567dd4a2b289b0607e879e766c2ce771a8ee9f330e586d269386f2a1"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/LocalCandidateTraining.tsx",
+      "sha256": "d38d145ec1873c0f7a22eb7925d20895d7b8a5016b24b4c83907bbed3342c04e"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/PersonAttendanceRecords.tsx",
+      "sha256": "295608a44e3ec4a95c5f50a7bea955b7dadbbac2ae5d0c6098fc1e5c763c1baf"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/PersonDetailPage.tsx",
+      "sha256": "d48a69d1709d93e6e40da4d0873636601b44756d7a10ee20349c09b2da73e1ee"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/PersonSourcePanels.tsx",
+      "sha256": "57050fd80d91afad841a34705a99d6cbfe162d21b17b290a34033c4176e6b64e"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/ProjectTraining214.test.tsx",
+      "sha256": "c0c6e37a93ea8eb5c7cfb0381f383a137b03bf005b67d68500f0bdde8a5c8618"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/projectTrainingApi.ts",
+      "sha256": "6613320f3fa29c89752a81f5a757d6e49c414122057a08d5022d8ee8f7f3074c"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/ProjectTrainingPanel.tsx",
+      "sha256": "5231951ddd1d74bf60bb13c67b04753c85394e0518ad984b2e25221e19f24772"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/ProjectTrainingPolicy.tsx",
+      "sha256": "7011a71eed42ecad2b6d0f054c6c8ea9a1245e380d3c2c040e1486f6723be062"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/TrainingCheckoutPage.tsx",
+      "sha256": "30255a04dfd019802404657f3b41b641933d7de0aa48df817a869be98a5640e7"
+    },
+    {
+      "path": "apps/web-admin/src/features/hr/TrainingSubsidySummary.tsx",
+      "sha256": "747461fd06262b57c9f0ba11f6760f408714b214170bd1d6413a44e641630fb7"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/BusinessPages.tsx",
+      "sha256": "9d7b882af28b36b51566f2ef79344b5c187a2e56436b657ae9c867b8c66266a3"
+    },
+    {
+      "path": "apps/web-admin/src/features/projects/detail/ProjectPersonnel.tsx",
+      "sha256": "c5fb6cc88365069dfabb2d56e7e39bd44caeb5891dbdcb611e162bc4ddc99a3b"
+    },
+    {
+      "path": "apps/web-admin/src/features/todos/ProjectTrainingTodo.tsx",
+      "sha256": "60f8df357c6bb9ec3499f64031634891e613cd3802c6fe7c198762a5da85c1ac"
+    },
+    {
+      "path": "apps/web-admin/src/features/todos/TodoList.tsx",
+      "sha256": "559cca66e22ddad5a4a0ce23b500c86a0d8587780893ecf0838eeff51dbed69c"
+    },
+    {
+      "path": "apps/web-admin/src/features/todos/TodoPage.tsx",
+      "sha256": "14f27c9dbed15f3c0ef2decf72f0fe760a43ea472f21adff46deb0f0dd192412"
+    },
+    {
+      "path": "apps/web-admin/src/test/browser/CandidateProfileHarness.tsx",
+      "sha256": "2a31a0b3289a187169ca4c8105e6f3fe33655741c1e0c0eec4553bc870c56d73"
+    },
+    {
+      "path": "apps/web-admin/src/test/candidateProfileFixture.json",
+      "sha256": "94d95e330d508c19e8c39d686aa1124168b0a71eabb94cb8860cb5d14aad2e37"
+    },
+    {
+      "path": "apps/web-admin/test/browser/candidate-profile.html",
+      "sha256": "107253dfc1622644d277a1d9bbdb43b7b8bd1c5bf7f4d8c35da43c6ba90ec68d"
+    },
+    {
+      "path": "contracts/openapi/schema.json",
+      "sha256": "519c5c30d3f84f13c08680f2d9c16f6e565a6e8dfeebca9e1a290cc524b523ed"
+    },
+    {
+      "path": "deploy/compose/compose.yaml",
+      "sha256": "0bdbe430141e3ad8224d0e286a19e5a2fa23edea31410ccd0b815fc87ef42610"
+    },
+    {
+      "path": "deploy/config/candidate-fields.json",
+      "sha256": "845b0610a508aa628fb370a7a1a78fa7847f9164f72ee3560edbcddb7b987d11"
+    },
+    {
+      "path": "docs/designs/2.14-training-implementation.md",
+      "sha256": "bcfdfb86387b2a073de397c3ea544168f14ad5ca34e4cc7926bedf6f50d4471f"
+    },
+    {
+      "path": "docs/project-progress-evidence/2026-11-27-214-start-2afdc134.json",
+      "sha256": "72212d9061e213764451eee39c335cb24216515f13bf36737f534367d8c38ede"
+    },
+    {
+      "path": "docs/project-progress-evidence/2026-11-27-hr-candidate-2afdc134.json",
+      "sha256": "49683120b5e6c8266441db361ace60543402956abf8d03c88240e786b381cfe1"
+    },
+    {
+      "path": "docs/project-progress.md",
+      "sha256": "63cd5ac32437f1fadc854c051f7b8f134fa49bb88694bedfd3e4bb64ee6aee16"
+    },
+    {
+      "path": "docs/runbooks/candidate-sync-fields.md",
+      "sha256": "23544bd6b54f15f53cc53a3921f70686389a09fba70d5e51737975d9258cb49b"
+    },
+    {
+      "path": "docs/runbooks/training-214.md",
+      "sha256": "f6860b7343d9e6b82a4e3043246002393ac7263621585bd4528b5d6b7c660ea6"
+    },
+    {
+      "path": "packages/api-client/src/generated/schema.d.ts",
+      "sha256": "59c71ebfbc6ad74f989719f50f0d6d1cfab0ac1ac2065c063c212a465c758918"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "sha256": "21c4ed18959b5be13b9e9e6e9fbf01df40772587da5371e53419702192a18fa7"
+    }
+  ]
+}

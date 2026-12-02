@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
-import { Alert, Button, Collapse, Descriptions, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Collapse, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { CandidateArrivals, CandidateCheckouts, TrainingCheckoutCode } from "./CandidateActivities";
 import { useMutation, useResource } from "../projects/useResource";
 import { CandidateSyncDialog, type CandidateSyncPermissions } from "./CandidateSyncDialog";
 import { CandidateTrainingPanel } from "./LocalCandidateTraining";
@@ -19,41 +20,69 @@ const firstDayOptions = [
 ];
 const resultOptions = [
   { value: "pending", label: "待评定" }, { value: "passed", label: "通过" },
-  { value: "eliminated", label: "淘汰" }, { value: "reserve", label: "培训储备" },
+  { value: "eliminated", label: "淘汰" },
 ];
 const sourceFields = [
   ["name", "姓名"], ["recruitment_number", "招聘编号"], ["arrival_date", "人员到岗日期"],
   ["role", "应聘岗位"], ["work_location", "工作地点"], ["project", "需求项目"],
   ["department", "部门"], ["recruiter", "招聘联络人"], ["first_day_status", "第一天状态"],
-  ["second_day_status", "培训结果评定"], ["legacy_employee_no", "来源旧员工编号"],
+  ["training_result", "培训结果评定"], ["legacy_employee_no", "来源旧员工编号"],
 ] as const;
 
-function trainingResult(row: Pick<CandidateDetail, "day_one_outcome" | "day_two_outcome" | "onboarding_link_issue">) {
-  if (row.day_one_outcome === "eliminated" && !row.day_two_outcome) return "首日淘汰";
-  if (row.day_two_outcome === "passed" && row.onboarding_link_issue) return "通过 · 入职待核对";
-  return resultOptions.find(option => option.value === row.day_two_outcome)?.label ?? "待评定";
+function trainingResult(row: Pick<CandidateDetail,
+  "training_flow" | "project_training" | "day_one_outcome" | "day_two_outcome"
+  | "onboarding_link_issue" | "training_result" | "source_training_result">) {
+  if (row.training_flow === "project_v1") {
+    const state = row.project_training?.state;
+    if (state === "training") return "培训中";
+    if (state === "passed") return "通过";
+    if (state === "eliminated") return "淘汰";
+    return "待项目签退";
+  }
+  if (row.training_result) {
+    return ({
+      通过: "旧版培训通过（历史）",
+      淘汰: "旧版培训淘汰（历史）",
+      培训储备: "培训储备（历史）",
+    } as Record<string, string>)[row.training_result] ?? row.training_result;
+  }
+  if (row.source_training_result) return `${row.source_training_result.includes("培训储备") ? "培训储备（历史来源）" : row.source_training_result} · 来源`;
+  if (row.day_one_outcome === "eliminated" && !row.day_two_outcome) return "旧版首日淘汰（历史）";
+  if (row.day_two_outcome === "passed" && row.onboarding_link_issue) return "旧版通过 · 入职待核对（历史）";
+  if (row.day_two_outcome === "reserve") return "培训储备（历史）";
+  if (row.day_two_outcome === "passed") return "旧版培训通过（历史）";
+  if (row.day_two_outcome === "eliminated") return "旧版培训淘汰（历史）";
+  return "待项目签退";
 }
 
-function textOrDash(value: string | null | undefined) {
-  return value || "—";
+function textOrDash(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (Array.isArray(value)) return value.length ? value.map(textOrDash).join("、") : "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
 }
 
 type CandidateRow = Awaited<ReturnType<typeof hrApi.candidatePage>>["items"][number];
 
 function rowAction(row: CandidateRow) {
-  const canAssess = row.can_edit && candidateTrainingPhase(row) !== "评定结果";
+  const canAssess = row.training_flow === "project_v1" && row.can_edit && candidateTrainingPhase(row) !== "评定结果";
+  const canCorrectHistory = row.can_correct && Boolean(row.day_two_outcome || row.day_one_outcome === "eliminated");
   const canIssueLink = row.can_issue_material_link && !row.material_intake_id;
   const canVerify = !row.formal && row.can_verify_number && row.recruitment_number && row.day_two_outcome === "passed" &&
     (!row.has_onboarding || row.onboarding_link_issue);
-  return canAssess || row.can_correct || row.can_assign_scope || row.can_retry_training_link || canVerify || canIssueLink ? "办理" : "查看";
+  return canAssess || canCorrectHistory || row.can_assign_scope || row.can_retry_training_link || canVerify || canIssueLink ? "办理" : "查看";
 }
 
-export function FormalCandidatesPage({ syncPermissions }: { syncPermissions: CandidateSyncPermissions }) {
+export function FormalCandidatesPage({ syncPermissions, navigate }: {
+  syncPermissions: CandidateSyncPermissions;
+  navigate?: (path: string) => void;
+}) {
   const initialSearch = new URLSearchParams(window.location.search).get("recruitment_number")?.trim();
   const [query, setQuery] = useState<CandidateQuery>({ q: initialSearch, page: 1, page_size: 20 });
   const [detailId, setDetailId] = useState<number>();
   const [detailOpen, setDetailOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [tab, setTab] = useState("candidates");
   const load = useCallback((signal: AbortSignal) => hrApi.candidatePage(query, signal), [query]);
   const records = useResource(load, {
     refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true,
@@ -67,6 +96,12 @@ export function FormalCandidatesPage({ syncPermissions }: { syncPermissions: Can
   }
 
   return <EntityListPage title="候选人库">
+    <TrainingCheckoutCode />
+    <Tabs activeKey={tab} onChange={setTab} items={[
+      { key: "candidates", label: "候选人" }, { key: "arrivals", label: "应到名单" },
+      { key: "unsigned", label: "未签退跟进" }, { key: "checkouts", label: "已签退人员" },
+    ]} />
+    {tab === "candidates" && <>
     <Form<CandidateQuery> layout="vertical" initialValues={{ q: initialSearch }} onFinish={values => {
       const fields = Object.fromEntries(queryFields.map(([key]) => [key, values[key]?.trim()]));
       setQuery({ ...values, ...fields, q: values.q?.trim(), page: 1, page_size: query.page_size });
@@ -98,7 +133,11 @@ export function FormalCandidatesPage({ syncPermissions }: { syncPermissions: Can
       columns={[
         { title: "员工编号", dataIndex: "employee_no", render: textOrDash },
         { title: "招聘编号", dataIndex: "recruitment_number", render: textOrDash },
-        { title: "姓名", dataIndex: "name", render: value => value || "姓名待核对" },
+        { title: "姓名", dataIndex: "name", render: (value, row) => {
+          const label = value || "姓名待核对";
+          return navigate ? <Button type="link" style={{ padding: 0, height: "auto" }}
+            aria-label={`查看候选人详情 ${label}`} onClick={() => navigate(`/hr/candidates/${row.id}`)}>{label}</Button> : label;
+        } },
         { title: "应聘岗位", dataIndex: "role", render: textOrDash },
         { title: "工作地点", dataIndex: "work_location", render: textOrDash },
         { title: "需求项目", dataIndex: "project", render: textOrDash },
@@ -113,6 +152,9 @@ export function FormalCandidatesPage({ syncPermissions }: { syncPermissions: Can
         } },
       ]}
     />
+    </>}
+    {(tab === "arrivals" || tab === "unsigned") && <CandidateArrivals key={tab} unsigned={tab === "unsigned"} navigate={navigate} />}
+    {tab === "checkouts" && <CandidateCheckouts navigate={navigate} />}
     {detailId !== undefined && <CandidateDialog key={detailId} id={detailId} open={detailOpen}
       onClose={() => setDetailOpen(false)} afterClose={returnToRow} refresh={records.reload} />}
     {syncOpen && canUseSync && <CandidateSyncDialog permissions={syncPermissions} close={() => setSyncOpen(false)} refreshCandidates={records.reload} />}
@@ -148,9 +190,12 @@ function CandidateDialog({ id, open, onClose, afterClose, refresh }: {
         { key: "effective", label: "当前第一天状态", children: candidate.first_day_status ?? "待评定" },
         { key: "result", label: "当前培训结果", children: trainingResult(candidate) },
       ]} />
-      {candidate.source_issues.length > 0 && <Space wrap>
-        {candidate.source_issues.map(issue => <Tag key={issue} color="orange">{candidateIssue(issue)}</Tag>)}
-      </Space>}
+      {candidate.source_issues.length > 0 && <div style={{ background: "#fff7e6", border: "1px solid #ffd591", borderRadius: 8, padding: "10px 12px" }}>
+        <Typography.Text style={{ fontSize: 12, color: "#ad4e00" }}>待核对事项（{candidate.source_issues.length}）</Typography.Text>
+        <div style={{ marginTop: 8 }}><Space wrap>
+          {candidate.source_issues.map(issue => <Tag key={issue} color="orange">{candidateIssue(issue)}</Tag>)}
+        </Space></div>
+      </div>}
       <Space wrap>
         {candidate.can_assign_scope && <Button disabled={busy} onClick={() => setAssignScope(true)}>核对培训归属</Button>}
         {candidate.material_intake_id && <Button disabled={busy} onClick={() => setMaterial(true)}>查看入职资料</Button>}

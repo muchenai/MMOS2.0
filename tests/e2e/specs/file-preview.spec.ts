@@ -102,6 +102,7 @@ async function install(
       "/api/v1/annotation-projects/capabilities": {
         ...EMPTY_CAPABILITIES,
         permissions_mode: "GRANULAR",
+        finance_access: true,
         operations: {
           "annotation.view_settlement_invoice": true,
           "annotation.view_project": true,
@@ -118,6 +119,7 @@ async function install(
         currency: "CNY",
         status: "ISSUED",
         issued_on: "2026-11-05",
+        field_access: { invoice_file: { read: "full", editable: false, exportable: true } },
         invoice_file_id: 42,
         invoice_file_name: name,
         invoice_type: "专票",

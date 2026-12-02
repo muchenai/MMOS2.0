@@ -1,7 +1,9 @@
 import { demoQuote, timeBillingValue } from './billingSamples';
 import { previewProjects } from '../../../tests/e2e/fixtures/preview/project-catalog';
 import { projectMasterSamples } from './projectMaster';
-import { type Row, reference, sample } from './contractSamples';
+import { savedProjectManager } from './projectManager';
+import { demoOutputCanonicalColumns, demoOutputSourceHeaders, demoOutputSourceMapping } from './outputSourceConfiguration';
+import { isRow, type Row, reference, sample } from './contractSamples';
 
 const base = '/api/v1/annotation-projects/';
 const today = '2026-11-23';
@@ -46,6 +48,7 @@ function makeFacts(p: Project) {
           人员类型: i === 2 ? '兼职' : '全职',
           项目标识: p.project_code,
           项目名称: p.project_name,
+          工作类型: business,
           子任务名称: business + '批次 ' + day,
           项目角色: person.role,
           备注: '已完成当日批次复核',
@@ -91,6 +94,9 @@ function makeFacts(p: Project) {
 }
 type Fact = ReturnType<typeof makeFacts>[number];
 const facts = new Map(detailProjects.map((p) => [p.project_id, makeFacts(p)]));
+export function demoOutputRowsInPeriod(projectId: number, from: string, to: string) {
+  return (facts.get(projectId) ?? []).filter(row => row.work_date >= from && row.work_date <= to);
+}
 const sum = (rows: Fact[], k: keyof Fact['normalized_fields']) =>
   rows.reduce((n, r) => n + Number(r.normalized_fields[k]), 0);
 function summary(id: number, rows: Fact[]) {
@@ -109,8 +115,8 @@ function summary(id: number, rows: Fact[]) {
     },
   };
 }
-function selected(id: number, q: URLSearchParams, person?: string, attendance = false) {
-  return (facts.get(id) ?? []).filter(
+function selected(id: number, q: URLSearchParams, person?: string, attendance = false, rows = facts.get(id) ?? []) {
+  return rows.filter(
     (r) =>
       (!person || r.person_key === person) &&
       (!q.get('month') || r.work_date.startsWith(q.get('month')!)) &&
@@ -156,14 +162,13 @@ function effective(id: number, q: URLSearchParams) {
     ];
   });
 }
-function metrics(p: Project, q: URLSearchParams, basis: unknown) {
+function metrics(p: Project, q: URLSearchParams, config: Row, rows: Fact[], latestSync: string | null) {
+  const basis = config.quantity_basis;
   const requested = q.get('attendance_month') || q.get('month') || '';
-  const query = new URLSearchParams(q),
-    month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : today.slice(0, 7);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : today.slice(0, 7);
   const quantity = basis === 'EFFECTIVE' ? '有效产出量' : '产出量';
   const attendanceQuery = new URLSearchParams({ month, person_scope: q.get('person_scope') || 'all' });
-  const rows = selected(p.project_id, query),
-    attendance = effective(p.project_id, attendanceQuery);
+  const attendance = effective(p.project_id, attendanceQuery);
   const internal = rows.filter((r) => r.person_category === 'internal'),
     external = rows.filter((r) => r.person_category === 'external');
   const total = sum(rows, quantity),
@@ -189,19 +194,19 @@ function metrics(p: Project, q: URLSearchParams, basis: unknown) {
       people_count: new Set(rows.map((r) => r.person_key)).size,
       unknown_type_people: 0,
       unknown_type_rows: 0,
-      source_status: 'CONFIGURED',
-      logical_source_id: source(p.project_id),
+      source_status: config.status,
+      logical_source_id: config.logical_source_id,
       confirmation_statuses: ['已确认', '待确认'],
-      last_sync_status: 'SUCCEEDED',
-      last_sync_at: today + 'T18:00:00+08:00',
-      last_success_at: today + 'T18:00:00+08:00',
+      last_sync_status: config.collection_status,
+      last_sync_at: latestSync,
+      last_success_at: latestSync,
       coverage_from: rows.at(-1)?.work_date ?? null,
       coverage_to: rows[0]?.work_date ?? null,
       warnings: [],
       data_issue_count: 0,
       data_issue_summary: [],
       error_count: 0,
-      can_sync: true,
+      can_sync: config.sync_ready,
       active_job: false,
     },
     attendance: {
@@ -227,7 +232,8 @@ function projectInfo(p: Project) {
   };
 }
 function configuration(p: Project) {
-  const columns = Object.keys(facts.get(p.project_id)?.[0]?.normalized_fields ?? {});
+  const columns = demoOutputSourceHeaders();
+  const mapping = demoOutputSourceMapping();
   return {
     ...projectInfo(p),
     version: 1,
@@ -241,12 +247,14 @@ function configuration(p: Project) {
     document_id: '',
     table_id: '',
     view_id: '',
-    file_id: 1,
+    file_id: 100000 + p.project_id,
     file_name: p.project_name + '产出明细.xlsx',
     sheet_name: '每日产出',
-    field_mapping: Object.fromEntries(columns.map((k) => [k, k === "项目结算工时" ? "结算时长" : k])),
+    field_mapping: mapping,
     present_columns: columns,
-    missing_columns: [],
+    missing_columns: demoOutputCanonicalColumns.filter(name => !columns.includes(mapping[name] ?? name)),
+    required_columns: ['日期', '姓名', '项目名称', '工作类型', '出勤工时'],
+    missing_required_columns: [],
     validated_at: today + 'T18:00:00+08:00',
     metric_version: 1,
     quantity_basis: 'OUTPUT',
@@ -254,38 +262,74 @@ function configuration(p: Project) {
     schema_status: 'VALID',
   };
 }
-export function outputPreview(url: URL, params: Record<string, string>, config?: Row, storedProject?: Row) {
+export function outputPreview(url: URL, params: Record<string, string>, pages: Record<string, unknown> = {}) {
   const path = url.pathname.slice(base.length),
     q = url.searchParams;
   if (!url.pathname.startsWith(base)) return;
+  function projectSource(p: Project) {
+    const saved = pages[base + 'projects/' + p.project_id + '/output-config'];
+    return isRow(saved) ? saved : configuration(p);
+  }
+  function factProject(p: Project) {
+    const config = projectSource(p);
+    return { ...projectInfo(p), source_status: config.status, source_version: config.version,
+      logical_source_id: config.logical_source_id, can_sync: config.sync_ready };
+  }
+  function savedJobs(p: Project) {
+    const page = pages[base + 'projects/' + p.project_id + '/output-jobs'];
+    return isRow(page) && Array.isArray(page.items)
+      ? page.items.filter(isRow).filter(job => job.status === 'SUCCEEDED' && pages[base + 'output-jobs/' + job.id]) : [];
+  }
+  function sourceRows(p: Project, query: URLSearchParams, identity?: string, person?: string) {
+    const seedId = source(p.project_id);
+    const rows = facts.get(p.project_id) ?? [];
+    // Historical facts keep their original source. A replacement only gains facts after a manual demo sync.
+    const results = identity && identity !== seedId ? [] : selected(p.project_id, query, person);
+    const jobs = savedJobs(p).filter(job => typeof job.logical_source_id === 'string' && job.logical_source_id !== seedId);
+    for (const sourceId of new Set(jobs.map(job => String(job.logical_source_id)))) {
+      if (identity && sourceId !== identity) continue;
+      const ranges = jobs.filter(job => job.logical_source_id === sourceId);
+      const synced = rows.filter(row => ranges.some(job => row.work_date >= String(job.date_from) && row.work_date <= String(job.date_to)));
+      results.push(...selected(p.project_id, query, person, false, synced.map(row => ({ ...row, logical_source_id: sourceId }))));
+    }
+    return results;
+  }
+  function lastSuccess(p: Project, config: Row) {
+    const latest = savedJobs(p).find(job => job.logical_source_id === config.logical_source_id);
+    return typeof latest?.finished_at === 'string' ? latest.finished_at
+      : config.logical_source_id === source(p.project_id) ? today + 'T18:00:00+08:00' : null;
+  }
   if (path === 'attendance/capabilities')
     return { can_read: true, can_review: true, can_submit: true, selectable_months: ['2026-11', '2026-10'] };
-  if (path === 'output-projects') return page(previewProjects.map(projectInfo));
+  if (path === 'output-projects') return page(detailProjects.map(factProject));
   if (path === 'output-sources')
-    return page(previewProjects.map((p) => ({ ...configuration(p), pm_name: p.pm_name, pa_name: '陈宁' })));
+    return page(detailProjects.filter(p => !q.get('state') || projectSource(p).status === q.get('state'))
+      .map(p => ({ ...projectInfo(p), ...projectSource(p), pm_name: savedProjectManager(pages, p.project_id)?.pm_name ?? p.pm_name, pa_name: '陈宁' })));
   if (path === 'output-workspace') {
     const range = new URLSearchParams(q);
     range.set('date_from', q.get('date_from') || '2026-11-01');
     range.set('date_to', q.get('date_to') || today);
-    const items = previewProjects.map((p) => {
-      const rows = selected(p.project_id, range);
+    const items = detailProjects.map((p) => {
+      const config = projectSource(p);
+      const rows = sourceRows(p, range, String(config.logical_source_id));
       return {
-        ...projectInfo(p),
+        ...factProject(p),
         customer_name: p.customer_name,
-        pm_name: p.pm_name,
+        pm_name: savedProjectManager(pages, p.project_id)?.pm_name ?? p.pm_name,
         can_view_source: true,
         can_edit_source: true,
         can_sync_permission: true,
-        sync_ready: true,
-        sync_status: 'SUCCEEDED',
+        sync_ready: config.sync_ready,
+        sync_status: config.collection_status,
         summary: summary(p.project_id, rows),
         incomplete_metrics: [],
         person_entry_count: new Set(rows.map((r) => r.person_key)).size,
         pending_quantity: String(sum(rows, '待确认量')),
-        last_successful_collection_at: today + 'T18:00:00+08:00',
-        latest_job: null,
+        last_successful_collection_at: lastSuccess(p, config),
+        latest_job: savedJobs(p).find(job => job.logical_source_id === config.logical_source_id) ?? null,
       };
-    });
+    }).filter(row => (!q.get('source_status') || row.source_status === q.get('source_status')) &&
+      (!q.get('sync_status') || row.sync_status === q.get('sync_status')));
     return {
       ...page(items),
       today,
@@ -301,9 +345,10 @@ export function outputPreview(url: URL, params: Record<string, string>, config?:
     };
   }
   const seeded = detailProjects.find((p) => p.project_id === Number(params.project_id));
+  const storedProject = pages[base + 'projects/' + params.project_id];
   const p =
     seeded ??
-    (storedProject && typeof storedProject.project_name === 'string'
+    (isRow(storedProject) && typeof storedProject.project_name === 'string'
       ? {
           ...previewProjects[0],
           project_id: Number(params.project_id),
@@ -313,13 +358,16 @@ export function outputPreview(url: URL, params: Record<string, string>, config?:
       : undefined);
   if (!p) return;
   if (path.startsWith('output-projects/'))
-    return { ...projectInfo(p), today, recent_date_from: '2026-11-01', active_job: null };
+    return { ...factProject(p), today, recent_date_from: '2026-11-01', active_job: null };
   if (path.endsWith('/cost-profit')) return projectCosts(p.project_id, q);
-  if (path.endsWith('/metrics')) return metrics(p, q, config?.quantity_basis);
+  if (path.endsWith('/metrics')) {
+    const config = projectSource(p);
+    return metrics(p, q, config, sourceRows(p, q, String(config.logical_source_id)), lastSuccess(p, config));
+  }
   if (path.endsWith('/output-config')) return configuration(p);
-  if (path.endsWith('/output-summary')) return summary(p.project_id, selected(p.project_id, q));
+  if (path.endsWith('/output-summary')) return summary(p.project_id, sourceRows(p, q, String(projectSource(p).logical_source_id)));
   if (path.endsWith('/output-records') || path.includes('/output-people/'))
-    return page(selected(p.project_id, q, params.person_key));
+    return page(sourceRows(p, q, q.get('logical_source_id') ?? undefined, params.person_key));
   if (path.startsWith('attendance/projects/') && path.endsWith('/effective'))
     return page(effective(p.project_id, q));
   if (path.includes('/metrics/') && path.endsWith('issues')) {
@@ -345,6 +393,7 @@ export function outputBillingEntries(projectId: number) {
 export function projectCosts(projectId: number, q: URLSearchParams) {
   const records = selected(projectId,q);
   let internal = 0, external = 0, value = 0;
+  const days = new Map<string, { value: number; cost: number }>();
   const rows = records.map(r => {
     const hours = Number(r.normalized_fields['出勤工时']);
     const quantity = Number(r.effective_quantity);
@@ -354,6 +403,10 @@ export function projectCosts(projectId: number, q: URLSearchParams) {
     if (outsourced) external += amount;
     else internal += amount;
     value += billing.value / 100;
+    const day = days.get(r.work_date) ?? { value: 0, cost: 0 };
+    day.value += billing.value / 100;
+    day.cost += amount;
+    days.set(r.work_date, day);
     return { id:r.id, employee_no:r.employee_no, person_name:r.person_name, position_name:r.work_type,
       work_date:r.work_date, cost_month:r.work_date.slice(0,7), source_kind:r.person_category,
       amount:amount.toFixed(2), attendance_hours:String(hours), output_quantity:String(quantity),
@@ -365,7 +418,9 @@ export function projectCosts(projectId: number, q: URLSearchParams) {
   });
   const money = (v:number|null) => ({ value:v===null ? null : v.toFixed(2), complete:v!==null, permitted:true, confirmed:true, issues:[] });
   const cost=internal+external;
-  return { project_id:projectId, rows, row_count:rows.length, offset:Number(q.get('offset')||0), limit:Number(q.get('limit')||20),
+  const daily = [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({
+    day, value: v.value.toFixed(2), cost: v.cost.toFixed(2), profit: (v.value - v.cost).toFixed(2) }));
+  return { project_id:projectId, daily, rows, row_count:rows.length, offset:Number(q.get('offset')||0), limit:Number(q.get('limit')||20),
     can_view_details:true, amount_permissions:{cost:true,value:true,profit:true}, approved_settlement:{...money(0), subtotal:'0.00', record_count:0, pending_count:0, undated_count:0, undated_amount:'0.00', period_complete:true, currency:'CNY'},
     scope:q.has('date_from')?'custom':'all', date_from:q.get('date_from')??records.at(-1)?.work_date??null,
     date_to:q.get('date_to')??records[0]?.work_date??null, computed_at:today+'T18:00:00+08:00',missing_week_count:0,issues:[],

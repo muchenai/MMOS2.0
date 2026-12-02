@@ -267,12 +267,25 @@ BUSINESS_CATALOG = {
         "view",
         ("self", "department", "department_tree", "departments", "people", "all"),
     ),
+    "hr.sync_person_attendance": PermissionDefinition(
+        "人事同步及重读人员飞书考勤", "person", "sync_attendance", ("all",), "integrated"
+    ),
     "hr.create_person": PermissionDefinition("新增人员", "person", "create", ("all",)),
     "hr.view_onboarding_candidates": PermissionDefinition(
         "查看候选人培训记录", "onboarding_candidate", "view", ("all",), "integrated"
     ),
     "hr.assess_onboarding_candidates": PermissionDefinition(
         "评定候选人培训", "onboarding_candidate", "assess", ("all",), "integrated"
+    ),
+    "hr.configure_project_training": PermissionDefinition(
+        "配置项目培训工作日天数",
+        "project_training_policy_revision",
+        "configure",
+        ("all",),
+        "integrated",
+    ),
+    "hr.review_training_checkout": PermissionDefinition(
+        "核对新人签退匹配异常", "training_checkout", "review", ("all",), "integrated"
     ),
     "hr.manage_onboarding_candidate_scope": PermissionDefinition(
         "核对候选人及培训归属", "onboarding_candidate", "manage", ("all",), "integrated"
@@ -357,11 +370,32 @@ BUSINESS_CATALOG = {
         ("department", "department_tree", "departments", "all"),
         "integrated",
     ),
+    "hr.correct_onboarding_material_personal": PermissionDefinition(
+        "更正未建档入职本人及证件资料",
+        "onboarding_material",
+        "correct_personal",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
+    "hr.correct_onboarding_material_bank": PermissionDefinition(
+        "更正未建档入职银行资料",
+        "onboarding_material",
+        "correct_bank",
+        ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
     "hr.correct_onboarding_material_attachments": PermissionDefinition(
         "更正未建档入职资料附件",
         "onboarding_material",
         "correct_attachments",
         ("department", "department_tree", "departments", "all"),
+        "integrated",
+    ),
+    "hr.maintain_monthly_cost_label": PermissionDefinition(
+        "维护人员月度成本标签",
+        "person",
+        "maintain_monthly_cost_label",
+        ("self", "department", "department_tree", "departments", "people", "all"),
         "integrated",
     ),
     "hr.edit_person": PermissionDefinition(
@@ -387,6 +421,9 @@ BUSINESS_CATALOG = {
         "assignment",
         "change_primary",
         ("department", "department_tree", "departments", "people", "all"),
+    ),
+    "hr.import_assignment_history": PermissionDefinition(
+        "依据材料补录历史任职", "assignment", "import_history", ("all",)
     ),
     "organization.view_companies": PermissionDefinition("查看公司", "company", "view", ("all",)),
     "organization.create_company": PermissionDefinition(
@@ -656,6 +693,15 @@ SETTLEMENT_READ_DEPENDENCIES.update(
 )
 
 
+# Statement import is reached from the cash journal and changes journal entries.
+BANK_JOURNAL_BOUND_CODES = (
+    "annotation.import_bank_statements",
+    "annotation.post_bank_statements",
+    "annotation.match_bank_statements",
+    "annotation.cancel_bank_imports",
+)
+
+
 def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
     """New settlement prerequisites; existing operations keep their owning rules."""
     if permission_code in FINANCE_PERMISSION_CODES:
@@ -667,6 +713,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         "hr.retry_recruitment_request",
     }:
         return ("hr.view_recruitment_requests",)
+    if permission_code == "hr.maintain_monthly_cost_label":
+        return ("hr.view_people",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
     if permission_code == "annotation.view_project_incentive_plans":
@@ -679,6 +727,8 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("annotation.view_customer_contacts",)
     if permission_code == "annotation.manage_customer_visits":
         return ("annotation.view_customer_visits",)
+    if permission_code in BANK_JOURNAL_BOUND_CODES:
+        return ("annotation.view_cash_journal",)
     return SETTLEMENT_READ_DEPENDENCIES.get(permission_code, ())
 
 
@@ -755,6 +805,7 @@ INTEGRATED_HR_ORGANIZATION_OPERATIONS = frozenset(
         "hr.set_person_status",
         "hr.view_assignment_history",
         "hr.change_primary_assignment",
+        "hr.import_assignment_history",
         "organization.view_departments",
         "organization.create_department",
         "organization.edit_department",

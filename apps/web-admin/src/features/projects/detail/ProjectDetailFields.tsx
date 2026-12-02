@@ -63,7 +63,8 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     if (!project.member_only_read) return true;
     const keys = project.member_actions ?? [];
     if (group.title === "文档与附件") return keys.includes("output_config");
-    if (group.title === "产量与出勤") return project.can_view_full_output || keys.includes("output_read");
+    if (group.title === "出勤") return project.can_view_full_output;
+    if (group.title === "产量") return project.can_view_full_output || keys.includes("output_read");
     if (group.title === "招聘") return keys.includes("recruitment_read") || keys.includes("recruitment");
     return group.title !== "客户标识与签单" && group.title !== "规则与经营";
   });
@@ -88,7 +89,7 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     <div className="pd-field-groups pd-field-groups--single">
       {active === "关联记录与配置" && relatedContent}
       {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={displayTitle(group.title)}>
-        {group.kind === "signing" && <ProjectCustomerInformation projectId={project.project_id} customerId={project.customer_id} onChanged={onChanged} />}
+        {group.kind === "signing" && <ProjectCustomerInformation projectId={project.project_id} customerId={project.customer_id} onChanged={onChanged} variant="signing" />}
         {group.kind === "signing" && <ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} onChanged={onChanged} canManage={canManageSigning} />}
         {group.kind === "people" ? <>
           <ProjectPersonnel key={`${project.project_id}:${project.version}`} projectId={project.project_id} onDenied={onDenied} navigate={navigate}

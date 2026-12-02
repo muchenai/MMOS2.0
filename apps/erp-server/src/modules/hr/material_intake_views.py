@@ -1,7 +1,5 @@
 """Applicant entry. Fragment credentials are exchanged by CSRF-protected POST."""
 
-import re
-
 from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
@@ -15,7 +13,7 @@ from modules.iam import services as iam
 from modules.iam.services import current_actor
 
 from . import services
-from .material_intake_form import MaterialIntakeForm
+from .material_intake_form import MaterialIntakeForm, material_attachment_path_valid
 from .models import OnboardingMaterialIntake, OnboardingMaterialReceipt, Person
 from .use_cases.onboarding_material_intake import MaterialIntakeUnavailable
 
@@ -161,7 +159,10 @@ def submitted_material_attachment(request, intake_id, field):
     person_id = intake.receipt.bound_person_id if intake.receipt else None
     if not person_id:
         raise Http404
-    if not finance_bank_access:
+    if finance_bank_access:
+        if not services.can_view_onboarding_person(actor, person_id):
+            return HttpResponse(status=403)
+    else:
         try:
             scope = iam.business_object_scope(actor, "hr.view_person_material_attachments")
         except PermissionDenied:
@@ -170,11 +171,7 @@ def submitted_material_attachment(request, intake_id, field):
             return HttpResponse(status=403)
     attachments = intake.attachment_paths if isinstance(intake.attachment_paths, dict) else {}
     path = attachments.get(field)
-    pattern = (
-        rf"hr/onboarding-materials/{intake.pk}/"
-        rf"(?:corrections/{field}/)?[0-9a-f]{{32}}\.(?:pdf|png|jpg)"
-    )
-    if not isinstance(path, str) or not re.fullmatch(pattern, path):
+    if not material_attachment_path_valid(intake.pk, field, path):
         raise Http404
     try:
         file = default_storage.open(path, "rb")

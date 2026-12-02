@@ -7,6 +7,7 @@ from django.contrib.auth.models import Permission
 
 from granular_helpers import create_ready_actor, grant_operation
 from modules.iam import services
+from modules.iam.finance_field_catalog import FINANCE_PERMISSION_CODES, FINANCE_WORKSPACE
 from modules.iam.models import AuthorizationBinding, BusinessPermissionCutover, PermissionScope
 from modules.iam.permission_catalog import BUSINESS_CATALOG, LEGACY_CATALOG, catalog_items
 
@@ -152,6 +153,111 @@ REFINEMENT_CODES = frozenset(
         "annotation.view_operating_value",
         "annotation.view_operating_cost",
         "annotation.view_operating_profit",
+    )
+)
+# Operations registered by later features; each one starts without grants.
+LATER_OPERATION_CODES = frozenset(
+    (
+        # Company cash balance (78094087).
+        "annotation.view_cash_balance",
+        "annotation.confirm_cash_opening",
+        "annotation.correct_cash_opening",
+        "annotation.review_cash_history",
+        "annotation.correct_cash_entry",
+        "annotation.reconcile_cash_balance",
+        # Bank accounts and statements (25a03ffa, 42578cb0).
+        "annotation.view_bank_accounts",
+        "annotation.view_bank_sources",
+        "annotation.manage_banks",
+        "annotation.manage_bank_accounts",
+        "annotation.manage_bank_transfers",
+        "annotation.confirm_bank_opening",
+        "annotation.import_bank_statements",
+        "annotation.cancel_bank_imports",
+        "annotation.match_bank_statements",
+        "annotation.post_bank_statements",
+        "annotation.reconcile_bank_accounts",
+        # Company subjects and billing applications (8c15158d, e99c09ce).
+        "annotation.change_project_company",
+        "annotation.reconcile_customer_companies",
+        "annotation.manage_billing_applications",
+        # Part-time settlement (8be32793).
+        "annotation.view_part_time_settlements_all",
+        "annotation.link_part_time_settlement_person",
+        "annotation.reveal_part_time_identity",
+        # Personnel scheduling (f95de4ca).
+        "annotation.read_personnel_schedule",
+        "annotation.request_personnel_schedule",
+        "annotation.confirm_personnel_schedule",
+        "annotation.change_personnel_schedule",
+        "annotation.recheck_personnel_schedule",
+        "annotation.release_personnel_schedule",
+        "annotation.return_personnel_schedule",
+        "annotation.extract_personnel_schedule",
+        "annotation.leave_personnel_schedule",
+        # Per-project member delegation (81e650c2, c7d6c7b5).
+        "annotation.delegate_project_member_trial_pass",
+        "annotation.delegate_project_member_trial_fail",
+        "annotation.delegate_project_member_trial_review",
+        "annotation.delegate_project_member_output_config",
+        "annotation.delegate_project_member_acceptance",
+        "annotation.delegate_project_member_recruitment",
+        "annotation.delegate_project_member_quote",
+        "annotation.delegate_project_member_value",
+        "annotation.delegate_project_member_cost",
+        "annotation.delegate_project_member_profit",
+        "annotation.delegate_project_member_invoice",
+        "annotation.delegate_project_member_receipt",
+        "annotation.delegate_project_member_training_assess",
+        # HR onboarding, contracts, recruitment and people workflows.
+        "hr.add_employmentcontract",
+        "hr.change_employmentcontract",
+        "hr.export_employmentcontracts",
+        "hr.view_employmentcontract",
+        "hr.view_employmentcontract_original",
+        "hr.view_onboarding_cases",
+        "hr.manage_onboarding_cases",
+        "hr.provision_onboarding_accounts",
+        "hr.issue_onboarding_material_links",
+        "hr.review_onboarding_materials",
+        "hr.correct_onboarding_material_attachments",
+        "hr.correct_onboarding_material_contacts",
+        "hr.correct_onboarding_material_education",
+        "hr.correct_onboarding_material_personal",
+        "hr.correct_onboarding_material_bank",
+        "hr.view_onboarding_candidates",
+        "hr.assess_onboarding_candidates",
+        "hr.manage_onboarding_candidate_scope",
+        "hr.correct_onboarding_training",
+        "hr.view_training_subsidy_amount",
+        "hr.review_training_checkout",
+        "hr.configure_project_training",
+        "hr.view_recruitment_requests",
+        "hr.submit_recruitment_request",
+        "hr.review_recruitment_request",
+        "hr.assign_recruitment_request",
+        "hr.retry_recruitment_request",
+        "hr.view_people_dashboard",
+        "hr.view_person_material_attachments",
+        "hr.view_person_sensitive_profile",
+        "hr.sync_person_attendance",
+        "hr.import_assignment_history",
+        "hr.maintain_monthly_cost_label",
+        # Organization maintenance.
+        "organization.view_work_locations",
+        "organization.create_work_location",
+        "organization.edit_work_location",
+        "organization.delete_work_location",
+        "organization.delete_department",
+        "organization.delete_position",
+        # Integration and system operations.
+        "integration.view_candidate_sync",
+        "integration.sync_candidates",
+        "integration.supplement_candidates",
+        "integration.retry_candidate_sync",
+        "integration.submit_outing_approval",
+        "integration.delete_contract_sources",
+        "iam.view_system_status",
     )
 )
 
@@ -312,12 +418,29 @@ DEPENDENCIES = {
 
 @pytest.mark.django_db
 def test_catalog_extends_43_operations_without_automatic_grants():
-    assert len(BASE_BUSINESS_CODES) == 111
+    # dd9adb77 retired project voiding; it must not come back as an operation.
+    assert len(BASE_BUSINESS_CODES) == 110
+    assert "annotation.void_project" not in BUSINESS_CATALOG
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
-    assert set(BUSINESS_CATALOG) == EXPECTED_BUSINESS_CODES | REFINEMENT_CODES
+    assert len(LATER_OPERATION_CODES) == 91
+    # Field-level finance codes are pinned by test_finance_field_permissions.
+    assert len(FINANCE_PERMISSION_CODES) == 392
+    assert all(
+        BUSINESS_CATALOG[code].object == "finance_field"
+        for code in FINANCE_PERMISSION_CODES - {FINANCE_WORKSPACE}
+    )
+    assert not LATER_OPERATION_CODES & (
+        EXPECTED_BUSINESS_CODES | REFINEMENT_CODES | FINANCE_PERMISSION_CODES
+    )
+    assert set(BUSINESS_CATALOG) == (
+        EXPECTED_BUSINESS_CODES
+        | REFINEMENT_CODES
+        | LATER_OPERATION_CODES
+        | FINANCE_PERMISSION_CODES
+    )
     assert set(BUSINESS_CATALOG) - BASE_BUSINESS_CODES == set(
         QUOTATION_AMENDMENT_SCOPES
-    ) | REFINEMENT_CODES | {
+    ) | REFINEMENT_CODES | LATER_OPERATION_CODES | FINANCE_PERMISSION_CODES | {
         "annotation.view_project_incentive_plans",
         "annotation.view_project_incentive_sensitive_attachments",
         "annotation.link_project_incentive_plans",
@@ -359,9 +482,9 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 174
+    assert len(BUSINESS_CATALOG) == 656
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 172
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 654
     assert BUSINESS_CATALOG["integration.configure_hr_approvals"].supported_scopes == ("all",)
     child = BUSINESS_CATALOG["annotation.create_subproject"]
     assert (child.object, child.action, child.supported_scopes) == (

@@ -12,7 +12,7 @@ import { InvoiceMatters } from "./InvoiceMatters";
 import { QuotationAdjustmentPanel } from "../quotations/QuotationAdjustmentPanel";
 
 type FinancePermissions = Pick<Project, "can_view_settlement_summary" | "can_view_settlement_invoice" | "can_view_settlement_receipt" | "can_view_settlement_receivable">;
-const labels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", PENDING: "待开票", COMPLETED: "开票事项已完成", NO_INVOICE_REQUIRED: "无需开票", UNINVOICED: "未开票", PARTIAL: "部分完成", INVOICED: "已开票", UNPAID: "未收款", PAID: "已收齐", HIDDEN: "无权限" };
+const labels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", PENDING: "待开票", COMPLETED: "开票申请已完成", NO_INVOICE_REQUIRED: "无需开票", UNINVOICED: "未开票", PARTIAL: "部分完成", INVOICED: "已开票", UNPAID: "未回款", PAID: "已收齐", HIDDEN: "无权限" };
 function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { projectId: number; capabilities?: Capabilities; onDenied: (error: Error) => void; onAdjustments?: () => void }) {
   const state = useResource(useCallback((signal: AbortSignal) => settlementApi.summary(projectId, signal), [projectId]));
   useEffect(() => {
@@ -26,15 +26,15 @@ function FinanceSummary({ projectId, capabilities, onDenied, onAdjustments }: { 
     {data.quotation_adjustment_pending && <Alert type="warning" showIcon title="报价调整有未处理财务差额，请核对并处理相关票款。" action={onAdjustments && <Button onClick={onAdjustments}>查看财务差额</Button>} />}
     <Descriptions bordered column={3} items={[
       { key: "invoice", label: "开票状态", children: labels[data.invoice_status] ?? data.invoice_status },
-      { key: "receipt", label: "收款状态", children: labels[data.receipt_status] ?? data.receipt_status },
-      ...([["accepted_amount", "客户确认金额"], ["invoiced_amount", "开票金额"], ["received_amount", "核销收款金额"], ["outstanding_amount", "待收金额"], ["overdue_amount", "逾期金额"], ["unallocated_amount", "未分配预收款"]] as const).map(([key, label]) => ({ key, label: `${label}（CNY）`, children: data[key] ?? "—" })),
+      { key: "receipt", label: "回款状态", children: labels[data.receipt_status] ?? data.receipt_status },
+      ...([["accepted_amount", "客户确认金额"], ["invoiced_amount", "开票金额"], ["received_amount", "已核销金额"], ["outstanding_amount", "待收金额"], ["overdue_amount", "逾期金额"], ["unallocated_amount", "未分配预收款"]] as const).map(([key, label]) => ({ key, label: `${label}（元）`, children: data[key] ?? "—" })),
     ]} />
     <Table rowKey="acceptance_id" size="small" pagination={false} dataSource={data.batches} scroll={{ x: 900 }} columns={[
         { title: "批次", render: (_, row) => `第 ${row.sequence} 批 · ${row.title}` },
         { title: "开票状态", dataIndex: "invoice_status", render: (value: string) => labels[value] ?? value },
-        { title: "收款状态", dataIndex: "receipt_status", render: (value: string) => labels[value] ?? value },
-        { title: "已开票（CNY）", dataIndex: "invoiced_amount" }, { title: "已核销（CNY）", dataIndex: "received_amount" },
-        { title: "待收（CNY）", dataIndex: "outstanding_amount" }, { title: "逾期（CNY）", dataIndex: "overdue_amount" },
+        { title: "回款状态", dataIndex: "receipt_status", render: (value: string) => labels[value] ?? value },
+        { title: "已开票（元）", dataIndex: "invoiced_amount" }, { title: "已核销（元）", dataIndex: "received_amount" },
+        { title: "待收（元）", dataIndex: "outstanding_amount" }, { title: "逾期（元）", dataIndex: "overdue_amount" },
       ]} />
   </>;
 }
@@ -62,10 +62,10 @@ export function ProjectFinance({ projectId, projectType, permissions, capabiliti
   const tabs = [
     { key: "batches", label: "分批进度", children: <FinanceSummary projectId={projectId} capabilities={capabilities} onDenied={deny} onAdjustments={canViewAdjustments ? () => changeTab("adjustments") : undefined} /> },
     { key: "adjustments", label: "报价财务差额", children: <QuotationAdjustmentPanel projectId={projectId} onDenied={deny} onChanged={changed} /> },
-    { key: "requests", label: "开票事项", children: <InvoiceMatters navigate={navigate} projectId={projectId} access={capabilities?.finance_fields?.invoice} onDenied={deny} /> },
-    { key: "invoices", label: "开票台账", children: <InvoiceLedger {...scope} onChanged={changed} embedded canManage={financial && canManage} /> },
+    { key: "requests", label: "开票申请", children: <InvoiceMatters navigate={navigate} projectId={projectId} access={capabilities?.finance_fields?.invoice} onDenied={deny} /> },
+    { key: "invoices", label: "发票", children: <InvoiceLedger {...scope} onChanged={changed} embedded canManage={financial && canManage} /> },
     { key: "receivables", label: "应收明细", children: <ReceivableList {...scope} /> },
-    { key: "receipts", label: "收款台账", children: <ReceiptList {...scope} canRecord={financial && canRecord} canAllocate={financial && canAllocate} /> },
+    { key: "receipts", label: "回款", children: <ReceiptList {...scope} canRecord={financial && canRecord} canAllocate={financial && canAllocate} /> },
   ];
   return <ProjectFinancialRead>
     <Button onClick={refresh}>{selected === "batches" ? "刷新财务汇总" : "刷新财务"}</Button>

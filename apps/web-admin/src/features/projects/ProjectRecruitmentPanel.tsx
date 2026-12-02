@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Button, Collapse, Drawer, Input, Select, Space, Table, Tag } from "antd";
+import { Button, Collapse, Input, Modal, Select, Space, Table, Tag } from "antd";
 import { RecruitmentEntry } from "../recruitment/RecruitmentEntry";
 import { RecruitmentRequestDetail } from "../recruitment/RecruitmentRequestDetail";
 import { recruitmentApi, type RecruitmentRequest } from "../recruitment/api";
@@ -7,6 +7,7 @@ import { statuses, statusColors } from "../recruitment/recruitmentLabels";
 import { ProjectRecruitment } from "./ProjectRecruitment";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
+import "./project-recruitment-dialog.css";
 
 export function ProjectRecruitmentPanel({ projectId }: { projectId: number }) {
   // Remount all project-scoped state when the parent switches projects.
@@ -41,10 +42,11 @@ function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
       ]}
     />}
     <Collapse activeKey={history ? ["history"] : []} onChange={keys => setHistory(keys.includes("history"))} items={[
-      { key: "history", label: "历史记录", children: history && <ProjectRecruitment projectId={projectId} canEdit={false} operating={false} historyOnly /> },
+      { key: "history", label: "历史记录", children: history && <ProjectRecruitment projectId={projectId} /> },
     ]} />
-    <Drawer title="招聘详情" open={detailId !== undefined} onClose={() => setDetailId(undefined)} size={960} destroyOnHidden>
-      {detailId !== undefined && <RecruitmentRequestDetail key={detailId} id={detailId} projectId={projectId} onChanged={state.reload} />}
-    </Drawer>
+    <Modal title={`招聘提报 #${detailId ?? ""}`} centered width={960} footer={null} destroyOnHidden
+      className="project-recruitment-dialog" open={detailId !== undefined} onCancel={() => setDetailId(undefined)}>
+      {detailId !== undefined && <RecruitmentRequestDetail key={detailId} id={detailId} projectId={projectId} inDialog onChanged={state.reload} />}
+    </Modal>
   </section>;
 }

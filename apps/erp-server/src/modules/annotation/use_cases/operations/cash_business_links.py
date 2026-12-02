@@ -3,8 +3,10 @@
 from decimal import Decimal
 
 from django.db.models import Sum
-from django.shortcuts import get_object_or_404
+from django.http import Http404
 from ninja.errors import HttpError
+
+from modules.iam.services import require_finance_workspace
 
 from ...models.cash_journal import CashJournalAllocation
 from ...models.settlement import (
@@ -177,6 +179,7 @@ def resolve_links(actor, lines, *, income, lock=True):
     """Authorize every target even on replay; amounts are checked after replay detection."""
     targets, keys = [], set()
     invoice_ids = set()
+    readable = context = None
     for line in lines:
         receivable_id, approval_id = line.get("receivable_id"), line.get("finance_approval_id")
         if bool(receivable_id) == bool(approval_id) or line.get("id"):
@@ -188,14 +191,24 @@ def resolve_links(actor, lines, *, income, lock=True):
             raise HttpError(422, "同一次登记不能重复选择相同业务对象")
         keys.add(key)
         if receivable_id:
-            row = get_object_or_404(_income_rows(actor), pk=receivable_id)
+            # Load readable targets and the finance context once, at the first
+            # receivable line, so every line still fails in its original order.
+            if readable is None:
+                readable = _income_rows(actor).in_bulk(
+                    {item.get("receivable_id") for item in lines if item.get("receivable_id")}
+                )
+            row = readable.get(receivable_id)
+            if row is None:
+                raise Http404("No SettlementReceivable matches the given query.")
             from ..finance_projection import require_payload
 
+            context = context or require_finance_workspace(actor)
             require_payload(
                 actor,
                 "receipt",
                 {"amount": line["amount"], "received_on": None},
                 owners=(row.project.pm_id,),
+                context=context,
             )
             invoice_ids.add(row.invoice_allocation.invoice_id)
             targets.append((line, row))

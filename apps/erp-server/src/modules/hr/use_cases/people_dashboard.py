@@ -7,7 +7,7 @@ from itertools import combinations
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from django.db.models import Q, QuerySet
+from django.db.models import Max, Q, QuerySet
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -23,7 +23,9 @@ from ..schemas import (
     PeopleDashboardQuery,
     PeopleDashboardTrendPoint,
 )
+from .employment_types import employment_type_display
 from .people import require_people_admin
+from .people_dashboard_audit import audit_read_failures
 
 BJ = ZoneInfo("Asia/Shanghai")
 # 每类问题最多列出的待核实对象；计数仍按全部问题累计。
@@ -58,6 +60,7 @@ class DashboardFact:
     # 部门/职位/类型的归属依据：业务日任职履历、当天的人员当前资料，或缺失待核实。
     attribution: Attribution = "ASSIGNMENT"
     person_created_on: date | None = None
+    label_as_of: date | None = None
 
 
 @dataclass(frozen=True)
@@ -176,12 +179,9 @@ def dashboard_source_status() -> Literal["AVAILABLE", "PARTIAL", "NEEDS_CONFIRMA
     return "NEEDS_CONFIRMATION" if needs_confirmation else "AVAILABLE"
 
 
-def facts_for_dashboard(
-    facts: list[DashboardFact],
-    *,
-    source_status: Literal["AVAILABLE", "PARTIAL", "NEEDS_CONFIRMATION"],
-) -> list[DashboardFact]:
-    if source_status == "AVAILABLE":
+def facts_for_dashboard(facts: list[DashboardFact]) -> list[DashboardFact]:
+    field_status = _source_field_status()
+    if all(field_status[key] == "VERIFIED" for key in ("hire_date", "training_day_one")):
         return facts
     return [row for row in facts if row.event_type != "HIRE"]
 
@@ -514,12 +514,15 @@ def _load_sources(actor) -> DashboardSources:
             "person_id", "effective_from", "assignment_id"
         )
     )
-    assignment_versions = {}
-    for change in PersonnelChange.objects.filter(
-        assignment_id__in=[row.assignment_id for row in assignments],
-        result_version__isnull=False,
-    ).order_by("-id"):
-        assignment_versions.setdefault(change.assignment_id, change.result_version)
+    assignment_versions = dict(
+        PersonnelChange.objects.filter(
+            assignment_id__in=[row.assignment_id for row in assignments],
+            result_version__isnull=False,
+        )
+        .values("assignment_id")
+        .annotate(max_version=Max("result_version"))
+        .values_list("assignment_id", "max_version")
+    )
     assignment_map = defaultdict(list)
     for assignment in assignments:
         assignment_map[assignment.person_id].append(assignment)
@@ -631,6 +634,7 @@ def _build_facts(sources: DashboardSources, date_from: date, date_to: date, toda
                     cycle_end=last_working_date,
                     **values,
                     source_id=assignment.assignment_id if assignment else None,
+                    label_as_of=assignment.effective_from if assignment else date_to,
                     source_type="ASSIGNMENT" if assignment else "PERSON_CURRENT",
                     source_version=sources.assignment_versions.get(assignment.assignment_id)
                     if assignment
@@ -767,14 +771,6 @@ def _trend(facts, date_from, date_to, granularity):
     return result
 
 
-def _dimension_value(row, dimension):
-    if dimension == "department":
-        return row.department_id, row.department_name
-    if dimension == "position":
-        return row.position_id, row.position_name
-    return row.employment_type, row.employment_type
-
-
 def _employment_type_unverified():
     source = dashboard_field_sources().get("employment_type")
     return isinstance(source, FieldSource) and source.status == "NEEDS_CONFIRMATION"
@@ -784,30 +780,51 @@ def _group_for(row: DashboardFact, dimension: str) -> tuple[str, str, str]:
     """The one grouping rule shared by the structure chart and its detail filter."""
     if row.attribution == "MISSING":
         return f"{dimension}:history_unverified", "历史待核实", "HISTORY_UNVERIFIED"
-    identifier, label = _dimension_value(row, dimension)
+    if dimension == "employment_type":
+        code, label = employment_type_display(row.employment_type)
+        if code == "unfilled":
+            return "employment_type:unfilled", label, "UNFILLED"
+        if code.startswith("raw:"):
+            return f"employment_type:{code}", label, "HISTORY_UNVERIFIED"
+        state = "HISTORY_UNVERIFIED" if _employment_type_unverified() else "VALID"
+        return f"employment_type:type:{code}", label, state
+    identifier, label = (
+        (row.department_id, row.department_name)
+        if dimension == "department"
+        else (row.position_id, row.position_name)
+    )
     if identifier is None or identifier == "":
         return f"{dimension}:unfilled", "未填写", "UNFILLED"
     if not label:
         return f"{dimension}:{identifier}", "历史待核实", "HISTORY_UNVERIFIED"
-    unverified = dimension == "employment_type" and _employment_type_unverified()
-    return f"{dimension}:{identifier}", label, "HISTORY_UNVERIFIED" if unverified else "VALID"
+    return f"{dimension}:{identifier}", label, "VALID"
 
 
 def _structure(active_facts, dimension):
-    groups = {}
+    groups = defaultdict(set)
+    labels = {}
     for row in active_facts:
-        groups.setdefault(_group_for(row, dimension), set()).add(row.person_id)
+        key, label, state = _group_for(row, dimension)
+        groups[key].add(row.person_id)
+        # 新快照缺少名称时，不覆盖同一 ID 已有的有效名称。
+        rank = (state == "VALID", row.label_as_of or date.min, row.source_id or 0)
+        if key not in labels or rank > labels[key][0]:
+            labels[key] = (rank, label, state)
     total = len({row.person_id for row in active_facts})
-    return [
-        PeopleDashboardGroup(
-            key=key,
-            label=label,
-            people_count=len(person_ids),
-            ratio=(len(person_ids) / total if total else 0),
-            state=state,
+    result = []
+    for key, members in groups.items():
+        _, label, state = labels[key]
+        people_count = len(members)
+        result.append(
+            PeopleDashboardGroup(
+                key=key,
+                label=label,
+                people_count=people_count,
+                ratio=people_count / total,
+                state=state,
+            )
         )
-        for (key, label, state), person_ids in sorted(groups.items(), key=lambda item: item[0][1])
-    ]
+    return sorted(result, key=lambda group: (group.label, group.key))
 
 
 def _period(query: PeopleDashboardQuery, today: date, sources: DashboardSources):
@@ -840,12 +857,13 @@ def _query_result(actor, query: PeopleDashboardQuery):
     source_status = dashboard_source_status()
     if issues:
         source_status = "PARTIAL"
-    facts = facts_for_dashboard(facts, source_status=source_status)
+    facts = facts_for_dashboard(facts)
     summary = summarize_facts(facts, date_from, date_to)
     active_facts = [row for row in facts if row.event_type == "ACTIVE"]
     return date_from, date_to, facts, issues, summary, active_facts, source_status
 
 
+@audit_read_failures("summary")
 def people_dashboard(actor, query: PeopleDashboardQuery):
     date_from, date_to, facts, issues, summary, active_facts, source_status = _query_result(
         actor, query
@@ -915,6 +933,7 @@ def _detail_row(row: DashboardFact):
     )
 
 
+@audit_read_failures("details")
 def people_dashboard_details(actor, query: PeopleDashboardDetailsQuery):
     if query.group_key is not None and not query.group_key.startswith(f"{query.dimension}:"):
         raise HttpError(422, "明细分组与统计维度不一致")

@@ -156,7 +156,7 @@ def check_personnel_source(*, transport=None):
     return result
 
 
-def read_personnel_record(employee_no, *, transport=None):
+def read_personnel_record(employee_no, *, transport=None, only_fields=None):
     """Read one personnel record by its stable employee number without writing."""
 
     if not isinstance(employee_no, str) or not employee_no.strip() or len(employee_no) > 128:
@@ -173,6 +173,10 @@ def read_personnel_record(employee_no, *, transport=None):
         fields = reader.fields()
         anchor_names = _field_names(fields, source.anchor_fields)
         names = _mapped_field_names(fields, mapping)
+        if only_fields is not None:
+            if not set(only_fields).issubset(names):
+                raise ValueError("personnel_fields_not_verified")
+            names = [anchor_names["employee_no"], *only_fields]
         filter_value = _employee_filter_value(
             employee_no, fields, source.anchor_fields["employee_no"]
         )

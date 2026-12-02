@@ -232,7 +232,8 @@ def _trial_result(trial, actor=None, *, authorization=None):
         result["can_correct_failure"] = (
             result["can_correct_result"] and trial.result != TrialResult.FAILURE and can_review
         )
-        for action in ("recommendation", "secondment", "recruitment"):
+        result["can_request_recruitment"] = False
+        for action in ("recommendation", "secondment"):
             result["can_request_" + action] = (
                 project.status == ProjectStatus.TRIAL
                 and trial.status == TrialStatus.IN_PROGRESS

@@ -789,7 +789,10 @@ def test_operating_cost_stays_232_from_pending_through_collection(
         dashboard = summary(
             actor, kind="custom", selected_date=start, custom_end=end, project_ids=str(project.pk)
         )
-        assert dashboard["totals"] == result["totals"]
+        assert dashboard["totals"] == {
+            key: {**metric, "scope_label": "完整合计", "permission_scope": "FULL"}
+            for key, metric in result["totals"].items()
+        }
     report.delete()
     preview = operating_week_preview(actor, project.pk, start)
     assert preview["confirmation_status"] == "UNSUBMITTED"

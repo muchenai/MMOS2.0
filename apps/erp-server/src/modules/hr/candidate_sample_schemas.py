@@ -160,7 +160,7 @@ class LocalOnboardingExitInput(Schema):
 class LocalOnboardingExit(Schema):
     state: Literal["requires_approval", "terminated"]
     account_cleanup: Literal["pending", "not_required", "awaiting_approval"]
-    subsidy_amount: int | None
+    subsidy_amount: float | None
 
 
 class OnboardingMaterialCheck(Schema):
@@ -184,7 +184,9 @@ class OnboardingAnomalyDispatchView(Schema):
 
 class OnboardingAnomalyView(Schema):
     id: int
-    kind: Literal["ACCOUNT_UNACTIVATED", "CONTRACT_UNSIGNED", "MATERIAL_INCOMPLETE"]
+    kind: Literal[
+        "ACCOUNT_UNACTIVATED", "CONTRACT_UNSIGNED", "MATERIAL_INCOMPLETE", "INTENT_UNCONFIRMED"
+    ]
     state: Literal["OPEN", "NEEDS_REVIEW", "RESOLVED"]
     recipient_role: Literal["PROJECT_MANAGER", "DEPARTMENT_MANAGER", "HR"]
     recipient_user_id: int | None = None
@@ -201,7 +203,7 @@ class OnboardingHandoffView(Schema):
     id: int
     project_id: int
     candidate_id: int
-    onboarding_id: int
+    onboarding_id: int | None
     item_kind: Literal["TRAINING", "ANOMALY"]
     trigger: Literal["RESPONSIBLE_CHANGED", "PROJECT_ENDED"]
     original_recipient_key: str | None = None
@@ -240,6 +242,7 @@ class FormalRegistrationInfo(Schema):
 class LocalOnboardingTrainingSchedule(Schema):
     day_one: date | None = None
     day_two: date | None = None
+    day_three: date | None = None
     issue: (
         Literal[
             "arrival_date_missing",
@@ -253,8 +256,10 @@ class LocalOnboardingTrainingSchedule(Schema):
 
 class TrainingSubsidyBasis(Schema):
     days: str
-    amount: int
-    basis: Literal["day_one", "day_two", "corrected", "confirmed_exit"]
+    amount: float
+    basis: Literal[
+        "day_one", "day_two", "day_three", "corrected", "confirmed_exit", "project_elimination"
+    ]
 
 
 class TrainingSubsidyRevision(Schema):
@@ -268,13 +273,22 @@ class TrainingSubsidyRevision(Schema):
 class TrainingSubsidyMoney(Schema):
     days: str
     unit_rate: int
-    amount: int
+    amount: float
     history: list[TrainingSubsidyRevision]
 
 
 class TrainingSubsidyView(Schema):
-    state: Literal["missing_days", "not_generated", "failed", "generated", "downstream_locked"]
-    basis: Literal["day_one", "day_two", "corrected", "confirmed_exit"]
+    state: Literal[
+        "missing_days",
+        "not_generated",
+        "failed",
+        "generated",
+        "downstream_locked",
+        "review_required",
+    ]
+    basis: Literal[
+        "day_one", "day_two", "day_three", "corrected", "confirmed_exit", "project_elimination"
+    ]
     updated_at: datetime | None = None
     can_retry: bool = False
     money: TrainingSubsidyMoney | None = None
@@ -287,7 +301,15 @@ class TrainingAccountExitView(Schema):
     updated_at: datetime
 
 
+class LocalProjectTrainingSchedule(Schema):
+    locked_days: int
+    started_on: date
+    deadline_on: date | None
+    calendar_issue: str
+
+
 class LocalOnboardingRow(LocalContractResult):
+    project_training_schedule: LocalProjectTrainingSchedule | None = None
     anomalies: list[OnboardingAnomalyView] | None = None
     training_account_exit: TrainingAccountExitView | None = None
     training_subsidy: TrainingSubsidyView | None = None
@@ -377,6 +399,7 @@ class LocalOnboardingRegistrationResult(Schema):
 class LocalTrainingSchedule(Schema):
     day_one: date | None = None
     day_two: date | None = None
+    day_three: date | None = None
     issue: (
         Literal[
             "arrival_date_missing",
@@ -405,18 +428,21 @@ class LocalTrainingRow(Schema):
     day_one_passed: bool
     day_one_outcome: Literal["passed", "eliminated"] | None
     day_two_outcome: Literal["passed", "eliminated", "reserve"] | None
+    day_two_own_outcome: Literal["passed", "eliminated", "reserve"] | None = None
+    day_three_outcome: Literal["passed", "eliminated"] | None = None
     onboarding_link_issue: (
         Literal["number_missing", "number_unverified", "number_duplicate", "onboarding_conflict"]
         | None
     ) = None
     subsidy_days: str | None
-    subsidy_amount: int | None
+    subsidy_amount: float | None
     training_subsidy: TrainingSubsidyView | None = None
     reserve_requirement: str | None
     onboarding_id: int | None
     can_edit: bool
     can_create_onboarding: bool
     can_correct: bool = False
+    can_eliminate_first_day: bool | None = None
     can_verify_number: bool | None = None
     can_assign_scope: bool | None = None
     material_intake_id: int | None = None
@@ -476,6 +502,51 @@ class EducationCorrectionAccess(Schema):
     fields: list[EducationCorrectionField]
 
 
+MaterialProfileFieldKey = Literal[
+    "name",
+    "identity_type",
+    "gender",
+    "political_status",
+    "ethnicity",
+    "native_place",
+    "has_previous_name",
+    "previous_name",
+    "identity_number",
+    "entered_on",
+    "leaves_on",
+    "bank",
+    "bank_account",
+    "bank_branch",
+]
+MaterialProfileCategory = Literal["personal", "bank"]
+
+
+class MaterialProfileCorrectionInput(StrictSchema):
+    request_id: UUID
+    expected_version: int = Field(ge=0)
+    reason: str = Field(min_length=1, max_length=300)
+    changes: dict[MaterialProfileFieldKey, str] = Field(min_length=1, max_length=11)
+
+
+class MaterialProfileCorrectionField(Schema):
+    key: MaterialProfileFieldKey
+    label: str
+    value: str | None
+    max_length: int | None
+    options: list[str]
+    option_labels: dict[str, str]
+    needs_review: bool
+    required: bool
+    input_type: Literal["text", "date"]
+
+
+class MaterialProfileCorrectionAccess(Schema):
+    version: int
+    has_history: bool
+    blocked_reason: str
+    fields: list[MaterialProfileCorrectionField]
+
+
 class ContactCorrectionReceipt(Schema):
     version: int
     material_check: OnboardingMaterialCheck
@@ -512,9 +583,22 @@ class SubmittedMaterialField(Schema):
     value: str | bool | None
 
 
+class AttachmentCorrectionField(Schema):
+    key: Literal["identity_file", "education_file", "bank_file"]
+    version: int
+
+
+class AttachmentCorrectionAccess(Schema):
+    blocked_reason: str
+    fields: list[AttachmentCorrectionField]
+
+
 class SubmittedMaterial(Schema):
     contact_correction: ContactCorrectionAccess | None = None
     education_correction: EducationCorrectionAccess | None = None
+    personal_correction: MaterialProfileCorrectionAccess | None = None
+    bank_correction: MaterialProfileCorrectionAccess | None = None
+    attachment_correction: AttachmentCorrectionAccess | None = None
     recruitment_number: str
     match_status: str
     match_issue: str = ""
@@ -534,6 +618,10 @@ class MaterialReviewRow(Schema):
     match_issue: str
     has_registered_binding: bool = False
     material_check: OnboardingMaterialCheck | None = None
+    name: str | None = None
+    phone: str | None = None
+    employee_no: str | None = None
+    enterprise_account_linked: bool | None = None
 
 
 class MaterialMatchResult(Schema):
@@ -557,7 +645,7 @@ class MaterialOfferSource(Schema):
 
 class MaterialIntakeLink(Schema):
     path: str
-    expires_at: datetime
+    expires_at: datetime | None
 
 
 class LocalTrainingScopeInput(Schema):
@@ -574,11 +662,22 @@ class LocalTrainingAction(Schema):
         "retry_subsidy",
         "day_one",
         "day_two",
+        "day_three",
         "day_one_eliminated",
         "day_two_eliminated",
-        "day_two_reserve",
+        "day_three_eliminated",
     ]
     subsidy_days: str | None = Field(default=None, max_length=8)
-    reserve_requirement: str | None = Field(default=None, max_length=200)
-    correction_reason: str | None = Field(default=None, max_length=200)
     recruitment_number: str | None = Field(default=None, max_length=128)
+
+
+class LocalTrainingHistoryCorrection(StrictSchema):
+    action: Literal[
+        "day_one_eliminated",
+        "day_two_eliminated",
+        "day_three_eliminated",
+        "day_two_passed",
+        "day_three_passed",
+    ]
+    subsidy_days: str | None = Field(default=None, max_length=8)
+    correction_reason: str = Field(min_length=1, max_length=200)

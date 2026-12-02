@@ -180,7 +180,7 @@ it("offers child creation independently of ordinary requirement claiming", async
 
 it("fixes the project-detail parent while collecting an independent child name and price", async () => {
   render(<SubprojectCreate parentId={20} navigate={vi.fn()} />);
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue("其他 PM 的主项目"));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "固定主项目" })).toHaveValue("其他 PM 的主项目"), { timeout: 5000 });
   expect(screen.getByRole("textbox", { name: "固定主项目" })).toBeDisabled();
   await fillQuote();
   fireEvent.change(screen.getByRole("textbox", { name: "子项目名称" }), { target: { value: "固定父项目子项目" } });
@@ -266,8 +266,9 @@ it("does not confirm a PMO child after authority is revoked while saving", async
   let finish!: (value: unknown) => void;
   post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "确认立项并生效报价" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "确认立项并生效报价" }));
+  const confirm = await screen.findByRole("button", { name: "确认立项并生效报价" });
+  await waitFor(() => expect(confirm).toBeEnabled(), { timeout: 5000 });
+  fireEvent.click(confirm);
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   get.mockResolvedValue({ response: new Response(null, { status: 403 }) });
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));

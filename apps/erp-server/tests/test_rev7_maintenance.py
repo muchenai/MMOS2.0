@@ -10,6 +10,7 @@ from tests.test_rev7_startup import waiting_project
 
 from modules.annotation import services
 from modules.annotation.models import (
+    AcceptanceBatch,
     Project,
     ProjectFlowEvent,
     ProjectNotification,
@@ -178,20 +179,36 @@ def test_pause_survives_notice_failure_and_recovers_once(django_capture_on_commi
 
 
 @pytest.mark.parametrize(
-    "quantity,effective,hours,valid",
+    "quantity,effective,hours,accepted,valid",
     [
-        (0, None, 8, False),
-        (None, None, 8, False),
-        (-1, None, None, False),
-        (1, None, None, True),
-        (None, 1, None, True),
+        (0, None, 8, False, False),
+        (None, None, 8, False, False),
+        (-1, None, None, False, False),
+        (1, None, None, False, True),
+        # A source effective quantity counts only once an accepted period covers the
+        # work date; before acceptance the read value falls back to business output.
+        (None, 1, None, True, True),
+        (None, 1, None, False, False),
     ],
 )
-def test_activity_requires_positive_quantity(quantity, effective, hours, valid):
+def test_activity_requires_positive_quantity(quantity, effective, hours, accepted, valid):
     user, _, project = operating()
-    day = timezone.now().astimezone(BJ).date()
+    now = timezone.now()
+    day = now.astimezone(BJ).date()
     row = fact(user, project, day, quantity=quantity, effective=effective, hours=hours)
-    activity = services.get_project_output_activity(project.pk)
+    if accepted:
+        AcceptanceBatch.objects.create(
+            project=project,
+            sequence=1,
+            title="Period",
+            delivery_scope="Work",
+            amount="100",
+            period_start=day,
+            period_end=day,
+            status="ACCEPTED",
+            recorded_by=user,
+        )
+    activity = services.get_project_output_activity(project.pk, now=now)
     assert activity["business_date"] == (day if valid else None)
     assert activity["fact_ids"] == ([row.pk] if valid else [])
 

@@ -142,6 +142,8 @@ def test_history_updates_draft_atomically_and_rejects_stale_preview(workflow_ver
         title="草稿",
         delivery_scope="一批",
         amount="100",
+        tax_basis="INCLUSIVE",
+        tax_amount=Decimal("5.00"),
         workflow_version=workflow_version,
         recorded_by_id=pmo.session["_auth_user_id"],
     )
@@ -167,7 +169,10 @@ def test_history_updates_draft_atomically_and_rejects_stale_preview(workflow_ver
     assert response.status_code == 200, response.content
     batch.refresh_from_db()
     assert batch.amount == 0
-    assert batch.events.get(action="QUOTATION_AMEND").before["amount"] == "100.00"
+    event = batch.events.get(action="QUOTATION_AMEND")
+    assert event.before["amount"] == "100.00"
+    assert event.before["tax_amount"] == "5.00"
+    assert batch.tax_basis is batch.tax_amount is batch.tax_confirmed_at is None
 
 
 def test_todo_dispatch_withdraw_return_and_pending_direct_conflict():

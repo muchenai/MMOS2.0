@@ -33,7 +33,7 @@ it('displays current names and preserves immutable billing keys including disabl
 
 it("removes customer pricing from operating rules while keeping current project cost settings", async () => {
   render(<ProjectPricingSettings projectId={3} navigate={vi.fn()} canViewQuote />);
-  expect(await screen.findByText("1.25")).toBeInTheDocument();
+  expect(await screen.findByText("1.250")).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "客户计价" })).not.toBeInTheDocument();
   expect(screen.queryByText("3000.000000")).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "选择经营项目" })).not.toBeInTheDocument();
@@ -43,7 +43,7 @@ it("removes customer pricing from operating rules while keeping current project 
 it("keeps scoped readers read-only and hides irrelevant monthly controls", async () => {
   get.mockResolvedValue(ok({ ...data, can_manage: false, can_manage_external_rates: false, can_manage_month_days: false, approved_quote: { ...data.approved_quote, pricing_method: "计件" } }));
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></ConfigProvider></AppProviders>);
-  await screen.findByText("1.25");
+  await screen.findByText("1.250");
   expect(screen.queryByRole("button", { name: "新增费率" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "修改费率" })).not.toBeInTheDocument();
   expect(screen.queryByText("客户包月要求天数")).not.toBeInTheDocument();
@@ -76,7 +76,7 @@ it("closes editors on project change and permission revocation", async () => {
   get.mockResolvedValue(ok({ ...data, can_manage: false, can_manage_external_rates: false, can_manage_month_days: false }));
   fireEvent(window, new Event(PERMISSIONS_CHANGED_EVENT));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(await screen.findByText("1.25")).toBeInTheDocument();
+  expect(await screen.findByText("1.250")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "新增费率" })).not.toBeInTheDocument();
 });
 
@@ -165,7 +165,7 @@ it.each([
 ])("keeps rate=%s and month-day=%s editing independent", async (rates, days, rateButton, dayButton) => {
   get.mockResolvedValue(ok({ ...data, can_manage_external_rates: rates, can_manage_month_days: days }));
   render(<AppProviders><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></AppProviders>);
-  await screen.findByText("1.25");
+  await screen.findByText("1.250");
   expect(Boolean(screen.queryByRole("button", { name: "新增费率" }))).toBe(rateButton);
   expect(Boolean(screen.queryByRole("button", { name: "新增月份天数" }))).toBe(dayButton);
 });
@@ -178,4 +178,12 @@ it('keeps month-day configuration available without revealing the customer quote
   expect(screen.getByRole('button',{name:'新增月份天数'})).toBeVisible();
   expect(screen.queryByRole('button',{name:'新增费率'})).not.toBeInTheDocument();
   expect(screen.queryByText('暂无有效的已通过报价')).not.toBeInTheDocument();
+});
+
+it('rounds the displayed rate to three decimals and retains the stored rate when editing', async () => {
+  get.mockResolvedValue(ok({ ...data, rates: [{ ...data.rates[0], unit_rate: '0.0004' }] }));
+  render(<AppProviders><ProjectPricingSettings projectId={3} navigate={vi.fn()} /></AppProviders>);
+  expect((await screen.findByText('0.000')).closest('td')).toHaveTextContent('元/件');
+  fireEvent.click(screen.getByRole('button', { name: '修改费率' }));
+  expect(await screen.findByLabelText('成本单价（元/件）')).toHaveValue('0.0004');
 });

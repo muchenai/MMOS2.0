@@ -92,7 +92,9 @@ test("layered shell stays decorative while project filters and keyboard navigati
   await page.getByPlaceholder("开始日期", { exact: true }).click();
   await expect(page.locator(".ant-picker-dropdown:visible")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "筛选", exact: true }).click();
+  const filters = page.getByRole("dialog", { name: "筛选项目" });
+  await filters.getByRole("button", { name: "应用筛选" }).click();
+  await expect(filters).toBeHidden();
   await page.getByRole("button", { name: /列配置/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: /取消/ }).click();
@@ -111,7 +113,8 @@ test("layered shell stays decorative while project filters and keyboard navigati
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.getByRole("button", { name: "筛选", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "项目状态", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "筛选", exact: true }).click();
+    await filters.getByRole("button", { name: "应用筛选" }).click();
+    await expect(filters).toBeHidden();
     await page.screenshot({ path: resolve(screenshots, `projects-${width}.png`), fullPage: true, animations: "disabled" });
   }
   await page.getByRole("button", { name: "打开导航" }).click();
@@ -129,8 +132,9 @@ for (const signing of [false, true]) test(`quotation keeps distinct surfaces and
   const workspace = page.locator(".quotation-todo-workspace");
   await expect(workspace).toBeVisible();
   const decision = page.getByRole("complementary", { name: "审核处理", exact: true });
-  await expect(decision).toHaveCSS("background-image", /linear-gradient/);
+  await expect(decision).toHaveCSS("background-image", "none");
   const approve = decision.getByRole("button", { name: "通过报价", exact: true });
+  if (signing) await approve.scrollIntoViewIfNeeded();
   await expect(approve).toBeInViewport();
   await expect(page.getByRole("region", { name: "本次提交资料", exact: true }).getByText("2.123456", { exact: true })).toBeVisible();
   await page.screenshot({ path: resolve(screenshots, `quotation-${signing ? "signing" : "compact"}-desktop.png`), fullPage: true, animations: "disabled" });
@@ -147,7 +151,7 @@ for (const signing of [false, true]) test(`quotation keeps distinct surfaces and
   const body = (await submitted).postDataJSON();
   expect(body).toMatchObject({ decision: "APPROVE" });
   expect(body).not.toHaveProperty("signing_file_id");
-  await expect(page.getByText(/数据已更新，请刷新后重新编辑/)).toBeVisible();
+  await expect(decision.getByRole("alert")).toContainText("视觉样板禁止写入");
 });
 
 test("reduced motion preserves the complete static atmosphere and focused controls", async ({ page }) => {

@@ -1,5 +1,5 @@
 export const defaultProjectColumnKeys = [
-  "project_code", "project_name", "customer_name", "pricing_method", "unit_price", "pm_name", "business_type",
+  "project_code", "project_name", "pricing_method", "unit_price", "pm_name", "business_type",
   "status", "signing_summary", "confidentiality_level", "risk_level", "started_on", "ended_on", "phase",
   "acceptance_summary", "invoice_status", "receipt_status", "overdue_amount", "project_group",
 ] as const;

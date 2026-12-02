@@ -1,6 +1,6 @@
 # 后端测试耗时规划
 
-`pnpm test:gate` 是 Python 标准库规划工具，只执行 `pytest --collect-only`、读取显式历史 JUnit、输出文件分组与参数。它不执行测试分片、不启动数据库、不复用通过缓存。独立执行入口为 `pnpm test:backend`；`pnpm verify`、`verify:backend` 和 CI 仍保留完整回归范围。
+`pnpm test:gate` 使用 Python 标准库收集用例、规划分片，也提供 CI 的范围判断与耗时摘要。它不执行测试分片、不启动数据库、不复用通过缓存。独立执行入口为 `pnpm test:backend`；`pnpm verify`、`verify:backend` 以及命中后端范围的 CI 仍执行完整后端回归。
 
 ## 隔离执行与环境预检
 
@@ -45,7 +45,7 @@ pnpm test:backend --jobs 2 --file tests/test_health.py --file tests/test_person_
 18 与建库权限，以及三个 Redis 地址的连通性；任何遗漏、默认端口回落或数据库复用均失败。
 之后执行 Django check、迁移漂移检查和一次完整空库升级，再启动测试进程。
 
-CI 沿用其专用 service containers 和完整串行 Pytest，首先调用同一个只读预检：
+CI 的后端 Job 使用专用 service containers，先调用同一个只读预检，再分两轮运行 Pytest。可用以下命令单独执行预检。
 
 ```powershell
 # 仅用于已明确配置的专用测试服务，不会建库或清缓存
@@ -133,7 +133,7 @@ pnpm test:gate check scratch/test-gate/plan.json --collection scratch/test-gate/
 
 人工复用既有通过证据至少核对固定 SHA、命令、环境、完整用例集合与原始报告；这里没有缓存命中后跳过测试的机制。日常选择性验证不能标作完整回归。
 
-CI 保留全量 `pytest`，额外生成 `scratch/test-results/backend.xml` 与 25 项慢测试列表，使用 `always()` 上传 JUnit，即使 pytest 失败也保留已有报告；不会吞掉 pytest 退出码。CI 同时运行规划工具自身单测和 Ruff。
+CI 命中后端范围时，各用 8 个 worker 执行非事务轮和事务轮。两轮各自生成 JUnit，任何一轮失败都会使后端检查失败。Actions 的运行摘要显示两轮耗时和慢用例，原始 JUnit 另行上传。触发条件和报告位置见[CI 运行手册](ci-pipeline.md)。
 
 工具自测不连接数据库：
 
@@ -166,8 +166,7 @@ pnpm verify:test-tools
 ```
 
 `pnpm verify:backend` 也先运行完整 Python 静态检查。`pnpm verify` 会先运行统一静态检查
-和工具单测，再运行原有验证流程。CI 在依赖安装后立即执行相同的静态入口，避免在耗时的
-数据库测试、镜像构建和 Playwright 之后才发现格式问题；原有后续检查均保留。
+和工具单测，再运行原有验证流程。CI 的 `frontend-static` Job 安装依赖后执行同一套静态检查和工具单测。Runner 容量充足时，后端与 E2E 可同时执行。
 
 修复格式时使用锁定版本的 Ruff，仅针对自己修改的文件执行 `check --fix` 和 `format`，
 随后重新执行只读检查。不要关闭规则、扩大历史迁移豁免，或格式化他人未提交的工作。

@@ -6,7 +6,7 @@ import { AppProviders } from "../../app/AppProviders";
 import type { CashEntry } from "./cashApi";
 import { CashJournalEditor } from "./CashJournalEditor";
 import { CashJournalPage } from "./CashJournalPage";
-import { CashDetail } from "./CashRecords";
+import { CashDetail, CashRecords } from "./CashRecords";
 import { moneyRules } from "../settlement/validation";
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -17,6 +17,69 @@ const target = { id: 21, kind: "RECEIVABLE", label: "发票 INV-A 验收 A", pro
 const entry: CashEntry = { can_manage_transfer: false, can_correct: false, can_refund: false, can_repay: false, can_review_history: false, id: 1, version: 3, source_kind: "MANUAL", business_date: "2026-10-25", payer: "客户甲", summary: "合同回款", income: "10000.00", expense: "0.00", is_opening: false, remarks: "", status: "ACTIVE", allocations: [], created_at: "2026-10-30T01:00:00Z", updated_at: "2026-10-30T02:00:00Z", allocation_status: "partial", history: [], allocated_amount: "6000.00", unallocated_amount: "4000.00", balance: null, balance_status: "OPENING_UNCONFIRMED" };
 beforeEach(() => { vi.clearAllMocks(); get.mockImplementation(async (path: string) => ok(path.endsWith("/bank-account-options") ? { items: [{ id: 1, name: "测试账户", status: "ACTIVE", field_access: fullFinanceAccess("bank") }], count: 1 } : path.endsWith("/targets") ? { items: [target], total: 1 } : path.includes("{entry_id}") ? entry : { items: [entry], total: 1 })); post.mockResolvedValue(ok(entry)); patch.mockResolvedValue(ok(entry)); });
 
+it('shows signed cash amounts in one journal column and respects each row’s field access', async () => {
+  const incomeOnly = { ...fullFinanceAccess('cash'), expense: { read: 'hidden' as const, editable: false, exportable: false } };
+  const expenseOnly = { ...fullFinanceAccess('cash'), income: { read: 'hidden' as const, editable: false, exportable: false } };
+  const items = [
+    { ...entry, id: 1, summary: '收入样本', income: '12.3', expense: '0' },
+    { ...entry, id: 2, summary: '支出样本', income: '0', expense: '7' },
+    { ...entry, id: 3, summary: '零额样本', income: '0', expense: '0.00' },
+    { ...entry, id: 4, summary: '可见收入', income: '51', expense: '0', field_access: incomeOnly },
+    { ...entry, id: 5, summary: '可见支出', income: '0', expense: '23.4', field_access: expenseOnly },
+    { ...entry, id: 6, summary: '受限支出', income: '0', expense: '9876.54', field_access: incomeOnly },
+    { ...entry, id: 7, summary: '受限收入', income: '5432.19', expense: '0', field_access: expenseOnly },
+  ];
+  get.mockImplementation(async (path: string) => ok(path.endsWith('/cash-journal') ? { items, total: items.length } : { items: [], count: 0 }));
+  render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess('cash')} /></AppProviders>);
+  await screen.findByText('收入样本');
+  const headers = screen.getAllByRole('columnheader');
+  const amountColumn = headers.indexOf(screen.getByRole('columnheader', { name: '收支（元）' }));
+  expect(screen.queryByRole('columnheader', { name: '收入（元）' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('columnheader', { name: '支出（元）' })).not.toBeInTheDocument();
+  for (const [summary, value] of [
+    ['收入样本', '+12.30'], ['支出样本', '-7.00'], ['零额样本', '0.00'],
+    ['可见收入', '+51.00'], ['可见支出', '-23.40'],
+    ['受限支出', '无权限'], ['受限收入', '无权限'],
+  ]) {
+    const row = screen.getByRole('row', { name: new RegExp(summary) });
+    expect(within(row).getAllByRole('cell')[amountColumn].textContent).toBe(value);
+  }
+  expect(screen.queryByText(/9876\.54|5432\.19/)).not.toBeInTheDocument();
+});
+
+it('keeps the shared cash records table in separate income and expense columns by default', async () => {
+  render(<AppProviders><CashRecords query={{}} canManage={false} /></AppProviders>);
+  const row = await screen.findByRole('row', { name: /合同回款/ });
+  const headers = screen.getAllByRole('columnheader');
+  const data = within(row).getAllByRole('cell');
+  expect(data[headers.indexOf(screen.getByRole('columnheader', { name: '收入（元）' }))].textContent).toBe('10000.00');
+  expect(data[headers.indexOf(screen.getByRole('columnheader', { name: '支出（元）' }))].textContent).toBe('0.00');
+  expect(screen.queryByRole('columnheader', { name: '收支（元）' })).not.toBeInTheDocument();
+});
+
+it.each(['journal', 'shared'] as const)('shows allocation status tag colors for the %s table', async context => {
+  const statuses = [
+    ['linked', '已关联', 'green'],
+    ['partial', '部分关联', 'warning'],
+    ['unlinked', '未关联', 'red'],
+    ['pending_check', '关联待核对', 'orange'],
+  ] as const;
+  const items = statuses.map(([allocation_status], index) => ({ ...entry, id: index + 1, allocation_status }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith('/cash-journal') ? { items, total: items.length } : { items: [], count: 0 }));
+  render(<AppProviders>{context === 'journal'
+    ? <CashJournalPage fieldAccess={fullFinanceAccess('cash')} />
+    : <CashRecords query={{}} canManage={false} />}
+  </AppProviders>);
+  for (const [status, label, color] of statuses) {
+    const tag = await screen.findByText(label, { selector: '.ant-tag' });
+    if (context === 'journal' || status === 'pending_check') {
+      expect(tag).toHaveClass(`ant-tag-${color}`);
+    } else {
+      expect(tag.className).not.toMatch(/\bant-tag-(green|warning|red|orange)\b/);
+    }
+  }
+});
+
 it.each([true, false])('shows bank provenance only with source field access %s', async allowed => {
   const fields = fullFinanceAccess('cash');
   fields.source_kind = { read: allowed ? 'full' : 'hidden', editable: false, exportable: false };
@@ -24,12 +87,45 @@ it.each([true, false])('shows bank provenance only with source field access %s',
   render(<AppProviders><CashDetail entryId={1} canManage={false} onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
   expect(await screen.findByText('未分类')).toBeInTheDocument();
   if (allowed) {
-    expect(screen.getByRole('link', { name: '查看来源' })).toHaveAttribute('href', '/finance/banking?batch=71');
+    get.mockImplementation(async (path: string) => path.includes('bank-imports') ? { error: { detail: '无权查看导入批次' }, response: new Response(null, { status: 403 }) } : ok({ ...entry, source_kind: 'BANK_IMPORT', purpose: 'UNCLASSIFIED', bank_import_batch_id: 71, bank_import_row_id: 81, field_access: fields }));
+    fireEvent.click(screen.getByRole('button', { name: '查看来源' }));
+    // The batch opens over the entry instead of navigating away from it (antd shares one test label id, so match titles).
+    expect(await screen.findByText('导入批次 #71')).toBeInTheDocument();
+    expect(screen.getByText('收支详情')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/bank-imports/{batch_id}', expect.objectContaining({ params: { path: { batch_id: 71 } } })));
     expect(screen.queryByText('原始行 #81')).not.toBeInTheDocument();
   } else {
-    expect(screen.queryByRole('link', { name: '查看来源' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '查看来源' })).not.toBeInTheDocument();
     expect(screen.queryByText('原始行 #81')).not.toBeInTheDocument();
   }
+});
+
+it('does not link an imported entry back to the batch already on screen', async () => {
+  get.mockResolvedValue(ok({ ...entry, source_kind: 'BANK_IMPORT', bank_import_batch_id: 71 }));
+  render(<AppProviders><CashDetail entryId={1} canManage={false} readOnly currentBatchId={71} onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('合同回款')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '查看来源' })).not.toBeInTheDocument();
+});
+
+it.each([true, false])('keeps entry actions out of read-only browsing and points to the journal (read-only %s)', async readOnly => {
+  get.mockResolvedValue(ok({ ...entry, can_refund: true, can_correct: true }));
+  render(<AppProviders><CashDetail entryId={1} canManage={false} readOnly={readOnly} onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('合同回款')).toBeInTheDocument();
+  if (readOnly) {
+    expect(screen.queryByRole('button', { name: '登记退款' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '更正流水' })).not.toBeInTheDocument();
+    expect(screen.getByText(/此处仅供查看/)).toBeInTheDocument();
+  } else {
+    expect(screen.getByRole('button', { name: '登记退款' })).toBeInTheDocument();
+    expect(screen.queryByText(/此处仅供查看/)).not.toBeInTheDocument();
+  }
+});
+
+it('shows no journal hint in read-only browsing when the entry offers no actions', async () => {
+  render(<AppProviders><CashDetail entryId={1} canManage={false} readOnly onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('合同回款')).toBeInTheDocument();
+  expect(screen.queryByText(/此处仅供查看/)).not.toBeInTheDocument();
 });
 
 it.each([true, false])('filters a bank account only with full account-field permission %s', async allowed => {
@@ -114,9 +210,9 @@ function input(label: string, value: string) { fireEvent.change(screen.getByLabe
 it("creates one actual income with a controlled allocation and retains the unallocated part", async () => {
   const saved = vi.fn();
   render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} open canManage direction="income" onClose={vi.fn()} onSaved={saved} /></AppProviders>);
-  input("实际收付日期", "2026-10-25"); input("摘要", "客户回款"); input("付款人", "客户甲"); input("本次实际收入（CNY）", "10000");
-  await selectTarget(); input("本次关联金额（CNY）", "6000");
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("保存后未关联：4000.00 CNY"));
+  input("实际收付日期", "2026-10-25"); input("摘要", "客户回款"); input("付款人", "客户甲"); input("本次实际收入（元）", "10000");
+  await selectTarget(); input("本次关联金额（元）", "6000");
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("保存后未关联：4000.00 元"));
   await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled());
   fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/));
   fireEvent.click(screen.getByRole("button", { name: "保存日记账" }));
@@ -128,7 +224,7 @@ it("creates one actual income with a controlled allocation and retains the unall
 
 it("rejects over-allocation before sending a request", async () => {
   render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} open canManage entry={entry} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  await selectTarget(); input("本次关联金额（CNY）", "4000.01");
+  await selectTarget(); input("本次关联金额（元）", "4000.01");
   fireEvent.click(screen.getByRole("button", { name: "保存追加关联" }));
   expect(await screen.findByText("关联金额合计不能超过本次可用金额")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
@@ -137,10 +233,10 @@ it("rejects over-allocation before sending a request", async () => {
 it("preserves a failed append and its idempotency key while guarding duplicate clicks", async () => {
   post.mockResolvedValue({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) });
   render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} open canManage entry={entry} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
-  await selectTarget(); input("本次关联金额（CNY）", "3000");
+  await selectTarget(); input("本次关联金额（元）", "3000");
   fireEvent.click(screen.getByRole("button", { name: "保存追加关联" }));
   await screen.findByText(/版本冲突/);
-  expect(screen.getByLabelText("本次关联金额（CNY）")).toHaveValue("3000");
+  expect(screen.getByLabelText("本次关联金额（元）")).toHaveValue("3000");
   const body = post.mock.calls[0][1].body;
   expect(body).toEqual({ version: 3, idempotency_key: expect.any(String), allocations: [{ receivable_id: 21, amount: "3000" }] });
   post.mockReturnValue(new Promise(() => {}));
@@ -210,22 +306,78 @@ it("starts the journal chrome with the query controls, without a list heading or
   expect(page).toHaveAttribute("tabindex", "-1");
 });
 
-it("places income and expense after the journal filters and hides both without creation rights", async () => {
-  const view = render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate /></AppProviders>);
+it("places import after expense and hides unauthorized journal actions", async () => {
+  const view = render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate canImport /></AppProviders>);
   const toolbar = screen.getByRole("toolbar", { name: "日记账操作" });
   const income = within(toolbar).getByRole("button", { name: "登记收入" });
   const expense = within(toolbar).getByRole("button", { name: "登记支出" });
   const status = screen.getByRole("combobox", { name: "筛选记账状态" });
   expect(status.closest(".cash-filters")).toContainElement(toolbar);
   expect(status.compareDocumentPosition(income) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(toolbar).getAllByRole("button")).toEqual([income, expense]);
+  const importButton = within(toolbar).getByRole("button", { name: "导入流水" });
+  expect(within(toolbar).getAllByRole("button")).toEqual([income, expense, importButton]);
+  expect(importButton).not.toHaveClass("ant-btn-primary");
   expect(income).toHaveClass("ant-btn-primary");
-  expect(expense).toHaveClass("ant-btn-primary");
+  expect(expense).not.toHaveClass("ant-btn-primary");
   const firstColumn = await screen.findByRole("columnheader", { name: "实际收付日期" });
   expect(toolbar.compareDocumentPosition(firstColumn) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   view.rerender(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate={false} canAllocate={false} /></AppProviders>);
   expect(screen.queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记支出" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "导入流水" })).not.toBeInTheDocument();
+});
+
+async function previewStatement() {
+  fireEvent.click(screen.getByRole("button", { name: "导入流水" }));
+  expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+  const accounts = screen.getByRole("combobox", { name: "银行账户" });
+  await waitFor(() => expect(accounts).toBeEnabled());
+  fireEvent.mouseDown(accounts);
+  fireEvent.click(await screen.findByTitle(/测试账户/));
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+  expect(screen.queryByRole("checkbox", { name: "确认本方账户" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("流水文件"), { target: { files: [new File(["synthetic"], "statement.xlsx")] } });
+  fireEvent.click(screen.getByRole("button", { name: /^预\s*览$/ }));
+}
+
+it.each([true, false])("imports to an explicitly selected account without manual entry rights (bank page access: %s)", async canViewBankAccounts => {
+  post.mockResolvedValue(ok({ id: 9, status: "CONFIRMED", warnings: [], field_access: fullFinanceAccess("bank_import") }));
+  render(<AppProviders><CashJournalPage canImport canViewBankAccounts={canViewBankAccounts} /></AppProviders>);
+  const toolbar = within(screen.getByRole("toolbar", { name: "日记账操作" }));
+  expect(toolbar.getAllByRole("button")).toEqual([toolbar.getByRole("button", { name: "导入流水" })]);
+  await previewStatement();
+  await screen.findByRole("button", { name: /^完\s*成$/ });
+  expect(post).toHaveBeenCalledOnce();
+  const options = post.mock.calls[0][1];
+  expect(options.body.account_id).toBe(1);
+  expect(options.bodySerializer().has("confirm_account")).toBe(false);
+  expect(Boolean(screen.queryByText(/银行账户 → 账户详情 → 导入记录/))).toBe(canViewBankAccounts);
+});
+
+it("keeps the batch in preview after confirming the account opening", async () => {
+  const preview = { id: 9, version: 1, account_id: 1, status: "PREVIEW", opening_confirmed: false, can_open: true, rows: [], capabilities: { can_confirm: true }, field_access: fullFinanceAccess("bank_import") };
+  const account = { id: 1, version: 1, field_access: fullFinanceAccess("bank") };
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation((path: string, options: unknown) => path.endsWith("/bank-accounts/{account_id}") ? Promise.resolve(ok(account))
+    : path.endsWith("/bank-imports/{batch_id}") ? Promise.resolve(ok({ ...preview, opening_confirmed: true })) : originalGet(path, options));
+  post.mockResolvedValueOnce(ok(preview)).mockResolvedValueOnce(ok(account));
+  render(<AppProviders><CashJournalPage canImport /></AppProviders>);
+  await previewStatement();
+  fireEvent.click(await screen.findByRole("button", { name: "确认期初" }));
+  await screen.findByLabelText("期初日期");
+  input("期初日期", "2026-10-01"); input("期初余额", "0.00"); input("凭证依据", "测试回单"); input("处理原因", "首次入账");
+  fireEvent.click(screen.getByRole("button", { name: /^确\s*认$/ }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "确认期初" })).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "确认入账" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^完\s*成$/ })).not.toBeInTheDocument();
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/cash-journal"))).toHaveLength(1);
+});
+
+it("promotes expense to the single primary action when income cannot be recorded", () => {
+  render(<AppProviders><CashJournalPage fieldAccess={{ ...fullFinanceAccess("cash"), income: { read: "full", editable: false, exportable: false } }} canCreate canAllocate /></AppProviders>);
+  const toolbar = screen.getByRole("toolbar", { name: "日记账操作" });
+  expect(within(toolbar).queryByRole("button", { name: "登记收入" })).not.toBeInTheDocument();
+  expect(within(toolbar).getByRole("button", { name: "登记支出" })).toHaveClass("ant-btn-primary");
 });
 
 it.each([
@@ -243,8 +395,8 @@ it.each([
 });
 
 it.each([
-  { action: "登记收入", amount: "本次实际收入（CNY）", counterparty: "付款人", otherAmount: "本次实际支出（CNY）" },
-  { action: "登记支出", amount: "本次实际支出（CNY）", counterparty: "收款人", otherAmount: "本次实际收入（CNY）" },
+  { action: "登记收入", amount: "本次实际收入（元）", counterparty: "付款人", otherAmount: "本次实际支出（元）" },
+  { action: "登记支出", amount: "本次实际支出（元）", counterparty: "收款人", otherAmount: "本次实际收入（元）" },
 ])("opens $action in a centered form and cancellation neither saves nor retains draft values", async ({ action, amount, counterparty, otherAmount }) => {
   render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess("cash")} canCreate canAllocate /></AppProviders>);
   fireEvent.click(within(screen.getByRole("toolbar", { name: "日记账操作" })).getByRole("button", { name: action }));
@@ -277,7 +429,7 @@ it("blocks a deferred valid form submission after maintenance permission is revo
   try {
     const props = { open: true, entry, onClose: vi.fn(), onSaved: vi.fn() };
     const view = render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} {...props} canManage /></AppProviders>);
-    await selectTarget(); input("本次关联金额（CNY）", "3000");
+    await selectTarget(); input("本次关联金额（元）", "3000");
     await waitFor(() => expect(validator).toHaveBeenCalled());
     defer = true;
     fireEvent.click(screen.getByRole("button", { name: "保存追加关联" }));
@@ -308,7 +460,7 @@ it("changes the existing expense allocation with the released capacity", async (
   const allocation = { id: 'c83bf4f2-3789-4855-9dd6-739ce94208dd', finance_approval_id: 31, amount: '6000.00', category: 'PROJECT_PAYMENT', field_access: fullFinanceAccess('cash') };
   render(<AppProviders><CashJournalEditor open canManage entry={withFinanceFields({ ...entry, income: '0.00', expense: '10000.00', allocations: [allocation] }, 'cash')} allocation={allocation} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
   fireEvent.change(screen.getByRole('textbox', { name: '更正原因' }), { target: { value: '分配更正' } });
-  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（CNY）' }), { target: { value: '5000.00' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（元）' }), { target: { value: '5000.00' } });
   fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal/{entry_id}/allocations/{allocation_id}', expect.objectContaining({ body: expect.objectContaining({ version: 3, finance_approval_id: 31, amount: '5000.00', reason: '分配更正' }) })));
 });
@@ -316,7 +468,7 @@ it("changes the existing expense allocation with the released capacity", async (
 it("preselects the approval context in the existing append editor", async () => {
   render(<AppProviders><CashJournalEditor open canManage entry={withFinanceFields({ ...entry, income: '0.00', expense: '10000.00' }, 'cash')} approvalContext={{ id: 32, label: '合成审批' }} onClose={vi.fn()} onSaved={vi.fn()} /></AppProviders>);
   expect(screen.getByText('合成审批')).toBeInTheDocument();
-  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（CNY）' }), { target: { value: '1000.00' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '本次关联金额（元）' }), { target: { value: '1000.00' } });
   fireEvent.click(screen.getByRole('button', { name: '保存追加关联' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/cash-journal/{entry_id}/allocations', expect.objectContaining({ body: expect.objectContaining({ allocations: [{ finance_approval_id: 32, amount: '1000.00' }] }) })));
 });

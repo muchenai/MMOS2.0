@@ -1,0 +1,117 @@
+"""验收原单税额的确认、更正与历史补录。"""
+
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from ninja.errors import HttpError
+
+from erp_server.business import validated
+from modules.iam.services import project_reviewer_eligible
+
+from ..acceptance_schemas import AcceptanceTaxCorrection
+from ..models.acceptance import AcceptanceBatch, AcceptanceStatus
+from .access import project_for_actor
+from .settlement_access import operation_allowed
+
+
+def validate_tax(basis, tax, amount, *, required=False):
+    if basis is None and required:
+        raise HttpError(422, "请确认原单是否含税，并填写含税批次的实际税额")
+    if basis == "INCLUSIVE":
+        if tax is None or not 0 <= tax < amount:
+            raise HttpError(422, "本批实际税额须大于等于零且小于原单金额")
+    elif tax is not None:
+        raise HttpError(422, "仅含税原单可填写本批实际税额")
+
+
+def review_tax(batch, data):
+    basis, tax = data.get("tax_basis"), data.get("tax_amount")
+    if basis is None and tax is None:
+        basis, tax = batch.tax_basis, batch.tax_amount
+    validate_tax(basis, tax, batch.amount, required=True)
+    return basis, tax
+
+
+def tax_snapshot(batch):
+    net = None
+    if batch.tax_confirmed_at and batch.tax_basis:
+        net = batch.amount if batch.tax_basis == "EXCLUSIVE" else batch.amount - batch.tax_amount
+    return {
+        "tax_basis": batch.tax_basis,
+        "tax_amount": str(batch.tax_amount) if batch.tax_amount is not None else None,
+        "net_amount": str(net) if net is not None else None,
+        "tax_confirmed_by_id": batch.tax_confirmed_by_id,
+        "tax_confirmed_at": batch.tax_confirmed_at.isoformat() if batch.tax_confirmed_at else None,
+    }
+
+
+def can_correct_tax(actor, batch, *, authorization=None):
+    if batch.status != AcceptanceStatus.ACCEPTED:
+        return False
+    submits = [event for event in batch.events.all() if event.action == "SUBMIT"]
+    original = submits[0].recorded_by_id if submits else batch.submitted_by_id
+    if original is None or actor.pk in {original, batch.submitted_by_id}:
+        return False
+    qualified = (
+        authorization.reviewer_eligible if authorization else project_reviewer_eligible(actor)
+    )
+    return qualified and operation_allowed(
+        actor, batch.project, "annotation.approve_acceptance", authorization=authorization
+    )
+
+
+@transaction.atomic
+def correct_acceptance_tax(actor, acceptance_id, data):
+    from .acceptances import _actor, _event, _snapshot, _write_result
+    from .quotations import fingerprint
+
+    actor = _actor(actor)
+    data = validated(AcceptanceTaxCorrection, data)
+    pointer = get_object_or_404(AcceptanceBatch.objects.only("project_id"), pk=acceptance_id)
+    project = project_for_actor(actor, pointer.project_id, lock=True)
+    batch = get_object_or_404(
+        AcceptanceBatch.objects.select_for_update(), project=project, pk=acceptance_id
+    )
+    batch.project = project
+    if batch.status != AcceptanceStatus.ACCEPTED:
+        raise HttpError(409, "仅已通过的验收批次可以补录或更正税额")
+    if not can_correct_tax(actor, batch):
+        raise PermissionDenied
+    key = fingerprint(data.pop("idempotency_key"))
+    intent = fingerprint(data)
+    previous = batch.events.filter(
+        action="TAX_CORRECT", recorded_by=actor, after__request_key=key
+    ).first()
+    if previous:
+        if previous.after.get("request_hash") != intent:
+            raise HttpError(409, "更正键已用于其他内容")
+        return _write_result(actor, batch)
+    if batch.version != data["version"]:
+        raise HttpError(409, "验收记录已更新，请刷新后重试")
+    validate_tax(data["tax_basis"], data["tax_amount"], batch.amount, required=True)
+    before = _snapshot(batch)
+    batch.tax_basis, batch.tax_amount = data["tax_basis"], data["tax_amount"]
+    batch.tax_confirmed_at = timezone.now()
+    batch.tax_confirmed_by = batch.updated_by = actor
+    batch.version += 1
+    batch.save(
+        update_fields=[
+            "tax_basis",
+            "tax_amount",
+            "tax_confirmed_at",
+            "tax_confirmed_by",
+            "updated_by",
+            "updated_at",
+            "version",
+        ]
+    )
+    _event(
+        actor,
+        batch,
+        "TAX_CORRECT",
+        before,
+        data["reason"],
+        {"request_key": key, "request_hash": intent},
+    )
+    return _write_result(actor, batch)

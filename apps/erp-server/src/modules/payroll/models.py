@@ -301,12 +301,12 @@ class PositionCostImportArchive(models.Model):
 
 
 class TrainingSubsidyPayable(models.Model):
-    """One effective payable per candidate's two-day training."""
+    """One effective payable per candidate's confirmed training."""
 
     candidate = models.OneToOneField("hr.Candidate", on_delete=models.PROTECT)
     basis = models.CharField(max_length=24)
-    days = models.DecimalField(max_digits=2, decimal_places=1)
-    amount = models.PositiveIntegerField()
+    days = models.DecimalField(max_digits=30, decimal_places=8)
+    amount = models.DecimalField(max_digits=32, decimal_places=8)
     revisions = models.JSONField(default=list, blank=True)
     downstream_locked_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -314,7 +314,7 @@ class TrainingSubsidyPayable(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(days__gte=0, days__lte=2),
+                condition=models.Q(days__gte=0),
                 name="payroll_training_subsidy_days_range",
             ),
             models.CheckConstraint(
@@ -325,3 +325,25 @@ class TrainingSubsidyPayable(models.Model):
 
     def __str__(self):
         return f"TrainingSubsidyPayable:{self.pk}"
+
+
+class MonthlyCostLabelRate(models.Model):
+    month = models.DateField()
+    label = models.CharField(max_length=32)
+    daily_rate = models.DecimalField(max_digits=12, decimal_places=2)
+    reference_salary_lower = models.PositiveIntegerField(null=True, blank=True)
+    reference_salary_upper = models.PositiveIntegerField(null=True, blank=True)
+    source_record_id = models.CharField(max_length=128, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=["month", "label"], name="payroll_month_label_rate_uq"),
+            models.CheckConstraint(
+                condition=models.Q(daily_rate__gt=0), name="payroll_label_rate_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.month:%Y-%m} {self.label}"

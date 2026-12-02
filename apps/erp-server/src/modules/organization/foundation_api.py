@@ -8,6 +8,7 @@ from .foundation_schemas import (
     DepartmentInitializationOut,
     DepartmentProfileInput,
     ManagerOption,
+    PositionConfigurationOptions,
     PositionProfileInput,
     StructureDeleted,
     StructureDeleteInput,
@@ -15,6 +16,13 @@ from .foundation_schemas import (
 from .schemas import OrganizationOut, PositionOut
 
 router = Router(tags=["organization"])
+
+
+@router.get(
+    "position-configuration-options", response={200: PositionConfigurationOptions, **ERRORS}
+)
+def position_configuration_options(request, company_id: int):
+    return services.position_configuration_options(request.auth, company_id=company_id)
 
 
 @router.post("departments", response={200: OrganizationOut, **ERRORS})

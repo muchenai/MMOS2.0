@@ -1,6 +1,7 @@
 import type { Acceptance } from "../features/settlement/api";
 
 export const acceptance: Acceptance = {
+  can_correct_tax: false,
   acceptance_id: 5,
   project_id: 12,
   project_name: "合成验收项目",

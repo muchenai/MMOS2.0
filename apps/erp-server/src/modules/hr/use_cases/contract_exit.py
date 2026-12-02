@@ -27,7 +27,17 @@ EXIT_SOURCE_RESIGNATION = "resignation_link"
 EXIT_SOURCE_LATE_SIGNATURE = "resignation_link_late_signature"
 
 MAIN_KINDS = ("劳动", "劳务", "实习")
-AUXILIARY_KINDS = ("保密", "NDA", "竞业", "培训服务期", "培训协议")
+# 保密、竞业、知识产权等约定独立于劳动关系，按各自期限与终止事实继续判断。
+AUXILIARY_KINDS = (
+    "保密",
+    "NDA",
+    "竞业",
+    "知识产权",
+    "专利",
+    "著作权",
+    "培训服务期",
+    "培训协议",
+)
 
 SIGNED_STATES = {"signed", "archived"}
 

@@ -27,6 +27,19 @@ def amount_permissions(actor, project, *, auth=None):
     auth = auth or authorization(actor)
     assigned = auth.get("member_permissions", {}).get(project.pk, ())
     standing = standing_amount_permissions(project, auth)
+    former = getattr(project, "operating_former_reader", None)
+    if former is not None:
+        # 只在看板已按本人任期裁剪的读模型上恢复本人金额权限。
+        return {
+            key: not _denied(auth, code, former)
+            and not _denied(auth, code, project.pm_id)
+            and (
+                not auth["granular"]
+                or _matches(auth["scopes"].get("annotation." + code, "none"), former, former)
+                or key in assigned
+            )
+            for key, code in AMOUNT_CODES.items()
+        }
     return {key: allowed or key in assigned for key, allowed in standing.items()}
 
 
@@ -44,6 +57,16 @@ def report_amount_permissions(project, auth):
         and not _denied(auth, "view_project_output", project.pm_id),
         "personnel_cost_allowed": standing["cost"],
     }
+
+
+def amount_permission_map(actor, projects, *, auth):
+    return {p.pk: amount_permissions(actor, p, auth=auth) for p in projects}
+
+
+def subtotal_permissions(actor, projects, *, auth):
+    if not projects:
+        return aggregate_amount_permissions(actor, projects, auth=auth)
+    return {k: any(p.operating_amounts[k] for p in projects) for k in AMOUNT_CODES}
 
 
 def aggregate_amount_permissions(actor, projects, *, auth=None):

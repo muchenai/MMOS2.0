@@ -84,9 +84,17 @@ def _field_names(fields, mapping):
 
 
 def _text(value):
-    if isinstance(value, list) and all(
-        isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str)
-        for part in value
+    # 1.0 表格的部分文本字段被切换成 URL 类型（段内 type 为 "url" 且带 link），
+    # 其 text 内容仍是有效文本，按文本提取，避免整条记录被判无效。
+    if (
+        isinstance(value, list)
+        and value
+        and all(
+            isinstance(part, dict)
+            and part.get("type") in ("text", "url")
+            and isinstance(part.get("text"), str)
+            for part in value
+        )
     ):
         value = "".join(part["text"] for part in value)
     if not isinstance(value, str):

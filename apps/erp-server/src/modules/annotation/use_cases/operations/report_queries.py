@@ -27,6 +27,8 @@ from .amount_access import (
     standing_amount_permissions,
 )
 from .amount_projection import report_projection
+from .report_manager_scope import ReportManagerScope, partial_week, scoped_week_data
+from .trial_costs import prepare_trial_costs
 from .week_scope import project_week_scope, project_week_scopes
 
 VALUE_KEYS = ("automatic_quantity", "output_value", "total_cost", "profit", "profit_margin")
@@ -133,9 +135,56 @@ def report_lookups(project, auth, values):
     }
 
 
-def report_result(actor, report, *, auth=None, include_audit=True, scope=None):
+def report_result(actor, report, *, auth=None, include_audit=True, scope=None, manager_scope=None):
     auth = auth or authorization(actor)
     project = report.project
+    historical = manager_scope is not None and project.pk in manager_scope.historical
+    windows = manager_scope.week_windows(project.pk, report.week_start) if manager_scope else None
+    permissions = (
+        manager_scope.permissions(project, auth)
+        if manager_scope
+        else report_amount_permissions(project, auth)
+    )
+    if windows == []:
+        raise Http404
+    if partial_week(windows, report.week_start):
+        # 周级备注、人工费用、审计及人员明细均无法切分，使用逐日结果填充只读投影。
+        result = {
+            "id": report.pk,
+            "project_id": project.pk,
+            "project_name": project.project_name,
+            "project_code": project.project_code,
+            "pm_id": project.pm_id,
+            "pm_name": project.pm.name if project.pm else "",
+            "week_start": report.week_start,
+            "week_end": report.week_start + timedelta(days=6),
+            "first_submitted_at": report.first_submitted_at,
+            "updated_at": report.updated_at,
+            "version": report.version,
+            "comment_version": report.comment_version,
+            "checked_quantity": "",
+            "subsidy": None,
+            "extra_cost": None,
+            "deviation": "",
+            "measures": "",
+            "plan_quantity": None,
+            "staffing_plan": "",
+            "remarks": "",
+            "pmo_comment": "",
+            "can_edit": False,
+            "can_comment": False,
+            "confirmation_status": "CONFIRMED",
+            "calculation_status": report.calculation_status,
+            "computed_at": report.computed_at,
+            "input_version": report.desired_version,
+            "calculated_version": report.calculation_version,
+            "baseline_version": report.result.get("baseline_version", ""),
+            "audit": [],
+            "financial_summary": None,
+            **scoped_week_data(report, manager_scope, windows),
+        }
+        return report_projection(result, **permissions)
+    include_audit = include_audit and not historical
     computed = computation_projection(report)
     computed["calculation_detail"] = calculation_detail_projection(
         report, computed, include_rows=include_audit
@@ -198,7 +247,7 @@ def report_result(actor, report, *, auth=None, include_audit=True, scope=None):
         else [],
     }
 
-    return report_projection(result, **report_amount_permissions(project, auth))
+    return report_projection(result, **permissions)
 
 
 def financial_summary(actor, project_id):
@@ -304,9 +353,27 @@ def scoped_reports(actor, *, auth=None):
 
 def detail(actor, report_id):
     auth = authorization(actor)
-    return report_result(
-        actor, get_object_or_404(scoped_reports(actor, auth=auth), pk=report_id), auth=auth
+    current = scoped_reports(actor, auth=auth).filter(pk=report_id).first()
+    if current is not None:
+        return report_result(actor, current, auth=auth)
+    row = get_object_or_404(
+        OperatingWeeklyReport.objects.select_related(
+            "project__pm", "project__parent", "project__mentor_pm"
+        ),
+        pk=report_id,
     )
+    scope = ReportManagerScope(
+        actor,
+        auth,
+        project_id=row.project_id,
+        start=row.week_start,
+        end=row.week_start + timedelta(days=6),
+    )
+    if row.project_id not in scope.historical:
+        raise Http404
+    if partial_week(scope.week_windows(row.project_id, row.week_start), row.week_start):
+        prepare_trial_costs([row])
+    return report_result(actor, row, auth=auth, manager_scope=scope)
 
 
 def page(
@@ -325,7 +392,12 @@ def page(
     if offset < 0 or not 1 <= limit <= 200 or start and end and start > end:
         raise HttpError(422, "查询范围不合法")
     auth = authorization(actor)
-    rows = scoped_reports(actor, auth=auth)
+    manager_scope = ReportManagerScope(
+        actor, auth, start=start, end=end, pm_id=pm_id, project_id=project_id
+    )
+    rows = OperatingWeeklyReport.objects.filter(manager_scope.report_filter()).select_related(
+        "project__pm", "project__requirement", "project__parent", "project__mentor_pm"
+    )
     if has_issues:
         rows = rows.filter(
             ~Q(calculation_status="SUCCEEDED")
@@ -341,8 +413,6 @@ def page(
         rows = rows.filter(calculation_status=calculation_status)
     if project_id is not None:
         rows = rows.filter(project_id=project_id)
-    if pm_id is not None:
-        rows = rows.filter(project__pm_id=pm_id)
     if start:
         rows = rows.filter(week_start__gte=start - timedelta(days=6))
     if end:
@@ -361,6 +431,15 @@ def page(
         rows = rows.annotate(week_label=Cast("week_start", output_field=CharField())).filter(match)
     total = rows.count()
     selected = list(rows.order_by("-week_start", "-pk")[offset : offset + limit])
+    prepare_trial_costs(
+        [
+            row
+            for row in selected
+            if partial_week(
+                manager_scope.week_windows(row.project_id, row.week_start), row.week_start
+            )
+        ]
+    )
     scopes = project_week_scopes(
         {row.project_id: row.project for row in selected}.values(),
         {row.week_start for row in selected},
@@ -373,6 +452,7 @@ def page(
                 auth=auth,
                 include_audit=False,
                 scope=scopes[row.project_id, row.week_start],
+                manager_scope=manager_scope,
             )
             for row in selected
         ],
@@ -380,25 +460,60 @@ def page(
     }
 
 
-def projects(actor, *, search="", offset=0, limit=200):
+def projects(actor, *, search="", offset=0, limit=200, start=None, end=None):
     if offset < 0 or not 1 <= limit <= 200:
         raise HttpError(422, "分页范围不合法")
     auth = authorization(actor)
-    rows = visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
-    if search:
-        rows = rows.filter(Q(project_name__icontains=search) | Q(project_code__icontains=search))
+    match = Q(project_name__icontains=search) | Q(project_code__icontains=search) if search else Q()
+    if start is not None or end is not None:
+        from .dashboard_scope import dashboard_pool
+        from .periods import DateRange
+
+        if not start or not end or end < start or (end - start).days > 366:
+            raise HttpError(422, "项目查询期间不合法")
+        rows = sorted(
+            dashboard_pool(actor, auth, [DateRange(start, end)], selection=match),
+            key=lambda p: (p.project_code, p.pk),
+        )
+        total = len(rows)
+    else:
+        rows = (
+            visible_operating_projects(actor, auth=auth, member_actions=("weekly_read",))
+            .filter(match)
+            .order_by("project_code", "pk")
+        )
+        total = rows.count()
+    selected = list(rows[offset : offset + limit])
+    managers = {
+        p.pk: sorted({seg.manager_id for seg in p.operating_segments if seg.manager_id is not None})
+        for p in selected
+        if hasattr(p, "operating_segments")
+    }
+    from modules.hr.models import Person
+
+    names = dict(
+        Person.objects.filter(pk__in={pk for ids in managers.values() for pk in ids}).values_list(
+            "pk", "name"
+        )
+    )
     return {
         "items": [
             {
+                "managers": [
+                    {"id": pk, "name": names[pk]} for pk in managers[row.pk] if pk in names
+                ]
+                if row.pk in managers
+                else None,
                 "id": row.pk,
                 "name": row.project_name,
+                "group_id": row.parent_id or row.pk,
                 "code": row.project_code,
                 "pm_id": row.pm_id,
                 "pm_name": row.pm.name if row.pm else "",
                 "can_submit": can_edit(auth, row),
                 "amount_permissions": amount_permissions(actor, row, auth=auth),
             }
-            for row in rows.order_by("project_code", "pk")[offset : offset + limit]
+            for row in selected
         ],
-        "total": rows.count(),
+        "total": total,
     }

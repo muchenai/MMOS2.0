@@ -79,7 +79,9 @@ def access_ended_user_ids(now):
 
 
 def person_access_ended(user_id):
-    return User.objects.filter(pk=user_id, pk__in=access_ended_user_ids(timezone.now())).exists()
+    from .active_users import user_access_ended
+
+    return user_access_ended(user_id)
 
 
 @transaction.atomic

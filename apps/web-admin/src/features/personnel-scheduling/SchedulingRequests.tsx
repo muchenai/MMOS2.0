@@ -1,12 +1,14 @@
+import type { ReactNode } from 'react';
 import type { TableColumnsType } from 'antd';
 import { Tag } from 'antd';
 import type { Row } from './api';
 import { label } from './labels';
 
-export function renderPersonnelIdentity(row: Row, showKind = false) {
+export function renderPersonnelIdentity(row: Row, showKind = false, name?: ReactNode, match?: ReactNode) {
   return (
     <>
-      <strong>{row.name}</strong>
+      <strong>{name ?? row.name}</strong>
+      {match}
       <small>{row.employee_no || '待核实'}{showKind && ` · ${label(row.kind)}`}</small>
     </>
   );
@@ -30,7 +32,15 @@ export const periodColumn: TableColumnsType<Row>[number] = {
 export const statusColumn: TableColumnsType<Row>[number] = {
   title: '状态',
   width: 120,
-  render: (_, r) => (r.status ? <Tag>{label(r.status)}</Tag> : '—'),
+  render: (_, r) =>
+    !r.status && !r.overdue ? (
+      '—'
+    ) : (
+      <>
+        {r.status && <Tag>{label(r.status)}</Tag>}
+        {r.overdue && <Tag color="warning">{label('loan_overdue')}</Tag>}
+      </>
+    ),
 };
 export const requestColumns: TableColumnsType<Row> = [
   {

@@ -187,6 +187,24 @@ def test_dashboard_read_preserves_each_independent_panel(portfolio, granularity,
     assert actual == expected
 
 
+def test_only_full_week_preview_builds_calculation_detail(portfolio, monkeypatch):
+    from modules.annotation.services import operating_week_preview
+    from modules.annotation.use_cases.operations import calculation_detail
+
+    actor, projects = portfolio
+    project = projects[0]
+    preview = operating_week_preview(actor, project.pk, TODAY)
+    rows = preview["calculation_detail"]["rows"]
+    assert [(row["date"], row["cost"]) for row in rows] == [(TODAY.isoformat(), "200")]
+
+    def unexpected_detail(*args, **kwargs):
+        pytest.fail("Dashboard previews must not build weekly report calculation details")
+
+    monkeypatch.setattr(calculation_detail, "build_calculation_detail", unexpected_detail)
+    data = dashboard.dashboard_read(actor, selected_date=TODAY, project_ids=str(project.pk))
+    assert data["summary"]["totals"]["cost"]["value"] == preview["total_cost"] == "200"
+
+
 @pytest.mark.parametrize("issue_project,issue_day", [(1, WEEKS[0]), (0, TODAY), (0, WEEKS[0])])
 def test_dashboard_read_keeps_source_issue_counts_in_panel_scope(
     portfolio, monkeypatch, issue_project, issue_day
@@ -303,10 +321,14 @@ def test_dashboard_read_preserves_saved_and_incomplete_results(portfolio, status
     assert result["trend"] == dashboard.trend(actor, kind="week", **args)
     assert result["comparison"] == dashboard.comparison(actor, **args, mode="custom")
     assert result["periods"] == dashboard.comparison_periods(actor, **args)
-    assert result["summary"]["totals"]["value"]["value"] == ("0" if status == "SUCCEEDED" else None)
-    if status != "SUCCEEDED":
+    complete = status == "SUCCEEDED" or status == "FAILED" and selected_date != TODAY
+    expected = "0" if complete else None
+    metric = result["summary"]["totals"]["value"]
+    assert metric["value"] == expected
+    assert metric["subtotal"] == (None if status == "PENDING" else "0")
+    assert result["comparison"]["items"][0]["value"] == expected
+    if status == "PENDING":
         assert result["summary"]["incomplete_project_count"] == 1
-        assert result["comparison"]["items"][0]["value"] is None
 
 
 def test_dashboard_read_http_contract_and_fresh_login_revocation(portfolio, client):
@@ -456,6 +478,8 @@ def test_saved_reports_keep_manual_zero_and_calculation_state(portfolio, status,
     assert result["unconfirmed_week_count"] == 0
     assert result["totals"]["value"]["confirmed"] is True
     assert result["totals"]["value"]["value"] == ("0" if status == "SUCCEEDED" else None)
+    assert result["totals"]["value"]["subtotal"] == (None if status == "PENDING" else "0")
+    assert bool(result["totals"]["value"].get("stale_ranges")) == (status == "FAILED")
     saved.refresh_from_db()
     assert saved.checked_quantity == "0"
     assert saved.calculation_status == status
@@ -633,7 +657,7 @@ def test_one_week_uses_distinct_position_cost_versions_across_month_boundary(
     assert report.result["daily"][2]["cost"] == "400"
 
 
-@pytest.mark.parametrize("next_day_source", ["fact", "failed_job"])
+@pytest.mark.parametrize("next_day_source", ["fact", "row_failure", "unread_job"])
 def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
     portfolio, monkeypatch, next_day_source
 ):
@@ -647,6 +671,8 @@ def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
         fact.work_date = next_day
         fact.save()
     else:
+        # A row failure read the source and blocks the day; a whole-read failure
+        # read nothing, so the week's earlier import stays in effect (2.15.0 §8).
         config = ProjectOutputConfiguration.objects.get(project=project)
         ProjectOutputSyncJob.objects.create(
             project=project,
@@ -656,6 +682,7 @@ def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
             logical_source_id=config.logical_source_id,
             source_version=config.version,
             status="FAILED",
+            error_code="row_errors" if next_day_source == "row_failure" else "feishu_unavailable",
         )
     monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 10, 30, 15, 59, 59, tzinfo=UTC))
     crossed_midnight = False
@@ -689,9 +716,16 @@ def test_midnight_read_keeps_loaded_cutoff_and_next_request_reads_new_day(
     if next_day_source == "fact":
         assert fresh.result["total_cost"] == "400"
         assert dashboard._entry(fresh, period)["cost_complete"] is True
-    else:
+    elif next_day_source == "row_failure":
         assert fresh.result["total_cost"] is None
         assert "incomplete:output_date_coverage" in fresh.result["issues"]
+    else:
+        assert fresh.result["total_cost"] == "200"
+        assert "incomplete:output_date_coverage" not in fresh.result["issues"]
+        assert "retained:output_sync_failure" in fresh.result["warnings"]
+        entry = dashboard._entry(fresh, period)
+        assert entry["cost_complete"] is True
+        assert "retained:output_sync_failure" in entry["issues"]
 
 
 @pytest.mark.parametrize("has_facts", [False, True])

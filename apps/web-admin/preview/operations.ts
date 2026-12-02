@@ -1,6 +1,7 @@
 import { demoQuote } from './billingSamples';
 import { outputBillingEntries } from './outputData';
 import { projectMasterSamples } from './projectMaster';
+import { savedProjectManager } from './projectManager';
 import type { components } from '@mmos/api-client';
 import { previewProjects } from '../../../tests/e2e/fixtures/preview/project-catalog';
 
@@ -148,19 +149,20 @@ const reads = new Set(['projects', 'dashboard/read', 'summary', 'comparison-peri
 const validDate = (value: string | null): value is string =>
   !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(toDay(value)) && toISO(toDay(value)) === value;
 
-export function operatingPreview(url: URL) {
+export function operatingPreview(url: URL, savedPages: Record<string, unknown> = {}) {
   if (!url.pathname.startsWith(prefix)) return undefined;
   const route = url.pathname.slice(prefix.length);
   if (!reads.has(route)) return undefined;
+  const currentProjects = projects.map(project => ({ ...project, ...savedProjectManager(savedPages, project.id) }));
   const q = url.searchParams;
   const offset = Math.max(0, Number(q.get('offset')) || 0);
   const limit = Math.max(0, Number(q.get('limit') ?? 100));
-  if (route === 'projects') return { items: projects.slice(offset, offset + limit), total: projects.length };
+  if (route === 'projects') return { items: currentProjects.slice(offset, offset + limit), total: currentProjects.length };
   const anchor = q.get('selected_date'), end = q.get('custom_end');
   const date = validDate(anchor) ? anchor : snapshot;
   const kind = q.get('kind') ?? 'week';
   const range = dateRange(kind, date, validDate(end) && end >= date ? end : date);
-  const scope = projects.filter(p => matchesIds(p.id, q.get('project_ids')) && (!q.has('pm_id') || String(p.pm_id) === q.get('pm_id')));
+  const scope = currentProjects.filter(p => matchesIds(p.id, q.get('project_ids')) && (!q.has('pm_id') || String(p.pm_id) === q.get('pm_id')));
   const ids = new Set(scope.map(p => p.id));
   const rows = entries.filter(r => ids.has(r.project));
   const selected = within(rows, range);

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { test, type Page } from "@playwright/test";
 import { legacyCapabilities, projectFixture } from "../../../apps/web-admin/src/test/fixtures";
 import { previewApprovalDefinitions } from "./preview/hr";
 
@@ -28,10 +28,15 @@ export async function pearlBlueApi(page: Page) {
     "/api/v1/iam/authorization/state": { revision: 1, notice: "合成测试权限配置", catalog: [{ code: "annotation.view_project", name: "查看本人项目", module: "annotation", supported_scopes: ["self", "all"], integration_status: "integrated" }], roles: [], bindings: [], exceptions: [], people: [], departments: [], positions: [], legacy: [], events: [] },
     "/api/v1/annotation-projects/output-workspace": { today: "2026-10-20", date_from: "2026-10-01", date_to: "2026-10-20", recent_date_from: "2026-10-01", ...collection({ project_id: 12, project_code: "SYNTH-P012", project_name: syntheticName, customer_name: "合成客户", pm_name: "合成项目经理", source_status: "UNCONFIGURED", sync_status: "NOT_STARTED", source_version: 0, logical_source_id: "", can_view_source: false, can_edit_source: false, can_sync: false, can_sync_permission: false, can_view_output: false, can_bypass_backfill: false, sync_ready: false, summary: null, latest_job: null, incomplete_metrics: null, person_entry_count: null, pending_quantity: null, last_successful_collection_at: null }) },
   };
+  // The first navigation starts from about:blank, so compare it against the configured baseURL.
+  // It follows E2E_BASE_URL or the random frontend port chosen by run-smoke-e2e.py.
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error("pearlBlueApi requires a configured baseURL");
+  const baseOrigin = new URL(baseURL).origin;
   await page.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.origin !== new URL(page.url() === "about:blank" ? process.env.E2E_BASE_URL ?? "http://127.0.0.1:4173" : page.url()).origin) {
+    if (url.origin !== (page.url() === "about:blank" ? baseOrigin : new URL(page.url()).origin)) {
       unexpected.push(`External ${request.method()} ${url.origin}`);
       return route.abort();
     }

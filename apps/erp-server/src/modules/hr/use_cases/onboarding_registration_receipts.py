@@ -15,6 +15,7 @@ def original_registered_person(row):
             employee_no=row.details.get("employee_no"),
             source_key=row.details.get("formal_candidate_source"),
             person__employee_no=row.details.get("employee_no"),
+            ownership_review={},
         ).exists()
         and OnboardingMaterialReceipt.objects.filter(
             pk=original.get("receipt_id"),

@@ -12,6 +12,14 @@ const fields: Record<string, string> = {
   daily_value: '日度产值分摊', daily_cost: '日度成本分摊', daily_profit: '日度利润',
 };
 export function operatingIssueLabel(code: string) {
+  if (code === 'missing:monthly_cost_label') return '待补标签';
+  if (code === 'missing:monthly_cost_rate') return '取价待核对';
+  if (code === 'calculation:last_success') return '本次重算失败，显示上次成功结果';
+  if (code === 'retained:output_sync_failure') return '本次读取失败，显示上次成功导入的数据';
+  if (code === 'unknown:project_manager') return '负责人未确定';
+  if (code === 'incomplete:manager_value_allocation') return '无法按本周公司工作日分摊产值';
+  if (code === 'trial:failure_reason_missing') return '失败原因未提交，成本暂留项目';
+  if (code === 'missing:first_submission_month') return '包月项目未提交周报，无法确定客户要求出勤天数所属月份';
   if (code === 'incomplete:approval_cost_processing') return '项目付款归集待核对';
   if (code === 'incomplete:approval_cost_date') return '项目付款日期待核对';
   if (code === 'incompatible:approval_cost_currency') return '项目付款币种不一致';

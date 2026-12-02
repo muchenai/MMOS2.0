@@ -1,5 +1,6 @@
 """部门、岗位完整表单服务；仅写组织自己的表，不替HR改员工任职。"""
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Trim
@@ -176,6 +177,20 @@ def save_position_profile(actor, payload, *, position_id=None):
         else None
     )
     starting_version = row.version if row else None
+    source_options = position_configuration_options(actor, company_id=company.pk)
+    for field in ("key_position_type", "bonus_level"):
+        value = data[field]
+        if value is None:
+            data[field] = getattr(row, field) if row else ""
+        else:
+            value = value.strip()
+            if (
+                value
+                and value not in source_options[field]
+                and (row is None or value != getattr(row, field))
+            ):
+                raise HttpError(422, "请选择已确认的岗位来源选项")
+            data[field] = value
     # 原归属不变时允许维护沿用的停用部门；新建和移入仍要求启用。
     department = _department(
         company,
@@ -191,6 +206,8 @@ def save_position_profile(actor, payload, *, position_id=None):
         "validity_mode": "validity_mode",
         "valid_from": "valid_from",
         "valid_until": "valid_until",
+        "key_position_type": "key_position_type",
+        "bonus_level": "bonus_level",
     }
     if row is None:
         replay = _replay(Position, actor, data, fields)
@@ -224,6 +241,8 @@ def save_position_profile(actor, payload, *, position_id=None):
             "validity_mode",
             "valid_from",
             "valid_until",
+            "key_position_type",
+            "bonus_level",
         )
     }
     before = {key: getattr(row, key) for key in extra} if row else {}
@@ -244,6 +263,28 @@ def save_position_profile(actor, payload, *, position_id=None):
         row.creation_key, row.creation_actor = data["idempotency_key"], actor
         row.save(update_fields=["creation_key", "creation_actor"])
     return row
+
+
+def position_configuration_options(actor, *, company_id):
+    require = operation_guard(actor)
+    require("view_positions")
+    active_company(company_id, lock=False)
+    configured = getattr(settings, "HR_POSITION_SOURCE_OPTIONS", {})
+    result = {}
+    for field in ("key_position_type", "bonus_level"):
+        source = configured.get(field, []) if isinstance(configured, dict) else []
+        verified = (
+            [value.strip() for value in source if isinstance(value, str) and value.strip()]
+            if isinstance(source, list)
+            else []
+        )
+        existing = (
+            Position.objects.filter(company_id=company_id, deleted_at__isnull=True)
+            .exclude(**{field: ""})
+            .values_list(field, flat=True)
+        )
+        result[field] = sorted(set(verified) | set(existing))
+    return result
 
 
 @transaction.atomic
@@ -346,18 +387,25 @@ def position_is_selectable(row, business_day, *, context=None):
     )
 
 
-def is_department_manager(actor, department_id):
-    """只确认当前经理对应关系；调用方仍须检查培训操作权限和资料范围。"""
+def is_department_manager(actor, department_id, *, context=None):
+    """只确认当前经理对应关系；调用方仍须检查培训操作权限和资料范围。
+
+    批量调用方可传入一次加载的组织字典，避免每个部门都重复全表加载。
+    """
     if not actor or not actor.is_active:
         return False
-    row = Organization.objects.filter(
-        pk=department_id, deleted_at__isnull=True, organization_type="DEPARTMENT"
-    ).first()
+    if context is not None:
+        row = context["departments"].get(department_id)
+    else:
+        row = Organization.objects.filter(
+            pk=department_id, deleted_at__isnull=True, organization_type="DEPARTMENT"
+        ).first()
     if not row or row.manager_user_id != actor.pk:
         return False
     from modules.iam.services import company_existing_department_valid
 
-    context = {"departments": {r.pk: r for r in Organization.objects.all()}}
+    if context is None:
+        context = {"departments": {r.pk: r for r in Organization.objects.all()}}
     if not company_existing_department_valid(row.pk, row.company_id, context):
         return False
     try:

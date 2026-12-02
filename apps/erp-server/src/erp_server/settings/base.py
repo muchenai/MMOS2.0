@@ -45,6 +45,18 @@ HR_BANK_ACCOUNT_ACTIVE_KEY = os.getenv("HR_BANK_ACCOUNT_ACTIVE_KEY", "")
 HR_BANK_ACCOUNT_LOOKUP_KEY = os.getenv("HR_BANK_ACCOUNT_LOOKUP_KEY", "")
 DEBUG = env_bool("DJANGO_DEBUG")
 HR_ONBOARDING_ENABLED = env_bool("HR_ONBOARDING_ENABLED")
+WORK_EXPERIENCE_ENABLED = env_bool("WORK_EXPERIENCE_ENABLED")
+WORK_EXPERIENCE_BASE_URL = os.getenv("WORK_EXPERIENCE_BASE_URL", "https://newapi.muchenai.com/v1")
+WORK_EXPERIENCE_API_KEY = os.getenv("WORK_EXPERIENCE_API_KEY", "")
+WORK_EXPERIENCE_MODEL = os.getenv("WORK_EXPERIENCE_MODEL", "gemini-4-hydrogen")
+WORK_EXPERIENCE_TIMEOUT = max(1, min(120, int(os.getenv("WORK_EXPERIENCE_TIMEOUT", "45"))))
+WORK_EXPERIENCE_OCR_URL = os.getenv("WORK_EXPERIENCE_OCR_URL", "")
+WORK_EXPERIENCE_OCR_API_KEY = os.getenv("WORK_EXPERIENCE_OCR_API_KEY", "")
+WORK_EXPERIENCE_OCR_TIMEOUT = max(1, min(180, int(os.getenv("WORK_EXPERIENCE_OCR_TIMEOUT", "90"))))
+WORK_EXPERIENCE_MAX_RETRIES = max(0, min(8, int(os.getenv("WORK_EXPERIENCE_MAX_RETRIES", "3"))))
+WORK_EXPERIENCE_RETRY_SECONDS = max(
+    1, min(3600, int(os.getenv("WORK_EXPERIENCE_RETRY_SECONDS", "60")))
+)
 HR_CONTRACT_RENEWALS_ENABLED = env_bool("HR_CONTRACT_RENEWALS_ENABLED")
 HR_ONBOARDING_SIMULATION_ENABLED = False
 MMOS_ENVIRONMENT = os.getenv("MMOS_ENVIRONMENT", "development")
@@ -88,6 +100,7 @@ MIDDLEWARE = [
     "erp_server.middleware.AdminSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "erp_server.middleware.ReadRequestScopeMiddleware",
 ]
 
 # Opt-in only; sampling happens before execution and the threshold after execution.
@@ -431,6 +444,10 @@ CELERY_BEAT_SCHEDULE["recover-contract-syncs"] = {
     "task": "modules.integration.tasks.recover_contract_syncs_task",
     "schedule": 60.0,
 }
+CELERY_BEAT_SCHEDULE["recover-personnel-attachments"] = {
+    "task": "modules.integration.tasks.recover_personnel_attachments_task",
+    "schedule": 60.0,
+}
 CELERY_BEAT_SCHEDULE["recover-contract-attachments"] = {
     "task": "modules.integration.tasks.recover_contract_attachments_task",
     "schedule": 60.0,
@@ -495,8 +512,6 @@ CELERY_BEAT_SCHEDULE["recover-cli-file-cleanup"] = {
     "schedule": 600.0,
 }
 
-# Recruitment rollout is separate from deploying code. No real Feishu writes by default.
-RECRUITMENT_REQUESTS_ENABLED = os.getenv("RECRUITMENT_REQUESTS_ENABLED", "false").lower() == "true"
 RECRUITMENT_MANAGER_POSITION_ID = int(os.getenv("RECRUITMENT_MANAGER_POSITION_ID", "0"))
 RECRUITMENT_HR_DEPARTMENT_ID = int(os.getenv("RECRUITMENT_HR_DEPARTMENT_ID", "0"))
 RECRUITMENT_CONDITIONAL_DEPARTMENT_IDS = json.loads(
@@ -523,11 +538,10 @@ FEISHU_RECRUITMENT_WRITE_ENABLED = (
     os.getenv("FEISHU_RECRUITMENT_WRITE_ENABLED", "false").lower() == "true"
 )
 FEISHU_RECRUITMENT_TENANT_KEY = os.getenv("FEISHU_RECRUITMENT_TENANT_KEY", "")
-if RECRUITMENT_REQUESTS_ENABLED:
-    CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
-        "task": "modules.hr.tasks.maintain_recruitment_requests_task",
-        "schedule": 60.0,
-    }
+CELERY_BEAT_SCHEDULE["recruitment-maintenance"] = {
+    "task": "modules.hr.tasks.maintain_recruitment_requests_task",
+    "schedule": 60.0,
+}
 
 
 # An approved company provider maps verified onboarding evidence and FASC results.
@@ -543,7 +557,15 @@ FADADA_OPEN_CORP_ID = os.getenv("FADADA_OPEN_CORP_ID", "")
 FADADA_OWNER_OPEN_ID = os.getenv("FADADA_OWNER_OPEN_ID", "")
 FADADA_SIGN_TEMPLATE_ID = os.getenv("FADADA_SIGN_TEMPLATE_ID", "")
 FADADA_ONBOARDING_TEMPLATE_PAYLOAD = env_object("FADADA_ONBOARDING_TEMPLATE_PAYLOAD")
+FADADA_RENEWAL_TEMPLATE_PAYLOADS = env_object("FADADA_RENEWAL_TEMPLATE_PAYLOADS")
+FADADA_RENEWAL_COMPANY_ID = os.getenv("FADADA_RENEWAL_COMPANY_ID", "")
+HR_RENEWAL_ISSUANCE_ENABLED = env_bool("HR_RENEWAL_ISSUANCE_ENABLED")
+FEISHU_RENEWAL_NOTIFICATIONS_ENABLED = env_bool("FEISHU_RENEWAL_NOTIFICATIONS_ENABLED")
+HR_RENEWAL_SALARY_UNIT = os.getenv("HR_RENEWAL_SALARY_UNIT", "")
+HR_POSITION_SOURCE_OPTIONS = env_object("HR_POSITION_SOURCE_OPTIONS")
+MMOS_PUBLIC_BASE_URL = os.getenv("MMOS_PUBLIC_BASE_URL", "")
 FADADA_RESULT_CONTRACT_NUMBER_PATH = os.getenv("FADADA_RESULT_CONTRACT_NUMBER_PATH", "")
+FADADA_RESULT_SIGNING_COMPANY_PATH = os.getenv("FADADA_RESULT_SIGNING_COMPANY_PATH", "")
 FADADA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("FADADA_REQUEST_TIMEOUT_SECONDS", "15"))
 FADADA_DOWNLOAD_MAX_BYTES = int(os.getenv("FADADA_DOWNLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
 # Optional shared secret checked on the callback endpoint. The callback only re-reads
@@ -568,6 +590,14 @@ if HR_ONBOARDING_ENABLED:
     }
 
 if HR_CONTRACT_RENEWALS_ENABLED:
+    CELERY_BEAT_SCHEDULE["maintain-renewal-execution"] = {
+        "task": "modules.hr.tasks.maintain_renewal_execution_task",
+        "schedule": 60.0,
+    }
+    CELERY_BEAT_SCHEDULE["scan-contract-renewals"] = {
+        "task": "modules.hr.tasks.scan_contract_renewals_task",
+        "schedule": crontab(minute="*/10"),
+    }
     CELERY_BEAT_SCHEDULE["sync-contract-renewal-pm-tasks"] = {
         "task": "modules.hr.tasks.sync_contract_renewal_pm_tasks_task",
         "schedule": crontab(minute="*/10"),
@@ -593,6 +623,19 @@ if FEISHU_ONBOARDING_ACTIVATION_ENABLED:
 
 
 FEISHU_CANDIDATE_SYNC_ENABLED = env_bool("FEISHU_CANDIDATE_SYNC_ENABLED")
+FEISHU_TRAINING_CHECKOUT_REDIRECT_URI = os.getenv("FEISHU_TRAINING_CHECKOUT_REDIRECT_URI", "")
+FEISHU_TRAINING_WRITE_ENABLED = env_bool("FEISHU_TRAINING_WRITE_ENABLED")
+FEISHU_TRAINING_NOTIFICATIONS_ENABLED = env_bool("FEISHU_TRAINING_NOTIFICATIONS_ENABLED")
+FEISHU_TRAINING_RECRUITMENT_CHAT_ID = os.getenv("FEISHU_TRAINING_RECRUITMENT_CHAT_ID", "")
+CELERY_BEAT_SCHEDULE["recover-attendance-approval-reads"] = {
+    "task": "modules.integration.tasks.recover_attendance_approval_reads_task",
+    "schedule": 60.0,
+}
+if HR_ONBOARDING_ENABLED:
+    CELERY_BEAT_SCHEDULE["maintain-project-training"] = {
+        "task": "modules.hr.tasks.maintain_project_training_task",
+        "schedule": 60.0,
+    }
 FEISHU_CANDIDATE_SYNC_SOURCE = (
     env_object("FEISHU_CANDIDATE_SYNC_SOURCE") if os.getenv("FEISHU_CANDIDATE_SYNC_SOURCE") else {}
 )
@@ -602,10 +645,19 @@ FEISHU_PERSONNEL_SOURCE = (
 FEISHU_PERSONAL_ATTENDANCE = (
     env_object("FEISHU_PERSONAL_ATTENDANCE") if os.getenv("FEISHU_PERSONAL_ATTENDANCE") else {}
 )
+if FEISHU_PERSONAL_ATTENDANCE.get("enabled") is True:
+    CELERY_BEAT_SCHEDULE["read-previous-month-personal-attendance"] = {
+        "task": "modules.integration.tasks.schedule_monthly_personal_attendance_task",
+        "schedule": crontab(day_of_month=3, hour=3, minute=0),
+    }
+    CELERY_BEAT_SCHEDULE["recover-monthly-personal-attendance"] = {
+        "task": "modules.integration.tasks.recover_monthly_personal_attendance_task",
+        "schedule": 60.0,
+    }
 if HR_ONBOARDING_ENABLED and FEISHU_CANDIDATE_SYNC_ENABLED:
     CELERY_BEAT_SCHEDULE["schedule-candidate-syncs"] = {
         "task": "modules.integration.tasks.schedule_candidate_syncs_task",
-        "schedule": crontab(minute="*/30"),
+        "schedule": crontab(hour=0, minute=0),
     }
     CELERY_BEAT_SCHEDULE["recover-candidate-syncs"] = {
         "task": "modules.integration.tasks.recover_candidate_syncs_task",
@@ -640,6 +692,12 @@ if FEISHU_ONBOARDING_OFFER_SOURCE:
     CELERY_BEAT_SCHEDULE["sync-onboarding-offer-sources"] = {
         "task": "modules.integration.tasks.sync_onboarding_offer_sources_task",
         "schedule": 1800.0,
+    }
+
+if WORK_EXPERIENCE_ENABLED:
+    CELERY_BEAT_SCHEDULE["recover-work-experience"] = {
+        "task": "modules.hr.tasks.recover_work_experience_task",
+        "schedule": min(60.0, float(WORK_EXPERIENCE_RETRY_SECONDS)),
     }
 
 CELERY_BEAT_SCHEDULE["recover-personnel-schedules"] = {

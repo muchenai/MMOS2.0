@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
-from django.db import DatabaseError
 from django.utils import timezone
 from ninja.errors import HttpError
 
@@ -26,7 +25,6 @@ from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
 from modules.hr.use_cases.local_onboarding_account import apply_local_contract_evidence
 from modules.iam.models import LoginGrant, UserPersonLink
 from modules.organization.models import CompanyCalendarDay, Organization, Position, WorkLocation
-from modules.payroll import services as payroll
 from modules.payroll.models import TrainingSubsidyPayable
 
 
@@ -115,7 +113,8 @@ def test_person_recruitment_source_exposes_confirmed_candidate_snapshot_fields(
         "department": "交付部",
         "arrival_date": "2026-11-19",
     }
-    assert row["training_schedule"] == {"day_one": "2026-11-19", "day_two": "2026-11-20"}
+    assert row["training_schedule"]["day_one"] == "2026-11-19"
+    assert row["training_schedule"]["day_two"] == "2026-11-20"
 
 
 @pytest.mark.django_db
@@ -160,7 +159,6 @@ def test_local_candidate_can_fill_missing_recruitment_number(settings, django_us
         (1, "eliminated", {"subsidy_days": "0"}, 0),
         (1, "eliminated", {"subsidy_days": "0.8"}, 64),
         (2, "eliminated", {"subsidy_days": "1.8"}, 144),
-        (2, "reserve", {"reserve_requirement": "等待项目安排"}, None),
     ],
 )
 def test_local_training_assessment_does_not_create_onboarding(
@@ -186,9 +184,26 @@ def test_local_training_assessment_does_not_create_onboarding(
         assert len(payable.revisions) == 1
     else:
         assert not TrainingSubsidyPayable.objects.exists()
-    with pytest.raises(HttpError):
-        submit(actor, candidate.pk, day=2)
+    if day == 1:
+        # 逐日评定：第二天可独立登记，不再要求先评第一天。
+        assert submit(actor, candidate.pk, day=2)["outcome"] == "passed"
+    else:
+        # 同日已有结果时，不同结果须走人事更正流程。
+        with pytest.raises(HttpError, match="本日已有评定结果"):
+            submit(actor, candidate.pk, day=2)
     assert not PendingOnboarding.objects.exists()
+
+
+@pytest.mark.django_db
+def test_new_legacy_training_reserve_result_is_rejected(settings, django_user_model):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="reserve-disabled-test")
+    candidate = Candidate.objects.create(source_key=f"{COPY_SOURCE_PREFIX}reserve-disabled")
+    services.record_local_training_pass(actor, candidate.pk, day=1)
+    with pytest.raises(HttpError, match="培训结果不适用于当前培训日"):
+        services.record_local_training_pass(actor, candidate.pk, day=2, outcome="reserve")
+    candidate.refresh_from_db()
+    assert candidate.details["local_training"].get("day_2") is None
 
 
 @pytest.mark.django_db
@@ -236,10 +251,9 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
         },
     )
 
-    with pytest.raises(HttpError):
-        services.record_local_training_pass(actor, candidate.pk, day=2)
-    assert services.record_local_training_pass(actor, candidate.pk, day=1)["onboarding_id"] is None
+    # 逐日评定：第二天可先登记；编号未核验时不建入职清单。
     saved = services.record_local_training_pass(actor, candidate.pk, day=2)
+    assert services.record_local_training_pass(actor, candidate.pk, day=1)["onboarding_id"] is None
     assert saved["onboarding_id"] is None
     assert saved["onboarding_link_issue"] == "number_unverified"
     assert not PendingOnboarding.objects.exists()
@@ -282,10 +296,16 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
         services.record_local_account_result(actor, onboarding_id, account_id="demo") == activated
     )
 
-    assert services.list_local_onboarding_accounts(actor) == [
+    accounts = services.list_local_onboarding_accounts(actor)
+    reminders = accounts[0].pop("anomalies")
+    assert len(reminders) == 1
+    assert reminders[0]["kind"] == "INTENT_UNCONFIRMED"
+    assert reminders[0]["state"] == "OPEN"
+    assert reminders[0]["recipient_role"] == "HR"
+    assert reminders[0]["dispatches"][0]["state"] == "BLOCKED"
+    assert accounts == [
         {
             "id": onboarding_id,
-            "anomalies": [],
             "candidate_id": candidate.pk,
             "recruitment_number": "DEMO-TRAINING",
             "person_name": "培训候选人",
@@ -554,6 +574,43 @@ def test_training_pass_creates_one_onboarding_case(settings, django_user_model):
 
 
 @pytest.mark.django_db
+def test_third_day_assessment_uses_three_day_subsidy_and_can_onboard_early(
+    settings, django_user_model
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    actor = django_user_model.objects.create_superuser(username="third-day-assessment")
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}third-day",
+        details={"recruitment_number": "TRAIN-THIRD", "recruitment_link": "ready"},
+    )
+
+    # 第三天可独立登记淘汰，补贴上限按 3 个工作日。
+    result = services.record_local_training_pass(
+        actor, candidate.pk, day=3, outcome="eliminated", subsidy_days="2.5"
+    )
+    assert result["subsidy_amount"] == 200
+    assert TrainingSubsidyPayable.objects.get(candidate=candidate).amount == 200
+    with pytest.raises(HttpError):
+        services.record_local_training_pass(
+            actor, candidate.pk, day=3, outcome="eliminated", subsidy_days="3.5"
+        )
+    row = services.local_training_candidates(actor)[0]
+    assert row["day_three_outcome"] == "eliminated"
+    assert row["day_two_outcome"] == "eliminated"
+    assert row["day_two_own_outcome"] is None
+
+    # 更正为通过即可提前进入职清单，不要求先评第一、第二天。
+    corrected = services.record_local_training_pass(
+        actor, candidate.pk, day=3, outcome="passed", correction_reason="复核通过"
+    )
+    assert corrected["onboarding_id"] is not None
+    assert PendingOnboarding.objects.count() == 1
+    row = services.local_training_candidates(actor)[0]
+    assert row["day_three_outcome"] == "passed"
+    assert row["day_two_outcome"] == "passed"
+
+
+@pytest.mark.django_db
 def test_local_activation_timeout_is_retained_after_late_activation(settings, django_user_model):
     settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
     actor = django_user_model.objects.create_superuser(username="local-timeout-test")
@@ -779,10 +836,11 @@ def test_training_uses_company_calendar_without_delaying_early_approval(
         )
     second = services.record_local_training_pass(actor, candidate.pk, day=2)
     row = services.local_training_candidates(actor)[0]
-    assert row["training_schedule"] == {
-        "day_one": "2026-11-06",
-        **({"day_two": expected_day} if expected_day else {"issue": "calendar_incomplete"}),
-    }
+    assert row["training_schedule"]["day_one"] == "2026-11-06"
+    if expected_day:
+        assert row["training_schedule"]["day_two"] == expected_day
+    else:
+        assert row["training_schedule"]["issue"] == "calendar_incomplete"
     assert row["last_assessed_at"] == assessed_at.isoformat()
     assert row["training_passed_date"] == "2026-11-06"
     assert second["onboarding_id"] == row["onboarding_id"]
@@ -925,7 +983,7 @@ def test_training_project_and_department_scope_is_enforced_on_read_and_write(
     assert services.local_training_candidates(pm)[0]["can_edit"] is False
     with pytest.raises(PermissionDenied):
         services.record_local_training_pass(
-            pm, candidates[0].pk, day=2, outcome="reserve", reserve_requirement="Wait"
+            pm, candidates[0].pk, day=1, outcome="eliminated", subsidy_days="0"
         )
 
     Organization.objects.filter(pk=department.pk).update(manager_user=None)
@@ -978,20 +1036,23 @@ def test_hr_exit_stops_onboarding_without_faking_approval(
 
 @pytest.mark.django_db
 def test_training_subsidy_retry_preserves_training_fact_and_reads_are_passive(
-    settings, django_user_model, monkeypatch
+    settings, django_user_model
 ):
     settings.HR_ONBOARDING_ENABLED = True
     actor = django_user_model.objects.create_superuser(username="subsidy-retry")
-    candidate = Candidate.objects.create(source_key=f"{COPY_SOURCE_PREFIX}subsidy-retry")
-
-    def fail(*args, **kwargs):
-        raise DatabaseError("synthetic payroll failure")
-
-    with monkeypatch.context() as patch:
-        patch.setattr(payroll, "record_training_subsidy", fail)
-        services.record_local_training_pass(
-            actor, candidate.pk, day=1, outcome="eliminated", subsidy_days="1.8"
-        )
+    candidate = Candidate.objects.create(
+        source_key=f"{COPY_SOURCE_PREFIX}subsidy-retry",
+        details={
+            "local_training": {
+                "day_1": {
+                    "outcome": "eliminated",
+                    "subsidy_days": "1.8",
+                    "subsidy_amount": 144,
+                    "subsidy_generation": "failed",
+                }
+            }
+        },
+    )
     for _ in range(2):
         record = services.local_training_candidates(actor)[0]
         assert record["day_one_outcome"] == "eliminated"

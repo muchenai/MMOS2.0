@@ -32,7 +32,7 @@ export function CashBusinessAllocations({ maxRows = 200, direction, disabled, on
             notFoundContent={state.loading ? "正在读取业务…" : "暂无可关联业务，可修改关键词查找"}
             popupRender={menu => <>{menu}{state.data && state.data.total > 20 && <Pagination simple size="small" current={page} total={state.data.total} pageSize={20} showSizeChanger={false} onChange={setPage} style={{ padding: 8 }} />}</>} />
         </Form.Item>
-        <div className="cash-allocation-amount"><Form.Item name={[field.name, "amount"]} label="本次关联金额（CNY）" rules={moneyRules}><Input inputMode="decimal" disabled={disabled} /></Form.Item>
+        <div className="cash-allocation-amount"><Form.Item name={[field.name, "amount"]} label="本次关联金额（元）" rules={moneyRules}><Input inputMode="decimal" disabled={disabled} /></Form.Item>
           <Button disabled={disabled} onClick={() => remove(field.name)}>移除暂存关联</Button></div>
       </div>)}
       <Form.ErrorList errors={errors} />

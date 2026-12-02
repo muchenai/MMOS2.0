@@ -1,20 +1,31 @@
 """独立账号确认只用已保存映射；不能随导入开通或恢复停用身份。"""
 
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.utils import timezone
 from ninja.errors import HttpError
 
 from granular_helpers import grant_operation
-from modules.hr.models import Person
-from modules.iam.models import FeishuIdentity, LoginGrant, PermissionScope, User, UserPersonLink
+from modules.hr.models import Person, PersonnelChange
+from modules.iam.models import (
+    FeishuIdentity,
+    IntegrationAuthorityGrant,
+    LoginGrant,
+    PermissionScope,
+    User,
+    UserPersonLink,
+)
 from modules.iam.permission_catalog import BUSINESS_CATALOG
 from modules.integration import services
+from modules.integration.models import ApprovalEvidence, FeishuPersonMapping
 from test_directory_confirmation import ready as confirmation_fixture  # noqa: F401
 from test_directory_execution import confirmed
 from test_directory_preview import preview_roster as preview_fixture  # noqa: F401
 from test_directory_resolution import decision_roster as decision_fixture  # noqa: F401
+from test_hr_display import event as approval_event
 from test_sync_queries import sync_roster as query_roster  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -165,13 +176,82 @@ def test_system_principal_cannot_be_converted_to_employee_account(accounts_ready
     assert not FeishuIdentity.objects.filter(open_id="ou-new").exists()
 
 
-def test_leaving_person_is_not_eligible_for_account(accounts_ready):
+@pytest.fixture
+def pending_resignation(accounts_ready):
     r = accounts_ready
-    Person.objects.filter(pk=r.imported.pk).update(employment_status="LEAVING")
-    assert preview(r)["can_confirm"] is False
-    with pytest.raises(HttpError):
-        provision(r)
-    assert not LoginGrant.objects.filter(employee_no="NEW-01").exists()
+    person = r.imported
+    mapping = FeishuPersonMapping.objects.get(
+        person=person, tenant=r.tenant, app_id=r.config.app_id
+    )
+    cutoff = timezone.now() + timedelta(days=1)
+    authority = IntegrationAuthorityGrant.objects.create(
+        principal=User.objects.create_user(
+            username="resignation-worker", is_integration_principal=True
+        ),
+        company=person.company,
+        app_id=mapping.app_id,
+        tenant_key=r.tenant.tenant_key,
+        operation="RESIGNATION",
+        valid_until=cutoff + timedelta(days=1),
+    )
+    event = approval_event(
+        r, instance="directory-resignation", transport="HTTP_SIGNED", status="PROCESSED"
+    )
+    evidence = ApprovalEvidence.objects.create(
+        event=event,
+        person_mapping=mapping,
+        mapping_version=mapping.version,
+        authority=authority,
+        authority_version=authority.version,
+        person=person,
+        assignment_version=person.assignment_version,
+        change_type="RESIGNATION",
+        subject_source="SELF_APPLICANT",
+        effective_at=cutoff,
+        detail_digest="a" * 64,
+    )
+    PersonnelChange.objects.create(
+        person=person,
+        company=person.company,
+        source_event=event,
+        approval_evidence=evidence,
+        source_key=event.correlation_key,
+        expected_version=person.assignment_version,
+        change_type="RESIGNATION",
+        status="WAITING",
+        effective_at=cutoff,
+        access_cutoff_at=cutoff,
+    )
+    Person.objects.filter(pk=person.pk).update(employment_status="LEAVING")
+    return r, cutoff
+
+
+@pytest.mark.parametrize("at_cutoff", [False, True], ids=["before-cutoff", "at-cutoff"])
+def test_first_account_for_leaving_employee_respects_cutoff(
+    pending_resignation, monkeypatch, at_cutoff
+):
+    r, cutoff = pending_resignation
+    grants = LoginGrant.objects.filter(employee_no=r.imported.employee_no)
+    assert not grants.exists()
+    monkeypatch.setattr(timezone, "now", lambda: cutoff - timedelta(seconds=1))
+    before = preview(r)
+    assert before["can_confirm"] is True
+    command = dict(
+        **r.people,
+        expected_version=r.batch.version,
+        preview_digest=before["preview_digest"],
+        idempotency_key="first-account",
+    )
+    if at_cutoff:
+        monkeypatch.setattr(timezone, "now", lambda: cutoff)
+        assert preview(r)["can_confirm"] is False
+        with pytest.raises(HttpError) as error:
+            provision(r, command)
+        assert error.value.status_code == 409
+        assert not grants.exists()
+    else:
+        assert provision(r, command)["accounts_created"] == 1
+        assert grants.get().is_active
 
 
 def test_other_identity_with_same_employee_number_is_conflict(accounts_ready):

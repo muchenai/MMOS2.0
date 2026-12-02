@@ -15,7 +15,7 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
   const [editingId, setEditingId] = useState<number>();
   const [historyId, setHistoryId] = useState<number>();
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [stateAction, setStateAction] = useState<{ id: number; deleted: boolean }>();
+  const [stateAction, setStateAction] = useState<{ id: number; deleted: boolean; revision: number }>();
   const [contractType, setContractType] = useState("");
   const [signingStatus, setSigningStatus] = useState<"unknown" | "unsigned" | "signed">();
   const [executionState, setExecutionState] = useState("");
@@ -31,7 +31,7 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
   const state = useResource(load, { refreshOnPermissionsChanged: true });
 
   const editing = state.data?.items.find(row => row.id === editingId && row.can_edit);
-  const history = state.data?.items.find(row => row.id === historyId && row.can_edit);
+  const history = state.data?.items.find(row => row.id === historyId && (row.can_edit || row.can_restore));
 
   function downloadExport(blob: Blob) {
     const url = URL.createObjectURL(blob);
@@ -77,8 +77,8 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
         dataSource={state.data?.items ?? []} columns={[
           { title: "姓名", dataIndex: "person_name" },
           { title: "员工编号", dataIndex: "employee_no", render: value => value || "—" },
-          { title: "合同编号", dataIndex: "contract_number", render: value => value || "待核对" },
-          { title: "类型", dataIndex: "contract_type", render: value => value || "待核对" },
+          { title: "合同编号", dataIndex: "contract_number", render: value => value || "—" },
+          { title: "类型", dataIndex: "contract_type", render: value => value || "—" },
           { title: "状态", render: (_, row) => row.deleted ? <Tag>已删除</Tag> : <Tag color="green">正常</Tag> },
           { title: "执行状态", render: (_, row) => <Space orientation="vertical" size={0}>
             <Tag color={row.execution.state === "in_effect" ? "green" : undefined}>{executionLabels[row.execution.state]}</Tag>
@@ -91,12 +91,12 @@ export function HistoricalContractsDrawer({ close }: { close: () => void }) {
             </Space>
             : row.has_original ? "已归档" : "待补齐" },
           ...(state.data?.items.some(row => row.can_edit || row.can_restore) ? [{
-            title: "操作", render: (_: unknown, row: HistoricalContractRow) => row.deleted && row.can_restore
-              ? <Button type="link" onClick={() => setStateAction({ id: row.id, deleted: false })}>恢复</Button>
-              : row.can_edit && <Space size={0} wrap>
-                <Button type="link" onClick={() => setEditingId(row.id)}>补齐或更正</Button>
+            title: "操作", render: (_: unknown, row: HistoricalContractRow) => (row.can_edit || row.can_restore) && <Space size={0} wrap>
+                {row.can_edit && <Button type="link" onClick={() => setEditingId(row.id)}>补齐或更正</Button>}
                 {(row.revision ?? 0) > 0 && <Button type="link" onClick={() => setHistoryId(row.id)}>更正记录</Button>}
-                <Button type="link" danger onClick={() => setStateAction({ id: row.id, deleted: true })}>删除</Button>
+                <Button type="link" danger={!row.deleted} onClick={() => setStateAction({
+                  id: row.id, deleted: !row.deleted, revision: row.revision ?? 0,
+                })}>{row.deleted ? "恢复" : "删除"}</Button>
               </Space>,
           }] : []),
         ]} />
@@ -127,6 +127,12 @@ function changeValue(field: string, value: string | null) {
   return value;
 }
 
+function originalVersionLink(contractId: number, version: string | null, label: string) {
+  if (!version || !/^[0-9a-f]{64}$/.test(version)) return "未归档";
+  return <a target="_blank" rel="noopener noreferrer"
+    href={`/api/v1/hr/historical-contracts/${contractId}/pdf?download=false&version=${version}`}>{label}</a>;
+}
+
 function HistoricalChangesDialog({ contractId, close }: { contractId: number; close: () => void }) {
   const [page, setPage] = useState(1);
   const load = useCallback((signal: AbortSignal) =>
@@ -142,7 +148,9 @@ function HistoricalChangesDialog({ contractId, close }: { contractId: number; cl
           { title: "更正依据", dataIndex: "reason" },
           { title: "更正内容", render: (_, row) => row.changes.length
             ? <ul>{row.changes.map(change => <li key={change.field} style={{ overflowWrap: "anywhere" }}>
-              {changeLabels[change.field] ?? change.field}{" "}{changeValue(change.field, change.before)} → {changeValue(change.field, change.after)}
+              {change.field === "original_digest"
+                ? <>{originalVersionLink(contractId, change.before, "查看更正前原件")} → {originalVersionLink(contractId, change.after, "查看更正后原件")}</>
+                : <>{changeLabels[change.field] ?? change.field}{" "}{changeValue(change.field, change.before)} → {changeValue(change.field, change.after)}</>}
             </li>)}</ul>
             : "暂无可查看的字段前后值" },
         ]} />
@@ -153,7 +161,7 @@ function HistoricalChangesDialog({ contractId, close }: { contractId: number; cl
 }
 
 function HistoricalContractStateDialog({ action, close, saved }: {
-  action: { id: number; deleted: boolean }; close: () => void; saved: () => void;
+  action: { id: number; deleted: boolean; revision: number }; close: () => void; saved: () => void;
 }) {
   const [reason, setReason] = useState("");
   const mutation = useMutation();
@@ -163,8 +171,8 @@ function HistoricalContractStateDialog({ action, close, saved }: {
     onCancel={() => { if (!mutation.pending) close(); }}
     onOk={() => void mutation.run(
       () => action.deleted
-        ? hrApi.deleteHistoricalContract(action.id, { reason: reason.trim() })
-        : hrApi.restoreHistoricalContract(action.id, { reason: reason.trim() }),
+        ? hrApi.deleteHistoricalContract(action.id, { reason: reason.trim(), expected_revision: action.revision })
+        : hrApi.restoreHistoricalContract(action.id, { reason: reason.trim(), expected_revision: action.revision }),
       saved,
     )}>
     {mutation.error && <Alert type="error" title={mutation.error.message} />}
@@ -219,7 +227,7 @@ function HistoricalContractForm({ close, saved, editing }: {
         contract_type: editing.contract_type, contract_number: editing.contract_number,
         contract_form: editing.contract_form, affiliation: editing.affiliation,
         term_type: editing.execution.term_type, starts_on: editing.execution.starts_on ?? "",
-        ends_on: editing.execution.ends_on ?? "", signed_at: initialSignedTime,
+        ends_on: editing.contractual_ends_on ?? editing.execution.ends_on ?? "", signed_at: initialSignedTime,
         termination_effective_on: editing.execution.termination_effective_on ?? "",
       }}>
       {editing ? <Form.Item label="关联人员">{editing.person_name}</Form.Item> : <Form.Item label="关联人员" name="person_id" rules={[{ required: true, message: "请选择人员" }]}>
@@ -242,11 +250,11 @@ function HistoricalContractForm({ close, saved, editing }: {
         <Form.Item label="开始日期" name="starts_on"><Input type="date" /></Form.Item>
         {termType !== "open_ended" && <Form.Item label="截止日期" name="ends_on"><Input type="date" /></Form.Item>}
       </Space>
-      <Form.Item label="实际签署时间（北京时间）" name="signed_at"><Input type="datetime-local" /></Form.Item>
+      <Form.Item label="实际签署时间（北京时间）" name="signed_at"><Input type="datetime-local" disabled={editing?.provider_managed} /></Form.Item>
       {editing && <Form.Item label="终止生效日（北京时间）" name="termination_effective_on"
         extra="依据已确认材料填写，此日开始结束执行。"
         rules={editing.execution.termination_effective_on ? [{ required: true, message: "请填写已登记的终止生效日" }] : undefined}>
-        <Input type="date" />
+        <Input type="date" disabled={editing.provider_managed} />
       </Form.Item>}
       {(!editing || editing.can_replace_original) && <Form.Item label="合同原件（PDF）" extra={editing?.has_original ? "选择新文件后，原件的历史版本会保留。" : undefined}>
         <Input aria-label="合同原件" type="file" accept=".pdf,application/pdf"

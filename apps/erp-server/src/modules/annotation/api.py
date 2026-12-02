@@ -39,7 +39,9 @@ from .output_person_types_api import router as output_person_types_router
 from .personnel_schemas import (
     ProjectMemberPermissionsInput,
     ProjectMemberPermissionsOut,
+    ProjectPersonnelHistory,
     ProjectPersonnelOut,
+    ProjectPersonnelSummary,
 )
 from .project_cost_api import router as project_cost_router
 from .project_incentive_api import router as project_incentive_router
@@ -589,6 +591,57 @@ def project_people_options(
 @router.get("projects/{project_id}/personnel", response={200: list[ProjectPersonnelOut], **ERRORS})
 def project_personnel(request, project_id: int):
     return services.project_personnel(request.auth, project_id)
+
+
+@router.get(
+    "projects/{project_id}/personnel/{key}/output-history",
+    response={200: ProjectPersonnelHistory, **ERRORS},
+    operation_id="projectPersonnelOutputHistory",
+)
+def project_personnel_output_history(
+    request,
+    project_id: int,
+    key: str,
+    output_project_id: int | None = None,
+    offset: Offset = 0,
+    limit: Limit = 20,
+):
+    return services.project_personnel_output_history(
+        request.auth,
+        project_id,
+        key,
+        output_project_id=output_project_id,
+        offset=offset,
+        limit=limit,
+        request=request,
+    )
+
+
+@router.get("project-personnel", response={200: ProjectPersonnelSummary, **ERRORS})
+def project_personnel_summary(
+    request,
+    project_id: int | None = None,
+    search: str = "",
+    member_type: str = "",
+    training_stage: str = "",
+    anomaly: str = "",
+    special_plan: str = "",
+    work_type: str = "",
+    offset: int = 0,
+    limit: int = 20,
+):
+    return services.project_personnel_summary(
+        request.auth,
+        project_id=project_id,
+        search=search,
+        member_type=member_type,
+        training_stage=training_stage,
+        anomaly=anomaly,
+        special_plan=special_plan,
+        work_type=work_type,
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.get(

@@ -1,9 +1,10 @@
 from datetime import date
+from io import BytesIO
 from typing import Annotated, Literal
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.views.decorators.debug import sensitive_variables
 from ninja import File, Form, Query, Router, Status
 from ninja.errors import HttpError
@@ -11,7 +12,6 @@ from ninja.files import UploadedFile
 from pydantic import Field
 
 from erp_server.business import ERRORS
-from modules.iam.services import business_permissions_enabled
 
 from . import services
 from .candidate_sample_schemas import (
@@ -47,11 +47,14 @@ from .candidate_sample_schemas import (
     LocalOnboardingSimulationInput,
     LocalRegistrationOption,
     LocalTrainingAction,
+    LocalTrainingHistoryCorrection,
     LocalTrainingRow,
     LocalTrainingScopeInput,
     MaterialIntakeLink,
     MaterialMatchResult,
     MaterialOfferSource,
+    MaterialProfileCategory,
+    MaterialProfileCorrectionInput,
     MaterialReviewPage,
     OnboardingAnomalyView,
     OnboardingHandoffView,
@@ -61,6 +64,13 @@ from .candidate_sample_schemas import (
     SubmittedMaterial,
 )
 from .candidate_schemas import CandidateDetail, CandidatePage, CandidatePageQuery
+from .historical_assignment_schemas import (
+    HistoricalAssignmentInput,
+    HistoricalAssignmentOption,
+    HistoricalAssignmentOptionQuery,
+    HistoricalAssignmentPage,
+    HistoricalAssignmentReceipt,
+)
 from .historical_contract_schemas import (
     HistoricalContractChangePage,
     HistoricalContractCreated,
@@ -79,6 +89,7 @@ from .schemas import (
     CompanyAssignmentPreview,
     CompanyAssignmentSubmitInput,
     ContractRenewalDetail,
+    ContractRenewalDiscoveryResult,
     ContractRenewalEmployeeDecisionInput,
     ContractRenewalManualCompleteInput,
     ContractRenewalManualResultInput,
@@ -91,6 +102,8 @@ from .schemas import (
     HistoricalPersonPreview,
     HistoricalPersonResult,
     HistoricalPersonSubmit,
+    MonthlyCostLabel,
+    MonthlyCostLabelInput,
     PeopleDashboardDetailsPage,
     PeopleDashboardDetailsQuery,
     PeopleDashboardOut,
@@ -107,6 +120,9 @@ from .schemas import (
     PersonnelChangesPage,
     PersonOut,
     PersonUpdateInput,
+    RenewalActionResult,
+    RenewalConfirmerInput,
+    RenewalSigningActionInput,
 )
 from .types import AssignmentCommand
 from .work_location_schemas import (
@@ -116,6 +132,12 @@ from .work_location_schemas import (
 )
 
 router = Router(tags=["hr"])
+from .project_training_api import router as project_training_router  # noqa: E402
+
+router.add_router("", project_training_router)
+from .attendance_records_api import router as attendance_records_router  # noqa: E402
+
+router.add_router("", attendance_records_router)
 
 from .recruitment_api import router as recruitment_router  # noqa: E402
 
@@ -132,8 +154,43 @@ def candidate_page(request, query: Query[CandidatePageQuery]):
     response={200: CandidateDetail, **ERRORS},
     operation_id="candidateDetail",
 )
-def candidate_detail(request, candidate_id: int):
-    return services.candidate_detail(request.auth, candidate_id)
+def candidate_detail(
+    request, candidate_id: int, response: HttpResponse, refresh_source: bool = False
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.candidate_detail(request.auth, candidate_id, refresh_source=refresh_source)
+
+
+@router.get(
+    "candidates/{candidate_id}/attachments/{field}/{key}",
+    response={200: None, **ERRORS},
+    operation_id="candidateAttachment",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                }
+            }
+        }
+    },
+)
+def candidate_attachment(
+    request,
+    candidate_id: int,
+    field: Literal["resume_attachment", "minor_certificate", "written_test"],
+    key: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+):
+    file = services.candidate_attachment(request.auth, candidate_id, field, key)
+    response = FileResponse(
+        BytesIO(file["content"]),
+        as_attachment=True,
+        filename=file["name"],
+        content_type="application/octet-stream",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @router.get(
@@ -172,6 +229,15 @@ def person_onboarding_work_locations(request, person_id: int):
     return services.person_onboarding_work_locations(request.auth, person_id)
 
 
+@router.put(
+    "people/{person_id}/monthly-cost-label",
+    response={200: MonthlyCostLabel, **ERRORS},
+    operation_id="savePersonMonthlyCostLabel",
+)
+def save_person_monthly_cost_label(request, person_id: int, payload: MonthlyCostLabelInput):
+    return services.save_person_monthly_cost_label(request.auth, person_id, **payload.model_dump())
+
+
 @router.get("people/{person_id}", response={200: PersonDetail, **ERRORS})
 @sensitive_variables()
 def person_detail(request, person_id: int, response: HttpResponse):
@@ -187,6 +253,38 @@ def person_detail(request, person_id: int, response: HttpResponse):
 @sensitive_variables()
 def refresh_person_feishu_source(request, person_id: int):
     return services.refresh_personnel_source(request.auth, person_id)
+
+
+@router.get(
+    "people/{person_id}/feishu-source/attachments/{field_id}/{key}",
+    response={200: None, **ERRORS},
+    operation_id="downloadPersonFeishuSourceAttachment",
+    openapi_extra={
+        "responses": {
+            200: {
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                }
+            }
+        }
+    },
+)
+def personnel_source_attachment(
+    request,
+    person_id: int,
+    field_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")],
+    key: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+):
+    file = services.personnel_source_attachment(request.auth, person_id, field_id, key)
+    response = FileResponse(
+        BytesIO(file["content"]),
+        as_attachment=True,
+        filename=file["name"],
+        content_type="application/octet-stream",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @router.get(
@@ -211,9 +309,7 @@ def person_attendance(request, person_id: int, month: str = ""):
         )
     except ValueError as exc:
         raise HttpError(422, "月份格式应为 YYYY-MM") from exc
-    from modules.annotation import services as annotation_services
-
-    return annotation_services.person_attendance(request.auth, person_id, selected)
+    return services.person_attendance(request.auth, person_id, selected)
 
 
 @router.post(
@@ -263,11 +359,15 @@ def people(
     limit: Annotated[int, Field(ge=1, le=100)] = 50,
     employment_status: Literal["PENDING_ONBOARDING", "EMPLOYED", "LEAVING", "LEFT"] | None = None,
     probation_status: Literal["UNKNOWN", "PROBATION", "REGULAR"] | None = None,
+    personnel_stage: Literal["UNKNOWN", "INTERNSHIP", "PROBATION", "REGULAR", "REEMPLOYED"]
+    | None = None,
+    onboarding_contract_status: Literal["UNSIGNED"] | None = None,
     department_id: Annotated[int, Field(gt=0)] | None = None,
     position_id: Annotated[int, Field(gt=0)] | None = None,
     work_location_id: Annotated[int, Field(gt=0)] | None = None,
     employment_type: Annotated[str, Field(min_length=1, max_length=32)] | None = None,
     include_filter_options: bool = False,
+    cost_label_pending: bool = False,
     hire_from: date | None = None,
     hire_to: date | None = None,
 ):
@@ -278,11 +378,14 @@ def people(
         limit=limit,
         employment_status=employment_status,
         probation_status=probation_status,
+        personnel_stage=personnel_stage,
+        onboarding_contract_status=onboarding_contract_status,
         department_id=department_id,
         position_id=position_id,
         work_location_id=work_location_id,
         employment_type=employment_type,
         include_filter_options=include_filter_options,
+        cost_label_pending=cost_label_pending,
         hire_from=hire_from,
         hire_to=hire_to,
     )
@@ -318,14 +421,14 @@ def apply_historical_person(request, payload: HistoricalPersonSubmit):
 @router.post("people", response={200: PersonOut, **ERRORS})
 def create_person(request, payload: PersonInput):
     # 新版主库通过受控入职和历史补录流程建档。
-    if business_permissions_enabled():
+    if services.business_permissions_enabled():
         raise PermissionDenied
     return services.save_person(request.auth, payload.model_dump())
 
 
 @router.patch("people/{person_id}", response={200: PersonOut, **ERRORS})
 def update_person(request, person_id: int, payload: PersonUpdateInput):
-    if business_permissions_enabled():
+    if services.business_permissions_enabled():
         raise PermissionDenied
     return services.save_person(
         request.auth, payload.model_dump(exclude_unset=True), person_id=person_id
@@ -366,6 +469,32 @@ def change_assignment(request, person_id: int, payload: CompanyAssignmentSubmitI
 )
 def get_assignment_history(request, person_id: int):
     return services.assignment_history(request.auth, person_id)
+
+
+@router.get(
+    "people/{person_id}/historical-assignments",
+    response={200: HistoricalAssignmentPage, **ERRORS},
+)
+def historical_assignments(request, person_id: int):
+    return services.historical_assignments(request.auth, person_id)
+
+
+@router.post(
+    "people/{person_id}/historical-assignments",
+    response={200: HistoricalAssignmentReceipt, **ERRORS},
+)
+def save_historical_assignment(request, person_id: int, payload: HistoricalAssignmentInput):
+    return services.save_historical_assignment(request.auth, person_id, payload.model_dump())
+
+
+@router.get(
+    "people/{person_id}/historical-assignment-options",
+    response={200: list[HistoricalAssignmentOption], **ERRORS},
+)
+def historical_assignment_options(
+    request, person_id: int, query: Query[HistoricalAssignmentOptionQuery]
+):
+    return services.historical_assignment_options(request.auth, person_id, **query.model_dump())
 
 
 @router.get(
@@ -583,7 +712,7 @@ def historical_contracts(
 )
 def delete_historical_contract(request, contract_id: int, payload: HistoricalContractStateInput):
     return services.set_historical_contract_deleted(
-        request.auth, contract_id, deleted=True, reason=payload.reason
+        request.auth, contract_id, deleted=True, **payload.model_dump()
     )
 
 
@@ -594,7 +723,7 @@ def delete_historical_contract(request, contract_id: int, payload: HistoricalCon
 )
 def restore_historical_contract(request, contract_id: int, payload: HistoricalContractStateInput):
     return services.set_historical_contract_deleted(
-        request.auth, contract_id, deleted=False, reason=payload.reason
+        request.auth, contract_id, deleted=False, **payload.model_dump()
     )
 
 
@@ -627,6 +756,15 @@ def contract_renewals(
     )
 
 
+@router.post(
+    "contract-renewals/discover",
+    response={200: ContractRenewalDiscoveryResult, **ERRORS},
+    operation_id="discoverContractRenewals",
+)
+def discover_contract_renewals(request):
+    return services.discover_contract_renewals(request.auth)
+
+
 @router.get(
     "contract-renewals/{renewal_id}",
     response={200: ContractRenewalDetail, **ERRORS},
@@ -634,6 +772,25 @@ def contract_renewals(
 )
 def contract_renewal(request, renewal_id: Annotated[int, Field(ge=1)]):
     return services.contract_renewal_detail(request.auth, renewal_id)
+
+
+@router.post(
+    "contract-renewals/{renewal_id}/signing", response={200: RenewalActionResult, **ERRORS}
+)
+def manage_renewal_signing(request, renewal_id: int, payload: RenewalSigningActionInput):
+    return services.manage_renewal_signing(request.auth, renewal_id, **payload.model_dump())
+
+
+@router.post(
+    "contract-renewals/{renewal_id}/confirmer", response={200: RenewalActionResult, **ERRORS}
+)
+def assign_renewal_confirmer(request, renewal_id: int, payload: RenewalConfirmerInput):
+    return services.assign_renewal_confirmer(request.auth, renewal_id, **payload.model_dump())
+
+
+@router.get("contract-renewals/{renewal_id}/pdf", response={200: None, **ERRORS})
+def renewal_pdf(request, renewal_id: int, download: bool = False):
+    return services.renewal_pdf(request.auth, renewal_id, download=download)
 
 
 @router.post(
@@ -655,7 +812,7 @@ def record_contract_renewal_employee_decision(
     request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalEmployeeDecisionInput
 ):
     return services.record_contract_renewal_employee_decision(
-        request.auth, renewal_id, decision=payload.decision
+        request.auth, renewal_id, **payload.model_dump()
     )
 
 
@@ -667,7 +824,7 @@ def record_contract_renewal_pm_decision(
     request, renewal_id: Annotated[int, Field(ge=1)], payload: ContractRenewalPmDecisionInput
 ):
     return services.record_contract_renewal_pm_decision(
-        request.auth, renewal_id, decision=payload.decision
+        request.auth, renewal_id, **payload.model_dump()
     )
 
 
@@ -711,6 +868,9 @@ def complete_contract_renewal_from_contract(
         renewal_id,
         contract_id=payload.contract_id,
         reason=payload.reason,
+        salary_amount=payload.salary_amount,
+        salary_unit=payload.salary_unit,
+        signing_company=payload.signing_company,
     )
 
 
@@ -788,8 +948,15 @@ def historical_contract_changes(
     },
     operation_id="viewHistoricalEmploymentContractPdf",
 )
-def view_historical_contract_pdf(request, contract_id: int, download: bool = True):
-    return services.view_historical_contract_pdf(request.auth, contract_id, download=download)
+def view_historical_contract_pdf(
+    request,
+    contract_id: int,
+    download: bool = True,
+    version: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None,
+):
+    return services.view_historical_contract_pdf(
+        request.auth, contract_id, download=download, version=version
+    )
 
 
 @router.post(
@@ -1082,14 +1249,56 @@ def material_education_correction(
 
 
 @router.get(
+    "onboarding-materials/{intake_id}/profile-corrections/{category}",
+    response={200: ContactCorrectionHistory, **ERRORS},
+    operation_id="listOnboardingMaterialProfileCorrections",
+)
+@sensitive_variables()
+def material_profile_history(
+    request,
+    intake_id: int,
+    category: MaterialProfileCategory,
+    response: HttpResponse,
+    offset: Annotated[int, Field(ge=0)] = 0,
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.material_profile_correction_history(
+        request.auth, intake_id, category=category, offset=offset
+    )
+
+
+@router.post(
+    "onboarding-materials/{intake_id}/profile-corrections/{category}",
+    response={200: ContactCorrectionReceipt, **ERRORS},
+    operation_id="correctOnboardingMaterialProfile",
+)
+@sensitive_variables()
+def material_profile_correction(
+    request,
+    intake_id: int,
+    category: MaterialProfileCategory,
+    payload: MaterialProfileCorrectionInput,
+    response: HttpResponse,
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.correct_material_profile(request.auth, intake_id, payload, category=category)
+
+
+@router.get(
     "onboarding-materials/{intake_id}/attachment-corrections",
     response={200: ContactCorrectionHistory, **ERRORS},
     operation_id="listOnboardingMaterialAttachmentCorrections",
 )
 @sensitive_variables()
-def material_attachment_history(request, intake_id: int, field: str, response: HttpResponse):
+def material_attachment_history(
+    request,
+    intake_id: int,
+    field: str,
+    response: HttpResponse,
+    offset: Annotated[int, Field(ge=0)] = 0,
+):
     response["Cache-Control"] = "private, no-store"
-    return services.attachment_history(request.auth, intake_id, field=field)
+    return services.attachment_history(request.auth, intake_id, field=field, offset=offset)
 
 
 @router.post(
@@ -1167,9 +1376,10 @@ def record_local_training_action(request, candidate_id: int, payload: LocalTrain
         day, outcome = {
             "day_one": (1, "passed"),
             "day_two": (2, "passed"),
+            "day_three": (3, "passed"),
             "day_one_eliminated": (1, "eliminated"),
             "day_two_eliminated": (2, "eliminated"),
-            "day_two_reserve": (2, "reserve"),
+            "day_three_eliminated": (3, "eliminated"),
         }[payload.action]
         services.record_local_training_pass(
             request.auth,
@@ -1177,7 +1387,31 @@ def record_local_training_action(request, candidate_id: int, payload: LocalTrain
             day=day,
             outcome=outcome,
             subsidy_days=payload.subsidy_days,
-            reserve_requirement=payload.reserve_requirement,
-            correction_reason=payload.correction_reason,
         )
+    return True
+
+
+@router.post(
+    "candidate-samples/training/{candidate_id}/history-corrections",
+    response={200: bool, **ERRORS},
+    operation_id="correctLegacyTrainingHistory",
+)
+def correct_legacy_training_history(
+    request, candidate_id: int, payload: LocalTrainingHistoryCorrection
+):
+    day, outcome = {
+        "day_one_eliminated": (1, "eliminated"),
+        "day_two_eliminated": (2, "eliminated"),
+        "day_three_eliminated": (3, "eliminated"),
+        "day_two_passed": (2, "passed"),
+        "day_three_passed": (3, "passed"),
+    }[payload.action]
+    services.record_local_training_pass(
+        request.auth,
+        candidate_id,
+        day=day,
+        outcome=outcome,
+        subsidy_days=payload.subsidy_days,
+        correction_reason=payload.correction_reason,
+    )
     return True

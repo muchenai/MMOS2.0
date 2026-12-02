@@ -428,7 +428,12 @@ def test_per_company_granular_grant_is_revalidated(data, settings):
     actor.is_superuser = False
     actor.save()
     person = UserPersonLink.objects.get(user=actor).person
-    grant = grant_operation(person, "annotation.manage_operating_sources", "self")
+    # 细粒度权限下工作日历使用独立的 organization.manage_operating_calendar，旧聚合码不再授权。
+    legacy = grant_operation(person, "annotation.manage_operating_sources")
+    with pytest.raises(PermissionDenied):
+        services.save_calendar_sync_policy(actor, company_id=company.pk, enabled=True, version=0)
+    legacy.delete()
+    grant = grant_operation(person, "organization.manage_operating_calendar", "self")
     with pytest.raises(PermissionDenied):
         services.save_calendar_sync_policy(actor, company_id=company.pk, enabled=True, version=0)
     grant.scope = "all"

@@ -30,14 +30,22 @@ for (const signing of [false, true]) test(`quotation review has readable materia
   const material = page.getByRole("region", { name: "本次提交资料", exact: true });
   const decision = page.getByRole("complementary", { name: "审核处理", exact: true });
   await expect(material).toBeVisible();
-  await expect(decision.getByRole("button", { name: "通过报价", exact: true })).toBeInViewport();
+  const approve = decision.getByRole("button", { name: "通过报价", exact: true });
+  await expect(approve).toBeVisible();
   const contentBox = (await material.boundingBox())!;
   const decisionBox = (await decision.boundingBox())!;
-  expect(decisionBox.x).toBeGreaterThan(contentBox.x + contentBox.width);
+  if (signing) {
+    expect(decisionBox.y).toBeGreaterThanOrEqual(contentBox.y + contentBox.height);
+    expect(decisionBox.width).toBeCloseTo(contentBox.width, 0);
+  } else {
+    expect(decisionBox.x).toBeGreaterThan(contentBox.x + contentBox.width);
+    await expect(approve).toBeInViewport();
+  }
   await expect(material.getByText("2.123456", { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("quotation-review-desktop.png"), fullPage: true, animations: "disabled" });
   await page.setViewportSize({ width: 1366, height: 768 });
-  await expect(decision.getByRole("button", { name: "通过报价", exact: true })).toBeInViewport();
+  if (signing) await approve.scrollIntoViewIfNeeded();
+  await expect(approve).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1366);
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileContent = (await material.boundingBox())!;
@@ -49,8 +57,8 @@ for (const signing of [false, true]) test(`quotation review has readable materia
   await expect(page.getByText("请填写退回原因", { exact: true })).toBeVisible();
   expect(requests).toEqual([]);
   await expect(decision.getByLabel("确认时间（北京时间）")).toHaveCount(0);
-  await decision.getByRole("button", { name: "通过报价", exact: true }).click();
-  await expect(page.getByText(/数据已更新，请刷新后重新编辑/)).toBeVisible();
+  await approve.click();
+  await expect(decision.getByRole("alert")).toContainText("测试预览不提交业务审批");
   expect(requests).toHaveLength(1);
   expect(requests[0]).toMatchObject({ decision: "APPROVE" });
   expect(requests[0]).not.toHaveProperty("signing_file_id");
@@ -77,10 +85,14 @@ for (const acceptance of [false, true]) test(`review layout preserves ${acceptan
   await page.goto("/todos/8");
   const decision = page.getByRole("complementary", { name: "审核处理", exact: true });
   await expect(decision).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "审核验收" });
   if (acceptance) {
     await expect(page.getByText("0.00", { exact: true })).toBeVisible();
-    await expect(decision.getByRole("button", { name: "通过验收", exact: true })).toBeInViewport();
-    await expect(decision.getByRole("button", { name: "退回验收", exact: true })).toHaveCount(0);
+    const openReview = decision.getByRole("button", { name: "审核验收", exact: true });
+    await expect(openReview).toBeInViewport();
+    await openReview.click();
+    await expect(dialog.getByRole("button", { name: "通过验收", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "退回验收", exact: true })).toHaveCount(0);
   } else {
     await expect(decision.getByRole("textbox")).toHaveCount(0);
     await expect(decision.getByRole("button")).toHaveCount(0);
@@ -91,11 +103,12 @@ for (const acceptance of [false, true]) test(`review layout preserves ${acceptan
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath(`${acceptance ? "acceptance" : "handled-initiation"}-mobile.png`), fullPage: true, animations: "disabled" });
   if (acceptance) {
-    await decision.getByLabel("审核调整结束日期").fill("2026-09-30");
-    await decision.getByLabel("审核调整结束日期").press("Enter");
-    await expect(decision.getByLabel("审核调整结束日期")).toHaveValue("2026-09-30");
-    await decision.getByRole("button", { name: "通过验收", exact: true }).click();
-    await expect(page.getByText("结束日期不能早于开始日期", { exact: true })).toBeVisible();
+    const endDate = dialog.getByLabel("审核调整结束日期");
+    await endDate.fill("2026-09-30");
+    await endDate.press("Enter");
+    await expect(endDate).toHaveValue("2026-09-30");
+    await dialog.getByRole("button", { name: "通过验收", exact: true }).click();
+    await expect(dialog.getByText("结束日期不能早于开始日期", { exact: true })).toBeVisible();
   }
   expect(writes).toEqual([]);
 });

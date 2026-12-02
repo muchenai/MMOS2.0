@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { AppRoutes } from "../../app/AppRoutes";
 import type { Capabilities } from "./api";
 import { TrialDetail, TrialsList } from "./TrialsPage";
+import { loadTrialList } from "./trialListFilters";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 vi.mock("../recruitment/RecruitmentEntry", () => ({ RecruitmentEntry: () => <button>招聘提报</button> }));
@@ -154,7 +155,7 @@ it("refreshes a successful result without redirecting a trial-only operator", as
   render(<TrialsList navigate={navigate} canViewQuotation={false} />);
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
-  expect(await screen.findByRole("cell", { name: "试标成功" })).toBeInTheDocument();
+  expect(await screen.findByRole("cell", { name: "试标成功" }, { timeout: 5000 })).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -170,7 +171,7 @@ it.each([403, 404])("keeps the passed result when quotation access for the proje
   fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
   fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
   await screen.findByText("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
-  expect(await screen.findByRole("cell", { name: "试标成功" })).toBeInTheDocument();
+  expect(await screen.findByRole("cell", { name: "试标成功" }, { timeout: 5000 })).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -444,12 +445,45 @@ it("searches all trial records and preserves filters when returning", async () =
 
 it("opens advanced filters without changing results until confirmed", async () => {
   get.mockImplementation((path) => Promise.resolve(ok(path.includes("filter-options") ? {items: []} : { count: 1, items: [trialItem] })));
+  const filters = { started_from: "2026-10-01", updated_to: "2026-11-20" };
+  sessionStorage.setItem("trial-list-filters", JSON.stringify({ page: 1, status: "SUCCEEDED", filters }));
   render(<TrialsList navigate={vi.fn()} />);
   await screen.findByText("合成试标项目");
-  fireEvent.click(screen.getByRole("button", {name: /筛\s*选/}));
-  expect(await screen.findByRole("combobox", {name: "项目经理"})).toBeInTheDocument();
-  expect(screen.getByRole("combobox", {name: "客户"})).toBeInTheDocument();
-  expect(screen.getByRole("combobox", {name: "项目状态"})).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", {name: /重\s*置/}));
-  fireEvent.click(screen.getByRole("button", {name: /确\s*定/}));
+  const trigger = screen.getByRole("button", { name: /^筛\s*选$/ });
+  fireEvent.click(trigger);
+  const dialog = within(await screen.findByRole("dialog", { name: "试标筛选" }));
+  for (const name of ["客户", "项目经理", "项目状态"]) {
+    expect(dialog.getByRole("combobox", { name })).toBeInTheDocument();
+  }
+  expect(dialog.getByLabelText("开始日期起")).toHaveValue(filters.started_from);
+  expect(dialog.getByLabelText("更新日期止")).toHaveValue(filters.updated_to);
+  fireEvent.click(dialog.getByRole("button", { name: /重\s*置/ }));
+  expect(dialog.getByLabelText("开始日期起")).toHaveValue("");
+  fireEvent.click(dialog.getByRole("button", { name: /取\s*消/ }));
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByText("开始日期起：2026-10-01")).toBeInTheDocument();
+
+  fireEvent.click(trigger);
+  const reopened = within(await screen.findByRole("dialog", { name: "试标筛选" }));
+  expect(reopened.getByLabelText("开始日期起")).toHaveValue(filters.started_from);
+  fireEvent.click(reopened.getByRole("button", { name: /重\s*置/ }));
+  fireEvent.click(reopened.getByRole("button", { name: "应用筛选" }));
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/trials",
+    expect.objectContaining({ params: { query: { offset: 0, limit: 20, status: "SUCCEEDED" } } })));
+});
+
+it("combines multi-select trial filters before pagination, including later server pages", async () => {
+  const customers = new Map([[4, Array.from({ length: 101 }, (_, i) => 151 - i)], [2, [50, 49]]]);
+  const managers = new Map([[7, [151, 51, 49, 1]], [8, [143, 50]]]);
+  get.mockImplementation((_path, { params: { query } }) => {
+    expect(query).toMatchObject({ status: "SUCCEEDED", started_from: "2026-10-01" });
+    const ids = (query.pm_id ? managers.get(query.pm_id) : customers.get(query.customer_id)) ?? [];
+    return Promise.resolve(ok({ count: ids.length, items: ids.slice(query.offset, query.offset + query.limit)
+      .map(id => ({ ...trialItem, trial_id: id, project_status: id === 50 ? "PAUSED" : id === 49 ? "OPERATING" : "TRIAL" })) }));
+  });
+  const data = await loadTrialList({ customer_id: "4,2", pm_id: "7,8", project_status: "OPERATING,TRIAL",
+    status: "SUCCEEDED", started_from: "2026-10-01", offset: 0, limit: 20 }, new AbortController().signal);
+  expect(data.count).toBe(4);
+  expect(data.items.map(item => item.trial_id)).toEqual([151, 143, 51, 49]);
+  expect(get).toHaveBeenCalledTimes(5);
 });

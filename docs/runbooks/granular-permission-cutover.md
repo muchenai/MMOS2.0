@@ -84,7 +84,10 @@ Role bindings keep their role, person/department/position target, descendant fla
 active status and binding window. Scope copies keep their own active status and
 window. Original IAM bindings/scopes remain read-only historical rows and are
 excluded from granular decisions. Each copied binding corresponds to one source
-scope, so distinct windows are not collapsed.
+scope, so distinct windows are not collapsed. The one addition is acceptance
+review: every current (non-historical) binding of the PMO review-policy role gets
+one extra copied binding that carries only acceptance approve/return at `all`,
+keeping that binding's target, active status and window.
 
 Non-expiring Django direct/group rights become explicit linked-person grants with
 source IDs. The batch stores a whitelist snapshot of groups, group permission
@@ -109,8 +112,15 @@ snapshot to evade these blocks.
 
 Project view maps acceptance read/history; project edit maps acceptance
 create/edit/submit/void and START/FINAL_REVIEW/REOPEN. The actual manage/edit/view
-combination maps acceptance review/customer decisions and ESTABLISH/SETTLE/CLOSE.
-Acceptance management does not require an initiation-policy role. PMO names do
+combination maps customer decisions and ESTABLISH/SETTLE/CLOSE. Since `44107a86`
+LEGACY acceptance review/return also requires the current PMO review-policy
+qualification (policy-role binding plus manage and full project view), so
+management sources no longer copy it. Only the policy-role bindings receive it (see
+above), and GRANULAR intersects it with project view and acceptance view. Old
+managers without the policy role have no acceptance review before or after the
+switch. A policy-role holder whose management combination, window or denials do
+not cover the same range produces an effective runtime difference and blocks the
+cutover; resolve it under a separately reviewed authorization decision. PMO names do
 not grant finance: old `view_settlement` maps only four financial reads,
 `manage_settlement` only invoice create/reverse, and `record_receipt` only receipt
 create/allocate/reverse and allocation reverse. Read and action sources preserve

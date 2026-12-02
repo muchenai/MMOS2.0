@@ -5,11 +5,19 @@ from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
+from ninja.errors import HttpError
 from pypdf import PdfWriter
 
 from modules.hr import services
 from modules.hr.material_intake_form import saved_material_check
-from modules.hr.models import Candidate, OnboardingMaterialIntake, PendingOnboarding, Person
+from modules.hr.models import (
+    Candidate,
+    OnboardingMaterialIntake,
+    OnboardingMaterialOfferSource,
+    PendingOnboarding,
+    Person,
+)
 from modules.hr.use_cases.candidate_copy_supplement import COPY_SOURCE_PREFIX
 from modules.iam.models import FeishuIdentity, LoginGrant
 
@@ -56,7 +64,12 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         ]
         == path
     )
-    assert b'id="return-to-hr"' in browser.get(path).content
+    form = browser.get(path).content
+    assert b'id="return-to-hr"' in form
+    assert all(
+        f'name="{field}"'.encode() in form
+        for field in ("political_status", "ethnicity", "native_place")
+    )
     intake = OnboardingMaterialIntake.objects.get(expires_at=link["expires_at"])
     assert (
         browser.post(path, {"intake_id": str(intake.pk + 1)}, HTTP_X_CSRFTOKEN=csrf).status_code
@@ -73,6 +86,9 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         "phone": "100",
         "identity_type": "中国大陆居民",
         "gender": "女",
+        "political_status": "群众",
+        "ethnicity": "汉族",
+        "native_place": "测试籍贯",
         "has_previous_name": "0",
         "identity_number": "SYNTHETIC",
         "address": "Synthetic address",
@@ -100,6 +116,9 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     assert intake.receipt.recruitment_number == "MATERIAL-INTAKE"
     assert intake.receipt.onboarding_id is None
     assert intake.materials["bank_account"] == "0012"
+    assert intake.materials["political_status"] == "群众"
+    assert intake.materials["ethnicity"] == "汉族"
+    assert intake.materials["native_place"] == "测试籍贯"
     assert saved_material_check(intake) == {"state": "COMPLETE", "missing_fields": []}
     assert browser.post(path, {}, HTTP_X_CSRFTOKEN=csrf).status_code == 200
     assert not PendingOnboarding.objects.exists()
@@ -137,6 +156,15 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     person = Person.objects.create(employee_no="MATERIAL-EMPLOYEE", name="Material employee")
     intake.receipt.bound_person = person
     intake.receipt.save(update_fields=["bound_person"])
+    for search in ("Synthetic applicant", str(intake.pk), "MATERIAL-EMPLOYEE"):
+        roster = browser.get(
+            "/api/v1/hr/onboarding-materials/submissions", {"status": "all", "search": search}
+        ).json()
+        assert roster["count"] == 1
+        assert roster["items"][0]["name"] == "Synthetic applicant"
+        assert roster["items"][0]["phone"] == "100"
+        assert roster["items"][0]["employee_no"] == "MATERIAL-EMPLOYEE"
+        assert roster["items"][0]["enterprise_account_linked"] is None
     staff_detail = browser.get(staff_path).json()
     assert {"label": "姓名", "value": "Synthetic applicant"} in staff_detail["fields"]
     assert staff_detail["material_check"] == {"state": "COMPLETE", "missing_fields": []}
@@ -197,6 +225,15 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         browser.get(
             reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
         ).status_code
+        == 403
+    )
+    finance.user_permissions.add(
+        Permission.objects.get(content_type__app_label="hr", codename="manage_people")
+    )
+    assert (
+        browser.get(
+            reverse("onboarding-material-attachment", args=[intake.pk, "bank_file"])
+        ).status_code
         == 200
     )
     browser.force_login(hr)
@@ -253,6 +290,43 @@ def test_hr_direct_entry_link_creates_unbound_real_intake(settings, django_user_
     assert intake.offer_source is not None
     assert intake.offer_source.source_key.startswith("manual:")
     assert intake.offer_source.issuer_id == hr.pk
+
+
+@pytest.mark.django_db
+def test_manual_direct_entry_link_is_long_lived_and_reusable_after_submission(
+    settings, django_user_model
+):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="manual-intake-reuse")
+
+    first = services.issue_manual_material_link(hr)
+    intake_id = services.exchange_material_link(first["path"].split("#")[1])
+    intake = OnboardingMaterialIntake.objects.get(pk=intake_id)
+    # 填写页链接长期有效：不写入过期时间
+    assert intake.expires_at is None
+
+    OnboardingMaterialIntake.objects.filter(pk=intake_id).update(submitted_at=timezone.now())
+
+    again = services.issue_manual_material_link(hr)
+    assert services.exchange_material_link(again["path"].split("#")[1]) is not None
+
+
+@pytest.mark.django_db
+def test_offer_bound_link_still_blocks_resubmission(settings, django_user_model):
+    settings.CANDIDATE_SAMPLE_SUPPLEMENT_ENABLED = True
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    hr = django_user_model.objects.create_superuser(username="offer-intake-single")
+    source = OnboardingMaterialOfferSource.objects.create(
+        source_key="offer:single-use", recruitment_number="SINGLE-USE", issuer=hr
+    )
+
+    first = services.issue_offer_material_link(hr, source.pk)
+    intake_id = services.exchange_material_link(first["path"].split("#")[1])
+    OnboardingMaterialIntake.objects.filter(pk=intake_id).update(submitted_at=timezone.now())
+
+    with pytest.raises(HttpError):
+        services.issue_offer_material_link(hr, source.pk)
 
 
 @pytest.mark.django_db

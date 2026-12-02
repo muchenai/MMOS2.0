@@ -1,7 +1,9 @@
 import { readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import { expect as baseExpect, test, type Browser, type BrowserContext } from "@playwright/test";
 import type { components } from "../../../packages/api-client/src/generated/schema";
+
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 type Project = components["schemas"]["ProjectOut"];
 
@@ -29,7 +31,7 @@ test("project detail reference layout uses real records, scoped navigation and r
   const other = await session(browser, "pm2");
   try {
     const name = `详情布局合成项目-${Date.now()}`;
-    const customer = await write(admin, "customers", { customer_name: `${name}客户`, customer_full_name: `${name}客户有限公司`, taxpayer_id: "SYNTHETIC-DETAIL" });
+    const customer = await write(admin, "customers", { project_prefix: `D${Date.now()}`, customer_name: `${name}客户` });
     const requirement = await write(pmo, "requirements", { name, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(pmo, `requirements/${requirement.id}/submit`, { version: requirement.version });
     const draft = await write(pm, `requirements/${requirement.id}/claim`, { version: available.version, idempotency_key: name });
@@ -86,10 +88,14 @@ test("project detail reference layout uses real records, scoped navigation and r
     await expect(page.getByRole("region", { name: "关联记录", exact: true })).toHaveCount(0);
     await page.getByRole("tab", { name: "关联记录与配置", exact: true }).click();
     await expect(fields.getByRole("region", { name: "关联记录", exact: true })).toBeVisible();
-    await expect(fields.getByRole("button", { name: "执行招聘", exact: true })).toBeVisible();
-    await expect(fields.getByRole("button", { name: "产出数据配置", exact: true })).toBeVisible();
+    await expect(fields.getByRole("region", { name: "关联记录", exact: true }).getByRole("button", { name })).toBeVisible();
+    await expect(fields.getByText("项目管理文档", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "基本信息", exact: true }).click();
-    await expect(page.getByRole("tab", { name: "成本与利润", exact: true })).toHaveCount(project.can_view_finance ? 1 : 0);
+    const capabilities = await (await pm.request.get(`${base}capabilities`)).json();
+    const canViewOperating = granular
+      ? capabilities.operations["annotation.view_operating_reports"] || capabilities.operations["annotation.view_operating_finance"]
+      : capabilities.can_view_projects;
+    await expect(page.getByRole("tab", { name: "成本与利润", exact: true })).toHaveCount(canViewOperating ? 1 : 0);
     await expect(page.getByText("最近动态", { exact: true })).toHaveCount(0);
     const people = await (await pm.request.get(`${base}projects/${id}/people-options`)).json() as components["schemas"]["Options"];
     const chosenPeople = people.items.filter(person => person.id !== project.pm_id).slice(0, 2);
@@ -120,33 +126,40 @@ test("project detail reference layout uses real records, scoped navigation and r
     const captures = resolve("../../.data/project-detail-ui");
     mkdirSync(captures, { recursive: true });
     await page.screenshot({ path: resolve(captures, "detail-desktop.png"), fullPage: true });
-    await page.getByRole("tab", { name: "产量与出勤", exact: true }).click();
+    const metricsResponse = page.waitForResponse(response => new URL(response.url()).pathname === `${base}projects/${id}/metrics`);
+    await page.getByRole("tab", { name: "产量", exact: true }).click();
+    const metrics = await metricsResponse;
+    expect(metrics.status()).toBe(200);
+    const { output } = await metrics.json();
     const contentWidth = await fields.boundingBox();
-    const categoryWidth = await fields.getByRole("region", { name: "产量与出勤", exact: true }).boundingBox();
+    const categoryWidth = await fields.getByRole("region", { name: "产量", exact: true }).boundingBox();
     expect(categoryWidth!.width).toBeGreaterThan(contentWidth!.width * 0.9);
-    await expect(fields.getByText("内部产量", { exact: true })).toBeVisible();
-    await expect(fields.getByText("暂未接入")).toHaveCount(6);
+    // A readable, newly approved project has no configured output source.
+    if (output) expect(output.logical_source_id).toBeFalsy();
+    await expect(fields.getByText(output ? "尚未配置产出来源" : "无权查看产出数据", { exact: true })).toBeVisible();
     await expect(fields.getByText("项目名称", { exact: true })).toHaveCount(0);
-    for (const category of ["基本信息", "项目人员", "生命周期与风险", "验收与回款", "客户标识与签单", "规则与经营", "文档与附件"]) {
+    const customerTab = project.signing_summary?.required === false ? "客户标识" : "客户标识与签单";
+    for (const category of ["基本信息", "项目人员", "生命周期与风险", "验收与回款", customerTab, "规则与经营", "文档与附件"]) {
       await page.getByRole("tab", { name: category, exact: true }).click();
-      await expect(fields.getByRole("region")).toHaveCount(1);
-      await expect(fields.getByRole("region")).toHaveCSS("border-top-width", "0px");
-      await expect(fields.getByRole("region").getByRole("heading")).toHaveCount(0);
+      const panel = fields.getByRole("region", { name: category, exact: true });
+      await expect(panel).toHaveCount(1);
+      await expect(panel).toHaveCSS("border-top-width", "0px");
+      await expect(panel.getByRole("heading", { name: category, exact: true })).toHaveCount(0);
       const box = await fields.getByRole("region", { name: category, exact: true }).boundingBox();
       expect(box!.width).toBeGreaterThan(contentWidth!.width * 0.9);
     }
     await page.getByRole("tab", { name: "项目人员", exact: true }).click();
     const personnel = fields.getByRole("region", { name: "项目人员", exact: true });
-    await expect(personnel.getByRole("heading")).toHaveCount(0);
+    const managers = personnel.getByRole("group", { name: "项目管理人员", exact: true });
+    await expect(managers.getByRole("heading", { name: "项目管理人员" })).toBeVisible();
     await expect(personnel).toHaveCSS("border-top-width", "0px");
     await expect(personnel).toHaveCSS("border-radius", "0px");
-    await expect(personnel.getByRole("columnheader", { name: "员工编号", exact: true })).toHaveCSS("border-right-width", "1px");
-    for (const column of ["员工编号", "姓名", "职位", "岗位"])
-      await expect(personnel.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
-    await expect(personnel.getByText(edited.pm_name, { exact: true })).toBeVisible();
-    for (const person of edited.pa_people ?? []) await expect(personnel.getByText(person.name, { exact: true })).toBeVisible();
-    await personnel.getByRole("button", { name: "配置项目人员", exact: true }).click();
-    const roleEditor = page.getByRole("dialog", { name: "配置项目人员", exact: true });
+    for (const column of ["姓名 / 人员编号", "公司职位", "项目角色", "来源"])
+      await expect(managers.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+    await expect(managers.getByText(edited.pm_name, { exact: true })).toBeVisible();
+    for (const person of edited.pa_people ?? []) await expect(managers.getByText(person.name, { exact: true })).toBeVisible();
+    await personnel.getByRole("button", { name: "管理人员配置", exact: true }).click();
+    const roleEditor = page.getByRole("dialog", { name: "管理人员配置", exact: true });
     await expect(roleEditor).toContainText(project.project_code);
     await expect(roleEditor.getByRole("combobox", { name: "PA", exact: true })).toBeVisible();
     await roleEditor.getByRole("combobox", { name: "QA 负责人", exact: true }).click();
@@ -174,7 +187,7 @@ test("project detail reference layout uses real records, scoped navigation and r
       expect(matching[0].roles).toEqual(expect.arrayContaining(["PA", "QA"]));
     }
     await page.screenshot({ path: resolve(captures, "detail-people.png"), fullPage: true });
-    await personnel.getByRole("button", { name: "配置项目人员", exact: true }).click();
+    await personnel.getByRole("button", { name: "管理人员配置", exact: true }).click();
     for (const role of ["PA", "QA 负责人"]) {
       const select = roleEditor.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: role, exact: true }) });
       await expect(select.locator(".ant-select-selection-item-content")).toHaveCount(2);
@@ -204,7 +217,8 @@ test("project detail reference layout uses real records, scoped navigation and r
     await page.getByRole("button", { name: "查看需求快照", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}/history$`));
     await page.getByRole("button", { name: "创建申请快照", exact: true }).click();
-    await expect(page.getByText("以下资料保留创建时的原始内容，与当前项目资料独立。")).toBeVisible();
+    await expect(page.getByRole("button", { name: "创建申请快照", exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("row", { name: /创建时间.*创建人.*ERP 网页/ })).toBeVisible();
     await page.getByRole("button", { name: "返回项目详情", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
     await expect(page.getByRole("tab", { name: "基本信息", exact: true })).toHaveAttribute("aria-selected", "true");

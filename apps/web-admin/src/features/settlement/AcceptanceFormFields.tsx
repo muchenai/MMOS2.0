@@ -5,7 +5,10 @@ import type { RefObject } from "react";
 import { safeLink } from "../projects/fieldDefinitions";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 
-export type AcceptanceFields = {
+import { AcceptanceTaxFields } from "./AcceptanceTax";
+import type { TaxFields } from "./validation";
+
+export type AcceptanceFields = TaxFields & {
   acceptance_type?: "STAGE" | "FINAL";
   period?: [Dayjs | null, Dayjs | null];
   quantity_description?: string;
@@ -48,6 +51,7 @@ export function AcceptanceFormFields(props: Props) {
     <Col xs={24} md={12}><Form.Item name="amount" label="验收金额" rules={[{ required: true, message: "请填写验收金额" }, { validator: (_, value) => /^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/.test(String(value)) ? Promise.resolve() : Promise.reject(new Error("金额须为零或正数，最多两位小数")) }]}>
       <Input inputMode="decimal" placeholder="可以为 0" suffix="元" />
     </Form.Item></Col>
+    <Col xs={24} md={12}><AcceptanceTaxFields required={() => props.requireSubmit.current} /></Col>
     <Col span={24}><Form.Item label="验收依据截图" required extra="支持 PNG、JPG、WEBP，不超过 2MB">
       <ControlledFileUpload projectId={props.projectId} purpose="EVIDENCE" value={props.evidenceId} originalName={props.evidenceName} disabled={props.pending} onChange={props.onEvidenceChange} onPendingChange={props.onEvidencePending} />
       {props.missingEvidence && props.evidenceId == null && <span role="alert" style={{ color: "var(--status-red-text)" }}>请上传验收截图</span>}

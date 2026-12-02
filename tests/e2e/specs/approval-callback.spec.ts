@@ -11,7 +11,7 @@ test("unverified approval callback fails closed without echoing the challenge", 
   expect(response.status()).toBe(503);
   const body: unknown = await response.json();
   expect(body).toEqual({
-    code: "approval_callback_unavailable",
+    code: "approval_callback_not_configured",
     message: expect.any(String),
   });
 });

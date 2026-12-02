@@ -63,7 +63,20 @@
   align-items: center;
   gap: 12px;
 }
-.commercial-stat-content { min-width: 0; }
+.commercial-stat-content { display: block; min-width: 0; }
+.commercial-stat-unit { margin-inline-start: 4px; font-size: 13px; font-weight: 400; color: var(--mmos-muted); }
+.commercial-stat-amount strong { font-size: 20px; overflow-wrap: anywhere; }
+/* Value meaning: income green, expense red, overdue or attention orange. */
+.commercial-stat-positive strong { color: var(--status-green-text); }
+.commercial-stat-negative strong { color: var(--status-red-text); }
+.commercial-stat-warning strong { color: var(--status-amber-text); }
+.commercial-stat-content > .commercial-stat-hint { margin-top: 2px; }
+.commercial-stat-content > .commercial-stat-hint-positive { color: var(--status-green-text); }
+.commercial-stat-content > .commercial-stat-hint-negative { color: var(--status-red-text); }
+.commercial-stat-content > .commercial-stat-hint-warning { color: var(--status-amber-text); }
+button.commercial-stat-action { font: inherit; color: inherit; text-align: start; cursor: pointer; }
+button.commercial-stat-action:hover { border-color: var(--ant-color-primary, #2864e8); }
+button.commercial-stat-action:focus-visible { outline: 2px solid var(--ant-color-primary, #2864e8); outline-offset: 2px; }
 .commercial-stat-icon {
   display: flex;
   align-items: center;

@@ -1,6 +1,4 @@
 .project-master-page { min-width: 0; }
-.project-master-sticky[data-table-dragging] { cursor: grabbing; user-select: none; }
-.project-master-sticky[data-table-dragging] .project-master-table * { cursor: grabbing; }
 .project-master-sticky .commercial-entity-list > .erp-table-region { overflow: clip; }
 .project-master-sticky .erp-table-region > [data-sticky-layer="pinned"] {
   position: sticky;
@@ -46,8 +44,13 @@
 .project-filter-finance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .project-filter-checks { display: flex; flex-wrap: wrap; gap: 12px 28px; }
 .project-filter-dialog .ant-modal-body { max-height: 65vh; overflow-y: auto; }
+.trial-filter-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.trial-filter-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.trial-filter-range > span { color: var(--mmos-muted); }
+.trial-filter-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 @media (max-width: 640px) {
   .project-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trial-filter-dates { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 420px) {
   .project-filter-grid { grid-template-columns: minmax(0, 1fr); }

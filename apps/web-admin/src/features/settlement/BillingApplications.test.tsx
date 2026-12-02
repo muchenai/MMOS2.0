@@ -18,7 +18,7 @@ it("submits three accepted batches as one previewed PMO application", async () =
   fireEvent.click(screen.getAllByRole("checkbox")[0]);
   fireEvent.click(screen.getByRole("button", { name: "预览开票申请" }));
   expect(within(screen.getByRole("dialog")).getByText("同一客户")).toBeInTheDocument();
-  expect(screen.getByText("合计 CNY 0.30 · 3 个验收批次" )).toBeInTheDocument();
+  expect(screen.getByText("合计 0.30 元 · 3 个验收批次" )).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "确认提交申请" }));
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
   expect(post.mock.calls[0][1].body.items).toEqual([1, 2, 3].map(acceptance_id => ({ acceptance_id, version: 2 })));
@@ -33,7 +33,7 @@ it("invoices a fixed application without any financial batch or amount selector"
   render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "登记发票" }));
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  expect(screen.queryByLabelText("票面金额（CNY）")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("票面金额（元）")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("购买方名称")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("发票号码"), { target: { value: "ONE" } });
   fillDateInput(screen.getByLabelText("开票日期"), "2026-11-10");
@@ -101,7 +101,7 @@ it("lists members in a counted card and the history as a newest-first timeline",
   render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
   const members = within(await screen.findByRole("region", { name: "开票明细" }));
   expect(members.getByText("共 3 项")).toBeInTheDocument();
-  expect(members.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["项目", "来源主体", "验收编号", "金额（CNY）", "验收资料"]);
+  expect(members.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["项目", "来源主体", "验收编号", "金额（元）", "验收资料"]);
   expect(members.getAllByText("0.10")[0].closest("td")).toHaveClass("billing-detail-money");
   expect(members.queryByRole("button")).not.toBeInTheDocument();
   const history = within(screen.getByRole("region", { name: "申请记录" }));
@@ -174,10 +174,10 @@ it("completes zero amount applications with a reason instead of creating an invo
   render(<AppProviders><BillingApplicationDetail id={9} finance canManage navigate={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("无需绑定")).toBeInTheDocument();
   expect(screen.queryByText("待确认")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "确认无需开票" }));
+  fireEvent.click(screen.getByRole("button", { name: "无需开票" }));
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("处理原因"), { target: { value: "全部批次零金额" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认零金额处理" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认无需开票" }));
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
   expect(post.mock.calls[0][0]).toContain("/complete-zero");
   expect(post.mock.calls[0][1].body).toMatchObject({ version: 4, reason: "全部批次零金额" });
@@ -218,7 +218,7 @@ it.each([true, false])("warns before processing a changed application and retain
   expect(screen.getByText("验收金额已变化，请由 PMO 重新安排开票。")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: finance ? "驳回申请" : "取消申请" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "登记发票" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "确认无需开票" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "无需开票" })).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
 

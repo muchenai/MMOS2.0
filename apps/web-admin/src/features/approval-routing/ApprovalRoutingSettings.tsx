@@ -18,14 +18,14 @@ export function ApprovalRoutingSettings() {
     <section className="settings-panel routing-settings" aria-label="审批配置">
       <header className="routing-settings-heading">
         <h2>审批配置</h2>
-        <p className="group-note">设置立项申请的审批人员，预览确认后发布。</p>
+        <p className="group-note">设置立项申请的审批人员，预览确认后发布。PM 发起、需要审批的子项目使用“子项目”配置。</p>
       </header>
       <div className="routing-settings-toolbar">
         <Segmented
           aria-label="项目类型"
           value={selected}
           onChange={setSelected}
-          options={[{ value: "ORDINARY", label: "普通项目" }, { value: "SUBPROJECT", label: "子项目（历史）" }]}
+          options={[{ value: "ORDINARY", label: "普通项目" }, { value: "SUBPROJECT", label: "子项目" }]}
         />
         {policy && <div className="routing-policy-status" aria-label="已发布配置状态">
           <Tag color={policy.configured && policy.enabled ? "success" : "default"}>{policy.configured ? policy.enabled ? "已发布 · 已启用" : "已发布 · 已停用" : "未配置 · 沿用旧规则"}</Tag>

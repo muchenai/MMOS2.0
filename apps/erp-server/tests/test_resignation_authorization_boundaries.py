@@ -148,6 +148,24 @@ def test_deadline_denies_superuser_position_cost_access(pipeline, monkeypatch):
         payroll.position_cost_options(pipeline["user"])
 
 
+def test_pending_resignation_retains_scoped_permissions_until_cutoff(pipeline, monkeypatch):
+    grant_operation(pipeline["person"], "hr.view_people", "department")
+    event = process(ingest(*signed_request()))
+    change = PersonnelChange.objects.get(source_event=event)
+    pipeline["person"].refresh_from_db()
+    assert pipeline["person"].employment_status == "LEAVING"
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at - timedelta(seconds=1))
+    scope = iam.business_read_scope(pipeline["user"], "hr.view_people")
+    assert set(scope.allow_departments) == {pipeline["person"].organization_id}
+    assert Person.objects.filter(scope.people_filter(), pk=pipeline["person"].pk).exists()
+    monkeypatch.setattr(timezone, "now", lambda: change.effective_at)
+    assert iam.business_permission_scope(pipeline["user"], "hr.view_people") == "none"
+    with pytest.raises(PermissionDenied):
+        iam.business_read_scope(pipeline["user"], "hr.view_people")
+    change.refresh_from_db()
+    assert change.status == "WAITING"
+
+
 def test_deadline_denies_superuser_position_cost_mapping_preview_and_apply(pipeline, monkeypatch):
     from modules.payroll import services as payroll
 
@@ -203,7 +221,7 @@ def test_identity_conflict_blocks_revocation_without_cross_account_writes(
     pipeline["person"].refresh_from_db()
     assert pipeline["user"].is_active
     assert pipeline["user"].auth_version == 1
-    assert pipeline["person"].employment_status == "LEAVING"  # staged by 4da0fca2, not LEFT
+    assert pipeline["person"].employment_status == "LEAVING"
     assert LoginGrant.objects.get(pk=pipeline["grant"].pk).is_active
     assert not Resignation.objects.exists()
 

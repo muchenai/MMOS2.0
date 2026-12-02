@@ -110,20 +110,20 @@ test("finance inbox uses concise rows and returns from complete processing detai
     } }));
     const source = "/todos?todo_category=INVOICE&invoice_todo_page=2&invoice_todo_search=合成";
     await page.goto(source);
-    await expect(page.getByRole("table", { name: "待开票事项" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "待开票申请" })).toBeVisible();
     await expect(page.getByText("发票流水号", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("cell", { name: "100.00", exact: true })).toHaveCount(1);
     await page.screenshot({ path: info.outputPath("concise-invoice-inbox.png"), fullPage: true });
     await page.getByRole("cell", { name: "合票项目A、合票项目B", exact: true }).click();
-    await expect(page.getByRole("button", { name: "返回开票待办" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "返回待开票" })).toBeVisible();
     await expect(page.getByText("发票流水号", { exact: true })).toHaveCount(2);
     await expect(page.getByText("系统验收编号：DEMO-ACCEPT-B", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "返回开票待办" }).click();
-    await expect(page.getByRole("tab", { name: "开票待办", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("button", { name: "返回待开票" }).click();
+    await expect(page.getByRole("tab", { name: "待开票", exact: true })).toHaveAttribute("aria-selected", "true");
     expect(new URL(page.url()).searchParams.get("invoice_todo_page")).toBe("2");
     expect(new URL(page.url()).searchParams.get("invoice_todo_search")).toBe("合成");
     await page.getByRole("tab", { name: "项目事项", exact: true }).click();
-    await expect(page.getByRole("table", { name: "待开票事项" })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "待开票申请" })).toHaveCount(0);
   } finally { await admin.close(); }
 });
 
@@ -135,7 +135,7 @@ test("a PM cannot see or request the finance inbox category", async ({ browser }
     page.on("request", request => { if (new URL(request.url()).searchParams.get("category") === "INVOICE_PENDING") financeRequests++; });
     await page.goto("/todos?todo_category=INVOICE");
     await expect(page.getByRole("heading", { name: "待办中心", exact: true })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "开票待办", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "待开票", exact: true })).toHaveCount(0);
     expect(financeRequests).toBe(0);
     const response = await pm.request.get(`${base}project-work-items?category=INVOICE_PENDING`);
     if (response.status() === 200) expect((await response.json()).items).toEqual([]);

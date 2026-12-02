@@ -10,8 +10,8 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from modules.integration import services as integration
-from modules.integration.dto.finance_approval_source import FinanceApprovalSourceError
 from modules.integration.models import FinanceApprovalRecord
+from modules.integration.types import FinanceApprovalSourceError
 
 from ..models import PartTimeApprovalCost, PartTimeApprovalCostProcessing
 

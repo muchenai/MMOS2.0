@@ -35,7 +35,7 @@ const pmCapabilities = {
 
 it.each([true, false])("requires the explicit PMO billing operation for application routes (%s)", async allowed => {
   // This verifies route authorization, not cold Vite chunk transformation time.
-  await import("../features/settlement/BillingApplications");
+  await Promise.all([import("../features/projects/BusinessPages"), import("../features/settlement/BillingApplications")]);
   window.history.replaceState(null, "", "/billing-applications/9");
   get.mockImplementation((path: string) => Promise.resolve({
     data: path === "/api/v1/iam/session" ? authorized
@@ -45,7 +45,7 @@ it.each([true, false])("requires the explicit PMO billing operation for applicat
     response: new Response(),
   }));
   renderApp();
-  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" })).toBeInTheDocument();
+  if (allowed) expect(await screen.findByRole("heading", { name: "开票申请 #9" }, { timeout: 10000 })).toBeInTheDocument();
   else {
     await screen.findByText("对象不存在或当前账号无权访问");
     expect(screen.queryByRole("heading", { name: "开票申请 #9" })).not.toBeInTheDocument();
@@ -66,7 +66,7 @@ it("opens personnel change pages from the group and switches the renewal tabs", 
     response: new Response(),
   }));
   renderApp();
-  expect(await screen.findByRole("heading", { name: "入职清单" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "入职清单" }, { timeout: 5000 })).toBeInTheDocument();
   const sidebar = within(screen.getByRole("navigation", { name: "主要导航" }));
   expect(sidebar.getByText("人事变动").closest("li")).toHaveClass("ant-menu-submenu-open");
 
@@ -123,7 +123,7 @@ it.each([true, false])("loads the approval directory through the authenticated s
 
   renderApp();
   if (allowed) {
-    expect(await screen.findByRole("heading", { name: "外出申请" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "外出申请" }, { timeout: 5000 })).toBeInTheDocument();
     expect(await screen.findByText("飞书外出审批读取未配置")).toBeInTheDocument();
     const navigation = within(screen.getByRole("navigation", { name: "主要导航" }));
     expect(navigation.getByRole("menuitem", { name: "外出申请" })).toHaveClass("ant-menu-item-selected");
@@ -258,8 +258,8 @@ describe("App", () => {
 
   it.each([
     ["/acceptances", "验收管理", "/api/v1/annotation-projects/acceptances"],
-    ["/invoices", "开票台账", "/api/v1/annotation-projects/finance/invoice-matters"],
-    ["/receipts", "收款台账", "/api/v1/annotation-projects/settlement/receipts"],
+    ["/invoices", "开票", "/api/v1/annotation-projects/finance/invoice-matters"],
+    ["/receipts", "回款", "/api/v1/annotation-projects/settlement/receipts"],
   ])("loads a real paginated ledger at %s", async (path, title, endpoint) => {
     window.history.replaceState(null, "", path);
     get.mockImplementation((requestPath: string) => Promise.resolve({
@@ -276,7 +276,7 @@ describe("App", () => {
     expect(screen.queryByText("登记发票")).not.toBeInTheDocument();
     expect(screen.queryByText("登记收款")).not.toBeInTheDocument();
     if (path === "/invoices") {
-      fireEvent.click(screen.getByRole("tab", { name: "历史开票" }));
+      fireEvent.click(screen.getByRole("tab", { name: "发票" }));
       await waitFor(() => expect(get).toHaveBeenCalledWith(
         "/api/v1/annotation-projects/settlement/invoices",
         expect.objectContaining({ params: { query: expect.objectContaining({ offset: 0, limit: 20 }) } }),
@@ -366,9 +366,9 @@ describe("App", () => {
 
     window.history.pushState(null, "", "/invoices");
     fireEvent.popState(window);
-    expect(await screen.findByRole("tab", { name: "开票事项" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: "开票申请" })).toHaveAttribute("aria-selected", "true");
     const desktop = screen.getByRole("navigation", { name: "主要导航" });
-    expect(within(desktop).getByRole("menuitem", { name: "开票台账" })).toHaveClass("ant-menu-item-selected");
+    expect(within(desktop).getByRole("menuitem", { name: "开票" })).toHaveClass("ant-menu-item-selected");
 
     window.history.replaceState(null, "", "/quotations");
     fireEvent.popState(window);
@@ -484,6 +484,8 @@ it("opens a customer detail deep link and returns through its top-level breadcru
 });
 
 it("navigates from an actual finance todo click to its billing request", async () => {
+  // This verifies the todo-to-record navigation, not cold Vite chunk transformation time.
+  await import("../features/todos/TodoPage");
   window.history.replaceState(null, "", "/todos");
   const row = {
     ...invoiceWorkFixture, id: 9, project_id: 12, project_code: "P12", project_name: "项目", kind: "ACCEPTANCE_BILLING_FINANCE",
@@ -502,12 +504,12 @@ it("navigates from an actual finance todo click to its billing request", async (
     response: new Response(null, { status: 200 }),
   }));
   renderApp();
-  expect(await screen.findByRole("tab", { name: "待我处理" })).toHaveAttribute("aria-selected", "true");
-  fireEvent.click(await screen.findByRole("tab", { name: "开票待办" }));
-  const table = await screen.findByRole("table", { name: "待开票事项" });
+  expect(await screen.findByRole("tab", { name: "待我处理" }, { timeout: 10000 })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(await screen.findByRole("tab", { name: "待开票" }));
+  const table = await screen.findByRole("table", { name: "待开票申请" });
   const todo = within(table).getByRole("row", { name: /单条验收/ });
   fireEvent.click(within(todo).getByText("项目"));
-  expect(await screen.findByRole("region", { name: "开票事项详情" }, { timeout: 10000 })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "开票申请详情" }, { timeout: 10000 })).toBeInTheDocument();
   expect(screen.getByText("2610000001")).toBeInTheDocument();
   expect(window.location.pathname).toBe("/invoices/requests/7");
   expect(new URLSearchParams(window.location.search).get("return_to")).toBe("/todos?todo_category=INVOICE");

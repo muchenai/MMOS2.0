@@ -4,10 +4,14 @@ import { requirementSamples, requirementsPath } from './requirements';
 import { projectMasterPath, projectMasterSamples } from './projectMaster';
 import { memberPolicy } from './memberPolicy';
 import { roleLabels } from './projectDetails';
+import { demoAdminPerson, canReassignDemoProject, eligibleProjectManager, hrPeoplePath, projectManagerPeople, projectManagerProjection, upgradeLegacyProjectPeople } from './projectManager';
+import { refreshProjectManagerViews } from './projectManagerViews';
 import { cashActivity, cashJournalPath, cashOverviewPath } from './cashJournal';
 import { weeklyBillingSample } from './operations';
 import { mutateAcceptance } from './acceptanceMutations';
 import { registerDemoInvoiceReceipt } from './demoInvoiceReceipt';
+import { demoOutputMappingPreview, demoOutputSourceOptions, demoSaveOutputConfiguration } from './outputSourceConfiguration';
+import { demoOutputRowsInPeriod } from './outputData';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -38,6 +42,7 @@ type Event = {
   outcome: string;
 };
 type State = {
+  outputFiles?: Record<number, Row>;
   next: number;
   pages: Record<string, unknown>;
   created: number[];
@@ -156,6 +161,7 @@ export class DemoStore {
   private state: State;
   constructor(private readonly file?: string) {
     this.state = file && existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as State) : empty();
+    upgradeLegacyProjectPeople(this.state.pages, fixed[hrPeoplePath]);
     const saved = this.state.pages[requirementsPath];
     const master = this.state.pages[projectMasterPath];
     const projects = arrayOf(master);
@@ -202,13 +208,24 @@ export class DemoStore {
     this.state = state;
   }
   private read(m: Match, url: URL, state = this.state) {
+    if (url.pathname === settlementRoot + 'options/people') {
+      const people = projectManagerPeople(state.pages[hrPeoplePath] ?? fixed[hrPeoplePath], state.pages)
+        .filter(eligibleProjectManager).sort((a, b) => a.person_id - b.person_id);
+      return { count: people.length, items: people.map(person => ({ id: person.person_id, label: person.employee_no + ' · ' + person.name })) };
+    }
     if (!Object.hasOwn(state.pages, url.pathname)) {
-      const config=state.pages['/api/v1/annotation-projects/projects/'+m.params.project_id+'/output-config'];
-      const project=state.pages['/api/v1/annotation-projects/projects/'+m.params.project_id];
-      return baseRead(m,url,isRow(config)?config:undefined,isRow(project)?project:undefined);
+      return baseRead(m, url, state.pages);
     }
     let value = state.pages[url.pathname];
     const shape = m.route.shape;
+    if (url.pathname.endsWith('/output-config') && isRow(value) && value.kind === 'FILE' && value.file_id === 1 &&
+        isRow(value.field_mapping) && value.field_mapping['产出单位'] === '产出单位' &&
+        Object.entries(value.field_mapping).every(([key, column]) => key === column || (key === '项目结算工时' && column === '结算时长'))) {
+      // Earlier preview versions saved a copy of the generated fact columns as a mapping.
+      const seed = baseRead(m, url, state.pages);
+      if (isRow(seed)) value = { ...value, field_mapping: seed.field_mapping, present_columns: seed.present_columns,
+        missing_columns: seed.missing_columns, required_columns: seed.required_columns, missing_required_columns: [] };
+    }
     if (/\/operations\/(?:reports(?:\/\d+)?|unsubmitted|projects\/\d+\/weeks\/[\d-]+)$/.test(url.pathname) && isRow(value)) {
       // Older saved preview rows used an amount as the unit. Keep user-entered quantities.
       const repair = (row: unknown) => {
@@ -231,6 +248,10 @@ export class DemoStore {
     const m = match(method, path);
     if (!m) return failure(404, '当前版本未定义此接口');
     if (!validIds(m, (id) => this.state.created.includes(Number(id)))) return failure(404, '演示记录不存在');
+    if (method === 'POST' && m.route.path === projectMasterPath + '/{project_id}/output-config/source-options')
+      return demoOutputSourceOptions(input);
+    if (method === 'POST' && m.route.path === projectMasterPath + '/{project_id}/output-config/preview')
+      return this.outputConfiguration(url, Number(m.params.project_id), input, this.state, 'preview');
     if (method === 'GET') {
       if (this.state.pages[path] === null) return failure(404, '演示记录已删除');
       if (/\/projects\/\d+\/settlement\/(?:invoices|receipts)\/\d+$/.test(path) && !(path in fixed) && !(path in this.state.pages))
@@ -243,7 +264,32 @@ export class DemoStore {
         };
       if (!m.route.shape || m.route.shape.format === 'binary')
         return { status: 200, type: 'application/pdf', body: demoPdf };
-      let data = this.read(m, url);
+      let data = projectManagerProjection(path, this.read(m, url), this.state.pages);
+      if (path === '/api/v1/annotation-projects/trials') {
+        const customer = url.searchParams.get('customer_id');
+        const manager = url.searchParams.get('pm_id');
+        const status = url.searchParams.get('project_status');
+        if (customer || manager || status) {
+          const projects = arrayOf(this.state.pages[projectMasterPath] ?? fixed[projectMasterPath]) ?? [];
+          const byId = new Map(projects.filter(isRow).map(project => [project.project_id, project]));
+          data = withItems(data, (arrayOf(data) ?? []).filter(isRow).filter(trial => {
+            const project = byId.get(trial.project_id);
+            return (!customer || String(project?.customer_id) === customer)
+              && (!manager || String(project?.pm_id) === manager)
+              && (!status || trial.project_status === status);
+          }));
+        }
+      }
+      if (m.route.path === projectMasterPath + '/{project_id}/startup' && isRow(data)) {
+        const configPath = projectMasterPath + '/' + m.params.project_id + '/output-config';
+        const config = this.read(match('GET', configPath)!, new URL(configPath, url));
+        if (isRow(config) && Number(config.version) > 0) {
+          const validated = config.status === 'CONFIGURED' && Boolean(config.validated_at);
+          const link = { url: config.table_url, source_kind: config.kind, file_name: config.file_name,
+            source_version: config.version, validated, submitted_at: config.validated_at, submitted_by_id: 1 };
+          data = { ...data, links: { ...(isRow(data.links) ? data.links : {}), OUTPUT: link } };
+        }
+      }
       if (path.startsWith(projectMasterPath + '/filter-options/')) {
         const fields: Record<string, [string, string]> = {
           customer: ['customer_id', 'customer_name'], pm: ['pm_id', 'pm_name'],
@@ -317,10 +363,35 @@ export class DemoStore {
     }
     return response;
   }
+  private outputConfiguration(url: URL, projectId: number, input: Row, state: State, action: 'preview' | 'save'): Reply {
+    const path = projectMasterPath + '/' + projectId + '/output-config';
+    const current = this.read(match('GET', path)!, new URL(path, url), state);
+    if (!isRow(current)) return failure(404, '未找到项目产出来源');
+    const file = typeof input.file_id === 'number' ? state.outputFiles?.[input.file_id] : undefined;
+    const files = file ? new Map([[Number(input.file_id), file]]) : undefined;
+    if (action === 'preview') return demoOutputMappingPreview(projectId, input, current, files);
+    const reply = demoSaveOutputConfiguration(projectId, input, current, files);
+    if (reply.status === 200) state.pages[path] = reply.body;
+    return reply;
+  }
   private apply(m: Match, url: URL, input: Row, state: State): Reply {
     const path = url.pathname,
       method = m.route.method;
     const action = path.split('/').at(-1) ?? '';
+    if (method === 'PUT' && m.route.path === projectMasterPath + '/{project_id}/output-config')
+      return this.outputConfiguration(url, Number(m.params.project_id), input, state, 'save');
+    if (method === 'POST' && path === '/api/v1/integrations/files' && input.purpose === 'OUTPUT') {
+      const file = input.file;
+      const projectId = Number(input.project_id);
+      if (!Number.isInteger(projectId) || projectId < 1 || !isRow(file) || typeof file.name !== 'string' || !/\.(csv|xlsx)$/i.test(file.name))
+        return failure(422, '请选择本项目的 CSV 或 XLSX 产出文件');
+      const id = state.next++;
+      const uploaded = { file_id: id, original_name: file.name, content_type: String(file.type ?? ''), size: Number(file.size ?? 0), purpose: 'OUTPUT' };
+      state.outputFiles ??= {};
+      state.outputFiles[id] = { ...uploaded, project_id: projectId, status: 'READY' };
+      state.created.push(id);
+      return { status: 200, body: uploaded };
+    }
     const clean = safePayload(input);
     const template = m.route.shape;
     const generated = template
@@ -346,6 +417,48 @@ export class DemoStore {
     }
     const readAt = (p: string, found = match('GET', p)) =>
       found ? this.read(found, new URL(p, url), state) : undefined;
+    if (method === 'POST' && m.route.path === projectMasterPath + '/{project_id}/reassign') {
+      const projectId = Number(m.params.project_id);
+      const projectPath = projectMasterPath + '/' + projectId;
+      const before = readAt(projectPath);
+      if (!isRow(before) || before.project_id !== projectId) return failure(404, '项目不存在');
+      const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+      if (!reason || Array.from(reason).length > 1000 || !Number.isSafeInteger(input.version) || Number(input.version) <= 0 ||
+          !Number.isSafeInteger(input.pm_id) || Number(input.pm_id) <= 0 ||
+          Object.keys(input).some(key => !['version', 'pm_id', 'reason'].includes(key)))
+        return failure(422, '请选择新 PM，并填写 1 至 1000 字的改派原因');
+      const person = projectManagerPeople(state.pages[hrPeoplePath] ?? fixed[hrPeoplePath], state.pages)
+        .find(candidate => candidate.person_id === input.pm_id);
+      if (!person) return failure(404, '未找到该人员');
+      if (!eligibleProjectManager(person)) return failure(422, 'PM 须为有效且有员工编号的内部人员');
+      const pm = { id: person.person_id, name: person.name, employee_no: person.employee_no,
+        position: typeof person.position_name === 'string' ? person.position_name : undefined };
+      if (!canReassignDemoProject(before)) return failure(409, '当前项目不可改派');
+      if (input.version !== before.version) return failure(409, '记录已更新，请刷新后重试');
+      if (pm.id === before.pm_id) return failure(422, '新 PM 与当前 PM 相同');
+      const now = timestamp();
+      const after = { ...before, pm_id: pm.id, pm_name: pm.name, version: Number(before.version) + 1, updated_at: now, can_reassign: true };
+      state.pages[projectPath] = after;
+      const list = readAt(projectMasterPath);
+      state.pages[projectMasterPath] = withItems(list, (arrayOf(list) ?? []).map(row =>
+        isRow(row) && row.project_id === projectId ? { ...row, pm_id: pm.id, pm_name: pm.name, version: after.version, updated_at: now } : row));
+      if (isRow(before.parent) && before.parent.project_id) {
+        const childrenPath = projectMasterPath + '/' + before.parent.project_id + '/children';
+        const children = readAt(childrenPath);
+        state.pages[childrenPath] = withItems(children, (arrayOf(children) ?? []).map(row =>
+          isRow(row) && row.project_id === projectId ? { ...row, pm_name: pm.name } : row));
+      }
+      const historyPath = projectPath + '/history';
+      const history = readAt(historyPath);
+      if (isRow(history)) {
+        const event = { id: state.next++, actor_id: demoAdminPerson.id, actor_name: demoAdminPerson.name, action: 'project.reassigned', reason, created_at: now,
+          before: { pm_id: before.pm_id, pm_name: before.pm_name, version: before.version },
+          after: { pm_id: after.pm_id, pm_name: after.pm_name, version: after.version } };
+        state.pages[historyPath] = { ...history, operations: [...(Array.isArray(history.operations) ? history.operations : []), event] };
+      }
+      refreshProjectManagerViews(state.pages, before, after, pm);
+      return answer(after);
+    }
     if (method === 'POST' && m.route.path === globalInvoices + '/{invoice_id}/receipts') {
       const invoices = state.pages[globalInvoices] ?? fixed[globalInvoices];
       const rows = (arrayOf(invoices) ?? []).filter(isRow);
@@ -514,19 +627,31 @@ export class DemoStore {
     }
     const model = refName(template ?? {});
     if (model === 'OutputJobOut' && action === 'output-sync-requests' && isRow(generated)) {
-      const group = path.slice(0, path.lastIndexOf('/')) + '/output-jobs';
+      const projectPath = path.slice(0, path.lastIndexOf('/'));
+      const configPath = projectPath + '/output-config';
+      const config = readAt(configPath);
+      if (!isRow(config) || !config.sync_ready) return failure(422, '请先配置并校验产出来源');
+      if (input.version !== undefined && input.version !== config.version) return failure(409, '产出来源已更新，请刷新后重试');
+      const group = projectPath + '/output-jobs';
       const list = readAt(group),
         id = state.next++;
-      const project = readAt(path.slice(0, path.lastIndexOf('/')));
+      const project = readAt(projectPath);
+      const dateFrom = String(input.date_from ?? generated.date_from);
+      const dateTo = String(input.date_to ?? generated.date_to);
+      const rowCount = demoOutputRowsInPeriod(Number(m.params.project_id), dateFrom, dateTo).length;
       const job = {
         ...generated,
         id,
         project_id: Number(m.params.project_id),
         project_name: isRow(project) ? project.project_name : generated.project_name,
+        source_version: config.version,
+        logical_source_id: config.logical_source_id,
+        date_from: dateFrom,
+        date_to: dateTo,
         status: 'SUCCEEDED',
         dispatch_status: 'SUCCEEDED',
-        processed_count: 3,
-        updated_count: 3,
+        processed_count: rowCount,
+        updated_count: rowCount,
         error_count: 0,
         error_code: '',
         error_message: '',
@@ -536,6 +661,7 @@ export class DemoStore {
       state.created.push(id);
       state.pages['/api/v1/annotation-projects/output-jobs/' + id] = { job, diagnostics:[], error_count:0, errors:[], schema_attempts:[] };
       state.pages[group] = withItems(list, [job, ...(arrayOf(list) ?? [])]);
+      state.pages[configPath] = { ...config, collection_status: 'SUCCEEDED' };
       return answer(job);
     }
     if (

@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from tests.granular_helpers import (
     activate_granular_permissions,
+    attach_company_fixture,
     create_ready_actor,
     grant_operation,
 )
@@ -151,3 +152,49 @@ def test_bank_sync_rejects_without_bank_permission(settings):
     intake = intake_for(person, actor)
     with pytest.raises(PermissionDenied):
         services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
+
+
+def test_feishu_accounts_merge_only_complete_card_numbers_and_retain_conflicts(
+    settings, monkeypatch
+):
+    from modules.integration.use_cases import personnel_source
+
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="bank-feishu")
+    attach_company_fixture(person)
+    grant_bank_access(person)
+    card = "6222000000000001"
+    intake = intake_for(person, actor, account=card, branch="入职支行")
+    account = services.sync_person_bank_account_from_intake(actor, person.pk, intake.pk)
+    fields = {
+        "招商银行卡号": {"value": [{"text": card}]},
+        "招商银行开户行信息": "历史支行",
+        "招商银行卡正反面pdf文件": [{"file_token": "protected-attachment"}],
+        "中国银行卡号": "6223000000000001",
+        "其他银行卡号": "****0001",
+    }
+    settings.FEISHU_PERSONNEL_SOURCE = {"fields": dict.fromkeys(fields, "fixture")}
+    monkeypatch.setattr(
+        personnel_source,
+        "read_personnel_record",
+        lambda employee_no, transport=None: {
+            "source_record_id": "rec-bank-test",
+            "fields": fields,
+            "mapped_fields": len(fields),
+        },
+    )
+    personnel_source.refresh_personnel_source(actor, person.pk)
+    rows = services.person_bank_accounts(actor, person.pk)
+    assert len(rows) == 3
+    merged = next(row for row in rows if row["account_id"] == account["account_id"])
+    assert merged["state"] == "NEEDS_REVIEW"
+    assert {item["branch_name"] for item in merged["source_details"]} == {"入职支行", "历史支行"}
+    assert not any(item["has_attachment"] for item in merged["source_details"])
+    assert rows[-1]["state"] == "NEEDS_REVIEW"
+    assert card not in repr(rows) and "protected-attachment" not in repr(rows)
+    assert len(services.person_bank_accounts(actor, person.pk)) == 3
+    assert PersonBankAccount.objects.filter(person=person).count() == 1
+    person.employee_no = "MCE90000001"
+    person.save(update_fields=["employee_no"])
+    assert personnel_source._verified_personnel_source(person.pk) is None
+    assert services.person_bank_accounts(actor, person.pk) is None

@@ -24,6 +24,7 @@ test('PMO combines same-customer acceptances without selecting a company', async
   });
   await page.goto('/test/browser/invoice-workflow.html');
   await page.getByRole('button', { name: 'PMO 开票入口', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '待安排开票', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('SYNTH-A6', { exact: true })).toBeVisible();
   await page.getByRole('checkbox').first().check();
   await page.getByRole('button', { name: '预览开票申请', exact: true }).click();

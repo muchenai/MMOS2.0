@@ -6,10 +6,7 @@ import { memberPolicy } from './memberPolicy';
 import { sample, reference, type Row } from './contractSamples';
 import { acceptanceSummary, acceptanceStageCounts, canStartAcceptance, projectAcceptanceBatches } from './acceptanceFixtures';
 import { finalizeSettlementLists, seedProjectSettlement } from './settlementFixtures';
-
-const rolePeople = ['林清','周然','沈晓','陈宁','许安','宋言'].map((name,i) => ({
-  id:7+i, name, employee_no:'DEMO-E'+String(7+i).padStart(3,'0'), employment_status:'ACTIVE', status:'ACTIVE',
-}));
+import { demoProjectPeople as rolePeople } from './projectManager';
 
 export function roleLabels(row: Row) {
   for (const role of ['pa','qa_lead']) {
@@ -48,6 +45,16 @@ export function seedProjectDetails(fixed: Record<string, unknown>, projects: Pro
     const billing = demoQuote(id);
     const submitted = signed || p.status === 'QUOTING';
     const detail = fixed[path] as Row;
+    fixed[path + '/history'] ??= {
+      project_origin: detail.project_origin ?? 'NATIVE', historical_import_metadata: detail.historical_import_metadata ?? {},
+      application: null,
+      statuses: (Array.isArray(detail.stage_history) ? detail.stage_history : []).map((stage, index) => ({
+        ...stage, changed_by_id: 1, changed_by_name: '陈宁', reason: '',
+        changed_at: new Date(Date.parse(String(detail.created_at)) + (index + 1) * 86400000).toISOString(),
+      })),
+      operations: [{ id, action: 'project.created', actor_id: 1, actor_name: '陈宁', before: {},
+        after: { pm_id: detail.pm_id, pm_name: p.pm_name }, reason: '', created_at: detail.created_at }],
+    };
     const quoteId = id === 12 ? 21 : 50000 + id;
     const stamp = (hour: string) => p.started_on + 'T' + hour + ':00+08:00';
     const source = {
@@ -109,13 +116,17 @@ export function seedProjectDetails(fixed: Record<string, unknown>, projects: Pro
       acceptance_summary: acceptanceSummary(batches), can_create_acceptance: canStartAcceptance(detail),
       invoice_status: settlement.invoice_status, receipt_status: settlement.receipt_status,
       quotation_summary: quoteSummary, signing_summary: agreement };
-    fixed[path + '/personnel'] = people.map((name,i) => ({
-      key: id + '-' + i, employee_no: 'DEMO-' + id + '-' + (i+1), name, position: roles[i], roles: [roles[i]],
-      sources: i < 3 ? ['职责配置','项目成员'] : ['产出同步'], current_member: i !== 4,
-      member_type: i === 3 ? 'EXTERNAL' : 'INTERNAL', identity_status: i === 3 ? 'VERIFIED' : null, work_types: [i < 2 ? '交付协调' : p.business_type],
-      relation_review_state: i === 4 ? 'HISTORICAL' : 'NORMAL', first_work_date: p.started_on,
-      last_work_date: [p.ended_on,'2026-11-23'].sort()[0], external_subject_id: null,
-    }));
+    fixed[path + '/personnel'] = people.map((name,i) => {
+      const employee = rolePeople.find(person => person.name === name);
+      return {
+        key: employee ? 'person:' + employee.id : id + '-' + i,
+        employee_no: employee?.employee_no ?? 'DEMO-' + id + '-' + (i+1), name, position: roles[i], roles: [roles[i]],
+        sources: i < 3 ? ['职责配置','项目成员'] : ['产出同步'], current_member: i !== 4,
+        member_type: i === 3 ? 'EXTERNAL' : 'INTERNAL', identity_status: i === 3 ? 'VERIFIED' : null, work_types: [i < 2 ? '交付协调' : p.business_type],
+        relation_review_state: i === 4 ? 'HISTORICAL' : 'NORMAL', first_work_date: p.started_on,
+        last_work_date: [p.ended_on,'2026-11-23'].sort()[0], external_subject_id: null,
+      };
+    });
     fixed[path + '/customer-information'] = { ...contacts, project_id: id };
     fixed[path + '/signing'] = agreement;
     fixed[path + '/startup'] = { project_id: id, project_status: p.status, management_document_url: documentUrl, links: {}, missing_conditions: [] };

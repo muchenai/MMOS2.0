@@ -37,7 +37,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "onboarding-company-account-and-project-member-grants.v24"
+    assert coverage["version"] == "monthly-cost-label-explicit-grants.v29"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
@@ -46,6 +46,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
             "trial_pass",
             "trial_fail",
             "trial_review",
+            "training_assess",
             "output_config",
             "acceptance",
             "recruitment",
@@ -60,8 +61,16 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "iam.view_system_status",
         "hr.correct_onboarding_material_contacts",
         "hr.correct_onboarding_material_education",
+        "hr.correct_onboarding_material_attachments",
+        "hr.correct_onboarding_material_personal",
+        "hr.correct_onboarding_material_bank",
         "hr.view_training_subsidy_amount",
         "hr.provision_onboarding_accounts",
+        "hr.configure_project_training",
+        "hr.review_training_checkout",
+        "hr.sync_person_attendance",
+        "hr.import_assignment_history",
+        "hr.maintain_monthly_cost_label",
         "annotation.cancel_bank_imports",
         "annotation.import_bank_statements",
         "annotation.manage_bank_accounts",
@@ -175,11 +184,15 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
     [
         "hr.correct_onboarding_material_contacts",
         "hr.correct_onboarding_material_education",
+        "hr.correct_onboarding_material_attachments",
         "hr.view_training_subsidy_amount",
         "hr.provision_onboarding_accounts",
+        "hr.configure_project_training",
+        "hr.review_training_checkout",
+        "hr.sync_person_attendance",
     ],
 )
-def test_sensitive_onboarding_operations_require_an_explicit_new_grant(operation):
+def test_new_hr_operations_require_an_explicit_new_grant(operation):
     coverage = conversion.converter_coverage()
     assert operation in coverage["manual_only_operations"]
     assert operation not in coverage["missing_operations"]

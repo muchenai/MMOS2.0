@@ -47,6 +47,10 @@ class Person(models.Model):
     employment_type = models.CharField(max_length=32, default="FULL_TIME")
     job_level = models.CharField(max_length=32, blank=True, default="")
     hire_date = models.DateField(null=True, blank=True)
+    probation_start_date = models.DateField(null=True, blank=True)
+    first_work_date = models.DateField(null=True, blank=True)
+    special_plans = models.JSONField(default=list, blank=True)
+    work_experience_summary = models.TextField(null=True, blank=True, editable=False)
     status = models.CharField(max_length=32, default="ACTIVE")
     employment_status = models.CharField(
         max_length=18, choices=EmploymentStatus.choices, null=True, blank=True, default=None
@@ -78,6 +82,7 @@ class Person(models.Model):
             ("set_person_status", "启停人员"),
             ("view_person_sensitive_profile", "查看人员证件资料"),
             ("view_person_material_attachments", "查看人员资料附件"),
+            ("sync_person_attendance", "人事同步及重读人员飞书考勤"),
             ("view_people_dashboard", "查看人事看板"),
         ]
         constraints = [
@@ -93,9 +98,43 @@ class Person(models.Model):
                 name="person_employment_status_allowed",
             ),
         ]
+        indexes = [
+            models.Index(
+                fields=["company_id", "organization_id", "status"],
+                name="hr_person_co_org_status_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.employee_no or 'NO-EMPLOYEE-NO'} {self.name}"
+
+
+class PersonMonthlyCostLabel(models.Model):
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="monthly_cost_labels")
+    month = models.DateField()
+    source_record_id = models.CharField(max_length=128, blank=True)
+    delivery_line = models.CharField(max_length=128, blank=True)
+    source_label = models.CharField(max_length=128, blank=True)
+    manual_label = models.CharField(max_length=128, blank=True)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        db_table = "hr_person_monthly_cost_label"
+        default_permissions = ()
+        permissions = [("maintain_monthly_cost_label", "维护人员月度成本标签")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "month"], name="hr_person_cost_label_month_uq"
+            ),
+            models.UniqueConstraint(
+                fields=["month", "source_record_id"],
+                condition=~Q(source_record_id=""),
+                name="hr_person_cost_label_record_uq",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.person_id} {self.month:%Y-%m}"
 
 
 class EmploymentAssignment(models.Model):
@@ -145,6 +184,13 @@ class EmploymentAssignment(models.Model):
             ("manage_assignment", "维护人员任职"),
             ("view_assignment_history", "查看任职历史"),
             ("change_primary_assignment", "变更主任职"),
+            ("import_assignment_history", "依据材料补录历史任职"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["person", "is_primary", "status", "effective_from"],
+                name="hr_assign_person_primary_idx",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(

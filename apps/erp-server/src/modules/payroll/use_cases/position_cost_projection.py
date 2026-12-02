@@ -23,7 +23,7 @@ ALIASES = {
     "end": "interval_end",
 }
 TECHNICAL = {
-    "row": ("id", "company_id", "version", "restores_id"),
+    "row": ("id", "company_id", "company_name", "version", "restores_id"),
     "snapshot": ("id", "version", "restores_id"),
     "command": ("operation", "mode", "expected_version"),
     "change": (
@@ -77,7 +77,7 @@ FIELDS = {
         "restores_month",
     ),
     "command": ("position_id", "month", "daily_cost"),
-    "change": ("position_id", "actor_id"),
+    "change": ("position_id", "actor_id", "actor_name"),
     "group": ("position_id",),
     "interval": ("start", "end"),
     "impact": (

@@ -85,6 +85,9 @@ export function projectAcceptanceBatches(project: AcceptanceProject, detail: Row
       review_todo_id: null, company_id: Number(detail.customer_id ?? 1),
       company_snapshot: { short_name: project.customer_name, full_name: project.customer_name + '有限公司' },
       approval_group_id: null, flow_revision: 7, source,
+      // Tax is unconfirmed in the demo; explicit nulls keep list and detail from sampling different values.
+      tax_basis: null, tax_amount: null, net_amount: null, tax_confirmed_by_id: null, tax_confirmed_at: null,
+      can_correct_tax: false,
       can_edit: false, can_submit: false, can_review: false, can_approve: false, can_return: false,
       can_confirm: false, can_customer_return: false, can_void: false, can_view_history: true,
       can_withdraw: false, can_retry_billing: false,

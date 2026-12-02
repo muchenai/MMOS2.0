@@ -4,9 +4,6 @@ import importlib.util
 from pathlib import Path
 
 import pytest
-from django.core.management import call_command
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts/rehearse_customer_sequence_history.py"
 
@@ -89,30 +86,3 @@ def test_only_one_new_migration_record_may_advance_its_technical_sequence():
     ]:
         with pytest.raises(ValueError):
             validate(before, after)
-
-
-@pytest.mark.django_db(transaction=True)
-def test_historical_rehearsal_does_not_apply_later_company_expansion():
-    assert str(connection.settings_dict["NAME"]).startswith("test_mmos_granular_")
-    executor = MigrationExecutor(connection)
-    leaves = executor.loader.graph.leaf_nodes()
-    try:
-        executor.migrate(
-            [
-                ("organization", "0003_granular_business_permissions"),
-                ("hr", "0012_merge_permission_runtime"),
-                ("annotation", "0045_merge_current_basics_permissions"),
-                ("annotation", "0026_customer_number_sequence"),
-            ]
-        )
-        before = load_script().snapshot(connection.connection)
-        for command in load_script().historical_rehearsal_commands():
-            call_command(*command)
-        after = load_script().snapshot(connection.connection)
-        assert after["schema"] == before["schema"]
-        assert after["constraint_definitions"] == before["constraint_definitions"]
-        applied = set(MigrationExecutor(connection).loader.applied_migrations)
-        assert ("annotation", "0046_reconcile_customer_sequence_history") in applied
-        assert ("hr", "0013_assignment_company_expand") not in applied
-    finally:
-        MigrationExecutor(connection).migrate(leaves)

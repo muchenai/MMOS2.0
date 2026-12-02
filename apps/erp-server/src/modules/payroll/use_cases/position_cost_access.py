@@ -6,6 +6,7 @@ from modules.hr.models import Person
 from modules.iam.models import User
 from modules.iam.services import (
     active_person_id,
+    active_user,
     business_permission_scope,
     business_permissions_enabled,
     memoized_authorization_read,
@@ -17,13 +18,19 @@ from modules.organization.models import Position
 
 @memoized_authorization_read
 def cost_actor(actor, *, lock=False):
-    query = User.objects.select_for_update(of=("self",)) if lock else User.objects
-    user = query.filter(
-        pk=getattr(actor, "pk", None),
-        is_active=True,
-        is_integration_principal=False,
-        integration_authorities__isnull=True,
-    ).first()
+    if lock:
+        user = (
+            User.objects.select_for_update(of=("self",))
+            .filter(
+                pk=getattr(actor, "pk", None),
+                is_active=True,
+                is_integration_principal=False,
+                integration_authorities__isnull=True,
+            )
+            .first()
+        )
+    else:
+        user = active_user(actor)
     if user is None or person_access_ended(user.pk):
         raise PermissionDenied
     return user

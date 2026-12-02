@@ -59,18 +59,31 @@ def test_old_task_cannot_promote_unverified_inbox_event():
 
 
 def test_configured_development_keys_cannot_open_incomplete_callback(client, settings):
+    import time
+
     from test_approval_event_verifier import APP, KEY, TENANT, TOKEN, encrypted, envelope, headers
 
+    settings.FEISHU_APPROVAL_APP_PROFILE = "legacy"
     settings.FEISHU_EVENT_ENCRYPT_KEY = KEY
     settings.FEISHU_EVENT_VERIFICATION_TOKEN = TOKEN
     settings.FEISHU_CLIENT_ID = APP
     settings.FEISHU_ALLOWED_TENANT_KEYS = [TENANT]
-    body = encrypted(envelope())
+    # Sign with the current time so the request passes verification (300s skew) and
+    # proves that keys alone, without an enabled ERP sync config, still cannot receive.
+    now = int(time.time())
+    value = envelope()
+    value.update(ts=str(now))
+    value["event"].update(operate_time=str(now * 1000))
+    body = encrypted(value)
     response = client.post(
         "/api/v1/integrations/feishu/approval/events",
         data=body,
         content_type="application/json",
-        headers=headers(body),
+        headers=headers(body, timestamp=str(now)),
     )
     assert response.status_code == 503
+    assert response.json() == {
+        "code": "approval_callback_not_configured",
+        "message": "审批接收配置尚未启用",
+    }
     assert not IntegrationInboxEvent.objects.exists()

@@ -1,3 +1,6 @@
+.ps-directory-page {
+  min-width: 0;
+}
 .erp-main:has(.ps-workspace) {
   height: 100dvh;
   overflow: hidden;
@@ -22,6 +25,11 @@
 .ps-workspace[hidden] {
   display: none;
 }
+.ps-workspace-body:not([hidden]) {
+  display: contents;
+}
+.ps-workspace-body > .ant-tabs,
+.ps-workspace-body > .ant-alert,
 .ps-workspace > .ant-tabs,
 .ps-workspace > .ant-alert {
   flex: none;
@@ -40,7 +48,18 @@
   grid-template-rows: minmax(0, 1fr);
 }
 .ps-panel,
-.ps-list-card {
+.ps-list-card,
+.ps-list-card > .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ps-panel > .ps-list-card,
+.ps-list-card > .ant-card-body,
+.ps-records {
+  flex: 1;
+}
+.ps-records {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -132,6 +151,9 @@
 }
 .ps-filters {
   display: grid;
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow: auto;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 10px 12px;
   padding: 12px;
@@ -184,6 +206,10 @@
   display: flex;
   align-items: center;
   gap: 7px;
+}
+.ps-work-experience-match {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .ps-drag-handle {
   display: inline-grid;

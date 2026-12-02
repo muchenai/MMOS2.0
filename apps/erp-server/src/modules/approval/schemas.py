@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -17,6 +18,8 @@ class TodoReview(QuotationSigningInput):
     reason: str = Field(default="", max_length=1000)
     period_start: date | None = None
     period_end: date | None = None
+    tax_basis: Literal["EXCLUSIVE", "INCLUSIVE"] | None = None
+    tax_amount: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)] | None = None
     idempotency_key: UUID | None = None
 
 

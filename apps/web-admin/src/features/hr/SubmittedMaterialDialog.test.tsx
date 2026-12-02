@@ -8,6 +8,8 @@ import { SubmittedMaterialDialog } from "./SubmittedMaterialDialog";
 vi.mock("./api", () => ({ hrApi: {
   submittedOnboardingMaterial: vi.fn(), correctMaterialContacts: vi.fn(), materialContactHistory: vi.fn(),
   correctMaterialEducation: vi.fn(), materialEducationHistory: vi.fn(),
+  correctMaterialProfile: vi.fn(), materialProfileHistory: vi.fn(),
+  correctMaterialAttachment: vi.fn(), materialAttachmentHistory: vi.fn(),
 } }));
 const check = { state: "INCOMPLETE", missing_fields: ["学历证明附件"] } as const;
 const access = {
@@ -141,4 +143,42 @@ it("closes education editing when only contact permission remains", async () => 
   expect(await screen.findByRole("button", { name: "更正联系资料" })).toBeInTheDocument();
   expect(screen.queryByLabelText("学校")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "更正学历与能力资料" })).not.toBeInTheDocument();
+});
+
+it("submits a cleared optional field through the personal profile correction route", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
+    ...detail, personal_correction: { version: 3, has_history: false, blocked_reason: "", fields: [{
+      key: "native_place", label: "籍贯", value: "待更正", required: false, input_type: "text",
+      max_length: 180, options: [], option_labels: {}, needs_review: false,
+    }] },
+  });
+  const save = vi.mocked(hrApi.correctMaterialProfile).mockResolvedValue({
+    version: 4, material_check: { state: "COMPLETE", missing_fields: [] },
+  });
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "更正本人及证件资料" }));
+  fireEvent.change(screen.getByLabelText("籍贯"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "按原件核对" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存更正" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(9, "personal", expect.objectContaining({
+    expected_version: 3, changes: { native_place: "" }, reason: "按原件核对",
+  })));
+});
+
+it("submits a replacement attachment with the displayed version", async () => {
+  vi.mocked(hrApi.submittedOnboardingMaterial).mockResolvedValue({
+    ...detail, attachment_correction: { blocked_reason: "", fields: [{ key: "identity_file", version: 2 }] },
+  });
+  const save = vi.mocked(hrApi.correctMaterialAttachment).mockResolvedValue({
+    field: "identity_file", version: 3, material_check: { state: "COMPLETE", missing_fields: [] },
+  });
+  render(<SubmittedMaterialDialog intakeId={9} close={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "更正证件附件" }));
+  const file = new File(["fixture"], "new-identity.pdf", { type: "application/pdf" });
+  fireEvent.change(screen.getByLabelText("证件附件"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("更正原因"), { target: { value: "已核对附件" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存附件更正" }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(9, expect.objectContaining({
+    field: "identity_file", expected_version: 2, reason: "已核对附件",
+  }), file));
 });

@@ -13,6 +13,7 @@ from ..models import (
     ProbationConversion,
 )
 from .approval_changes import PAST_EFFECTIVE_ERROR, SUPERSEDED_ERROR
+from .monthly_cost_labels import monthly_cost_label_edit_options
 from .people_queries import directory_entries
 from .person_dossier import person_benefits, person_dossier
 
@@ -43,9 +44,13 @@ def person_detail(actor, person_id):
         ),
         pk=person_id,
     )
+    options = monthly_cost_label_edit_options(actor, person_id)
     return dict(
         **directory_entries([person])[0],
+        monthly_cost_label_options=options,
+        can_edit_monthly_cost_label=bool(options),
         job_level=person.job_level,
+        workExperienceSummary=person.work_experience_summary or None,
         created_at=person.created_at,
         dossier=person_dossier(actor, person.pk),
         benefits=person_benefits(actor, person.pk),
@@ -223,6 +228,14 @@ def personnel_change_detail(actor, change_id):
     if conversion:
         after["conversion_date"] = conversion.conversion_date
     details = change.details if isinstance(change.details, dict) else {}
+    if change.change_type == "HISTORICAL_ASSIGNMENT":
+        before = _summary(change.assignment if details.get("before") is not None else None)
+        after = _summary(change.assignment)
+        for phase, summary in (("before", before), ("after", after)):
+            for key in ("department", "position", "work_location", "manager"):
+                reference = (details.get(phase) or {}).get(key, {})
+                summary[key + "_id"] = reference.get("id")
+                summary[key + "_name"] = reference.get("name") or None
     late_kind = details.get("late_kind")
     reason = None
     if change.status not in {"APPLIED", "UNCHANGED"}:

@@ -34,12 +34,15 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`approval-materials-${width}.png`), fullPage: true, animations: "disabled" });
 
-    await attachments.getByRole("button", { name: "展开行" }).click();
-    await expect(attachments.getByText("widget-file-1", { exact: true })).toBeVisible();
+    // Feishu attachment coordinates live in the diagnostics panel, not in an expandable attachment row.
+    await expect(attachments.getByRole("button", { name: "展开行" })).toHaveCount(0);
     await page.getByText("读取记录与技术信息", { exact: true }).click();
     // Scroll only after the panel's open animation ends, otherwise the tab body scrolls to a still-growing panel.
     await page.waitForFunction(() => !document.querySelector(".ant-motion-collapse"));
     await expect(page.getByText("SYNTH-INSTANCE-7", { exact: true })).toBeVisible();
+    const references = page.getByRole("region", { name: "附件引用" });
+    await references.getByText("widget-file-1", { exact: true }).scrollIntoViewIfNeeded();
+    await expect(references.getByText("widget-file-1", { exact: true })).toBeVisible();
     // The sticky header never scrolls the tab body, so bring the last read-job cell into view.
     const pushed = page.getByText("飞书审批推送", { exact: true });
     await pushed.scrollIntoViewIfNeeded();

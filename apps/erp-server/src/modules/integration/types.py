@@ -2,6 +2,21 @@
 
 from django.db import models
 
+# Shared contracts for business modules; re-exported objects keep OpenAPI identity.
+from .direct_contract_types import (
+    DirectContractNonCreationEvidence as DirectContractNonCreationEvidence,
+)
+from .direct_contract_types import DirectContractResult as DirectContractResult
+from .dto.approval_display import ApprovalDisplayPage as ApprovalDisplayPage
+from .dto.finance_approval_records import (
+    FinanceApprovalAttachmentOut as FinanceApprovalAttachmentOut,
+)
+from .dto.finance_approval_records import (
+    FinanceApprovalConnectionOut as FinanceApprovalConnectionOut,
+)
+from .dto.finance_approval_records import FinanceApprovalDetailOut as FinanceApprovalDetailOut
+from .dto.finance_approval_source import FinanceApprovalSourceError as FinanceApprovalSourceError
+
 
 class HolidayCalendarError(ValueError):
     """Public failure contract shared with calendar task consumers."""

@@ -64,8 +64,10 @@ def quotation_project(actor, project_id, *, write=False, lock=False, authorizati
     return project
 
 
-def rev7_quote_manager(actor, *, authorization=None):
-    return quotation_responsibility_decision(actor, authorization=authorization).allowed
+def rev7_quote_manager(actor, *, authorization=None, snapshot=None):
+    return quotation_responsibility_decision(
+        actor, authorization=authorization, snapshot=snapshot
+    ).allowed
 
 
 def signing_permission(actor, project, quote, *, authorization=None):
@@ -286,9 +288,8 @@ def quotation_authorization(actor):
     authorization = ProjectReadAuthorization(actor)
     scopes = authorization.scopes
     return {
-        "rev7_quote_manager": rev7_quote_manager(
-            actor, authorization={"person_id": authorization.person_id, "scopes": scopes}
-        ),
+        # Reuse this call's IAM snapshot; a second build doubled the authorization reads.
+        "rev7_quote_manager": rev7_quote_manager(actor, snapshot=authorization),
         "person_id": authorization.person_id,
         "quotation_policies": quotation_policy_projection(
             actor,

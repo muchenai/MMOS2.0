@@ -21,6 +21,8 @@ CATEGORIES = {"output_sync": "output", "runtime": "system"}
 
 
 def _sources(actor):
+    from modules.hr.services import training_reminder_notifications
+
     actor, outputs, output_auth = output_notice_rows(actor)
     actor, incidents, costs = _visible(actor, output_auth=output_auth)
     try:
@@ -65,6 +67,7 @@ def _sources(actor):
             "output": outputs.filter(covered=False),
             "reminder": incidents,
             "schedule": schedules,
+            "training": training_reminder_notifications(actor),
         },
         outputs,
         costs,
@@ -90,7 +93,7 @@ def notification_center_unread_count(actor):
 def _filter(source, rows, status, category):
     if category != "all":
         if source != "reminder":
-            if ("project" if source == "schedule" else source) != category:
+            if ("project" if source in {"schedule", "training"} else source) != category:
                 return rows.none()
         elif category == "output":
             rows = rows.filter(kind="output_sync")
@@ -101,6 +104,8 @@ def _filter(source, rows, status, category):
         else:
             return rows.none()
     if status in {"open", "resolved"}:
+        if source == "training":
+            return rows.filter(closed_at__isnull=status == "open")
         if source != "reminder":
             return rows.none()
         rows = rows.filter(resolved_at__isnull=status == "open")
@@ -112,7 +117,17 @@ def _filter(source, rows, status, category):
 
 
 def _item(source, row, actor, costs, output_auth):
-    if source == "reminder":
+    if source == "training":
+        category, project = "project", row.project
+        title, reason, kind = (
+            "项目培训待评定",
+            f"评定截止日 {row.deadline_on} 18:00",
+            "project_training",
+        )
+        first = last = row.created_at
+        resolved, severity = row.closed_at, "info"
+        target = f"/todos/{row.task_id}"
+    elif source == "reminder":
         category = CATEGORIES.get(row.kind, "operating")
         target = ""
         if row.kind == "output_sync":
@@ -226,6 +241,8 @@ def notification_center_list(actor, *, status="all", category="all", offset=0, l
         ids = [key["entry_id"] for key in page if key["source"] == source]
         if source == "reminder":
             rows = rows.select_related("project", "source_job__project")
+        if source == "training":
+            rows = rows.select_related("project")
         if source == "schedule":
             rows = rows.select_related("event")
         hydrated[source] = {row.pk: row for row in rows.filter(pk__in=ids)}
@@ -260,7 +277,11 @@ def notification_center_read(actor, notification_id):
     row = rows.filter(pk=pk).first() if rows is not None else None
     if row is None:
         raise HttpError(404, "通知不存在")
-    if source == "project":
+    if source == "training":
+        from modules.hr.services import read_training_notifications
+
+        read_training_notifications(actor, [pk])
+    elif source == "project":
         ProjectNotificationRead.objects.get_or_create(notification=row, user=actor)
     elif source == "schedule":
         sources["schedule"].filter(pk=pk, read_at__isnull=True).update(read_at=timezone.now())
@@ -278,7 +299,10 @@ def notification_center_read(actor, notification_id):
 
 @transaction.atomic
 def notification_center_read_all(actor):
+    from modules.hr.services import read_training_notifications
+
     actor, sources, outputs, _, _ = _sources(actor)
+    read_training_notifications(actor)
     ProjectNotificationRead.objects.bulk_create(
         [
             ProjectNotificationRead(notification_id=pk, user=actor)

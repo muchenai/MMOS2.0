@@ -300,12 +300,12 @@ test("real ERP forms enforce PM scope, reassignment, CSRF and immutable history"
     }
     await expect(pm1.page.getByRole("row", { name: /合成子项目/ })).toBeVisible();
     await pm1.page.getByRole("button", { name: "列配置" }).click();
-    await pm1.page.getByRole("checkbox", { name: "客户" }).uncheck();
+    await pm1.page.getByRole("checkbox", { name: "风险等级" }).uncheck();
     await pm1.page.getByRole("button", { name: "应用配置" }).click();
-    await expect(pm1.page.getByRole("columnheader", { name: "客户" })).toHaveCount(0);
+    await expect(pm1.page.getByRole("columnheader", { name: "风险等级" })).toHaveCount(0);
     await readAfter(pm1.page, "persisted-project-columns", `${base}projects`, () => pm1.page.reload());
     await expect(pm1.page.getByRole("columnheader", { name: "项目阶段" })).toBeVisible();
-    await expect(pm1.page.getByRole("columnheader", { name: "客户" })).toHaveCount(0);
+    await expect(pm1.page.getByRole("columnheader", { name: "风险等级" })).toHaveCount(0);
     await expect(pm1.page.getByRole("columnheader", { name: "项目阶段" })).toBeVisible();
 
     await readAfter(pm1.page, "pm-child-detail", `${base}projects/${child.id}`, () => pm1.page.goto(`/projects/${child.id}`));

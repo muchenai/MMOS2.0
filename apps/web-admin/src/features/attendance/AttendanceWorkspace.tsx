@@ -35,6 +35,7 @@ import "../output-attendance/workspace.css";
 import "./attendance.css";
 import { useAttendanceClockRefresh } from "../attendance-test-clock/context";
 const historyLayers = [":scope > .oa-toolbar"];
+const actionLayers = [":scope > .ant-card-body > .oa-toolbar"];
 const effectiveLabels: Record<string, string> = {
   ALL_EFFECTIVE: "全部有效",
   PARTIALLY_EFFECTIVE: "部分有效",
@@ -439,6 +440,8 @@ export function AttendanceWorkspace({
     [method, setMethod] = useState("BATCH"),
     [revision, setRevision] = useState(0),
     [error, setError] = useState<Error>();
+  const root = useRef<HTMLDivElement>(null);
+  useStickyStack(root, actionLayers);
   const { message } = App.useApp();
   const canRead = hasBusinessAccess(
       capabilities,
@@ -461,7 +464,7 @@ export function AttendanceWorkspace({
     setError(new Error("当前出勤访问权限已变化，请重新打开提报。"));
   }, []);
   return (
-    <Card className="oa-work-card" variant="borderless">
+    <Card ref={root} className="oa-work-card" variant="borderless">
       <div className="oa-toolbar">
         <strong>出勤提报记录</strong>
         <Space wrap>

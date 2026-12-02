@@ -26,7 +26,7 @@ function ids(list: string | null | undefined) {
 
 function dashboardQueries(input: DashboardReadQuery) {
   const date = { kind: input.kind ?? 'week', selected_date: input.selected_date ?? undefined, custom_end: input.custom_end ?? undefined };
-  const global = { ...date, project_ids: ids(input.project_ids), pm_id: input.pm_id ?? undefined };
+  const global = { ...date, project_ids: ids(input.project_ids), group_ids: ids(input.group_ids), pm_id: input.pm_id ?? undefined };
   const trend = { ...date, project_ids: ids(input.trend_project_ids), granularity: input.granularity ?? 'day' };
   const comparison = { ...global, metric: 'amount', mode: input.mode ?? 'default',
     selected_project_ids: input.mode === 'custom' ? ids(input.selected_project_ids) : undefined } as const;
@@ -45,6 +45,7 @@ type Queries = ReturnType<typeof dashboardQueries>;
 class DashboardRequests {
   private query?: Queries;
   private state = initial;
+  private active = false;
   private denied = false;
   // An aggregate owns multiple panels. A local edit takes ownership of just its own response.
   private owners: Partial<Record<Panel, AbortController>> = {};
@@ -126,11 +127,17 @@ class DashboardRequests {
       : { [panel]: await dashboardApi.comparison(query[panel], signal) });
   }
 
-  apply(query: Queries) {
+  apply(query: Queries, active: boolean) {
+    const wasActive = this.active;
+    this.active = active;
+    if (!active) return;
     const previous = this.query;
     this.query = query;
-    if (previous && allPanels.every(panel => query.keys[panel] === previous.keys[panel])) return;
-    if (!previous || this.denied || query.keys.date !== previous.keys.date) {
+    if (previous && allPanels.every(panel => query.keys[panel] === previous.keys[panel])) {
+      if (!wasActive && !this.denied && !this.owners.global) this.reload();
+      return;
+    }
+    if (!wasActive || !previous || this.denied || query.keys.date !== previous.keys.date) {
       this.reload();
     } else if (query.keys.global !== previous.keys.global) {
       // An interrupted initial aggregate is the only source for an as-yet-unloaded trend.
@@ -146,7 +153,7 @@ class DashboardRequests {
 
   reload = () => {
     this.denied = false;
-    if (this.query) this.readAggregate(this.query);
+    if (this.active && this.query) this.readAggregate(this.query);
   };
   retry = (panel: Chart) => {
     if (this.denied) this.reload();
@@ -159,6 +166,7 @@ class DashboardRequests {
     if (this.denied && event instanceof CustomEvent && event.detail?.reason === 'access-denied') return;
     this.abortAll();
     this.state = initial;
+    this.publish(this.state);
     this.reload();
   };
   dispose() {
@@ -176,7 +184,7 @@ function usePanel<T>(resource: Resource<T>, key: string, reload: () => void) {
   }, [resource, key, reload]);
 }
 
-export function useDashboardPanels(input: DashboardReadQuery) {
+export function useDashboardPanels(input: DashboardReadQuery, active = true) {
   const [snapshot, setSnapshot] = useState(initial);
   const [requests] = useState(() => new DashboardRequests(setSnapshot));
   const [retries] = useState(() => ({
@@ -186,16 +194,21 @@ export function useDashboardPanels(input: DashboardReadQuery) {
   const query = dashboardQueries(input);
   useLayoutEffect(() => {
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, requests.invalidate);
+    return () => {
+      window.removeEventListener(PERMISSIONS_CHANGED_EVENT, requests.invalidate);
+      requests.dispose();
+    };
+  }, [requests]);
+  useLayoutEffect(() => {
+    if (!active) return;
     window.addEventListener('focus', requests.poll);
     const timer = window.setInterval(requests.poll, 15000);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener(PERMISSIONS_CHANGED_EVENT, requests.invalidate);
       window.removeEventListener('focus', requests.poll);
-      requests.dispose();
     };
-  }, [requests]);
-  useLayoutEffect(() => { requests.apply(query); }, [query, requests]);
+  }, [active, requests]);
+  useLayoutEffect(() => { requests.apply(query, active); }, [active, query, requests]);
   const global = usePanel(snapshot.global, query.keys.global, requests.reload);
   const trend = usePanel(snapshot.trend, query.keys.trend, retries.trend);
   const comparison = usePanel(snapshot.comparison, query.keys.comparison, retries.comparison);

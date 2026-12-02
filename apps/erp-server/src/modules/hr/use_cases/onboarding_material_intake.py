@@ -9,7 +9,8 @@ from uuid import uuid4
 from django.core.exceptions import PermissionDenied
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import CharField, OuterRef, Q, Subquery
+from django.db.models.functions import Cast
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -35,14 +36,22 @@ from .onboarding_access import (
     permits_offer_material_issuance,
     readable_material_attachments,
 )
-from .onboarding_material_corrections import EDUCATION, correction_access
+from .onboarding_material_attachments import attachment_correction_access
+from .onboarding_material_corrections import BANK, EDUCATION, PERSONAL, correction_access
 from .onboarding_material_matching import (
     _save_match,
     receive_verified_onboarding_material,
     reconcile_onboarding_material,
 )
 
-LINK_AGE = timedelta(days=7)
+# 入职资料填写页链接长期有效（2026-12-01 需求），不再按 7 天过期。
+# None 表示不写入过期时间；expires_at 为空即视为永久有效。
+LINK_AGE: timedelta | None = None
+
+
+def _unexpired():
+    """有效链接条件：未设过期时间（长期有效），或过期时间尚未到。"""
+    return Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
 
 
 @transaction.atomic
@@ -86,8 +95,8 @@ def record_verified_material_offer_source(
         if not allow_reassignment:
             raise ValueError("Verified onboarding offer already belongs to a different issuer")
         OnboardingMaterialIntake.objects.filter(
-            offer_source=source, submitted_at__isnull=True, expires_at__gt=timezone.now()
-        ).update(expires_at=timezone.now())
+            offer_source=source, submitted_at__isnull=True
+        ).filter(_unexpired()).update(expires_at=timezone.now())
         source.issuer = issuer
         source.save(update_fields=["issuer"])
     if not source.is_active:
@@ -143,8 +152,8 @@ def apply_verified_material_offer_snapshot(prefix, records):
     numbers = set(removed.values_list("recruitment_number", flat=True))
     now = timezone.now()
     OnboardingMaterialIntake.objects.filter(
-        offer_source__in=removed, submitted_at__isnull=True, expires_at__gt=now
-    ).update(expires_at=now)
+        offer_source__in=removed, submitted_at__isnull=True
+    ).filter(_unexpired()).update(expires_at=now)
     deactivated = removed.update(is_active=False)
     for number in numbers:
         reconcile_onboarding_material(number)
@@ -184,7 +193,7 @@ def issue_manual_material_link(actor):
         source.recruitment_number = ""
         source.is_active = True
         source.save(update_fields=["issuer", "recruitment_number", "is_active"])
-    return _issue_material_link(actor, number="", offer_source=source)
+    return _issue_material_link(actor, number="", reusable=True, offer_source=source)
 
 
 @transaction.atomic
@@ -201,19 +210,24 @@ def issue_offer_material_link(actor, source_id):
 
 
 @sensitive_variables()
-def _issue_material_link(actor, *, number, **binding):
+def _issue_material_link(actor, *, number, reusable=False, **binding):
+    """发放一次性链接。
+
+    reusable 用于通用手工入口：它不属于单个办理，可被多人反复提交，
+    因此不能用"已有提交"来锁死。
+    """
     now = timezone.now()
     previous = OnboardingMaterialIntake.objects.filter(**binding)
-    if previous.filter(submitted_at__isnull=False).exists():
+    if not reusable and previous.filter(submitted_at__isnull=False).exists():
         raise HttpError(409, "该办理已提交资料，请由人事核对")
-    previous.filter(submitted_at__isnull=True, expires_at__gt=now).update(expires_at=now)
+    previous.filter(submitted_at__isnull=True).filter(_unexpired()).update(expires_at=now)
     token = token_urlsafe(32)
     intake = OnboardingMaterialIntake.objects.create(
         **binding,
         recruitment_number=number,
         token_digest=sha256(token.encode()).hexdigest(),
         issued_by=actor,
-        expires_at=now + LINK_AGE,
+        expires_at=None if LINK_AGE is None else now + LINK_AGE,
     )
     record_business_operation(
         actor=actor,
@@ -233,18 +247,17 @@ def exchange_material_link(token):
     if len(token) != 43 or not token.isascii():
         return None
     return (
-        OnboardingMaterialIntake.objects.filter(
-            token_digest=sha256(token.encode()).hexdigest(), expires_at__gt=timezone.now()
-        )
+        OnboardingMaterialIntake.objects.filter(token_digest=sha256(token.encode()).hexdigest())
+        .filter(_unexpired())
         .values_list("pk", flat=True)
         .first()
     )
 
 
 def material_intake_for_session(intake_id):
-    return OnboardingMaterialIntake.objects.filter(
-        pk=intake_id, expires_at__gt=timezone.now()
-    ).first()
+    return (
+        OnboardingMaterialIntake.objects.filter(pk=intake_id).filter(_unexpired()).first()
+    )
 
 
 class MaterialIntakeUnavailable(ValueError):
@@ -259,7 +272,8 @@ def submit_material_intake(intake_id, fields, files):
             lock_local_candidate_updates()
             intake = (
                 OnboardingMaterialIntake.objects.select_for_update()
-                .filter(pk=intake_id, expires_at__gt=timezone.now())
+                .filter(pk=intake_id)
+                .filter(_unexpired())
                 .first()
             )
             if intake is None:
@@ -311,7 +325,7 @@ def _submitted_materials_for_review(actor):
         raise PermissionDenied
     return OnboardingMaterialIntake.objects.filter(
         submitted_at__isnull=False, receipt__isnull=False
-    ).select_related("receipt", "offer_source")
+    ).select_related("receipt__candidate", "receipt__bound_person", "offer_source")
 
 
 @sensitive_variables()
@@ -320,10 +334,20 @@ def list_submitted_materials(actor, *, status, search, offset):
     if status != "all":
         rows = rows.filter(receipt__match_status=status)
     if search:
-        rows = rows.filter(
-            Q(recruitment_number__icontains=search) | Q(offer_source__source_key__icontains=search)
+        rows = rows.annotate(record_number=Cast("pk", output_field=CharField())).filter(
+            Q(recruitment_number__icontains=search)
+            | Q(offer_source__source_key__icontains=search)
+            | Q(record_number=search)
+            | Q(materials__name__icontains=search)
+            | Q(receipt__bound_person__employee_no__icontains=search)
+            | Q(receipt__candidate__details__employee_no__icontains=search)
         )
-    selected = rows.order_by("-submitted_at", "-pk")[offset : offset + 25]
+    selected = list(rows.order_by("-submitted_at", "-pk")[offset : offset + 25])
+    from modules.integration.services import verified_hr_account_person_ids
+
+    linked_people = verified_hr_account_person_ids(
+        {row.receipt.bound_person_id for row in selected if row.receipt.bound_person_id}
+    )
     return {
         "count": rows.count(),
         "items": [
@@ -336,6 +360,18 @@ def list_submitted_materials(actor, *, status, search, offset):
                 "match_issue": intake.receipt.match_issue,
                 "has_registered_binding": intake.receipt.bound_person_id is not None,
                 "material_check": saved_material_check(intake),
+                "name": effective_material_fields(intake).get("name"),
+                "phone": effective_material_fields(intake).get("phone"),
+                "employee_no": (
+                    intake.receipt.bound_person.employee_no
+                    if intake.receipt.bound_person_id
+                    else intake.receipt.candidate.details.get("employee_no")
+                    if intake.receipt.candidate_id
+                    else None
+                ),
+                "enterprise_account_linked": True
+                if intake.receipt.bound_person_id in linked_people
+                else None,
             }
             for intake in selected
         ],
@@ -355,6 +391,9 @@ def submitted_material_detail(actor, intake_id):
     return {
         "contact_correction": correction_access(actor, intake),
         "education_correction": correction_access(actor, intake, category=EDUCATION),
+        "personal_correction": correction_access(actor, intake, category=PERSONAL),
+        "bank_correction": correction_access(actor, intake, category=BANK),
+        "attachment_correction": attachment_correction_access(actor, intake),
         "recruitment_number": intake.recruitment_number,
         "match_status": intake.receipt.get_match_status_display(),
         "match_issue": intake.receipt.match_issue,

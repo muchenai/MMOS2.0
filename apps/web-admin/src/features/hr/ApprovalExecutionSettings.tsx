@@ -14,7 +14,7 @@ import { ApprovalExecutionMappings } from './ApprovalExecutionMappings';
 
 type Configuration = Awaited<ReturnType<typeof hrApi.executionConfigurations>>['items'][number];
 type Preflight = Awaited<ReturnType<typeof hrApi.executionPreflight>>;
-const types = ['PROBATION_CONVERSION', 'POSITION_TRANSFER', 'RESIGNATION'] as const;
+const types = ['PROBATION_CONVERSION', 'POSITION_TRANSFER', 'RESIGNATION', 'PERSONAL_INFO_CHANGE'] as const;
 const cutoffFormatter = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23' });
 function formatCutoff(value: string) {
   const date = new Date(value);
@@ -32,7 +32,7 @@ function ConfigurationList({ capabilities }: { capabilities: Capabilities }) {
   const state = useResource(useCallback((signal: AbortSignal) => hrApi.executionConfigurations(signal), []), { refreshOnPermissionsChanged: true });
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   return <Space vertical size="large" style={{ width: '100%' }}>
-    <Alert type="info" showIcon title="只核验启用起点后新发起的审批，启用前观察记录保留查询。" description="按北京时间执行：转正、调岗在生效日零点，离职在最后工作日次日零点。未来计划到期会重新核验飞书。暂停后恢复沿用首次启用起点。" />
+    <Alert type="info" showIcon title="只核验启用起点后新发起的审批，启用前观察记录保留查询。" description="按北京时间执行：转正、调岗在生效日零点，离职在最后工作日次日零点。未来计划到期会重新核验飞书。个人信息变更只核验该类型启用后发起、经飞书批准的本人申请。暂停后恢复沿用各自首次启用起点。" />
     {!state.data.items.length && <Empty description="暂无可配置的 HR 审批公司" />}
     {state.data.items.map(config => <ConfigurationEditor key={`${config.config_id}:${config.version}:${config.config_version}`} capabilities={capabilities} config={config} onSaved={state.reload} onDenied={state.deny} />)}
   </Space>;
@@ -62,6 +62,7 @@ function ConfigurationEditor({ config, capabilities, onSaved, onDenied }: { conf
     {!config.runtime_enabled && <Alert type="warning" showIcon title="运行开关未开启，当前无法开启自动生效。" />}
     <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={[
       { key: 'start', label: '首次启用起点（北京时间）', children: config.started_at ? formatCutoff(config.started_at) : '尚未启用，由服务器在首次开启时确定' },
+      ...(config.personal_info_started_at ? [{ key: 'personal-info-start', label: '个人信息变更启用起点（北京时间）', children: formatCutoff(config.personal_info_started_at) }] : []),
       { key: 'scan', label: '最近核查时间', children: formatDateTime(config.last_scan_at) },
       { key: 'mapping', label: '目标映射', children: `部门 ${config.department_mapping_count} 项 · 职位 ${config.position_mapping_count} 项` },
     ]} />

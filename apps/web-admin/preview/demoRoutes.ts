@@ -23,12 +23,23 @@ import { recruitRecord, recruitmentOptions } from './recruitment';
 import { requirementCustomers, requirementSamples, requirementsPath } from './requirements';
 import { projectMasterPath, projectMasterSamples } from './projectMaster';
 import { seedProjectDetails } from './projectDetails';
+import { demoProjectPeople, hrPeoplePath } from './projectManager';
 import { acceptancePath, acceptanceStageMatches } from './acceptanceFixtures';
 
 export const fixed = { ...nexerpRolloutResponses, ...nexerpPreviewResponses };
 fixed['/api/v1/hr/recruitment-requests/options'] = recruitmentOptions;
 fixed['/api/v1/iam/authorization/state'] = demoAuthorization;
 const annotation = '/api/v1/annotation-projects/';
+const hrDirectory = arrayOf(fixed[hrPeoplePath])?.filter(isRow) ?? [];
+const pmDirectory = demoProjectPeople.map(person => {
+  const template = hrDirectory.find(row => row.person_id === person.id) ?? hrDirectory[0];
+  const row = { ...template, person_id: person.id, name: person.name, employee_no: person.employee_no,
+    person_type: 'INTERNAL', status: person.status, employment_status: person.employment_status };
+  const detail = fixed[hrPeoplePath + '/' + person.id];
+  fixed[hrPeoplePath + '/' + person.id] = { ...(isRow(detail) ? detail : {}), ...row };
+  return row;
+});
+fixed[hrPeoplePath] = withItems(fixed[hrPeoplePath], [...hrDirectory.filter(row => !pmDirectory.some(pm => pm.person_id === row.person_id)), ...pmDirectory]);
 const existingRequirements = arrayOf(fixed[requirementsPath]) ?? [];
 const requirementRows = [...requirementSamples, ...existingRequirements];
 fixed[requirementsPath] = { count: requirementRows.length, items: requirementRows };
@@ -414,7 +425,7 @@ function polish(obj: unknown, model: string, index: number): unknown {
         actions: ['request', 'extract', 'change'],
       })),
     };
-  if (model === 'ScheduleCounts') return { ...obj, coordination: 0, confirm: 0, backfill: 0 };
+  if (model === 'ScheduleCounts') return { ...obj, coordination: 0, confirm: 0, backfill: 0, returns: 0 };
   if (model === 'ScheduleRow') {
     const project = previewProjects[index % previewProjects.length];
     return {
@@ -544,9 +555,9 @@ function itemShape(shape: Shape): Shape | undefined {
   const s = reference(refName(shape)) ?? shape;
   return s.items ?? s.properties?.items?.items ?? s.properties?.rows?.items;
 }
-export function baseRead(m: Match, url: URL, outputConfig?:Row, project?:Row): unknown {
+export function baseRead(m: Match, url: URL, savedPages: Record<string, unknown> = {}): unknown {
   const requested = url.pathname;
-  const dynamic = outputPreview(url,m.params,outputConfig,project) ?? operatingPreview(url);
+  const dynamic = outputPreview(url, m.params, savedPages) ?? operatingPreview(url, savedPages);
   if (dynamic !== undefined) return dynamic;
   const exact = fixed[requested];
   const shape = m.route.shape;

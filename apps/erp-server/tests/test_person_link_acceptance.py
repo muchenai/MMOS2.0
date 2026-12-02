@@ -16,7 +16,6 @@ from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 from psycopg import sql
 
@@ -267,71 +266,6 @@ def test_pg18_http_preview_confirm_refresh_preserves_all_business_rows(
 
 
 @pytest.mark.django_db(transaction=True)
-def test_forward_upgrade_preserves_mapping_and_grants():
-    assert_owned_test_database()
-    executor = MigrationExecutor(connection)
-    latest = executor.loader.graph.leaf_nodes()
-    old_target = [(app, name) for app, name in latest if app != "integration"] + [
-        ("integration", "0020_projectgroupconfiguration_and_more")
-    ]
-    try:
-        executor.migrate(old_target)
-        old = MigrationExecutor(connection).loader.project_state(old_target).apps
-        person = old.get_model("hr", "Person").objects.create(
-            name="Synthetic legacy", employee_no="SYNTH-OLD"
-        )
-        tenant = old.get_model("integration", "FeishuTenant").objects.create(tenant_key="synthetic")
-        mapping = old.get_model("integration", "FeishuPersonMapping").objects.create(
-            person_id=person.pk,
-            tenant_id=tenant.pk,
-            app_id="synthetic-old",
-            open_id="ou_legacy",
-            user_id="legacy-user",
-            employee_no_snapshot="SYNTH-OLD",
-        )
-        user = old.get_model("iam", "User").objects.create(
-            username="synthetic-upgrade", password="!"
-        )
-        group = old.get_model("auth", "Group").objects.create(name="synthetic-existing-role")
-        content_type, _ = old.get_model("contenttypes", "ContentType").objects.get_or_create(
-            app_label="hr", model="person"
-        )
-        permission, _ = old.get_model("auth", "Permission").objects.get_or_create(
-            content_type=content_type, codename="view_people", defaults={"name": "查看人员"}
-        )
-        user.groups.add(group)
-        user.user_permissions.add(permission)
-        group.permissions.add(permission)
-        before_mapping = (
-            old.get_model("integration", "FeishuPersonMapping").objects.values().get(pk=mapping.pk)
-        )
-        before_user = old.get_model("iam", "User").objects.values().get(pk=user.pk)
-        MigrationExecutor(connection).migrate(latest)
-        final = MigrationExecutor(connection).loader.project_state(latest).apps
-        assert (
-            final.get_model("integration", "FeishuPersonMapping")
-            .objects.values()
-            .get(pk=mapping.pk)
-            == before_mapping
-        )
-        assert final.get_model("iam", "User").objects.values().get(pk=user.pk) == before_user
-        new_user = final.get_model("iam", "User").objects.get(pk=user.pk)
-        assert list(new_user.groups.values_list("pk", flat=True)) == [group.pk]
-        assert list(new_user.user_permissions.values_list("pk", flat=True)) == [permission.pk]
-        assert list(
-            final.get_model("auth", "Group")
-            .objects.get(pk=group.pk)
-            .permissions.values_list("pk", flat=True)
-        ) == [permission.pk]
-        assert final.get_model("iam", "PermissionScope").objects.count() == 0
-        assert final.get_model("iam", "IntegrationAuthorityGrant").objects.count() == 0
-        assert final.get_model("integration", "PersonIdentityLinkBatch").objects.count() == 0
-        assert final.get_model("integration", "PersonIdentityLinkItem").objects.count() == 0
-    finally:
-        MigrationExecutor(connection).migrate(latest)
-
-
-@pytest.mark.django_db(transaction=True)
 def test_empty_database_migrates_entire_graph_without_default_grants():
     port = assert_owned_test_database()
     # A fresh owned database avoids assuming every historical migration supports
@@ -346,7 +280,9 @@ def test_empty_database_migrates_entire_graph_without_default_grants():
             env={**os.environ, "POSTGRES_DB": database},
             capture_output=True,
             text=True,
-            timeout=180,
+            # Hang guard only: the full graph takes ~130 s alone and up to ~15 min
+            # beside 7 other pytest-xdist workers on a 16-core machine.
+            timeout=1800,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         import psycopg

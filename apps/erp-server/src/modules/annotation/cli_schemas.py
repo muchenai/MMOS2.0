@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from ninja import Schema
 from pydantic import Field, model_serializer
@@ -815,6 +816,8 @@ class CliAcceptanceEventOut(Schema):
 
 
 class CliAcceptanceOut(Schema):
+    tax_basis: Literal["INCLUSIVE", "EXCLUSIVE"] | None = None
+    tax_amount: Decimal | None = None
     approval_group_id: int | None = None
     flow_revision: int = 1
     recorded_by_name: str = "姓名未维护"
