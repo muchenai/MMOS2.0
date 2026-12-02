@@ -35,7 +35,7 @@ for (const width of [1440, 900, 390]) {
     await expect(page.getByRole("region", { name: "审批设置", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "审批人员", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "变更说明", exact: true })).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "生效说明", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "审批设置", exact: true })).toContainText("停用将阻止需要审批的新提交，旧待办继续处理");
     await expect(page.locator(".routing-settings-toolbar .routing-policy-status")).toBeVisible();
     await expect(page.locator("footer.routing-settings-actions").getByRole("button", { name: "发布配置", exact: true })).toBeDisabled();
     const includeDescendants = page.getByRole("checkbox", { name: `${departmentName} 包含子部门`, exact: true });
@@ -68,15 +68,15 @@ for (const width of [1440, 900, 390]) {
     await page.getByRole("button", { name: /配置历史/ }).click();
     await expect(page.getByText("合成配置记录", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    await page.locator(".routing-settings-toolbar").getByText("子项目", { exact: true }).click();
-    await expect(page.getByRole("radio", { name: "子项目", exact: true })).toBeChecked();
-    await expect(page.getByText("旧子项目立项配置仅供历史待办使用", { exact: true })).toBeVisible();
+    const projectTypes = page.getByRole("radiogroup", { name: "项目类型", exact: true });
+    const subproject = projectTypes.getByRole("radio", { name: "子项目", exact: true });
+    await projectTypes.getByText("子项目", { exact: true }).click();
+    await expect(subproject).toBeChecked();
     await expect(page.getByRole("cell", { name: "合成审批人员", exact: true })).toHaveCount(0);
     await page.getByRole("tab", { name: "自动建群", exact: true }).click();
     await expect(page.getByText("暂无已验证的同步配置，请联系集成管理员完成公司与租户验证。")).toBeVisible();
     await expect(page.getByLabel("变更原因", { exact: true })).toHaveCount(0);
-    await page.getByRole("tab", { name: "待办改派", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "待办改派", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "待办改派", exact: true })).toHaveCount(0);
     expect(guard.unexpected).toEqual([]); expect(guard.errors).toEqual([]);
   });
 }

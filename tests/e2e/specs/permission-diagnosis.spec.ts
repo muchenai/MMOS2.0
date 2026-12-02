@@ -82,6 +82,7 @@ for (const width of [1440, 390]) {
     await page.getByRole("button", { name: "开始诊断", exact: true }).click();
     const result = page.getByRole("region", { name: "诊断结果", exact: true });
     await expect(result.getByText("有条件通过", { exact: true })).toBeVisible();
+    await result.getByRole("button", { name: "检查详情" }).click();
     for (const label of ["身份与登录", "操作权限", "对象范围", "业务条件", "输入与并发校验"])
       await expect(result.getByRole("heading", { name: label, exact: true })).toBeVisible();
     await expect(result.getByText("已过期", { exact: true })).toBeVisible();
@@ -91,9 +92,11 @@ for (const width of [1440, 390]) {
     expect(guard.submitted).toEqual([{ person_id: 7, object_type: "application", object_id: 31, operation: "application.approve" }]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     if (width === 1440) {
-      const columnWidths = await result.locator(".ant-descriptions-row").first().locator("td").evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().width));
-      expect(columnWidths).toHaveLength(3);
-      expect(columnWidths.every(columnWidth => columnWidth > 200)).toBe(true);
+      const sources = result.getByRole("region", { name: "授权来源", exact: true });
+      await expect(sources.getByRole("columnheader")).toHaveText(["权限", "本对象判定", "来源及有效期"]);
+      // Desktop shows every source column without falling back to horizontal table scrolling.
+      const overflow = await sources.locator(".ant-table-content").evaluate(element => element.scrollWidth - element.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
     }
     await page.screenshot({ path: test.info().outputPath(`diagnosis-${width}.png`), fullPage: true, animations: "disabled" });
 
