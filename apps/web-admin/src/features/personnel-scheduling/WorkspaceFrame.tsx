@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Alert } from 'antd';
+import { Alert, Button } from 'antd';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { SchedulingActionModal } from './SchedulingActionModal';
 import { label } from './labels';
@@ -13,17 +14,31 @@ export function WorkspaceFrame({ ws, children, navigation }: {
   navigation?: ReactNode;
 }) {
   const { state, outcomes } = ws;
-  const unavailable = !state.data || !!state.error;
+  const hasData = !!state.data;
   const status = <ResourceState error={state.error} reload={state.reload} />;
-  if (state.error && !navigation) return status;
+  if (state.error && !hasData && !navigation) return status;
   return (
     <>
-      {!navigation && !state.data && status}
-      <section className="ps-workspace" hidden={!state.data && !navigation}>
+      {!navigation && !hasData && status}
+      <section className="ps-workspace" hidden={!hasData && !navigation}>
         {navigation}
-        {navigation && unavailable && status}
-        {!state.error && (
-          <div hidden={!state.data} className="ps-workspace-body">
+        {navigation && !hasData && status}
+        {hasData && state.error && (
+          <Alert
+            className="ps-refresh-banner"
+            type="error"
+            showIcon
+            title={state.error.message}
+            description={
+              state.loadedAt
+                ? `已保留上次成功数据，数据截至 ${formatDateTime(state.loadedAt.toISOString())}`
+                : '已保留上次成功数据，请重试。'
+            }
+            action={<Button size="small" onClick={state.reload}>重试</Button>}
+          />
+        )}
+        {(hasData || !state.error) && (
+          <div hidden={!hasData} className="ps-workspace-body">
             {!!outcomes.length && (
               <Alert
                 className="ps-outcomes"
@@ -37,6 +52,8 @@ export function WorkspaceFrame({ ws, children, navigation }: {
                       <li key={r.person_id}>
                         {name} · {label(r.status)}
                         {r.error_code && ` · ${label(r.error_code)}`}
+                        {r.conflict &&
+                          `（冲突安排：${label(r.conflict.kind)} · ${r.conflict.project_name} · ${[r.conflict.starts_on, r.conflict.ends_on].filter(Boolean).join(' 至 ')}）`}
                       </li>
                     ))}
                   </ul>

@@ -26,6 +26,10 @@ class ScheduleWorkspace(Schema):
     interns: int
     confirm: int
     reviews: int
+    todo_confirm: int | None = None
+    backfill: int | None = None
+    returns: int | None = None
+    coordination: int | None = None
 
 
 class ScheduleEvidenceDetail(Schema):
@@ -39,6 +43,8 @@ class ScheduleEvidenceDetail(Schema):
     resolved: bool
     current_reason: str
     pending: bool
+    source_employee_no: str | None = None
+    source_record_key: str | None = None
 
 
 class ScheduleOption(Schema):
@@ -99,6 +105,21 @@ class ScheduleRow(Schema):
     # 短期使用已过计划截止日、尚未归还；到期不自动结束，须借入方归还。
     overdue: bool = False
     original_pm_name: str | None = None
+    origin_project_name: str | None = None
+    confirmed_plan_kind: str | None = None
+    confirmed_plan_status: str | None = None
+    confirmed_plan_project_name: str | None = None
+    confirmed_plan_starts_on: date | None = None
+    confirmed_plan_ends_on: date | None = None
+    decided_at: str | None = None
+    unresolved_count: int | None = None
+    unresolved_hours: str | None = None
+    pending_request_ids: list[int] | None = None
+    reason_detail: str | None = None
+    notice_id: int | None = None
+    notice_error_code: str | None = None
+    notice_title: str | None = None
+    recipient_name: str | None = None
     details: list[ScheduleEvidenceDetail] = Field(default_factory=list)
     actor_name: str = ""
     authorizer_name: str = ""
@@ -113,6 +134,7 @@ class ScheduleRow(Schema):
 
 class ScheduleRows(Schema):
     total: int
+    scope_total: int | None = None
     items: list[ScheduleRow]
     managers: list[ScheduleOption] = Field(default_factory=list)
 
@@ -139,11 +161,27 @@ class ScheduleCommand(StrictSchema):
     rows: list[ScheduleCommandRow] = Field(min_length=1)
 
 
+class ScheduleConflictDetail(Schema):
+    kind: str
+    status: str
+    project_name: str
+    starts_on: date | None = None
+    ends_on: date | None = None
+
+
 class ScheduleOutcome(Schema):
     person_id: int
     status: str
     version: int
     error_code: str
+    conflict: ScheduleConflictDetail | None = None
+
+
+class ScheduleNoticeRetryOut(Schema):
+    notice_id: int
+    status: str
+    attempts: int
+    error_code: str = ""
 
 
 class ScheduleCounts(Schema):

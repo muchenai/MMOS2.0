@@ -109,3 +109,47 @@ it("removes loaded task names immediately when permission refresh is denied", as
   expect(screen.getByRole("tab", { name: "待我处理" })).toBeVisible();
   expect(post).not.toHaveBeenCalled();
 });
+
+it("shows category count distribution and personnel scheduling summary details", async () => {
+  const personnelItem = {
+    key: "PERSONNEL_BACKFILL:8",
+    kind: "PERSONNEL_BACKFILL",
+    title: "实际用人待补办",
+    target_url: "/project-people?case_id=8&project_id=7",
+    project_name: "用人项目",
+    person_name: "调配人员",
+    period_summary: "2026-11-16 至 2026-11-18",
+    hours_summary: "12.00 小时",
+    reason_label: "无安排实际用人，待发起补办",
+    created_at: row.created_at,
+    approval: null,
+  };
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/count-summary")) {
+      return ok({
+        count: 5,
+        approval: 3,
+        operating: 1,
+        project_work: 1,
+        signing: 0,
+        personnel_confirm: 1,
+        personnel_backfill: 1,
+        personnel_return: 0,
+        personnel_coordination: 0,
+      });
+    }
+    if (path.endsWith("/pending-inbox")) {
+      return ok({ count: 1, items: [personnelItem] });
+    }
+    return ok({ count: 0, items: [] });
+  });
+  render(<TodoList navigate={vi.fn()} />);
+  expect(await screen.findByText("实际用人待补办")).toBeVisible();
+  expect(screen.getByText("无安排实际用人，待发起补办")).toBeVisible();
+  expect(screen.getByText("2026-11-16 至 2026-11-18")).toBeVisible();
+  expect(screen.getByText("12.00 小时")).toBeVisible();
+  expect(await screen.findByText(/当前待办共 5 项/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "审批待办 3" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "项目事项 1" })).toBeVisible();
+  expect(screen.getByText(/含人员调配：待确认 1 · 待补办 1 · 待归还 0/)).toBeVisible();
+});

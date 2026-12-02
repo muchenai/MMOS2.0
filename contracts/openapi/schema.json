@@ -48038,6 +48038,17 @@
             ],
             "title": "Created At"
           },
+          "hours_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours Summary"
+          },
           "key": {
             "title": "Key",
             "type": "string"
@@ -48052,6 +48063,17 @@
             "title": "Kind",
             "type": "string"
           },
+          "period_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Summary"
+          },
           "person_name": {
             "title": "Person Name",
             "type": "string"
@@ -48059,6 +48081,17 @@
           "project_name": {
             "title": "Project Name",
             "type": "string"
+          },
+          "reason_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Label"
           },
           "target_url": {
             "title": "Target Url",
@@ -67860,6 +67893,53 @@
         "title": "ScheduleCommandRow",
         "type": "object"
       },
+      "ScheduleConflictDetail": {
+        "properties": {
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts On"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "project_name"
+        ],
+        "title": "ScheduleConflictDetail",
+        "type": "object"
+      },
       "ScheduleCounts": {
         "properties": {
           "backfill": {
@@ -67939,6 +68019,28 @@
             "title": "Resolved",
             "type": "boolean"
           },
+          "source_employee_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Employee No"
+          },
+          "source_record_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Record Key"
+          },
           "source_revision_id": {
             "anyOf": [
               {
@@ -67975,6 +68077,34 @@
         "title": "ScheduleEvidenceDetail",
         "type": "object"
       },
+      "ScheduleNoticeRetryOut": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "error_code": {
+            "default": "",
+            "title": "Error Code",
+            "type": "string"
+          },
+          "notice_id": {
+            "title": "Notice Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notice_id",
+          "status",
+          "attempts"
+        ],
+        "title": "ScheduleNoticeRetryOut",
+        "type": "object"
+      },
       "ScheduleOption": {
         "properties": {
           "id": {
@@ -67995,6 +68125,16 @@
       },
       "ScheduleOutcome": {
         "properties": {
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleConflictDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "error_code": {
             "title": "Error Code",
             "type": "string"
@@ -68279,6 +68419,74 @@
             "title": "Classification Reason",
             "type": "string"
           },
+          "confirmed_plan_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Plan Ends On"
+          },
+          "confirmed_plan_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Plan Kind"
+          },
+          "confirmed_plan_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Plan Project Name"
+          },
+          "confirmed_plan_starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Plan Starts On"
+          },
+          "confirmed_plan_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Plan Status"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
           "delivery_attempts": {
             "anyOf": [
               {
@@ -68345,12 +68553,56 @@
             "title": "Name",
             "type": "string"
           },
+          "notice_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Error Code"
+          },
+          "notice_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Id"
+          },
+          "notice_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Title"
+          },
           "origin_choices": {
             "items": {
               "$ref": "#/components/schemas/ScheduleOption"
             },
             "title": "Origin Choices",
             "type": "array"
+          },
+          "origin_project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Project Name"
           },
           "original_pm_name": {
             "anyOf": [
@@ -68378,6 +68630,20 @@
             "title": "Overdue",
             "type": "boolean"
           },
+          "pending_request_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Request Ids"
+          },
           "person_id": {
             "anyOf": [
               {
@@ -68401,6 +68667,28 @@
             "default": "",
             "title": "Reason",
             "type": "string"
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
           },
           "recorded_at": {
             "default": "",
@@ -68444,6 +68732,28 @@
             },
             "title": "Timeline",
             "type": "array"
+          },
+          "unresolved_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unresolved Count"
+          },
+          "unresolved_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unresolved Hours"
           },
           "version": {
             "default": 0,
@@ -68494,6 +68804,17 @@
             "title": "Managers",
             "type": "array"
           },
+          "scope_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Total"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -68508,6 +68829,17 @@
       },
       "ScheduleWorkspace": {
         "properties": {
+          "backfill": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backfill"
+          },
           "can_handle_assigned": {
             "title": "Can Handle Assigned",
             "type": "boolean"
@@ -68515,6 +68847,17 @@
           "confirm": {
             "title": "Confirm",
             "type": "integer"
+          },
+          "coordination": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coordination"
           },
           "fulltime": {
             "title": "Fulltime",
@@ -68531,9 +68874,31 @@
             "title": "Projects",
             "type": "array"
           },
+          "returns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returns"
+          },
           "reviews": {
             "title": "Reviews",
             "type": "integer"
+          },
+          "todo_confirm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Confirm"
           }
         },
         "required": [
@@ -73550,6 +73915,59 @@
           "count"
         ],
         "title": "TodoCount",
+        "type": "object"
+      },
+      "TodoCountSummary": {
+        "properties": {
+          "approval": {
+            "default": 0,
+            "title": "Approval",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "operating": {
+            "default": 0,
+            "title": "Operating",
+            "type": "integer"
+          },
+          "personnel_backfill": {
+            "default": 0,
+            "title": "Personnel Backfill",
+            "type": "integer"
+          },
+          "personnel_confirm": {
+            "default": 0,
+            "title": "Personnel Confirm",
+            "type": "integer"
+          },
+          "personnel_coordination": {
+            "default": 0,
+            "title": "Personnel Coordination",
+            "type": "integer"
+          },
+          "personnel_return": {
+            "default": 0,
+            "title": "Personnel Return",
+            "type": "integer"
+          },
+          "project_work": {
+            "default": 0,
+            "title": "Project Work",
+            "type": "integer"
+          },
+          "signing": {
+            "default": 0,
+            "title": "Signing",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "TodoCountSummary",
         "type": "object"
       },
       "TodoDetail": {
@@ -114412,6 +114830,95 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/scheduling/notices/{notice_id}/retry": {
+      "post": {
+        "operationId": "modules_annotation_scheduling_api_schedule_notice_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notice_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Notice Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleNoticeRetryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Schedule Notice Retry",
+        "tags": [
+          "annotation-projects",
+          "personnel-scheduling"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/scheduling/rows": {
       "get": {
         "operationId": "modules_annotation_scheduling_api_schedule_rows",
@@ -120210,6 +120717,83 @@
           }
         ],
         "summary": "Todo Count",
+        "tags": [
+          "approval"
+        ]
+      }
+    },
+    "/api/v1/approvals/todos/count-summary": {
+      "get": {
+        "operationId": "modules_approval_api_todo_count_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoCountSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Todo Count Summary",
         "tags": [
           "approval"
         ]

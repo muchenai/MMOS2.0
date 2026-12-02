@@ -8,6 +8,7 @@ export const todoApi = {
   reviewAmendment: (task_id: number, body: Schema["QuotationAmendmentReview"]) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/review", { params: { path: { task_id } }, body })),
   reviewQuotation: (task_id: number, body: Schema["QuotationReview"]) => result(erpApi.POST("/api/v1/approvals/todos/{task_id}/review", { params: { path: { task_id } }, body })),
   count: (signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/count", { signal })),
+  countSummary: (signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/count-summary", { signal })),
   pendingInbox: (offset: number, limit: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/pending-inbox", { params: { query: { offset, limit } }, signal })),
   list: (tab: TodoTab, offset: number, signal: AbortSignal, limit = 20) => result(erpApi.GET("/api/v1/approvals/todos", { params: { query: { tab, offset, limit } }, signal })),
   detail: (task_id: number, signal: AbortSignal) => result(erpApi.GET("/api/v1/approvals/todos/{task_id}", { params: { path: { task_id } }, signal })),

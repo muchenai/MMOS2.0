@@ -31,6 +31,7 @@ from .personnel_scheduling import SchedulingConflict, SchedulingVerificationRequ
 from .personnel_scheduling_access import active_schedule_actor, personnel_schedule_project
 from .personnel_scheduling_state import (
     OUTPUT_EVIDENCE_SOURCE,
+    arrangement_conflict,
     arrangement_for,
     arrangement_snapshot,
     authorize_project_row,
@@ -38,6 +39,7 @@ from .personnel_scheduling_state import (
     covering_secondments,
     effective_management_periods,
     effective_secondments,
+    find_secondment_conflict,
     has_work_project,
     lock_schedule_projects,
     management_on,
@@ -113,15 +115,23 @@ def _require_management_window(period, starts_on, ends_on, *, version):
 
 def _loan_conflicts(person_id, starts_on, ends_on, *, loan=None, booking=True):
     version = loan.version if loan else 0
-    code = secondment_conflicts(
-        person_id, starts_on, ends_on, exclude=loan.pk if loan else None, booking=booking
-    )
+    exclude_pk = loan.pk if loan else None
+    code = secondment_conflicts(person_id, starts_on, ends_on, exclude=exclude_pk, booking=booking)
     if code:
-        raise SchedulingConflict(code, current_version=version)
-    if PersonnelArrangement.objects.filter(
-        person_id=person_id, kind="TRANSFER", status="CONFIRMED", starts_on__lte=ends_on
-    ).exists():
-        raise SchedulingConflict("TRANSFER_OCCUPIED", current_version=version)
+        _, conflict = find_secondment_conflict(
+            person_id, starts_on, ends_on, exclude=exclude_pk, booking=booking
+        )
+        raise SchedulingConflict(code, current_version=version, conflict=conflict)
+    confirmed = (
+        PersonnelArrangement.objects.select_related("project")
+        .filter(person_id=person_id, kind="TRANSFER", status="CONFIRMED", starts_on__lte=ends_on)
+        .order_by("starts_on", "pk")
+        .first()
+    )
+    if confirmed is not None:
+        raise SchedulingConflict(
+            "TRANSFER_OCCUPIED", current_version=version, conflict=arrangement_conflict(confirmed)
+        )
 
 
 def _loan_dates(row):
@@ -225,9 +235,12 @@ def request_personnel_loans(actor, *, request_key, rows):
             )
             if starts_on < release.starts_on:
                 raise SchedulingConflict("BEFORE_RELEASE_DATE")
-            # 已确认或使用中的借调归还前，任何 PM 都不能再预订此人。
-            if unreturned_secondments(item.person_id).exists():
-                raise SchedulingConflict("LOAN_NOT_RETURNED")
+            # 区间重叠返回 SECONDMENT_OVERLAP，仅未归还冲突返回 LOAN_NOT_RETURNED。
+            code, conflict = find_secondment_conflict(
+                item.person_id, starts_on, ends_on, unreturned_only=True
+            )
+            if code:
+                raise SchedulingConflict(code, conflict=conflict)
             release_id = release.pk
         source = {
             "original_pm_id": period.manager_id,

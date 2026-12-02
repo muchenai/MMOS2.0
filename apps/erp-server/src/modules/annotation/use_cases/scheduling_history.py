@@ -56,6 +56,7 @@ def history_rows(
         ):
             raise PermissionDenied
     events = PersonnelScheduleEvent.objects.filter(related_projects(ids) | private)
+    scope_total = 0 if select_all else events.count()
     managers = (
         events.filter(represented_pm_id__isnull=False)
         .order_by("represented_pm__name")
@@ -89,6 +90,17 @@ def history_rows(
             output_field=CharField(),
         ),
         delivery_attempts=Subquery(own_notice.values("attempts")[:1]),
+        own_notice_id=Subquery(own_notice.values("pk")[:1]),
+        own_notice_error_code=Coalesce(
+            Subquery(own_notice.values("error_code")[:1]),
+            Value(""),
+            output_field=CharField(),
+        ),
+        own_notice_title=Coalesce(
+            Subquery(own_notice.values("title")[:1]),
+            Value(""),
+            output_field=CharField(),
+        ),
     )
     if arrangement_id:
         events = events.filter(payload__arrangement_id=arrangement_id)
@@ -112,6 +124,7 @@ def history_rows(
     people = Person.objects.in_bulk({e.subject for e in page if e.subject})
     project_ids = {e.payload.get("project_id") for e in page} - {None}
     names = dict(Project.objects.filter(pk__in=project_ids).values_list("pk", "project_name"))
+    self_name = actor_name(actor)
     rows = []
     for e in page:
         data = e.payload
@@ -123,6 +136,7 @@ def history_rows(
             continue
         person = people.get(e.subject)
         system = is_system_event(e)
+        can_retry = bool(e.own_notice_id and e.visible_status == "FAILED")
         rows.append(
             dict(
                 key=f"e:{e.pk}",
@@ -133,10 +147,14 @@ def history_rows(
                 project_name=projects[pid]["name"] if pid in projects else names.get(pid, ""),
                 manager_id=e.represented_pm_id,
                 manager_name=e.represented_pm.name if e.represented_pm else "",
-                actions=[],
+                actions=["retry_notice"] if can_retry else [],
                 kind=LABELS.get(e.action, e.action),
                 status=e.visible_status,
                 delivery_attempts=e.delivery_attempts,
+                notice_id=e.own_notice_id,
+                notice_error_code=e.own_notice_error_code,
+                notice_title=e.own_notice_title,
+                recipient_name=self_name if e.own_notice_id else "",
                 actor_name="系统" if system else actor_name(e.actor),
                 authorizer_name=actor_name(e.actor) if e.actor_id and system else "",
                 arrangement_id=data.get("arrangement_id"),
@@ -144,4 +162,9 @@ def history_rows(
                 recorded_at=e.created_at.astimezone(BUSINESS_ZONE).isoformat(),
             )
         )
-    return dict(total=total, items=rows, managers=[dict(id=pk, name=name) for pk, name in managers])
+    return dict(
+        total=total,
+        scope_total=scope_total,
+        items=rows,
+        managers=[dict(id=pk, name=name) for pk, name in managers],
+    )

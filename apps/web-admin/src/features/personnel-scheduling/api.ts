@@ -24,4 +24,6 @@ export const schedulingApi = {
     result(erpApi.GET(`${root}/rows`, { params: { query }, signal }), false).catch(readFailure),
   action: (action: string, body: Command) =>
     result(erpApi.POST(`${root}/actions/{action}`, { params: { path: { action } }, body })),
+  retryNotice: (noticeId: number) =>
+    result(erpApi.POST(`${root}/notices/{notice_id}/retry`, { params: { path: { notice_id: noticeId } } })),
 };

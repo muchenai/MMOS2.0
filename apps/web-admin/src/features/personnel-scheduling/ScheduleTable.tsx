@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Space, Table, Typography } from 'antd';
 import { HolderOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { ResourceState } from '../projects/ResourceState';
 import { useResource } from '../projects/useResource';
 import { schedulingApi, type Project, type Query, type Row } from './api';
@@ -11,7 +12,7 @@ import type { Operation } from './SchedulingActionModal';
 import { displayActions, eligibleTarget, targetActions } from './access';
 import { personnelColumn, renderPersonnelIdentity } from './SchedulingRequests';
 import { SchedulingDetail } from './SchedulingDetail';
-import { batchGrants, dragActions, viewColumns } from './viewConfig';
+import { batchGrants, dragActions, isListView, viewColumns } from './viewConfig';
 
 function WorkExperienceMatch({ sentence, search }: { sentence: string; search: string }) {
   const terms = search.split(/[\s,，;；、]+/).filter(Boolean).sort((a, b) => b.length - a.length);
@@ -35,16 +36,26 @@ export type ScheduleTableProps = {
   setManagers: (managers: { id: number; name: string }[]) => void;
 };
 
-/** 分页和详情抽屉跨办理结果刷新保留；列表本身随 revision 重新加载。 */
+/** 分页、每页条数与详情抽屉跨办理结果刷新保留；列表本身随 revision 保留旧数据原地重查。 */
 export function ScheduleTable(props: ScheduleTableProps) {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [detail, setDetail] = useState<Row | null>(null);
   return (
-    <ListResults key={props.revision} {...props} page={page} setPage={setPage} detail={detail} setDetail={setDetail} />
+    <ListResults
+      {...props}
+      page={page}
+      setPage={setPage}
+      pageSize={pageSize}
+      setPageSize={setPageSize}
+      detail={detail}
+      setDetail={setDetail}
+    />
   );
 }
 
 function ListResults({
+  revision,
   query,
   setDrag,
   open,
@@ -55,41 +66,66 @@ function ListResults({
   setManagers,
   page,
   setPage,
+  pageSize,
+  setPageSize,
   detail,
   setDetail,
   workspaceReady,
 }: ScheduleTableProps & {
   page: number;
   setPage: (page: number) => void;
+  pageSize: number;
+  setPageSize: (size: number) => void;
   detail: Row | null;
   setDetail: (row: Row | null) => void;
 }) {
   const [selected, setSelected] = useState<Row[]>([]);
   const [selectError, setSelectError] = useState(''),
     [selecting, setSelecting] = useState(false);
+  const [retryingNoticeId, setRetryingNoticeId] = useState<number | null>(null);
+  const [noticeFeedback, setNoticeFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const selectController = useRef<AbortController | null>(null);
   useEffect(() => () => selectController.current?.abort(), []);
   const queryKey = JSON.stringify(query);
   const stableQuery = useRef(query);
   const state = useResource(
     useCallback(
-      (signal) => schedulingApi.rows({ ...stableQuery.current, offset: (page - 1) * 10, limit: 10 }, signal),
-      [page],
+      (signal) =>
+        schedulingApi.rows({ ...stableQuery.current, offset: (page - 1) * pageSize, limit: pageSize }, signal),
+      [page, pageSize],
     ),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
   );
+  const { reload } = state;
+  const lastRevision = useRef(revision);
+  useEffect(() => {
+    if (lastRevision.current === revision) return;
+    lastRevision.current = revision;
+    setSelected([]);
+    reload();
+  }, [revision, reload]);
   useEffect(() => {
     if (state.error && 'status' in state.error && [401, 403].includes(Number(state.error.status))) onDenied(state.error);
   }, [state.error, onDenied]);
   useEffect(() => {
     if (state.data) setManagers(state.data.managers ?? []);
   }, [state.data, setManagers]);
+  useEffect(() => {
+    const total = state.data?.total ?? 0;
+    if (total > 0 && (page - 1) * pageSize >= total) {
+      setPage(Math.max(1, Math.ceil(total / pageSize)));
+    }
+  }, [state.data?.total, page, pageSize, setPage]);
   if (!workspaceReady) return null;
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
   const { items, total } = state.data,
     view = query.view;
+  const scopeTotal = state.data.scope_total ?? total;
+  const listView = isListView(view);
   const actionsOf = (row: Row) => displayActions(row.actions, view);
   const writable = projects.some((p) => p.actions.length) || items.some((r) => r.actions.length);
+  const selectable =
+    writable && view !== 'history' && (view !== 'cases' || items.some((r) => r.actions.length > 0));
   const dragAction = dragActions[view];
   const canDrag = (row: Row) =>
     !!dragAction && actionsOf(row).includes(dragAction) && projects.some((p) => eligibleTarget(p, dragAction, [row]));
@@ -131,6 +167,7 @@ function ListResults({
       : [];
   const loadedActions = new Set([...items, ...selected].flatMap(actionsOf));
   loadedActions.delete('backfill');
+  loadedActions.delete('retry_notice');
   const persistentActions = Object.entries(batchGrants[view] ?? {})
     .filter(([action, grant]) => loadedActions.has(action) || projects.some((p) => p.actions.includes(grant)))
     .map(([action]) => action);
@@ -144,6 +181,28 @@ function ListResults({
       target: query.project_id ?? undefined,
       onSuccess: withdrawsDetail ? () => setDetail(null) : undefined,
     });
+  };
+  const retryNotice = async (noticeId: number) => {
+    setRetryingNoticeId(noticeId);
+    setNoticeFeedback(null);
+    try {
+      const res = await schedulingApi.retryNotice(noticeId);
+      setNoticeFeedback({
+        type: res.status === 'SENT' ? 'success' : 'error',
+        text:
+          res.status === 'SENT'
+            ? `通知已补发（累计投递 ${res.attempts} 次，未重复触发业务动作）。`
+            : `通知补发失败（累计投递 ${res.attempts} 次${res.error_code ? `，原因：${res.error_code}` : ''}），业务结果保持不变。`,
+      });
+      state.reload();
+    } catch (e) {
+      if (e instanceof Error) {
+        if ('status' in e && [401, 403, 404].includes(Number(e.status))) onDenied(e);
+        setNoticeFeedback({ type: 'error', text: e.message });
+      }
+    } finally {
+      setRetryingNoticeId(null);
+    }
   };
   const selectAll = async () => {
     selectController.current?.abort();
@@ -165,14 +224,42 @@ function ListResults({
   };
   const direct = (query.case_id || query.arrangement_id) && items[0];
   const record = detail || direct || null;
+  const countUnit = listView ? '人' : '条';
+  const emptyText =
+    listView && state.data.scope_total === 0 ? '当前范围没有可查看人员' : '暂无符合条件的记录';
   return (
     <>
+      {state.error && (
+        <Alert
+          className="ps-refresh-banner"
+          type="error"
+          showIcon
+          title={state.error.message}
+          description={
+            state.loadedAt
+              ? `已保留上次成功数据，数据截至 ${formatDateTime(state.loadedAt.toISOString())}`
+              : '已保留上次成功数据，请重试。'
+          }
+          action={<Button size="small" onClick={state.reload}>重试</Button>}
+        />
+      )}
+      {noticeFeedback && (
+        <Alert
+          className="ps-refresh-banner"
+          type={noticeFeedback.type}
+          showIcon
+          closable
+          onClose={() => setNoticeFeedback(null)}
+          title={noticeFeedback.text}
+        />
+      )}
       {selectError && <Alert type="error" title={selectError} />}
       <div className="ps-batch">
         <span>
-          共 {total} 条{writable && ` · 已选 ${selected.length} 人`}
+          当前范围 {scopeTotal} {countUnit} · 符合条件 {total} {countUnit}
+          {selectable && ` · 已选 ${selected.length} ${listView ? '人' : '项'}`}
         </span>
-        {writable && view !== 'history' && (
+        {selectable && (
           <>
             <Button size="small" disabled={!total} loading={selecting} onClick={selectAll}>
               全选搜索结果
@@ -202,18 +289,31 @@ function ListResults({
         size="small"
         rowKey="key"
         dataSource={items}
-        scroll={{ x: view === 'rests' ? 1275 : 830 }}
-        locale={{ emptyText: '暂无符合条件的记录' }}
-        pagination={{
-          current: page,
-          pageSize: 10,
-          total,
-          showSizeChanger: false,
-          onChange: setPage,
-          hideOnSinglePage: true,
-        }}
+        loading={state.loading}
+        scroll={{ x: view === 'rests' ? 1275 : view === 'history' ? 1320 : view === 'cases' ? 1020 : 880 }}
+        locale={{ emptyText }}
+        pagination={
+          total > 0
+            ? {
+                current: page,
+                pageSize,
+                total,
+                showSizeChanger: true,
+                pageSizeOptions: [10, 20, 50],
+                onChange: (nextPage, nextSize) => {
+                  if (nextSize !== pageSize) {
+                    setPageSize(nextSize);
+                    const maxPage = Math.max(1, Math.ceil(total / nextSize));
+                    setPage(Math.min(nextPage, maxPage));
+                  } else {
+                    setPage(nextPage);
+                  }
+                },
+              }
+            : false
+        }
         rowSelection={
-          writable && view !== 'history'
+          selectable
             ? {
                 preserveSelectedRowKeys: true,
                 selectedRowKeys: selected.map((r) => r.key),
@@ -238,17 +338,40 @@ function ListResults({
           ...personColumns,
           {
             title: '操作',
-            width: 210,
+            width: 220,
             render: (_, r) => (
               <Space wrap size={0}>
                 <Button type="link" onClick={() => setDetail(r)}>
                   详情
                 </Button>
-                {actionsOf(r).map((a) => (
-                  <Button type="link" key={a} onClick={() => act(a, [r])}>
-                    {label(a)}
+                {view === 'cases' && !!r.pending_request_ids?.length && (
+                  <Button
+                    type="link"
+                    onClick={() =>
+                      navigate(
+                        `/project-people?view=requests&arrangement_id=${r.pending_request_ids![0]}&project_id=${r.project_id}`,
+                      )
+                    }
+                  >
+                    查看申请进度
                   </Button>
-                ))}
+                )}
+                {actionsOf(r).map((a) =>
+                  a === 'retry_notice' && r.notice_id ? (
+                    <Button
+                      type="link"
+                      key={a}
+                      loading={retryingNoticeId === r.notice_id}
+                      onClick={() => void retryNotice(r.notice_id!)}
+                    >
+                      {label(a)}
+                    </Button>
+                  ) : (
+                    <Button type="link" key={a} onClick={() => act(a, [r])}>
+                      {label(a)}
+                    </Button>
+                  ),
+                )}
               </Space>
             ),
           },
@@ -258,6 +381,13 @@ function ListResults({
         <Alert
           type="info"
           title="跨 PM 的长期、短期使用均需原 PM 或其项目 PA 审批。短期使用到期不会自动结束，须由借入 PM 或其项目 PA 归还；归还前不能再安排此人。"
+        />
+      )}
+      {view === 'history' && (
+        <Alert
+          className="ps-history-note"
+          type="info"
+          title="页面「本人投递」状态仅代表站内投递记录，不等同生产飞书真实送达；点击「补发通知」仅重发通知，不重复执行换项、调休或恢复等业务动作。"
         />
       )}
       {record && (
@@ -272,11 +402,14 @@ function ListResults({
         >
           <SchedulingDetail
             key={record.key}
+            revision={revision}
             query={query}
             rowKey={record.key}
             navigate={navigate}
             canReadPerson={canReadPerson}
             act={act}
+            onRetryNotice={retryNotice}
+            retryingNoticeId={retryingNoticeId}
             onDenied={onDenied}
           />
         </Drawer>

@@ -1,0 +1,370 @@
+import { ConfigProvider } from 'antd';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { ApiError } from '../projects/api';
+import { schedulingApi, type Project, type Row } from './api';
+import ProjectPeoplePage from './ProjectPeoplePage';
+import { SchedulingActionModal } from './SchedulingActionModal';
+import { SchedulingDetail } from './SchedulingDetail';
+
+vi.mock('./api', () => ({
+  schedulingApi: {
+    workspace: vi.fn(),
+    rows: vi.fn(),
+    action: vi.fn(),
+    retryNotice: vi.fn(),
+  },
+}));
+
+const projects: Project[] = [
+  {
+    id: 7,
+    project_code: 'PRJ-07',
+    name: '项目七',
+    pm_id: 2,
+    pm_name: 'PM甲',
+    eligible_target: true,
+    current: true,
+    actions: ['release', 'request', 'confirm', 'change', 'return', 'backfill'],
+  },
+  {
+    id: 9,
+    project_code: 'PRJ-09',
+    name: '项目九',
+    pm_id: 3,
+    pm_name: 'PM乙',
+    eligible_target: true,
+    current: true,
+    actions: ['release', 'request', 'confirm', 'change', 'return', 'backfill'],
+  },
+];
+
+const baseRow = (overrides: Partial<Row> = {}): Row => ({
+  key: 'p:7:1',
+  person_id: 1,
+  name: '甲',
+  employee_no: 'A0',
+  project_id: 7,
+  project_name: '项目七',
+  manager_id: 2,
+  manager_name: 'PM甲',
+  classification: 'FULL_TIME',
+  classification_reason: '',
+  relation: 'OWN',
+  kind: 'PERSON',
+  status: 'PUBLISHED',
+  starts_on: '2026-12-01',
+  ends_on: '2026-12-05',
+  arrangement_id: 11,
+  case_id: null,
+  version: 3,
+  actions: ['withdraw'],
+  actor_name: 'PA甲',
+  authorizer_name: 'PM甲',
+  historical: false,
+  recorded_at: '2026-12-01 10:00:00',
+  reason: '',
+  overdue: false,
+  ...overrides,
+});
+
+const pageProps = {
+  navigate: (path: string) => window.history.replaceState(null, '', path),
+  canReadSchedule: true,
+  canViewDirectory: false,
+  canReadPerson: true,
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  window.history.replaceState(null, '', '/project-people');
+  vi.mocked(schedulingApi.workspace).mockResolvedValue({
+    projects,
+    can_handle_assigned: true,
+    fulltime: 2,
+    interns: 1,
+    confirm: 3,
+    reviews: 2,
+    todo_confirm: 3,
+    backfill: 1,
+    returns: 4,
+    coordination: 0,
+  });
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [baseRow()],
+    total: 1,
+    scope_total: 1,
+  });
+});
+
+it('HXFP-138/216: 展示工作区四项待办汇总条与三类统计计数', async () => {
+  render(<ProjectPeoplePage {...pageProps} />);
+  expect(await screen.findByText('待我确认')).toBeVisible();
+  expect(screen.getByText('3 项')).toBeVisible();
+  expect(screen.getByText('短期使用待归还')).toBeVisible();
+  expect(screen.getByText('4 项')).toBeVisible();
+  expect(screen.getByText('实际用人待补办')).toBeVisible();
+  expect(screen.getByText('1 项')).toBeVisible();
+  expect(screen.getByText('产出待核实')).toBeVisible();
+  expect(screen.getByText('2 项')).toBeVisible();
+
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [baseRow()],
+    total: 1,
+    scope_total: 8,
+  });
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索姓名或员工编号' }), {
+    target: { value: 'A0' },
+  });
+  expect(await screen.findByText(/当前范围 8 人 · 符合条件 1 人 · 已选 0 人/)).toBeVisible();
+});
+
+it('HXFP-014: 区分权限范围为空与筛选条件无匹配两类空态文案', async () => {
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [], total: 0, scope_total: 0 });
+  render(<ProjectPeoplePage {...pageProps} />);
+  expect(await screen.findByText('当前范围没有可查看人员')).toBeVisible();
+
+  vi.mocked(schedulingApi.rows).mockResolvedValue({ items: [], total: 0, scope_total: 5 });
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索姓名或员工编号' }), {
+    target: { value: '无匹配' },
+  });
+  expect(await screen.findByText('暂无符合条件的记录')).toBeVisible();
+});
+
+it('HXFP-012/220: 起止日期单边缺失或倒挂时给出错误提示且不发起无效区间查询', async () => {
+  render(<ProjectPeoplePage {...pageProps} />);
+  await screen.findByText('甲');
+  const callsBefore = vi.mocked(schedulingApi.rows).mock.calls.length;
+
+  const startInput = screen.getByLabelText('预计可用日期起始日期');
+  const endInput = screen.getByLabelText('预计可用日期结束日期');
+
+  fireEvent.change(startInput, { target: { value: '2026-12-10' } });
+  fireEvent.keyDown(startInput, { key: 'Enter', code: 'Enter' });
+  expect(await screen.findByText('请同时选择起始与结束日期')).toBeVisible();
+  expect(vi.mocked(schedulingApi.rows).mock.calls.length).toBe(callsBefore);
+
+  fireEvent.change(endInput, { target: { value: '2026-12-05' } });
+  fireEvent.keyDown(endInput, { key: 'Enter', code: 'Enter' });
+  expect(await screen.findByText('结束日期不能早于开始日期，请修正')).toBeVisible();
+  expect(vi.mocked(schedulingApi.rows).mock.calls.length).toBe(callsBefore);
+});
+
+it('HXFP-017/104/133: 核实页无可执行动作时隐藏复选框列，展示实际用人 PM/未解决明细数/待补办/工号缺失细分与申请链接', async () => {
+  const caseRows: Row[] = [
+    baseRow({
+      key: 'c:10',
+      kind: 'CASE',
+      case_id: 10,
+      arrangement_id: null,
+      status: 'OPEN',
+      reason: 'UNCOVERED',
+      unresolved_count: 2,
+      unresolved_hours: '8.00',
+      pending_request_ids: [88],
+      actions: [],
+    }),
+    baseRow({
+      key: 'c:11',
+      person_id: 2,
+      name: '乙',
+      employee_no: '',
+      kind: 'CASE',
+      case_id: 11,
+      arrangement_id: null,
+      status: 'OPEN',
+      reason: 'IDENTITY_UNVERIFIED',
+      reason_detail: 'EMPLOYEE_NO_MISSING',
+      unresolved_count: 1,
+      unresolved_hours: '3.00',
+      actions: [],
+    }),
+  ];
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: caseRows,
+    total: 2,
+    scope_total: 2,
+  });
+  window.history.replaceState(null, '', '/project-people?view=cases');
+  render(<ProjectPeoplePage {...pageProps} />);
+  expect(await screen.findByRole('columnheader', { name: '实际用人 PM' })).toBeVisible();
+  expect(screen.getByRole('columnheader', { name: '未解决明细数' })).toBeVisible();
+  expect(screen.getByText('待补办')).toBeVisible();
+  expect(screen.getByText(/2 条 · 8\.00 小时/)).toBeVisible();
+  expect(screen.getByText('工号缺失')).toBeVisible();
+  expect(screen.getByRole('button', { name: '查看申请进度' })).toBeVisible();
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+});
+
+it('HXFP-018/217: 支持分页条数切换且总条数缩减时自动回退到有效末页', async () => {
+  let totalRows = 12;
+  vi.mocked(schedulingApi.rows).mockImplementation(async (query) => {
+    if (query.offset === 10) {
+      return {
+        items: totalRows > 10 ? [baseRow({ key: 'p:7:2', person_id: 2, name: '第二页人员' })] : [],
+        total: totalRows,
+        scope_total: totalRows,
+      };
+    }
+    return { items: [baseRow()], total: totalRows, scope_total: totalRows };
+  });
+  vi.mocked(schedulingApi.action).mockResolvedValue([
+    { person_id: 2, status: 'SUCCEEDED', version: 4, error_code: '' },
+  ]);
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectPeoplePage {...pageProps} />
+    </ConfigProvider>,
+  );
+  await screen.findByText('甲');
+  expect(document.querySelector('.ant-pagination-options-size-changer')).not.toBeNull();
+  fireEvent.click(screen.getByText('2', { selector: '.ant-pagination-item a' }));
+  expect(await screen.findByText('第二页人员')).toBeVisible();
+  totalRows = 5;
+  fireEvent.click(screen.getByRole('button', { name: '取消预计释放' }));
+  fireEvent.click(await screen.findByRole('button', { name: '确认办理' }));
+  await waitFor(() =>
+    expect(vi.mocked(schedulingApi.rows).mock.calls.at(-1)?.[0]).toMatchObject({ offset: 0, limit: 10 }),
+  );
+  expect(await screen.findByText('甲')).toBeVisible();
+});
+
+it('HXFP-028: 二次刷新遇非鉴权异常时保留上次成功列表并提示数据截至时间与重试，403 仍清除数据', async () => {
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <ProjectPeoplePage {...pageProps} />
+    </ConfigProvider>,
+  );
+  expect(await screen.findByText('甲')).toBeVisible();
+
+  vi.mocked(schedulingApi.workspace).mockRejectedValueOnce(new Error('工作区暂时不可用'));
+  vi.mocked(schedulingApi.rows).mockRejectedValueOnce(new Error('列表刷新波动'));
+  vi.mocked(schedulingApi.action).mockResolvedValueOnce([
+    { person_id: 1, status: 'SUCCEEDED', version: 4, error_code: '' },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: '取消预计释放' }));
+  fireEvent.click(await screen.findByRole('button', { name: '确认办理' }));
+  expect(await screen.findByText('工作区暂时不可用')).toBeVisible();
+  expect(await screen.findByText('列表刷新波动')).toBeVisible();
+  expect(screen.getAllByText(/已保留上次成功数据，数据截至/).length).toBeGreaterThanOrEqual(2);
+  // 旧列表依然可见
+  expect(screen.getByText('甲')).toBeVisible();
+
+  // 403 鉴权失败必须清空数据
+  vi.mocked(schedulingApi.workspace).mockRejectedValueOnce(new ApiError(403, undefined));
+  fireEvent.click(screen.getAllByRole('button', { name: /重\s*试/ })[0]);
+  expect(await screen.findByText(/当前无权访问/)).toBeVisible();
+  expect(screen.queryByRole('tab', { name: '人员调配' })).toBeNull();
+});
+
+it('HXFP-048/145: 短期使用实时展示含首尾日历天数，全部失败时保留弹窗并展示冲突项目与区间', async () => {
+  vi.mocked(schedulingApi.action).mockResolvedValue([
+    {
+      person_id: 1,
+      status: 'FAILED',
+      version: 3,
+      error_code: 'SECONDMENT_OVERLAP',
+      conflict: {
+        kind: 'SECONDMENT',
+        status: 'CONFIRMED',
+        project_name: '冲突项目X',
+        starts_on: '2026-12-01',
+        ends_on: '2026-12-05',
+      },
+    },
+  ]);
+  const saved = vi.fn();
+  render(
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <SchedulingActionModal
+        projects={projects}
+        operation={{
+          action: 'pick',
+          rows: [baseRow({ kind: 'RELEASE', actions: ['transfer', 'loan'] })],
+          target: 9,
+        }}
+        close={vi.fn()}
+        saved={saved}
+        deny={vi.fn()}
+      />
+    </ConfigProvider>,
+  );
+  fireEvent.click(screen.getByRole('radio', { name: '短期使用' }));
+  const end = await screen.findByLabelText('计划使用至（含当日）');
+  const start = screen.getByLabelText('开始 / 生效日期');
+  fireEvent.change(start, { target: { value: '2026-12-01' } });
+  fireEvent.keyDown(start, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(start);
+  fireEvent.change(end, { target: { value: '2026-12-05' } });
+  fireEvent.keyDown(end, { key: 'Enter', code: 'Enter' });
+  fireEvent.blur(end);
+  expect(await screen.findByText(/共 5 天（含首尾日历日，仅作计划展示，不折算出勤工时）/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '确认办理' }));
+  expect(await screen.findByText(/甲：与已有短期使用时间重叠/)).toBeVisible();
+  expect(screen.getByText(/冲突项目X/)).toBeVisible();
+  expect(screen.getByText(/2026-12-01 至 2026-12-05/)).toBeVisible();
+  expect(saved).not.toHaveBeenCalled();
+});
+
+it('HXFP-114/145/147: 详情展示真实审批时间与含首尾天数，通知日志支持失败单条补发并提示站内投递口径', async () => {
+  vi.mocked(schedulingApi.rows).mockResolvedValueOnce({
+    items: [
+      baseRow({
+        key: 'a:11',
+        kind: 'SECONDMENT',
+        status: 'CONFIRMED',
+        starts_on: '2026-12-01',
+        ends_on: '2026-12-03',
+        decided_at: '2026-11-30T08:15:00Z',
+        origin_project_name: '原项目A',
+      }),
+    ],
+    total: 1,
+    scope_total: 1,
+  });
+  render(
+    <SchedulingDetail
+      query={{ view: 'requests', project_id: 7 }}
+      rowKey="a:11"
+      navigate={vi.fn()}
+      act={vi.fn()}
+      onDenied={vi.fn()}
+      canReadPerson={false}
+    />,
+  );
+  expect(await screen.findByText('真实审批时间')).toBeVisible();
+  expect(screen.getByText('原项目A')).toBeVisible();
+  expect(screen.getByText(/共 3 天（含首尾日历日/)).toBeVisible();
+
+  vi.mocked(schedulingApi.rows).mockResolvedValue({
+    items: [
+      baseRow({
+        key: 'e:99',
+        kind: 'transfer_confirmed',
+        status: 'FAILED',
+        delivery_attempts: 1,
+        notice_id: 55,
+        recipient_name: 'PM甲',
+        notice_error_code: 'RuntimeError',
+        notice_title: 'PA甲已代办 · 长期使用已同意',
+        actions: ['retry_notice'],
+      }),
+    ],
+    total: 1,
+    scope_total: 1,
+  });
+  vi.mocked(schedulingApi.retryNotice).mockResolvedValue({
+    notice_id: 55,
+    status: 'SENT',
+    attempts: 2,
+    error_code: '',
+  });
+  window.history.replaceState(null, '', '/project-people?view=history');
+  render(<ProjectPeoplePage {...pageProps} />);
+  expect(await screen.findByText(/仅代表站内投递记录/)).toBeVisible();
+  expect(screen.getByText('失败原因：RuntimeError')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '补发通知' }));
+  await waitFor(() => expect(schedulingApi.retryNotice).toHaveBeenCalledWith(55));
+  expect(await screen.findByText(/通知已补发（累计投递 2 次，未重复触发业务动作）/)).toBeVisible();
+});

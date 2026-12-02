@@ -61,13 +61,18 @@ function ApprovalList({ tab, navigate }: { tab: TodoTab; navigate: (path: string
       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tab === "PENDING" ? "当前没有需要你处理的事项" : tab === "HANDLED" ? "暂无已处理记录" : "暂无发起记录"} /> }}
       pagination={{ ...pagination, total: state.data.count }}
       columns={[
-        { title: "事项", key: "subject", render: (_, { title, approval, project_name }) => <div className="todo-subject">
+        { title: "事项", key: "subject", render: (_, { title, approval, project_name, reason_label, period_summary, hours_summary }) => <div className="todo-subject">
           <span className="todo-subject-title" title={title}>{title}</span>
           <div className="todo-secondary">{approval ? <>
             <span>{types[approval.type] ?? "业务审核"}</span>{approval.overdue && <Tag color="orange">逾期未评定</Tag>}
             {approval.remaining_count != null && <span>剩余 {approval.remaining_count} 人</span>}
             {approval.customer_name && <span>{approval.customer_name}</span>}{approval.round > 1 && <span>第 {approval.round} 次提交</span>}
-          </> : project_name}</div>
+          </> : <>
+            {project_name && <span>{project_name}</span>}
+            {reason_label && <span>{reason_label}</span>}
+            {period_summary && <span>{period_summary}</span>}
+            {hours_summary && <span>{hours_summary}</span>}
+          </>}</div>
         </div> },
         { title: tab === "PENDING" ? "相关人员" : "发起人", key: "person", width: 160, render: (_, { approval, person_name }) => approval
           ? <div className="todo-person"><span>{personName(approval.initiator_name)}</span><span className="todo-muted">{approval.initiator_department_name || "—"}</span></div>
@@ -94,7 +99,49 @@ export function TodoList({ navigate, canManageSigning = false, canViewInvoiceTas
   const [work, setWork] = useTodoChoice('work', 'ALL', ['ALL', 'STARTUP']);
   const active = (category === 'SIGNING' && !canManageSigning) || (category === 'OPERATING' && !canOperate) || (category === 'INVOICE' && !canViewInvoiceTasks) ? 'APPROVAL' : category;
   const supervising = scope === 'managers' && canSupervise && active !== 'INVOICE';
+  const loadSummary = !supervising && active !== 'INVOICE';
+  const summaryState = useResource(
+    useCallback(
+      (signal: AbortSignal) => (loadSummary ? todoApi.countSummary(signal) : Promise.resolve(null)),
+      [loadSummary],
+    ),
+    { refreshOnPermissionsChanged: true },
+  );
+  const { reload: reloadSummary } = summaryState;
+  useEffect(() => {
+    if (!loadSummary) return;
+    window.addEventListener(TODO_CHANGED, reloadSummary);
+    return () => window.removeEventListener(TODO_CHANGED, reloadSummary);
+  }, [loadSummary, reloadSummary]);
+  const summary = summaryState.data;
+  const hasSummaryCounts = !!summary && typeof summary.approval === 'number';
   return <div className="todo-center"><EntityListPage title="待办中心" showHeader={false}>
+    {hasSummaryCounts && !supervising && (
+      <div className="todo-distribution" role="region" aria-label="待办分类分布">
+        <span className="todo-distribution-total">当前待办共 {summary.count} 项：</span>
+        <Button type={active === 'APPROVAL' ? 'primary' : 'default'} size="small" onClick={() => setCategory('APPROVAL')}>
+          审批待办 {summary.approval}
+        </Button>
+        {canOperate && (
+          <Button type={active === 'OPERATING' ? 'primary' : 'default'} size="small" onClick={() => setCategory('OPERATING')}>
+            经营核对 {summary.operating}
+          </Button>
+        )}
+        <Button type={active === 'PROJECT_WORK' ? 'primary' : 'default'} size="small" onClick={() => setCategory('PROJECT_WORK')}>
+          项目事项 {summary.project_work}
+        </Button>
+        {canManageSigning && (
+          <Button type={active === 'SIGNING' ? 'primary' : 'default'} size="small" onClick={() => setCategory('SIGNING')}>
+            签单待办 {summary.signing}
+          </Button>
+        )}
+        {(summary.personnel_confirm > 0 || summary.personnel_backfill > 0 || summary.personnel_return > 0) && (
+          <span className="todo-distribution-personnel">
+            （含人员调配：待确认 {summary.personnel_confirm} · 待补办 {summary.personnel_backfill} · 待归还 {summary.personnel_return}）
+          </span>
+        )}
+      </div>
+    )}
     <Tabs className="todo-primary-tabs"
       activeKey={supervising ? managerTab : active}
       onChange={value => {

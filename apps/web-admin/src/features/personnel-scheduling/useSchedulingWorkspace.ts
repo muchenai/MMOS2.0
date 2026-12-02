@@ -21,7 +21,7 @@ export function useSchedulingWorkspace(navigate: (path: string) => void) {
   const [permissionsRevision, setPermissionsRevision] = useState(0);
   const state = useResource(
     useCallback((signal) => schedulingApi.workspace(signal), []),
-    { refreshOnPermissionsChanged: true, preserveDataOnReload: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
   );
   useEffect(() => {
     const clear = () => {
@@ -57,10 +57,18 @@ export function useSchedulingWorkspace(navigate: (path: string) => void) {
     if (window.location.pathname === path.split('?')[0]) window.dispatchEvent(new PopStateEvent('popstate'));
   };
   const { projects = [], reviews } = state.data ?? {};
+  const todoConfirm = state.data?.todo_confirm ?? 0;
+  const backfill = state.data?.backfill ?? 0;
+  const returns = state.data?.returns ?? 0;
+  const coordination = state.data?.coordination ?? 0;
   return {
     state,
     projects,
     reviews,
+    todoConfirm,
+    backfill,
+    returns,
+    coordination,
     operation,
     setOperation,
     outcomes,

@@ -30,6 +30,7 @@ __all__ = [
     "pending_inbox",
     "todos",
     "todo_count",
+    "todo_count_summary",
     "todo_detail",
     "review_todo",
 ]
@@ -232,6 +233,7 @@ from .use_cases.todos import (  # noqa: E402
     project_manager_todos,
     review_todo,
     todo_count,
+    todo_count_summary,
     todo_detail,
     todos,
 )

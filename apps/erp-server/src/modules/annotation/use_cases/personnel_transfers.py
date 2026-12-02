@@ -33,6 +33,7 @@ from .personnel_scheduling_state import (
     BUSINESS_ZONE,
     TRANSFER_EVIDENCE_SOURCE,
     active_memberships,
+    arrangement_conflict,
     arrangement_for,
     arrangement_snapshot,
     authorize_project_row,
@@ -40,6 +41,7 @@ from .personnel_scheduling_state import (
     day_start,
     effective_management_periods,
     employment_type_evidence,
+    find_secondment_conflict,
     has_work_project,
     lock_schedule_projects,
     record_arrangement_change,
@@ -49,7 +51,6 @@ from .personnel_scheduling_state import (
     schedule_date,
     schedule_today,
     scheduling_operation,
-    secondment_conflicts,
     unreturned_secondments,
 )
 
@@ -90,14 +91,20 @@ def _transfer_conflicts(person_id, project_id, starts_on, period, *, existing=No
         effective_management_periods(person_id).filter(starts_on__gt=period.starts_on).exists()
     ):
         raise SchedulingConflict("OWNERSHIP_BOUNDARY", current_version=version)
-    code = secondment_conflicts(person_id, starts_on, booking=booking)
+    code, conflict = find_secondment_conflict(person_id, starts_on, booking=booking)
     if code:
-        raise SchedulingConflict(code, current_version=version)
-    confirmed = PersonnelArrangement.objects.filter(
-        person_id=person_id, kind="TRANSFER", status="CONFIRMED"
+        raise SchedulingConflict(code, current_version=version, conflict=conflict)
+    confirmed = (
+        PersonnelArrangement.objects.select_related("project")
+        .filter(person_id=person_id, kind="TRANSFER", status="CONFIRMED")
+        .exclude(pk=existing.pk if existing else None)
+        .order_by("starts_on", "pk")
+        .first()
     )
-    if confirmed.exclude(pk=existing.pk if existing else None).exists():
-        raise SchedulingConflict("TRANSFER_OCCUPIED", current_version=version)
+    if confirmed is not None:
+        raise SchedulingConflict(
+            "TRANSFER_OCCUPIED", current_version=version, conflict=arrangement_conflict(confirmed)
+        )
     if (
         active_memberships(person_id)
         .alias(joined_on=TruncDate("joined_at", tzinfo=BUSINESS_ZONE))
@@ -211,13 +218,22 @@ def request_personnel_transfers(actor, *, request_key, rows):
             )
             if starts_on < release.starts_on:
                 raise SchedulingConflict("BEFORE_RELEASE_DATE")
-            if PersonnelArrangement.objects.filter(
-                person_id=item.person_id, kind="TRANSFER", status="CONFIRMED"
-            ).exists():
-                raise SchedulingConflict("TRANSFER_OCCUPIED")
-            # 已确认或使用中的借调归还前，任何 PM 都不能再预订此人。
-            if unreturned_secondments(item.person_id).exists():
-                raise SchedulingConflict("LOAN_NOT_RETURNED")
+            confirmed = (
+                PersonnelArrangement.objects.select_related("project")
+                .filter(person_id=item.person_id, kind="TRANSFER", status="CONFIRMED")
+                .order_by("starts_on", "pk")
+                .first()
+            )
+            if confirmed is not None:
+                raise SchedulingConflict(
+                    "TRANSFER_OCCUPIED", conflict=arrangement_conflict(confirmed)
+                )
+            # 区间重叠返回 SECONDMENT_OVERLAP，仅未归还冲突返回 LOAN_NOT_RETURNED。
+            code, conflict = find_secondment_conflict(
+                item.person_id, starts_on, unreturned_only=True
+            )
+            if code:
+                raise SchedulingConflict(code, conflict=conflict)
         source = {
             "original_pm_id": period.manager_id,
             "original_project_id": original.pk,

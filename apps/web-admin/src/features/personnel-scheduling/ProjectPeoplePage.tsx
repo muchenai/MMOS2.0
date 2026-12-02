@@ -98,9 +98,48 @@ function SchedulePanel({
   const { setOperation } = ws;
   useEffect(() => setOperation(null), [view, setOperation]);
   const navigation = tabs(ws.reviews);
+  const showSummary =
+    !!ws.state.data &&
+    (ws.projects.length > 0 || ws.todoConfirm > 0 || ws.returns > 0 || ws.backfill > 0 || (ws.reviews ?? 0) > 0);
   return (
     <WorkspaceFrame ws={ws} navigation={hasDirectory ? navigation : undefined}>
       {!hasDirectory && navigation}
+      {showSummary && (
+        <div className="ps-summary-strip" role="region" aria-label="人员调配待办汇总">
+          <button
+            type="button"
+            className="ps-summary-card"
+            onClick={() => ws.go('/project-people?view=requests&todo=confirm')}
+          >
+            <span className="ps-summary-card-label">待我确认</span>
+            <strong>{ws.todoConfirm} 项</strong>
+          </button>
+          <button
+            type="button"
+            className="ps-summary-card"
+            onClick={() => ws.go('/project-people?view=requests&todo=return')}
+          >
+            <span className="ps-summary-card-label">短期使用待归还</span>
+            <strong>{ws.returns} 项</strong>
+          </button>
+          <button
+            type="button"
+            className="ps-summary-card"
+            onClick={() => ws.go('/project-people?view=cases')}
+          >
+            <span className="ps-summary-card-label">实际用人待补办</span>
+            <strong>{ws.backfill} 项</strong>
+          </button>
+          <button
+            type="button"
+            className="ps-summary-card"
+            onClick={() => ws.go('/project-people?view=cases')}
+          >
+            <span className="ps-summary-card-label">产出待核实</span>
+            <strong>{ws.reviews ?? 0} 项</strong>
+          </button>
+        </div>
+      )}
       <PersonnelLists
         key={`${search}:${ws.permissionsRevision}`}
         workspaceReady={!!ws.state.data}

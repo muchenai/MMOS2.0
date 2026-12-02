@@ -62,8 +62,14 @@ export function SchedulingActionModal({
   const targetRequired = targetActions.includes(action);
   const method = Form.useWatch('method', form);
   const usage = Form.useWatch('usage', form);
+  const watchedStarts = Form.useWatch('starts', form);
+  const watchedEnds = Form.useWatch('ends', form);
   const effective = pick ? usage : action;
   const endRequired = effective === 'loan' || (backfill && method === 'backfill_loan');
+  const plannedDays =
+    endRequired && watchedStarts && watchedEnds && !watchedEnds.isBefore(watchedStarts, 'day')
+      ? watchedEnds.startOf('day').diff(watchedStarts.startOf('day'), 'day') + 1
+      : null;
   const targets = projects.filter((p) => eligibleTarget(p, action, rows));
   const approved = Form.useWatch('approved', form);
   const evidence = rows[0].details?.filter((d) => !d.resolved && !d.pending) ?? [];
@@ -147,6 +153,21 @@ export function SchedulingActionModal({
           )
         ) {
           setInvalid('请核对办理日期与所选证据后重新提交。');
+          return;
+        }
+        if (out.length > 0 && out.every((r) => r.status !== 'SUCCEEDED')) {
+          const detailLines = out.map((r) => {
+            const personName =
+              r.error_code === 'FORBIDDEN'
+                ? '权限或范围校验未通过'
+                : (rows.find((row) => row.person_id === r.person_id)?.name ?? String(r.person_id));
+            const reason = r.error_code ? label(r.error_code) : label(r.status);
+            const conflictText = r.conflict
+              ? `（冲突安排：${label(r.conflict.kind)} · ${r.conflict.project_name} · ${[r.conflict.starts_on, r.conflict.ends_on].filter(Boolean).join(' 至 ')}）`
+              : '';
+            return `${personName}：${reason}${conflictText}`;
+          });
+          setInvalid(detailLines.join('；'));
           return;
         }
         if (out.length === rows.length && out.every((r) => r.status === 'SUCCEEDED')) operation.onSuccess?.();
@@ -293,23 +314,32 @@ export function SchedulingActionModal({
             </Form.Item>
           ))}
         {endRequired && (
-          <Form.Item
-            label={backfill ? '核实截止日期（含当日）' : '计划使用至（含当日）'}
-            name="ends"
-            preserve={false}
-            dependencies={['starts']}
-            rules={[
-              { required: true, message: '请选择截止日期' },
-              ({ getFieldValue }) => ({
-                validator: (_, value: Dayjs | undefined) =>
-                  value && value.isBefore(getFieldValue('starts'), 'day')
-                    ? Promise.reject(new Error('截止日期不能早于开始日期'))
-                    : Promise.resolve(),
-              }),
-            ]}
-          >
-            <DatePicker />
-          </Form.Item>
+          <>
+            <Form.Item
+              label={backfill ? '核实截止日期（含当日）' : '计划使用至（含当日）'}
+              name="ends"
+              preserve={false}
+              dependencies={['starts']}
+              rules={[
+                { required: true, message: '请选择截止日期' },
+                ({ getFieldValue }) => ({
+                  validator: (_, value: Dayjs | undefined) =>
+                    value && value.isBefore(getFieldValue('starts'), 'day')
+                      ? Promise.reject(new Error('截止日期不能早于开始日期'))
+                      : Promise.resolve(),
+                }),
+              ]}
+            >
+              <DatePicker />
+            </Form.Item>
+            <Form.Item label="预计日历天数">
+              <span>
+                {plannedDays !== null
+                  ? `共 ${plannedDays} 天（含首尾日历日，仅作计划展示，不折算出勤工时）`
+                  : '选择开始日期与截止日期后自动计算（含首尾日历日，不折算出勤工时）'}
+              </span>
+            </Form.Item>
+          </>
         )}
         {decide && (
           <Form.Item label="确认意见" name="approved">

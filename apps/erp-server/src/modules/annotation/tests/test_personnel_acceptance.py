@@ -298,6 +298,7 @@ def test_same_pm_other_project_attendance_preserves_actual_project_and_plan_diff
         "rest_planned",
         "rest_claimed",
         "loan_requested",
+        "loan_cancelled",
         "loan_returned",
         # Historical proceedings emit the same transfer/loan actions with a distinct request item.
         "loan_confirmed",

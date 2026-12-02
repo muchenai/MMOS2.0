@@ -26,10 +26,11 @@ class SchedulingVersionConflict(ValueError):
 
 
 class SchedulingConflict(ValueError):
-    def __init__(self, code, *, current_version=0):
+    def __init__(self, code, *, current_version=0, conflict=None):
         super().__init__(code)
         self.code = code
         self.current_version = current_version
+        self.conflict = conflict
 
 
 class SchedulingProjectBusy(SchedulingConflict):
@@ -127,19 +128,26 @@ def execute_personnel_batch(
                     item.status = "FAILED"
                     item.error_code = exc.code
                     item.version = exc.current_version
-                    item.save(update_fields=["status", "error_code", "version"])
+                    if exc.conflict:
+                        item.result = {"conflict": exc.conflict}
+                        item.save(update_fields=["status", "error_code", "version", "result"])
+                    else:
+                        item.save(update_fields=["status", "error_code", "version"])
                 except (ValueError, PermissionDenied, ObjectDoesNotExist) as exc:
                     item.refresh_from_db()
                     item.status = "FAILED"
                     item.error_code = _validation_code(exc)
                     item.save(update_fields=["status", "error_code"])
-            results[item.person_id] = {
+            outcome = {
                 "person_id": item.person_id,
                 "status": item.status,
                 "version": item.version,
                 "result": item.result,
                 "error_code": item.error_code,
             }
+            if isinstance(item.result, dict) and item.result.get("conflict"):
+                outcome["conflict"] = item.result["conflict"]
+            results[item.person_id] = outcome
     return [results[row["person_id"]] for row in rows]
 
 

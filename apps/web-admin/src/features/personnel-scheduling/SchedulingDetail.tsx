@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, Button, Descriptions, Space } from 'antd';
+import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
 import { ReconciliationEvidence } from './ReconciliationPanel';
 import { schedulingApi, type Query, type Row } from './api';
-import { label } from './labels';
+import { inclusiveCalendarDays, label } from './labels';
 import { displayActions } from './access';
 const outputStatus = {
   NEEDS_VERIFICATION: '待核实，当前可见范围内没有有效出勤证据',
@@ -13,25 +14,38 @@ const outputStatus = {
   ACTUAL_ATTENDANCE: '有实际出勤，目标归属待核实',
 };
 export function SchedulingDetail({
+  revision,
   query,
   rowKey,
   navigate,
   canReadPerson,
   act,
+  onRetryNotice,
+  retryingNoticeId,
   onDenied,
 }: {
+  revision?: number;
   query: Query;
   rowKey: string;
   navigate: (p: string) => void;
   canReadPerson: boolean;
   onDenied: (error: Error) => void;
   act: (a: string, rows: Row[]) => void;
+  onRetryNotice?: (noticeId: number) => Promise<void>;
+  retryingNoticeId?: number | null;
 }) {
   const scope = useRef({ view: query.view, project_id: query.project_id, case_id: query.case_id, arrangement_id: query.arrangement_id });
   const state = useResource(
     useCallback((signal) => schedulingApi.rows({ ...scope.current, row_key: rowKey }, signal), [rowKey]),
-    { refreshOnPermissionsChanged: true },
+    { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnError: true },
   );
+  const { reload } = state;
+  const lastRevision = useRef(revision);
+  useEffect(() => {
+    if (lastRevision.current === revision) return;
+    lastRevision.current = revision;
+    reload();
+  }, [revision, reload]);
   useEffect(() => {
     if (state.error && 'status' in state.error && [401, 403].includes(Number(state.error.status))) onDenied(state.error);
   }, [state.error, onDenied]);
@@ -43,8 +57,31 @@ export function SchedulingDetail({
         reload={state.reload}
       />
     );
+  const showDays = record.kind === 'SECONDMENT' || record.relation === 'BORROWED';
+  const days = showDays ? inclusiveCalendarDays(record.starts_on, record.ends_on) : null;
+  const planRange = [record.confirmed_plan_starts_on, record.confirmed_plan_ends_on].filter(Boolean).join(' 至 ');
+  const statusLabel =
+    query.view === 'history' && record.status === 'PENDING'
+      ? '待投递'
+      : record.kind === 'CASE' && record.reason === 'UNCOVERED' && record.status === 'OPEN'
+        ? '待补办'
+        : label(record.status) || '—';
   return (
     <>
+      {state.error && (
+        <Alert
+          className="ps-refresh-banner"
+          type="error"
+          showIcon
+          title={state.error.message}
+          description={
+            state.loadedAt
+              ? `已保留上次成功数据，数据截至 ${formatDateTime(state.loadedAt.toISOString())}`
+              : '已保留上次成功数据，请重试。'
+          }
+          action={<Button size="small" onClick={state.reload}>重试</Button>}
+        />
+      )}
       {record.overdue && (
         <Alert
           type="warning"
@@ -55,17 +92,45 @@ export function SchedulingDetail({
         column={1}
         items={[
           ['人员', record.name],
-          ['员工编号', record.employee_no],
+          ['员工编号', record.employee_no || '待核实'],
           ['项目', record.project_name],
+          ...(record.origin_project_name ? [['原项目', record.origin_project_name]] : []),
+          ...(record.confirmed_plan_project_name
+            ? [
+                [
+                  '已确认去向',
+                  `${label(record.confirmed_plan_kind || '')} · ${record.confirmed_plan_project_name}${planRange ? `（${planRange}）` : ''}`,
+                ],
+              ]
+            : []),
           ['业务编号', record.case_id ?? record.arrangement_id ?? record.person_id],
-          ['所属或办理 PM', record.manager_name],
-          [
-            query.view === 'roster' ? '预计释放' : '状态',
-            query.view === 'history' && record.status === 'PENDING' ? '待投递' : label(record.status) || '—',
-          ],
-          ...(query.view === 'history' ? [['实际办理人', record.actor_name], ['授权人', record.authorizer_name], ['本人投递次数', record.delivery_attempts ?? '—']] : []),
-          ['开始日期', record.starts_on],
+          [query.view === 'cases' ? '实际用人 PM' : '所属或办理 PM', record.manager_name || '待核实'],
+          [query.view === 'roster' ? '预计释放' : '状态', statusLabel],
+          ...(query.view === 'cases'
+            ? [
+                ['核实原因', label(record.reason_detail || record.reason)],
+                [
+                  '未解决明细',
+                  record.unresolved_count
+                    ? `${record.unresolved_count} 条${record.unresolved_hours ? ` · ${record.unresolved_hours} 小时` : ''}`
+                    : '—',
+                ],
+              ]
+            : []),
+          ...(query.view === 'history'
+            ? [
+                ['实际办理人', record.actor_name],
+                ['授权人', record.authorizer_name],
+                ['接收对象', record.recipient_name || '—'],
+                ...(record.notice_title ? [['通知内容', record.notice_title]] : []),
+                ['本人投递次数', record.delivery_attempts ?? '—'],
+                ...(record.notice_error_code ? [['失败原因', record.notice_error_code]] : []),
+              ]
+            : []),
+          ['开始 / 生效日期', record.starts_on],
           ['截止日期', record.ends_on],
+          ...(days !== null ? [['预计日历天数', `共 ${days} 天（含首尾日历日，仅作计划展示，不折算出勤工时）`]] : []),
+          ...(record.decided_at ? [['真实审批时间', formatDateTime(record.decided_at)]] : []),
         ].map(([k, v]) => ({ key: String(k), label: k, children: v ?? '—' }))}
       />
       {record.output_check && (
@@ -76,7 +141,7 @@ export function SchedulingDetail({
           )}
         </p>
       )}
-      {record.kind === 'CASE' && <ReconciliationEvidence row={record} />}
+      {record.kind === 'CASE' && <ReconciliationEvidence row={record} navigate={navigate} />}
       {!!record.timeline?.length && (
         <>
           <h3>办理记录</h3>
@@ -103,11 +168,32 @@ export function SchedulingDetail({
         {canReadPerson && record.person_id && (
           <Button onClick={() => navigate(`/people/${record.person_id}`)}>人员主库详情</Button>
         )}
-        {displayActions(record.actions, query.view).map((a) => (
-          <Button key={a} onClick={() => act(a, [record])}>
-            {label(a)}
+        {record.kind === 'CASE' && !!record.pending_request_ids?.length && (
+          <Button
+            onClick={() =>
+              navigate(
+                `/project-people?view=requests&arrangement_id=${record.pending_request_ids![0]}&project_id=${record.project_id}`,
+              )
+            }
+          >
+            查看已发起申请
           </Button>
-        ))}
+        )}
+        {displayActions(record.actions, query.view).map((a) =>
+          a === 'retry_notice' && record.notice_id && onRetryNotice ? (
+            <Button
+              key={a}
+              loading={retryingNoticeId === record.notice_id}
+              onClick={() => void onRetryNotice(record.notice_id!)}
+            >
+              {label(a)}
+            </Button>
+          ) : (
+            <Button key={a} onClick={() => act(a, [record])}>
+              {label(a)}
+            </Button>
+          ),
+        )}
       </Space>
     </>
   );

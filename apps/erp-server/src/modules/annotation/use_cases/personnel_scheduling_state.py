@@ -160,27 +160,57 @@ def unreturned_secondments(person_id):
     )
 
 
-def secondment_conflicts(person_id, starts_on, ends_on=None, *, exclude=None, booking=True):
-    """Return the code blocking an occupation of [starts_on, ends_on], or None.
+def arrangement_conflict(plan):
+    if plan is None:
+        return None
+    return {
+        "kind": plan.kind,
+        "status": plan.status,
+        "project_name": plan.project.project_name,
+        "starts_on": plan.starts_on.isoformat(),
+        "ends_on": plan.ends_on.isoformat() if plan.ends_on else None,
+    }
+
+
+def find_secondment_conflict(
+    person_id, starts_on, ends_on=None, *, exclude=None, booking=True, unreturned_only=False
+):
+    """Return (code, conflict_summary) blocking [starts_on, ends_on], or (None, None).
 
     Planned intervals still overlap as SECONDMENT_OVERLAP. A new booking is also refused
     while any current loan is unreturned. Other checks (historical backfill, starting an
     existing plan) treat an unreturned active loan as held from its start until returned.
     """
-    loans = effective_secondments(person_id)
+    base = (
+        unreturned_secondments(person_id) if unreturned_only else effective_secondments(person_id)
+    )
+    loans = base.select_related("project")
     if exclude is not None:
         loans = loans.exclude(pk=exclude)
     window = loans if ends_on is None else loans.filter(starts_on__lte=ends_on)
-    if window.filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on)).exists():
-        return "SECONDMENT_OVERLAP"
+    overlapping = (
+        window.filter(Q(ends_on__isnull=True) | Q(ends_on__gte=starts_on))
+        .order_by("starts_on", "pk")
+        .first()
+    )
+    if overlapping is not None:
+        return "SECONDMENT_OVERLAP", arrangement_conflict(overlapping)
     held = (
         loans.filter(status__in=UNRETURNED_SECONDMENT_STATUSES)
         if booking
         else window.filter(status="ACTIVE")
     )
-    if held.filter(LIVE_SECONDMENT).exists():
-        return "LOAN_NOT_RETURNED"
-    return None
+    unreturned = held.filter(LIVE_SECONDMENT).order_by("starts_on", "pk").first()
+    if unreturned is not None:
+        return "LOAN_NOT_RETURNED", arrangement_conflict(unreturned)
+    return None, None
+
+
+def secondment_conflicts(person_id, starts_on, ends_on=None, *, exclude=None, booking=True):
+    """Return the code blocking an occupation of [starts_on, ends_on], or None."""
+    return find_secondment_conflict(
+        person_id, starts_on, ends_on, exclude=exclude, booking=booking
+    )[0]
 
 
 def covering_secondments(query, day):
