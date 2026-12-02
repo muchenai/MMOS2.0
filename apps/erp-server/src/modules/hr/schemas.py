@@ -6,9 +6,57 @@ from pydantic import Field, StrictInt
 from erp_server.business import NonEmpty, StrictSchema
 
 
+class HistoricalPersonSourceEvidence(StrictSchema):
+    status: Literal[
+        "verified",
+        "not_found",
+        "ambiguous",
+        "inactive_in_source",
+        "account_missing",
+        "account_mismatch",
+        "account_unverified",
+        "unavailable",
+    ]
+    issue: str | None = None
+    source_reference: str | None = None
+    account_evidence_reference: str | None = None
+    name: str | None = None
+    hire_date: date | None = None
+    employment_type: str | None = None
+    employment_status: str | None = None
+    company_name: str | None = None
+    department_name: str | None = None
+    position_name: str | None = None
+
+
 class HistoricalPersonCheck(StrictSchema):
     already_recorded: bool
     source_ready: bool
+    source_evidence: HistoricalPersonSourceEvidence | None = None
+
+
+class HistoricalPersonCompanyOption(StrictSchema):
+    id: int
+    name: str
+
+
+class HistoricalPersonDepartmentOption(StrictSchema):
+    id: int
+    name: str
+    company_id: int
+
+
+class HistoricalPersonPositionOption(StrictSchema):
+    id: int
+    name: str
+    company_id: int
+    department_id: int | None = None
+
+
+class HistoricalPersonOptions(StrictSchema):
+    companies: list[HistoricalPersonCompanyOption]
+    departments: list[HistoricalPersonDepartmentOption]
+    positions: list[HistoricalPersonPositionOption]
 
 
 class HistoricalPersonInput(StrictSchema):

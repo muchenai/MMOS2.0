@@ -51,7 +51,11 @@ from .use_cases.historical_assignments import (
     historical_assignments,
     save_historical_assignment,
 )
-from .use_cases.historical_person import apply_historical_person, preview_historical_person
+from .use_cases.historical_person import (
+    apply_historical_person,
+    historical_person_options,
+    preview_historical_person,
+)
 from .use_cases.lifecycle import apply_lifecycle_approval
 from .use_cases.monthly_cost_labels import (
     import_monthly_cost_label,
@@ -353,6 +357,7 @@ __all__ = [
     "import_directory_people",
     "apply_historical_person",
     "historical_person_check",
+    "historical_person_options",
     "preview_historical_person",
     "people_page",
     "people_projection",

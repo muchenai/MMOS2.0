@@ -213,11 +213,37 @@ def historical_person_check(actor, employee_no):
         and not (scope.deny_all or scope.deny_departments or scope.deny_people)
     ):
         raise PermissionDenied
+    from modules.integration.use_cases import historical_person_source
+
     from .historical_person import historical_person_source_ready
 
+    already_recorded = Person.objects.filter(employee_no__iexact=employee_no).exists()
+    source_ready = historical_person_source_ready()
+    source_evidence = None
+    if (
+        not already_recorded
+        and source_ready
+        and historical_person_source.historical_person_source_configured()
+    ):
+        raw = historical_person_source.lookup_historical_person_source(employee_no)
+        source_evidence = {
+            "status": raw["status"],
+            "issue": raw.get("issue"),
+            "source_reference": raw.get("source_reference"),
+            "account_evidence_reference": raw.get("account_evidence_reference"),
+            "name": raw.get("name"),
+            "hire_date": raw.get("hire_date"),
+            "employment_type": raw.get("employment_type"),
+            "employment_status": raw.get("employment_status"),
+            "company_name": raw.get("company_name"),
+            "department_name": raw.get("department_name"),
+            "position_name": raw.get("position_name"),
+        }
+
     return {
-        "already_recorded": Person.objects.filter(employee_no__iexact=employee_no).exists(),
-        "source_ready": historical_person_source_ready(),
+        "already_recorded": already_recorded,
+        "source_ready": source_ready,
+        "source_evidence": source_evidence,
     }
 
 
